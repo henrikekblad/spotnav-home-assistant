@@ -26,11 +26,12 @@ from custom_components.spotnav.site import site_capacity_controller as controlle
 
 #: Each patched name -> the controller's modules whose code reads it as a global, by name under `site`.
 READ_IN: Final[dict[str, tuple[str, ...]]] = {
-    "ACTIVE_CONTROL_READY": ("site_capacity_controller.core", "site_capacity_controller.regulation"),
+    "ACTIVE_CONTROL_READY": ("site_capacity_controller.active_control", "site_capacity_controller.regulation"),
     "applyability_failure": ("site_capacity_controller.apply", "site_capacity_controller.lowering"),
     "async_call_later": ("site_capacity_controller.resume",),
     "calculate_site_capacity": ("site_capacity_controller.readings",),
     "controller_for": (
+        "site_capacity_controller.active_control",
         "site_capacity_controller.apply",
         "site_capacity_controller.core",
         "site_capacity_controller.credits",
@@ -43,6 +44,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     ),
     "domain_data": ("site_capacity_controller.core", "site_capacity_controller.helpers"),
     "_LOGGER": (
+        "site_capacity_controller.active_control",
         "site_capacity_controller.apply",
         "site_capacity_controller.core",
         "site_capacity_controller.credits",
