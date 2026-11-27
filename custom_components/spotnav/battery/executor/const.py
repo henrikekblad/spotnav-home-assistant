@@ -10,14 +10,19 @@ from ..plan_model import ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE, ACTION
 
 #: A battery reading older than this is stale (s).
 BATTERY_MAX_AGE_S: Final = 120.0
-#: The headroom kept under the fuse when a grid charge is sized (A per phase).
+#: The headroom kept when a grid charge is sized or a hold starts (A per phase), under the site's own safety margin
+#: (the headroom read is the fuse less that margin less the load): the guard's band. A grid charge keeps this plus
+#: the battery's reaction margin (`ExecInputs.charge_margin_a`, `battery/reaction.py`), the plan's charge cap the
+#: same (`plan_shadow.charge_import_cap_kw`). The ladder under it is fixed relative to it: the hand-back
+#: (`RESTORE_HEADROOM_A`) below the peak cover (`PEAK_COVER_A`) below this, and a grid target per phase
+#: (`PHASE_GRID_MARGIN_A`) above it.
 HEADROOM_MARGIN_A: Final = 2.0
 #: Below this headroom (A) any action that adds import is handed back at once.
-RESTORE_HEADROOM_A: Final = 1.0
+RESTORE_HEADROOM_A: Final = HEADROOM_MARGIN_A - 1.0
 #: Under a hold, below this headroom (A) the hold is lifted (the battery covers the peak) before anything else.
 #: Between `RESTORE_HEADROOM_A` and `HEADROOM_MARGIN_A`: a hold starts only with `HEADROOM_MARGIN_A` left, so a
 #: hold that just started does not lift at once.
-PEAK_COVER_A: Final = 1.5
+PEAK_COVER_A: Final = HEADROOM_MARGIN_A - 0.5
 #: A lifted hold whose headroom stays under `PEAK_COVER_A` this long (s) is handed back in full.
 PEAK_RECOVER_S: Final = 30.0
 #: A lifted hold holds again no sooner than this (s): its own lift is why the headroom recovered.
@@ -57,7 +62,7 @@ PHASE_RAISE_SETTLE_S: Final = 10.0
 #: `HEADROOM_MARGIN_A`, since with the HA-down cap lifted (`gate.grid_charge_phase_caps_kw`) nothing else stands
 #: between the charge and the fuse; a load that starts on a phase then lowers that phase's charge at the next look
 #: instead of handing everything back (`RESTORE_HEADROOM_A`).
-PHASE_GRID_MARGIN_A: Final = 4.0
+PHASE_GRID_MARGIN_A: Final = HEADROOM_MARGIN_A + 2.0
 #: A `grid` target per phase follows the load behind its point: written again when a target would move by more than
 #: this (kW), no sooner than this after the last change (s). Between two the plant holds the point's power, so a
 #: load that changes is taken by the battery, never by the grid.

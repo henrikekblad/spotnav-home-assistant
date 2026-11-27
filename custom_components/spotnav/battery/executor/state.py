@@ -13,7 +13,7 @@ from ...core.electric import TN_VOLTS_BETWEEN_PHASES
 from ..commands import Native, Phases
 from ..facts import BatteryFacts
 from ..shadow import parse_aware_datetime
-from .const import _NO_VALUE, _PHASES, Phase
+from .const import _NO_VALUE, _PHASES, HEADROOM_MARGIN_A, Phase
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +43,10 @@ class ExecInputs:
     measurement_ok: bool = True
     #: The least headroom on any phase now (A), `None` when unknown.
     headroom_a: float | None = None
+    #: The headroom a grid charge is sized to leave under the site's own safety margin (A per phase; `headroom_a`
+    #: already has that margin taken off): `HEADROOM_MARGIN_A` plus the battery's reaction margin
+    #: (`battery/reaction.py`), the same figure the plan's charge cap counts (`plan_shadow.charge_import_cap_kw`).
+    charge_margin_a: float = HEADROOM_MARGIN_A
     #: The phases the plant spreads a balanced grid charge over (`BrandControl.grid_charge_phases`, or the plant's
     #: Output Type): the live clamp counts the least headroom on that many phases, as the HA-down cap does.
     charge_phases: int = 3

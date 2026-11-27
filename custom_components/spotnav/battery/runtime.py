@@ -64,6 +64,7 @@ from .monitor import Monitor
 from .outside_control import Observation, OutsideControlWatch
 from .plan_model import ACTION_HOLD
 from .plan_runtime import BatteryPlanShadow
+from .tick import TICK_S
 from .shadow import PART_EXPORT_CURTAIL, PART_HOLD_FOR_CAR, ShadowBook, ShadowEntry
 
 if TYPE_CHECKING:
@@ -71,7 +72,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-TICK_S: Final = 10.0
 #: The start-up wait: for this long after Home Assistant has fully started and SpotNav's site is set up (the later of
 #: the two), a planner or an integration that is not there yet does not end a standing outside-control verdict (one
 #: kept from before the restart holds), and SpotNav's write path and its verification do not start (only hand-backs are

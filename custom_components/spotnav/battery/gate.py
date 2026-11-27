@@ -117,6 +117,7 @@ from typing import Any, Final, Literal
 
 from ..core.electric import phase_volts
 from .commands import ACTION_CURTAIL_EXPORT, Expiry
+from .tick import TICK_S
 from .plan_model import (
     DEFAULT_CYCLE_COST,
     DEFAULT_MODE,
@@ -219,7 +220,7 @@ MIN_RATE_KW: Final = 0.5
 SILENCE_FALLBACK_MAX_S: Final = 60.0
 #: How far apart the looks are that see a fallback (s, `runtime.TICK_S`): a fallback measured by the verification's
 #: mode `expiry` counts once it came within `SILENCE_FALLBACK_MAX_S` and one look of the last write.
-EXPIRY_LOOK_S: Final = 10.0
+EXPIRY_LOOK_S: Final = TICK_S
 #: A held car's departure has room when this many hours at its planned power are left over (h).
 DEPARTURE_ROOM_H: Final = 2.0
 
