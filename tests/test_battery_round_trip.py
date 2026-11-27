@@ -419,3 +419,37 @@ def test_the_stuck_flag_survives_a_restart() -> None:
 
     assert restored.counters_stuck and restored.as_dict() == learner.as_dict()
     assert _raw_counts(restored.anchor, restored.anchor) == (0.0, 0.0)  # type: ignore[arg-type]
+
+
+def test_counters_that_read_zero_are_called_stuck_before_any_window_closes() -> None:
+    """The field case (2026-11-27, Victron with counters at 0.0 kWh): the diagnostics said "working" because no
+    window had closed to say otherwise. The probe between windows sees the power move and the counters stand still."""
+    learner = RoundTrip()
+
+    _run(learner, Plant(0.78), days=0.5, stuck=(0.0, 0.0))
+
+    assert learner.windows == []
+    assert learner.counters_stuck and learner.view()["counters"] == "stuck"
+    assert RoundTrip.from_dict(learner.as_dict()).as_dict() == learner.as_dict()
+
+
+def test_a_restart_does_not_keep_a_window_open_on_counters_that_never_move() -> None:
+    """A quarter hour not kept (the update's restart) while a window was open: the counters at 0.0 said nothing went
+    in, so the window waited for 20 kWh that never came, two weeks long, and nothing was learnt from the power."""
+    learner = RoundTrip()
+    restart = {T0 + timedelta(hours=5)}
+
+    _run(learner, Plant(0.78), days=14, stuck=(0.0, 0.0), soc_step=1.0, skip=restart)
+
+    assert len(learner.windows) >= MIN_WINDOWS
+    assert all(window.source == SOURCE_METERS and window.start > T0 + timedelta(hours=5) for window in learner.windows)
+    assert learner.windows[0].end < T0 + timedelta(days=4)
+    assert learner.efficiency == pytest.approx(0.78, abs=0.015)
+
+
+def test_counters_that_move_are_not_called_stuck_by_the_probe() -> None:
+    learner = RoundTrip()
+
+    _run(learner, Battery(0.84), days=0.5)
+
+    assert not learner.counters_stuck and learner.view()["counters"] == "working"

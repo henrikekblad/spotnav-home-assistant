@@ -18,7 +18,11 @@ meters show it.
 * **Counters that do not count.** Some integrations show the counters but they never move (a BMS whose history
   counters read 0, for one). Where a window's measured power moved at least `DEAD_MIN_KWH` one way and the matching
   counter moved less than `DEAD_SHARE` of it, the counters are taken as stuck (`counters_stuck`) and the window is
-  counted with the measured power instead; counters that move again are used again. A counter that counts only part
+  counted with the measured power instead; counters that move again are used again. The same is looked at between
+  windows too (`probe`: from a moment the power was fully measured, until it moved `DEAD_MIN_KWH` one way), so a
+  pair of counters that reads 0.0 for good is called stuck in the diagnostics before any window closes, and a window
+  that cannot be measured any more (a restart, a gap) is started again rather than kept open on counters that say
+  nothing went in: it would wait for `MIN_CHARGED_KWH` that never comes, until `MAX_WINDOW`. A counter that counts only part
   falls under the guard below, not here. The measured power is the battery's as read (`adapters`), the counters' side:
   on a DC-side reading the inverter's standby is the battery's discharge here, and the inverter's loss and standby
   (`conversion_loss.py`) are applied once, by the plan (see the cap).
@@ -229,8 +233,10 @@ class RoundTrip:
     counters_last: tuple[datetime, float, float] | None = None
     #: The highest value the plan's round trip takes (`PLAN_CAP`, or `DC_CAP`: see the module).
     cap: float = PLAN_CAP
-    #: Whether the last window found the counters stuck (see the module).
+    #: Whether the counters were last found stuck, by a window or by the probe (see the module).
     counters_stuck: bool = False
+    #: Where the probe of the counters between windows starts (see the module).
+    probe: Point | None = None
 
     # ---- the answers
 
@@ -279,6 +285,7 @@ class RoundTrip:
             self.previous = None
             return False
         point = Point(at, float(soc), charged, discharged, self.meter_in, self.meter_out)
+        self._probe(point)
         previous, self.previous = self.previous, point
         anchor = self.anchor
         if anchor is None or at - anchor.at > MAX_WINDOW or at <= anchor.at:
@@ -319,6 +326,28 @@ class RoundTrip:
         if _jumped(charged - last[1], limit) or _jumped(discharged - last[2], limit):
             self.counter_break = at
 
+    def _probe(self, point: Point) -> None:
+        """Whether the counters move with the measured power since the probe's start (see the module); the probe
+        starts again where it can no longer tell (no counters, a counter's break, a quarter hour not measured)."""
+        probe = self.probe
+        if (
+            probe is None
+            or point.charged is None
+            or (self.counter_break is not None and self.counter_break > probe.at)
+            or not self._metered(probe)
+        ):
+            self.probe = point if point.charged is not None else None
+            return
+        counted = _raw_counts(probe, point)
+        if counted is None:
+            self.probe = point
+            return
+        metered = point.meter_in - probe.meter_in, point.meter_out - probe.meter_out
+        moved = [(c, m) for c, m in zip(counted, metered) if m >= DEAD_MIN_KWH]
+        if moved:
+            self.counters_stuck = any(c < DEAD_SHARE * m for c, m in moved)
+            self.probe = point
+
     def _usable(self, anchor: Point, point: Point) -> bool:
         return self._counted(anchor, point) is not None or self._metered(anchor)
 
@@ -326,7 +355,7 @@ class RoundTrip:
         counted = _raw_counts(start, end)
         if counted is None or (self.counter_break is not None and self.counter_break > start.at):
             return None
-        if self._stuck(start, end, counted):
+        if self._stuck(start, end, counted) or (self.counters_stuck and not self._moving(counted)):
             return None
         return counted
 
@@ -336,6 +365,11 @@ class RoundTrip:
             return False
         metered = end.meter_in - start.meter_in, end.meter_out - start.meter_out
         return any(m >= DEAD_MIN_KWH and c < DEAD_SHARE * m for c, m in zip(counted, metered))
+
+    @staticmethod
+    def _moving(counted: tuple[float, float]) -> bool:
+        """Whether counters found stuck have moved both ways since (`DEAD_MIN_KWH`): then they count again."""
+        return all(c >= DEAD_MIN_KWH for c in counted)
 
     def _metered(self, start: Point) -> bool:
         """Whether every quarter hour since `start` was fully measured."""
@@ -369,7 +403,7 @@ class RoundTrip:
         counted = self._counted(start, end)
         metered = None if not self._metered(start) else (end.meter_in - start.meter_in, end.meter_out - start.meter_out)
         raw = _raw_counts(start, end)
-        if raw is not None and (self.counter_break is None or self.counter_break <= start.at):
+        if raw is not None and metered is not None and (self.counter_break is None or self.counter_break <= start.at):
             self.counters_stuck = self._stuck(start, end, raw)
         if counted is not None:
             charged, discharged = counted
@@ -425,6 +459,7 @@ class RoundTrip:
             else [self.counters_last[0].isoformat(), self.counters_last[1], self.counters_last[2]],
             "cap": self.cap,
             "counters_stuck": self.counters_stuck,
+            "probe": None if self.probe is None else self.probe.as_dict(),
         }
 
     def view(self) -> dict[str, Any]:
@@ -486,6 +521,7 @@ class RoundTrip:
             counters_last=counters_last,
             cap=cap,
             counters_stuck=raw.get("counters_stuck") is True,
+            probe=Point.from_dict(raw.get("probe")),
         )
 
 
