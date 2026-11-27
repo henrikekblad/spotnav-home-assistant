@@ -304,6 +304,7 @@ class ImportLimit:
                 margin_a=HEADROOM_MARGIN_A,
                 cars_a=self._cars_allowed_a(without=without_charger) + self._heat_standing_a(),
                 house_peak_kw=self._house_peak_kw(now), house_phase_peaks_a=learned.phase_peaks(),
+                house_hour_peak_kw=self._house_hour_peak_kw(now),
             )
         except Exception:  # noqa: BLE001 - fail closed: the fuse cap stays
             self._look_failed("import_limit_guards")
@@ -327,7 +328,7 @@ class ImportLimit:
         value = self._import_limit_kw(control)
         rule: dict[str, Any] = {
             "margin_a": HEADROOM_MARGIN_A, "house_peak_kw": self._house_peak_kw(now),
-            "house_phase_peaks_a": self._phase_peaks(now),
+            "house_phase_peaks_a": self._phase_peaks(now), "house_hour_peak_kw": self._house_hour_peak_kw(now),
         }
         fuse_a, volts = self._main_fuse_a(), stored_voltage_between_phases_v(self.site.config)
         # What SpotNav itself leaves standing in the house (a boost, a raise) counts as the chargers' currents do.

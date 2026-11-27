@@ -1863,6 +1863,57 @@ async def test_the_chargers_last_currents_count_against_the_grid_charge_cap(
     )
 
 
+async def test_every_ha_down_rule_takes_the_same_measured_house_hour(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A week of the site's measured hours (`SiteDemand.house_hour_peak_kw`) lowers the house's peak before learning
+    (`gate.house_peak_default_kw`) alike in the balanced cap, the caps per phase, the import limit's guard and its
+    status: each is given the same figure, read once an hour."""
+    from custom_components.spotnav.planning.demand_charge import HourMean  # noqa: PLC0415
+
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage, main_fuse_a=25.0)
+    _charger_lift_trusted(monkeypatch)
+    # A limit above what guards the fuse either way: every rule is reckoned, none lifts the cap.
+    _import_limit(hass, "13.0")
+    control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 15.0, None))
+    _options(hass, site, import_limit_acts=True)
+    now = dt_util.now()
+    await control._async_read_sources(now)
+    volts = 400.0 / 3 ** 0.5
+    seen: list[tuple[str, Any]] = []
+    for name in ("grid_charge_cap_kw", "grid_charge_phase_caps_kw", "import_limit_max_kw", "import_limit_holds"):
+        original = getattr(gate, name)
+
+        def spy(*args: Any, _name: str = name, _original: Any = original, **kwargs: Any) -> Any:
+            seen.append((_name, kwargs.get("house_hour_peak_kw", "missing")))
+            return _original(*args, **kwargs)
+
+        monkeypatch.setattr(gate, name, spy)
+    # Fewer than a week of hours: nothing measured, the fuse's 4 kW on 25 A.
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(days=8)
+    hours = [HourMean(start=start + timedelta(hours=i), kw=1.5, house_kw=1.5) for i in range(gate.HOUSE_PEAK_MIN_HOURS)]
+    hours[50] = HourMean(start=hours[50].start, kw=2.0, house_kw=2.0)
+    controller.demand.tracker.hours = hours[:-1]
+    four = control._grid_charge_cap_kw(now, control.options())
+    assert four == pytest.approx((25.0 - 2.0 - 4000.0 / volts) * 3 * volts / 1000)
+    # A week of them, the highest 2 kW: 3 kW on one phase (read again in the next hour).
+    controller.demand.tracker.hours = hours
+    later = now + timedelta(hours=1)
+    seen.clear()
+    cap = control._grid_charge_cap_kw(later, control.options())
+    phases = control._phase_caps_kw(later)
+    control.import_limit_guards()
+    control.status()
+    assert cap == pytest.approx((25.0 - 2.0 - 3000.0 / volts) * 3 * volts / 1000)
+    assert phases == pytest.approx(((25.0 - 2.0 - 3000.0 / volts) * volts / 1000,) * 3)
+    assert {name for name, _value in seen} == {
+        "grid_charge_cap_kw", "grid_charge_phase_caps_kw", "import_limit_max_kw", "import_limit_holds",
+    }
+    assert {value for _name, value in seen} == {2.0}, seen
+    status = control.status()["grid_charge_cap"]
+    assert status["import_limit"]["max_kw"] == round((3 * 23.0 - 2 * 3000.0 / volts) * volts / 1000, 2)
+
+
 async def test_the_learned_per_phase_house_peaks_replace_the_one_phase_rule_after_two_weeks(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
