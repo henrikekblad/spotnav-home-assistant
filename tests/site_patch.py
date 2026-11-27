@@ -29,11 +29,12 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "ACTIVE_CONTROL_READY": ("site_capacity_controller.core",),
     "applyability_failure": ("site_capacity_controller.core",),
     "async_call_later": ("site_capacity_controller.core",),
-    "calculate_site_capacity": ("site_capacity_controller.core",),
+    "calculate_site_capacity": ("site_capacity_controller.readings",),
     "controller_for": (
         "site_capacity_controller.core",
         "site_capacity_controller.helpers",
         "site_capacity_controller.life",
+        "site_capacity_controller.readings",
     ),
     "domain_data": ("site_capacity_controller.core", "site_capacity_controller.helpers"),
     "_LOGGER": ("site_capacity_controller.core", "site_capacity_controller.helpers", "site_capacity_controller.life"),
