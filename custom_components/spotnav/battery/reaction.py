@@ -211,7 +211,8 @@ class HouseRise:
             rises.append(max(other[1] - row[1], other[2] - row[2], other[3] - row[3], 0.0))
         value = quantile(rises, RISE_QUANTILE)
         if now is not None:
-            self._cache[key] = (now, value)
+            # One window kept: the p95 latency moves by a write now and then, never back and forth.
+            self._cache = {key: (now, value)}
         return value
 
 
