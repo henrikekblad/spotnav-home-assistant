@@ -26,9 +26,9 @@ from custom_components.spotnav.execution import controller
 
 #: Each patched name -> the controller's modules whose code reads it as a global, by name under `execution`.
 READ_IN: Final[dict[str, tuple[str, ...]]] = {
-    "async_track_point_in_utc_time": ("controller",),
-    "async_track_state_change_event": ("controller",),
-    "power_start_retry_sleep": ("controller",),
+    "async_track_point_in_utc_time": ("controller.core",),
+    "async_track_state_change_event": ("controller.core",),
+    "power_start_retry_sleep": ("controller.core",),
 }
 
 
