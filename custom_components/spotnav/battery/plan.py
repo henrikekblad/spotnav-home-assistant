@@ -227,8 +227,9 @@ def daily_need_kwh(slots: Sequence[PlanSlot], battery: BatteryParams) -> float:
 def refill_power_kw(slots: Sequence[PlanSlot], battery: BatteryParams) -> float:
     """The charge power a refill can count on (kW): in each of the horizon's cheap slots (the `CHEAP_SHARE` of them
     with the lowest buy price), the rated charge power cut to what the site's ceilings leave once its own draw (house
-    and car less sun) is met: the import cap (fuse or import target) and, under a priced demand charge, the hour's soft
-    ceiling; the mean of those, weighted by the slots' hours. A site without ceilings gets the rated charge power.
+    and car less sun) is met: the import cap (fuse or import target; the charge's own where the slot has one,
+    `PlanSlot.charge_import_cap_kw`: the tightest phase less the fuse guard's margin, as the live clamp sizes a
+    charge) and, under a priced demand charge, the hour's soft ceiling; the mean of those, weighted by the slots' hours. A site without ceilings gets the rated charge power.
     The grid-charge cap (`PlanSlot.grid_charge_cap_kw`) is left out: it is what SpotNav's own control may command now,
     laid over every slot (0 where no control is set up), not what the site can draw for next night's refill, which
     the battery's own schedule may do as well."""
@@ -238,8 +239,9 @@ def refill_power_kw(slots: Sequence[PlanSlot], battery: BatteryParams) -> float:
     for slot in cheap:
         draw = slot.house_kw + slot.car_kw - slot.solar_kw
         room = battery.max_charge_kw
-        if slot.import_cap_kw is not None:
-            room = min(room, slot.import_cap_kw - draw)
+        cap = slot.import_cap_kw if slot.charge_import_cap_kw is None else slot.charge_import_cap_kw
+        if cap is not None:
+            room = min(room, cap - draw)
         if slot.soft_cap_kw is not None and slot.peak_price > 0:
             room = min(room, slot.soft_cap_kw - draw)
         span = (slot.end - slot.start).total_seconds() / 3600.0
@@ -299,6 +301,9 @@ def action_power(
         # surplus alone, a hold, and the search drops the duplicate. The sun's own charge is never held back.
         if slot.grid_charge_cap_kw is not None:
             want = max(surplus, min(want, slot.grid_charge_cap_kw))
+        # What the fuse guard lets the charge take (`PlanSlot.charge_import_cap_kw`): the grid at most the cap.
+        if slot.charge_import_cap_kw is not None:
+            want = max(surplus, min(want, slot.charge_import_cap_kw - net))
         return min(charge_lim, want)
     if action == ACTION_EXPORT_DISCHARGE:
         return -min(discharge_lim, abs(charge_kw)) if charge_kw else -discharge_lim
@@ -429,7 +434,7 @@ def _kept_action(slot: _Slot, action: str, power: float) -> str:
     sun's surplus alone) is a hold, as control would run it."""
     if (
         action == ACTION_GRID_CHARGE
-        and slot.grid_charge_cap_kw is not None
+        and (slot.grid_charge_cap_kw is not None or slot.charge_import_cap_kw is not None)
         and power <= max(0.0, -slot.net_kw) + _SAME_KW
     ):
         return ACTION_HOLD
@@ -712,6 +717,8 @@ def _tried_numpy(
             want = max(charge_kw, sun)
             if slot.grid_charge_cap_kw is not None:
                 want = max(sun, min(want, slot.grid_charge_cap_kw))
+            if slot.charge_import_cap_kw is not None:
+                want = max(sun, min(want, slot.charge_import_cap_kw - slot.net_kw))
             want_of.append(want)
         wanted.append(np.minimum(charge_lim, column(want_of)))
     open_: list[Any] = [None] * len(wanted)  # where an action is open at all; `None` is everywhere
@@ -919,6 +926,8 @@ def _reach(slot: PlanSlot, battery: BatteryParams) -> float:
     """The highest import [slot] can come to: a full grid charge, held to the import cap unless even a full
     discharge breaks it."""
     high = slot.net_kw + battery.max_charge_kw
+    if slot.charge_import_cap_kw is not None:
+        high = min(high, max(slot.charge_import_cap_kw, slot.net_kw))
     cap = slot.import_cap_kw
     if cap is not None:
         high = max(min(high, cap), slot.net_kw - battery.max_discharge_kw)

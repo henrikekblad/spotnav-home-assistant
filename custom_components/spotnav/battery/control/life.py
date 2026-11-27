@@ -21,6 +21,7 @@ from ..commands import BrandControl, control_for, export_control_for
 from ..executor import ExecState, Executor
 from ..ledger import Ledger
 from ..monitor import Monitor
+from ..reaction import ResponseLog
 from ..runtime import TICK_S, read_export_facts
 from .const import (
     HAND_BACK_DEADLINE_S,
@@ -71,12 +72,14 @@ class Life:
         if self._closed or self._halted:
             return
         self._timer_cancel = async_track_time_interval(self.hass, self._on_timer, timedelta(seconds=TICK_S))
+        self._start_fuse_watch()
 
     @callback
     def halt(self) -> None:
         """The site shuts down: the look timer ends (a look running ends in `async_shutdown`). Not closed yet: a
         running hardware test is still handed back through this control first."""
         self._halted = True
+        self._stop_fuse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
@@ -117,6 +120,7 @@ class Life:
             key: report for key, report in reports.items() if isinstance(key, str) and isinstance(report, dict)
         } if isinstance(reports, dict) else {}
         self._load_gate(self._stored.get("gate"))
+        self.response = ResponseLog.from_dict(self._stored.get("reaction"))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
         self._set_aside("battery", control_for, self._stored)
@@ -244,6 +248,7 @@ class Life:
             return
         self._shut_down = True
         self._closed = True
+        self._stop_fuse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None

@@ -219,6 +219,7 @@ class Inputs:
             battery_age_s=age_s,
             measurement_ok=result.state not in UNHEALTHY_STATES and result.state != "not_configured",
             headroom_a=min(headrooms) if headrooms else None,
+            charge_margin_a=self.charge_margin_a(now),
             charge_phases=self._plant_phases(control),
             site_phases=site_phase_total(self.site),
             output_balanced=control.balanced_output,

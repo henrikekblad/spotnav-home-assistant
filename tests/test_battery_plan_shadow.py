@@ -783,3 +783,35 @@ def test_a_sold_kwh_earns_the_prices_own_figure_beyond_spot_with_no_vat() -> Non
     # A deduction makes a sold kWh earn less than spot.
     deduction = FiscalChoice(sell_adjustment_minor_per_kwh=-8.0).validated()
     assert price_slots(rows, deduction)[0].sell == pytest.approx(42.0)
+
+
+def _charged(ran_kw: float | None, battery_kwh: float, *, action: str = ACTION_GRID_CHARGE, covered_s: float = 900.0):
+    from custom_components.spotnav.battery.plan_shadow import Bucket
+
+    return Bucket(start=MIDNIGHT, ran_action=action, ran_kw=ran_kw, battery_kwh=battery_kwh, covered_s=covered_s)
+
+
+def test_a_quarter_hours_grid_charge_short_of_its_plan_by_a_material_amount_plans_again() -> None:
+    from custom_components.spotnav.battery.plan_shadow import (
+        CHARGE_SHORT_KWH,
+        TRIGGER_CHARGE_SHORT,
+        charge_short,
+    )
+
+    # 8 kW planned is 2 kWh a quarter hour: 1.2 kWh is short by 40 % and 0.8 kWh.
+    assert charge_short(_charged(8.0, 1.2))
+    # Within 20 %, or less than 0.5 kWh (a small charge 50 % short), is not.
+    assert not charge_short(_charged(8.0, 1.7))
+    assert not charge_short(_charged(1.6, 0.2))
+    assert 1.6 * 0.25 - 0.2 < CHARGE_SHORT_KWH
+    # Half a quarter hour measured counts scaled; less says nothing; not a grid charge says nothing.
+    assert charge_short(_charged(8.0, 0.6, covered_s=450.0))
+    assert not charge_short(_charged(8.0, 0.0, covered_s=100.0))
+    assert not charge_short(_charged(8.0, 0.0, action=ACTION_HOLD))
+    assert not charge_short(_charged(None, 0.0))
+    assert not charge_short(None)
+    assert replan_trigger(_memory(), MIDNIGHT, charge_short=True, **_keys()) == TRIGGER_CHARGE_SHORT
+    # The hour turning or new prices still say so first.
+    assert replan_trigger(
+        _memory(), MIDNIGHT, charge_short=True, **_keys(hour=MIDNIGHT + timedelta(hours=1))
+    ) == TRIGGER_HOUR

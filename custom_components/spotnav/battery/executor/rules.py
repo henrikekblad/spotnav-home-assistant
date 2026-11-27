@@ -17,7 +17,6 @@ from .const import (
     CHARGE_OVER_GRACE_S,
     CHARGE_OVER_KW,
     CHARGE_OVER_S,
-    HEADROOM_MARGIN_A,
     HOLD_CHARGE_KW,
     HOLD_CHARGE_S,
     MANAGEMENT_GRACE_S,
@@ -30,7 +29,7 @@ from .const import (
     _FUSE_HANDED_BACK,
     _RAISES_IMPORT,
 )
-from .fuse import _fresh, _import_headroom_a, grid_charge_cap_kw, hold_headroom_ok
+from .fuse import _charge_margin_a, _fresh, _import_headroom_a, grid_charge_cap_kw, hold_headroom_ok
 from .helpers import _event, _writes_today
 from .management import management_problem
 from .state import ExecInputs, RoleRead
@@ -308,7 +307,7 @@ class Rules:
             problem = self._hold_charge_problem(inputs)
             if problem is not None:
                 return problem
-        if action == ACTION_GRID_CHARGE and inputs.headroom_a < HEADROOM_MARGIN_A:
+        if action == ACTION_GRID_CHARGE and inputs.headroom_a < _charge_margin_a(inputs):
             return "headroom_too_small"
         if action == ACTION_GRID_CHARGE and inputs.phase_probe_kw is not None and not hold_headroom_ok(inputs):
             # The verification's probe leaves two phases' house on the grid, as a hold does: the hold's start rule.

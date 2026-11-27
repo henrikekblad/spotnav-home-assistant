@@ -33,7 +33,7 @@ def grid_charge_cap_kw(
 
     What the battery already takes from the grid is counted back (it is in the measured import): at most its own
     charge, the rate commanded and the site's import, and nothing when the import is unknown, so the figure is never
-    above the truth. The headroom keeps `HEADROOM_MARGIN_A` under the fuse, on as many phases as the plant spreads
+    above the truth. The headroom keeps `ExecInputs.charge_margin_a` under the fuse, on as many phases as the plant spreads
     the charge over (`ExecInputs.charge_phases`: a charge not known to be balanced may land on the tightest one). With "car first" and a car held, the
     battery yields `YIELD_STEP_KW` below what it measurably takes from the grid now (not below its last command, which
     it may not have reached yet), one step per `RATE_UP_DWELL_S` (`yield_now`); between steps it keeps its rate.
@@ -52,11 +52,21 @@ def grid_charge_cap_kw(
         measured = max(min(battery, inputs.grid_import_kw), 0.0)
     phases = min(max(inputs.charge_phases, 1), 3)
     paired = inputs.phase_headroom_a if inputs.plant_phases_mapped else None
-    room_a = _room_after_cover_a(inputs.headroom_a, paired, covered_a) - HEADROOM_MARGIN_A
+    room_a = _room_after_cover_a(inputs.headroom_a, paired, covered_a) - _charge_margin_a(inputs)
     cap = own + _kw(room_a, inputs.volts_between_phases) * phases / 3
     if inputs.car_first and inputs.car_held:
         cap = min(cap, measured - YIELD_STEP_KW if yield_now else commanded_kw)
     return cap
+
+
+def _charge_margin_a(inputs: ExecInputs) -> float:
+    """The headroom a grid charge is sized to leave (A, `ExecInputs.charge_margin_a`): never below
+    `HEADROOM_MARGIN_A` (a charge sized closer would sit at the fuse hand-back's `RESTORE_HEADROOM_A` and be handed
+    back at the first wobble), anything not a finite number as that floor."""
+    margin = inputs.charge_margin_a
+    if isinstance(margin, bool) or not isinstance(margin, (int, float)) or not math.isfinite(margin):
+        return HEADROOM_MARGIN_A
+    return max(float(margin), HEADROOM_MARGIN_A)
 
 
 def _room_after_cover_a(headroom_a: float, phase_headroom_a: Phases | None, covered_a: float | Phases) -> float:
@@ -108,7 +118,7 @@ def _phase_room_kw(inputs: ExecInputs, commanded: Phases | None, *, grid: bool =
     """The most each phase may charge now (kW): its HA-down cap (`ExecInputs.phase_caps_kw`, 0 without one) and its
     live room, what the plant already takes on that phase (at most what was commanded on it and what the plant's own
     power per phase shows, nothing when that is unknown, so never above the truth) plus the phase's headroom less
-    `HEADROOM_MARGIN_A`, less what the plant puts out on the phase now: the headroom is measured under that output (a
+    `ExecInputs.charge_margin_a`, less what the plant puts out on the phase now: the headroom is measured under that output (a
     sale's, the cover the plant gives in its own mode, the sun's), and a target makes the phase's power the charge
     instead. Without the plant's power per phase, all the battery discharges now is counted on each phase. `None`
     when a phase's headroom is unknown.
@@ -130,6 +140,7 @@ def _phase_room_kw(inputs: ExecInputs, commanded: Phases | None, *, grid: bool =
     plant = inputs.plant_phase_kw if _finite3(inputs.plant_phase_kw) else None
     power = inputs.facts.power_kw
     discharge = max(-power, 0.0) if power is not None and math.isfinite(power) else 0.0
+    margin_a = _charge_margin_a(inputs)
     room: list[float] = []
     for index in range(3):
         if grid:
@@ -143,7 +154,7 @@ def _phase_room_kw(inputs: ExecInputs, commanded: Phases | None, *, grid: bool =
         if plant is not None and commanded is not None:
             own = max(min(commanded[index], -plant[index]), 0.0)
         output = max(plant[index], 0.0) if plant is not None else discharge
-        live = own + (inputs.phase_headroom_a[index] - HEADROOM_MARGIN_A) * volts / 1000.0 - output
+        live = own + (inputs.phase_headroom_a[index] - margin_a) * volts / 1000.0 - output
         room.append(max(min(caps[index], live), 0.0))  # type: ignore[index]
     return (room[0], room[1], room[2])
 

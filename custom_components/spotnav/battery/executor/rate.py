@@ -24,6 +24,7 @@ from .const import (
     RATE_UP_DWELL_S,
 )
 from .fuse import (
+    _charge_margin_a,
     _finite3,
     _kw,
     cover_a,
@@ -157,7 +158,7 @@ class Rate:
         power = inputs.facts.power_kw
         covered_a = -power * 1000.0 * math.sqrt(3.0) / inputs.volts_between_phases if power is not None and power < 0 else 0.0
         phases = min(max(inputs.charge_phases, 1), 3)
-        room = _kw(inputs.headroom_a - covered_a - HEADROOM_MARGIN_A, inputs.volts_between_phases) * phases / 3
+        room = _kw(inputs.headroom_a - covered_a - _charge_margin_a(inputs), inputs.volts_between_phases) * phases / 3
         return "fuse_headroom" if fixed > room + RATE_TOLERANCE_KW else None
 
     def _sale_headroom_ok(self, inputs: ExecInputs) -> bool:

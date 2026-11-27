@@ -67,6 +67,43 @@ the numbers: the days counted, the days that count in this stage, how many come 
 those were left out, the further margin now, and what the cap would be by the cautious rule and by the learned peaks
 alone.
 
+## While Home Assistant runs: the live guard and its margin
+
+While a grid charge runs, SpotNav keeps it under the phase with the least room **now**, measured by the site's meter.
+That room is already the fuse less the site's safety margin (the one load balancing uses) less what the phase carries.
+The charge is sized to leave **2 A** of it free, plus the battery's **reaction margin** (below). Under 1.5 A a hold
+is let go so the battery covers the peak, and under 1 A the battery is handed back at once.
+
+The guard does not only look every 10 seconds. It also checks each new reading of the site's meter, at most once a
+second. When a reading shows that the charge must come down, a hold must be let go or the battery handed back, the
+look runs at once instead of at the next 10-second mark. A raise still waits as before (0.5 kW a minute), the day's
+write caps still hold, and a cloud recipe (Tesla) is only handed back sooner, never written more often.
+
+**The reaction margin** is the time a battery takes to follow a new charge power, turned into amps. SpotNav times
+each charge power change it writes, from the write (or from the meter reading that asked for it) until the battery's
+own power reads within 0.2 kW (or a tenth of the step) of the new figure. It keeps the last 50 of these.
+
+* With at least 10 timings and the slowest 5 % (p95) within one look (10 s), the margin is **0**: the guard is never
+  later than its own look, and the 2 A covers that.
+* With a slower p95, the margin is how much the house's own current rose on a phase within that time: the 99th
+  percentile over the last two days, from the same per-phase samples the learned peaks use (the meter less the
+  chargers and the battery). At most **4 A**. Until six hours of samples are kept after a restart: 2 A.
+* With fewer timings: 0 for a local recipe, 2 A for a cloud recipe or one whose link is known to stall.
+
+The diagnostics show it under the battery control's `reaction` block (latency p50 and p95, how many timings, the
+house's rise, the margin and why) and how many looks the meter's readings started under `fuse_watch`.
+
+**The plan counts the same margin.** It plans a grid charge so the grid stays under the fuse less the site's safety
+margin, less these 2 A, less the reaction margin, with the house counted on its most loaded phase: the house's
+learned per-phase peaks give that phase's share, or the split read now until they are learned (on a single-phase
+site, the one phase). The plan never schedules a charge the guard would not let through. It does not discharge to
+stay under that figure: it only bounds the charge. The refill power the plan counts on for the night (the end
+value's refill) uses the same figure.
+
+**When the battery got less.** If the quarter hour that just ended ran a grid charge that delivered at least 20 %
+and 0.5 kWh less than planned while SpotNav controlled the battery, the plan is made again at once instead of at the
+next hour. As always, the running slot changes only when the new plan gains enough.
+
 ## The plant's own import limit is a total
 
 A Sigenergy plant has its own grid import limit (`Grid Import Limitation`, a number in the integration, disabled by

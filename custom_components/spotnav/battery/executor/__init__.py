@@ -45,11 +45,15 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   restore given up is tried again every `BLOCKED_RESTORE_S`, or the recipe's longer `restore_retry_s` where each
   write is a billed cloud command.
 * **Fuse safety.** A grid charge is clamped by the site's live headroom: what the battery already draws from the
-  grid (at most its charge, the commanded rate and the site's import) plus the least phase's headroom less
-  `HEADROOM_MARGIN_A`, counted on the phases the plant spreads its charge over (`ExecInputs.charge_phases`): a plant
+  grid (at most its charge, the commanded rate and the site's import) plus the least phase's headroom (the fuse less
+  the site's own safety margin less the load) less the charge margin (`ExecInputs.charge_margin_a`:
+  `HEADROOM_MARGIN_A` plus the battery's reaction margin, `battery/reaction.py`; the plan's charge cap counts the
+  same), counted on the phases the plant spreads its charge over (`ExecInputs.charge_phases`): a plant
   that charges on one phase gets that one phase's room, not three. A sale (`export_discharge`) starts, also as a
   change of action, only under the hold's start rule less its own share on each phase (`hold_headroom_ok`): in a
-  commanded discharge the plant may spread its output evenly and stop covering the loaded phase.
+  commanded discharge the plant may spread its output evenly and stop covering the loaded phase. Between the
+  timer's looks the shell checks the fuse on each reading of the site's meter (`fuse_look_needed`,
+  `control/fuse_watch.py`) and runs the look at once where the running command must give way.
   Unlike evcc, the battery's charge counts against the main fuse. With the site's solar priority "car first" a
   charger held below what it asked makes the battery yield (`YIELD_STEP_KW` below its measured grid charge, one step
   per `RATE_UP_DWELL_S`, so the car's regulator has time to follow); with "battery first" the
@@ -110,7 +114,7 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   (`ExecInputs.phase_caps_kw`, `gate.grid_charge_phase_caps_kw`), a grid charge is written as three targets instead
   of the brand's own balanced charge (`phase_charge_kw`). Each phase gets at most its HA-down cap and at most its
   own live room (what the plant already takes on that phase, by its own power per phase, plus that phase's headroom
-  less `HEADROOM_MARGIN_A`, less what the plant puts out on it now, which a target ends); the plan's power and the battery's rating bound the sum, spread as evenly as the caps
+  less the charge margin, less what the plant puts out on it now, which a target ends); the plan's power and the battery's rating bound the sum, spread as evenly as the caps
   allow (`gate.phase_split_kw`). The targets stay if Home Assistant stops, so every one of them is within the cap
   that keeps its phase under the fuse at the house's learned peak. A phase's charge is a whole number of amps
   (`PHASE_STEP_A`, rounded down), so a reading that wobbles writes nothing. It goes down at once
@@ -268,6 +272,7 @@ from .const import (
     Phase,
 )
 from .core import Executor
+from .fuse_check import fuse_look_needed
 from .fuse import (
     OWN_IMPORT_UNKNOWN_A,
     _finite3,
@@ -305,6 +310,7 @@ __all__ = [
     "DAILY_WRITE_CAP",
     "FIXED_CHARGE_JUDGE_KW",
     "HEADROOM_MARGIN_A",
+    "fuse_look_needed",
     "HOLD_CHARGE_KW",
     "HOLD_CHARGE_S",
     "LAPSES_A_DAY",

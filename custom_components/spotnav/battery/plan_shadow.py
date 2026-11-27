@@ -20,7 +20,10 @@ or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0
   is no plan, and the reason is logged. The floor (`ASSUMED_MIN_SOC_PCT`) and the round trip are assumed, and said to be.
 * **Plan again** (`replan_trigger`): at the start, when the prices change (the next day's at 13:00), when the house
   forecast refreshes (hourly) or the hour turns, when the cars' plans or the battery's facts change, and when the
-  SoC is more than `SOC_DEVIATION_PCT` off the plan's (at most every `SOC_REPLAN_MIN_S`).
+  SoC is more than `SOC_DEVIATION_PCT` off the plan's (at most every `SOC_REPLAN_MIN_S`), and at the quarter hour
+  after one whose grid charge delivered materially less than planned while SpotNav controlled the battery
+  (`charge_short`: short by more than `CHARGE_SHORT_SHARE` and `CHARGE_SHORT_KWH`). The running slot's action still
+  changes only for a gain above `keep_min_gain`.
 * **Stability** (`keep_min_gain`): the running slot keeps the action the plan before gave it unless the new plan is
   better by more than `KEEP_MIN_MINOR` or `KEEP_DAY_SHARE` of a day's cost (Predbat item 6).
 * **Reasons** (`explain`): each slot's reasons as stable codes with typed params (Predbat item 8, the same pattern
@@ -125,6 +128,12 @@ TRIGGER_FORECAST: Final = "forecast"
 TRIGGER_HOUR: Final = "hour"
 TRIGGER_INPUTS: Final = "inputs"
 TRIGGER_SOC: Final = "soc_deviation"
+TRIGGER_CHARGE_SHORT: Final = "charge_short"
+#: A quarter hour's grid charge that delivered less than the plan's power by more than this share and this much
+#: (kWh) plans again at the next quarter hour (`charge_short`): the fuse guard or the car held it back, and waiting
+#: for the hour or `SOC_DEVIATION_PCT` keeps a plan that counts on energy the battery is not getting.
+CHARGE_SHORT_SHARE: Final = 0.2
+CHARGE_SHORT_KWH: Final = 0.5
 
 # Why there is no plan.
 NO_BATTERY: Final = "no_battery"
@@ -315,6 +324,39 @@ def import_cap_kw(
     return min(caps) if caps else None
 
 
+@dataclass(frozen=True, slots=True)
+class ChargeRoom:
+    """What the fuse guard lets a grid charge fill (`charge_import_cap_kw`): `cap_kw` the fuse less the site's safety
+    margin and the guard's charge margin (`BatteryControl.charge_margin_a`) as three-phase power (one phase's on a
+    single-phase site), `house_share` the tightest phase's share of the house's own current (1/3 balanced, never
+    less), `basis` where that share comes from (the diagnostics')."""
+
+    cap_kw: float | None
+    house_share: float = 1.0 / 3.0
+    basis: str = "balanced"
+
+
+def charge_import_cap_kw(slot_cap_kw: float | None, room: ChargeRoom | None, house_kw: float) -> float | None:
+    """The most the site may import while the battery grid-charges in a slot (kW, `PlanSlot.charge_import_cap_kw`).
+
+    The live clamp sizes a balanced charge by the least headroom on a phase, three times over
+    (`executor/fuse.py`): the grid's draw with the charge stays under three times the tightest phase's room. In
+    three-phase terms that is `room.cap_kw` less the house's load beyond a balanced share on its tightest phase,
+    `house_kw (3 share - 1)` (0 for a balanced house): the house counted as if every phase carried what its most
+    loaded phase does. The cars and the sun are taken as balanced (a car's charger follows the fuse itself, the
+    plant's output follows its phases). Never above the slot's own import cap (`slot_cap_kw`, which holds the import
+    target's held level too); never below 0. `None` without a room (no fuse known): only `import_cap_kw` bounds the
+    slot, as before."""
+    if room is None or room.cap_kw is None or not _finite(room.cap_kw):
+        return None
+    share = room.house_share if _finite(room.house_share) else 1.0 / 3.0
+    share = min(max(share, 1.0 / 3.0), 1.0)
+    cap = float(room.cap_kw) - max(house_kw, 0.0) * (3.0 * share - 1.0)
+    if slot_cap_kw is not None and _finite(slot_cap_kw):
+        cap = min(cap, float(slot_cap_kw))
+    return max(cap, 0.0)
+
+
 def car_kw_in(start: datetime, end: datetime, windows: Iterable[tuple[datetime, datetime, float]]) -> float:
     """The cars' planned charge over `[start, end)` (kW, the mean): each window's power for its share of the slot."""
     span = (end - start).total_seconds()
@@ -341,6 +383,7 @@ def build_slots(
     ceilings: Mapping[datetime, tuple[float, float] | tuple[float, float, date | None]] | None = None,
     grid_charge_cap_kw: float | None = None,
     export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
 ) -> tuple[tuple[PlanSlot, ...], tuple[str, ...]]:
     """The plan's slots from now (see the module) and what was assumed. `house_by_hour` is keyed by the local hour's
     start (UTC), `solar_wh_by_hour` by the UTC hour's start; an hour the solar forecast does not hold has no sun.
@@ -356,7 +399,10 @@ def build_slots(
 
     `export_cap_kw`: the most the site may export, every slot (a single-phase site's one phase at its fuse,
     `plan_runtime.site_export_cap_kw`): a sale is planned within it and sun beyond it is not sold; `None` is no
-    bound. A slot whose sell price is below zero exports nothing either way (`export_curtail.curtail_slots`)."""
+    bound. A slot whose sell price is below zero exports nothing either way (`export_curtail.curtail_slots`).
+
+    `charge_room`: what the fuse guard lets a grid charge fill, every slot (`charge_import_cap_kw`, with the slot's
+    own house load); `None` leaves the charge bound by `cap_kw` alone."""
     estimates: list[str] = []
     if solar_wh_by_hour is None:
         estimates.append(EST_NO_SOLAR)
@@ -407,6 +453,7 @@ def build_slots(
                 soft_cap_kw=soft_kw,
                 peak_price=peak_price,
                 peak_day=peak_day,
+                charge_import_cap_kw=charge_import_cap_kw(slot_cap, charge_room, max(0.0, float(house))),
             )
         )
         if len(slots) >= MAX_SLOTS:
@@ -471,6 +518,19 @@ def expected_soc_at(slots: Sequence[PlannedSlot], soc_at_plan: float, moment: da
     return None
 
 
+def charge_short(bucket: Bucket | None) -> bool:
+    """Whether a quarter hour that ran a grid charge (`Bucket.ran_action`) delivered less than the plan's power
+    (`Bucket.ran_kw` over the quarter hour) by more than `CHARGE_SHORT_SHARE` of it and `CHARGE_SHORT_KWH`: the
+    battery's charge on the AC side, scaled to the whole quarter hour. A quarter hour measured too little says
+    nothing."""
+    if bucket is None or bucket.ran_action != ACTION_GRID_CHARGE or bucket.ran_kw is None or not bucket.covered:
+        return False
+    planned = max(float(bucket.ran_kw), 0.0) * BUCKET.total_seconds() / 3600.0
+    delivered = max(bucket.scaled(bucket.battery_ac), 0.0)
+    short = planned - delivered
+    return short > CHARGE_SHORT_KWH and short > CHARGE_SHORT_SHARE * planned
+
+
 def soc_by_hour_end(decisions: Iterable[SlotDecision], tz: str) -> dict[datetime, float]:
     """The planned SoC at each local hour's end, keyed by the hour's start (the forecast log's shape): the SoC of the
     slot that ends the hour."""
@@ -503,8 +563,10 @@ def replan_trigger(
     inputs_key: Any,
     soc_now: float | None,
     expected_soc: float | None,
+    charge_short: bool = False,
 ) -> str | None:
-    """Why to plan again now, or `None` (see the module)."""
+    """Why to plan again now, or `None` (see the module). `charge_short`: the quarter hour that ended was a grid
+    charge short of its plan (`charge_short`)."""
     if memory.planned_at is None:
         return TRIGGER_START
     if prices_key != memory.prices_key:
@@ -515,6 +577,8 @@ def replan_trigger(
         return TRIGGER_HOUR
     if inputs_key != memory.inputs_key:
         return TRIGGER_INPUTS
+    if charge_short:
+        return TRIGGER_CHARGE_SHORT
     if (
         soc_now is not None
         and expected_soc is not None

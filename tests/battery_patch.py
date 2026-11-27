@@ -46,6 +46,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "control.life",
         "control.look",
         "control.per_phase",
+        "control.reaction_watch",
         "control.report",
         "control.status",
         "control.stored",
