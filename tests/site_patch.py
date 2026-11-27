@@ -42,6 +42,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.regulation",
         "site_capacity_controller.resume",
         "site_capacity_controller.sign_check",
+        "site_capacity_controller.switched",
         "site_capacity_controller.target",
         "site_capacity_controller.target_release",
         "site_capacity_controller.target_status",
