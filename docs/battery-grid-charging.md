@@ -32,8 +32,10 @@ plant not known to balance its charge, all of it on that one phase. On a Marstek
 is also never more than the battery's own *Set Charge Power* takes (its maximum in Home Assistant).
 
 * **The first week: a cautious rule.** With fewer than seven days learned, the house is taken to draw the house
-  forecast's high figure for the hour, at least 4 kW, all of it on one phase (17 A). On a 20 A fuse that leaves no
-  grid charge worth running; on 25 A about 3.9 kW. Self-consumption runs as usual meanwhile.
+  forecast's high figure for the hour, at least a figure that follows the main fuse, all of it on one phase: 4 kW
+  (17 A) on 20 and 25 A, 2.56 kW (11 A) on a 16 A flat, 5.6 kW on 35 A and above, never less than one 10 A circuit.
+  On a 20 A fuse that leaves no grid charge worth running; on 25 A about 3.9 kW, on 16 A about 2 kW.
+  Self-consumption runs as usual meanwhile.
 * **From seven days: the learned peaks, with a further margin.** SpotNav keeps each phase's largest one-minute
   current of the last four weeks (the site meter's reading less the chargers' and the battery's share). The cap then
   takes the largest phase's peak as the house on every phase, plus 2 A, plus a further margin: 4 A at seven days,
@@ -82,7 +84,8 @@ SpotNav therefore lets the limit replace the cap above only when both hold:
 * the limit reads **at most three times the fuse (less the 2 A margin), less twice the largest phase's house peak
   and twice the chargers' last currents**, in amps over the phases. That is the value at which a phase at its peak,
   with the other two quiet, still stays under the fuse when the plant shares out what the limit leaves. The house
-  peak is the same as for the cap: the learned one, and 4 kW on one phase until then.
+  peak is the same as for the cap: the learned one, and the cautious rule's figure on one phase until then (4 kW
+on 20 A).
 
 The rule rests on two things about the plant, and is refused where they do not hold:
 
@@ -226,7 +229,7 @@ amps (rounded down), the sum at most the plan's power and the battery's rating, 
 Assistant stops, as any command does, so every one of them is sized to keep its own phase under the fuse with the
 house at that phase's learned peak. With learned peaks of 13.6 A, 18 A and 17.4 A on a 20 A fuse the balanced charge
 gets nothing, and per phase L1 gets 4 A (0.92 kW) and L2 and L3 nothing (L3's 0.6 A is no whole amp). Until the peaks are learned the cautious rule
-(4 kW on any one phase) applies to every phase, which leaves nothing on 20 A either way.
+(4 kW on any one phase on 20 A) applies to every phase, which leaves nothing on 20 A either way.
 
 **Sigenergy** does this with independent phase power control: in Remote EMS with the control mode *PCS Remote
 Control* the plant follows `Phase A/B/C active power fixed adjustment` (negative charges from that phase). For

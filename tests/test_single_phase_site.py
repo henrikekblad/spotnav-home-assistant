@@ -108,7 +108,7 @@ def test_battery_grid_charge_cap_on_one_phase() -> None:
     one = gate.grid_charge_cap_kw(
         100.0, 400.0, margin_a=2.0, cars_a=10.0, house_peak_kw=2.0, plant_phases=1,
     )
-    house_a = gate.HOUSE_PEAK_DEFAULT_KW * 1000.0 / (400.0 / math.sqrt(3.0))
+    house_a = gate.house_peak_default_kw(100.0, 400.0) * 1000.0 / (400.0 / math.sqrt(3.0))
     assert one is not None
     assert math.isclose(one, (100.0 - 2.0 - 10.0 - house_a) * (400.0 / math.sqrt(3.0)) / 1000.0)
     three = gate.grid_charge_cap_kw(

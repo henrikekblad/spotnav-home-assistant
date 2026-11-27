@@ -28,6 +28,7 @@ from custom_components.spotnav.battery.gate import (
     grid_charge_cap_kw,
     grid_charge_phase_caps_kw,
     ha_down_accepted_cap_kw,
+    house_peak_default_kw,
     import_limit_holds,
     import_limit_max_kw,
     import_limit_phase_holds,
@@ -183,6 +184,59 @@ def _cap(fuse_a: float | None = 25.0, *, cars_a: float = 0.0, peak: float | None
          limit: float | None = None, acts: bool = False) -> float | None:
     return grid_charge_cap_kw(fuse_a, 400.0, margin_a=2.0, cars_a=cars_a, house_peak_kw=peak, plant_phases=phases,
                               import_limit_kw=limit, import_limit_acts=acts)
+
+
+def test_the_house_peak_before_learning_scales_with_the_fuse_and_never_drops_below_one_circuit() -> None:
+    """Before the phases' peaks are learned the house's peak on one phase follows the main fuse: 4 kW on 20 and 25 A
+    as before, less on a flat's 16 A, more on a 35 A villa (and no more beyond it), never below one 10 A circuit."""
+    volts = 400.0 / 3 ** 0.5
+    assert house_peak_default_kw(20.0, 400.0) == HOUSE_PEAK_DEFAULT_KW
+    assert house_peak_default_kw(25.0, 400.0) == HOUSE_PEAK_DEFAULT_KW
+    assert house_peak_default_kw(16.0, 400.0) == pytest.approx(2.56)
+    assert house_peak_default_kw(35.0, 400.0) == pytest.approx(5.6)
+    assert house_peak_default_kw(63.0, 400.0) == pytest.approx(5.6)
+    assert house_peak_default_kw(10.0, 400.0) == pytest.approx(10.0 * volts / 1000)
+    # The fuse unknown: the old figure.
+    assert house_peak_default_kw(None, 400.0) == HOUSE_PEAK_DEFAULT_KW
+    # A 16 A flat now leaves a grid charge (16 - 2 - 11.1 A a phase); 4 kW on one phase left none.
+    small = grid_charge_cap_kw(16.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, plant_phases=3)
+    assert small == pytest.approx((16.0 - 2.0 - 2560.0 / volts) * 3 * volts / 1000)
+    assert small is not None and small > MIN_RATE_KW
+    assert (16.0 - 2.0 - HOUSE_PEAK_DEFAULT_KW * 1000 / volts) * 3 * volts / 1000 < MIN_RATE_KW
+    # A 35 A villa is reckoned with a larger house: a smaller cap than the old 4 kW gave.
+    large = grid_charge_cap_kw(35.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, plant_phases=3)
+    assert large == pytest.approx((35.0 - 2.0 - 5600.0 / volts) * 3 * volts / 1000)
+
+
+def test_the_house_s_measured_hours_only_ever_lower_the_fuse_s_house_peak() -> None:
+    """A week of the house's hours (`SiteDemand.house_hour_peak_kw`): the highest all on one phase times 1.5, when
+    that is below the fuse's figure; never above it, never below 10 A on one phase."""
+    volts = 400.0 / 3 ** 0.5
+    # A quiet 25 A house whose highest hour was 2 kW: 3 kW on one phase instead of 4.
+    assert house_peak_default_kw(25.0, 400.0, 2.0) == pytest.approx(3.0)
+    # A heat pump's 8 kW hours (spread over three phases) never raise it.
+    assert house_peak_default_kw(25.0, 400.0, 8.0) == HOUSE_PEAK_DEFAULT_KW
+    assert house_peak_default_kw(16.0, 400.0, 8.0) == pytest.approx(2.56)
+    # A flat's 1 kW hours: the 10 A circuit's floor.
+    assert house_peak_default_kw(16.0, 400.0, 1.0) == pytest.approx(10.0 * volts / 1000)
+    # Not finite or negative: the fuse's figure alone.
+    assert house_peak_default_kw(25.0, 400.0, float("nan")) == HOUSE_PEAK_DEFAULT_KW
+    assert house_peak_default_kw(25.0, 400.0, -1.0) == HOUSE_PEAK_DEFAULT_KW
+    # Every HA-down rule takes it: the balanced cap, the caps per phase and the import limit's most.
+    cap = grid_charge_cap_kw(
+        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, plant_phases=3, house_hour_peak_kw=2.0,
+    )
+    assert cap == pytest.approx((25.0 - 2.0 - 3000.0 / volts) * 3 * volts / 1000)
+    phase = grid_charge_phase_caps_kw(
+        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=2.0,
+    )
+    assert phase == pytest.approx(((25.0 - 2.0 - 3000.0 / volts) * volts / 1000,) * 3)
+    most = import_limit_max_kw(25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=2.0)
+    assert most == pytest.approx((3 * 23.0 - 2 * 3000.0 / volts) * volts / 1000)
+    # The hour's p90 still raises it.
+    assert grid_charge_cap_kw(
+        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=4.0, plant_phases=3, house_hour_peak_kw=2.0,
+    ) == pytest.approx(_cap())
 
 
 def test_the_grid_charge_cap_keeps_every_phase_under_the_fuse_with_home_assistant_down() -> None:

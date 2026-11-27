@@ -1857,8 +1857,9 @@ async def test_the_chargers_last_currents_count_against_the_grid_charge_cap(
     monkeypatch.setattr(type(controller), "charger_allowed_a", lambda self, entry_id: 10.0)
     assert control._cars_allowed_a() == 10.0
     volts = 400.0 / 3 ** 0.5
+    # The house before its peaks are learned on 40 A: 5.6 kW on one phase (`gate.house_peak_default_kw`).
     assert control._grid_charge_cap_kw(dt_util.now(), control.options()) == pytest.approx(
-        (40.0 - 2.0 - 10.0 - 4000.0 / volts) * 3 * volts / 1000
+        (40.0 - 2.0 - 10.0 - 5600.0 / volts) * 3 * volts / 1000
     )
 
 

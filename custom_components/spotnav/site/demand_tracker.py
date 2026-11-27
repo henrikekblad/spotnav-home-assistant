@@ -58,6 +58,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 import logging
+import math
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
@@ -996,6 +997,26 @@ class SiteDemand:
         if tracker.month is not None:
             months[tracker.month] = tracker.hours
         return months
+
+    def house_hour_peak_kw(self, min_hours: int) -> float | None:
+        """The house's highest hourly mean (kW) over the hours the tracker keeps, for the battery's HA-down rule before
+        the phases' peaks are learned (`battery/gate.house_peak_default_kw`); `None` with fewer than `min_hours`
+        complete hours. An hour counts at the larger of its load less the battery (`ex_battery_kw`: a battery's
+        discharge counted back in) and its import less the chargers (`house_kw`); an hour with neither (one read
+        from Home Assistant's statistics) at its whole import, the chargers in it: never less than the house drew
+        from the grid. An incomplete hour does not count."""
+        peak: float | None = None
+        count = 0
+        for hour in (*self.tracker.previous, *self.tracker.hours):
+            if hour.incomplete:
+                continue
+            parts = [v for v in (hour.ex_battery_kw, hour.house_kw) if v is not None and math.isfinite(v)]
+            value = max(parts) if parts else hour.kw
+            if not math.isfinite(value):
+                continue
+            count += 1
+            peak = max(value, 0.0) if peak is None else max(peak, value)
+        return peak if count >= min_hours else None
 
     def power_month(
         self,

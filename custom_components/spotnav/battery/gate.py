@@ -42,7 +42,9 @@ The site's options (`Options`, kept in the site entry's data beside its other se
   while Home Assistant is down (`grid_charge_cap_kw`; Sigenergy has no dead-man: a command stays until something
   writes it). The house's peak is each phase's own, learned from the site's meter (`site/phase_peaks.py`, the days
   before it from the recorder's history), once a week of it is kept, with a further margin that falls to
-  nothing at two weeks; until then a peak of at least `HOUSE_PEAK_DEFAULT_KW` all on one phase. Where the plant
+  nothing at two weeks; until then a peak all on one phase that scales with the main fuse (4 kW on 20 and 25 A,
+  less on a smaller fuse, up to 5.6 kW on a larger one), lowered by the house's highest measured hour once a week
+  of them is kept, never below 10 A (`house_peak_default_kw`). Where the plant
   takes a target per phase (`commands.PhaseControl`, verified as the mode `per_phase`) the cap is each phase's own
   (`grid_charge_phase_caps_kw`), so a house that loads one phase leaves the others' room to the charge. Where the
   plant's own dead-man or lease, renewed by SpotNav, was **measured** on this firmware (`expiry_lifts`: the recipe's
@@ -209,8 +211,28 @@ SUITABLE_HEADROOM_A: Final = 4.0
 #: The phases a learned house peak is kept for (`site/phase_peaks.py`).
 PHASE_NAMES: Final = ("L1", "L2", "L3")
 _PHASE_NAMES: Final = PHASE_NAMES
-#: The house's normal peak when its forecast has no p90 for the hour (kW), for the grid charge cap.
+#: The house's peak on one phase before its phases' peaks are learned (kW, `house_peak_default_kw`), on a main fuse
+#: of `HOUSE_PEAK_REFERENCE_FUSE_A`, the usual villa's; also the figure where the fuse is not known.
 HOUSE_PEAK_DEFAULT_KW: Final = 4.0
+#: The main fuse `HOUSE_PEAK_DEFAULT_KW` is reckoned for (A): another fuse scales it, since a fuse is sized to the
+#: house it feeds (16 A: 2.56 kW, 35 A: 5.6 kW).
+HOUSE_PEAK_REFERENCE_FUSE_A: Final = 25.0
+#: From this main fuse up (A) the scaled figure is never below `HOUSE_PEAK_DEFAULT_KW`: 20 A is the smallest fuse of
+#: a house with electric heating, whose 4 kW on one phase stays as it was; only a smaller fuse (a flat, a house
+#: heated otherwise) scales down, a larger one up.
+HOUSE_PEAK_FULL_FROM_FUSE_A: Final = 20.0
+#: The scaling stops at this main fuse (A, 5.6 kW): beyond a large villa's fuse the extra amps feed three-phase loads
+#: (a heat pump's heater, a sauna, a workshop), not one phase.
+HOUSE_PEAK_SCALE_MAX_FUSE_A: Final = 35.0
+#: The least house peak on one phase (A) whatever the fuse or the history says: one ordinary circuit at its 10 A
+#: breaker (a kettle, a heater), which any house can switch on at any moment.
+HOUSE_PEAK_FLOOR_A: Final = 10.0
+#: The house's highest measured hour (all of it on one phase) times this stands in for its peak: an hour's mean hides
+#: the minutes above it (a kettle, an oven).
+HOUSE_PEAK_HOUR_FACTOR: Final = 1.5
+#: The measured hours (`site/demand_tracker.SiteDemand.house_hour_peak_kw`) needed before they count: a week, so
+#: every weekday's evening is in them.
+HOUSE_PEAK_MIN_HOURS: Final = 168
 #: A grid charge below this is not worth running (kW); the executor imports it.
 MIN_RATE_KW: Final = 0.5
 #: The longest a command's own measured expiry (`commands.Expiry`, `expiry_lifts`) may take to stop a charge per
@@ -946,23 +968,46 @@ def _learned_peaks(house_phase_peaks_a: Mapping[str, float] | None) -> list[floa
     return peaks
 
 
+def house_peak_default_kw(
+    main_fuse_a: float | None, volts_between_phases: float, house_hour_peak_kw: float | None = None,
+) -> float:
+    """The house's peak on one phase (kW) the HA-down rules take before its phases' peaks are learned.
+
+    `HOUSE_PEAK_DEFAULT_KW` scaled with the main fuse from `HOUSE_PEAK_REFERENCE_FUSE_A` (a 16 A flat is not a 35 A
+    villa), never below `HOUSE_PEAK_DEFAULT_KW` from `HOUSE_PEAK_FULL_FROM_FUSE_A` up (20 and 25 A keep 4 kW) and no
+    further than `HOUSE_PEAK_SCALE_MAX_FUSE_A` (5.6 kW at most); where the site measured enough hours
+    (`house_hour_peak_kw`: the house's highest hourly mean over at least `HOUSE_PEAK_MIN_HOURS`, `None` before)
+    that hour all on one phase times `HOUSE_PEAK_HOUR_FACTOR`, when it is smaller: the history only ever lowers the
+    fuse's figure, never raises it (a heat pump's hours are spread over three phases). Never below
+    `HOUSE_PEAK_FLOOR_A` on one phase. The fuse unknown: `HOUSE_PEAK_DEFAULT_KW`."""
+    if main_fuse_a is None or not math.isfinite(main_fuse_a) or main_fuse_a <= 0 or not volts_between_phases > 0:
+        return HOUSE_PEAK_DEFAULT_KW
+    peak = HOUSE_PEAK_DEFAULT_KW * min(main_fuse_a, HOUSE_PEAK_SCALE_MAX_FUSE_A) / HOUSE_PEAK_REFERENCE_FUSE_A
+    if main_fuse_a >= HOUSE_PEAK_FULL_FROM_FUSE_A:
+        peak = max(peak, HOUSE_PEAK_DEFAULT_KW)
+    if house_hour_peak_kw is not None and math.isfinite(house_hour_peak_kw) and house_hour_peak_kw >= 0:
+        peak = min(peak, house_hour_peak_kw * HOUSE_PEAK_HOUR_FACTOR)
+    return max(peak, HOUSE_PEAK_FLOOR_A * phase_volts(volts_between_phases) / 1000.0)
+
+
 def house_peaks_a(
     volts_between_phases: float, house_peak_kw: float | None, house_phase_peaks_a: Mapping[str, float] | None = None,
+    default_kw: float = HOUSE_PEAK_DEFAULT_KW,
 ) -> tuple[float, float, float]:
     """The house's peak on L1, L2 and L3 (A) that every HA-down rule reckons with.
 
     With the learned peaks (`house_phase_peaks_a`, with their margins, `site/phase_peaks.py` `Learned.phase_peaks`)
     each phase's own, never below the house forecast's p90 for the hour spread evenly over the three phases (what
     the house is expected to reach at least, on a day colder than the days learned). Without them the conservative
-    rule: the larger of that p90 and `HOUSE_PEAK_DEFAULT_KW`, all on one phase, and since any phase can be that
-    one, on each."""
+    rule: the larger of that p90 and `default_kw` (`house_peak_default_kw`), all on one phase, and since any phase can
+    be that one, on each."""
     volts = phase_volts(volts_between_phases)
     learned = _learned_peaks(house_phase_peaks_a)
     known = house_peak_kw is not None and math.isfinite(house_peak_kw)
     if learned is not None:
         floor_a = max(house_peak_kw, 0.0) * 1000.0 / (3.0 * volts) if known else 0.0  # type: ignore[arg-type]
         return (max(learned[0], floor_a), max(learned[1], floor_a), max(learned[2], floor_a))
-    peak = max(HOUSE_PEAK_DEFAULT_KW, house_peak_kw) if known else HOUSE_PEAK_DEFAULT_KW  # type: ignore[type-var]
+    peak = max(default_kw, house_peak_kw) if known else default_kw  # type: ignore[type-var]
     amps = peak * 1000.0 / volts
     return (amps, amps, amps)
 
@@ -977,6 +1022,7 @@ def _fuse_known(main_fuse_a: float | None, volts_between_phases: float, cars_a: 
 def import_limit_max_kw(
     main_fuse_a: float | None, volts_between_phases: float, *, margin_a: float, cars_a: float,
     house_peak_kw: float | None, house_phase_peaks_a: Mapping[str, float] | None = None,
+    house_hour_peak_kw: float | None = None,
 ) -> float | None:
     """The largest value of the plant's own grid import limit (kW) that keeps every phase under the fuse with Home
     Assistant down; `None` when the fuse or the chargers cannot be read (no value guards then).
@@ -995,15 +1041,17 @@ def import_limit_max_kw(
 
         L  <=  3 (fuse - margin) - 2 (p_max + cars)
 
-    with `p_max` the largest phase's house peak (`house_peaks_a`: learned, else the conservative 4 kW on one
-    phase) and the chargers' last currents (`cars_a`) counted as one phase's load, as the cap counts them (a
-    three-phase car would count for nothing here: the plant's limit sees its whole draw). The form that takes every
-    phase at its peak at once, `3 (fuse - margin) - sum(p_max - p_i)`, is **not** safe: it leaves the charge the room
-    of the quiet phases, and a third of that lands on the loaded one (18 A on L2 alone on a 20 A fuse: 27 A)."""
+    with `p_max` the largest phase's house peak (`house_peaks_a`: learned, else the conservative rule on one phase,
+    `house_peak_default_kw`) and the chargers' last currents (`cars_a`) counted as one phase's load, as the cap
+    counts them (a three-phase car would count for nothing here: the plant's limit sees its whole draw). The form
+    that takes every phase at its peak at once, `3 (fuse - margin) - sum(p_max - p_i)`, is **not** safe: it leaves
+    the charge the room of the quiet phases, and a third of that lands on the loaded one (18 A on L2 alone on a 20 A
+    fuse: 27 A)."""
     if not _fuse_known(main_fuse_a, volts_between_phases, cars_a):
         return None
     assert main_fuse_a is not None
-    worst_a = max(house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a))
+    default_kw = house_peak_default_kw(main_fuse_a, volts_between_phases, house_hour_peak_kw)
+    worst_a = max(house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a, default_kw))
     amps = 3.0 * (main_fuse_a - margin_a) - 2.0 * (worst_a + max(cars_a, 0.0))
     return max(amps, 0.0) * phase_volts(volts_between_phases) / 1000.0
 
@@ -1011,13 +1059,14 @@ def import_limit_max_kw(
 def import_limit_holds(
     import_limit_kw: float | None, main_fuse_a: float | None, volts_between_phases: float, *, margin_a: float = 0.0,
     cars_a: float = 0.0, house_peak_kw: float | None = None, house_phase_peaks_a: Mapping[str, float] | None = None,
+    house_hour_peak_kw: float | None = None,
 ) -> bool:
     """Whether the plant's own grid import limit reads a value that keeps the worst phase under the fuse
     (`import_limit_max_kw`). A limit that reads nothing, or one too small to leave a grid charge worth running
     beside it (`MIN_RATE_KW`), guards nothing."""
     most = import_limit_max_kw(
         main_fuse_a, volts_between_phases, margin_a=margin_a, cars_a=cars_a, house_peak_kw=house_peak_kw,
-        house_phase_peaks_a=house_phase_peaks_a,
+        house_phase_peaks_a=house_phase_peaks_a, house_hour_peak_kw=house_hour_peak_kw,
     )
     return (
         most is not None and most >= MIN_RATE_KW and import_limit_kw is not None and math.isfinite(import_limit_kw)
@@ -1228,7 +1277,7 @@ def grid_charge_phase_caps_kw(
     main_fuse_a: float | None, volts_between_phases: float, *, margin_a: float, cars_a: float,
     house_peak_kw: float | None, house_phase_peaks_a: Mapping[str, float] | None = None,
     expiry_lifts: bool | tuple[bool, bool, bool] = False, accept_ha_down: bool = False,
-    site_margin_a: float | None = None, own_import_a: float = 0.0,
+    site_margin_a: float | None = None, own_import_a: float = 0.0, house_hour_peak_kw: float | None = None,
 ) -> tuple[float, float, float]:
     """The most a grid charge may be commanded at on L1, L2 and L3 (kW) where the plant takes a target per phase,
     so that no phase passes the fuse even if Home Assistant stops while it runs (the targets stay, as each charger's
@@ -1281,7 +1330,8 @@ def grid_charge_phase_caps_kw(
         ) * volts / 1000.0
         room = [most, most, most]
     else:
-        house = house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a)
+        default_kw = house_peak_default_kw(main_fuse_a, volts_between_phases, house_hour_peak_kw)
+        house = house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a, default_kw)
         room = [max(main_fuse_a - margin_a - max(cars_a, 0.0) - own_a - peak, 0.0) * volts / 1000.0 for peak in house]
     out = [lifted if lifts[index] else room[index] for index in range(3)]
     return (out[0], out[1], out[2])
@@ -1311,7 +1361,7 @@ def grid_charge_cap_kw(
     house_peak_kw: float | None, plant_phases: int, import_limit_kw: float | None = None,
     import_limit_acts: bool = False, house_phase_peaks_a: Mapping[str, float] | None = None,
     import_limit_per_phase: bool = False, phase_margin_a: float | None = None, accept_ha_down: bool = False,
-    expiry_lifts: bool = False, own_import_a: float = 0.0,
+    expiry_lifts: bool = False, own_import_a: float = 0.0, house_hour_peak_kw: float | None = None,
 ) -> float | None:
     """The most a grid charge may be commanded at (kW), so that no phase passes the fuse even if Home Assistant
     stops while it runs (Sigenergy has no dead-man: the command stays, and so does each charger's last current).
@@ -1320,7 +1370,8 @@ def grid_charge_cap_kw(
     (`cars_a`, each at its last current, all counted on that phase), less the house's peak: with
     `house_phase_peaks_a` (the learned peaks with their margins, `site/phase_peaks.py` `Learned.phase_peaks`) the
     largest phase's, taken as the house on every phase; without them the larger of the house forecast's p90 for the
-    hour and `HOUSE_PEAK_DEFAULT_KW`, all on that one phase. The learned peaks replace that rule, so the cap may be
+    hour and `house_peak_default_kw` (the fuse's figure, lowered by `house_hour_peak_kw`, the house's highest measured
+    hour), all on that one phase. The learned peaks replace that rule, so the cap may be
     larger or smaller than it gave; they are never taken below the forecast's p90 for the hour spread evenly over
     three phases (what the house is expected to reach at least, on a day colder than the days learned); the battery's charge takes
     `1 / plant_phases` of its power on each phase (Sigenergy's three-phase plants balance it). `None` (no cap of this
@@ -1353,7 +1404,7 @@ def grid_charge_cap_kw(
         return None
     if import_limit_acts and import_limit_holds(
         import_limit_kw, main_fuse_a, volts_between_phases, margin_a=margin_a, cars_a=cars_a,
-        house_peak_kw=house_peak_kw, house_phase_peaks_a=house_phase_peaks_a,
+        house_peak_kw=house_peak_kw, house_phase_peaks_a=house_phase_peaks_a, house_hour_peak_kw=house_hour_peak_kw,
     ):
         return None
     if not _fuse_known(main_fuse_a, volts_between_phases, cars_a):
@@ -1370,7 +1421,8 @@ def grid_charge_cap_kw(
         )
     assert main_fuse_a is not None
     volts = phase_volts(volts_between_phases)
-    house_a = max(house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a))
+    default_kw = house_peak_default_kw(main_fuse_a, volts_between_phases, house_hour_peak_kw)
+    house_a = max(house_peaks_a(volts_between_phases, house_peak_kw, house_phase_peaks_a, default_kw))
     room_a = main_fuse_a - margin_a - max(cars_a, 0.0) - own_a - house_a
     phases = min(max(int(plant_phases), 1), 3)
     return max(room_a, 0.0) * phases * volts / 1000.0
