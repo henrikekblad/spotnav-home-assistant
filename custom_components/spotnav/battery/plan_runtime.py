@@ -117,6 +117,7 @@ from .plan_model import (
     sell_margin_minor_per_kwh,
 )
 from .plan_shadow import (
+    BUCKET,
     EST_HOUSE_COUNTS_BATTERY,
     EST_MIN_SOC,
     EST_SOLAR_IN_HOUSE,
@@ -136,6 +137,7 @@ from .plan_shadow import (
     PriceSlot,
     ChargeRoom,
     TriggerMemory,
+    charge_short,
     battery_params,
     bucket_start,
     build_slots,
@@ -844,6 +846,9 @@ class BatteryPlanShadow:
         #: not say them; persisted.
         self.learned = LearnedBattery()
         self.memory = TriggerMemory()
+        #: The quarter hour that ended ran a grid charge short of its plan (`plan_shadow.charge_short`): the next check
+        #: plans again. Not kept over a restart.
+        self._charge_short = False
         #: The plan in force: its slots and the SoC it started from.
         self.plan: tuple[PlannedSlot, ...] = ()
         self.soc_at_plan: float | None = None
@@ -1066,6 +1071,9 @@ class BatteryPlanShadow:
         if turned:
             # After the reading above, which closed the quarter hour that just ended.
             self._learn_round_trip(now, facts)
+            ended = self.actuals.buckets.get(quarter - BUCKET)
+            if charge_short(ended) and self._controlled():
+                self._charge_short = True
 
     def _learn_round_trip(self, now: datetime, facts: BatteryFacts) -> None:
         """The round trip from the battery's own meters (`round_trip.py`), at each quarter hour's turn."""
@@ -1738,7 +1746,9 @@ class BatteryPlanShadow:
     def _check(self, now: datetime, facts: BatteryFacts) -> None:
         keys = self._keys(now, facts)
         expected = None if self.soc_at_plan is None else expected_soc_at(self.plan, self.soc_at_plan, now)
-        trigger = replan_trigger(self.memory, now, soc_now=facts.soc_pct, expected_soc=expected, **keys)
+        trigger = replan_trigger(
+            self.memory, now, soc_now=facts.soc_pct, expected_soc=expected, charge_short=self._charge_short, **keys
+        )
         if trigger is None:
             return
         if self._running:
@@ -1750,6 +1760,8 @@ class BatteryPlanShadow:
         memory.hour, memory.inputs_key = keys["hour"], keys["inputs_key"]
         if trigger == TRIGGER_SOC:
             memory.soc_replan_at = now
+        # Any plan made now counts the shortfall: it starts from the SoC as it is.
+        self._charge_short = False
         self._running = True
         self._start(self.async_plan(now, trigger), "spotnav_battery_plan")
 

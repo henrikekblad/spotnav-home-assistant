@@ -121,3 +121,53 @@ def test_without_learned_peaks_the_split_now_is_used_else_balanced(monkeypatch) 
     assert plan_runtime.tight_house_share(site, T0) == (pytest.approx(0.5), "live")  # type: ignore[arg-type]
     monkeypatch.setattr(phase_peaks, "house_phase", lambda _reading: ((0.2, 0.1, 0.1), True))
     assert plan_runtime.tight_house_share(site, T0) == (pytest.approx(1 / 3), "balanced")  # type: ignore[arg-type]
+
+
+def _shadow(control: object) -> plan_runtime.BatteryPlanShadow:
+    shadow = object.__new__(plan_runtime.BatteryPlanShadow)
+    shadow.site = SimpleNamespace(battery_control=control)
+    return shadow
+
+
+def test_the_plan_reads_the_guards_charge_margin_never_under_its_band() -> None:
+    from custom_components.spotnav.battery.executor import HEADROOM_MARGIN_A
+
+    class Control:
+        def __init__(self, answer: object) -> None:
+            self.answer = answer
+
+        def charge_margin_a(self, _now: datetime) -> object:
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+
+    assert _shadow(Control(3.5))._charge_margin_a(T0) == 3.5
+    for answer in (None, float("nan"), "2", RuntimeError("boom"), 0.5):
+        assert _shadow(Control(answer))._charge_margin_a(T0) == HEADROOM_MARGIN_A
+    assert _shadow(None)._charge_margin_a(T0) == HEADROOM_MARGIN_A
+
+
+def test_a_short_charge_plans_again_at_the_next_check_and_only_once() -> None:
+    from custom_components.spotnav.battery.plan_shadow import TRIGGER_CHARGE_SHORT, TriggerMemory
+
+    keys = {"prices_key": 1, "forecast_key": 1, "hour": T0, "inputs_key": 1}
+    shadow = object.__new__(plan_runtime.BatteryPlanShadow)
+    shadow.memory = TriggerMemory(planned_at=T0, prices_key=1, forecast_key=1, hour=T0, inputs_key=1)
+    shadow.soc_at_plan = None
+    shadow._running = False
+    shadow._charge_short = True
+    shadow._keys = lambda _now, _facts: keys  # type: ignore[method-assign]
+    started: list[str] = []
+
+    async def plan(_now: datetime, trigger: str) -> None:
+        started.append(trigger)
+
+    shadow.async_plan = plan  # type: ignore[method-assign]
+    shadow._start = lambda job, _name: job.close() or started.append("started")  # type: ignore[method-assign]
+    facts = SimpleNamespace(soc_pct=50.0)
+    shadow._check(T0, facts)  # type: ignore[arg-type]
+    assert started == ["started"] and shadow._charge_short is False
+    shadow._running = False
+    shadow._check(T0, facts)  # type: ignore[arg-type]
+    assert started == ["started"]
+    assert TRIGGER_CHARGE_SHORT == "charge_short"

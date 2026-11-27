@@ -20,7 +20,10 @@ or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0
   is no plan, and the reason is logged. The floor (`ASSUMED_MIN_SOC_PCT`) and the round trip are assumed, and said to be.
 * **Plan again** (`replan_trigger`): at the start, when the prices change (the next day's at 13:00), when the house
   forecast refreshes (hourly) or the hour turns, when the cars' plans or the battery's facts change, and when the
-  SoC is more than `SOC_DEVIATION_PCT` off the plan's (at most every `SOC_REPLAN_MIN_S`).
+  SoC is more than `SOC_DEVIATION_PCT` off the plan's (at most every `SOC_REPLAN_MIN_S`), and at the quarter hour
+  after one whose grid charge delivered materially less than planned while SpotNav controlled the battery
+  (`charge_short`: short by more than `CHARGE_SHORT_SHARE` and `CHARGE_SHORT_KWH`). The running slot's action still
+  changes only for a gain above `keep_min_gain`.
 * **Stability** (`keep_min_gain`): the running slot keeps the action the plan before gave it unless the new plan is
   better by more than `KEEP_MIN_MINOR` or `KEEP_DAY_SHARE` of a day's cost (Predbat item 6).
 * **Reasons** (`explain`): each slot's reasons as stable codes with typed params (Predbat item 8, the same pattern
@@ -125,6 +128,12 @@ TRIGGER_FORECAST: Final = "forecast"
 TRIGGER_HOUR: Final = "hour"
 TRIGGER_INPUTS: Final = "inputs"
 TRIGGER_SOC: Final = "soc_deviation"
+TRIGGER_CHARGE_SHORT: Final = "charge_short"
+#: A quarter hour's grid charge that delivered less than the plan's power by more than this share and this much
+#: (kWh) plans again at the next quarter hour (`charge_short`): the fuse guard or the car held it back, and waiting
+#: for the hour or `SOC_DEVIATION_PCT` keeps a plan that counts on energy the battery is not getting.
+CHARGE_SHORT_SHARE: Final = 0.2
+CHARGE_SHORT_KWH: Final = 0.5
 
 # Why there is no plan.
 NO_BATTERY: Final = "no_battery"
@@ -509,6 +518,19 @@ def expected_soc_at(slots: Sequence[PlannedSlot], soc_at_plan: float, moment: da
     return None
 
 
+def charge_short(bucket: Bucket | None) -> bool:
+    """Whether a quarter hour that ran a grid charge (`Bucket.ran_action`) delivered less than the plan's power
+    (`Bucket.ran_kw` over the quarter hour) by more than `CHARGE_SHORT_SHARE` of it and `CHARGE_SHORT_KWH`: the
+    battery's charge on the AC side, scaled to the whole quarter hour. A quarter hour measured too little says
+    nothing."""
+    if bucket is None or bucket.ran_action != ACTION_GRID_CHARGE or bucket.ran_kw is None or not bucket.covered:
+        return False
+    planned = max(float(bucket.ran_kw), 0.0) * BUCKET.total_seconds() / 3600.0
+    delivered = max(bucket.scaled(bucket.battery_ac), 0.0)
+    short = planned - delivered
+    return short > CHARGE_SHORT_KWH and short > CHARGE_SHORT_SHARE * planned
+
+
 def soc_by_hour_end(decisions: Iterable[SlotDecision], tz: str) -> dict[datetime, float]:
     """The planned SoC at each local hour's end, keyed by the hour's start (the forecast log's shape): the SoC of the
     slot that ends the hour."""
@@ -541,8 +563,10 @@ def replan_trigger(
     inputs_key: Any,
     soc_now: float | None,
     expected_soc: float | None,
+    charge_short: bool = False,
 ) -> str | None:
-    """Why to plan again now, or `None` (see the module)."""
+    """Why to plan again now, or `None` (see the module). `charge_short`: the quarter hour that ended was a grid
+    charge short of its plan (`charge_short`)."""
     if memory.planned_at is None:
         return TRIGGER_START
     if prices_key != memory.prices_key:
@@ -553,6 +577,8 @@ def replan_trigger(
         return TRIGGER_HOUR
     if inputs_key != memory.inputs_key:
         return TRIGGER_INPUTS
+    if charge_short:
+        return TRIGGER_CHARGE_SHORT
     if (
         soc_now is not None
         and expected_soc is not None
