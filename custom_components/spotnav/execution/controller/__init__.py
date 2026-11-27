@@ -16,14 +16,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, UTC
-from typing import Any, AsyncContextManager, Literal, Protocol, TYPE_CHECKING
+from typing import Any, Literal, TYPE_CHECKING
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import callback, Event, EventStateChangedData, HassJob, HomeAssistant, State
+from homeassistant.core import callback, Event, EventStateChangedData, HassJob, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import (
     async_call_later,
@@ -43,10 +43,6 @@ from ...const import (
     CONF_ENERGY_REGISTER_ENTITY,
     CONF_ENERGY_REGISTER_NONE,
     CONF_IDLE_POWER_W,
-    CONF_MODE,
-    CONF_OCPP_CHARGE_POINT_ID,
-    CONF_OCPP_CONNECTOR_ID,
-    CONF_OCPP_TARGET_UNRESOLVED,
     CONF_PHASE_SWITCHING,
     CONF_POWER_ENTITY,
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
@@ -55,7 +51,6 @@ from ...const import (
     DEFAULT_MIN_CURRENT_A,
     DOMAIN,
     MAX_SCHEDULE_PERIODS,
-    MODE_OCPP,
 )
 from ...repairs import CoreFailureRepairs
 from ...util import amps_at_floor
@@ -66,7 +61,6 @@ from ...vehicles.ocpp_identity import (
     energy_register_entity_for,
     OcppConnectorTarget,
     OcppCurrentControls,
-    resolve_target,
     STATUS_CONNECTOR_KEY,
 )
 from ..charger_connection import (
@@ -182,7 +176,6 @@ from ...core.ownership import (
 from ...core.replay import CLOCK_TOLERANCE_S
 from ...core.session import (
     CarEnded as EndedRecord,
-    CarEndedWait,
     ChargeSession,
     OWNER_CHARGER_SELF,
     OWNER_NONE,
@@ -255,6 +248,30 @@ from .const import (
     _AMPERE_UNITS,
     _CORE_OWNER_ORIGIN,
 )
+from .plan_record import ChargingPlan, _is_auto_identity, _parse_datetime, stored_plan
+from .records import (
+    _carries_ownership_keys,
+    _earlier_keys_newer,
+    _ended_record,
+    _record_view,
+    _report_kind,
+    async_remove_controller_store,
+    store_key,
+)
+from .results import AutomaticGate, ChargingExecutionError, CurrentRestore, RegulatedWrite, ResolvedCurrent
+from .values import (
+    _charger_maximum_from_state,
+    _optional_percent,
+    _safe_float,
+    _stored_ocpp_target,
+    _validate_current_limit_state,
+    _validate_stored_amps,
+    charger_current_range,
+    current_range_dict,
+    ocpp_target_of,
+    power_range,
+    power_start_retry_sleep,
+)
 
 if TYPE_CHECKING:
     from ...debug_day import ChargerDay
@@ -263,437 +280,6 @@ _LOGGER = logging.getLogger(__name__)
 
 
 _LOGGER = logging.getLogger(__name__)
-
-
-class AutomaticGate(Protocol):
-    """The execution boundary's answer to "may an automatic decision act now" (`AutoExecutor`).
-
-    `automatic_turn` holds the boundary's own lock for as long as the decision acts, so a person's
-    Start, Stop or pause cannot land between the answer and the command; `automatic_allowed` is the same
-    answer read without it, for a decision already inside the boundary (a restore, an install).
-    `holds_charger_off` says a person's Stop pauses Auto: any charge the charger begins then is stopped.
-    """
-
-    def automatic_turn(self, kind: str) -> AsyncContextManager[bool]: ...
-
-    def automatic_allowed(self, kind: str) -> bool: ...
-
-    def holds_charger_off(self) -> bool: ...
-
-
-class ChargingExecutionError(HomeAssistantError, RuntimeError):
-    """An installation step that failed, named by a stable code.
-
-    Payload validation raises `ValueError` (a 400). This type covers steps after a plan is accepted
-    (persisting, arming, rolling back), so a caller can tell "refused" from "accepted but the charger
-    could not be brought to it". A Home Assistant error translated by its code, so a button or a service
-    call shows the person a sentence.
-    """
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message, translation_domain=DOMAIN, translation_key=code)
-        self.code = code
-
-
-# Parsing entity ids to find a connector lives in `ocpp_identity`: every OCPP path here
-# is given an `OcppConnectorTarget` and none re-derives one from a current-slider entity id.
-
-
-def ocpp_target_of(hass: HomeAssistant, config: Mapping[str, Any]) -> tuple[OcppConnectorTarget | None, str]:
-    """The OCPP connector a charger's stored configuration commands, and where it came from (`stored`,
-    the resolution's source, `unresolved`, or `""` for a charger that is not OCPP).
-
-    Only OCPP entries (mode OCPP or the OCPP-only control strategy) need an identity; a generic charger
-    keeps its `current_limit` model.
-    """
-    control = "" if config.get(CONF_CURRENT_LIMIT_NONE) else config.get(CONF_CURRENT_CONTROL) or ""
-    if config.get(CONF_MODE) != MODE_OCPP and control != CURRENT_CONTROL_CHANGE_CONFIGURATION:
-        return None, ""
-    stored = _stored_ocpp_target(config)
-    if stored is not None:
-        return stored, "stored"
-    if config.get(CONF_OCPP_TARGET_UNRESOLVED):
-        return None, "unresolved"
-    resolution = resolve_target(hass, charge_control=config[CONF_CHARGE_CONTROL])
-    return resolution.target, resolution.source or "unresolved"
-
-
-def _stored_ocpp_target(config: Mapping[str, Any]) -> OcppConnectorTarget | None:
-    """The connector target the config entry stores, or `None` when none is usable.
-
-    Trusted only in the exact shape this integration writes (non-empty charge point id, positive
-    integer connector); a half-written target is treated as absent, since a guessed connector cannot be
-    told from a correct one.
-    """
-    charge_point_id = config.get(CONF_OCPP_CHARGE_POINT_ID)
-    connector_id = config.get(CONF_OCPP_CONNECTOR_ID)
-    if not isinstance(charge_point_id, str) or not charge_point_id:
-        return None
-    if isinstance(connector_id, bool) or not isinstance(connector_id, int):
-        return None
-    if connector_id < 1:
-        return None
-    return OcppConnectorTarget(charge_point_id, connector_id)
-
-
-@dataclass(slots=True)
-class ChargingPlan:
-    """A charging period received from SpotNav."""
-
-    start: str
-    end: str
-    amps: int
-    phases: int = 3
-    power_kw: float | None = None
-    energy_kwh: float | None = None
-    price_area: str | None = None
-    unpriced: bool = False
-    periods: list[dict[str, str]] | None = None
-    # The target state of charge this charge must stop at, and which vehicle to read it
-    # from. Both optional; absent means "no target": the charge ends with its window.
-    target_soc_percent: float | None = None
-    vehicle_id: str | None = None
-    # A manual amount at least the room left in the battery: the car ends the charge when it is full,
-    # so neither the delivered energy nor an estimate ends it first.
-    to_vehicle_limit: bool = False
-    # The departure this plan is for (an ISO instant), when it has one: a top-off past the last window
-    # never runs beyond it (`top_off.py`).
-    departure: str | None = None
-    # What Auto built this plan from: identity, settings revision and price identity.
-    # Internal metadata, never read out of a payload.
-    auto_identity: str | None = None
-    auto_settings_revision: int | None = None
-    auto_price_identity: str | None = None
-
-    @property
-    def auto_owned(self) -> bool:
-        """Whether Auto built this plan, from the identity it stamped on it."""
-        return bool(self.auto_identity)
-
-    @property
-    def start_time(self) -> datetime:
-        return _parse_datetime(self.start)
-
-    @property
-    def end_time(self) -> datetime:
-        return _parse_datetime(self.end)
-
-    @property
-    def windows(self) -> list[tuple[datetime, datetime]]:
-        if not self.periods:
-            return [(self.start_time, self.end_time)]
-        return [(_parse_datetime(item["start"]), _parse_datetime(item["end"])) for item in self.periods]
-
-
-def _is_auto_identity(value: Any) -> bool:
-    """A lowercase 32-hex application identity, exactly as this release writes it."""
-    return (
-        isinstance(value, str)
-        and len(value) == 32
-        and all(character in "0123456789abcdef" for character in value)
-    )
-
-
-def stored_plan(raw: Any) -> ChargingPlan | None:
-    """A stored plan record as a plan, or `None` when it may not be trusted as one.
-
-    Stored JSON is untrusted and the record carries ownership, so the policy is strict: a record whose
-    metadata is partial, contradictory, unknown or mistyped is discarded, not repaired, because wrongly
-    adopting one makes Auto defend a schedule it does not own. Shape and safety are checked too (ordered
-    periods, each ending after it starts, timezone-aware instants, a whole-number current within
-    bounds), so an invalid record never reaches timer arming. An expired plan is accepted: it is
-    history, reported as `complete`.
-    """
-    if not isinstance(raw, dict):
-        return None
-    identity = raw.get("auto_identity")
-    revision = raw.get("auto_settings_revision")
-    price_identity = raw.get("auto_price_identity")
-    if not _is_auto_identity(identity):
-        return None
-    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
-        return None
-    if not isinstance(price_identity, str) or not price_identity or len(price_identity) > 512:
-        return None
-    try:
-        plan = ChargingPlan(**raw)
-    except TypeError:
-        # Unknown keys: a shape this release did not write.
-        return None
-    try:
-        windows = plan.windows
-    except ValueError:
-        return None
-    if not windows or len(windows) > MAX_SCHEDULE_PERIODS:
-        return None
-    previous_end: datetime | None = None
-    for start, end in windows:
-        if end <= start:
-            return None
-        if previous_end is not None and start < previous_end:
-            return None
-        previous_end = end
-    if isinstance(plan.amps, bool) or not isinstance(plan.amps, int):
-        return None
-    if not ABSOLUTE_MIN_AMPS <= plan.amps <= ABSOLUTE_MAX_AMPS:
-        return None
-    if plan.phases not in (1, 3):
-        return None
-    return plan
-
-
-def _parse_datetime(value: str) -> datetime:
-    parsed = dt_util.parse_datetime(value)
-    if parsed is None or parsed.tzinfo is None:
-        raise ValueError("Timestamp must include a time zone")
-    return parsed
-
-
-def _safe_float(value: Any) -> float | None:
-    """`value` as a finite float, or `None`: missing, non-numeric, `NaN`/`inf`, a string that
-    raises `OverflowError`, or a `bool` (never a current reading).
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return parsed if math.isfinite(parsed) else None
-
-
-def _validate_current_limit_state(state: State | None) -> int | None:
-    """A current-limit entity's live state as validated whole amps, or `None`.
-
-    The single source of truth for reading this entity. Accepted only when the entity exists and is not
-    `unknown`/`unavailable`/empty, its unit is an explicit ampere unit, the state is a finite whole
-    number (a fractional reading is rejected, never rounded), its parseable `min`/`max` attributes are
-    respected, and the value is within `[ABSOLUTE_MIN_AMPS, ABSOLUTE_MAX_AMPS]`.
-    """
-    if state is None:
-        return None
-    if state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE, "", None):
-        return None
-    unit = state.attributes.get("unit_of_measurement")
-    if not unit or str(unit).strip().lower() not in _AMPERE_UNITS:
-        return None
-    value = _safe_float(state.state)
-    if value is None:
-        return None
-    if value != int(value):
-        return None
-    amps = int(value)
-    minimum = _safe_float(state.attributes.get("min"))
-    maximum = _safe_float(state.attributes.get("max"))
-    if minimum is not None and amps < minimum:
-        return None
-    if maximum is not None and amps > maximum:
-        return None
-    if not ABSOLUTE_MIN_AMPS <= amps <= ABSOLUTE_MAX_AMPS:
-        return None
-    return amps
-
-
-async def power_start_retry_sleep(seconds: float) -> None:
-    """The wait before a DC charger's session-start limit is written again (`_retry_power_start_write`); a test
-    replaces it."""
-    await asyncio.sleep(seconds)
-
-
-def power_range(current: Any) -> dict[str, Any] | None:
-    """`current_range` for a charger given a power (`sigenergy.PowerCurrent`), else `None`.
-
-    Its bottom is the first whole ampere at or above the charger's lowest power (`PowerCurrent.min_a`: 2.17 A at
-    400 V, so 3 A, 2.08 kW), not the 6 A pilot floor of an AC charger: the charging current a person sets is whole
-    amperes in every transport, and every current at or above that one is a current the charger is written at. The
-    top is never below the bottom."""
-    from ..chargers.sigenergy import PowerCurrent  # noqa: PLC0415 - kept beside its only use
-
-    if not isinstance(current, PowerCurrent):
-        return None
-    min_a = max(ABSOLUTE_MIN_AMPS, min(CURRENT_RANGE_MIN_A, math.ceil(current.min_a() - 1e-9)))
-    maximum = current.max_a()
-    if maximum is None:
-        max_a, source = CURRENT_RANGE_DEFAULT_MAX_A, CURRENT_RANGE_SOURCE_DEFAULT
-    else:
-        max_a, source = max(min_a, min(int(ABSOLUTE_MAX_AMPS), maximum)), CURRENT_RANGE_SOURCE_CURRENT_LIMIT
-    return {**current_range_dict(max_a, source), "min_a": min_a, "kw_per_a": round(current.kw_per_a(), 4)}
-
-
-def current_range_dict(max_a: int, source: str) -> dict[str, Any]:
-    """The dashboard's `current_range` block: `{min_a, max_a, source}`."""
-    return {"min_a": CURRENT_RANGE_MIN_A, "max_a": max_a, "source": source}
-
-
-def charger_current_range(
-    hass: HomeAssistant,
-    current_limit: str | None,
-    controls: OcppCurrentControls | None,
-    *,
-    current_limit_none: bool = False,
-) -> dict[str, Any]:
-    """`ChargingController.current_range` from its parts: the lowest `max` stated by the current-limit
-    number, the OCPP connector's session limit and the OCPP station maximum, else the everyday 32 A."""
-    candidates: list[tuple[str | None, str]] = [(current_limit or None, CURRENT_RANGE_SOURCE_CURRENT_LIMIT)]
-    if controls is not None:
-        if not current_limit_none:
-            candidates.append((controls.session_limit_entity, CURRENT_RANGE_SOURCE_SESSION_LIMIT))
-        candidates.append((controls.station_maximum_entity, CURRENT_RANGE_SOURCE_STATION_MAXIMUM))
-    lowest: tuple[int, str] | None = None
-    for entity_id, source in candidates:
-        if not entity_id:
-            continue
-        maximum = _charger_maximum_from_state(hass.states.get(entity_id))
-        if maximum is not None and (lowest is None or maximum < lowest[0]):
-            lowest = (maximum, source)
-    if lowest is not None:
-        return current_range_dict(*lowest)
-    return current_range_dict(CURRENT_RANGE_DEFAULT_MAX_A, CURRENT_RANGE_SOURCE_DEFAULT)
-
-
-def _charger_maximum_from_state(state: State | None) -> int | None:
-    """The whole-amp ceiling a current entity states in its `max` attribute, or `None`.
-
-    Same discipline as `_validate_current_limit_state` for the range (explicit ampere unit, finite,
-    fractional maximum floored). The entity's value is not judged: an idle or unavailable entity still
-    describes what it can be set to.
-    """
-    if state is None:
-        return None
-    unit = state.attributes.get("unit_of_measurement")
-    if not unit or str(unit).strip().lower() not in _AMPERE_UNITS:
-        return None
-    maximum = _safe_float(state.attributes.get("max"))
-    if maximum is None:
-        return None
-    amps = int(math.floor(maximum))
-    if not CURRENT_RANGE_MIN_A <= amps <= ABSOLUTE_MAX_AMPS:
-        return None
-    return amps
-
-
-def _optional_percent(value: Any) -> float | None:
-    """A stored percent (0..100) or `None`: storage is untrusted, anything else reads as not known."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 100.0:
-        return None
-    return float(value)
-
-
-def _validate_stored_amps(value: Any) -> int | float | None:
-    """A value read back from storage as validated amps, or `None`: whole amps, or a DC charger's floor below the
-    6 A of an AC charger, which need not be a whole ampere (`ChargingController.min_current_a`), kept to the
-    hundredth. Any other fractional value is not one SpotNav writes, and is refused."""
-    value = _safe_float(value)
-    if value is None:
-        return None
-    if value != int(value) and not value < DEFAULT_MIN_CURRENT_A:
-        return None
-    amps: int | float = int(value) if value == int(value) else round(value, 2)
-    if not ABSOLUTE_MIN_AMPS <= amps <= ABSOLUTE_MAX_AMPS:
-        return None
-    return amps
-
-
-def _record_view(record: EndedRecord | None) -> CarEndedRecord:
-    """The core's car-ended record as the controller reads it (`_car_ended`): nothing ended is all `None`."""
-    if record is None:
-        return CarEndedRecord(at=None, soc=None, vehicle=None, wait=None)
-    wait = record.wait
-    return CarEndedRecord(
-        at=record.at,
-        soc=record.soc,
-        vehicle=record.vehicle,
-        wait=None if wait is None else wait.to_dict(),
-    )
-
-
-def _carries_ownership_keys(saved: Any) -> bool:
-    """Whether a stored record still carries any of the ownership keys a 2.x release wrote (`OWNERSHIP_KEYS`)."""
-    return isinstance(saved, dict) and any(key in saved for key in OWNERSHIP_KEYS)
-
-
-def _earlier_keys_newer(marks: Any) -> bool:
-    """Whether an earlier build's order marks (`SESSION_ORDER_KEY`) say the ownership keys were written after its record."""
-    if not isinstance(marks, dict):
-        return False
-    session, keys = marks.get("session"), marks.get("keys")
-    if not all(isinstance(mark, int) and not isinstance(mark, bool) and mark >= 0 for mark in (session, keys)):
-        return False
-    return keys > session
-
-
-def _ended_record(view: CarEndedRecord) -> EndedRecord | None:
-    """The controller's car-ended record as the core's session keeps it (`None`: nothing ended; a car kept with no end,
-    as today's fields keep it after a plug-in, is no record)."""
-    if view.at is None:
-        return None
-    wait = view.wait
-    return EndedRecord(
-        at=view.at,
-        soc=view.soc,
-        vehicle=view.vehicle,
-        wait=None
-        if wait is None
-        else CarEndedWait(target=float(wait["target"]), level=wait["level"], estimated=bool(wait["estimated"])),
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class ResolvedCurrent:
-    """The best available answer to "what current is this charger about to use", with provenance.
-
-    `source == "setpoint"` means the value came from the current-limit entity's live state, not from
-    anything SpotNav requested; callers must never report it as an explicit request. `"assumed"` (only from
-    `balancing_current`) is what load balancing reckons a running charge with neither at: never a request either.
-    """
-
-    amps: int | None
-    source: Literal["requested", "setpoint", "assumed", "unknown"]
-
-
-@dataclass(frozen=True, slots=True)
-class RegulatedWrite:
-    """The answer to one regulator write: what was done and why.
-
-    `outcome` is `wrote`, `held`, `stopped` or `held_at_floor`; `code` is the adapter's stable outcome code (or
-    `safety_stop`/`pause`); `written` says whether the current went out, so the caller can keep its
-    damping state honest about what is really on the charger. `stop_sent` (for `stopped`) says whether a stop
-    command went out in this call: one already on its way, or a charger already off, sends none.
-    """
-
-    outcome: str
-    code: str
-    written: bool
-    stop_sent: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class CurrentRestore:
-    """One charger's answer to `ChargingController.async_restore_current`."""
-
-    outcome: str
-    code: str | None
-    from_a: int | None
-    to_a: int | None
-
-
-def _report_kind(observed: bool | None) -> str | None:
-    """The kind of a charger's report of its control, as the core names it (`None`: it said nothing to feed)."""
-    if observed is True:
-        return core_events.ChargerReportedOn.kind
-    if observed is False:
-        return core_events.ChargerReportedOff.kind
-    return None
-
-
-def store_key(entry_id: str) -> str:
-    """The controller's own store (what it remembers across a restart): one file per charger entry."""
-    return f"{DOMAIN}.{entry_id}"
-
-
-async def async_remove_controller_store(hass: HomeAssistant, entry_id: str) -> None:
-    """The charger entry is gone for good: forget what its controller kept."""
-    await Store(hass, STORE_VERSION, store_key(entry_id)).async_remove()
 
 
 class ChargingController:
@@ -7589,6 +7175,7 @@ __all__ = [
     "AUTOMATIC_PERSON_RESUME",
     "AUTOMATIC_START",
     "AUTOMATIC_STOP",
+    "AutomaticGate",
     "CAR_PLUG_REFRESH_TICKS",
     "CONNECTION_PLUGGED_IN",
     "CONNECTION_UNPLUGGED",
@@ -7598,6 +7185,9 @@ __all__ = [
     "CURRENT_RANGE_SOURCE_DEFAULT",
     "CURRENT_RANGE_SOURCE_SESSION_LIMIT",
     "CURRENT_RANGE_SOURCE_STATION_MAXIMUM",
+    "ChargingExecutionError",
+    "ChargingPlan",
+    "CurrentRestore",
     "EXECUTION_RESCHEDULE_FAILED",
     "EXECUTION_ROLLBACK_FAILED",
     "EXECUTION_STOP_HELD_AT_FLOOR",
@@ -7626,6 +7216,8 @@ __all__ = [
     "RESTORE_NOT_NEEDED",
     "RESTORE_NO_AUTHORITATIVE_CURRENT",
     "RESTORE_RESTORED",
+    "RegulatedWrite",
+    "ResolvedCurrent",
     "SESSION_ORDER_KEY",
     "SESSION_SAVE_DELAY_S",
     "SESSION_STORE_KEY",
@@ -7648,6 +7240,27 @@ __all__ = [
     "_AMPERE_UNITS",
     "_CORE_OWNER_ORIGIN",
     "_LOGGER",
+    "_carries_ownership_keys",
+    "_charger_maximum_from_state",
+    "_earlier_keys_newer",
+    "_ended_record",
+    "_is_auto_identity",
+    "_optional_percent",
+    "_parse_datetime",
+    "_record_view",
+    "_report_kind",
+    "_safe_float",
+    "_stored_ocpp_target",
+    "_validate_current_limit_state",
+    "_validate_stored_amps",
+    "async_remove_controller_store",
+    "charger_current_range",
+    "current_range_dict",
+    "ocpp_target_of",
+    "power_range",
+    "power_start_retry_sleep",
+    "store_key",
+    "stored_plan",
 ]
 
 
