@@ -241,3 +241,24 @@ def test_a_month_with_nothing_kept_is_empty() -> None:
         import_target_kw=None,
     )
     assert (view["days"], view["hours"], view["components"], view["bars"], view["available_months"]) == ([], None, [], [], [])
+
+
+def test_the_house_s_highest_hour_counts_only_over_a_week_of_complete_hours() -> None:
+    """`SiteDemand.house_hour_peak_kw`, for the battery's house peak before learning (`gate.house_peak_default_kw`):
+    each hour at the larger of its load less the battery and its import less the chargers, an hour with neither at
+    its whole import; incomplete hours never count, and fewer than the hours asked for give nothing."""
+    demand = SiteDemand(None, None, TZ)
+    start = cet(2026, 11, 1, 0)
+    hours = [HourMean(start=start + timedelta(hours=i), kw=1.0, house_kw=0.8) for i in range(166)]
+    # An evening: the battery covered most of the house, so its import less the cars reads low but the load is 3 kW.
+    hours.append(HourMean(start=start + timedelta(hours=166), kw=0.5, house_kw=0.5, ex_battery_kw=3.0))
+    # A car's evening: the house's share is what counts, not the car.
+    hours.append(HourMean(start=start + timedelta(hours=167), kw=11.0, house_kw=1.2))
+    # A gap-ridden hour never counts, however high.
+    hours.append(HourMean(start=start + timedelta(hours=168), kw=9.0, house_kw=9.0, incomplete=True))
+    demand.tracker.hours = hours
+    assert demand.house_hour_peak_kw(168) == pytest.approx(3.0)
+    assert demand.house_hour_peak_kw(169) is None
+    # An hour read from Home Assistant's statistics (no house share): its whole import, the car in it.
+    demand.tracker.hours = [*hours, HourMean(start=start + timedelta(hours=169), kw=6.5, imported=True)]
+    assert demand.house_hour_peak_kw(168) == pytest.approx(6.5)

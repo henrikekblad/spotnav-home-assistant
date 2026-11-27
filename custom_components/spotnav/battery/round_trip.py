@@ -5,7 +5,9 @@ assumed to be 90 %; some batteries do clearly worse. There is no setting for it 
 meters show it.
 
 * **A window** runs from one moment to a later one at which the battery's level is the same again (within
-  `SOC_TOLERANCE` points) and at least `MIN_CHARGED_KWH` went into it in between. What went in and what came out in it
+  `SOC_TOLERANCE` points) and at least `min_charged_kwh` went into it in between (`MIN_CHARGED_CYCLES` full
+  charges of the battery's capacity, from `MIN_CHARGED_FLOOR_KWH` up to `MIN_CHARGED_KWH`: a small battery learns
+  within `MAX_WINDOW` too). What went in and what came out in it
   are then the same energy stored once, so out over in is the round trip, standby use included. The level is looked at
   every quarter hour; when it passed the start's level inside a quarter hour, the end is put where it passed it, with
   the energies in proportion. A window ends at the first such moment and the next one starts there. One that is not
@@ -22,7 +24,7 @@ meters show it.
   windows too (`probe`: from a moment the power was fully measured, until it moved `DEAD_MIN_KWH` one way), so a
   pair of counters that reads 0.0 for good is called stuck in the diagnostics before any window closes, and a window
   that cannot be measured any more (a restart, a gap) is started again rather than kept open on counters that say
-  nothing went in: it would wait for `MIN_CHARGED_KWH` that never comes, until `MAX_WINDOW`. A counter that counts only part
+  nothing went in: it would wait for `min_charged_kwh` that never comes, until `MAX_WINDOW`. A counter that counts only part
   falls under the guard below, not here. The measured power is the battery's as read (`adapters`), the counters' side:
   on a DC-side reading the inverter's standby is the battery's discharge here, and the inverter's loss and standby
   (`conversion_loss.py`) are applied once, by the plan (see the cap).
@@ -61,8 +63,15 @@ BUCKET: Final = timedelta(minutes=15)
 FULL_COVER_S: Final = 0.9 * BUCKET.total_seconds()
 #: The level (points) at a window's end that counts as the start's.
 SOC_TOLERANCE: Final = 1.5
-#: The least that must go into the battery in a window (kWh).
+#: The most that must go into the battery in a window (kWh): what a battery of 10 kWh or more needs
+#: (`min_charged_kwh`), and the figure where the capacity is not known.
 MIN_CHARGED_KWH: Final = 20.0
+#: The full charges of the battery's capacity a window needs. Two keep the level's tolerance at a window's ends
+#: (`SOC_TOLERANCE` points of the capacity) within 0.75 % of the round trip, under `DEADBAND`.
+MIN_CHARGED_CYCLES: Final = 2.0
+#: The least that must go into a window however small the battery (kWh): a counter read to 0.1 kWh then errs by
+#: at most 2 % on each side, within `AGREE_SHARE` and about `DEADBAND`.
+MIN_CHARGED_FLOOR_KWH: Final = 5.0
 #: The longest a window may run.
 MAX_WINDOW: Final = timedelta(days=14)
 #: The highest step between two quarter hours' points over which the level is put in between them.
@@ -106,6 +115,15 @@ REJECT_IMPLAUSIBLE: Final = "implausible"
 
 def _finite(value: Any) -> bool:
     return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def min_charged_kwh(capacity_kwh: float | None) -> float:
+    """The least that must go into the battery in a window (kWh): `MIN_CHARGED_CYCLES` times its usable capacity,
+    from `MIN_CHARGED_FLOOR_KWH` up to `MIN_CHARGED_KWH` (10 kWh or more: 20 kWh, as before); the capacity not known:
+    `MIN_CHARGED_KWH`."""
+    if capacity_kwh is None or not _finite(capacity_kwh) or capacity_kwh <= 0:
+        return MIN_CHARGED_KWH
+    return min(MIN_CHARGED_KWH, max(MIN_CHARGED_FLOOR_KWH, MIN_CHARGED_CYCLES * float(capacity_kwh)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,9 +290,11 @@ class RoundTrip:
         counters: tuple[float | None, float | None],
         buckets: Iterable[Bucket],
         max_kw: float | None = None,
+        capacity_kwh: float | None = None,
     ) -> bool:
         """One look at a quarter hour's turn: the level and the counters now, and the quarter hours kept (those that
-        ended since the last look are counted). `True` when a window was taken or thrown away."""
+        ended since the last look are counted). `capacity_kwh`: the battery's usable capacity, for the energy a window
+        needs (`min_charged_kwh`). `True` when a window was taken or thrown away."""
         self._count_meters(at, buckets)
         charged, discharged = counters
         if not (_finite(charged) and _finite(discharged)):
@@ -291,7 +311,7 @@ class RoundTrip:
         if anchor is None or at - anchor.at > MAX_WINDOW or at <= anchor.at:
             self.anchor = point
             return False
-        end = self._end(anchor, previous, point)
+        end = self._end(anchor, previous, point, min_charged_kwh(capacity_kwh))
         if end is None:
             if not self._usable(anchor, point):
                 self.anchor = point
@@ -383,7 +403,7 @@ class RoundTrip:
             return end.meter_in - start.meter_in
         return None
 
-    def _end(self, anchor: Point, previous: Point | None, point: Point) -> Point | None:
+    def _end(self, anchor: Point, previous: Point | None, point: Point, least_kwh: float) -> Point | None:
         """Where the open window ends: at `point` when its level is the start's, else where the level passed the
         start's since `previous`; `None` when it does not end here."""
         candidates: list[Point] = []
@@ -395,7 +415,7 @@ class RoundTrip:
             candidates.append(point)
         for end in candidates:
             charged = self._charged(anchor, end)
-            if charged is not None and charged >= MIN_CHARGED_KWH:
+            if charged is not None and charged >= least_kwh:
                 return end
         return None
 

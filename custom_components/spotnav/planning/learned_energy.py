@@ -74,10 +74,11 @@ MAX_SAMPLES: Final = 5
 TRUST_SAMPLES: Final = 3
 TRUST_SPREAD: Final = 0.10
 #: What a sample may mean: an efficiency in this range for the car's battery size, or without one a battery size in
-#: this range at `CHARGE_EFFICIENCY`.
+#: this range at `CHARGE_EFFICIENCY`. 5 kWh lets the smallest plug-in hybrids (6-9 kWh) learn; noise is kept out by
+#: `MIN_DELTA_PERCENT`, by `MIN_CAPACITY_SAMPLE_KWH` for a single sample, and by `TRUST_SAMPLES` agreeing.
 MIN_EFFICIENCY: Final = 0.70
 MAX_EFFICIENCY: Final = 1.0
-MIN_CAPACITY_KWH: Final = 10.0
+MIN_CAPACITY_KWH: Final = 5.0
 MAX_CAPACITY_KWH: Final = 200.0
 #: The samples stored per car: the last `MAX_SAMPLES` of ended plug-ins and the open one's.
 _STORED_SAMPLES: Final = MAX_SAMPLES + 1

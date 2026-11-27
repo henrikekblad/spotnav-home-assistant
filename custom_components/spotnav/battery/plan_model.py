@@ -109,6 +109,35 @@ SELL_MARGIN_MAJOR: Final[dict[str, float]] = {
 _MINOR_PER_MAJOR: Final = 100.0
 #: The margin a request weighs when it is not told (the SEK figure, in öre).
 DEFAULT_SELL_MARGIN: Final = SELL_MARGIN_MAJOR["SEK"] * _MINOR_PER_MAJOR
+#: The least gain a new plan needs to change the running slot's action (`plan_shadow.keep_min_gain`): 0.05 SEK in
+#: each area currency's major unit, at the rates `SELL_MARGIN_MAJOR` rounds 1.00 SEK to. Every currency the area
+#: catalogue holds is here (a test keeps it so); one not listed takes the SEK figure.
+KEEP_MIN_MAJOR: Final[dict[str, float]] = {
+    "SEK": 0.05,
+    "NOK": 0.05,
+    "DKK": 0.035,
+    "EUR": 0.005,
+    "CHF": 0.005,
+    "GBP": 0.005,
+    "PLN": 0.02,
+    "CZK": 0.125,
+    "RON": 0.025,
+    "HUF": 1.75,
+}
+#: How far the battery's own way may beat its perfect plan on a day before that is logged (`plan_runtime`): 2.00 SEK
+#: in each area currency's major unit, as `KEEP_MIN_MAJOR`. Logged only, never shown.
+OWN_ABOVE_LOG_MAJOR: Final[dict[str, float]] = {
+    "SEK": 2.00,
+    "NOK": 2.00,
+    "DKK": 1.40,
+    "EUR": 0.20,
+    "CHF": 0.20,
+    "GBP": 0.20,
+    "PLN": 0.80,
+    "CZK": 5.00,
+    "RON": 1.00,
+    "HUF": 70.0,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +184,23 @@ def sell_margin_minor_per_kwh(currency: str | None) -> float:
     """The spread gate's margin per kWh sold in [currency]'s minor unit; the SEK figure for one not listed."""
     major = SELL_MARGIN_MAJOR.get((currency or "").upper())
     return DEFAULT_SELL_MARGIN if major is None else major * _MINOR_PER_MAJOR
+
+
+def _minor_for(table: dict[str, float], currency: str | None) -> float:
+    """[table]'s figure for [currency] in its minor unit; the SEK figure for one not listed."""
+    major = table.get((currency or "").upper())
+    return (table["SEK"] if major is None else major) * _MINOR_PER_MAJOR
+
+
+def keep_min_minor(currency: str | None) -> float:
+    """The least gain that changes the running slot's action in [currency]'s minor unit (`KEEP_MIN_MAJOR`)."""
+    return _minor_for(KEEP_MIN_MAJOR, currency)
+
+
+def own_above_log_minor(currency: str | None) -> float:
+    """How far the battery's own way may beat its perfect plan unlogged, in [currency]'s minor unit
+    (`OWN_ABOVE_LOG_MAJOR`)."""
+    return _minor_for(OWN_ABOVE_LOG_MAJOR, currency)
 
 
 def wear_minor_per_kwh(currency: str | None) -> float | None:

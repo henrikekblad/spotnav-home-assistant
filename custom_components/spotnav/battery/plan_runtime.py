@@ -113,7 +113,9 @@ from .plan_model import (
     PlanInputError,
     PlanRequest,
     PlanSlot,
+    keep_min_minor,
     mode_named,
+    own_above_log_minor,
     sell_margin_minor_per_kwh,
 )
 from .plan_shadow import (
@@ -122,6 +124,7 @@ from .plan_shadow import (
     EST_MIN_SOC,
     EST_SOLAR_IN_HOUSE,
     FAILED,
+    KEEP_MIN_MINOR,
     KIND_BATTERY,
     NO_FEES,
     NO_HOUSE_FORECAST,
@@ -181,8 +184,9 @@ PRICE_DAYS: Final = 2
 EARLIER_PRICE_DAYS: Final = 2
 #: A day whose perfect plan could not be worked out is tried again after this long (s).
 FACIT_RETRY_S: Final = 3600.0
-#: The battery's own way beating its perfect plan by more than this (minor units, 2 kr) is logged (`_async_facit`).
-OWN_ABOVE_LOG_MINOR: Final = 200.0
+#: The battery's own way beating its perfect plan by more than this (minor units, 2 kr) is logged (`_async_facit`);
+#: the same money in the area's currency (`plan_model.own_above_log_minor`).
+OWN_ABOVE_LOG_MINOR: Final = own_above_log_minor("SEK")
 #: The modes beside the site's own are planned only while the solve has taken at most this long (s); the ones left
 #: are skipped and named (`modes_skipped`).
 MODES_BUDGET_S: Final = 5.0
@@ -565,6 +569,7 @@ def _solve_demand(
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
     charge_room: ChargeRoom | None = None,
+    keep_min: float = KEEP_MIN_MINOR,
 ) -> Solved:
     """[solved] with the demand variant (see the module) where it would plan anything the plan in force does not and
     the CPU budget allows; skipped and named otherwise."""
@@ -590,7 +595,7 @@ def _solve_demand(
         wear,
         sell_margin=sell_margin,
         keep=keep,
-        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in slots)),
+        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in slots), keep_min),
         baseline=baseline,
     )
     return solved._replace(demand_slots=slots, demand=plan)
@@ -619,27 +624,29 @@ def _solve(
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
     charge_room: ChargeRoom | None = None,
+    keep_min: float = KEEP_MIN_MINOR,
 ) -> Solved:
     """The executor's part: the slots, and each mode's plan, the site's [mode] first; then, from the logged
     [misses] (house, sun, holidays), the error bands and the defensive variant; then the demand variant from
     [hour_caps] and [ceilings] (`_solve_demand`). What is left when the solve took longer than `MODES_BUDGET_S` is
     skipped and named. [before] is the prices of the days before [prices], for the end value's refill
     (`plan.default_end_value`). [export_cap_kw] is the most the site may export in every variant
-    (`site_export_cap_kw`)."""
+    (`site_export_cap_kw`). [keep_min] is the least gain that changes a running slot's action in the area's currency
+    (`plan_model.keep_min_minor`)."""
     started = budget_clock()
     solved = _solve_modes(
         now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear, keeps, misses,
-        sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room,
+        sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room, keep_min=keep_min,
     )
     solved = _solve_demand(
         solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
         keeps.get(VARIANT_DEMAND), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
-        export_cap_kw, charge_room,
+        export_cap_kw, charge_room, keep_min=keep_min,
     )
     # Last, so the what-if never takes the demand variant's share of the CPU budget.
     held = _grid_held(
         solved, params, soc_pct, mode, wear, keeps.get(mode), sell_margin, grid_charge_cap_kw, started,
-        earlier_prices(prices, before, solved.slots[0].start),
+        earlier_prices(prices, before, solved.slots[0].start), keep_min=keep_min,
     )
     return solved if held is None else solved._replace(grid_held=held)
 
@@ -654,7 +661,7 @@ def _grid_charge_kwh(decisions: Sequence[Any]) -> float:
 def _grid_held(
     solved: Solved, params: BatteryParams, soc_pct: float, mode: str, wear: float, keep: tuple[str, float] | None,
     sell_margin: float, grid_charge_cap_kw: float | None, started: float,
-    earlier: tuple[tuple[datetime, datetime, float], ...] = (),
+    earlier: tuple[tuple[datetime, datetime, float], ...] = (), keep_min: float = KEEP_MIN_MINOR,
 ) -> tuple[float, datetime] | None:
     """What the grid charge cap held back from the plan in force: the plan again on the same slots without the cap
     (only where a cap is below the battery's rated charge, and the CPU budget allows), and the grid charge it has that
@@ -672,7 +679,7 @@ def _grid_held(
     baseline = self_consumption(request)
     without = plan_mode(
         request, MODE_DEFS[mode], wear, sell_margin=sell_margin, keep=keep,
-        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in free)), baseline=baseline,
+        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in free), keep_min), baseline=baseline,
     )
     extra = _grid_charge_kwh(without.plan.decisions) - _grid_charge_kwh(plan.plan.decisions)
     if extra < HELD_BACK_MIN_KWH:
@@ -703,6 +710,7 @@ def _solve_modes(
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
     charge_room: ChargeRoom | None = None,
+    keep_min: float = KEEP_MIN_MINOR,
 ) -> Solved:
     """The modes and the defensive variant (see `_solve`)."""
     if not house:
@@ -719,7 +727,7 @@ def _solve_modes(
     )
     hours = sum(slot.hours for slot in slots)
     baseline = self_consumption(request)
-    threshold = keep_min_gain(baseline.cost, hours)
+    threshold = keep_min_gain(baseline.cost, hours, keep_min)
     plans: dict[str, Any] = {}
     skipped: list[str] = []
     for name in (mode, *(other for other in MODES if other != mode)):
@@ -755,7 +763,7 @@ def _solve_modes(
         wear,
         sell_margin=sell_margin,
         keep=keeps.get(VARIANT_DEFENSIVE),
-        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in guarded)),
+        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in guarded), keep_min),
         baseline=baseline,
     )
     return Solved(plans, tuple(skipped), slots, estimates, house_band, sun_band, inputs, guarded, defensive)
@@ -1089,6 +1097,7 @@ class BatteryPlanShadow:
             (facts.charged_total_kwh, facts.discharged_total_kwh),
             self.actuals.buckets.values(),
             max(ratings) if ratings else None,
+            facts.capacity_kwh,
         ):
             _LOGGER.debug("SpotNav battery plan: round trip %s", self.learned.round_trip.view()["windows"][-1:])
         if self.learned.round_trip.efficiency != before:
@@ -1528,7 +1537,8 @@ class BatteryPlanShadow:
             if made is None:
                 return
             own, yardstick = made.candidates.get("own"), made.yardstick
-            if own is not None and yardstick is not None and own.saving > yardstick.saving + OWN_ABOVE_LOG_MINOR:
+            above = own_above_log_minor(self._currency())
+            if own is not None and yardstick is not None and own.saving > yardstick.saving + above:
                 # Logged, never shown (nothing for the person to do): the model or the accounting is off that day.
                 _LOGGER.debug(
                     "SpotNav battery plan: %s the battery's own way beat its perfect plan by %.0f", day,
@@ -1641,10 +1651,14 @@ class BatteryPlanShadow:
         entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
         return gate.site_wear(self.site.config if entry is None else entry.data, currency)
 
+    def _currency(self) -> str | None:
+        """The price area's currency; `None` without a price source."""
+        source = self._price_source()
+        return None if source is None or source.area is None else source.area.currency
+
     def _sell_margin(self) -> float:
         """The spread gate's margin per kWh sold in the area's currency (the SEK figure for one not listed)."""
-        source = self._price_source()
-        return sell_margin_minor_per_kwh(None if source is None or source.area is None else source.area.currency)
+        return sell_margin_minor_per_kwh(self._currency())
 
     def _car_windows(self) -> list[tuple[datetime, datetime, float]]:
         return site_car_windows(self.hass, self.site)
@@ -1851,7 +1865,7 @@ class BatteryPlanShadow:
                 _solve, now, tz, prices, house, solar, windows, cap, params, facts.soc_pct, mode, wear, keeps, misses,
                 sell_margin=self._sell_margin(), hour_caps=hour_caps, ceilings=ceilings, peak_now=peak_now,
                 grid_charge_cap_kw=grid_cap, before=self._prices_before(now),
-                export_cap_kw=site_export_cap_kw(self.site), charge_room=charge_room,
+                export_cap_kw=site_export_cap_kw(self.site), charge_room=charge_room, keep_min=keep_min_minor(self._currency()),
             )
         )
         if self._closed:

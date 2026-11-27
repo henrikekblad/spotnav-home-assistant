@@ -9,6 +9,8 @@ import pytest
 from custom_components.spotnav.battery.plan_model import DEFAULT_ROUND_TRIP_EFFICIENCY
 from custom_components.spotnav.battery.plan_shadow import BUCKET, Bucket
 from custom_components.spotnav.battery.round_trip import (
+    MAX_WINDOW,
+    MIN_CHARGED_KWH,
     MIN_WINDOWS,
     PLAN_CAP,
     REJECT_DISAGREE,
@@ -17,6 +19,7 @@ from custom_components.spotnav.battery.round_trip import (
     SOURCE_METERS,
     RoundTrip,
     _raw_counts,
+    min_charged_kwh,
 )
 
 T0 = datetime(2026, 11, 1, 0, 0, tzinfo=timezone.utc)
@@ -76,6 +79,7 @@ def _run(
     stuck: tuple[float, float] | None = None,
     soc_step: float | None = None,
     partial: set[datetime] | None = None,
+    capacity_kwh: float | None = None,
 ) -> None:
     """Every quarter hour over `days`: the battery runs it, then the learner looks at its end."""
     moment = start
@@ -84,7 +88,7 @@ def _run(
     def look() -> None:
         soc = battery.soc if soc_step is None else round(battery.soc / soc_step) * soc_step
         read = stuck if stuck is not None else _counters(battery, counters, counter_scale)
-        learner.observe(moment, soc, read, battery.buckets.values())
+        learner.observe(moment, soc, read, battery.buckets.values(), capacity_kwh=capacity_kwh)
 
     look()
     while moment < end:
@@ -103,6 +107,30 @@ def _counters(battery: Battery, counters: bool, scale: float) -> tuple[float | N
     if not counters:
         return None, None
     return battery.charged * scale, battery.discharged
+
+
+def test_the_energy_a_window_needs_is_two_full_charges_of_the_capacity_within_bounds() -> None:
+    """Two full charges, from 5 kWh up to 20 kWh: 10 kWh or more keeps 20 kWh as before; unknown: 20 kWh."""
+    assert min_charged_kwh(None) == MIN_CHARGED_KWH == 20.0
+    assert min_charged_kwh(float("nan")) == 20.0 and min_charged_kwh(0.0) == 20.0
+    assert min_charged_kwh(10.0) == 20.0 and min_charged_kwh(25.0) == 20.0
+    assert min_charged_kwh(6.0) == pytest.approx(12.0)
+    assert min_charged_kwh(2.0) == pytest.approx(5.0)
+
+
+def test_a_small_battery_learns_its_round_trip_within_the_window_s_two_weeks() -> None:
+    """A 2.5 kWh battery cycled once a day (2 kWh in): 20 kWh takes it ten days a window, so in three weeks fewer
+    windows than the answer needs; reckoned on its capacity (5 kWh, under three days) it learns."""
+    days = MAX_WINDOW.days + 7
+    fixed = RoundTrip()
+    _run(fixed, Battery(0.84, capacity=2.5, kw=1.0), days=days)
+    assert len(fixed.windows) < MIN_WINDOWS and fixed.efficiency is None
+    learner = RoundTrip()
+    _run(learner, Battery(0.84, capacity=2.5, kw=1.0), days=days, capacity_kwh=2.5)
+    assert len(learner.windows) >= MIN_WINDOWS
+    assert all(window.charged_kwh >= 5.0 for window in learner.windows)
+    assert all(window.efficiency == pytest.approx(0.84, abs=0.02) for window in learner.windows)
+    assert learner.efficiency == pytest.approx(0.84, abs=0.01)
 
 
 def test_a_clean_cycle_from_the_counters_teaches_the_round_trip() -> None:
