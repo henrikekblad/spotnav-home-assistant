@@ -32,6 +32,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "calculate_site_capacity": ("site_capacity_controller.readings",),
     "controller_for": (
         "site_capacity_controller.core",
+        "site_capacity_controller.credits",
         "site_capacity_controller.helpers",
         "site_capacity_controller.life",
         "site_capacity_controller.phases",
@@ -41,6 +42,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "domain_data": ("site_capacity_controller.core", "site_capacity_controller.helpers"),
     "_LOGGER": (
         "site_capacity_controller.core",
+        "site_capacity_controller.credits",
         "site_capacity_controller.helpers",
         "site_capacity_controller.life",
         "site_capacity_controller.phases",
