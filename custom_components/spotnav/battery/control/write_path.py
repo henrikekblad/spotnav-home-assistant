@@ -124,6 +124,8 @@ class WritePath:
 
     async def _async_step(self, executor: Executor, inputs: ExecInputs, *, allowed: bool) -> StepResult:
         inputs, allowed = self._gated(inputs, allowed)
+        self._observe_response(inputs.now, inputs.facts.power_kw, inputs.battery_age_s)
+        before = executor.state
         result = executor.step(inputs)
         self._failed = self._timed_out = ()
         self._log(result.events)
@@ -136,6 +138,7 @@ class WritePath:
             # The snapshot is on disk before the first write, so a crash in between still restores it.
             await self._async_save()
         self._failed, self._timed_out = await self._async_writes(result, executor, allowed=allowed)
+        self._note_step(before, executor, inputs, result, self._failed)
         await self._async_save()
         return result
 

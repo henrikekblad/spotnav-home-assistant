@@ -1004,6 +1004,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -3462,6 +3463,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -5390,6 +5392,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -7348,6 +7351,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -8275,6 +8279,7 @@
    [
     "ledger",
     "monitor",
+    "reaction",
     "state.in_flight",
     "state.pending",
     "state.phase",
@@ -9893,6 +9898,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -11848,6 +11854,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -13775,6 +13782,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -16203,6 +16211,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],
@@ -18229,6 +18238,7 @@
    "save",
    [
     "ledger",
+    "reaction",
     "state.pending"
    ]
   ],

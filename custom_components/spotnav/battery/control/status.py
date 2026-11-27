@@ -97,6 +97,9 @@ class Status:
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
+        if self._loaded and (self.response.latencies or self.response.dropped):
+            # Only once something was timed: a store with nothing timed reads the same as one from before.
+            data["reaction"] = self.response.as_dict()
         return data
 
     def _needs(self) -> list[str]:
@@ -368,6 +371,8 @@ class Status:
             "write_budget": self._write_budget_block(),
             "phase_backfill": self._backfill_status(),
             "expiry": self._expiry_block(),
+            # The battery's reaction margin: its measured latency, the house's rise and the margin the guard keeps.
+            "reaction": self._reaction_block(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
             # Snapshots kept because this version has no recipe for their brand (`_set_aside`).

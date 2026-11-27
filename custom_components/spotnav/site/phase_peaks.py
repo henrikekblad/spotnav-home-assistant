@@ -1084,6 +1084,11 @@ class SitePhasePeaks:
         self._failed = False
         #: The reading back of the recorder's history (`site/phase_backfill.py`), once started.
         self.backfill: Any = None
+        #: The house's own current per phase as sampled, for its rise over the battery's reaction time
+        #: (`battery/reaction.py`); memory only.
+        from ..battery.reaction import HouseRise  # noqa: PLC0415 - pure, kept beside its only use
+
+        self.rise = HouseRise()
 
     def _data(self) -> dict[str, Any]:
         return self.peaks.as_dict()
@@ -1100,7 +1105,9 @@ class SitePhasePeaks:
     def sample(self, site: SiteCapacityController, now: float) -> None:
         """One sample of `site` now. Never raises."""
         try:
-            if self.peaks.add(now, read_site(site, now)) and self._store is not None:
+            reading = read_site(site, now)
+            self.rise.add(now, house_phase(reading)[0])
+            if self.peaks.add(now, reading) and self._store is not None:
                 self._store.changed()
         except Exception:  # noqa: BLE001 - a measurement must never disturb the site
             if not self._failed:

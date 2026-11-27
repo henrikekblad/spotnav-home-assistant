@@ -21,6 +21,7 @@ from ..commands import BrandControl, control_for, export_control_for
 from ..executor import ExecState, Executor
 from ..ledger import Ledger
 from ..monitor import Monitor
+from ..reaction import ResponseLog
 from ..runtime import TICK_S, read_export_facts
 from .const import (
     HAND_BACK_DEADLINE_S,
@@ -117,6 +118,7 @@ class Life:
             key: report for key, report in reports.items() if isinstance(key, str) and isinstance(report, dict)
         } if isinstance(reports, dict) else {}
         self._load_gate(self._stored.get("gate"))
+        self.response = ResponseLog.from_dict(self._stored.get("reaction"))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
         self._set_aside("battery", control_for, self._stored)
