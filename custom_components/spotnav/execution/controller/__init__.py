@@ -35,7 +35,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from ..const import (
+from ...const import (
     CONF_CHARGE_CONTROL,
     CONF_CURRENT_CONTROL,
     CONF_CURRENT_LIMIT_NONE,
@@ -57,9 +57,9 @@ from ..const import (
     MAX_SCHEDULE_PERIODS,
     MODE_OCPP,
 )
-from ..repairs import CoreFailureRepairs
-from ..util import amps_at_floor
-from ..vehicles.ocpp_identity import (
+from ...repairs import CoreFailureRepairs
+from ...util import amps_at_floor
+from ...vehicles.ocpp_identity import (
     connector_sensor_entity_id,
     CURRENT_IMPORT_KEY,
     discover_controls,
@@ -69,18 +69,18 @@ from ..vehicles.ocpp_identity import (
     resolve_target,
     STATUS_CONNECTOR_KEY,
 )
-from .charger_connection import (
+from ..charger_connection import (
     CHARGING as CONNECTION_CHARGING,
     DISCONNECTED as CONNECTION_DISCONNECTED,
     FINISHED as CONNECTION_FINISHED,
 )
-from .car_plug_fallback import CarPlugFallback, plan_vehicle, SOURCE_CAR_PLUG
-from .charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
-from .power_energy import integrated_energy_unique_id, read_power_w
-from .chargers.adapter import build_adapter, ChargerAdapter, PRE_SPOTNAV_CURRENT_STORE_KEY, PreSpotnavCurrent
-from .chargers.sigenergy import EVDC_START_MARGIN_A
-from .charger_profiles import PATH_BUTTONS_TOGGLE
-from .chargers.base import (
+from ..car_plug_fallback import CarPlugFallback, plan_vehicle, SOURCE_CAR_PLUG
+from ..charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
+from ..power_energy import integrated_energy_unique_id, read_power_w
+from ..chargers.adapter import build_adapter, ChargerAdapter, PRE_SPOTNAV_CURRENT_STORE_KEY, PreSpotnavCurrent
+from ..chargers.sigenergy import EVDC_START_MARGIN_A
+from ..charger_profiles import PATH_BUTTONS_TOGGLE
+from ..chargers.base import (
     ASSIGN_ASSIGNED,
     ASSIGN_BELOW_MINIMUM,
     ASSIGN_NO_TARGET,
@@ -101,11 +101,11 @@ from .chargers.base import (
     WRITE_SETTING,
     WRITE_SOLAR,
 )
-from .chargers.ocpp import (
+from ..chargers.ocpp import (
     assigned_amps_for_connector,
     OcppAssignedCurrent,
 )
-from .charge_progress import (
+from ..charge_progress import (
     ChargeProgress,
     ChargeProgressFacts,
     ChargeProgressObserver,
@@ -113,14 +113,14 @@ from .charge_progress import (
     connector_status,
     START_ACK_TIMEOUT_S,
 )
-from .phase_switching import (
+from ..phase_switching import (
     CHARGER_SWITCHING_RECHECK_S,
     CONFIRM_S,
     PhaseSwitchState,
     STORE_KEY as PHASE_SWITCHING_STORE_KEY,
 )
-from .plan_car_ended import PlanChargeWatch, SUSPENDED_EV as SUSPENDED_EV_STATUS
-from .car_start import (
+from ..plan_car_ended import PlanChargeWatch, SUSPENDED_EV as SUSPENDED_EV_STATUS
+from ..car_start import (
     CAR_START_AFTER_S,
     CAR_START_CALL_GIVE_UP_S,
     CarRefusalWatch,
@@ -131,8 +131,8 @@ from .car_start import (
     level_allows_start,
     start_ceiling_percent,
 )
-from .switched_current import SwitchedCurrent, SwitchedCurrentValue
-from .target_stop import (
+from ..switched_current import SwitchedCurrent, SwitchedCurrentValue
+from ..target_stop import (
     car_ended_full,
     charge_ceiling_percent,
     charges_to_vehicle_limit,
@@ -150,9 +150,9 @@ from .target_stop import (
     SocReading,
     target_stop_lapse,
 )
-from . import top_off
-from .window_hold import WindowHold
-from .ownership_state import (
+from .. import top_off
+from ..window_hold import WindowHold
+from ..ownership_state import (
     BalancingMemory,
     CarEndedRecord,
     HoldState,
@@ -161,8 +161,8 @@ from .ownership_state import (
     PersonHoldStops,
     SafetyHold,
 )
-from ..core import events as core_events
-from ..core.ownership import (
+from ...core import events as core_events
+from ...core.ownership import (
     car_ended_awaits_level,
     car_ended_waits,
     car_ended_holds_window as core_car_ended_holds_window,
@@ -182,8 +182,8 @@ from ..core.ownership import (
     spotnav_owned,
     window_end_spared,
 )
-from ..core.replay import CLOCK_TOLERANCE_S
-from ..core.session import (
+from ...core.replay import CLOCK_TOLERANCE_S
+from ...core.session import (
     CarEnded as EndedRecord,
     CarEndedWait,
     ChargeSession,
@@ -192,13 +192,13 @@ from ..core.session import (
     SessionError,
     STORED_VERSION,
 )
-from .ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_STORE_VERSION, store_key as coverage_key
-from ..core.migration import car_ended_from_keys, legacy_intent, legacy_owner, migrate_from_keys
-from .session_runner import CommandOutcome, SessionRunner, FeedToken
+from ..ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_STORE_VERSION, store_key as coverage_key
+from ...core.migration import car_ended_from_keys, legacy_intent, legacy_owner, migrate_from_keys
+from ..session_runner import CommandOutcome, SessionRunner, FeedToken
 
 
 if TYPE_CHECKING:
-    from ..debug_day import ChargerDay
+    from ...debug_day import ChargerDay
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -595,7 +595,7 @@ def power_range(current: Any) -> dict[str, Any] | None:
     400 V, so 3 A, 2.08 kW), not the 6 A pilot floor of an AC charger: the charging current a person sets is whole
     amperes in every transport, and every current at or above that one is a current the charger is written at. The
     top is never below the bottom."""
-    from .chargers.sigenergy import PowerCurrent  # noqa: PLC0415 - kept beside its only use
+    from ..chargers.sigenergy import PowerCurrent  # noqa: PLC0415 - kept beside its only use
 
     if not isinstance(current, PowerCurrent):
         return None
@@ -911,7 +911,7 @@ class ChargingController:
         self._person_hold_task_running = False
         self._person_hold_task_ended_at: datetime | None = None
         # The stops under a person's Stop (`execution/person_hold.py`): it keeps its state here, above.
-        from .person_hold import PersonHold  # noqa: PLC0415 - it imports us
+        from ..person_hold import PersonHold  # noqa: PLC0415 - it imports us
 
         self._person_hold = PersonHold(self)
         # Counts plug-in sessions that ended (an unplug, a first report of no car): a command's failure branch
@@ -1141,7 +1141,7 @@ class ChargingController:
         self._progress_listener_cancel: Callable[[], None] | None = None
         # What a running charge shows about the phases it uses (`planning/phases.py`), sampled on a timer.
         # (imported here: `planning/phases.py` reaches this module through `planning/first_run.py`)
-        from ..planning.phases import PhaseObserver
+        from ...planning.phases import PhaseObserver
 
         self._phase_observer = PhaseObserver()
         self._phase_timer_cancel: Callable[[], None] | None = None
@@ -2302,7 +2302,7 @@ class ChargingController:
         first retry from now, at once after a new plug-in. `vehicle_id` is the car whose state of charge is
         read for it. Returns the record's facts for the core's `CarEnded` (fed by the execution boundary, whose
         feed this is): the core's record is the one it decides from them."""
-        from ..site.solar_surplus import SolarConfig
+        from ...site.solar_surplus import SolarConfig
 
         async with self._lock:
             now = dt_util.utcnow()
@@ -3444,7 +3444,7 @@ class ChargingController:
         if not self.phase_switching_option or self._phases.given_up or self.adapter.phase_switch is None:
             return False
         # (imported here: `planning/phases.py` reaches this module through `planning/first_run.py`)
-        from ..planning.phases import charging_phases
+        from ...planning.phases import charging_phases
 
         phases = charging_phases(self.hass, self.entry_id)
         return phases.wiring == 3 and phases.vehicle != 1
@@ -3812,8 +3812,8 @@ class ChargingController:
         own = self.adapter.measured_phase_currents_a()
         if own is not None:
             return own
-        from ..planning.first_run import site_for_charger
-        from ..runtime import site_controller_for
+        from ...planning.first_run import site_for_charger
+        from ...runtime import site_controller_for
 
         site = site_for_charger(self.hass, self.entry_id)
         controller = None if site is None else site_controller_for(self.hass, site.entry_id)
@@ -3827,7 +3827,7 @@ class ChargingController:
     @callback
     def _async_sample_phases(self, _now: datetime | None = None) -> None:
         """One look at which phases carry the charge; a finished charge is taken into what is learned."""
-        from ..planning.phases import async_record_charge_phases
+        from ...planning.phases import async_record_charge_phases
 
         observed = self._phase_observer.sample(
             self.charging,
@@ -4650,7 +4650,7 @@ class ChargingController:
     def _setting_amps(self) -> int | None:
         """The charging current the person set for this charger ("Laddström", the settings' `amps`), or `None` when
         none is set or the settings cannot be read. Every start that names no current starts at it."""
-        from ..runtime import domain_data  # imported here: `runtime` reaches this module
+        from ...runtime import domain_data  # imported here: `runtime` reaches this module
 
         try:
             store = domain_data(self.hass).auto_store
@@ -6022,7 +6022,7 @@ class ChargingController:
     def configured_charging_current_a(self) -> float | None:
         """The charging current the person set for this charger: the current Auto plans with ("Laddström"), else
         the plan's, else the last one asked for; `None` when none is set."""
-        from ..runtime import domain_data  # imported here: `runtime` reaches this module
+        from ...runtime import domain_data  # imported here: `runtime` reaches this module
 
         store = domain_data(self.hass).auto_store
         amps = None if store is None else store.settings(self.entry_id).amps
@@ -6372,7 +6372,7 @@ class ChargingController:
 
     async def _integration_version(self) -> str | None:
         """This integration's version, which names a coverage tally begun now (`None` when it cannot be read)."""
-        from ..card_asset import async_manifest_version
+        from ...card_asset import async_manifest_version
 
         try:
             version = await async_manifest_version(self.hass)
@@ -7706,8 +7706,8 @@ class ChargingController:
 
 # Loaded with this module, so the person hold's first import is never a disk read on the event loop (it imports this
 # module, hence here at the end rather than at the top; `__init__` takes the class from it).
-from . import person_hold as _person_hold  # noqa: E402,F401
+from .. import person_hold as _person_hold  # noqa: E402,F401
 # The start of the charge in the car (`vehicles/vehicle_charge_start.py`) and the entry's background tasks, loaded with
 # this module for the same reason (they reach `runtime`, which imports this module).
-from ..runtime import entry_task  # noqa: E402
-from ..vehicles import vehicle_charge_start as _charge_start  # noqa: E402
+from ...runtime import entry_task  # noqa: E402
+from ...vehicles import vehicle_charge_start as _charge_start  # noqa: E402
