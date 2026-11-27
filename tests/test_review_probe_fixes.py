@@ -6,11 +6,11 @@ import random
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.spotnav.site import site_capacity_controller as scc
 from custom_components.spotnav.site.battery_probe import BatteryProbe
 
 from .test_battery_fuse import _connector_status, _paused_site, _ramp
 from .world import set_charger_delivered_a
+from tests import site_patch
 
 
 async def test_a_status_our_own_start_turned_to_charging_still_counts(hass: HomeAssistant, monkeypatch) -> None:
@@ -67,7 +67,7 @@ async def test_every_check_due_is_run_within_a_second_of_its_time(hass: HomeAssi
 
         return cancel
 
-    monkeypatch.setattr(scc, "async_call_later", call_later)
+    site_patch.patch(monkeypatch, "async_call_later", call_later)
     runs: list[float] = []
     monkeypatch.setattr(controller, "_recompute", lambda **_k: runs.append(t[0]))
     rng = random.Random(12)

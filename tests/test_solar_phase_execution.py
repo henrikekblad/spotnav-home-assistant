@@ -30,6 +30,7 @@ from custom_components.spotnav.execution.phase_switching import CONFIRM_S, SETTL
 from custom_components.spotnav.site.solar_surplus import MIN_BETWEEN_S, UP_DELAY_S
 
 from .world import PHASES, controller_of, solar_setup, tick_site
+from tests import site_patch
 
 pytestmark = pytest.mark.usefixtures("offline_relay", "chargers_not_switch_only")
 
@@ -530,7 +531,6 @@ async def test_load_balancing_must_lower_during_the_settle_still_lowers(
     """A site with active control and a charger whose phase switch settles: an import overload's lowering is written
     as ever, while a raise on that charger waits for the settle to end."""
     from custom_components.spotnav.execution.controller import REGULATED_WROTE, RegulatedWrite
-    from custom_components.spotnav.site import site_capacity_controller as scc
     from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 
     from .test_yield_stepping_wiring import _decision, _yield_setup
@@ -542,7 +542,7 @@ async def test_load_balancing_must_lower_during_the_settle_still_lowers(
     for cancel in site._controller_listener_cancels:  # noqa: SLF001
         cancel()
     site._controller_listener_cancels.clear()  # noqa: SLF001
-    monkeypatch.setattr(scc, "applyability_failure", lambda **_kwargs: None)
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None)
     writes: list[tuple[int, bool]] = []
 
     async def write(amps: int, *, must_lower: bool) -> RegulatedWrite:

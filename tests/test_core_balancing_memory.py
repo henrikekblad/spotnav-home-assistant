@@ -19,6 +19,7 @@ from custom_components.spotnav.planning.auto_settings import PAUSE_UNTIL_RESUMED
 from .helpers import with_ownership_view
 from .pause_world import pause_world, World
 from .relay import FakeScheduler
+from tests import site_patch
 
 PERSONS = {"origin": "manual", "plan_charge": False}
 
@@ -117,7 +118,7 @@ async def test_the_regulator_dropping_a_charge_no_longer_wanted_is_the_cores_dec
     world = await pause_world(hass, timers)
     await world.executor.async_pause(PAUSE_UNTIL_RESUMED)
     controller = world.controller
-    monkeypatch.setattr(scc, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
+    site_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
     site = SimpleNamespace(hass=hass)
 
     # The plan's charge, held back by load balancing below the floor (no room on the site now).

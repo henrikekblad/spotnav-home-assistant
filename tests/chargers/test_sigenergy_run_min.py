@@ -28,6 +28,7 @@ from custom_components.spotnav.execution.chargers.base import (
 from ..charger_helpers import adapter_for
 from .test_sigenergy import _found, _mock_writes, _set_limit, LIMIT, OUTPUT, POWER_LIMIT_ATTRS, START, STATE, STOP
 from .test_sigenergy_safety import _evdc_controller, _sun, _unload
+from tests import site_patch
 
 RUN_MIN_A = 1.45  # 1.0 kW at 0.6928 kW per ampere (400 V), rounded up to the hundredth.
 
@@ -376,14 +377,11 @@ async def test_an_ac_chargers_allowance_while_the_battery_fills_the_fuse_is_its_
 ) -> None:
     """An AC charger (floor 6 A) is given no start margin: `_start_needs_a` is 0 and its minimum stands."""
     from custom_components.spotnav.site.site_capacity_controller import SiteCapacityController
-    from custom_components.spotnav.site import site_capacity_controller as module
 
     site = SimpleNamespace(hass=hass)
-    monkeypatch.setattr(
-        module, "controller_for", lambda _hass, _entry_id: SimpleNamespace(min_current_a=6.0, start_needs_a=6.0)
+    site_patch.patch(monkeypatch, "controller_for", lambda _hass, _entry_id: SimpleNamespace(min_current_a=6.0, start_needs_a=6.0)
     )
     assert SiteCapacityController._start_needs_a(site, "ac") == 0.0  # noqa: SLF001
-    monkeypatch.setattr(
-        module, "controller_for", lambda _hass, _entry_id: SimpleNamespace(min_current_a=2.17, start_needs_a=2.67)
+    site_patch.patch(monkeypatch, "controller_for", lambda _hass, _entry_id: SimpleNamespace(min_current_a=2.17, start_needs_a=2.67)
     )
     assert SiteCapacityController._start_needs_a(site, "dc") == 2.67  # noqa: SLF001

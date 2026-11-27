@@ -12,6 +12,7 @@ from custom_components.spotnav.planning.auto_settings import PAUSE_UNTIL_RESUMED
 
 from .pause_world import pause_world, SWITCH
 from .relay import FakeScheduler
+from tests import site_patch
 
 
 def _slow_turn_off(hass: HomeAssistant, gate: asyncio.Event, stops: list[Any]) -> None:
@@ -167,7 +168,7 @@ async def test_c5_the_regulator_drops_a_persons_charge_paused_under_a_span_pause
     await world.controller._regulated_stop("pause")  # noqa: SLF001
     assert world.controller.paused_by_balancing
 
-    monkeypatch.setattr(scc, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
+    site_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
     fake_site = SimpleNamespace(hass=hass)
     wanted = scc.SiteCapacityController._charge_still_wanted(fake_site, "entry_a", world.controller)  # noqa: SLF001
     assert wanted and world.controller.paused_by_balancing, "the regulator forgets the person's paused charge"
@@ -201,7 +202,7 @@ async def test_r4_the_regulator_forgets_a_persons_paused_charge_under_their_stop
     await world.switch("off")
     assert world.controller.paused_by_balancing, "as if still held back"
 
-    monkeypatch.setattr(scc, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
+    site_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
     fake_site = SimpleNamespace(hass=hass)
     wanted = scc.SiteCapacityController._charge_still_wanted(fake_site, "entry_a", world.controller)  # noqa: SLF001
     assert not wanted and not world.controller.paused_by_balancing
@@ -223,7 +224,7 @@ async def test_r4_a_plan_charge_paused_under_a_span_pause_is_not_wanted(
     assert await world.controller.async_start(16, cause="plan_window") is False
     assert world.controller.paused_by_balancing and world.controller.paused_charge_origin == "plan_window"
 
-    monkeypatch.setattr(scc, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
+    site_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=world.store))
     fake_site = SimpleNamespace(hass=hass)
     wanted = scc.SiteCapacityController._charge_still_wanted(fake_site, "entry_a", world.controller)  # noqa: SLF001
     assert not wanted and not world.controller.paused_by_balancing

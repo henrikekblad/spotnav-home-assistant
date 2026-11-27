@@ -41,6 +41,7 @@ from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 from custom_components.spotnav.site.site_capacity import PHASES
 from custom_components.spotnav.site.site_capacity_controller import SiteCapacityController
 from custom_components.spotnav.site.step_guard import GuardResult
+from tests import site_patch
 
 CID = "charger_a"
 CASES = 6000
@@ -583,10 +584,10 @@ async def _run(seed: int, exact: bool, monkeypatch: pytest.MonkeyPatch) -> list[
     state, charger, decision, damper, margin = _draw_state(sc)
     controller = _controller(state, damper)
     _install(controller, sc, charger, state)
-    monkeypatch.setattr(scc, "controller_for", lambda hass, cid: charger)
-    monkeypatch.setattr(scc, "applyability_failure", controller._test_applyability)
-    monkeypatch.setattr(
-        scc,
+    site_patch.patch(monkeypatch, "controller_for", lambda hass, cid: charger)
+    site_patch.patch(monkeypatch, "applyability_failure", controller._test_applyability)
+    site_patch.patch(
+        monkeypatch,
         "_LOGGER",
         SimpleNamespace(
             debug=lambda msg, *args, **kw: sc.ev("LOG debug", msg % args),

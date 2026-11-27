@@ -21,6 +21,7 @@ from custom_components.spotnav.site import site_capacity_controller as scc
 
 from .test_yield_stepping_wiring import _yield_setup
 from .world import controller_of, set_charger_delivered_a, set_site_current_a
+from tests import site_patch
 
 _OVERLOAD = "reducing_current_due_to_active_import_overload"
 
@@ -106,13 +107,13 @@ async def test_one_reading_is_calculated_once(
 ) -> None:
     controller, charger, _calls, _recomputes = await _listening_site(hass, "calconce")
     calculations: list[int] = []
-    real = scc.calculate_site_capacity
+    real = site_patch.read("calculate_site_capacity")
 
     def counted(*args: Any, **kwargs: Any):
         calculations.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(scc, "calculate_site_capacity", counted)
+    site_patch.patch(monkeypatch, "calculate_site_capacity", counted)
     controller._calculation = None
 
     # A recompute, the apply pass it queues, a start's allowance and its reservation: one calculation.
