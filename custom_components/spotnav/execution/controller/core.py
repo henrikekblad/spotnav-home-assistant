@@ -147,7 +147,6 @@ from ...core.ownership import (
     safety_resume_gap_s,
     SOC_DROP_PCT,
     SENT_START,
-    SENT_STOP,
     spotnav_owned,
     window_end_spared,
 )
@@ -176,7 +175,6 @@ from .const import (
     EXECUTION_RESCHEDULE_FAILED,
     EXECUTION_ROLLBACK_FAILED,
     EXECUTION_STOP_HELD_AT_FLOOR,
-    EXECUTION_STOP_NOT_EXECUTED,
     EXECUTION_STORAGE_FAILED,
     FINISHED_AFTER_STOP_S,
     HYBRID_LOG_TOKEN,
@@ -198,8 +196,6 @@ from .const import (
     SESSION_STORE_KEY,
     START_CAUSE_TTL_S,
     STOP_ACK_S,
-    STOP_NOT_DONE_CODES,
-    STOP_RETRY_S,
     STOP_SETTLE_S,
     STORE_VERSION,
     SWITCHED_CURRENT_STORE_KEY,
@@ -221,6 +217,7 @@ from .values import (
 from .core_feed import CoreFeed
 from .diagnostics import Diagnostics
 from .retries import Retries
+from .stop import Stop
 from .target import Target
 from .topping_off import TopOff
 
@@ -230,7 +227,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class ChargingController(Retries, Target, TopOff, CoreFeed, Diagnostics):
+class ChargingController(Stop, Retries, Target, TopOff, CoreFeed, Diagnostics):
     """Control one Home Assistant charger from SpotNav commands.
 
     A plan may carry a target state of charge, so the charge must also stop when the car reaches it
@@ -4518,236 +4515,6 @@ class ChargingController(Retries, Target, TopOff, CoreFeed, Diagnostics):
         if self.ocpp_target is None:
             return None
         return discover_controls(self.hass, self.ocpp_target)
-
-    async def async_stop(
-        self, *, clear_schedule: bool = False, balancing: bool = False, urgent: bool = True, by_person: bool = False
-    ) -> None:
-        """Stop charging, optionally removing the saved schedule. Takes the operation lock and
-        delegates to `_stop_locked`. A person's Stop is the execution boundary's: it pauses Auto for the
-        plug-in session and clears the plan (`AutoExecutor`), and says so (`by_person`): a person's stop is never
-        undone when the charger is handed back.
-
-        Any stop but load balancing's pause (`balancing`) ends a top-off, and with it the plan whose
-        windows are all past: a person's Stop, a pause, solar standing it down. A stop through here goes out
-        even while another settles (`urgent`, a person's): an automatic decision passes `urgent=False`.
-        """
-        async with self._lock:
-            request = self._stop_request_locked(
-                clear_schedule=clear_schedule, balancing=balancing, urgent=urgent, by_person=by_person
-            )
-            if self._runner.depth:
-                await request
-                return
-            await self._core_direct_stop(request, clear_schedule)
-
-    async def _stop_request_locked(
-        self,
-        *,
-        clear_schedule: bool = False,
-        balancing: bool = False,
-        urgent: bool = False,
-        defer_unready: bool = False,
-        by_person: bool = False,
-    ) -> None:
-        """`async_stop` itself, with the operation lock held."""
-        if self._top_off_until is not None and not balancing:
-            # The plan ends with its top-off.
-            _LOGGER.info("SpotNav charger %s: the top-off is stopped", self.entry_id)
-            clear_schedule = True
-        await self._stop_locked(
-            clear_schedule=clear_schedule,
-            urgent=urgent,
-            defer_unready=defer_unready,
-            balancing=balancing,
-            by_person=by_person,
-        )
-
-    async def _stop_locked(
-        self,
-        *,
-        clear_schedule: bool = False,
-        urgent: bool = False,
-        defer_unready: bool = False,
-        balancing: bool = False,
-        by_person: bool = False,
-    ) -> None:
-        """The stop itself, with the operation lock held: stop charging, optionally removing the saved
-        schedule.
-
-        A stop that goes out makes the charger's stopped state SpotNav's own (`_own_stop`), unless a person asked for
-        it (`by_person`) or it upholds a person's Stop or pause; a person's stop clears it whether or not anything
-        is sent.
-
-        Says nothing about a target stop: `_async_target_stop` writes that record before calling this, so
-        the window-end stop and an explicit cancel record nothing. Clearing the plan drops the state-change
-        subscription, since a gone plan enforces nothing. A stop of an automatic decision while another
-        settles (`_stop_settling`) sends nothing (`_stop_settled` says so); an `urgent` one (a safety stop, a
-        person's Stop) always goes out.
-
-        An automatic decision's stop (`defer_unready`) that would send nothing only because the charge control
-        cannot be read yet (its integration has not loaded, right after a restart) is not done either: it raises
-        `EXECUTION_STOP_NOT_EXECUTED` before anything is forgotten, and `_automatic_stop_locked` owes it.
-
-        A stop the charger answers by holding the charge at its floor (`STOP_HELD_AT_FLOOR`) did not end the charge:
-        like one not executed it forgets nothing and raises, as `EXECUTION_STOP_HELD_AT_FLOOR`.
-        """
-        if by_person:
-            self._set_own_stop(False)
-        if defer_unready and not self._stop_needed and self._control_observation is None:
-            _LOGGER.debug(
-                "SpotNav charger %s: the stop was not sent, the charge control cannot be read yet", self.entry_id
-            )
-            raise ChargingExecutionError(EXECUTION_STOP_NOT_EXECUTED, "the charger is not ready")
-        # What cannot be read (a restart before the charger's entities exist) says nothing about whether the charge is
-        # still running, so its owner survives until it can be seen.
-        was_owner = self._core_owner
-        # A person's, a safety stop (`urgent`) or load balancing's pause (`balancing`) also goes out while a Start of
-        # ours is unanswered: the control still reads off, and the start would land after a stop that sent nothing
-        # (05:15 on 2026-11-01: a pause five seconds after the window's start, the car then charging against it).
-        # Sent, it answers that start: nothing awaits the start's answer any more.
-        start_on_its_way = (urgent or balancing) and not self._stop_needed and self._core_start_pending()
-        needed = self._stop_needed or start_on_its_way
-        # For the core: a stop that sends nothing because the control says nothing keeps the owner.
-        self._core_unobserved = not needed and self._control_observation is None
-        self._stop_settled = False
-        if needed and not urgent and self._stop_settling():
-            # A stop of ours is on its way and the charger has not answered it: this off decision is that stop's.
-            # Sent again it meets no transaction, and the charger rejects it.
-            _LOGGER.debug(
-                "SpotNav charger %s: a stop is already on its way; not sent again", self.entry_id
-            )
-            self._stop_settled = True
-            self._cancel_stop_retry()
-            self._command_unfed = SENT_STOP
-        elif needed:
-            was_sent_at = self._stop_sent_at
-            self._stop_sent_at = dt_util.utcnow()
-            self._last_switch_command = ("off", self._stop_sent_at)
-            self._stop_in_flight = True
-            failure: Exception | None = None
-            try:
-                # Under `_assign_lock`: a current write already on its way lands before the stop goes out, so it
-                # cannot lift the stop after it (Easee pauses by its limit). The stop waits for that one write
-                # at most: every regulator write behind it sees `_stop_in_flight` and sends nothing.
-                async with self._assign_lock:
-                    executed = await self.adapter.async_stop()
-            except Exception as err:  # noqa: BLE001 - a command that failed outright did not execute either
-                failure = err
-                executed = False
-            finally:
-                self._stop_in_flight = False
-            floored = executed == STOP_HELD_AT_FLOOR
-            if executed is False or floored:
-                # The command never went out (the control is unavailable): nothing of the charge is
-                # forgotten, neither who owns it nor the plan, so the retries that apply to a running
-                # charge (a pause's retry, the stray-charge stop) still find it.
-                self._stop_sent_at = was_sent_at
-                self._notify()
-                if floored:
-                    _LOGGER.warning(
-                        "SpotNav charger %s: the charge was not paused; the charger allows no more pauses for now, so "
-                        "it holds the charge at %s A instead",
-                        self.entry_id,
-                        int(DEFAULT_MIN_CURRENT_A),
-                    )
-                    raise ChargingExecutionError(
-                        EXECUTION_STOP_HELD_AT_FLOOR, "the charger held the charge at its floor instead of pausing it"
-                    )
-                _LOGGER.warning(
-                    "SpotNav charger %s: the stop was not executed (the charge control is unavailable)",
-                    self.entry_id,
-                )
-                raise ChargingExecutionError(
-                    EXECUTION_STOP_NOT_EXECUTED, "the stop command was not executed"
-                ) from failure
-            self._cancel_stop_retry()
-            self._stop_settle_since = self._stop_sent_at
-            self._seen_charging = self.charging
-            self._command_unfed = SENT_STOP
-            if not by_person:
-                # A stop of SpotNav's own decision, unless it holds the charger off for a person's Stop or pause.
-                session = self._runner.session
-                self._set_own_stop(not (session.held_off_by_person or session.span_pause is not None))
-            if start_on_its_way:
-                # Nor is a current owed to it once it lands (a session-bound number): a late answer of the start
-                # would otherwise write the plan's current into the paused charge.
-                self._start_sent_at = None
-                self._start_write_pending = False
-                # The start's late answer (the control on, then off once the stop lands) is not the charge starting
-                # again: the stop stays the one on its way, and is not sent again before it has had its time.
-                self._seen_charging = None
-        elif self._control_observation is not None:
-            self._command_unfed = SENT_STOP
-        # Whatever start was on its way is over: its share of the site's margin is free for another.
-        self._reserve_start(None)
-        if self._core_owner != was_owner and not clear_schedule:
-            await self._async_save_quietly()
-        if clear_schedule:
-            self._command_unfed = SENT_STOP
-            self.plan = None
-            self._clear_top_off()
-            self._cancel_timers()
-            self._async_disarm_target_listener()
-            await self._async_save()
-        self._notify()
-
-    async def _automatic_stop_locked(
-        self, what: str, *, clear_schedule: bool = False, request: bool = False
-    ) -> bool:
-        """An automatic decision's stop (a re-arm, a window's end, the hold, a stray charge, a top-off, a
-        target, a person's Stop holding the charger off), with the operation lock held. Returns whether it
-        went out.
-
-        A stop the charger's control did not execute is never raised to an automatic path: what owns the
-        charge and the plan are kept (`_stop_locked`), a warning is logged, and while the charger is seen
-        charging the decision is taken again in `STOP_RETRY_S` (and at its next report). A charger whose
-        control cannot be read and that is not seen charging needs no stop. A stop a person asked for is
-        theirs to hear about (`stop_not_executed`), never through here. A stop the charger answered by holding the
-        charge at its floor (`stop_held_at_floor`) is the same: the charge runs on, and the stop is tried again.
-        """
-        sent_before = self._stop_sent_at
-        try:
-            if request:
-                await self._stop_request_locked(clear_schedule=clear_schedule, defer_unready=True)
-            else:
-                await self._stop_locked(clear_schedule=clear_schedule, defer_unready=True)
-        except ChargingExecutionError as err:
-            if err.code not in STOP_NOT_DONE_CODES:
-                raise
-            if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
-                # The charge runs on at the floor: the stop is tried again until the charger has a pause to give.
-                _LOGGER.info(
-                    "SpotNav charger %s: %s held the charge at the floor; trying again in %ss",
-                    self.entry_id,
-                    what,
-                    int(STOP_RETRY_S),
-                )
-                self._arm_stop_retry()
-                return False
-            ready = self._charger_ready()
-            if not ready:
-                # The charger's integration has not loaded: the decision is taken again once it has.
-                self._owe(what)
-            if self.charging or self._control_observation is True:
-                _LOGGER.warning(
-                    "SpotNav charger %s: %s was not executed; trying again in %ss",
-                    self.entry_id,
-                    what,
-                    int(STOP_RETRY_S),
-                )
-                self._arm_stop_retry()
-            elif ready:
-                _LOGGER.info(
-                    "SpotNav charger %s: %s was not executed; the charger is not seen charging, so nothing is "
-                    "left to stop",
-                    self.entry_id,
-                    what,
-                )
-            return False
-        sent_at = self._stop_sent_at
-        if sent_at is not None and sent_at != sent_before:
-            self._arm_stop_check(sent_at, what)
-        return True
 
     async def async_shutdown(self) -> None:
         """Cancel local callbacks without changing the charger."""
