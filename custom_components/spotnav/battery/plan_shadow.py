@@ -22,7 +22,8 @@ or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0
   forecast refreshes (hourly) or the hour turns, when the cars' plans or the battery's facts change, and when the
   SoC is more than `SOC_DEVIATION_PCT` off the plan's (at most every `SOC_REPLAN_MIN_S`).
 * **Stability** (`keep_min_gain`): the running slot keeps the action the plan before gave it unless the new plan is
-  better by more than `KEEP_MIN_MINOR` or `KEEP_DAY_SHARE` of a day's cost (Predbat item 6).
+  better by more than `KEEP_MIN_MINOR` (5 öre; the same money in the area's currency, `plan_model.keep_min_minor`)
+  or `KEEP_DAY_SHARE` of a day's cost (Predbat item 6).
 * **Reasons** (`explain`): each slot's reasons as stable codes with typed params (Predbat item 8, the same pattern
   as `planning/status_compose.py`); a client words them.
 * **Actuals** (`PlanActuals`): per quarter hour, what the meters say (import, export, the cars, the battery, its SoC),
@@ -91,6 +92,7 @@ from .plan_model import (
     BatteryPlan,
     PlanSlot,
     SlotDecision,
+    keep_min_minor,
 )
 from .demand_plan import DemandBasis, day_demand_cost
 from .review_baselines import no_battery_cost, sun_gave
@@ -102,8 +104,9 @@ ASSUMED_MIN_SOC_PCT: Final = 10.0
 SOC_DEVIATION_PCT: Final = 10.0
 #: ... but at most this often (s): a battery that runs its own way is off the plan all day.
 SOC_REPLAN_MIN_S: Final = 900.0
-#: A running slot's action changes only for a gain above the larger of these (minor units; share of a day's cost).
-KEEP_MIN_MINOR: Final = 5.0
+#: A running slot's action changes only for a gain above the larger of these (minor units, the SEK figure: the area's
+#: currency's is `plan_model.keep_min_minor`; share of a day's cost).
+KEEP_MIN_MINOR: Final = keep_min_minor("SEK")
 KEEP_DAY_SHARE: Final = 0.02
 #: The plan's own house rows (handed to the site's whole load once) are kept this many days.
 ROWS_DAYS: Final = 42
@@ -414,11 +417,12 @@ def build_slots(
     return curtail_slots(slots), tuple(estimates)
 
 
-def keep_min_gain(kept_cost: float, horizon_h: float) -> float:
-    """The gain a new plan needs to change the running slot's action (minor units): `KEEP_MIN_MINOR`, or
-    `KEEP_DAY_SHARE` of a day's cost at the plan's pace, whichever is larger."""
+def keep_min_gain(kept_cost: float, horizon_h: float, least_minor: float = KEEP_MIN_MINOR) -> float:
+    """The gain a new plan needs to change the running slot's action (minor units): `least_minor` (the area's
+    currency's, `plan_model.keep_min_minor`; `KEEP_MIN_MINOR` in SEK), or `KEEP_DAY_SHARE` of a day's cost at the
+    plan's pace, whichever is larger."""
     day_cost = abs(kept_cost) * 24.0 / horizon_h if horizon_h > 0 else 0.0
-    return max(KEEP_MIN_MINOR, KEEP_DAY_SHARE * day_cost)
+    return max(least_minor, KEEP_DAY_SHARE * day_cost)
 
 
 # ------------------------------------------------------------------------------------------------ the plan kept

@@ -22,18 +22,22 @@ from custom_components.spotnav.battery.plan_model import (
     DEFAULT_MODE,
     DEFAULT_SELL_MARGIN,
     EXPORT_GATE,
+    KEEP_MIN_MAJOR,
     MODE_BALANCED,
     MODE_DEFS,
     MODE_MAX_PROFIT,
     MODE_SELF_CONSUMPTION,
     MODES,
+    OWN_ABOVE_LOG_MAJOR,
     SELL_MARGIN_MAJOR,
     WEAR_MINOR_PER_KWH,
     BatteryParams,
     PlanInputError,
     PlanRequest,
     PlanSlot,
+    keep_min_minor,
     mode_named,
+    own_above_log_minor,
     sell_margin_minor_per_kwh,
     wear_minor_per_kwh,
 )
@@ -86,6 +90,27 @@ def test_every_area_currency_has_a_sell_margin_of_about_one_krona() -> None:
     # The same money everywhere: about 6-7 times the currency's wear.
     for currency, wear in WEAR_MINOR_PER_KWH.items():
         assert 5 <= sell_margin_minor_per_kwh(currency) / wear <= 9, currency
+
+
+def test_the_plan_s_money_thresholds_are_the_same_money_in_every_area_currency() -> None:
+    """The least gain that changes a running slot's action (5 öre) and the day the battery's own way beats its perfect
+    plan by enough to log (2 kr): unchanged in SEK, 0.05 and 2 of the sell margin's krona in every other currency."""
+    from custom_components.spotnav.battery import plan_runtime, plan_shadow  # noqa: PLC0415
+
+    areas = json.loads(AREAS.read_text())["areas"]
+    currencies = {area["currency"] for area in (areas.values() if isinstance(areas, dict) else areas)}
+    assert currencies <= set(KEEP_MIN_MAJOR) and currencies <= set(OWN_ABOVE_LOG_MAJOR)
+    assert keep_min_minor("SEK") == 5.0 == plan_shadow.KEEP_MIN_MINOR
+    assert own_above_log_minor("sek") == 200.0 == plan_runtime.OWN_ABOVE_LOG_MINOR
+    assert keep_min_minor("EUR") == pytest.approx(0.5) and keep_min_minor("HUF") == pytest.approx(175.0)
+    assert own_above_log_minor("EUR") == pytest.approx(20.0) and own_above_log_minor("HUF") == pytest.approx(7000.0)
+    assert keep_min_minor("XYZ") == 5.0 and keep_min_minor(None) == 5.0 and own_above_log_minor(None) == 200.0
+    for currency in SELL_MARGIN_MAJOR:
+        assert keep_min_minor(currency) == pytest.approx(0.05 * sell_margin_minor_per_kwh(currency)), currency
+        assert own_above_log_minor(currency) == pytest.approx(2.0 * sell_margin_minor_per_kwh(currency)), currency
+    # The currency's figure is the floor of the gain a running action needs.
+    assert plan_shadow.keep_min_gain(10.0, 24, keep_min_minor("HUF")) == pytest.approx(175.0)
+    assert plan_shadow.keep_min_gain(10.0, 24, keep_min_minor("EUR")) == pytest.approx(0.5)
 
 
 def test_the_modes_are_three_and_balanced_is_the_default() -> None:
