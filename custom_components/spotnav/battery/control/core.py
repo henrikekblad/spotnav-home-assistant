@@ -36,6 +36,7 @@ from .import_limit import ImportLimit
 from .caps import Caps
 from .exec_inputs import Inputs
 from .reaction_watch import Reaction
+from .fuse_watch import FuseWatch
 from ..reaction import ResponseLog
 from .status import Status
 
@@ -45,7 +46,7 @@ if TYPE_CHECKING:
 
 class BatteryControl(
     Life, GateRecord, Report, PlanProof, Look, PerPhase, WritePath, VerifyDriver,
-    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, Status,
+    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, FuseWatch, Status,
 ):
     """One site's battery and export-limit write path (see the module)."""
 
@@ -167,6 +168,13 @@ class BatteryControl(
         #: The meter's reading that started the look running now, where a reading did (`control/fuse_watch.py`):
         #: a rate it writes is timed from it.
         self._fuse_trigger_at: datetime | None = None
+        #: The fuse between the timer's looks (`fuse_watch.py`): the listener, the check due, when the last ran (the
+        #: loop's clock), the earliest reading since, and the looks it started by why.
+        self._fuse_cancel: Callable[[], None] | None = None
+        self._fuse_handle: asyncio.TimerHandle | None = None
+        self._fuse_checked = 0.0
+        self._fuse_reading_at: datetime | None = None
+        self.fuse_looks: dict[str, int] = {}
         battery_shadow = getattr(site, "battery_shadow", None)
         if battery_shadow is not None:
             # The outside-control watch does not count SpotNav's own writes as someone else's, and the shadow hold

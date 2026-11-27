@@ -373,6 +373,8 @@ class Status:
             "expiry": self._expiry_block(),
             # The battery's reaction margin: its measured latency, the house's rise and the margin the guard keeps.
             "reaction": self._reaction_block(),
+            # The fuse checked on each reading between the timer's looks, and the looks that started.
+            "fuse_watch": self._fuse_watch_block(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
             # Snapshots kept because this version has no recipe for their brand (`_set_aside`).

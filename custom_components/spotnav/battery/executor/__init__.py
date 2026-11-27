@@ -268,6 +268,7 @@ from .const import (
     Phase,
 )
 from .core import Executor
+from .fuse_check import fuse_look_needed
 from .fuse import (
     OWN_IMPORT_UNKNOWN_A,
     _finite3,
@@ -305,6 +306,7 @@ __all__ = [
     "DAILY_WRITE_CAP",
     "FIXED_CHARGE_JUDGE_KW",
     "HEADROOM_MARGIN_A",
+    "fuse_look_needed",
     "HOLD_CHARGE_KW",
     "HOLD_CHARGE_S",
     "LAPSES_A_DAY",

@@ -72,12 +72,14 @@ class Life:
         if self._closed or self._halted:
             return
         self._timer_cancel = async_track_time_interval(self.hass, self._on_timer, timedelta(seconds=TICK_S))
+        self._start_fuse_watch()
 
     @callback
     def halt(self) -> None:
         """The site shuts down: the look timer ends (a look running ends in `async_shutdown`). Not closed yet: a
         running hardware test is still handed back through this control first."""
         self._halted = True
+        self._stop_fuse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
@@ -246,6 +248,7 @@ class Life:
             return
         self._shut_down = True
         self._closed = True
+        self._stop_fuse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
