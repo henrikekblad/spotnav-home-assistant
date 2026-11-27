@@ -227,7 +227,7 @@ energy is the count's value when each reading was made (a meter that stands stil
 the charger is not charging). A charge over several periods is one sample, counted once the plug-in ends. An
 unplug, another car (or none identified), another source of the level, a meter that went back or a level
 that fell starts again; a restart keeps the start. A sample must mean an efficiency between 0.70 and 1.0
-for the car's battery size (without one, a battery of 10 to 200 kWh at 0.9); one outside is not kept, and a
+for the car's battery size (without one, a battery of 5 to 200 kWh at 0.9, so a plug-in hybrid learns too); one outside is not kept, and a
 battery size changed later drops the samples that no longer fit. Once at least three of the last five agree
 within 10 % of their median, the need, what a plan short of the departure reaches and the level estimated
 between the car's readings (which a replan and a stop on an estimate use) count on the median of those that

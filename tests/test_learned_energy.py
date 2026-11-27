@@ -19,6 +19,7 @@ from custom_components.spotnav.planning.learned_energy import (
     learned_capacity_kwh,
     learned_from,
     LearnedEnergyStore,
+    MIN_CAPACITY_KWH,
     MIN_CAPACITY_SAMPLE_KWH,
     MIN_DELTA_PERCENT,
     parse_stored,
@@ -136,7 +137,8 @@ def test_bounds_with_and_without_a_battery_size() -> None:
     assert fits(CAPACITY / 100.0, CAPACITY), "1.00"
     assert not fits(CAPACITY / 0.69 / 100.0, CAPACITY), "below 0.70"
     assert not fits(CAPACITY / 1.05 / 100.0, CAPACITY), "above 1.00"
-    assert fits(0.5, None) and not fits(0.1, None) and not fits(2.5, None), "10..200 kWh at 0.9"
+    assert fits(0.5, None) and not fits(0.05, None) and not fits(2.5, None), "5..200 kWh at 0.9"
+    assert fits(0.1, None), "9 kWh: a plug-in hybrid"
 
 
 def test_trusted_with_three_samples_near_their_median() -> None:
@@ -209,6 +211,22 @@ def test_a_learned_battery_size_for_a_car_whose_size_nobody_states() -> None:
     assert huge.kwh_per_percent_for(None) == pytest.approx(4.5), "trusted: the need counts on it as before"
     insane_one = learned_from(CAR, [EnergySample("s1", 4.5 * 40.0, 40.0, START)])
     assert insane_one.kwh_per_percent_for(None) is None and with_learned(insane_one, None) is None
+
+
+def test_a_plug_in_hybrid_s_small_battery_is_learned() -> None:
+    """An 8.8 kWh plug-in hybrid whose size nobody states: 15 to 95 % took 7.8 kWh from the wall (0.0975 kWh per
+    percent, 8.8 kWh battery-side at the fixed efficiency). Under 10 kWh it used to be thrown away."""
+    sample = EnergySample("s1", 7.8, 80.0, START)
+    assert fits(sample.kwh_per_percent, None)
+    one = learned_from(CAR, [sample])
+    assert learned_capacity_kwh(one, None) == pytest.approx(7.8 / 80.0 * 100.0 * CHARGE_EFFICIENCY)
+    assert learned_capacity_kwh(one, None) == pytest.approx(8.775)
+    trusted = learned_from(CAR, [EnergySample(f"s{i}", 3.9, 40.0, START) for i in range(3)])
+    assert trusted.trusted and trusted.kwh_per_percent_for(None) == pytest.approx(0.0975)
+    # Still never below 5 kWh: a count that missed most of a charge (2 kWh for 60 points, 3 kWh battery-side).
+    assert MIN_CAPACITY_KWH == 5.0
+    assert not fits(2.0 / 60.0, None)
+    assert learned_capacity_kwh(learned_from(CAR, [EnergySample("s1", 5.0, 100.0, START)]), None) is None
 
 
 # ------------------------------------------------------------------ the sampler
