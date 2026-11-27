@@ -17,6 +17,7 @@ from custom_components.spotnav import time_zones
 from custom_components.spotnav.execution import auto_execution as auto_execution_module, controller as controller_module
 from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
 
+from . import charger_golden
 from .relay import Clock, FakeScheduler, serve, StubProvider, StubRouter, StubTransport
 from .harness import FlakyStore, Harness, RecordedAppointments, Session
 
@@ -548,3 +549,27 @@ def both_restarts(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatc
     if request.param == "ha_stop":
         monkeypatch.setattr(World, "restart", World.ha_restart)
     return request.param
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Mark the charging controller's recorded scenarios (`tests/charger_golden.py`): `pytest -m charger_golden`."""
+    for item in items:
+        module = getattr(item, "module", None)
+        name = getattr(item, "originalname", item.name)
+        if module is not None and charger_golden.listed(module.__name__.rsplit(".", 1)[-1], name):
+            item.add_marker(pytest.mark.charger_golden)
+
+
+@pytest.fixture(autouse=True)
+def charger_golden_trace(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """In a recorded scenario: the charging controller's trace, compared with its fixture once the test has run."""
+    if request.node.get_closest_marker("charger_golden") is None:
+        yield
+        return
+    # The same clock on every run: a test that freezes none, or freezes the real time, starts at the trace's.
+    request.getfixturevalue("freezer").move_to(charger_golden.T0)
+    module = request.module.__name__.rsplit(".", 1)[-1]
+    recorder, stop = charger_golden.install(monkeypatch, steps=charger_golden.steps(module, request.node.originalname))
+    yield
+    stop()
+    charger_golden.finish(charger_golden.fixture_path(module, request.node.name), recorder.events)
