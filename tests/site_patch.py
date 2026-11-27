@@ -28,7 +28,7 @@ from custom_components.spotnav.site import site_capacity_controller as controlle
 READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "ACTIVE_CONTROL_READY": ("site_capacity_controller.core", "site_capacity_controller.regulation"),
     "applyability_failure": ("site_capacity_controller.apply", "site_capacity_controller.lowering"),
-    "async_call_later": ("site_capacity_controller.core",),
+    "async_call_later": ("site_capacity_controller.resume",),
     "calculate_site_capacity": ("site_capacity_controller.readings",),
     "controller_for": (
         "site_capacity_controller.apply",
@@ -39,6 +39,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.phases",
         "site_capacity_controller.readings",
         "site_capacity_controller.regulation",
+        "site_capacity_controller.resume",
     ),
     "domain_data": ("site_capacity_controller.core", "site_capacity_controller.helpers"),
     "_LOGGER": (
@@ -51,6 +52,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.measurement_lost",
         "site_capacity_controller.phases",
         "site_capacity_controller.regulation",
+        "site_capacity_controller.resume",
     ),
     "preview_for": ("site_capacity_controller.core",),
 }
