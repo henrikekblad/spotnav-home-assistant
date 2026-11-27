@@ -152,6 +152,8 @@ class BatteryControl(
         self._failed_looks = 0
         #: The house's p90 for the running hour (`_house_peak_kw`), read once an hour.
         self._peak: tuple[datetime, float | None] | None = None
+        #: The house's highest measured hour (`_house_hour_peak_kw`), read once an hour.
+        self._hour_peak: tuple[datetime, float | None] | None = None
         #: When the site's energy sources were last read and why they refuse the import-limit rule (`None`: they do
         #: not); not read yet: the rule is refused (`_import_limit_refusal`).
         self._sources: tuple[datetime, str | None] | None = None

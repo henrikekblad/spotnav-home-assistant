@@ -162,6 +162,7 @@ class PerPhase:
             own_import_a=self._own_import_a(control),
             accept_ha_down=(self.options().accept_ha_down if accept is None else accept) and _accept_applies(control),
             site_margin_a=self._site_margin_a(),
+            house_hour_peak_kw=self._house_hour_peak_kw(now),
         )
 
     def _charge_limits(

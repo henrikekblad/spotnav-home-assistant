@@ -34,8 +34,10 @@ is also never more than the battery's own *Set Charge Power* takes (its maximum 
 * **The first week: a cautious rule.** With fewer than seven days learned, the house is taken to draw the house
   forecast's high figure for the hour, at least a figure that follows the main fuse, all of it on one phase: 4 kW
   (17 A) on 20 and 25 A, 2.56 kW (11 A) on a 16 A flat, 5.6 kW on 35 A and above, never less than one 10 A circuit.
-  On a 20 A fuse that leaves no grid charge worth running; on 25 A about 3.9 kW, on 16 A about 2 kW.
-  Self-consumption runs as usual meanwhile.
+  On a 20 A fuse that leaves no grid charge worth running; on 25 A about 3.9 kW, on 16 A about 2 kW. Once the
+  site has measured a week of complete hours, the house's highest hour times 1.5 replaces that figure where it is
+  smaller (a quiet house whose highest hour was 2 kW counts 3 kW), never below the 10 A circuit. Self-consumption
+  runs as usual meanwhile.
 * **From seven days: the learned peaks, with a further margin.** SpotNav keeps each phase's largest one-minute
   current of the last four weeks (the site meter's reading less the chargers' and the battery's share). The cap then
   takes the largest phase's peak as the house on every phase, plus 2 A, plus a further margin: 4 A at seven days,

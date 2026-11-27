@@ -63,6 +63,7 @@ class Caps:
             accept_ha_down=options.accept_ha_down and _accept_applies(control),
             expiry_lifts=self._expiry_lifts(control, phased=False),
             own_import_a=self._own_import_a(control),
+            house_hour_peak_kw=self._house_hour_peak_kw(now),
         )
 
     def _own_import_a(self, control: BrandControl | None, *, live: bool = False) -> float:
@@ -374,6 +375,25 @@ class Caps:
         except Exception:  # noqa: BLE001 - without a band the fixed margin counts
             _LOGGER.debug("SpotNav battery control: no house p90 for the hour", exc_info=True)
         self._peak = (hour, value)
+        return value
+
+    def _house_hour_peak_kw(self, now: datetime) -> float | None:
+        """The house's highest measured hour (kW) over the site's kept hours (`SiteDemand.house_hour_peak_kw`), which
+        lowers the HA-down rules' house peak before the phases' peaks are learned (`gate.house_peak_default_kw`); read
+        once an hour, the same figure for every rule. `None` before `gate.HOUSE_PEAK_MIN_HOURS` hours or without the
+        tracker: the fuse's figure alone counts then."""
+        hour = now.astimezone(dt_util.UTC).replace(minute=0, second=0, microsecond=0)
+        if self._hour_peak is not None and self._hour_peak[0] == hour:
+            return self._hour_peak[1]
+        value: float | None = None
+        try:
+            demand = getattr(self.site, "demand", None)
+            if demand is not None:
+                value = demand.house_hour_peak_kw(gate.HOUSE_PEAK_MIN_HOURS)
+        except Exception:  # noqa: BLE001 - without the history the fuse's figure counts
+            _LOGGER.debug("SpotNav battery control: no measured house hours", exc_info=True)
+            value = None
+        self._hour_peak = (hour, value)
         return value
 
     def _held_cars_have_room(self, now: datetime, held: list[str]) -> bool:
