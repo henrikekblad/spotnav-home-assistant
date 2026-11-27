@@ -435,7 +435,7 @@ async def test_a_dc_charger_in_no_site_has_no_fuse_cap(hass: HomeAssistant) -> N
 @pytest.fixture
 def frozen(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """Time stands still; the controller's wait before a retried start write moves it on."""
-    from custom_components.spotnav.execution import controller as controller_module
+    from tests import controller_patch
 
     with freeze_time(datetime(2026, 11, 17, 12, 0, 0)) as frozen_time:
         waits: list[float] = []
@@ -444,7 +444,7 @@ def frozen(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
             waits.append(seconds)
             frozen_time.tick(seconds)
 
-        monkeypatch.setattr(controller_module, "power_start_retry_sleep", sleep)
+        controller_patch.patch(monkeypatch, "power_start_retry_sleep", sleep)
         frozen_time.waits = waits
         yield frozen_time
 

@@ -25,7 +25,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.spotnav.execution import controller as controller_module
 from custom_components.spotnav.execution.auto_execution import (
     CONTROL_ACTION_PENDING,
     EXECUTION_ACTION_FAILED,
@@ -40,6 +39,7 @@ from custom_components.spotnav.planning.auto_settings import (
     PAUSE_UNTIL_RESUMED,
     PAUSE_UNTIL_TOMORROW,
 )
+from tests import controller_patch
 from tests.relay import serve
 from tests.harness import Session
 
@@ -97,7 +97,7 @@ class RecordedStateListeners:
 @pytest.fixture
 def start_ack(monkeypatch: pytest.MonkeyPatch) -> RecordedStateListeners:
     recorder = RecordedStateListeners()
-    monkeypatch.setattr(controller_module, "async_track_state_change_event", recorder)
+    controller_patch.patch(monkeypatch, "async_track_state_change_event", recorder)
     return recorder
 
 

@@ -35,14 +35,14 @@ RUN_MIN_A = 1.45  # 1.0 kW at 0.6928 kW per ampere (400 V), rounded up to the hu
 @pytest.fixture
 def frozen(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """Time stands still; the controller's wait before a retried start write moves it on (as in the safety tests)."""
-    from custom_components.spotnav.execution import controller as controller_module
+    from tests import controller_patch
 
     with freeze_time(datetime(2026, 11, 17, 12, 0, 0)) as frozen_time:
 
         async def sleep(seconds: float) -> None:
             frozen_time.tick(seconds)
 
-        monkeypatch.setattr(controller_module, "power_start_retry_sleep", sleep)
+        controller_patch.patch(monkeypatch, "power_start_retry_sleep", sleep)
         yield frozen_time
 
 

@@ -14,10 +14,10 @@ from homeassistant.helpers import event as event_helper
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.spotnav import time_zones
-from custom_components.spotnav.execution import auto_execution as auto_execution_module, controller as controller_module
+from custom_components.spotnav.execution import auto_execution as auto_execution_module
 from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
 
-from . import charger_golden
+from . import charger_golden, controller_patch
 from .relay import Clock, FakeScheduler, serve, StubProvider, StubRouter, StubTransport
 from .harness import FlakyStore, Harness, RecordedAppointments, Session
 
@@ -452,7 +452,7 @@ def install_spy(monkeypatch: pytest.MonkeyPatch) -> list[ChargingPlan]:
 def timers(monkeypatch: pytest.MonkeyPatch) -> FakeScheduler:
     """The charging controller's window timers, recorded instead of waited for."""
     scheduler = FakeScheduler()
-    monkeypatch.setattr(controller_module, "async_track_point_in_utc_time", scheduler)
+    controller_patch.patch(monkeypatch, "async_track_point_in_utc_time", scheduler)
     return scheduler
 
 
