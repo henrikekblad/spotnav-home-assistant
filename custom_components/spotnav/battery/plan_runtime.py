@@ -134,6 +134,7 @@ from .plan_shadow import (
     PlanActuals,
     PlannedSlot,
     PriceSlot,
+    ChargeRoom,
     TriggerMemory,
     battery_params,
     bucket_start,
@@ -392,6 +393,65 @@ def site_import_cap_kw(hass: HomeAssistant, site: SiteCapacityController) -> flo
     )
 
 
+def site_charge_room(
+    hass: HomeAssistant, site: SiteCapacityController, margin_a: float, now: datetime
+) -> ChargeRoom | None:
+    """What the fuse guard lets a grid charge fill (`plan_shadow.ChargeRoom`): the main fuse less the site's safety
+    margin and the guard's charge margin `margin_a` (`BatteryControl.charge_margin_a`, which the live clamp keeps
+    below the headroom, itself the fuse less the site's margin), on the site's phases, and the tightest phase's share
+    of the house's current (`tight_house_share`). `None` without a usable fuse."""
+    config = site.config
+    site_phases = getattr(site, "site_phases", None)
+    phases = len(site_phases) if isinstance(site_phases, tuple) and site_phases else site_phase_count(config)
+    cap = import_cap_kw(
+        config.get(CONF_MAIN_FUSE_A), stored_safety_margin_a(config) + margin_a,
+        stored_voltage_between_phases_v(config), None, phases=1 if phases == 1 else 3,
+    )
+    if cap is None:
+        return None
+    if phases == 1:
+        return ChargeRoom(cap)
+    share, basis = tight_house_share(site, now)
+    return ChargeRoom(cap, share, basis)
+
+
+def tight_house_share(site: SiteCapacityController, now: datetime) -> tuple[float, str]:
+    """The tightest phase's share of the house's own current (at least 1/3) and its basis: the house's learned
+    per-phase peaks where they are usable (`site/phase_peaks.py` `Learned.phase_peaks`, `learned_peaks`), else the
+    house's split read now (`house_phase`, `live`), else balanced."""
+    from ..site.phase_peaks import house_phase, read_site  # noqa: PLC0415 - the site side imports this module
+
+    peaks = getattr(site, "phase_peaks", None)
+    if peaks is not None:
+        try:
+            learned = peaks.learned(now.timestamp()).phase_peaks()
+        except Exception:  # noqa: BLE001 - without them the split now
+            _LOGGER.debug("tight_house_share: ignored failure (the split now)", exc_info=True)
+            learned = None
+        share = _share(list(learned.values()) if learned else None)
+        if share is not None:
+            return share, "learned_peaks"
+    try:
+        house = house_phase(read_site(site, now.timestamp()))[0]
+    except Exception:  # noqa: BLE001 - balanced
+        _LOGGER.debug("tight_house_share: ignored failure (balanced)", exc_info=True)
+        house = None
+    share = _share(list(house) if house is not None else None)
+    return (share, "live") if share is not None else (1.0 / 3.0, "balanced")
+
+
+def _share(values: list[float] | None) -> float | None:
+    """The largest of three currents as a share of their sum (at least 1/3), `None` when not three positive finite
+    values with a sum of at least 1 A (a house next to idle says nothing of its split)."""
+    if not values or len(values) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+        return None
+    parts = [max(float(v), 0.0) for v in values]
+    total = sum(parts)
+    if total < 1.0:
+        return None
+    return max(max(parts) / total, 1.0 / 3.0)
+
+
 #: The hours ahead the hard caps per hour are worked out for (the plan's horizon is at most two days).
 HOUR_CAPS_H: Final = 50
 
@@ -502,6 +562,7 @@ def _solve_demand(
     grid_charge_cap_kw: float | None = None,
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
 ) -> Solved:
     """[solved] with the demand variant (see the module) where it would plan anything the plan in force does not and
     the CPU budget allows; skipped and named otherwise."""
@@ -512,7 +573,7 @@ def _solve_demand(
     planned_house = demand_house(house, solved.house_band, ceilings or {}, tz)
     slots, _more = build_slots(
         now, prices, planned_house, solar_wh, car_windows, cap_kw, tz, hour_caps=hour_caps, ceilings=ceilings,
-        grid_charge_cap_kw=grid_charge_cap_kw, export_cap_kw=export_cap_kw,
+        grid_charge_cap_kw=grid_charge_cap_kw, export_cap_kw=export_cap_kw, charge_room=charge_room,
     )
     if not slots:
         return solved
@@ -555,6 +616,7 @@ def _solve(
     grid_charge_cap_kw: float | None = None,
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
 ) -> Solved:
     """The executor's part: the slots, and each mode's plan, the site's [mode] first; then, from the logged
     [misses] (house, sun, holidays), the error bands and the defensive variant; then the demand variant from
@@ -565,12 +627,12 @@ def _solve(
     started = budget_clock()
     solved = _solve_modes(
         now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear, keeps, misses,
-        sell_margin, started, grid_charge_cap_kw, before, export_cap_kw,
+        sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room,
     )
     solved = _solve_demand(
         solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
         keeps.get(VARIANT_DEMAND), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
-        export_cap_kw,
+        export_cap_kw, charge_room,
     )
     # Last, so the what-if never takes the demand variant's share of the CPU budget.
     held = _grid_held(
@@ -638,13 +700,14 @@ def _solve_modes(
     grid_charge_cap_kw: float | None = None,
     before: Sequence[PriceSlot] = (),
     export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
 ) -> Solved:
     """The modes and the defensive variant (see `_solve`)."""
     if not house:
         raise _NoPlan(NO_HOUSE_FORECAST)
     slots, estimates = build_slots(
         now, prices, house, solar_wh, car_windows, cap_kw, tz, grid_charge_cap_kw=grid_charge_cap_kw,
-        export_cap_kw=export_cap_kw,
+        export_cap_kw=export_cap_kw, charge_room=charge_room,
     )
     if not slots:
         raise _NoPlan(NO_HOUSE_FORECAST if prices else NO_PRICES)
@@ -676,7 +739,7 @@ def _solve_modes(
         return Solved(plans, (*skipped, VARIANT_DEFENSIVE), slots, estimates, house_band, sun_band, inputs)
     guarded, _more = build_slots(
         now, prices, inputs.house_by_hour, inputs.solar_wh_by_hour, car_windows, cap_kw, tz,
-        grid_charge_cap_kw=grid_charge_cap_kw, export_cap_kw=export_cap_kw,
+        grid_charge_cap_kw=grid_charge_cap_kw, export_cap_kw=export_cap_kw, charge_room=charge_room,
     )
     if not guarded:
         return Solved(plans, tuple(skipped), slots, estimates, house_band, sun_band, inputs)
@@ -1581,6 +1644,22 @@ class BatteryPlanShadow:
     def _cap(self) -> float | None:
         return site_import_cap_kw(self.hass, self.site)
 
+    def _charge_margin_a(self, now: datetime) -> float:
+        """The fuse guard's charge margin (A per phase, `BatteryControl.charge_margin_a`): the guard's own band
+        alone without a control to ask (or when it cannot answer)."""
+        control = getattr(self.site, "battery_control", None)
+        try:
+            margin = None if control is None else control.charge_margin_a(now)
+        except Exception:  # noqa: BLE001 - the guard's band alone
+            _LOGGER.debug("charge_margin: ignored failure (the guard's band alone)", exc_info=True)
+            margin = None
+        if isinstance(margin, bool) or not isinstance(margin, (int, float)) or not math.isfinite(margin):
+            return HEADROOM_MARGIN_A
+        return max(float(margin), HEADROOM_MARGIN_A)
+
+    def _charge_room(self, now: datetime) -> ChargeRoom | None:
+        return site_charge_room(self.hass, self.site, self._charge_margin_a(now), now)
+
     def _grid_cap(self, now: datetime) -> tuple[float | None, str]:
         """The most the plan may grid charge (kW) and the rule it rests on: what control obeys now
         (`BatteryControl.plan_grid_charge_cap`, the gate's own cap, computed once and shared). `(None, "import_limit")`
@@ -1638,6 +1717,8 @@ class BatteryPlanShadow:
                 facts.discharge_loss,
                 tuple(windows),
                 self._cap(),
+                # The guard's charge margin (rarely changes: a battery's latency learnt), whole amps.
+                round(self._charge_margin_a(now)),
                 self._grid_cap_key(now),
                 self._site_mode(),
                 self._wear(),
@@ -1707,6 +1788,7 @@ class BatteryPlanShadow:
         self._prices = prices
         cap = self._cap_kw = self._cap()
         grid_cap, grid_rule = self._grid_cap(now)
+        charge_room = self._charge_room(now)
 
         entries = list(self.site.config.get(CONF_SOLAR_FORECAST_ENTRIES) or [])
         solar = None
@@ -1757,7 +1839,7 @@ class BatteryPlanShadow:
                 _solve, now, tz, prices, house, solar, windows, cap, params, facts.soc_pct, mode, wear, keeps, misses,
                 sell_margin=self._sell_margin(), hour_caps=hour_caps, ceilings=ceilings, peak_now=peak_now,
                 grid_charge_cap_kw=grid_cap, before=self._prices_before(now),
-                export_cap_kw=site_export_cap_kw(self.site),
+                export_cap_kw=site_export_cap_kw(self.site), charge_room=charge_room,
             )
         )
         if self._closed:
@@ -1817,6 +1899,12 @@ class BatteryPlanShadow:
             },
             "price_area": area_id,
             "import_cap_kw": None if cap is None else round(cap, 3),
+            # What the fuse guard lets a grid charge fill (`plan_shadow.charge_import_cap_kw`).
+            "charge_room": None if charge_room is None else {
+                "cap_kw": None if charge_room.cap_kw is None else round(charge_room.cap_kw, 3),
+                "house_share": round(charge_room.house_share, 3), "basis": charge_room.basis,
+                "margin_a": round(self._charge_margin_a(now), 2),
+            },
             "grid_charge_cap": self.grid_cap,
             "house": house_source,
             "gross_hours": site_house.history.gross_in_window(now),

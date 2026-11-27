@@ -315,6 +315,39 @@ def import_cap_kw(
     return min(caps) if caps else None
 
 
+@dataclass(frozen=True, slots=True)
+class ChargeRoom:
+    """What the fuse guard lets a grid charge fill (`charge_import_cap_kw`): `cap_kw` the fuse less the site's safety
+    margin and the guard's charge margin (`BatteryControl.charge_margin_a`) as three-phase power (one phase's on a
+    single-phase site), `house_share` the tightest phase's share of the house's own current (1/3 balanced, never
+    less), `basis` where that share comes from (the diagnostics')."""
+
+    cap_kw: float | None
+    house_share: float = 1.0 / 3.0
+    basis: str = "balanced"
+
+
+def charge_import_cap_kw(slot_cap_kw: float | None, room: ChargeRoom | None, house_kw: float) -> float | None:
+    """The most the site may import while the battery grid-charges in a slot (kW, `PlanSlot.charge_import_cap_kw`).
+
+    The live clamp sizes a balanced charge by the least headroom on a phase, three times over
+    (`executor/fuse.py`): the grid's draw with the charge stays under three times the tightest phase's room. In
+    three-phase terms that is `room.cap_kw` less the house's load beyond a balanced share on its tightest phase,
+    `house_kw (3 share - 1)` (0 for a balanced house): the house counted as if every phase carried what its most
+    loaded phase does. The cars and the sun are taken as balanced (a car's charger follows the fuse itself, the
+    plant's output follows its phases). Never above the slot's own import cap (`slot_cap_kw`, which holds the import
+    target's held level too); never below 0. `None` without a room (no fuse known): only `import_cap_kw` bounds the
+    slot, as before."""
+    if room is None or room.cap_kw is None or not _finite(room.cap_kw):
+        return None
+    share = room.house_share if _finite(room.house_share) else 1.0 / 3.0
+    share = min(max(share, 1.0 / 3.0), 1.0)
+    cap = float(room.cap_kw) - max(house_kw, 0.0) * (3.0 * share - 1.0)
+    if slot_cap_kw is not None and _finite(slot_cap_kw):
+        cap = min(cap, float(slot_cap_kw))
+    return max(cap, 0.0)
+
+
 def car_kw_in(start: datetime, end: datetime, windows: Iterable[tuple[datetime, datetime, float]]) -> float:
     """The cars' planned charge over `[start, end)` (kW, the mean): each window's power for its share of the slot."""
     span = (end - start).total_seconds()
@@ -341,6 +374,7 @@ def build_slots(
     ceilings: Mapping[datetime, tuple[float, float] | tuple[float, float, date | None]] | None = None,
     grid_charge_cap_kw: float | None = None,
     export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
 ) -> tuple[tuple[PlanSlot, ...], tuple[str, ...]]:
     """The plan's slots from now (see the module) and what was assumed. `house_by_hour` is keyed by the local hour's
     start (UTC), `solar_wh_by_hour` by the UTC hour's start; an hour the solar forecast does not hold has no sun.
@@ -356,7 +390,10 @@ def build_slots(
 
     `export_cap_kw`: the most the site may export, every slot (a single-phase site's one phase at its fuse,
     `plan_runtime.site_export_cap_kw`): a sale is planned within it and sun beyond it is not sold; `None` is no
-    bound. A slot whose sell price is below zero exports nothing either way (`export_curtail.curtail_slots`)."""
+    bound. A slot whose sell price is below zero exports nothing either way (`export_curtail.curtail_slots`).
+
+    `charge_room`: what the fuse guard lets a grid charge fill, every slot (`charge_import_cap_kw`, with the slot's
+    own house load); `None` leaves the charge bound by `cap_kw` alone."""
     estimates: list[str] = []
     if solar_wh_by_hour is None:
         estimates.append(EST_NO_SOLAR)
@@ -407,6 +444,7 @@ def build_slots(
                 soft_cap_kw=soft_kw,
                 peak_price=peak_price,
                 peak_day=peak_day,
+                charge_import_cap_kw=charge_import_cap_kw(slot_cap, charge_room, max(0.0, float(house))),
             )
         )
         if len(slots) >= MAX_SLOTS:

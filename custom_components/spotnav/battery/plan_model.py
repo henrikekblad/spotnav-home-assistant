@@ -356,6 +356,7 @@ class SlotFigures(NamedTuple):
     grid_charge_cap_kw: float | None
     soft_cap_kw: float | None
     peak_price: float
+    charge_import_cap_kw: float | None
     hours: float
     net_kw: float
     priced_ceiling: bool
@@ -373,6 +374,12 @@ class PlanSlot:
     control commands it (the sun's surplus included): a cap not above the surplus leaves the surplus alone, which is a
     hold. The sun's own charge is never held back. `None` is no bound (the plant's own import limit guards the fuse),
     0 no grid charge.
+
+    `charge_import_cap_kw` is the most the site may import while the battery charges from the grid
+    (`plan_shadow.charge_import_cap_kw`: the fuse less the site's margin and the fuse guard's charge margin on the
+    tightest phase, as the live clamp sizes a charge): a grid charge is planned so the grid stays under it, never
+    below the sun's surplus (then a hold). Unlike `import_cap_kw` it only bounds the charge: nothing is discharged to
+    keep under it. `None` is no bound.
 
     `soft_cap_kw` and `peak_price` are the hour's soft ceiling under a demand charge (`planning/demand_cost.py`): a
     day's highest import above `soft_cap_kw` costs `peak_price` (minor per kW above it) on top of the energy, once a
@@ -393,6 +400,7 @@ class PlanSlot:
     soft_cap_kw: float | None = None
     peak_price: float = 0.0
     peak_day: date | None = None
+    charge_import_cap_kw: float | None = None
 
     @property
     def hours(self) -> float:
@@ -415,6 +423,7 @@ class PlanSlot:
             grid_charge_cap_kw=self.grid_charge_cap_kw,
             soft_cap_kw=self.soft_cap_kw,
             peak_price=self.peak_price,
+            charge_import_cap_kw=self.charge_import_cap_kw,
             hours=self.hours,
             net_kw=self.net_kw,
             priced_ceiling=self.priced_ceiling,
@@ -430,7 +439,7 @@ class PlanSlot:
                 raise PlanInputError("invalid_slot", f"{name} at {self.start.isoformat()} is not a number")
         if self.house_kw < 0 or self.solar_kw < 0 or self.car_kw < 0:
             raise PlanInputError("invalid_slot", f"a negative load or production at {self.start.isoformat()}")
-        for name in ("import_cap_kw", "export_cap_kw", "soft_cap_kw", "grid_charge_cap_kw"):
+        for name in ("import_cap_kw", "export_cap_kw", "soft_cap_kw", "grid_charge_cap_kw", "charge_import_cap_kw"):
             cap = getattr(self, name)
             if cap is not None and (not _finite(cap) or cap < 0):
                 raise PlanInputError("invalid_slot", f"{name} at {self.start.isoformat()} must be zero or more")
