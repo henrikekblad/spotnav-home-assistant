@@ -38,12 +38,26 @@ Pure: no `hass`, no clock, no storage. A shadow: it plans and prices, it writes 
   nor fills it for nothing at the horizon. By default (`default_end_value`) the lesser of two: what it gives back
   later (the horizon's median buy price times the round trip), and what putting it back would cost. The refill is
   priced on the last `REFILL_DAYS` days of prices before the horizon's end, the part of them that has passed
-  included (`PlanRequest.earlier_prices`): each day's cheapest hours that fill the battery, the dearest of the
-  days (at least `REFILL_MIN_DAYS` of them, else no refill is counted on), plus the wear of the charge, over the
-  charge's efficiency. A tariff with the same cheap window every night
-  gives that window's price, so the plan does not sit on a full battery through hours dearer than the window. Spot
-  prices, whose cheap hours differ from day to day, seldom give less than the first. No sale price enters: a refill
-  that comes before the sale bounds the value just the same.
+  included (`PlanRequest.earlier_prices`): each day's cheapest hours, the dearest of the days (at least
+  `REFILL_MIN_DAYS` of them, else no refill is counted on), plus the wear of the charge, over the charge's
+  efficiency. A tariff with the same cheap window every night gives that window's price, so the plan does not sit
+  on a full battery through hours dearer than the window. Spot prices, whose cheap hours differ from day to day,
+  seldom give less than the first. No sale price enters: a refill that comes before the sale bounds the value just
+  the same.
+
+  *The marginal kWh.* One value stands for every kWh left, so it is the price of the kWh the plan weighs at the
+  margin: one kWh more left at the end is one kWh less that the next refill must buy, and the refill buys only what
+  the next day takes from the battery, in its cheapest hours. So the hours priced are as many as put back the
+  house's daily need (`daily_need_kwh`: its deficit after the sun over the horizon, per day, at most the battery from
+  its floor; at least `REFILL_MIN_HOURS`), and the last of them is where the marginal kWh is bought; their mean is
+  the refill's price. A house that empties the battery every day (a Nordic winter) prices the whole battery, as
+  before; one that takes less prices fewer, cheaper hours, so a slow charger's window that cannot fill the whole
+  battery is no longer priced as if it spilled into the day rate (a Victron Multi at 5.6 kW on a 30 kWh bank fills
+  16 kWh in the three cheap hours of Octopus Flux, and the house takes less than that in a day).
+  The prices are the buy prices with every fee, so a grid fee's night rate shapes the window. The power is what the
+  site may draw for the refill (`refill_power_kw`): the rated charge power, cut in the horizon's cheap hours to what
+  the fuse, the import target and a priced demand charge's ceiling leave above the site's own draw, so a ceiling
+  that slows the refill widens its window (not the grid-charge cap, see `refill_power_kw`).
 * **Baseline.** The same slots with self-consumption only; `BatteryPlan.savings` is the difference with the end
   values counted.
 """
@@ -90,6 +104,8 @@ REFILL_DAYS = 3
 REFILL_MIN_H = 22.5
 #: A refill is counted on only when at least this many days show what it costs.
 REFILL_MIN_DAYS = 2
+#: The least a refill is sized for (hours of charge): the cheapest slot's price stands when the house needs nothing.
+REFILL_MIN_HOURS = 0.25
 
 
 #: A battery as the arithmetic below takes it: as given, or its figures worked out once for a whole plan.
@@ -121,16 +137,26 @@ def sell_prices(spot_major_per_kwh: Sequence[float], credit_minor_per_kwh: float
     return [spot * 100 + credit_minor_per_kwh for spot in spot_major_per_kwh]
 
 
-def refill_price(priced: Sequence[tuple[float, float]], battery: BatteryParams) -> float | None:
+def refill_price(
+    priced: Sequence[tuple[float, float]],
+    battery: BatteryParams,
+    charge_kw: float | None = None,
+    need_kwh: float | None = None,
+) -> float | None:
     """What a refill costs per kWh bought over [priced] (`(buy, hours)` pairs): the mean buy price of its cheapest
-    hours, as many as fill the battery from its floor at the rated charge power. `None` when [priced] covers less
-    than `REFILL_MIN_H` (a part of a day does not show the day's cheap hours), and `None` for a battery that cannot
+    hours, as many as put back [need_kwh] (stored; the whole battery from its floor when not given, and never more)
+    at [charge_kw] (the power the site may draw for it, `refill_power_kw`; the rated charge power when not given),
+    at least `REFILL_MIN_HOURS`: the marginal kWh's price (see the module). `None` when [priced] covers less than
+    `REFILL_MIN_H` (a part of a day does not show the day's cheap hours), and `None` for a battery that cannot
     charge (no charge power or efficiency: no refill to price)."""
     if sum(hours for _buy, hours in priced) < REFILL_MIN_H:
         return None
-    if battery.max_charge_kw <= 0 or battery.charge_efficiency <= 0:
+    power = battery.max_charge_kw if charge_kw is None else min(battery.max_charge_kw, charge_kw)
+    if power <= 0 or battery.charge_efficiency <= 0:
         return None
-    need = (battery.max_kwh - battery.min_kwh) / (battery.max_charge_kw * battery.charge_efficiency)
+    room = battery.max_kwh - battery.min_kwh
+    stored = room if need_kwh is None else max(0.0, min(room, need_kwh))
+    need = max(REFILL_MIN_HOURS, stored / (power * battery.charge_efficiency))
     cost = seen = 0.0
     for buy, hours in sorted(priced):
         take = min(hours, need - seen)
@@ -146,6 +172,8 @@ def end_worth(
     days: Iterable[Sequence[tuple[float, float]]],
     battery: BatteryParams,
     cycle_cost: float = 0.0,
+    charge_kw: float | None = None,
+    need_kwh: float | None = None,
 ) -> float:
     """What a kWh still stored when the prices end is worth (minor per kWh stored), see the module.
 
@@ -153,9 +181,10 @@ def end_worth(
     refill price of each of [days] (`refill_price`, each a day of `(buy, hours)` pairs), the dearest of them (the
     refill the site can count on), never below nothing, with [cycle_cost] for the charge, over the charge's
     efficiency. A day too short to say is left out; with fewer than `REFILL_MIN_DAYS` left (one day's cheap hours
-    are no refill to count on), only the first counts."""
+    are no refill to count on), only the first counts. [charge_kw] and [need_kwh]: the power the refill may draw
+    and the energy it puts back (`refill_price`)."""
     use = typical_buy * battery.round_trip_efficiency
-    refills = [price for price in (refill_price(day, battery) for day in days) if price is not None]
+    refills = [price for price in (refill_price(day, battery, charge_kw, need_kwh) for day in days) if price is not None]
     if len(refills) < REFILL_MIN_DAYS:
         return use
     return min(use, (max(0.0, max(refills)) + cycle_cost) / battery.charge_efficiency)
@@ -177,7 +206,46 @@ def default_end_value(
         index = int((last - end).total_seconds() // 86400)
         if 0 <= index < REFILL_DAYS and end > start and math.isfinite(buy):
             days[index].append((buy, (end - start).total_seconds() / 3600.0))
-    return end_worth(statistics.median(slot.buy for slot in slots), days, battery, cycle_cost)
+    typical = statistics.median(slot.buy for slot in slots)
+    power, need = refill_power_kw(slots, battery), daily_need_kwh(slots, battery)
+    return end_worth(typical, days, battery, cycle_cost, power, need)
+
+
+def daily_need_kwh(slots: Sequence[PlanSlot], battery: BatteryParams) -> float:
+    """What the house takes from a battery in a day (kWh stored): its deficit after the sun (`house_kw` less
+    `solar_kw`, the car left out: not every plant discharges into it) over the horizon, per 24 hours, over the
+    discharge's efficiency; at most the battery from its floor."""
+    hours = sum((slot.end - slot.start).total_seconds() for slot in slots) / 3600.0
+    if hours <= 0:
+        return battery.max_kwh - battery.min_kwh
+    deficit = sum(max(0.0, slot.house_kw - slot.solar_kw) * (slot.end - slot.start).total_seconds() / 3600.0
+                  for slot in slots)
+    efficiency = battery.discharge_efficiency if battery.discharge_efficiency > 0 else 1.0
+    return min(battery.max_kwh - battery.min_kwh, deficit * 24.0 / hours / efficiency)
+
+
+def refill_power_kw(slots: Sequence[PlanSlot], battery: BatteryParams) -> float:
+    """The charge power a refill can count on (kW): in each of the horizon's cheap slots (the `CHEAP_SHARE` of them
+    with the lowest buy price), the rated charge power cut to what the site's ceilings leave once its own draw (house
+    and car less sun) is met: the import cap (fuse or import target) and, under a priced demand charge, the hour's soft
+    ceiling; the mean of those, weighted by the slots' hours. A site without ceilings gets the rated charge power.
+    The grid-charge cap (`PlanSlot.grid_charge_cap_kw`) is left out: it is what SpotNav's own control may command now,
+    laid over every slot (0 where no control is set up), not what the site can draw for next night's refill, which
+    the battery's own schedule may do as well."""
+    ranked = sorted(slots, key=lambda slot: slot.buy)
+    cheap = ranked[: max(1, math.ceil(len(ranked) * CHEAP_SHARE))]
+    power = hours = 0.0
+    for slot in cheap:
+        draw = slot.house_kw + slot.car_kw - slot.solar_kw
+        room = battery.max_charge_kw
+        if slot.import_cap_kw is not None:
+            room = min(room, slot.import_cap_kw - draw)
+        if slot.soft_cap_kw is not None and slot.peak_price > 0:
+            room = min(room, slot.soft_cap_kw - draw)
+        span = (slot.end - slot.start).total_seconds() / 3600.0
+        power += max(0.0, room) * span
+        hours += span
+    return power / hours if hours > 0 else battery.max_charge_kw
 
 
 def _limits(slot: _Slot, battery: _Battery, soc_kwh: float) -> tuple[float, float]:

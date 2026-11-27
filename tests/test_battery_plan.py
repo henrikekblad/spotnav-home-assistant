@@ -281,6 +281,109 @@ def test_energy_is_still_carried_over_when_tomorrow_is_dear() -> None:
     assert kept.end_value == pytest.approx(40 * 0.9)
 
 
+#: The field case (2026-11-27, UK): a Victron Multi on a 32 kWh bank behind a 110 A charger (5.61 kW), on Flux.
+MULTI = BatteryParams(
+    usable_kwh=32, max_charge_kw=5.61, max_discharge_kw=6.0, min_soc_pct=5, max_soc_pct=100, round_trip_efficiency=0.9
+)
+
+
+def _uk_flux(hour: int) -> float:
+    """Octopus Flux as the tester's (pence): 02-05 cheap, 16-19 peak, the day rate between."""
+    hour %= 24
+    return 15.56 if 2 <= hour < 5 else 36.09 if 16 <= hour < 19 else 25.78
+
+
+def _uk_house(hour: int) -> float:
+    hour %= 24
+    return 0.35 if hour < 6 else 1.1 if 16 <= hour < 22 else 0.5
+
+
+def test_a_slow_charger_prices_the_marginal_kwh_at_the_cheap_window() -> None:
+    """A whole refill (30 kWh at 5.61 kW, 5.7 h) spilled into the day rate: 20.4p, over the charge's efficiency with
+    the wear 24.0p, above the day rate times the round trip (23.2p), so the end value stayed at 23.2p. The house takes
+    about 13 kWh a day, which the three cheap hours put back (16 kWh): the marginal kWh costs the window's 15.56p."""
+    from custom_components.spotnav.battery.plan import daily_need_kwh, refill_price
+
+    day = _slots([_uk_flux(hour) for hour in range(24)], house=[_uk_house(hour) for hour in range(24)])
+    before = _earlier([_uk_flux(hour) for hour in range(48)])
+    priced = [(_uk_flux(hour), 1.0) for hour in range(24)]
+    whole = refill_price(priced, MULTI)
+    assert whole is not None and whole > 20.0, "the whole battery's refill spills into the day rate"
+    need = daily_need_kwh(day, MULTI)
+    assert 12 < need < 16.2
+    assert refill_price(priced, MULTI, need_kwh=need) == pytest.approx(15.56)
+    worn = (15.56 + 2.4) / MULTI.charge_efficiency
+    assert default_end_value(day, MULTI, 2.4, before) == pytest.approx(worn)
+    assert worn < 25.78 * 0.9
+
+
+def test_a_house_that_empties_the_battery_every_day_prices_the_whole_refill() -> None:
+    from custom_components.spotnav.battery.plan import daily_need_kwh
+
+    day = _slots([_flux(hour) for hour in range(24)], house=3.0)
+    assert daily_need_kwh(day, BATTERY) == pytest.approx(BATTERY.max_kwh - BATTERY.min_kwh)
+    # Sun that covers the house all day: the cheapest slot alone sets the price.
+    sunny = _slots([_flux(hour) for hour in range(24)], house=1.0, solar=2.0)
+    assert daily_need_kwh(sunny, BATTERY) == 0.0
+    before = _earlier([_flux(hour) for hour in range(48)])
+    assert default_end_value(sunny, BATTERY, earlier=before) == pytest.approx(17.3 / BATTERY.charge_efficiency)
+
+
+def test_the_fuse_or_a_demand_charge_slows_the_refill_and_widens_its_window() -> None:
+    from custom_components.spotnav.battery.plan import refill_power_kw, refill_price
+
+    big = BatteryParams(usable_kwh=30, max_charge_kw=10, max_discharge_kw=10, min_soc_pct=0, max_soc_pct=100)
+    free = _slots([_flux(hour) for hour in range(24)], house=1.0)
+    assert refill_power_kw(free, big) == 10.0
+    capped = _slots([_flux(hour) for hour in range(24)], house=1.0, import_cap=4.0)
+    assert refill_power_kw(capped, big) == pytest.approx(3.0), "the fuse less the house's own draw"
+    soft = tuple(
+        PlanSlot(start=slot.start, end=slot.end, buy=slot.buy, sell=slot.sell, house_kw=slot.house_kw,
+                 soft_cap_kw=3.5, peak_price=50.0)
+        for slot in free
+    )
+    assert refill_power_kw(soft, big) == pytest.approx(2.5), "a priced demand charge's ceiling"
+    unpriced = tuple(
+        PlanSlot(start=slot.start, end=slot.end, buy=slot.buy, sell=slot.sell, house_kw=slot.house_kw,
+                 soft_cap_kw=3.5)
+        for slot in free
+    )
+    assert refill_power_kw(unpriced, big) == 10.0, "a ceiling without a price holds nothing back"
+    # 9 kWh stored: 1 h at 10 kW fits the 3 cheap hours; at 3 kW it takes 3.2 h and spills into the day rate.
+    priced = [(_flux(hour), 1.0) for hour in range(24)]
+    assert refill_price(priced, big, 10.0, 9.0) == pytest.approx(17.3)
+    assert refill_price(priced, big, 3.0, 9.0) > 17.3
+
+
+def test_the_field_case_carries_the_house_through_the_day_on_a_slow_charger() -> None:
+    """Fri 21:00 to Sat 23:00, planned again every hour in Balanced (wear 1.2p) to the end of the next day: the
+    battery is no longer held through the day rate for energy the next night's window puts back for less."""
+    from custom_components.spotnav.battery.plan import plan_mode
+    from custom_components.spotnav.battery.plan_model import MODE_BALANCED, MODE_DEFS
+
+    start, stop = T0 + timedelta(hours=21), T0 + timedelta(days=1, hours=23)
+    before = _earlier([_uk_flux(hour) for hour in range(72)])
+    soc, day_rate, at = 30.0, 0.0, start
+    while at < stop:
+        hours = int((at.replace(hour=0) + timedelta(days=2) - at).total_seconds() // 3600)
+        slots = tuple(
+            PlanSlot(start=at + timedelta(hours=i), end=at + timedelta(hours=i + 1),
+                     buy=_uk_flux((at + timedelta(hours=i)).hour), sell=15.0,
+                     house_kw=_uk_house((at + timedelta(hours=i)).hour))
+            for i in range(hours)
+        )
+        passed = tuple((T0 + timedelta(hours=i), T0 + timedelta(hours=i + 1), _uk_flux(i))
+                       for i in range(int((at - T0).total_seconds() // 3600)))
+        request = PlanRequest(slots=slots, battery=MULTI, soc_now_pct=soc, earlier_prices=(*before, *passed))
+        first = plan_mode(request, MODE_DEFS[MODE_BALANCED], 1.2, sell_margin=10.0).plan.decisions[0]
+        soc = first.soc_end_pct
+        if 5 <= at.hour < 16:
+            day_rate += max(0.0, first.grid_kw)
+        at += timedelta(hours=1)
+    assert day_rate < 0.5, "the house runs on the battery through the day rate"
+    assert soc < 25, "and meets the next window nearly empty (was 50-62 %)"
+
+
 def test_savings_count_the_energy_each_run_leaves() -> None:
     result = plan_battery(_request(_slots([20] * 4 + [300] * 4, house=2.0), soc_now_pct=10, end_value=100))
     battery = result.battery
