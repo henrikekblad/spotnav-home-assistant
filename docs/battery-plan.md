@@ -130,13 +130,19 @@ times the AC round trip, a little below what giving it back is worth, so neither
 midnight, and what is still stored then has to be given a value. It is the lesser of two: what the energy gives back
 later (the plan's median buy price times the round trip), and what a refill costs. The refill is read from the last
 three days of prices up to the plan's end, the hours that have already passed included: each day's cheapest hours,
-as many as fill the battery, and of those days the dearest one, plus the wear of the charge and the charging loss. On
-a tariff with the same cheap window every night (Octopus Flux, a night rate) that is the window's price, so the plan
-does not hold a full battery through the day and buy at the day rate for energy the next night puts back for less. On
-spot prices the cheap hours differ from day to day and the dearest of three days is seldom below the first figure, so
-little changes there. At least two whole days of prices must be held before a refill is counted on. The night's review
-and its perfect plan value the energy left at midnight by the same rule, on the next day, the reviewed day and the one
-before. There is no setting for it.
+and of those days the dearest one, plus the wear of the charge and the charging loss. The hours are as many as put
+back what the house takes from the battery in a day (its expected use less the sun over the plan, at most the whole
+battery): one kWh more left at the end is one kWh less that refill has to buy. A house that empties the battery
+every day prices the whole battery; one that takes less prices fewer, cheaper hours. The charge power is what the
+site may draw in its cheap hours: the battery's rating, less what the main fuse, the import target and a priced
+demand charge's ceiling leave above the house's own load, so a ceiling that slows the refill widens its window. On a
+tariff with the same cheap window every night (Octopus Flux, a night rate) that is the window's price, also behind a
+slow charger that cannot fill the whole battery in the window, so the plan does not hold the battery through the day
+and buy at the day rate for energy the next night puts back for less. On spot prices the cheap hours differ from day
+to day and the dearest of three days is seldom below the first figure, so little changes there. At least two whole
+days of prices must be held before a refill is counted on. The night's review and its perfect plan value the energy
+left at midnight the same way, on the next day, the reviewed day and the one before, with the refill of the whole
+battery at its rating (the review does not hold the house's forecast). There is no setting for it.
 The same loss turns the battery's power to the AC side wherever SpotNav counts the house as the grid less the cars
 and the battery: the house load forecast, the night's review and the perfect plan (see the house card's *Share of
 perfect*). The diagnostics show it under `battery.plan.learned.conversion` (`power_dc`, `source`: `learned`,

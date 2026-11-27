@@ -741,6 +741,31 @@ def work_facit(
     )
 
 
+#: The battery's own discharge and the site's import, each at least this (kW), for a house deficit to say anything.
+DEFICIT_MIN_KW: Final = 0.5
+
+
+def house_deficit_kw(
+    facts: BatteryFacts, battery_ac_kw: float | None, grid_kw: float | None, car_kw: float | None
+) -> float | None:
+    """What a battery left to its own self-consumption is asked to discharge now (kW, `-`; `Bucket.asked_kw`): the
+    house's deficit, its own discharge plus what the site still imports, the car's charge left out (some plants do
+    not discharge into it). The mirror of a grid charge's command: a battery whose loop covers the house and stays
+    steady clearly under the deficit has shown its discharge limit (`learned.py`, a Victron Multi inverting 6 kW
+    behind a BMS that allows 16 kW), which no read limit may say (hass-victron has no nominal power). `None` unless
+    the battery discharges and the site imports, each by `DEFICIT_MIN_KW` or more, with its mode free or not read
+    (a battery run by another planner, or in its own managed mode, may hold back for its own reasons), and its cells
+    not cold."""
+    if battery_ac_kw is None or grid_kw is None or facts.management.state not in ("free", "unknown"):
+        return None
+    if facts.cell_temperature_c is not None and facts.cell_temperature_c < COLD_C:
+        return None
+    house_import = grid_kw - max(0.0, car_kw or 0.0)
+    if -battery_ac_kw < DEFICIT_MIN_KW or house_import < DEFICIT_MIN_KW:
+        return None
+    return battery_ac_kw - house_import
+
+
 class BatteryPlanShadow:
     """The site's battery plan in shadow (see the module)."""
 
@@ -965,17 +990,16 @@ class BatteryPlanShadow:
         if facts.power_dc:
             # The inverter's loss learnt where the plant reads its own load and sun (`conversion_loss.py`).
             self.learned.conversion.observe(now, facts.power_kw, grid_kw, facts.plant_pv_kw, facts.plant_load_kw)
-        self.actuals.observe(
-            now,
-            grid_kw,
-            None if car_w is None else car_w / 1000.0,
-            facts.power_kw,
-            facts.soc_pct,
+        car_kw = None if car_w is None else car_w / 1000.0
+        battery_ac = (
             None
             if facts.power_kw is None
-            else ac_kw(facts.power_kw, self.learned.conversion.loss(facts.power_dc), grid_kw),
-            self._asked_kw(facts),
+            else ac_kw(facts.power_kw, self.learned.conversion.loss(facts.power_dc), grid_kw)
         )
+        asked = self._asked_kw(facts)
+        if asked is None and not self._commanding():
+            asked = house_deficit_kw(facts, battery_ac, grid_kw, car_kw)
+        self.actuals.observe(now, grid_kw, car_kw, facts.power_kw, facts.soc_pct, battery_ac, asked)
         if turned:
             # After the reading above, which closed the quarter hour that just ended.
             self._learn_round_trip(now, facts)
@@ -1016,6 +1040,13 @@ class BatteryPlanShadow:
         if state.action == ACTION_EXPORT_DISCHARGE:
             return -state.rate_kw
         return None
+
+    def _commanding(self) -> bool:
+        """Whether SpotNav's control has a command standing now (its executor active), whatever the command: a hold
+        or a capped discharge is no limit of the battery's own, so no house deficit is asked for it."""
+        control = getattr(self.site, "battery_control", None)
+        state = getattr(getattr(control, "executor", None), "state", None)
+        return state is not None and state.phase == "active"
 
     def _controlled(self) -> bool:
         """Whether SpotNav controls the battery now (`BatteryControl.state` `on`); false where it cannot be read."""

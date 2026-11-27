@@ -521,7 +521,9 @@ passes through the Multi.
 The battery's rating is not the BMS's current limit alone: a large bank may allow 16 kW behind a Multi whose charger
 carries 6 kW. SpotNav plans with the lowest of the BMS's limit, the Multi's *Nominal inverter power* and your own
 *ESS max charge power limit*, *ESS max charge current* (DVCC) and *ESS max inverter power limit*, and lowers it
-further if the battery is seen to stop under what was asked ([how a rating is learnt](battery-plan.md)).
+further if the battery is seen to stop under what was asked ([how a rating is learnt](battery-plan.md)). The
+discharge is asked by the house too: a battery that holds a steady level for an hour while the house still imports
+has shown what the Multi inverts, also in shadow and on the Modbus integration, which has no nominal power.
 
 SpotNav takes the plant only in an *Optimized* ESS mode with Dynamic ESS off, and uses Victron's two documented
 ways in:
