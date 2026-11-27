@@ -1018,6 +1018,7 @@ class BatteryPlanShadow:
             (facts.charged_total_kwh, facts.discharged_total_kwh),
             self.actuals.buckets.values(),
             max(ratings) if ratings else None,
+            facts.capacity_kwh,
         ):
             _LOGGER.debug("SpotNav battery plan: round trip %s", self.learned.round_trip.view()["windows"][-1:])
         if self.learned.round_trip.efficiency != before:

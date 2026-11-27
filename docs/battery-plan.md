@@ -76,8 +76,8 @@ The lowest level is said to be assumed in the card's details while it is.
 **The round trip is learnt from your battery's own meters.** Until it is known the plan assumes 90 %: of each kWh
 charged, 0.9 kWh comes back out. SpotNav then learns your battery's own figure, with no setting:
 
-* It looks at windows that start and end at the same level (within 1.5 points) and in which at least 20 kWh went into
-  the battery. What went in and what came out in such a window is the same energy stored once, so out over in is the
+* It looks at windows that start and end at the same level (within 1.5 points) and in which at least two full
+  charges went into the battery: 20 kWh for a battery of 10 kWh or more, less for a smaller one (never under 5 kWh). What went in and what came out in such a window is the same energy stored once, so out over in is the
   round trip, standby use included. A window ends at the first moment the level is back (put where the level passed
   it inside a quarter hour); the next one starts there, and one not over in 14 days starts again.
 * What went in and out is read from the battery's lifetime charge and discharge counters where the integration has
