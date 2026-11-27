@@ -34,10 +34,16 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.core",
         "site_capacity_controller.helpers",
         "site_capacity_controller.life",
+        "site_capacity_controller.phases",
         "site_capacity_controller.readings",
     ),
     "domain_data": ("site_capacity_controller.core", "site_capacity_controller.helpers"),
-    "_LOGGER": ("site_capacity_controller.core", "site_capacity_controller.helpers", "site_capacity_controller.life"),
+    "_LOGGER": (
+        "site_capacity_controller.core",
+        "site_capacity_controller.helpers",
+        "site_capacity_controller.life",
+        "site_capacity_controller.phases",
+    ),
     "preview_for": ("site_capacity_controller.core",),
 }
 
