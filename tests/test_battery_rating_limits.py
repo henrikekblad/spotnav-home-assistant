@@ -375,3 +375,88 @@ def test_the_runtime_asks_what_its_executor_has_standing() -> None:
     assert _runtime_asked(ACTION_GRID_CHARGE, 8.0, phase="restoring") is None
     assert _runtime_asked(ACTION_HOLD, 0.0) is None
     assert _runtime_asked(None, 0.0, phase="idle") is None
+
+
+# ---- the discharge's limit, shown by the house's deficit -----------------------------------------------------------
+
+
+def _free(**facts: Any) -> BatteryFacts:
+    from custom_components.spotnav.battery.facts import Management
+
+    return BatteryFacts(management=Management("free", "ess"), **facts)
+
+
+def test_a_battery_left_to_itself_is_asked_the_houses_deficit() -> None:
+    """The mirror of a grid charge's command: a Victron Multi on hass-victron (no nominal power read) discharges
+    6 kW while the house takes 8 kW and the site imports the rest."""
+    from custom_components.spotnav.battery.facts import Management
+    from custom_components.spotnav.battery.plan_runtime import house_deficit_kw
+
+    assert house_deficit_kw(_free(), -6.0, 2.0, 0.0) == pytest.approx(-8.0)
+    assert house_deficit_kw(_free(), -6.0, 9.0, 7.0) == pytest.approx(-8.0), "the car's charge is left out"
+    assert house_deficit_kw(_free(), -6.0, 0.05, 0.0) is None, "the battery covers the house: no limit shown"
+    assert house_deficit_kw(_free(), -0.2, 2.0, 0.0) is None, "hardly discharging"
+    assert house_deficit_kw(_free(), 3.0, 5.0, 0.0) is None, "charging"
+    assert house_deficit_kw(_free(), None, 2.0, 0.0) is None
+    assert house_deficit_kw(_free(cell_temperature_c=4.0), -6.0, 2.0, 0.0) is None, "cold cells"
+    other = BatteryFacts(management=Management("externally_controlled", "planner:predbat"))
+    assert house_deficit_kw(other, -6.0, 2.0, 0.0) is None, "another planner may hold back on purpose"
+    managed = BatteryFacts(management=Management("self_managed", "ai"))
+    assert house_deficit_kw(managed, -6.0, 2.0, 0.0) is None
+    assert house_deficit_kw(BatteryFacts(), -6.0, 2.0, 0.0) == pytest.approx(-8.0), "a mode not read counts"
+
+
+def test_the_runtime_asks_the_deficit_only_while_its_control_commands_nothing() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.spotnav.battery.plan_runtime import BatteryPlanShadow
+
+    def commanding(phase: str | None) -> bool:
+        state = None if phase is None else SimpleNamespace(phase=phase, action="hold", rate_kw=0.0)
+        site = SimpleNamespace(battery_control=SimpleNamespace(executor=SimpleNamespace(state=state)))
+        return BatteryPlanShadow._commanding(SimpleNamespace(site=site))  # type: ignore[arg-type]
+
+    assert commanding("active") is True, "a hold or a capped discharge is SpotNav's limit, not the battery's"
+    assert commanding("idle") is False and commanding(None) is False
+    assert BatteryPlanShadow._commanding(SimpleNamespace(site=SimpleNamespace())) is False  # type: ignore[arg-type]
+
+
+def _deficit_quarters(start: datetime, kw: float, house_kw: float, count: int, soc: float = 80.0) -> list[Bucket]:
+    """`count` quarter hours observed every minute: the battery at `kw` (- discharging), the house at `house_kw`."""
+    from custom_components.spotnav.battery.plan_runtime import house_deficit_kw
+
+    actuals = PlanActuals()
+    facts = _free()
+    for q in range(count):
+        quarter = bucket_start(start + BUCKET * q)
+        actuals.open(quarter, price=None, cap_kw=20.0, ran=None)
+        for minute in range(15):
+            grid = house_kw + kw
+            level = soc + (q * 15 + minute) * kw / 60.0 / 32.0 * 100.0
+            actuals.observe(quarter + timedelta(minutes=minute), grid, 0.0, kw, level, kw,
+                            house_deficit_kw(facts, kw, grid, 0.0))
+    end = bucket_start(start + BUCKET * count)
+    actuals.open(end, price=None, cap_kw=20.0, ran=None)
+    actuals.observe(end, house_kw + kw, 0.0, kw, soc, kw, None)
+    return [actuals.buckets[bucket_start(start + BUCKET * q)] for q in range(count)]
+
+
+def test_the_discharge_rating_falls_to_what_the_battery_held_under_the_houses_deficit() -> None:
+    """In shadow, with nothing asked by SpotNav: the BMS' 16 kW comes down to the Multi's 6 kW once the battery has
+    held 6 kW for an hour while the house took 8."""
+    learned = LearnedBattery()
+    buckets = _deficit_quarters(T0, -6.0, 8.0, 5)
+
+    assert all(bucket.asked_kw == pytest.approx(-8.0) for bucket in buckets)
+    learned.learn(buckets, NOW)
+
+    assert learned.discharge_cap_kw == 6.0 and learned.charge_cap_kw is None
+    filled = with_learned(_bms(), learned)
+    assert (filled.rated_charge_kw, filled.rated_discharge_kw) == (16.3, 6.0)
+    assert filled.max_discharge_kw == 6.0
+
+
+def test_a_battery_that_covers_the_house_shows_no_discharge_limit() -> None:
+    learned = LearnedBattery()
+    learned.learn(_deficit_quarters(T0, -3.0, 3.0, 6), NOW)
+    assert learned.discharge_cap_kw is None

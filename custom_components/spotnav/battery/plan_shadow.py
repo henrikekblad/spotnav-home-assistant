@@ -639,8 +639,10 @@ class Bucket:
     quarter hour from before it, which then counts as read). `first_*` is the first plan that covered it, `ran_*` the
     plan in force when it began (what would have been written). `asked_kw` is what SpotNav's control really asked of
     the battery through the whole quarter hour (kW, + a grid charge, - a sale): the lowest rate it had standing, the
-    BMS' present charge limit where that was lower; 0 when it did not ask the same way throughout, `None` in a quarter
-    hour from before it. A battery that stays clearly under it has shown its own limit (`learned.py`)."""
+    BMS' present charge limit where that was lower, or where it commanded nothing the house's deficit that a battery
+    left to itself was asked to cover (`plan_runtime.house_deficit_kw`, -); 0 when it did not ask the same way
+    throughout, `None` in a quarter hour from before it. A battery that stays clearly under it has shown its own limit
+    (`learned.py`)."""
 
     start: datetime
     buy: float | None = None

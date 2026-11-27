@@ -19,7 +19,10 @@ the battery's energy and the SoC at the start and end of each) show it.
   rating that is not read from the plant comes down when the battery shows it. A quarter hour is *saturated* when
   SpotNav's control asked the same way all through it (`Bucket.asked_kw`: the lowest rate it had standing, which
   already holds the fuse's, the site's and the BMS' present limits, at least `MIN_ASKED_KW`) and the battery, fully
-  measured, stayed at or under `SATURATED_SHARE` of that. It does not count near the end of the SoC's range (above
+  measured, stayed at or under `SATURATED_SHARE` of that. A discharge is asked by the house as well: where SpotNav
+  commands nothing, a battery in its own self-consumption is asked the house's deficit (its discharge plus what the
+  site still imports, the car left out; `plan_runtime.house_deficit_kw`), so the discharge's limit is learnt as the
+  charge's is, in shadow too, where no limit is read (a Victron Multi on hass-victron). It does not count near the end of the SoC's range (above
   `TAPER_SOC` charging, below `EMPTY_SOC` discharging: the cells taper there), with the site's import at
   `FUSE_SHARE` of its cap or more (a plant that guards the fuse itself holds the charge back), or with cold cells
   (`COLD_C`, where the temperature is read: nothing is asked then). `SATURATED_QUARTERS` such quarter hours in a row,
