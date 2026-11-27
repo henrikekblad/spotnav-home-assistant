@@ -43,6 +43,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.resume",
         "site_capacity_controller.target",
         "site_capacity_controller.target_release",
+        "site_capacity_controller.target_status",
     ),
     "domain_data": (
         "site_capacity_controller.core",
@@ -65,6 +66,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.stepping",
         "site_capacity_controller.target",
         "site_capacity_controller.target_release",
+        "site_capacity_controller.target_status",
     ),
     "preview_for": ("site_capacity_controller.target", "site_capacity_controller.target_release"),
 }
