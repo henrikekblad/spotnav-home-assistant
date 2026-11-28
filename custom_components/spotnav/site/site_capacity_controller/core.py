@@ -11,24 +11,19 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from homeassistant.core import callback, HomeAssistant
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ...const import (
     DOMAIN,
     CONF_ACTIVE_CONTROL_ENABLED,
-    CONF_HEAT,
-    CONF_METER_BELONGS,
-    CONF_HEAT_METER_ENTITY,
     CONF_CHARGER_ENTRY_IDS,
     CONF_GRID_POWER_SOURCE,
     CONF_MEASUREMENT_MODE,
     CONF_SITE_CURRENT_SIGNED,
     MEASUREMENT_MODE_DIRECT,
 )
-from ...heat.config import read_config as read_heat_config
-from ..house_loads import BELONG_HEAT, stored_belongs
 from ..phase_peaks import SitePhasePeaks
 from ..decision_recorder import DecisionRecorder
 from ..site_history import SiteHistory
@@ -45,7 +40,6 @@ from ..import_target import (
     TargetShare,
 )
 from ...execution.yield_stepping import YieldStepper
-from ...core.electric import site_fuse_kw
 from ...planning.auto_settings import (
     STRATEGY_HYBRID,
     STRATEGY_SOLAR,
@@ -90,11 +84,9 @@ from ..site_capacity import (
     SiteCapacityResult,
 )
 from ..site_membership import find_site_membership_conflicts, SiteMembershipConflict
-from .const import _DEMAND_ZONE_TTL_S, _DIRECTION_HISTORY_LENGTH, DECISION_LOG_LENGTH
+from .const import _DIRECTION_HISTORY_LENGTH, DECISION_LOG_LENGTH
 from .state import RaiseCredit, SiteEvaluation, StartCredit, TargetRisk
-from .helpers import (
-    _home_zone, _log_membership_conflicts, _log_regulator_decisions, _log_transitions, _must_lower, _phase_count,
-)
+from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decisions, _log_transitions, _must_lower
 from .life import Life
 from .readings import Readings
 from .phases import Phases
@@ -112,13 +104,14 @@ from .target_release import TargetRelease
 from .target_status import TargetStatus
 from .sign_check import GridSign
 from .switched import Switched
+from .house import House
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
 class SiteCapacityController(
     Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, BatteryRules, Resume, ActiveControl,
-    Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched,
+    Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House,
 ):
     """Computes and exposes the site capacity snapshot and, when opted in, applies active control.
 
@@ -495,20 +488,6 @@ class SiteCapacityController(
         """
         return self._check_membership()
 
-    @callback
-    def _async_sample_history(self, _now: datetime) -> None:
-        self._history.sample(self)
-        self.decision_history.sample(self)
-
-    @callback
-    def _async_sample_phase_peaks(self, _now: datetime) -> None:
-        self.phase_peaks.sample(self, dt_util.utcnow().timestamp())
-
-    @property
-    def history_samples(self) -> dict[str, Any]:
-        """The last 24 hours' minute rows, the site's and each member charger's (`site/site_history.py`)."""
-        return self._history.samples
-
     def _count_overload_episode(self) -> None:
         """Tell the overload episodes' counter whether this recompute lowers for an overload with the site's active
         control on (`site/overload_episodes.py`). A count only: it never raises into the recompute."""
@@ -568,93 +547,6 @@ class SiteCapacityController(
         if schedule_apply and self._active_control_allowed():
             self._schedule_apply_active_control()
         self._notify()
-
-    def _observe_demand(self) -> None:
-        """Give the hour tracker this recompute's net grid power and the chargers' draw (at most every few seconds).
-        A measurement only: it never raises into the recompute and nothing here decides anything (the import target
-        reads the hour it keeps, `_hold_to_import_target`)."""
-        if not self.demand.due():
-            return
-        try:
-            from ...execution.solar_execution import site_car_w, site_net_grid_w  # noqa: PLC0415 - it imports us
-            from ...pricing.price_source import site_demand_components, site_power_level  # noqa: PLC0415 - it imports the planner
-
-            grid_w = site_net_grid_w(self)
-            car_w = None if grid_w is None else site_car_w(self.hass, self, idle_unread_as_zero=True)
-            # A battery's discharge is kept beside the hour for an import target under `battery_first` only; its
-            # signed power on every site that reads one, for the house's whole load (`site/house_forecast.py`), and
-            # 0 on a site without one (`grid - car` is then the house less the sun).
-            discharge_w = self._battery_first_discharge()[1]
-            battery_set, battery_w = self._battery_live_w()
-            if battery_w is not None:
-                # On the AC side, the meter's: a battery read at the battery (DC) leaves the inverter's loss out of
-                # the house (`battery/conversion_loss.py`).
-                battery_w = self._battery_ac_w(battery_w, grid_w)
-            self.demand.observe(
-                grid_w,
-                car_w,
-                self.demand_zone(),
-                discharge_w,
-                target=self._target_mark(),
-                components=lambda: site_demand_components(self.hass, self.entry_id),
-                outdoor_c=self.house_forecast.outdoor_c(),
-                battery_w=battery_w if battery_set else 0.0,
-                power_level=lambda: site_power_level(self.hass, self.entry_id),
-            )
-            self.house_forecast.tick()
-            self.sun_review.tick()
-            self.demand_ceiling.refresh(self.demand.now())
-        except Exception:  # noqa: BLE001 - a measurement must never disturb the site
-            _LOGGER.debug("SpotNav site %s: the hour's import could not be measured", self.entry_id, exc_info=True)
-        if self.demand.backfill_due():
-            self.async_start_backfill()
-
-    @callback
-    def async_start_backfill(self) -> bool:
-        """Read the hours before SpotNav measured from Home Assistant's statistics, once, in the background
-        (`SiteDemand.async_backfill`): only when the recorder runs. Whether it started. Changes nothing a charger is
-        told now: an imported hour is shown and counted in the month's peaks, and in the import target's lift only
-        when it is a running month's hour shown complete by the 5-minute statistics."""
-        from homeassistant.core import CoreState  # noqa: PLC0415 - kept beside its only use
-
-        from ..hour_statistics import recorder_ready, RecorderReader, site_series  # noqa: PLC0415
-
-        if self._closed or self.hass.state is not CoreState.running or not recorder_ready(self.hass):
-            return False
-        from ...pricing.price_source import site_demand_components  # noqa: PLC0415 - it imports the planner
-
-        try:
-            series = site_series(self.hass, self.config)
-            components = site_demand_components(self.hass, self.entry_id)
-        except Exception:  # noqa: BLE001 - a back-fill must never disturb the site
-            _LOGGER.debug("SpotNav site %s: the statistics' sources could not be read", self.entry_id, exc_info=True)
-            return False
-        # Marked as running at once, so the next recompute does not start another.
-        self.demand._backfill_running = True  # noqa: SLF001 - the demand's own flag, set before the task runs
-
-        async def run() -> None:
-            self.demand._backfill_running = False  # noqa: SLF001 - async_backfill sets it again
-            await self.demand.async_backfill(RecorderReader(self.hass), series, components)
-
-        self._backfill_task = self.hass.async_create_background_task(run(), f"spotnav_site_backfill_{self.entry_id}")
-        return True
-
-    def demand_zone(self) -> str:
-        """The clock the site's hours and months are on: its electricity price's area's, else Home Assistant's."""
-        now = time.monotonic()
-        if self._demand_zone is not None and now - self._demand_zone[0] < _DEMAND_ZONE_TTL_S:
-            return self._demand_zone[1]
-        zone = _home_zone(self.hass)
-        try:
-            from ...pricing.price_source import site_price_source  # noqa: PLC0415 - it imports the planner
-
-            source = site_price_source(self.hass, self.entry_id)
-            if source is not None and source.area is not None and source.area.tz:
-                zone = source.area.tz
-        except Exception:  # noqa: BLE001 - Home Assistant's own zone is the fallback
-            _LOGGER.debug("SpotNav site %s: no price area for the hour's clock", self.entry_id, exc_info=True)
-        self._demand_zone = (now, zone)
-        return zone
 
     # -- the site's measurement lost
 
@@ -742,38 +634,6 @@ class SiteCapacityController(
         return snapshot
 
     # -- the import target (`site/import_target.py`)
-
-    def _heat_zones(self) -> tuple[str, ...]:
-        """The climates chosen as zones in the heat settings (`heat/config.py`), read from the entry: they are written
-        without a reload."""
-        entry = self.hass.config_entries.async_get_entry(self.entry_id)
-        raw = None if entry is None else entry.data.get(CONF_HEAT)
-        return tuple(zone.entity_id for zone in read_heat_config(raw).zones)
-
-    def _heat_outdoor_sensor(self) -> str | None:
-        """The outdoor sensor chosen in the heat settings (`heat/config.py`; `None`: the house forecast's own), read
-        from the entry: it is written without a reload."""
-        entry = self.hass.config_entries.async_get_entry(self.entry_id)
-        raw = None if entry is None else entry.data.get(CONF_HEAT)
-        return read_heat_config(raw).outdoor_sensor
-
-    def _heat_moved_meters(self) -> tuple[str, ...]:
-        """The Energy dashboard devices the household moved to heat in the house pie (`CONF_METER_BELONGS`)."""
-        entry = self.hass.config_entries.async_get_entry(self.entry_id)
-        belongs = stored_belongs(None if entry is None else entry.data, CONF_METER_BELONGS)
-        return tuple(stat for stat, value in belongs.items() if value == BELONG_HEAT)
-
-    def _main_fuse_kw(self) -> float | None:
-        """The main fuse's capacity (kW, three phases on the site's network or the one phase of a single-phase site,
-        `site_fuse_kw`); `None` where it is not set, 0 kW where it is stored but unusable."""
-        return site_fuse_kw(self.config, _phase_count(self))
-
-    def _heat_meter_setting(self) -> str | None:
-        """The heat pump meter chosen in the site settings (`None`: found by itself or none), read from the entry: it
-        is written without a reload."""
-        entry = self.hass.config_entries.async_get_entry(self.entry_id)
-        value = (self.config if entry is None else entry.data).get(CONF_HEAT_METER_ENTITY)
-        return value if isinstance(value, str) and value else None
 
     # -- a person sets the import target aside until a charge's departure
 
