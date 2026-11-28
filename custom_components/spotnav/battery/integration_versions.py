@@ -41,6 +41,12 @@ FLOORS: Final[tuple[VersionFloor, ...]] = (
         note="2026.10.2..2026.11.03 broke remote control modes 1-7 with AC-coupled solar on Meter 2 (#2494); "
         "2026.11.04's No Discharge can import the sun's power (#2510), which the hold's grid guard hands back.",
     ),
+    VersionFloor(
+        "huawei_solar", "2.3.4", blocks=True, bad_from="2.2.0",
+        note="2.2.0..2.3.3: on some inverter firmwares the config read fails (register 47842 rejected) and every "
+        "setting goes unavailable, among them the maximum charging and discharging power a hold and its hand-back "
+        "write (wlcrs/huawei_solar#1495, #1493; fixed in 2.3.4).",
+    ),
 )
 
 

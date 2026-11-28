@@ -188,6 +188,18 @@ and a control code come first ([Becoming a tester](home-battery.md#becoming-a-te
 its storage command timeout (30 minutes, renewed); Huawei through the forcible charge services and the battery's
 power limits (installer password); SolaX through the integration's remote control, renewed by its autorepeat.
 
+**Huawei's integration version.** Use Huawei Solar 2.3.4 or newer. On some inverter firmwares the releases from
+2.2.0 to 2.3.3 fail to read the inverter's settings, so the maximum charging and discharging power that a hold and
+its hand-back write go unavailable. On those releases SpotNav still reads the battery, but control only shows what it
+would do, and the checklist asks for the update. Since 2.2.0 the forcible charge services need the installer
+password, and the maximum charging power number sits on the inverter's device rather than the battery's. With two
+inverters in one entry SpotNav may not find it there.
+
+**Huawei with an EMMA.** It is not yet known whether SpotNav can tell who runs the battery when an EMMA is in
+charge: the battery's working mode may not show it, and the EMMA's own optimisation would act beside SpotNav's
+commands. If you have an EMMA, turn its own optimisation off before a hardware test, and send a debug report first
+so the readings can be checked (the integration's issues 1490 and 1492).
+
 **SolaX's hold.** A hold is the remote control's *Enabled No Discharge*. In SolaX Modbus 2026.11.04 that mode follows
 the house's load rather than the grid's balance, and with the sun above the house it can import about the sun's
 power from the grid while the battery charges (the integration's issue 2510). SpotNav hands a hold back when the

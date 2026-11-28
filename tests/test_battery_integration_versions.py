@@ -95,3 +95,13 @@ async def test_a_release_that_breaks_the_control_keeps_it_shadow_only_and_refuse
     monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: "9.0.0" if domain else None)
     assert not control.options().shadow_only and not any(n.startswith(NEED_TOO_OLD) for n in control._needs())
     await control.async_stop()
+
+
+def test_huawei_solar_2_2_0_to_2_3_3_holds_control_back_and_older_and_fixed_releases_do_not() -> None:
+    # 2.2.0..2.3.3: on some firmwares the whole config read fails (register 47842) and the maximum charging and
+    # discharging power numbers, which a hold and its hand-back write, go unavailable (wlcrs/huawei_solar#1495).
+    for version in ("2.2.0", "2.3.0", "2.3.3", "2.3.4b1"):
+        flag = version_flag("huawei_solar", version)
+        assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:huawei_solar:2.3.4", version
+    for version in ("2.1.9", "2.3.4", "2.4.0"):
+        assert version_flag("huawei_solar", version) is None, version
