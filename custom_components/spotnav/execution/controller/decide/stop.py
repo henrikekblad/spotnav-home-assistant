@@ -45,15 +45,16 @@ def plan_stop(
     *,
     stop_needed: bool,
     urgent: bool,
-    balancing: bool,
     start_pending: bool,
     control_observation: bool | None,
     settling: bool,
 ) -> StopPlan:
-    """The stop's route. A person's, a safety stop (`urgent`) or load balancing's pause (`balancing`) also goes out while
-    a start of ours is unanswered (the control still reads off, and the start would land after a stop that sent
-    nothing). A stop of an automatic decision while another settles sends nothing; an urgent one always goes out."""
-    start_on_its_way = (urgent or balancing) and not stop_needed and start_pending
+    """The stop's route. Any stop also goes out while a start of ours is unanswered (the control still reads off, and
+    the start would land after a stop that sent nothing): a person's, a safety stop (`urgent`), load balancing's pause,
+    and an automatic decision's (a window's end, a re-arm outside the windows, a target), so a start that lands late
+    never runs past it. A stop of an automatic decision while another settles sends nothing; an urgent one always goes
+    out."""
+    start_on_its_way = not stop_needed and start_pending
     needed = stop_needed or start_on_its_way
     unobserved = not needed and control_observation is None
     if needed and not urgent and settling:
