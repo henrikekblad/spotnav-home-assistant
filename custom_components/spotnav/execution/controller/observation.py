@@ -28,6 +28,7 @@ from ...planning.first_run import site_for_charger
 from ...planning.phases import async_record_charge_phases
 from ...runtime import site_controller_for
 from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTERVAL, STOP_SETTLE_S
+from .decide.stop import stop_settling
 from .plan_record import _parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
@@ -104,11 +105,7 @@ class Observation:
     def _stop_settling(self) -> bool:
         """Whether a stop of ours went out less than `STOP_SETTLE_S` ago and nothing has started the charge since
         (a start of ours, the charger seen charging again): another stop now is the same off decision."""
-        since = self._stop_settle_since
-        if since is None:
-            return False
-        elapsed = (dt_util.utcnow() - since).total_seconds()
-        return 0 <= elapsed < STOP_SETTLE_S
+        return stop_settling(self._stop_settle_since, dt_util.utcnow(), STOP_SETTLE_S)
 
     def _charge_clock_running(self) -> bool:
         """Whether the charge clock runs: the charger charges or its control is on, or this cannot be
