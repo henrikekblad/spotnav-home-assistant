@@ -139,6 +139,13 @@
         "effective_value": -2.0,
         "unit": "öre/kWh"
       },
+      "sell_fixed": {
+        "policy": "off",
+        "explicit_value": null,
+        "effective_value": null,
+        "unit": "öre/kWh"
+      },
+      "fee_bands": null,
       "sells": true,
       "writable": true
     }

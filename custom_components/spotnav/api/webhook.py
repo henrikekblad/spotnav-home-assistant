@@ -54,7 +54,13 @@ from .own_mode import webhook_fix_own_mode
 from .plan_preview import async_webhook_plan_preview
 from .setup import webhook_dismiss_setup_item
 from .price_days import webhook_price_days
-from .grid_tariff import async_webhook_update_grid_tariff, POWER_LEVEL_KEYS, READS_POWER_LEVEL
+from .grid_tariff import (
+    async_webhook_update_grid_tariff,
+    FEE_BAND_KEYS,
+    POWER_LEVEL_KEYS,
+    READS_FEE_BANDS,
+    READS_POWER_LEVEL,
+)
 from .price_source import async_webhook_answer_price_duplicate, async_webhook_choose_price_source
 from .camera import WEBHOOK_ACTIONS as CAMERA_ACTIONS
 from .identification import webhook_choose_vehicle_identification, webhook_identify_vehicle, webhook_update_guest
@@ -238,8 +244,8 @@ APP_UNREAD_SUPPLIER_FEE_KEYS: Final = ("supplier_markup", "sell_adjustment", "se
 #: The fixed sell price and the grid fee by time band (`grid_tariff.sell_fixed`, `.fee_bands`): left out for an app that
 #: does not read `APP_READS_FEE_BANDS` (its decoder refuses a block with an unknown key), in the dashboard and in
 #: `update_grid_tariff`'s answer. Its write without them keeps the stored ones.
-APP_READS_FEE_BANDS: Final = "fee_bands"
-APP_UNREAD_FEE_BAND_KEYS: Final = ("sell_fixed", "fee_bands")
+APP_READS_FEE_BANDS: Final = READS_FEE_BANDS
+APP_UNREAD_FEE_BAND_KEYS: Final = FEE_BAND_KEYS
 #: The price entry's power level and its count (`grid_tariff.demand.power_level`, `.level_count`): left out for an app
 #: that does not read `APP_READS_POWER_LEVEL` (its decoder refuses a demand block with an unknown key), in the
 #: dashboard and in `update_grid_tariff`'s answer. Its write without `power_level` keeps the stored one.

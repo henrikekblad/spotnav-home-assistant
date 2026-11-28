@@ -457,6 +457,19 @@ def without_power_level(block: Any) -> Any:
     return {**block, "demand": {key: value for key, value in demand.items() if key not in POWER_LEVEL_KEYS}}
 
 
+#: The `reads` name an app opts in to the fixed sell price and the fee bands with (`sell_fixed`, `fee_bands`).
+READS_FEE_BANDS: Final = "fee_bands"
+#: The block's keys an app before them does not read.
+FEE_BAND_KEYS: Final = (SELL_FIXED, FEE_BANDS)
+
+
+def without_fee_bands(block: Any) -> Any:
+    """A `grid_tariff` block without the fixed sell price and the fee bands, for an app before them."""
+    if not isinstance(block, dict) or not set(FEE_BAND_KEYS) & set(block):
+        return block
+    return {key: value for key, value in block.items() if key not in FEE_BAND_KEYS}
+
+
 def serialize_grid_tariff(grid_tariff: CapturedGridTariff | None, *, can_act: bool) -> dict[str, Any] | None:
     """The dashboard's `grid_tariff` block (see the module), or `None` for none."""
     if grid_tariff is None:
