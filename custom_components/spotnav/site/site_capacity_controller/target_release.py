@@ -103,9 +103,6 @@ class TargetRelease:
         await Store(hass, 1, f"{DOMAIN}.import_target_release.{entry_id}").async_remove()
         await Store(hass, 1, f"{DOMAIN}.grid_sign.{entry_id}").async_remove()
 
-    def _release_over(self, charger_entry_id: str, departure: str, now: datetime) -> bool:
-        return self._release_end(charger_entry_id, departure, now) is not None
-
     def _release_end(self, charger_entry_id: str, departure: str, now: datetime) -> str | None:
         """Whether a set-aside until `departure` has ended: the departure passed, the car was unplugged, or the plan
         is now for another departure (earlier or later), which the set-aside was not given for. One with no departure
@@ -131,7 +128,7 @@ class TargetRelease:
         return None
 
     def _prune_released(self, now: datetime) -> None:
-        """A person's set-aside, and one the plan's choice made, end as `_release_over` says. A person's set-aside
+        """A person's set-aside, and one the plan's choice made, end as `_release_end` says. A person's set-aside
         until a departure whose plan a person's Start then dropped is kept, until the unplug (`unplug_release_value`,
         from now): the Start is a charge of theirs, and they released the target for this plug-in."""
         changed = False
