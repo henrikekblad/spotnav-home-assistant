@@ -6,11 +6,19 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav.execution.controller import STOP_SETTLE_S, ChargingController, ChargingPlan
+from custom_components.spotnav.execution.charger_outcomes import ASSIGN_UNCHANGED
+from custom_components.spotnav.execution.controller import (
+    RESTORE_RESTORED,
+    STOP_SETTLE_S,
+    ChargingController,
+    ChargingPlan,
+)
 
+from tests.test_lb_start_credit import _halo
 from tests.test_plan_car_ended import CONFIG, CURRENT, SWITCH, _later
 
 # -- S3-1. an automatic stop answers a start of ours not answered yet
@@ -88,3 +96,32 @@ async def test_a_clock_step_back_after_a_stop_keeps_it_settling_for_its_settle_f
     freezer.tick(timedelta(seconds=2))
     assert controller.stop_settling is False
     await controller.async_shutdown()
+
+
+# -- S3-3. an OCPP restore whose write answers `unchanged` is restored
+
+
+async def test_an_ocpp_restore_whose_write_answers_unchanged_is_restored(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The OCPP path's write is told `unchanged` (its cache says the charger already carries the target): the charger
+    carries what the restore asked, as an adapter's restore counts it, and the hand-back hears `restored`."""
+    halo = await _halo(hass, monkeypatch)
+    cc = halo.cc
+    await cc.async_set_requested_current(16)
+    outcomes: list[int] = []
+
+    async def read() -> tuple[str, int, str]:
+        return ("1.10", 1, "1.10")
+
+    async def assign(amps: int, **_kwargs: Any) -> str:
+        outcomes.append(amps)
+        return ASSIGN_UNCHANGED
+
+    monkeypatch.setattr(cc, "_async_read_assigned_current", read)
+    monkeypatch.setattr(cc, "_async_assign_current_outcome", assign)
+
+    restore = await cc.async_restore_current(lowered_by_balancing=True)
+
+    assert outcomes == [16]
+    assert (restore.outcome, restore.code, restore.to_a) == (RESTORE_RESTORED, None, 16)

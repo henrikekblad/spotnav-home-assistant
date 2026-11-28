@@ -194,19 +194,17 @@ def test_restore_before_write(
 
 
 @pytest.mark.parametrize(
-    ("outcome", "ocpp", "restored"),
+    ("outcome", "restored"),
     [
-        (ASSIGN_ASSIGNED, True, True),
-        (ASSIGN_UNCHANGED, True, False),
-        (ASSIGN_UNCONFIRMED, True, False),
-        (ASSIGN_ASSIGNED, False, True),
-        (ASSIGN_UNCHANGED, False, True),
-        (ASSIGN_UNCONFIRMED, False, False),
-        (ASSIGN_RATE_LIMITED, False, False),
+        (ASSIGN_ASSIGNED, True),
+        # One rule for OCPP and an adapter: a write the charger already carried is restored (refactor finding S3-3).
+        (ASSIGN_UNCHANGED, True),
+        (ASSIGN_UNCONFIRMED, False),
+        (ASSIGN_RATE_LIMITED, False),
     ],
 )
-def test_restore_after_write(outcome: str, ocpp: bool, restored: bool) -> None:
-    answer = decide.restore_after_write(outcome, ocpp=ocpp, actual=6, target=10)
+def test_restore_after_write(outcome: str, restored: bool) -> None:
+    answer = decide.restore_after_write(outcome, actual=6, target=10)
     if restored:
         assert answer == CurrentRestore(RESTORE_RESTORED, None, 6, 10)
     else:
