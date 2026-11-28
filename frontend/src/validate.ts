@@ -528,7 +528,28 @@ export interface GridTariffBlock {
    * when the backend does not say, which shows the sale figure as before.
    */
   sells: boolean | null;
+  /** A fixed price for each sold kWh (a feed-in tariff, no VAT), in place of spot and the sale figure; `null` from a
+   * backend before it, and the card then writes the tariff without it. */
+  sell_fixed: GridTariffFee | null;
+  /** The grid fee by time band (`null` for none, and from a backend before it): shown, not edited, by the card. */
+  fee_bands: FeeBand[] | null;
   writable: boolean;
+}
+
+/** The days a fee band may name. */
+export const FEE_BAND_DAYS = ["all", "weekdays", "mon_sat", "weekends", "saturday", "sunday"] as const;
+export type FeeBandDays = (typeof FEE_BAND_DAYS)[number];
+
+/** One band of the grid fee by time band (`pricing/tariff_schedule.py`): quarter hours "HH:MM" of the area's clock. */
+export interface FeeBand {
+  name: string;
+  days: FeeBandDays;
+  from_month: number;
+  to_month: number;
+  start: string;
+  end: string;
+  /** The grid fee in the band, the area's minor unit per kWh before VAT. */
+  fee: number;
 }
 
 /** A camera or AI Task entity that can be chosen. */
@@ -2182,6 +2203,29 @@ function gridTariffFee(raw: unknown): GridTariffFee {
   };
 }
 
+const CLOCK = /^([01][0-9]|2[0-4]):[0-5][0-9]$/;
+
+function feeBand(raw: unknown): FeeBand {
+  const item = record(raw);
+  exactKeys(item, ["name", "days", "from_month", "to_month", "start", "end", "fee"]);
+  const days = FEE_BAND_DAYS.find((known) => known === item.days) ?? bad();
+  const start = text(item, "start");
+  const end = text(item, "end");
+  const fee = item.fee;
+  if (!CLOCK.test(start) || !CLOCK.test(end) || typeof fee !== "number" || !Number.isFinite(fee)) {
+    return bad();
+  }
+  return {
+    name: text(item, "name"),
+    days,
+    from_month: wholeNumber(item, "from_month", 1, 12),
+    to_month: wholeNumber(item, "to_month", 1, 12),
+    start,
+    end,
+    fee,
+  };
+}
+
 /** A high-load window as the backend states it, or malformed. */
 export function decodeHighLoadWindow(raw: unknown): HighLoadWindow {
   const item = record(raw);
@@ -2348,6 +2392,11 @@ export function decodeGridTariff(raw: unknown): GridTariffBlock {
   if (sells) {
     keys.push("sells");
   }
+  // The fixed sell price and the fee bands come together, from a backend that has them.
+  const bands = value.sell_fixed !== undefined || value.fee_bands !== undefined;
+  if (bands) {
+    keys.push("sell_fixed", "fee_bands");
+  }
   exactKeys(value, keys);
   const entryId = text(value, "entry_id");
   if (entryId === "") {
@@ -2363,6 +2412,8 @@ export function decodeGridTariff(raw: unknown): GridTariffBlock {
     supplier_markup: supplier ? gridTariffFee(value.supplier_markup) : null,
     sell_adjustment: supplier ? gridTariffFee(value.sell_adjustment) : null,
     sells: sells ? booleanValue(value, "sells") : null,
+    sell_fixed: bands ? gridTariffFee(value.sell_fixed) : null,
+    fee_bands: bands && value.fee_bands !== null ? arrayValue(value, "fee_bands").map(feeBand) : null,
     writable: booleanValue(value, "writable"),
   };
 }

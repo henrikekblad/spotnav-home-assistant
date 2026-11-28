@@ -12,6 +12,7 @@ import { numberWord, translate, type Language, type TranslationKey } from "./i18
 import { marketAreaLabel } from "./market";
 import type { PriceEntryFacts } from "./model";
 import {
+  feeBandRows,
   gridTariffRows,
   highLoadEditor,
   supplierRows,
@@ -22,6 +23,7 @@ import {
   withPercent,
   withPowerLevel,
   withSellAdjustment,
+  withSellFixed,
   SUPPLIER_MAX,
   type GridTariffRowKey,
   type SupplierRow,
@@ -162,10 +164,16 @@ export function priceSectionBody(input: PriceSectionInput): HTMLElement {
         const key = node.dataset["row"] ?? "";
         place([node], block === null || feeSet(key === "transfer_percent" ? block.transfer_percent : block.transfer_high));
       }
+      // The grid fee's time bands, read-only: set through the grid tariff API (presets, the app), shown here.
+      for (const row of feeBandRows(language, block)) {
+        section.append(input.row(row.key, row.label, row.value, undefined));
+      }
     }
   }
   for (const node of supplierNodes(input)) {
-    const fee = node.dataset["row"] === "supplier_markup" ? block?.supplier_markup : block?.sell_adjustment;
+    const row = node.dataset["row"];
+    const fee =
+      row === "supplier_markup" ? block?.supplier_markup : row === "sell_fixed" ? block?.sell_fixed : block?.sell_adjustment;
     place([node], fee == null || feeSet(fee));
   }
   const demand = demandNodes(input);
@@ -284,7 +292,8 @@ function supplierNodes(input: PriceSectionInput): HTMLElement[] {
 /** One supplier figure in a number editor with its line of help; "Off" keeps the figure for next time. */
 function editSupplier(input: PriceSectionInput, block: GridTariffBlock, row: SupplierRow): void {
   const markup = row.key === "supplier_markup";
-  const fee = markup ? block.supplier_markup : block.sell_adjustment;
+  const fixed = row.key === "sell_fixed";
+  const fee = markup ? block.supplier_markup : fixed ? block.sell_fixed : block.sell_adjustment;
   if (fee === null) {
     return;
   }
@@ -295,8 +304,8 @@ function editSupplier(input: PriceSectionInput, block: GridTariffBlock, row: Sup
       unit: fee.unit ?? "",
       current: fee.effective_value,
       prefill: fee.explicit_value,
-      // What a sold kWh earns may be a deduction; the markup is a cost.
-      min: markup ? 0 : -SUPPLIER_MAX,
+      // What a sold kWh earns beyond spot may be a deduction; the markup is a cost, a fixed sell price a payment.
+      min: markup || fixed ? 0 : -SUPPLIER_MAX,
       max: SUPPLIER_MAX,
       decimals: 2,
       noneLabel: translate(input.language, "settings.value.off"),
@@ -304,7 +313,8 @@ function editSupplier(input: PriceSectionInput, block: GridTariffBlock, row: Sup
     (value) =>
       input.write({
         kind: "gridTariff",
-        change: (current) => (markup ? withMarkup(current, value) : withSellAdjustment(current, value)),
+        change: (current) =>
+          markup ? withMarkup(current, value) : fixed ? withSellFixed(current, value) : withSellAdjustment(current, value),
       }),
   );
 }

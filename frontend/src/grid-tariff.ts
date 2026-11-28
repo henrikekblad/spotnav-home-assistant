@@ -13,6 +13,8 @@ import { translate, type Language, type TranslationKey } from "./i18n";
 import {
   HIGH_LOAD_DAYS,
   type DemandComponent,
+  type FeeBand,
+  type FeeBandDays,
   type GridTariffBlock,
   type GridTariffFee,
   type HighLoadDays,
@@ -40,6 +42,8 @@ export interface GridTariffBody {
   /** The supplier's two figures, whenever the backend states them (an older one refuses the keys). */
   supplier_markup?: GridTariffFeeBody;
   sell_adjustment?: GridTariffFeeBody;
+  /** The fixed sell price, sent only when it changes (absent keeps the stored one, as for an older backend). */
+  sell_fixed?: GridTariffFeeBody;
   /** The power level (`null`: none), whenever the backend states it (an older one refuses the key). */
   power_level?: PowerLevel | null;
 }
@@ -184,6 +188,12 @@ export function withSellAdjustment(block: GridTariffBlock, value: number | null)
   return { ...storedBody(block), sell_adjustment: feeChange(fee, value) };
 }
 
+/** The fixed price for each sold kWh set (`null` is off, its figure kept), the rest as stored. */
+export function withSellFixed(block: GridTariffBlock, value: number | null): GridTariffBody {
+  const fee = block.sell_fixed ?? OFF_FEE;
+  return { ...storedBody(block), sell_fixed: feeChange(fee, value) };
+}
+
 /** The high-load hours set, the fees as stored. */
 export function withWindow(block: GridTariffBlock, window: HighLoadWindow): GridTariffBody {
   return { ...storedBody(block), high_load_window: { ...window } };
@@ -216,6 +226,7 @@ export function sameBody(left: GridTariffBody, right: GridTariffBody): boolean {
     components(left.demand_components, right.demand_components) &&
     optional(left.supplier_markup, right.supplier_markup) &&
     optional(left.sell_adjustment, right.sell_adjustment) &&
+    optional(left.sell_fixed, right.sell_fixed) &&
     sameLevel(left.power_level, right.power_level)
   );
 }
@@ -313,7 +324,7 @@ export function gridTariffRows(language: Language, block: GridTariffBlock | null
 /** The largest supplier figure the card takes either way (the area's minor unit per kWh). */
 export const SUPPLIER_MAX = 10000;
 
-export type SupplierRowKey = "supplier_markup" | "sell_adjustment";
+export type SupplierRowKey = "supplier_markup" | "sell_adjustment" | "sell_fixed";
 
 export interface SupplierRow {
   key: SupplierRowKey;
@@ -347,7 +358,56 @@ export function supplierRows(language: Language, block: GridTariffBlock | null):
       help: translate(language, "supplier.sell.help"),
     });
   }
+  const fixed = block.sell_fixed;
+  if (fixed !== null && (block.sells !== false || fixed.policy !== "off" || fixed.explicit_value !== null)) {
+    rows.push({
+      key: "sell_fixed",
+      label: translate(language, "supplier.sellFixed"),
+      value: feeText(language, fixed),
+      help: translate(language, "supplier.sellFixed.help"),
+    });
+  }
   return rows;
+}
+
+const BAND_DAY_WORDS = {
+  all: "gridFee.window.everyDay",
+  weekdays: "gridFee.window.weekdays",
+  mon_sat: "gridFee.window.monSat",
+  weekends: "gridFee.band.weekends",
+  saturday: "gridFee.band.saturday",
+  sunday: "gridFee.band.sunday",
+} as const satisfies Record<FeeBandDays, TranslationKey>;
+
+export interface FeeBandRow {
+  key: string;
+  label: string;
+  value: string;
+}
+
+/**
+ * The grid fee's time bands, one read-only row each ("HT · Every day 17:00–20:45, Oct–Mar: 14.00 cent/kWh"), in the
+ * order they are tried; none while the price already includes the grid fee or there are no bands.
+ */
+export function feeBandRows(language: Language, block: GridTariffBlock | null): FeeBandRow[] {
+  if (block === null || block.fee_bands === null || gridTariffIncluded(block)) {
+    return [];
+  }
+  const unit = block.transfer_high.unit;
+  return block.fee_bands.map((band: FeeBand, index: number) => {
+    const months = monthsText(language, { days: "all", from_month: band.from_month, to_month: band.to_month, from_hour: 0, to_hour: 24 });
+    const fee = formatNumber(language, band.fee, 2);
+    return {
+      key: `fee_band_${index}`,
+      label: band.name === "" ? translate(language, "gridFee.band") : `${translate(language, "gridFee.band")} ${band.name}`,
+      value: translate(language, "gridFee.band.line", {
+        days: translate(language, BAND_DAY_WORDS[band.days]),
+        hours: `${band.start}–${band.end}`,
+        months,
+        fee: unit === null ? fee : `${fee} ${unit}`,
+      }),
+    };
+  });
 }
 
 /**
