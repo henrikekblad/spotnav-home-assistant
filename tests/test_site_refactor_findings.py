@@ -258,3 +258,21 @@ async def test_a_departure_that_cannot_be_read_or_has_no_offset_is_refused(
     assert controller._release_until(stub) is None  # noqa: SLF001
     assert controller.async_take_what_fits(charger) == ERROR_NO_DEPARTURE
     assert controller.async_release_import_target(charger, for_departure=4_070_000_000) == ERROR_STALE_DEPARTURE
+
+
+# -- 7. a phase switch is never answered with the figures of the phases before it
+
+
+async def test_a_phase_switch_calculates_the_site_again_within_the_reuse_window(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.spotnav.execution.controller import ChargingController  # noqa: PLC0415
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    with freeze_time(dt_util.utcnow()):
+        first = controller._calculate()  # noqa: SLF001
+        assert controller._calculate() is first, "unchanged readings reuse the calculation"  # noqa: SLF001
+        monkeypatch.setattr(ChargingController, "switched_phases", property(lambda _self: 1))
+
+        assert controller._calculate() is not first  # noqa: SLF001

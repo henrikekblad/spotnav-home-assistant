@@ -212,7 +212,12 @@ class Readings:
         queues, a start's allowance and its reservation all read the same readings, so the result is reused while
         no reading changed (`_readings_key`) and for at most `CALCULATION_REUSE_S`, over which a reading's age would
         drift."""
-        key = (self._readings_key(), self._single_phase_conflict(), self.site_phases)
+        key = (
+            self._readings_key(),
+            self._single_phase_conflict(),
+            self.site_phases,
+            tuple(self._charger_key(charger_entry_id) for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []),
+        )
         now = dt_util.utcnow()
         cached = self._calculation
         if (
@@ -266,7 +271,7 @@ class Readings:
     def _readings_key(self) -> tuple[Any, ...]:
         """What `_calculate` reads, by its readings' timestamps: each measurement entity's state with its
         `last_updated` and `last_reported`, each charger's requested current and priority, and the phases whose
-        current sign is confirmed."""
+        current sign is confirmed. `_calculate` adds each charger's own state (`_charger_key`)."""
         if self._reading_entities is None:
             self._reading_entities = tuple(self._tracked_entity_ids())
         states = []
@@ -284,6 +289,18 @@ class Readings:
             tuple(self._charger_requested_current(charger_entry_id) for charger_entry_id in charger_entry_ids),
             tuple(self.charger_priority(charger_entry_id) for charger_entry_id in charger_entry_ids),
             self._current_sign.confirmed,
+        )
+
+    def _charger_key(self, charger_entry_id: str) -> tuple[Any, ...]:
+        """The charger's state `_build_requests` reads beyond its entities and its request (`_readings_key`): the
+        phases it is reckoned on (a phase switch), whether it charges and whether a start is on its way. An
+        "Automatic" charger's followed phase is not in it: it moves only with a reading (in the key) or with its
+        settle time, far longer than the reuse."""
+        charger_controller = controller_for(self.hass, charger_entry_id)
+        return (
+            self.reckoned_phases(charger_entry_id),
+            None if charger_controller is None else bool(charger_controller.charging),
+            None if charger_controller is None else bool(charger_controller.start_pending),
         )
 
     def _build_config(self) -> SiteCalculationConfig:
