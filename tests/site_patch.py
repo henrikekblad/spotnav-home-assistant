@@ -33,8 +33,8 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "controller_for": (
         "site_capacity_controller.active_control",
         "site_capacity_controller.apply",
-        "site_capacity_controller.core",
         "site_capacity_controller.credits",
+        "site_capacity_controller.diagnostics",
         "site_capacity_controller.helpers",
         "site_capacity_controller.life",
         "site_capacity_controller.phases",
@@ -48,7 +48,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
         "site_capacity_controller.target_status",
     ),
     "domain_data": (
-        "site_capacity_controller.core",
+        "site_capacity_controller.diagnostics",
         "site_capacity_controller.helpers",
         "site_capacity_controller.target",
         "site_capacity_controller.target_release",
