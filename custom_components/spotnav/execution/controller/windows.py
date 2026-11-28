@@ -189,7 +189,13 @@ class Windows:
         # it exists, including across a restart (`async_initialize` resumes through this call).
         self._async_arm_target_listener()
         now = dt_util.utcnow()
-        windows = self.plan.windows
+        try:
+            windows = self.plan.windows
+        except ValueError:
+            # A plan whose instants cannot be read has no window, as every other reader of them takes it: nothing
+            # is armed. Plans come through `validate_plan` or `stored_plan`, so only one changed afterwards gets here.
+            _LOGGER.warning("SpotNav charger %s: the plan's windows cannot be read; nothing is armed", self.entry_id)
+            return
         if now >= windows[-1][1]:
             token = self._runner.begin()
             facts = self._core_facts(

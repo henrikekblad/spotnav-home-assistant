@@ -4,6 +4,7 @@ a charger that forgot it, the phases a charge uses, and the readers told of ever
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import datetime, UTC
 from typing import Any
@@ -25,6 +26,8 @@ from ...core import events as core_events
 from ...core.ownership import SOC_DROP_PCT
 from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTERVAL, STOP_SETTLE_S
 from .plan_record import _parse_datetime
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class Observation:
@@ -176,6 +179,7 @@ class Observation:
         try:
             reading = self._soc_reader(plan.vehicle_id)
         except Exception:  # noqa: BLE001 - an unreadable car is a level not known
+            _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
             return None
         return None if reading is None else reading.soc_percent
 
@@ -205,7 +209,7 @@ class Observation:
             return
         old, new = data.get("old_state"), data.get("new_state")
         if needs_resend(old.state if old is not None else None, new.state if new is not None else None):
-            self.hass.async_create_task(self._async_resend_current())
+            self._async_spawn(self._async_resend_current(), "the current's resend after a blip")
 
     def _maybe_write_after_start(self, event: Any) -> None:
         """A current that found its number unavailable at the start is written once the number is
@@ -220,7 +224,7 @@ class Observation:
         if new is None or new.state == STATE_UNAVAILABLE:
             return
         self._start_write_pending = False
-        self.hass.async_create_task(self._async_write_after_start())
+        self._async_spawn(self._async_write_after_start(), "the current's write after the start")
 
     async def _async_write_after_start(self) -> None:
         """Write the requested current now that the session exists; a refusal is not retried. Under the
@@ -356,7 +360,9 @@ class Observation:
             switched=self.switched_phases == 1 or self.phase_switch_settling,
         )
         if observed is not None:
-            self.hass.async_create_task(async_record_charge_phases(self.hass, self.entry_id, observed))
+            self._async_spawn(
+                async_record_charge_phases(self.hass, self.entry_id, observed), "recording the charge's phases"
+            )
 
     def _async_disarm_progress_listener(self) -> None:
         """Drop the observation's subscription, if one is held."""

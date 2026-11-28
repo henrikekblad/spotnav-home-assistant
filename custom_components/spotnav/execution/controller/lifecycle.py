@@ -173,8 +173,11 @@ class Lifecycle:
         if gate is not None:
             try:
                 pause = getattr(gate, "pause_intent", None)
-            except Exception:  # noqa: BLE001 - an unreadable pause is read as none
-                _LOGGER.debug("boundary_intent: ignored failure (an unreadable pause is read as none)", exc_info=True)
+            except Exception:  # noqa: BLE001 - an unreadable pause is read as none, and said: a person's Stop is lost
+                _LOGGER.warning(
+                    "SpotNav charger %s: the stored pause could not be read; it is taken as none", self.entry_id,
+                    exc_info=True,
+                )
                 pause = None
         return legacy_intent(pause, gate is not None and self._legacy_person_stopped)
 
@@ -260,7 +263,8 @@ class Lifecycle:
         try:
             await work
         except Exception as err:  # noqa: BLE001 - logged; the charge stays as it was
-            _LOGGER.warning("SpotNav charger %s: %s failed: %s", self.entry_id, what, type(err).__name__)
+            _LOGGER.warning("SpotNav charger %s: %s failed: %s: %s", self.entry_id, what, type(err).__name__, err)
+            _LOGGER.debug("SpotNav charger %s: %s failed", self.entry_id, what, exc_info=True)
 
     def _cancel_timers(self) -> None:
         for cancel in self._timer_cancels:

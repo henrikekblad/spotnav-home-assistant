@@ -144,7 +144,7 @@ async def test_a_start_held_for_room_says_so_at_info_once_then_at_debug(caplog: 
     controller = SimpleNamespace(entry_id="c1", _start_held_back=False, _async_save=nothing, _notify=lambda: None)
     caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.execution.controller")
     for _ in range(3):
-        await ChargingController._hold_start_for_room(controller, False, "solar", 4.0, 6)  # type: ignore[arg-type]
+        await ChargingController._hold_start_for_room(controller, 4.0, 6)  # type: ignore[arg-type]
     levels = [record.levelno for record in caplog.records if "not started, the site allows" in record.getMessage()]
     assert levels == [logging.INFO, logging.DEBUG, logging.DEBUG] and controller._start_held_back is True
 

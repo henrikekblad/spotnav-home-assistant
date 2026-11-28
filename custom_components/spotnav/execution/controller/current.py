@@ -251,7 +251,7 @@ class Current:
 
     @property
     def switched_current_learner(self) -> SwitchedCurrent:
-        """The learner the site feeds this charger's readings to (`site/site_capacity_controller.py`)."""
+        """The learner the site feeds this charger's readings to (`site/site_capacity_controller/`)."""
         return self._switched
 
     @property
@@ -261,11 +261,9 @@ class Current:
 
     def configured_charging_current_a(self) -> float | None:
         """The charging current the person set for this charger: the current Auto plans with ("Laddström"), else
-        the plan's, else the last one asked for; `None` when none is set."""
-        from ...runtime import domain_data  # imported here: `runtime` reaches this module
-
-        store = domain_data(self.hass).auto_store
-        amps = None if store is None else store.settings(self.entry_id).amps
+        the plan's, else the last one asked for; `None` when none is set. The setting is read as every start reads
+        it (`_setting_amps`): a whole positive number, and a store that cannot be read is no setting."""
+        amps: int | None = self._setting_amps()
         if amps is None and self.plan is not None:
             amps = self.plan.amps
         if amps is None:

@@ -287,6 +287,57 @@ async def test_a_refused_write_that_is_not_below_what_the_charger_has_does_not_s
     await controller.async_shutdown()
 
 
+async def test_a_refused_lowering_stops_when_the_charger_cannot_say_what_it_carries(hass: HomeAssistant) -> None:
+    """SpotNav last wrote 10 A; the charger has gone back to 16 A on its own (a reboot) and its number is unavailable.
+    What SpotNav last wrote is not what the charger carries: a refused lowering to 12 A must stop the charge."""
+    clock = Clock()
+    controller = await _controller(hass, "wallbox", clock=clock)
+    async_mock_service(hass, "number", "set_value")
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    await controller.async_apply_regulated_current(10, must_lower=False)
+    hass.states.async_set("number.wallbox_maximum_charging_current", "unavailable", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+    clock.advance(20)
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert [call.data["entity_id"] for call in turn_off] == ["switch.wallbox_pause_resume"]
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_is_not_held_on_the_request_on_record(hass: HomeAssistant) -> None:
+    """After a restart nothing is written yet and the request on record is 10 A; the charger runs on its own setting
+    with its number unavailable. The request is what SpotNav asked for, not what the charger carries: stopped."""
+    controller = await _controller(hass, "wallbox", clock=Clock())
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    controller._requested_current_a = 10  # noqa: SLF001 - the request restored from the record
+    hass.states.async_set("number.wallbox_maximum_charging_current", "unavailable", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert len(turn_off) == 1
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_counts_the_last_write_the_charger_has_not_reported_yet(hass: HomeAssistant) -> None:
+    """The charger's number still reports 10 A while SpotNav's accepted write of 14 A is on its way: a refused
+    lowering to 12 A is below what the charger may carry, so it stops."""
+    clock = Clock()
+    controller = await _controller(hass, "wallbox", clock=clock)
+    async_mock_service(hass, "number", "set_value")
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    await controller.async_apply_regulated_current(14, must_lower=False)
+    hass.states.async_set("number.wallbox_maximum_charging_current", "10", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+    clock.advance(20)
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert len(turn_off) == 1
+    await controller.async_shutdown()
+
+
 async def test_a_pause_below_the_floor_stops_the_charge_instead_of_writing_zero(hass: HomeAssistant) -> None:
     controller = await _controller(hass, "peblar")
     number = async_mock_service(hass, "number", "set_value")

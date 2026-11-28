@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.core import callback, Event, EventStateChangedData
+from homeassistant.core import callback, Event, EventStateChangedData, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -244,10 +244,14 @@ class Target:
         @callback
         def _due(_now: datetime) -> None:
             self._estimate_check_cancel = None
+            if self._shut_down or self.hass.is_stopping:
+                return
             if self.plan is not None and self.plan.target_soc_percent is not None:
                 self._async_spawn(self._async_enforce_target(), "the target's stop")
 
-        self._estimate_check_cancel = async_call_later(self.hass, left + 1.0, _due)
+        self._estimate_check_cancel = async_call_later(
+            self.hass, left + 1.0, HassJob(_due, "SpotNav estimate check", cancel_on_shutdown=True)
+        )
 
     def _cancel_estimate_check_timer(self) -> None:
         if self._estimate_check_cancel is not None:
@@ -329,12 +333,17 @@ class Target:
         return await self._automatic_stop_locked("the target's stop", clear_schedule=True)
 
     def target_reading(self) -> SocReading | None:
-        """The live reading for the plan's vehicle, or `None` with no plan or no way to read a
-        vehicle. Read fresh on every call.
+        """The live reading for the plan's vehicle, or `None` with no plan, no way to read a vehicle, or a
+        reader that fails (an unreadable car is a level not known, as for every other reader). Read fresh on
+        every call.
         """
         if self._soc_reader is None or self.plan is None:
             return None
-        return self._soc_reader(self.plan.vehicle_id)
+        try:
+            return self._soc_reader(self.plan.vehicle_id)
+        except Exception:  # noqa: BLE001 - an unreadable car is a level not known
+            _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
+            return None
 
     def vehicle_limit_percent(self, vehicle_id: str | None) -> float | None:
         """The vehicle's own charge limit, or `None` when unknown or nothing reads it."""
@@ -403,7 +412,7 @@ class Target:
         self._target_stop = None
         _LOGGER.info("SpotNav charger %s: the target stop no longer describes the car (%s)", self.entry_id, reason)
         if self._restored:
-            self.hass.async_create_task(self._async_save_target_stop())
+            self._async_spawn(self._async_save_target_stop(), "saving the target stop's end")
         return True
 
     async def _async_save_target_stop(self) -> None:

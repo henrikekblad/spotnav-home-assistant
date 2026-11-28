@@ -271,7 +271,11 @@ class Retries:
 
     def _arm_stop_retry(self) -> None:
         if self._stop_retry_cancel is None:
-            self._stop_retry_cancel = async_call_later(self.hass, STOP_RETRY_S, self._async_stop_retry_callback)
+            self._stop_retry_cancel = async_call_later(
+                self.hass,
+                STOP_RETRY_S,
+                HassJob(self._async_stop_retry_callback, "SpotNav stop retry", cancel_on_shutdown=True),
+            )
 
     def _cancel_stop_retry(self) -> None:
         cancel = self._stop_retry_cancel
@@ -343,8 +347,12 @@ class Retries:
         plan re-armed as a restore arms it (outside every window a charge of the plan's is stopped, a target
         reached is stopped, past the last window a plan charge that strays is stopped)."""
         person_hold = False
+        if self._shut_down or self.hass.is_stopping:
+            # Home Assistant's stop unloads no entry and does not cancel a timer armed with `async_call_later`: no
+            # re-arm runs against integrations on their way down.
+            return
         async with self._automatic(AUTOMATIC_STOP) as allowed:
-            if not allowed:
+            if not allowed or self._shut_down:
                 return
             if self._held_off_by_person():
                 person_hold = True

@@ -110,7 +110,7 @@ class Holds:
         if ("stop", "hold") in verdict:
             self._async_spawn(self._async_hold_stop(), "the hold's stop")
         elif ("start", "claim") in verdict:
-            self.hass.async_create_task(self._async_claim_window_charge())
+            self._async_spawn(self._async_claim_window_charge(), "the claim of a window's charge")
         elif ("stop", "stray") in verdict:
             self._async_spawn(self._async_stray_stop(), "the stray charge's stop")
         state = self._hold_state

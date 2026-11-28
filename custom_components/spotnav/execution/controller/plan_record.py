@@ -70,6 +70,40 @@ def _is_auto_identity(value: Any) -> bool:
     )
 
 
+def _number_or_none(value: Any) -> bool:
+    return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+
+
+def _text_or_none(value: Any) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def _fields_typed(plan: ChargingPlan) -> bool:
+    """Whether every field of a stored plan has the type this release writes: instants as text, each period a
+    mapping of a text start and end, numbers as numbers (never a bool), flags as bools. A field of another type
+    would raise out of the restore (`KeyError`, `TypeError`) or fail later in a comparison."""
+    if not isinstance(plan.start, str) or not isinstance(plan.end, str):
+        return False
+    if plan.periods is not None:
+        if not isinstance(plan.periods, list):
+            return False
+        for item in plan.periods:
+            if not isinstance(item, dict) or not isinstance(item.get("start"), str) or not isinstance(
+                item.get("end"), str
+            ):
+                return False
+    return (
+        _number_or_none(plan.target_soc_percent)
+        and _number_or_none(plan.energy_kwh)
+        and _number_or_none(plan.power_kw)
+        and _text_or_none(plan.vehicle_id)
+        and _text_or_none(plan.departure)
+        and _text_or_none(plan.price_area)
+        and isinstance(plan.unpriced, bool)
+        and isinstance(plan.to_vehicle_limit, bool)
+    )
+
+
 def stored_plan(raw: Any) -> ChargingPlan | None:
     """A stored plan record as a plan, or `None` when it may not be trusted as one.
 
@@ -95,6 +129,8 @@ def stored_plan(raw: Any) -> ChargingPlan | None:
         plan = ChargingPlan(**raw)
     except TypeError:
         # Unknown keys: a shape this release did not write.
+        return None
+    if not _fields_typed(plan):
         return None
     try:
         windows = plan.windows
