@@ -18,9 +18,10 @@ reads of the charger (`readings.py`), the watch of the charger's reports (`obser
 (`holds.py`), the start (`start.py`), the stop (`stop.py`), the charging current (`current.py`), load balancing's
 side (`balancing.py`), phase switching (`phases.py`), the sun's part (`solar.py`), what is decided again later
 (`retries.py`), the target (`target.py`), the top-off (`topping_off.py`), the core runner's feed (`core_feed.py`)
-and what only the diagnostics read (`diagnostics.py`). Beside them: the constants (`const.py`), the plan
-(`plan_record.py`), the validated readings (`values.py`), the record's shapes (`records.py`) and the answers
-(`results.py`). This module names them all, so every import of `execution.controller` keeps working.
+and what only the diagnostics read (`diagnostics.py`). Beside them: the stops under a person's Stop (`person_hold.py`),
+the constants (`const.py`), the plan (`plan_record.py`), the validated readings (`values.py`), the record's shapes
+(`records.py`) and the answers (`results.py`). This module names them all, so every import of `execution.controller`
+keeps working.
 """
 
 from __future__ import annotations
@@ -117,9 +118,6 @@ from .values import (
     power_start_retry_sleep,
 )
 from .core import ChargingController
-
-_LOGGER = logging.getLogger(__name__)
-
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -221,7 +219,3 @@ __all__ = [
     "stored_plan",
 ]
 
-
-# Loaded with this module, so the person hold's first import is never a disk read on the event loop (it imports this
-# module, hence here at the end rather than at the top; `__init__` takes the class from it).
-from .. import person_hold as _person_hold  # noqa: E402,F401

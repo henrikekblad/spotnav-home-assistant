@@ -58,6 +58,7 @@ from .holds import Holds
 from .install import Install
 from ...planning.phases import PhaseObserver
 from .lifecycle import Lifecycle
+from .person_hold import PersonHold
 from .observation import Observation
 from .phases import Phases
 from .readings import Readings
@@ -170,9 +171,7 @@ class ChargingController(
         # of this controller's own task, read as the fact `hold_stop_overdue` (`_hold_stop_overdue`).
         self._person_hold_task_running = False
         self._person_hold_task_ended_at: datetime | None = None
-        # The stops under a person's Stop (`execution/person_hold.py`): it keeps its state here, above.
-        from ..person_hold import PersonHold  # noqa: PLC0415 - it imports us
-
+        # The stops under a person's Stop (`person_hold.py`): it keeps its state here, above.
         self._person_hold = PersonHold(self)
         # Counts plug-in sessions that ended (an unplug, a first report of no car): a command's failure branch
         # that would put back what was held for a session compares it, so an unplug while the command was on

@@ -9,15 +9,23 @@ controller it belongs to, which reads the fact `hold_stop_overdue` and cancels t
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from ..core import events as core_events
-from ..core.ownership import PERSON_HOLD_MAX_STOPS, PERSON_HOLD_STOP_GAP_S, PERSON_HOLD_WINDOW_S
-from .controller import _LOGGER, AUTOMATIC_STOP, ChargingController
+from ...core import events as core_events
+from ...core.ownership import PERSON_HOLD_MAX_STOPS, PERSON_HOLD_STOP_GAP_S, PERSON_HOLD_WINDOW_S
+from .const import AUTOMATIC_STOP
+
+if TYPE_CHECKING:
+    from .core import ChargingController
+
+#: The controller's own logger, as its lines have always been told.
+_LOGGER = logging.getLogger(__package__)
 
 
 class PersonHold:

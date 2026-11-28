@@ -44,7 +44,7 @@ class Holds:
         self._observe_person_hold_timer()
 
     def _observe_person_hold(self) -> None:
-        """The one gate of the stops under a person's Stop (`PersonHold.observe`, `execution/person_hold.py`)."""
+        """The one gate of the stops under a person's Stop (`PersonHold.observe`, `person_hold.py`)."""
         self._person_hold.observe()
 
     def _cancel_person_hold_retry(self) -> None:
