@@ -238,13 +238,21 @@ def owed_wait(*, now: datetime, last_ended_at: datetime | None, gap_s: float, wa
 OwedLevel = Literal["debug", "info", "warning"]
 
 
-def owed_log_level(*, same_outage: bool, offline: bool) -> OwedLevel:
+def owed_near_start(*, started_at: datetime | None, now: datetime, window_s: float) -> bool:
+    """Whether a wait begins near a start: within `window_s` of the controller's start (a start of Home Assistant,
+    or of the integration). An OCPP charger reconnects within a minute or so of Home Assistant's own start."""
+    return started_at is not None and (now - started_at).total_seconds() < window_s
+
+
+def owed_log_level(*, same_outage: bool, offline: bool, near_start: bool = False) -> OwedLevel:
     """How a new wait is told: a wait of an outage already told at debug level; a charger that is offline (its
-    integration loaded, its entities unavailable) as a warning; one whose integration has not loaded yet (right after
-    a restart, it loads within seconds) at info level, warned of later only if it lasts (`owed_late_warning_due`)."""
+    integration loaded, its entities unavailable) as a warning, unless the wait begins near a start (`near_start`:
+    an OCPP charger reconnects a minute or so after Home Assistant starts); one whose integration has not loaded yet
+    (right after a restart, it loads within seconds) at info level. A wait told at info level is warned of later
+    only if it lasts (`owed_late_warning_due`)."""
     if same_outage:
         return "debug"
-    return "warning" if offline else "info"
+    return "warning" if offline and not near_start else "info"
 
 
 def owed_late_warning_due(*, ready: bool, since: datetime, now: datetime, warn_s: float) -> bool:

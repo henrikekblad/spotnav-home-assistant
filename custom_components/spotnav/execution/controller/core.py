@@ -11,6 +11,7 @@ from typing import Any, TYPE_CHECKING
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from ...const import (
     CONF_CHARGE_CONTROL,
@@ -194,6 +195,9 @@ class ChargingController(
         # When the last wait ended, and the waits of the outage logged last (`OWED_OUTAGE_GAP_S`).
         self._owed_ended_at: datetime | None = None
         self._owed_waits = 0
+        # When this controller started (a start of Home Assistant, or a reload): a charger offline soon after it is
+        # reconnecting, told at info level (`OWED_START_GRACE_S`).
+        self._started_at: datetime | None = dt_util.utcnow()
         self._owed_command = False
         self._owed_current = False
         self._owed_settling = False

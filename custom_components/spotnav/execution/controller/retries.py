@@ -24,6 +24,7 @@ from .const import (
     OWED_GIVE_UP_S,
     OWED_NOT_LOADED_WARN_S,
     OWED_OUTAGE_GAP_S,
+    OWED_START_GRACE_S,
     START_RETRY_AFTER_S,
     STOP_CHECK_S,
     STOP_CHECK_TRIES,
@@ -362,8 +363,9 @@ class Retries(ChargerHost):
         and after `OWED_GIVE_UP_S` it is given up on. Logged once per outage: a wait that begins within
         `OWED_OUTAGE_GAP_S` of the last one's end (a link that keeps dropping) is logged at debug level only. The log
         says whether the charger is offline (its integration has loaded its entities, which are unavailable: a
-        warning) or its integration has not loaded yet (right after a restart: info, and a warning only once the wait
-        outlasts `OWED_NOT_LOADED_WARN_S`)."""
+        warning, but info within `OWED_START_GRACE_S` of the controller's start) or its integration has not loaded yet
+        (right after a restart: info). A wait told at info level is warned of only once it outlasts
+        `OWED_NOT_LOADED_WARN_S`."""
         if current:
             self._owed_current = True
         else:
@@ -381,15 +383,19 @@ class Retries(ChargerHost):
             if offline
             else "the charger is not ready yet (its integration has not loaded)"
         )
-        # An integration that has not loaded (right after a restart) loads within seconds: told at info level, and
-        # warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
-        level = _LEVELS[decide.owed_log_level(same_outage=same_outage, offline=offline)]
+        # An integration that has not loaded (right after a restart) loads within seconds, and an OCPP charger
+        # offline within `OWED_START_GRACE_S` of the controller's start reconnects within a minute or so: told at
+        # info level, and warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
+        near_start = decide.owed_near_start(started_at=self._started_at, now=now, window_s=OWED_START_GRACE_S)
+        level = _LEVELS[decide.owed_log_level(same_outage=same_outage, offline=offline, near_start=near_start)]
         entry_id = self.entry_id
         # Kept with this wait's watch, not on the controller: the warning still due for a wait told at info level.
         quiet: list[str] = (
             [
                 f"SpotNav charger {entry_id}: {what} was not sent and the charger is still not ready after "
-                f"{int(OWED_NOT_LOADED_WARN_S)} s (its integration has not loaded); it is decided again once it is"
+                f"{int(OWED_NOT_LOADED_WARN_S)} s ("
+                + ("it is offline, its entities are unavailable" if offline else "its integration has not loaded")
+                + "); it is decided again once it is"
             ]
             if level == logging.INFO
             else []

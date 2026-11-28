@@ -1926,7 +1926,7 @@ null
 }
 },
 {
-"log": "WARNING",
+"log": "INFO",
 "msg": "SpotNav charger entry-a: the window's start was not sent, the charger is offline (its entities are unavailable); it is decided again once the charger is ready"
 },
 {

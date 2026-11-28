@@ -187,8 +187,11 @@ SCENARIOS: dict[str, tuple[str, ...]] = {
 #: How deep the integration's own objects kept on a controller are followed.
 DEPTH = 4
 #: The controller's attributes the trace leaves out: Home Assistant, the collaborators it was handed (the execution
-#: boundary, the debug bundle's keeper), and its listeners, which other parts add as their own setup runs.
-LEFT_OUT: frozenset[str] = frozenset({"hass", "_automatic_gate", "_debug_day", "_listeners", "_charge_state_listeners"})
+#: boundary, the debug bundle's keeper), its listeners, which other parts add as their own setup runs, and when it
+#: started (it never changes, and what it decides shows as the level of the lines it tells).
+LEFT_OUT: frozenset[str] = frozenset(
+    {"hass", "_automatic_gate", "_debug_day", "_listeners", "_charge_state_listeners", "_started_at"}
+)
 #: Attributes left out at any depth: whether a store's delayed save is still waiting (the executor's timing).
 LEFT_OUT_NESTED: frozenset[str] = frozenset({"_dirty", "_save_waits"})
 #: The code whose service calls and lines are recorded: the controller and what it drives (the adapters, the
