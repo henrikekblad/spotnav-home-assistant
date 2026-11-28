@@ -33,7 +33,7 @@ The rules are today's, as the manual-pause specs and their three review rounds s
 * The hold of a charge that began by itself outside a window, its override, the claim of one inside a window
   as the plan's, the stop of a plan charge that strays, the re-arm's stop outside the windows, the window ends,
   the top-off, the target and need-met stops, the sun's start, stop and take-over (I4), load balancing's pause,
-  resume and the charge it drops: as `execution/controller.py` and `execution/auto_execution.py` decide them today, including the
+  resume and the charge it drops: as `execution/controller/` and `execution/auto_execution.py` decide them today, including the
   places the research found questionable (left as they are in step 1, see docs/architecture-state.md).
 * A window's end stops only the plan's own charge (`window_end_spared`): a person's Start, a Charge-now start
   and the sun's charge go on, and so does one load balancing holds back for them; the last window's end then
@@ -145,7 +145,7 @@ GATE_PERSON_RESUME: Final = "person_resume"
 #: `PERSON_HOLD_STOP_GAP_S` seconds, and at most `PERSON_HOLD_MAX_STOPS` times in any `PERSON_HOLD_WINDOW_S` of the
 #: plug-in (every stop sent counts, taken or not): then SpotNav gives up and says so
 #: (`ChargingController.ignores_person_stop`) rather than cycle the charger or send a stop per report. The controller
-#: (`execution/controller.py`) imports these to time and log the same stops.
+#: (`execution/controller/`) imports these to time and log the same stops.
 PERSON_HOLD_STOP_GAP_S: Final = 30.0
 PERSON_HOLD_MAX_STOPS: Final = 3
 PERSON_HOLD_WINDOW_S: Final = 600.0
