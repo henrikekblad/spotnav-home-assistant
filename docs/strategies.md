@@ -126,7 +126,9 @@ until it can, also when only the calendar decides: a car that must leave is bett
 time than not at all. In the dialog, ticking **Only the calendar decides** hides the weekdays and the date and calls the time the fallback if the calendar cannot be read. Without a calendar in Home Assistant the dialog says to add one. The dialog says which of these applies.
 
 **Plugging in and unplugging.** SpotNav plans again a few seconds after the car is plugged in or
-unplugged, and again the moment the departure passes, without waiting for the next price. A car
+unplugged, and again the moment the departure passes, without waiting for the next price. While the
+charger says the car is unplugged, the car's level moving (a car on the road reports a lower level every
+few minutes) does not plan again; the plug-in plans from the latest level. A car
 plugged in while a planned period is running starts charging at once, unless Auto is paused (your own
 Start or Stop pauses it until the car is unplugged), the car ended a charge you started in that
 period (or since it was plugged in, when it was full), solar charging owns the charger or load balancing has no room for the minimum current. A charge the charger starts by itself inside a planned period counts as the plan's, so it stops with the
