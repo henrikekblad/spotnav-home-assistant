@@ -827,13 +827,18 @@ def house_deficit_kw(
     steady clearly under the deficit has shown its discharge limit (`learned.py`, a Victron Multi inverting 6 kW
     behind a BMS that allows 16 kW), which no read limit may say (hass-victron has no nominal power). `None` unless
     the battery discharges and the site imports, each by `DEFICIT_MIN_KW` or more, with its mode free or not read
-    (a battery run by another planner, or in its own managed mode, may hold back for its own reasons), and its cells
-    not cold."""
-    if battery_ac_kw is None or grid_kw is None or facts.management.state not in ("free", "unknown"):
+    (a battery run by another planner, or in its own managed mode, may hold back for its own reasons), its cells
+    not cold, and the car read (`car_kw` `None`, a drawing charger not read: its charge would count as the house's).
+    The same false saturation comes from any load the plant does not cover (a plant that covers per phase only up to
+    a third of its rating, a load upstream of the battery's own CT); the steadiness of the run
+    (`learned.STEADY_SPREAD`) is the guard there."""
+    if battery_ac_kw is None or grid_kw is None or car_kw is None:
+        return None
+    if facts.management.state not in ("free", "unknown"):
         return None
     if facts.cell_temperature_c is not None and facts.cell_temperature_c < COLD_C:
         return None
-    house_import = grid_kw - max(0.0, car_kw or 0.0)
+    house_import = grid_kw - max(0.0, car_kw)
     if -battery_ac_kw < DEFICIT_MIN_KW or house_import < DEFICIT_MIN_KW:
         return None
     return battery_ac_kw - house_import

@@ -5,7 +5,10 @@ most once every `FUSE_GAP_S`, and a look is run at once where the running comman
 fell under its rate). The look is the timer's own (`async_look`): nothing is written that the next timer look would
 not have written, only sooner; a raise still waits its `RATE_UP_DWELL_S`, the day's write caps and a cloud recipe's
 `min_change_s` still hold, and a check while a look runs (a write in flight) does nothing, since that look reads the
-same meter.
+same meter. While a verification, a person's hardware test or a forced test action runs, a check only ever asks for
+the hand-back: their steps count readings in the timer's looks, and their command is not the plan's slot the check
+builds its inputs from. A look that left the executor's state as it was is not started again for the same why until
+that state changes (the timer's looks go on).
 
 What a reading costs the event loop: a timestamp and, while no check is due, nothing else; a check is a read of the
 states the look itself reads, never a service call. A rate written by such a look is timed for the reaction margin
@@ -94,27 +97,36 @@ class FuseWatch:
                 return None  # a look runs (a write may be in flight): it reads the same meter
             control = executor.control
             spec = control.phase_control
+            # A verification or test step holds its own command (a probe, a trial's slot): the plan's slot the
+            # inputs are built from would read it as a charge to lower, and its readings are counted in looks.
+            testing = self.trial is not None or (self.verification is not None and not self.verification.done)
             why = fuse_look_needed(
                 executor.state, self.inputs(now, control),
-                grid_targets=spec is not None and spec.target_kind == "grid", slow=control.slow,
+                grid_targets=spec is not None and spec.target_kind == "grid", slow=control.slow or testing,
             )
         except Exception:  # noqa: BLE001 - the timer's looks go on
             self._look_failed("fuse_check")
             return None
         if why is None:
             return None
+        if self._fuse_noop is not None and self._fuse_noop == (why, executor.state):
+            return None  # the last look for this why changed nothing: the timer's looks go on
         self.fuse_looks[why] = self.fuse_looks.get(why, 0) + 1
         self._fuse_trigger_at = reading_at if reading_at is not None and reading_at <= now else now
         self._look_task = self.hass.async_create_background_task(
-            self._async_fuse_look(), f"spotnav_battery_control_fuse_look_{self.site.entry_id}"
+            self._async_fuse_look(why, executor.state), f"spotnav_battery_control_fuse_look_{self.site.entry_id}"
         )
         return why
 
-    async def _async_fuse_look(self) -> None:
+    async def _async_fuse_look(self, why: str, before: object) -> None:
+        self._fuse_noop = None
         try:
             await self.async_look()
         finally:
             self._fuse_trigger_at = None
+            executor = self.executor
+            if executor is not None and executor.state == before:
+                self._fuse_noop = (why, before)
 
     def _fuse_watch_block(self) -> dict[str, Any]:
         """For the diagnostics: whether the readings are watched and the looks they started, by why."""

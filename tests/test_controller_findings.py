@@ -293,3 +293,54 @@ async def test_a_boundary_whose_pause_cannot_be_read_is_told_not_hidden(
     assert any(record.levelno == logging.WARNING and "halo" in record.getMessage() for record in caplog.records)
     controller._automatic_gate = None  # noqa: SLF001
     await controller.async_shutdown()
+
+
+@pytest.mark.parametrize(
+    ("callback", "runs"),
+    [
+        # A window opens: its start.
+        ("_async_start_callback", "_async_start_window"),
+        # The start's retry: the start again.
+        ("_async_start_retry_callback", "_async_retry_window_start"),
+        # A charge of the plan found off with no pause on record: its start decided again.
+        ("_async_unheld_check_callback", "_window_charge_unheld"),
+        # A phase switch's confirmation: the read-back it goes on with.
+        ("_phase_confirm_due", "_phases_read_back"),
+        # A held-back current's write: a raise, perhaps.
+        ("_setting_current_retry", "async_apply_setting_current"),
+    ],
+)
+async def test_a_timer_that_can_start_or_raise_a_charge_does_nothing_once_home_assistant_stops(
+    hass: HomeAssistant, callback: str, runs: str
+) -> None:
+    """Home Assistant 2026.9 cancels no timer armed with `async_call_later` or `async_track_point_in_utc_time` at its
+    stop (only an interval's job), and the stop leaves the charger controllers running while the sites shut down:
+    a start sent then would go out after load balancing has stopped. The stops' timers still run (a stop is safe)."""
+    controller = await _plain_controller(hass)
+    called: list[str] = []
+
+    def _record(*_args: Any, **_kwargs: Any) -> Any:
+        called.append(runs)
+        if runs in ("_window_charge_unheld", "_phases_read_back"):
+            return None  # read, not awaited: nothing found, nothing read back
+
+        async def _nothing() -> None:
+            return None
+
+        return _nothing()
+
+    setattr(controller, runs, _record)
+    controller._setting_write_owed = True  # noqa: SLF001 - a write owed, for the setting's retry
+    controller._phases.confirming = 1  # noqa: SLF001 - a switch to confirm, for the confirmation
+    hass.set_state(CoreState.stopping)
+    try:
+        getattr(controller, callback)(dt_util.utcnow())
+        await hass.async_block_till_done()
+        assert called == []
+    finally:
+        hass.set_state(CoreState.running)
+    getattr(controller, callback)(dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert called, "running, the timer does its work"
+    controller._phases.confirming = None  # noqa: SLF001
+    await controller.async_shutdown()

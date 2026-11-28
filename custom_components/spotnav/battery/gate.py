@@ -229,8 +229,9 @@ HOUSE_PEAK_SCALE_MAX_FUSE_A: Final = 35.0
 #: breaker (a kettle, a heater), which any house can switch on at any moment.
 HOUSE_PEAK_FLOOR_A: Final = 10.0
 #: The house's highest measured hour (all of it on one phase) times this stands in for its peak: an hour's mean hides
-#: the minutes above it (a kettle, an oven).
-HOUSE_PEAK_HOUR_FACTOR: Final = 1.5
+#: the minutes above it (a kettle, an oven). 2 rather than 1.5 on purpose: it is the cap with Home Assistant down,
+#: before the phases' peaks are learned, and an hour's mean is thin evidence for a minute's peak.
+HOUSE_PEAK_HOUR_FACTOR: Final = 2.0
 #: The measured hours (`site/demand_tracker.SiteDemand.house_hour_peak_kw`) needed before they count: a week, so
 #: every weekday's evening is in them.
 HOUSE_PEAK_MIN_HOURS: Final = 168
@@ -976,8 +977,9 @@ def house_peak_default_kw(
 
     `HOUSE_PEAK_DEFAULT_KW` scaled with the main fuse from `HOUSE_PEAK_REFERENCE_FUSE_A` (a 16 A flat is not a 35 A
     villa), never below `HOUSE_PEAK_DEFAULT_KW` from `HOUSE_PEAK_FULL_FROM_FUSE_A` up (20 and 25 A keep 4 kW) and no
-    further than `HOUSE_PEAK_SCALE_MAX_FUSE_A` (5.6 kW at most); where the site measured enough hours
-    (`house_hour_peak_kw`: the house's highest hourly mean over at least `HOUSE_PEAK_MIN_HOURS`, `None` before)
+    further than `HOUSE_PEAK_SCALE_MAX_FUSE_A` (5.6 kW at most); where the site measured enough hours itself
+    (`house_hour_peak_kw`: the house's highest hourly mean over at least `HOUSE_PEAK_MIN_HOURS`, never an hour read
+    from Home Assistant's statistics, `None` before)
     that hour all on one phase times `HOUSE_PEAK_HOUR_FACTOR`, when it is smaller: the history only ever lowers the
     fuse's figure, never raises it (a heat pump's hours are spread over three phases). Never below
     `HOUSE_PEAK_FLOOR_A` on one phase. The fuse unknown: `HOUSE_PEAK_DEFAULT_KW`."""

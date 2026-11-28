@@ -150,7 +150,8 @@ class Phases:
     def _phase_confirm_due(self, _now: datetime) -> None:
         """`CONFIRM_S` after a switch: confirmed by now, or given up."""
         self._phase_confirm_cancel = None
-        if self._shut_down or self._phases.confirming is None:
+        if self._shut_down or self.hass.is_stopping or self._phases.confirming is None:
+            # Home Assistant's stop cancels no `async_call_later` timer: nothing is decided on its way down.
             return
         read_back = self._phases_read_back()
         by = self._phases.confirm_by

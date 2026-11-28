@@ -786,3 +786,33 @@ async def test_a_charge_shown_only_per_phase_keeps_running_per_phase_once_the_ha
     assert control.executor.control.phased and any(target < 0 for target in world.targets())
     assert not any(call[2].get("option") == "Command Charging (Grid First)" for call in plant.calls)
     assert control.status()["per_phase"]["used"] is True
+
+
+async def test_the_fuse_watch_starts_no_look_while_the_check_probes_a_phase(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """The check counts its readings in looks of the timer: a reading of the site's meter between two of them only
+    ever asks for the hand-back, so the three readings of a phase still span three timer looks."""
+    site, controller, plant, world = await _world(hass, monkeypatch, hass_storage)
+    control = BatteryControl(hass, controller, plan_source=lambda _now: None)
+    await control.async_start()
+    _on(hass, site, control)
+    control._started = True
+    now = dt_util.now() + timedelta(hours=2)
+    probed = 0
+    for _ in range(130):
+        await control.async_look(now)
+        executor = control.executor
+        verification = control.verification
+        if (
+            verification is not None and not verification.done and executor is not None
+            and executor.state.phase == "active" and executor.state.phase_kw is not None
+        ):
+            probed += 1
+            for second in range(1, 4):
+                assert control._fuse_check(now + timedelta(seconds=second)) is None
+        now += timedelta(seconds=10)
+    assert probed >= 9 and control.fuse_looks == {}
+    row = control.report()["modes"]["per_phase"]
+    assert row["outcome"] == "obeyed"
+    assert all(len(phase["readings"]) == 3 for phase in row["phases"])

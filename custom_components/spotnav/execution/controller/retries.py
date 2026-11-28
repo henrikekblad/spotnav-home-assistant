@@ -91,6 +91,8 @@ class Retries:
     @callback
     def _async_start_retry_callback(self, _now: datetime) -> None:
         self._start_retry_cancel = None
+        if self.hass.is_stopping:
+            return  # Home Assistant's stop cancels no `async_call_later` timer: no start after load balancing shut down
         settle_left_s = self.phase_switch_settle_left_s()
         if settle_left_s > 0 and self._start_retry_since is not None:
             # A phase switch settles: the charger interrupts the charge itself, which is no start that did not take.
@@ -235,8 +237,11 @@ class Retries:
         would wait for the next window's start, with room or without (the night of 2026-11-17). The window's start is
         decided again instead, as its retry decides it (`_async_retry_window_start`: every reason not to send it
         holds, and a start with no room for the charger's minimum is held back as the balancing pause the regulator
-        resumes). One retry sequence per window, so at most `START_RETRY_AFTER_S` starts in it."""
+        resumes). One retry sequence per window, so at most `START_RETRY_AFTER_S` starts in it. Nothing once Home
+        Assistant stops (its stop cancels no `async_call_later` timer)."""
         self._unheld_check_cancel = None
+        if self.hass.is_stopping:
+            return
         unheld = self._window_charge_unheld()
         if unheld is None:
             self._unheld_check_tries += 1

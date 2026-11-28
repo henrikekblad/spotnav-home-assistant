@@ -35,9 +35,10 @@ is also never more than the battery's own *Set Charge Power* takes (its maximum 
   forecast's high figure for the hour, at least a figure that follows the main fuse, all of it on one phase: 4 kW
   (17 A) on 20 and 25 A, 2.56 kW (11 A) on a 16 A flat, 5.6 kW on 35 A and above, never less than one 10 A circuit.
   On a 20 A fuse that leaves no grid charge worth running; on 25 A about 3.9 kW, on 16 A about 2 kW. Once the
-  site has measured a week of complete hours, the house's highest hour times 1.5 replaces that figure where it is
-  smaller (a quiet house whose highest hour was 2 kW counts 3 kW), never below the 10 A circuit. Self-consumption
-  runs as usual meanwhile.
+  site has measured a week of complete hours itself, the house's highest hour times 2 replaces that figure where
+  it is smaller (a quiet house whose highest hour was 1.5 kW counts 3 kW), never below the 10 A circuit. Hours read
+  from Home Assistant's history when SpotNav was added do not count: they show only the import, which is low where
+  a battery or the sun covered the house. Self-consumption runs as usual meanwhile.
 * **From seven days: the learned peaks, with a further margin.** SpotNav keeps each phase's largest one-minute
   current of the last four weeks (the site meter's reading less the chargers' and the battery's share). The cap then
   takes the largest phase's peak as the house on every phase, plus 2 A, plus a further margin: 4 A at seven days,
@@ -79,9 +80,12 @@ The charge is sized to leave **2 A** of it free, plus the battery's **reaction m
 is let go so the battery covers the peak, and under 1 A the battery is handed back at once.
 
 The guard does not only look every 10 seconds. It also checks each new reading of the site's meter, at most once a
-second. When a reading shows that the charge must come down, a hold must be let go or the battery handed back, the
-look runs at once instead of at the next 10-second mark. A raise still waits as before (0.5 kW a minute), the day's
-write caps still hold, and a cloud recipe (Tesla) is only handed back sooner, never written more often.
+second. When a reading shows that the charge must come down by a whole step (0.5 kW, or 0.75 A on the phase it is
+on), a hold must be let go or the battery handed back, the look runs at once instead of at the next 10-second mark.
+Smaller trims wait for that mark, so a wobbling house does not spend the day's writes a second at a time. A raise
+still waits as before (0.5 kW a minute), the day's write caps still hold, and a cloud recipe (Tesla) is only handed
+back sooner, never written more often. While the check, the hardware test or a test action runs, a reading only ever
+hands the battery back sooner: those steps count their readings in the 10-second looks.
 
 **The reaction margin** is the time a battery takes to follow a new charge power, turned into amps. SpotNav times
 each charge power change it writes, from the write (or from the meter reading that asked for it) until the battery's

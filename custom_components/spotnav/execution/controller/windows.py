@@ -407,6 +407,8 @@ class Windows:
 
     @callback
     def _async_start_callback(self, _now: datetime) -> None:
+        if self.hass.is_stopping:
+            return  # Home Assistant's stop cancels no point-in-time timer: no start after load balancing shut down
         # Logged when it fails (a start the charger's cloud refused): never an unretrieved task exception.
         self._async_spawn(self._async_start_window(), "the window's start")
 

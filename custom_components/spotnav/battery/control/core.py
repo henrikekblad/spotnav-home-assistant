@@ -177,6 +177,9 @@ class BatteryControl(
         self._fuse_checked = 0.0
         self._fuse_reading_at: datetime | None = None
         self.fuse_looks: dict[str, int] = {}
+        #: The why of the last fuse look and the executor's state it left unchanged (`_async_fuse_look`), `None`
+        #: when that look changed it: the same why on the same state starts no second look.
+        self._fuse_noop: tuple[str, Any] | None = None
         battery_shadow = getattr(site, "battery_shadow", None)
         if battery_shadow is not None:
             # The outside-control watch does not count SpotNav's own writes as someone else's, and the shadow hold

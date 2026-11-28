@@ -398,6 +398,8 @@ def test_a_battery_left_to_itself_is_asked_the_houses_deficit() -> None:
     assert house_deficit_kw(_free(), -0.2, 2.0, 0.0) is None, "hardly discharging"
     assert house_deficit_kw(_free(), 3.0, 5.0, 0.0) is None, "charging"
     assert house_deficit_kw(_free(), None, 2.0, 0.0) is None
+    # A drawing charger that cannot be read (`site_car_w` is `None`): the import is not the house's alone.
+    assert house_deficit_kw(_free(), -2.0, 11.0, None) is None, "an unread car is no learning sample"
     assert house_deficit_kw(_free(cell_temperature_c=4.0), -6.0, 2.0, 0.0) is None, "cold cells"
     other = BatteryFacts(management=Management("externally_controlled", "planner:predbat"))
     assert house_deficit_kw(other, -6.0, 2.0, 0.0) is None, "another planner may hold back on purpose"

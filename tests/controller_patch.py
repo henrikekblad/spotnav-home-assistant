@@ -1,7 +1,7 @@
 """The one way a test replaces a module global of the charging controller (`execution/controller`): one of Home
 Assistant's event helpers its timers and watches are armed with (`async_track_point_in_utc_time`,
-`async_track_state_change_event`), or the wait before a DC charger's start write is tried again
-(`power_start_retry_sleep`).
+`async_track_state_change_event`), the wait before a DC charger's start write is tried again
+(`power_start_retry_sleep`), or how long a refused lowering reads what the charger carries (`PRESENT_READ_TIMEOUT_S`).
 
 A function reads a global from the module it is defined in. Once the controller is more than one module, a
 `monkeypatch.setattr(controller_module, name, ...)` on the module the code was moved out of would change nothing and
@@ -26,6 +26,7 @@ from custom_components.spotnav.execution import controller
 
 #: Each patched name -> the controller's modules whose code reads it as a global, by name under `execution`.
 READ_IN: Final[dict[str, tuple[str, ...]]] = {
+    "PRESENT_READ_TIMEOUT_S": ("controller.balancing",),
     "async_track_point_in_utc_time": ("controller.current", "controller.topping_off", "controller.windows"),
     "async_track_state_change_event": ("controller.observation", "controller.target"),
     "power_start_retry_sleep": ("controller.start",),

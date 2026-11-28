@@ -209,29 +209,30 @@ def test_the_house_peak_before_learning_scales_with_the_fuse_and_never_drops_bel
 
 
 def test_the_house_s_measured_hours_only_ever_lower_the_fuse_s_house_peak() -> None:
-    """A week of the house's hours (`SiteDemand.house_hour_peak_kw`): the highest all on one phase times 1.5, when
+    """A week of the house's hours (`SiteDemand.house_hour_peak_kw`): the highest all on one phase times 2, when
     that is below the fuse's figure; never above it, never below 10 A on one phase."""
     volts = 400.0 / 3 ** 0.5
-    # A quiet 25 A house whose highest hour was 2 kW: 3 kW on one phase instead of 4.
-    assert house_peak_default_kw(25.0, 400.0, 2.0) == pytest.approx(3.0)
+    # A quiet 25 A house whose highest hour was 1.5 kW: 3 kW on one phase instead of 4; 2 kW keeps the 4 kW.
+    assert house_peak_default_kw(25.0, 400.0, 1.5) == pytest.approx(3.0)
+    assert house_peak_default_kw(25.0, 400.0, 2.0) == HOUSE_PEAK_DEFAULT_KW
     # A heat pump's 8 kW hours (spread over three phases) never raise it.
     assert house_peak_default_kw(25.0, 400.0, 8.0) == HOUSE_PEAK_DEFAULT_KW
     assert house_peak_default_kw(16.0, 400.0, 8.0) == pytest.approx(2.56)
     # A flat's 1 kW hours: the 10 A circuit's floor.
-    assert house_peak_default_kw(16.0, 400.0, 1.0) == pytest.approx(10.0 * volts / 1000)
+    assert house_peak_default_kw(16.0, 400.0, 0.9) == pytest.approx(10.0 * volts / 1000)
     # Not finite or negative: the fuse's figure alone.
     assert house_peak_default_kw(25.0, 400.0, float("nan")) == HOUSE_PEAK_DEFAULT_KW
     assert house_peak_default_kw(25.0, 400.0, -1.0) == HOUSE_PEAK_DEFAULT_KW
     # Every HA-down rule takes it: the balanced cap, the caps per phase and the import limit's most.
     cap = grid_charge_cap_kw(
-        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, plant_phases=3, house_hour_peak_kw=2.0,
+        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, plant_phases=3, house_hour_peak_kw=1.5,
     )
     assert cap == pytest.approx((25.0 - 2.0 - 3000.0 / volts) * 3 * volts / 1000)
     phase = grid_charge_phase_caps_kw(
-        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=2.0,
+        25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=1.5,
     )
     assert phase == pytest.approx(((25.0 - 2.0 - 3000.0 / volts) * volts / 1000,) * 3)
-    most = import_limit_max_kw(25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=2.0)
+    most = import_limit_max_kw(25.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None, house_hour_peak_kw=1.5)
     assert most == pytest.approx((3 * 23.0 - 2 * 3000.0 / volts) * volts / 1000)
     # The hour's p90 still raises it.
     assert grid_charge_cap_kw(
