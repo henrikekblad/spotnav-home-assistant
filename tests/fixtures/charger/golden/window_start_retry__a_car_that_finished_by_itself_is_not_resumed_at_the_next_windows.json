@@ -1345,6 +1345,10 @@ null
 "msg": "SpotNav charger entry_easee: the car stopped taking the plan's charge by itself (not shown full)"
 },
 {
+"log": "INFO",
+"msg": "SpotNav charger entry_easee: no level read shows the car has room; no window starts it again in this plug-in until one does (a person's Start still charges it)"
+},
+{
 "kept": "entry_easee#0",
 "after": "notify entry_easee",
 "diff": {
@@ -1374,6 +1378,7 @@ null
 "_runner.session.car_ended": "<gone>",
 "_runner.session.car_ended.__type": "CarEnded",
 "_runner.session.car_ended.at": "2026-11-20T09:16:31+00:00",
+"_runner.session.car_ended.plan_done": true,
 "_runner.session.car_ended.soc": null,
 "_runner.session.car_ended.vehicle": null,
 "_runner.session.car_ended.wait": null,
@@ -1413,6 +1418,7 @@ null
 "_session_saved.car_ended": "<gone>",
 "_session_saved.car_ended.__type": "CarEnded",
 "_session_saved.car_ended.at": "2026-11-20T09:16:31+00:00",
+"_session_saved.car_ended.plan_done": true,
 "_session_saved.car_ended.soc": null,
 "_session_saved.car_ended.vehicle": null,
 "_session_saved.car_ended.wait": null,
@@ -1545,248 +1551,20 @@ null
 "after": "before easee.action_command",
 "diff": {
 "_car_refusal._since": null,
-"_command_unfed": "start",
-"_last_switch_command": [
-"on",
-"2026-11-20T10:00:31+00:00"
-],
-"_runner._ticks": 20,
-"_runner.counts.events": 11,
-"_runner.coverage._kinds.window_end.events": 1,
-"_runner.coverage._kinds.window_end.first_seen": "2026-11-20T09:30:31+00:00",
-"_runner.coverage._kinds.window_end.last_seen": "2026-11-20T09:30:31+00:00",
-"_runner.session.owner": "none",
-"_runner.session.pending": [
-{
-"__type": "PendingCommand",
-"clear_schedule": false,
-"code": null,
-"command": "start",
-"earlier_plug_in": false,
-"owner_after": "plan",
-"owner_before": "none",
-"paused_origin": null,
-"reason": "plan_window",
-"was_on": false
-}
-],
-"_start_cause": [
-"plan_window",
-"2026-11-20T10:00:31+00:00"
-],
-"_start_in_flight": true,
-"_start_retry_cancel": "<fn>",
-"_start_retry_generation": 3,
-"_start_retry_since": "2026-11-20T10:00:31+00:00",
-"_start_retry_window_end": "2026-11-20T10:30:30+00:00",
-"_start_sent_at": "2026-11-20T10:00:31+00:00",
-"_stop_check_what": "the window end's stop",
-"adapter._after_reads": [],
-"adapter._started_at": "2026-11-20T10:00:31+00:00",
-"adapter.current._limiter._last": "2026-11-20T10:00:31+00:00",
-"adapter.path._limiter._last": "2026-11-20T10:00:31+00:00"
-}
-},
-{
-"call": "easee.action_command",
-"data": {
-"action_command": "resume",
-"device_id": "<id1>"
-}
-},
-{
-"kept": "entry_easee#0",
-"after": "before easee.set_charger_dynamic_limit",
-"diff": {
-"_own_stop": false,
-"_stop_settle_since": null,
-"adapter._after_reads": [
-"<fn>"
-],
-"adapter.path._pause_sent_at": null,
-"adapter.path.paused": false,
-"adapter.path.resumed": true
-}
-},
-{
-"call": "easee.set_charger_dynamic_limit",
-"data": {
-"current": 10,
-"device_id": "<id1>",
-"time_to_live": 0
-}
-},
-{
-"raised": "ServiceNotFound"
-},
-{
-"log": "WARNING",
-"msg": "SpotNav charger entry_easee: the charge's current was not sent, the charger is not ready yet (its integration has not loaded); it is decided again once the charger is ready"
-},
-{
-"kept": "entry_easee#0",
-"after": "notify entry_easee",
-"diff": {
-"_charge_clock_since": "2026-11-20T10:00:31+00:00",
-"_charge_progress._current.reason": "start_pending",
-"_owed_cancel": "<fn>",
-"_owed_current": true,
-"_owed_since": "2026-11-20T10:00:31+00:00",
-"_owner_told": [
-"plan_window",
-true
-],
-"_saved_handback": [
-false,
-[
-true,
-null
-]
-],
-"_saved_memory": [
-false,
-null,
-false,
-false,
-"plan_window",
-true,
-[
-[
-"paused",
-false
-]
-],
-null,
-[
-null,
-null
-],
-false,
-null,
-[
-true,
-null
-],
-[
-"2026-11-20T09:16:31+00:00",
-null,
-null,
-null
-]
-],
-"_session_saved.owner": "plan",
-"adapter._after_reads": [
-"<fn>",
-"<fn>"
-],
-"adapter._last_current.at": "2026-11-20T10:00:31+00:00"
-}
-},
-{
-"log": "DEBUG",
-"msg": "SpotNav charger entry_easee: the window's start is not sent again (finished)"
-},
-{
-"log": "INFO",
-"msg": "SpotNav charger entry_easee: the car stopped taking the plan's charge by itself (not shown full)"
-},
-{
-"kept": "entry_easee#0",
-"after": "notify entry_easee",
-"diff": {
-"_car_refusal._since": "2026-11-20T10:01:31+00:00",
-"_charge_clock_s": 2160.0,
-"_charge_clock_since": "2026-11-20T10:06:31+00:00",
-"_charge_progress._current.reason": "current_import_unavailable",
-"_charge_progress._current.state": "unknown",
 "_command_unfed": null,
-"_finished_tried": [
-null,
-null,
-false,
-null
-],
-"_plan_watch._idle_since": "2026-11-20T10:01:31+00:00",
-"_plan_watch._told": true,
-"_runner._open": {},
-"_runner._ticks": 22,
-"_runner.counts.events": 13,
-"_runner.coverage._kinds.car_ended.events": 2,
-"_runner.coverage._kinds.car_ended.last_seen": "2026-11-20T10:06:31+00:00",
-"_runner.coverage._kinds.window_start.events": 3,
-"_runner.coverage._kinds.window_start.last_seen": "2026-11-20T10:00:31+00:00",
-"_runner.coverage._kinds.window_start.triggers.timer": 2,
-"_runner.session.car_ended.at": "2026-11-20T10:06:31+00:00",
-"_runner.session.owner": "plan",
-"_runner.session.pending": [],
-"_saved_memory": [
-false,
-null,
-false,
-false,
-"plan_window",
-true,
-[
-[
-"paused",
-false
-]
-],
-null,
-[
-null,
-null
-],
-false,
-null,
-[
-true,
-null
-],
-[
-"2026-11-20T10:06:31+00:00",
-null,
-null,
-null
-]
-],
-"_session_saved.car_ended.at": "2026-11-20T10:06:31+00:00",
-"_start_in_flight": false,
-"_start_retry_cancel": null,
-"_start_retry_generation": 4,
-"_start_retry_last": "<gone>",
-"_start_retry_last.at": "2026-11-20T10:02:31+00:00",
-"_start_retry_last.result": "finished",
-"_start_retry_since": null,
-"_start_retry_window_end": null,
-"adapter._after_reads": []
-}
-},
-{
-"log": "WARNING",
-"msg": "SpotNav charger entry_easee: the charger did not become ready within 15 minutes; the command it was owed is given up"
-},
-{
-"kept": "entry_easee#0",
-"after": "before easee.action_command",
-"diff": {
 "_last_switch_command": [
 "off",
 "2026-11-20T10:30:31+00:00"
 ],
-"_owed_cancel": null,
-"_owed_current": false,
-"_owed_ended_at": "2026-11-20T10:15:31+00:00",
-"_owed_since": null,
-"_plan_watch._idle_since": null,
-"_plan_watch._told": false,
-"_runner._open": [
-[
-"<Task>",
-1
-]
-],
-"_runner._ticks": 23,
+"_runner._ticks": 22,
+"_runner.counts.events": 12,
+"_runner.coverage._kinds.window_end.events": 1,
+"_runner.coverage._kinds.window_end.first_seen": "2026-11-20T09:30:31+00:00",
+"_runner.coverage._kinds.window_end.last_seen": "2026-11-20T09:30:31+00:00",
+"_runner.coverage._kinds.window_start.events": 3,
+"_runner.coverage._kinds.window_start.last_seen": "2026-11-20T10:00:31+00:00",
+"_runner.coverage._kinds.window_start.triggers.timer": 2,
+"_runner.session.owner": "none",
 "_runner.session.pending": [
 {
 "__type": "PendingCommand",
@@ -1795,15 +1573,16 @@ null
 "command": "stop",
 "earlier_plug_in": false,
 "owner_after": null,
-"owner_before": "plan",
+"owner_before": "none",
 "paused_origin": null,
 "reason": "window_end",
 "was_on": false
 }
 ],
+"_stop_check_what": "the window end's stop",
 "_stop_in_flight": true,
 "_stop_sent_at": "2026-11-20T10:30:31+00:00",
-"adapter._started_at": null,
+"adapter._after_reads": [],
 "adapter.current._limiter._last": "2026-11-20T10:30:31+00:00",
 "adapter.path._limiter._last": "2026-11-20T10:30:31+00:00",
 "adapter.path._pause_sent_at": "2026-11-20T10:30:31+00:00",
@@ -1822,83 +1601,31 @@ null
 "kept": "entry_easee#0",
 "after": "notify entry_easee",
 "diff": {
-"_charge_clock_s": 3600.0,
-"_charge_clock_since": null,
-"_charge_progress._current.reason": "charge_not_expected",
-"_charge_progress._current.state": "normal",
 "_command_unfed": "stop",
-"_own_stop": true,
-"_owner_told": [
-null,
-false
-],
-"_saved_handback": [
-true,
-[
-true,
-null
-]
-],
-"_saved_memory": [
-false,
-null,
-false,
-false,
-null,
-false,
-[
-[
-"paused",
-true
-]
-],
-null,
-[
-null,
-null
-],
-true,
-null,
-[
-true,
-null
-],
-[
-"2026-11-20T10:06:31+00:00",
-null,
-null,
-null
-]
-],
-"_session_saved.owner": "none",
 "_stop_in_flight": false,
 "_stop_settle_since": "2026-11-20T10:30:31+00:00",
 "adapter._after_reads": [
 "<fn>"
 ],
-"adapter.path._pausing": false,
-"adapter.path.paused": true,
-"adapter.path.resumed": false
+"adapter.path._pausing": false
 }
 },
 {
 "kept": "entry_easee#0",
 "after": "before easee.action_command",
 "diff": {
-"_car_refusal._since": null,
 "_command_unfed": null,
 "_last_switch_command": [
 "off",
 "2026-11-20T11:30:31+00:00"
 ],
-"_runner._ticks": 27,
-"_runner.counts.events": 15,
+"_runner._ticks": 26,
+"_runner.counts.events": 14,
 "_runner.coverage._kinds.window_end.events": 2,
 "_runner.coverage._kinds.window_end.last_seen": "2026-11-20T10:30:31+00:00",
 "_runner.coverage._kinds.window_start.events": 4,
 "_runner.coverage._kinds.window_start.last_seen": "2026-11-20T11:00:31+00:00",
 "_runner.coverage._kinds.window_start.triggers.timer": 3,
-"_runner.session.owner": "none",
 "_runner.session.pending": [
 {
 "__type": "PendingCommand",
@@ -1976,8 +1703,8 @@ null
 "_plan_watch_cancel": null,
 "_progress_listener_cancel": null,
 "_runner._open": {},
-"_runner._ticks": 28,
-"_runner.counts.events": 16,
+"_runner._ticks": 27,
+"_runner.counts.events": 15,
 "_runner.coverage._kinds.final_window_end.events": 1,
 "_runner.coverage._kinds.final_window_end.first_seen": "2026-11-20T11:30:31+00:00",
 "_runner.coverage._kinds.final_window_end.last_seen": "2026-11-20T11:30:31+00:00",

@@ -134,7 +134,8 @@ Start or Stop pauses it until the car is unplugged), the car ended a charge you 
 period (or since it was plugged in, when it was full), solar charging owns the charger or load balancing has no room for the minimum current. A charge the charger starts by itself inside a planned period counts as the plan's, so it stops with the
 period or when the need is met. A charger that says the car finished by itself (an Easee's *completed*, for one)
 gets a window's start once per plan: if the car takes nothing, no further starts are sent until the plan's target,
-departure changes, the car's level drops, or the car is unplugged or charges again. A charger's finished state after
+departure changes, the car's level drops, or the car is unplugged or charges again. With no level of the car read
+since that shows room, not even that one start is sent ([the car ends the charge](target-soc.md)). A charger's finished state after
 SpotNav's own stop is read as that stop, also after a restart. A new plan sends no stop to a charger that says no car
 is plugged in. A period's end stops only the plan's own charge: one you started (**Charge now**, also on a charger without Auto) or the sun started goes on past it. Plugged in between periods, it waits for the next one as before. Only a
 status that shows a car there or gone counts as a plug-in or an unplug: a fault, an offline or updating
