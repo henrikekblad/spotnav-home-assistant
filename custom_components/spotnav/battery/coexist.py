@@ -70,7 +70,8 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   (`plans/research_integrations/alphaess_control_2026-11-23.md`).
 * Emaldo's own control is its AI's plan of 15-minute slots, which overrides written through the app or `emaldo`'s services
   replace slot by slot, a manual sale, an emergency charge, and the grid services (FCR-N, FCR-D, mFRR) Emaldo runs with
-  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README).
+  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community driver emaldo-local (johanneswilm `abfff0a`)
+  replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
 * E3/DC's own control is the portal's AI360 and Smart-Charge (price-driven charging that "overrides external charge
   commands", the E3DC Maestro README and evcc's template note), the idle periods and the weather-regulated charge;
   none of them is readable from Home Assistant. `e3dc_maestro` (TommiG1 `72c9754`) is a controller that calls
@@ -147,6 +148,10 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     Coexistence("emaldo", "Emaldo", ("emaldo",),
                 "Emaldo app: its AI's 15-minute plan, the person's overrides of it, and grid services (FCR, mFRR)",
                 ("Bixia, Grid Rewards guarantee plan [V]",)),
+    # The community driver emaldo-local (johanneswilm `abfff0a`) on the unit itself: its policy engine, or the vendor's app
+    # beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
+    Coexistence("emaldo_local", "Emaldo (emaldo-local)", (),
+                "emaldo-local's policy engine (idle, charge, discharge, its optimize planner), or Emaldo's app in its bridge role"),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),
     Coexistence("sonnen", "sonnen", ("sonnenbatterie",), "sonnen app: time-of-use and its own optimization mode", ("Tibber VPP [V]",)),

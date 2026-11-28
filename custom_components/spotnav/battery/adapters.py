@@ -389,6 +389,22 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `balancing_state` (FCR-N, FCR-D, mFRR, Emaldo's grid services) changes with every activation, so none of them is a
   mode here. `grid_power` (+ import) and `dual_power` (the house load) exist, but without a DC-side battery reading
   no conversion loss is learnt from them, so they are not mapped.
+* Emaldo through the community local driver emaldo-local (johanneswilm/emaldo-local `abfff0a`, GPL-3, "untested", read
+  2026-11-28), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
+  (`app/src/discovery.rs`): read only. Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
+  Emaldo is read (the driver's is "Emaldo (community Rust driver)"). Unique id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`
+  by default and the person's to change (bumped, `emaldo-local2`, to register the device again), so every key is
+  anchored after the second colon and the prefix must begin `emaldo`: an unrelated prefix is not read, as a foreign
+  device's `auto` there would read as free. The level is `battery_soc`
+  (%). The battery's power is `battery_power` (W), charge-positive ("+ = charging", `telemetry.rs` `BatteryState`;
+  "+ charge / - discharge", `web.rs`; the driver's own house load is PV plus grid less it), read from a register whose
+  names the driver itself calls provisional: sign unverified on hardware. No size, rating, floor, firmware or counter
+  is an entity, so they are learnt; `battery_temp` is one temperature, not the cells' average. The mode is the
+  "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves the hardware alone, `idle`, `charge`,
+  `discharge` and `optimize`, its own price planner, are setpoints the driver writes; `watchdog` and a warming-up text
+  are its own states), free only in `auto`. It is published only once the engine has run, so without it the mode is
+  unknown. Whether the driver's writes are on (`writes_enabled`) is an attribute only, so a dry run reads as its mode.
+  Override slots that it writes in `auto` too cannot be seen.
 
 * Growatt hybrids through 0xAHA's `growatt_modbus` (0xAHA/Growatt_ModbusTCP `29d6b2b`, v2.0.7, local Modbus, read 2026-11-23,
   `plans/research_integrations/growatt_control_2026-11-23.md`): read only, beside the `solax_modbus` Growatt plugin above, which
@@ -1566,6 +1582,27 @@ EMALDO: Final = Adapter(
 )
 
 
+def _emaldo_local(key: str, *domains: str) -> Match:
+    """emaldo-local's MQTT discovery id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local` or the person's
+    variant of it (`emaldo-local2`): another MQTT device's id of the same shape is never read."""
+    return Match(domains or ("sensor",), re.compile(rf"^emaldo[^:]*:[^:]+:{re.escape(key)}$"))
+
+
+#: Emaldo through the community driver emaldo-local over MQTT discovery (see the module): read only. `mqtt` is shared,
+#: so only the driver's device is read.
+EMALDO_LOCAL: Final = Adapter(
+    brand="emaldo_local",
+    label="Emaldo (emaldo-local)",
+    platforms=("mqtt",),
+    manufacturer="emaldo",
+    facts={"soc": _emaldo_local("battery_soc")},
+    modes=(
+        # `auto` leaves the hardware alone; every other policy mode is a setpoint the driver writes.
+        ModeRule(_emaldo_local("optimizer"), frozenset({"auto"}), "driver policy"),
+    ),
+)
+
+
 def _entry_key(key: str, *domains: str) -> Match:
     """`<config entry id>_<key>`: the id a ULID's 26 lower-case letters and digits (32 hex for an old entry), so that
     another repository's `growatt_modbus_<serial>_<key>` is not it."""
@@ -1689,7 +1726,7 @@ GIVENERGY: Final = Adapter(
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
 )
 
 

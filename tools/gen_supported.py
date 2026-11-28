@@ -121,6 +121,8 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "is not known.",
     ("battery", "emaldo"): "Read from Emaldo's cloud (the integration polls a relay every few seconds). Which way "
     "the power counts is the integration's statement, not yet confirmed on a unit.",
+    ("battery", "mqtt/emaldo"): "emaldo-local is a community driver on the unit itself, in place of Emaldo's software or "
+    "beside it; its author calls it untested, and which way the power counts is not yet confirmed on a unit.",
     ("meter", "edl21"): "Home Assistant writes each telegram that differs from the last, which on some meters is "
     "several times a second. Some readers time out with no meter data since Home Assistant 2026.10.4.",
 }
@@ -1025,6 +1027,16 @@ OVERVIEW: tuple[Overview, ...] = (
         note="Emaldo's own AI runs the battery at all times, and Emaldo runs grid services (FCR, mFRR) with it under "
         "its Grid Rewards plan, so SpotNav only watches it. The size, the ratings and the round trip are learnt: the "
         "integration's energy counters start again every day.",
+    ),
+    Overview(
+        "Emaldo (emaldo-local)",
+        "emaldo-local, a community driver on the unit (johanneswilm/emaldo-local), local over MQTT discovery; "
+        "untested by its author",
+        keys=("mqtt/emaldo",),
+        adapter="emaldo_local",
+        control="Not mapped: read only. The driver takes commands over MQTT; control waits for a tester who runs it",
+        note="Only the level and the battery power are read; the size and the ratings are learnt. While the driver's "
+        "own policy runs (optimize, charge, discharge, idle) the battery is the driver's, not SpotNav's.",
     ),
     Overview(
         "Pixii (Pixii Home)",

@@ -4037,5 +4037,125 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "emaldo_local": {
+  "_source": "johanneswilm/emaldo-local abfff0a: MQTT discovery (`app/src/discovery.rs` `publish_discovery`), unique ids `<prefix>:<device id>:<object id>` with the prefix `emaldo-local` by default, the device's manufacturer \"Emaldo (community Rust driver)\". Platform `mqtt` (shared): the unrelated MQTT entities of another device are in it on purpose. Not a real registry; built from the source.",
+  "platform": "mqtt",
+  "manufacturer": "Emaldo (community Rust driver)",
+  "battery": "sensor.emaldo_power_core_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_power",
+    "device": "pc",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_soc",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_soc",
+    "device": "pc",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_temperature",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_temp",
+    "device": "pc",
+    "state": "21",
+    "unit": "°C",
+    "device_class": "temperature",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_grid_net_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:grid_net_power",
+    "device": "pc",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_pv_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:pv_power",
+    "device": "pc",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_load_net_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:load_net_power",
+    "device": "pc",
+    "state": "700",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_inverter_0_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:inverter_0_power",
+    "device": "pc",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_optimizer",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:optimizer",
+    "device": "pc",
+    "state": "optimize",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_grid_import_today",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:grid_import_today",
+    "device": "pc",
+    "state": "4.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_device_battery_soc",
+    "unique_id": "other:abc:battery_soc",
+    "device": "other",
+    "state": "12",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_device_optimizer",
+    "unique_id": "other:abc:optimizer",
+    "device": "other",
+    "state": "auto",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "emaldo_local",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }
