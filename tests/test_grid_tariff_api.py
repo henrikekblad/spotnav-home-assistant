@@ -542,3 +542,41 @@ async def test_the_fee_bands_and_the_fixed_sell_price_are_written_read_back_and_
     assert price.data["fee_bands"] is None
     fiscal = price_source_for(hass, "entry_a").fiscal
     assert fiscal is not None and fiscal.fee_bands is None and fiscal.sell_fixed_minor_per_kwh is None
+
+
+@pytest.mark.parametrize(("area", "peak"), [
+    ("BE", {"period_min": 15, "min_kw": 2.5, "step_kw": None, "step_factor": 1.0}),
+    ("AT", {"period_min": 15, "min_kw": 0.0, "step_kw": None, "step_factor": 1.0}),
+])
+async def test_a_part_written_without_peak_rules_takes_the_areas_capacity_tariff(
+    hass: HomeAssistant, hass_ws_client, freezer, area: str, peak: dict[str, Any]
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass, area=area)
+    # The card's new part: all hours, the month's highest peak, a price per kW and month (Fluvius Antwerpen 2026,
+    # 52.37 EUR/kW/year incl. VAT, / 12).
+    part = {"window": None, "top_n": 1, "price_per_kw": {"winter": 4.36, "summer": 4.36}}
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "transfer_high": OFF, "demand_components": [part]}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == [{**part, "peak": peak}]
+    # A part that states its own rules keeps them.
+    own = {**part, "peak": {"period_min": 15, "min_kw": 2.0, "step_kw": 10.0, "step_factor": 1.5}}
+    frame = await ws_call(client, update("entry_a", 1, {**OWNER, "transfer_high": OFF, "demand_components": [own]}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == [own]
+
+
+async def test_a_part_in_an_area_without_a_capacity_tariff_is_kept_as_written(
+    hass: HomeAssistant, hass_ws_client, freezer
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass)
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "demand_components": PILOT}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == PILOT

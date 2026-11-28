@@ -90,7 +90,9 @@ value}`; absent keeps the stored figure the same way; only `sell_adjustment` tak
 (`{enabled, value}`, absent keeps it) and `fee_bands` (the list as the block states it, `null` removes them, absent
 keeps them; at most 16 bands). A fee that is on needs its figure (no area suggests one); the
 high-load fee needs a window. A component needs `top_n` 1, 3 or 5, a window of whole hours (or `null`) and prices
-that are `null` or not negative. A tariff equal to the stored one (all off equals none stored) writes nothing and
+that are `null` or not negative. A part written without `peak` rules in an area whose households have one capacity tariff takes that tariff's
+(`planning/demand_presets.py`: Belgium 15 minutes and at least 2.5 kW, Austria 15 minutes). A tariff equal to the
+stored one (all off equals none stored) writes nothing and
 leaves the write counter. Refusals: `invalid_fiscal` (the body, with the field that is wrong), `revision_conflict`
 (the entry was written since), `spotnav_no_price_entry` (the charger prices with its own settings; the block is
 absent then), and the charger lookup's codes.
@@ -126,6 +128,7 @@ from ..planning.auto_settings import (
     SUPPLIER_FEES,
     SUPPLIER_MARKUP,
 )
+from ..planning.demand_presets import with_area_rules
 from ..planning.first_run import site_for_charger
 from ..planning.demand_charge import hour_start
 from ..pricing.price_source import (
@@ -606,6 +609,10 @@ def _write_grid_tariff(hass: HomeAssistant, source: PriceSource | None, expected
     if not demand_named:
         # A writer that does not know the demand charge leaves it as stored.
         tariff = replace(tariff, demand=stored.demand)
+    else:
+        # A part written without its peak rules takes the area's household capacity tariff's (Belgium, Austria).
+        area = source.overrides.area_id
+        tariff = replace(tariff, demand=tuple(with_area_rules(component, area) for component in tariff.demand))
     if not isinstance(body, Mapping) or POWER_LEVEL not in body:
         # A writer that does not know the power level (an app before it) leaves it as stored.
         tariff = replace(tariff, power_level=stored.power_level)

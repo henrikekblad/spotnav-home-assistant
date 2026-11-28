@@ -354,8 +354,13 @@ class DemandComponent:
     `period_min` is the period a peak is measured over, the clock hour (60) or the quarter hour (15: each hour's
     highest quarter-hour mean, `demand_charge.HourMean.quarter_kw`); `min_kw` the least billed (an Austrian bill is
     at least 2 kW); `step_kw` where the price rises to `step_factor` times itself for the part above (Austria: 1.5
-    above 10 kW; `None` for no step). An Austrian part is `top_n` 1 (the month's single highest quarter hour), no
-    window, a quarter-hour period, `min_kw` 2, `step_kw` 10, `step_factor` 1.5.
+    above 10 kW; `None` for no step). An Austrian part, once its network area's price splits at 10 kW (by 30 June 2028
+    at the latest), is `top_n` 1 (the month's single highest quarter hour), no window, a quarter-hour period,
+    `min_kw` 2, `step_kw` 10, `step_factor` 1.5; before that (from 1 January 2027) one uniform price, no minimum and
+    no step (`planning/demand_presets.py`). The factor 1.5 is E-Control's draft tariff regulation (SNE-T-V 2027,
+    every network area's two prices); the principles regulation (BGBl. II Nr. 299/2026 §6(2)) sets two prices but no
+    factor, and press reports of a doubled price (2) do not match the draft. Checked 2026-11-28; recheck once the
+    tariff regulation is final.
     """
 
     top_n: int = 1
