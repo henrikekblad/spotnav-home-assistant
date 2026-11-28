@@ -19,11 +19,9 @@ from ...const import (
     CONF_MAX_AGE_S,
     CONF_MEASUREMENT_MODE,
     DEFAULT_MAX_AGE_S,
-    DEFAULT_MIN_CURRENT_A,
     MEASUREMENT_MODE_DIRECT,
 )
 from ...execution.chargers.base import WRITE_SESSION_START, WRITE_SOLAR
-from ...core.electric import PHASE_V
 from ...runtime import controller_for
 from ..measurement_source import read_phase_measurement, source_from_dict
 from ..battery_probe import PROBE_IDLE_BELOW_A
@@ -39,6 +37,28 @@ from ..site_capacity import (
 )
 from .const import (
     _WRITES_KEPT, RAISE_CREDIT_LOWERING_SETTLE_S, RAISE_CREDIT_STEP_TOLERANCE_A, START_CREDIT_S, START_RESERVATION_S,
+)
+from .decide.credits import (
+    battery_fall_credit,
+    drawn_a,
+    expired_reservations,
+    last_lowered_at,
+    lowered_still_over,
+    others_rise_a,
+    raise_credit_a,
+    raise_credit_begun,
+    raise_credit_in_force,
+    raise_credit_writes,
+    raise_matches,
+    raise_reading_caught_up,
+    shows_car,
+    start_allowance_a,
+    start_allowance_for_battery,
+    start_credit_a,
+    start_credit_cap,
+    start_needs_a,
+    undrawn_a,
+    written_at_reading,
 )
 from .state import RaiseCredit, StartCredit
 
@@ -90,25 +110,21 @@ class Credits:
     ) -> dict[str, dict[PhaseName, float]]:
         """What each charger draws per phase: its own reading, or (with `credited`) what its start or its last raise
         was credited with on the last decision where that is more."""
-        drawn: dict[str, dict[PhaseName, float]] = {}
-        for request in requests:
-            measured = request.measured_current_a
-            charger_entry_id = request.charger_entry_id
-            credits = (
-                [self._credited_a.get(charger_entry_id) or {}, self._raise_credited_a.get(charger_entry_id) or {}]
-                if credited
-                else []
-            )
-            drawn[charger_entry_id] = {
-                phase: max(
+        return {
+            request.charger_entry_id: drawn_a(
+                request.measured_current_a,
+                request.phases_used() or (),
+                (
                     [
-                        0.0 if measured is None else (measured.get(phase).value or 0.0),
-                        *(credit.get(phase, 0.0) for credit in credits),
+                        self._credited_a.get(request.charger_entry_id) or {},
+                        self._raise_credited_a.get(request.charger_entry_id) or {},
                     ]
-                )
-                for phase in (request.phases_used() or ())
-            }
-        return drawn
+                    if credited
+                    else []
+                ),
+            )
+            for request in requests
+        }
 
     def _end_start_credit(self, charger_entry_id: str) -> None:
         self._start_credits.pop(charger_entry_id, None)
@@ -177,7 +193,7 @@ class Credits:
                 self._end_start_credit(charger_entry_id)
                 continue
             values = {phase: measured.get(phase) for phase in phases}
-            if any(value.value is not None and value.value >= PROBE_IDLE_BELOW_A for value in values.values()):
+            if shows_car(values.values(), PROBE_IDLE_BELOW_A):
                 # The charger's own reading shows the car: it counts from now on.
                 self._end_start_credit(charger_entry_id)
                 continue
@@ -192,14 +208,7 @@ class Credits:
             credited: dict[PhaseName, float] = {}
             replaced: dict[PhaseName, PhaseValue] = {}
             # What the other chargers began to draw since this start, per phase, is theirs, not this charger's.
-            theirs_by_phase = {
-                phase: sum(
-                    max(0.0, draw.get(phase, 0.0) - credit.others_a.get(other, {}).get(phase, 0.0))
-                    for other, draw in drawn.items()
-                    if other != charger_entry_id
-                )
-                for phase in PHASES
-            }
+            theirs_by_phase = {phase: others_rise_a(drawn, credit.others_a, charger_entry_id, phase) for phase in PHASES}
             battery_bound = self._battery_fall_credit(
                 credit, battery_now, site_a, theirs_by_phase, tuple(values), self.site_phases
             )
@@ -209,17 +218,17 @@ class Credits:
                 # What the regulator last wrote, as far as this phase's reading can show it: a reading taken before
                 # that write still shows the current before it (`_written_at_reading`).
                 in_force = self._written_at_reading(charger_entry_id, written, self._reading_at(phase))
-                cap = max(0.0, min(given + ([in_force] if in_force is not None and in_force > 0 else [])))
-                now_a = site_a.get(phase)
-                before_a = credit.baseline_a.get(phase)
-                if now_a is None or before_a is None:
-                    continue
-                rise = now_a - before_a - theirs_by_phase[phase]
-                if battery_bound is not None and phase in battery_bound:
-                    rise = battery_bound[phase]
-                amps = min(cap, max(0.0, rise))
                 # A rise below what counts as drawing is the house's flicker, not a car.
-                if amps >= PROBE_IDLE_BELOW_A and amps > value.value:
+                amps = start_credit_a(
+                    value=value,
+                    cap_a=start_credit_cap(given, in_force),
+                    now_a=site_a.get(phase),
+                    before_a=credit.baseline_a.get(phase),
+                    theirs_a=theirs_by_phase[phase],
+                    battery_bound_a=None if battery_bound is None else battery_bound.get(phase),
+                    idle_below_a=PROBE_IDLE_BELOW_A,
+                )
+                if amps is not None:
                     credited[phase] = round(amps, 2)
                     replaced[phase] = replace(value, value=amps)
                     drawn.setdefault(charger_entry_id, {})[phase] = amps
@@ -273,21 +282,7 @@ class Credits:
         each phase it uses, so what it drew is the site's rise over every phase plus the battery's whole fall, shared
         over the car's phases. No phase is credited more than its own rise plus that whole fall, nor, where the battery
         began to draw more, more than its own rise."""
-        before_w, before_phase = credit.battery_w, credit.battery_phase_a
-        now_w, now_phase = battery_now
-        if before_w is None or now_w is None:
-            return None
-        rises: dict[PhaseName, float] = {}
-        for phase in site_phases:
-            now_a, before_a = site_a.get(phase), credit.baseline_a.get(phase)
-            if now_a is None or before_a is None:
-                return None
-            rises[phase] = now_a - before_a - theirs_by_phase.get(phase, 0.0)
-        if before_phase is not None and now_phase is not None:
-            return {phase: rises[phase] + before_phase[phase] - now_phase[phase] for phase in car_phases}
-        fall_a = (before_w - now_w) / PHASE_V
-        shared = (sum(rises.values()) + fall_a) / len(car_phases)
-        return {phase: min(rises[phase] + max(0.0, fall_a), shared) for phase in car_phases}
+        return battery_fall_credit(credit, battery_now, site_a, theirs_by_phase, car_phases, site_phases)
 
     def _begin_raise_credit(self, charger_entry_id: str, at: float, amps: float) -> None:
         """The regulator raised this charger to `amps` at `at` (epoch seconds): what the site rises by from the
@@ -304,14 +299,9 @@ class Credits:
         measured = None if request is None else request.measured_current_a
         phases = None if request is None else request.phases_used()
         # A single-phase charger's raise and any load on its phase show alike on the site: never credited.
-        if measured is None or not phases or len(phases) < 2:
+        delivered = raise_credit_begun(measured, phases, PROBE_IDLE_BELOW_A)
+        if delivered is None:
             return
-        delivered: dict[PhaseName, float] = {}
-        for phase in phases:
-            value = measured.get(phase)
-            if value.value is None or value.problem is not None or value.value < PROBE_IDLE_BELOW_A:
-                return
-            delivered[phase] = value.value
         self._raise_credits[charger_entry_id] = RaiseCredit(
             at,
             ((at, amps),),
@@ -330,17 +320,15 @@ class Credits:
         (`RegulatorDamper.last_written_a`) and when (`_written_at`; now where the path does not say). `None` once the
         regulator no longer knows what the charger was given (a start)."""
         damper = self._dampers.get(charger_entry_id)
-        amps = None if damper is None else damper.last_written_a
-        if amps is None:
-            return None
-        last_at, last_amps = credit.writes[-1]
-        written_at = self._written_at.get(charger_entry_id)
-        if written_at is not None and written_at > last_at:
-            credit = replace(credit, writes=(*credit.writes, (written_at, float(amps))))
-        elif amps != last_amps:
-            credit = replace(credit, writes=(*credit.writes, (max(now, last_at), float(amps))))
-        self._raise_credits[charger_entry_id] = credit
-        return credit
+        synced = raise_credit_writes(
+            credit,
+            None if damper is None else damper.last_written_a,
+            self._written_at.get(charger_entry_id),
+            now,
+        )
+        if synced is not None:
+            self._raise_credits[charger_entry_id] = synced
+        return synced
 
     @staticmethod
     def _raise_credit_in_force(credit: RaiseCredit, reading_at: float) -> float | None:
@@ -348,12 +336,7 @@ class Credits:
         the raise. A raise counts on a reading taken after it (one of the same moment is not in it yet); a lowering or a
         pause only on one taken more than `RAISE_CREDIT_LOWERING_SETTLE_S` after it, the car having had the time to come
         down: until then the current before it stays in force, as the site still shows it."""
-        in_force: float | None = None
-        for at, amps in credit.writes:
-            lowering = in_force is not None and amps < in_force
-            if (reading_at - at > RAISE_CREDIT_LOWERING_SETTLE_S) if lowering else (at < reading_at):
-                in_force = amps
-        return in_force
+        return raise_credit_in_force(credit, reading_at, RAISE_CREDIT_LOWERING_SETTLE_S)
 
     def _raise_credited_measurements(
         self,
@@ -428,32 +411,13 @@ class Credits:
                 continue
             credit = synced
             values = {phase: measured.get(phase) for phase in phases}
-            if any(
-                value.value is None
-                or value.problem is not None
-                or value.value < PROBE_IDLE_BELOW_A
-                or value.age_s is None
-                or credit.delivered_a.get(phase) is None
-                or now - min(value.age_s, value.age_s if value.report_age_s is None else value.report_age_s)
-                >= credit.at + CATCH_UP_S
-                for phase, value in values.items()
-            ):
+            if raise_reading_caught_up(values, credit, now, idle_below_a=PROBE_IDLE_BELOW_A, catch_up_s=CATCH_UP_S):
                 # The charger's own reading has had the time to show the raise (or shows nothing to go by): it counts
                 # alone from now on.
                 self._end_raise_credit(charger_entry_id)
                 continue
-            lowered_at = next(
-                (
-                    at
-                    for index, (at, amps) in reversed(list(enumerate(credit.writes)))
-                    if index > 0 and amps < max(earlier for _, earlier in credit.writes[:index])
-                ),
-                None,
-            )
-            if lowered_at is not None and any(
-                reading_at[phase] - lowered_at > RAISE_CREDIT_LOWERING_SETTLE_S
-                and (margins.get(phase) is not None and margins[phase] < 0.0)
-                for phase in phases
+            if lowered_still_over(
+                last_lowered_at(credit.writes), phases, reading_at, margins, RAISE_CREDIT_LOWERING_SETTLE_S
             ):
                 # Lowered on the credit, and the site is still over the limit once it had the time to show it: the
                 # credit is not the car's after all.
@@ -473,25 +437,21 @@ class Credits:
                     break
                 steps[phase] = in_force - credit.delivered_a[phase]
                 # What the other chargers began to draw since this raise is theirs, not this charger's.
-                theirs = sum(
-                    max(0.0, draw.get(phase, 0.0) - credit.others_a.get(other, {}).get(phase, 0.0))
-                    for other, draw in drawn.items()
-                    if other != charger_entry_id
-                )
-                rises[phase] = now_a - before_a - theirs
-            matches = (
-                # More than one raise open: which rise is whose is not known, so none is credited.
-                len(open_credits) == 1
-                and len(steps) == len(values)
-                and all(step >= PROBE_IDLE_BELOW_A for step in steps.values())
-                and all(rises[phase] >= steps[phase] - RAISE_CREDIT_STEP_TOLERANCE_A for phase in steps)
-                and min(rises[phase] - steps[phase] for phase in steps) <= RAISE_CREDIT_STEP_TOLERANCE_A
+                rises[phase] = now_a - before_a - others_rise_a(drawn, credit.others_a, charger_entry_id, phase)
+            # More than one raise open: which rise is whose is not known, so none is credited.
+            matches = raise_matches(
+                steps,
+                rises,
+                phase_count=len(values),
+                open_credits=len(open_credits),
+                idle_below_a=PROBE_IDLE_BELOW_A,
+                tolerance_a=RAISE_CREDIT_STEP_TOLERANCE_A,
             )
             replaced: dict[PhaseName, PhaseValue] = {}
             if matches:
                 for phase, value in values.items():
-                    amps = credit.delivered_a[phase] + min(steps[phase], max(0.0, rises[phase]))
-                    if value.value is not None and amps > value.value:
+                    amps = raise_credit_a(credit.delivered_a[phase], steps[phase], rises[phase], value.value)
+                    if amps is not None:
                         credited[phase] = round(amps, 2)
                         replaced[phase] = replace(value, value=amps)
             self._raise_credited_a[charger_entry_id] = credited
@@ -524,12 +484,7 @@ class Credits:
         car again on every pass until a new reading comes (02:15:12, 2026-10-09: 16, 15, 11, 7 A within 0.6 s on one
         reading). A new reading that is still over lowers it again at once."""
         writes = self._regulated_writes.get(charger_entry_id)
-        if written is None or not writes or reading_at is None:
-            return written
-        at, amps, before = writes[-1]
-        if amps != written or at <= reading_at:
-            return written
-        return before
+        return written_at_reading(written, writes[-1] if writes else None, reading_at)
 
     def start_allowance_a(self, charger_entry_id: str) -> float | None:
         """What a start may give this charger now, in amps: the tightest phase's uncredited margin
@@ -557,16 +512,9 @@ class Credits:
         written = (
             None if self._direction_known_for(charger_entry_id) else self._last_written_a(charger_entry_id)
         )
-        allowances: list[float] = []
-        for phase in phases:
-            margin = fresh.measured_margin_a.get(phase)
-            if margin is None:
-                return None
-            own = 0.0 if delivered is None else (delivered.get(phase).value or 0.0)
-            if written is not None:
-                own = min(own, written)
-            allowances.append(margin + own - reserved.get(phase, 0.0))
-        allowance = max(0.0, min(allowances))
+        allowance = start_allowance_a(phases, fresh.measured_margin_a, delivered, written, reserved)
+        if allowance is None:
+            return None
         minimum = self._min_current_a(charger_entry_id)
         if allowance >= minimum and self._battery_takes_the_fuse():
             # The battery fills the fuse as the car starts: the car goes in at its minimum, so the battery has a car
@@ -574,7 +522,9 @@ class Credits:
             # charger's start needs its floor and `EVDC_START_MARGIN_A` (`ChargingController.start_needs_a`): that much
             # is offered where the room has it, never more than the room, and the start still writes only the floor
             # (`util.amps_at_floor`). For an AC charger the need is its minimum: exactly as before.
-            return min(allowance, max(minimum, self._start_needs_a(charger_entry_id)))
+            return start_allowance_for_battery(
+                allowance, minimum_a=minimum, start_needs_a=self._start_needs_a(charger_entry_id)
+            )
         return allowance
 
     def _start_needs_a(self, charger_entry_id: str) -> float:
@@ -583,11 +533,7 @@ class Credits:
         charger = controller_for(self.hass, charger_entry_id)
         if charger is None:
             return 0.0
-        floor = getattr(charger, "min_current_a", None)
-        need = getattr(charger, "start_needs_a", None)
-        if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (floor, need)):
-            return 0.0
-        return float(need) if floor < DEFAULT_MIN_CURRENT_A else 0.0
+        return start_needs_a(getattr(charger, "min_current_a", None), getattr(charger, "start_needs_a", None))
 
     def reserve_start(self, charger_entry_id: str, amps: float | None) -> None:
         """A start of `amps` is on its way to this charger (`None`: it did not go out, or is over). Until
@@ -675,22 +621,12 @@ class Credits:
         charger's own current; expired ones are dropped."""
         now = self._yield_now()
         for table in tables:
-            for other, (_amps, _phases, until) in list(table.items()):
-                if now >= until:
-                    del table[other]
+            for other in expired_reservations(table, now):
+                del table[other]
         if not any(tables):
             return {}
-        requests = {r.charger_entry_id: r for r in self._build_requests(credit=False)}
-        reserved: dict[PhaseName, float] = {}
-        for table in tables:
-            for other, (amps, phases, _until) in table.items():
-                if other == exclude:
-                    continue
-                delivered = None if other not in requests else requests[other].measured_current_a
-                for phase in phases:
-                    drawn = 0.0 if delivered is None else (delivered.get(phase).value or 0.0)
-                    reserved[phase] = reserved.get(phase, 0.0) + max(0.0, amps - drawn)
-        return reserved
+        delivered = {r.charger_entry_id: r.measured_current_a for r in self._build_requests(credit=False)}
+        return undrawn_a(tables, delivered, exclude)
 
     def _reserve_write(
         self,
