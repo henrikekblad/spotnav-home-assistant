@@ -325,3 +325,29 @@ async def test_reads_of_what_was_written_leave_no_damper_behind(
     controller.start_allowance_a(charger)
 
     assert controller._dampers == {}  # noqa: SLF001
+
+
+# -- 11. the import target failing forgets what it did on its last decision
+
+
+async def test_the_import_targets_error_path_forgets_its_decisions_per_charger(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+    controller._target_locked = {charger}  # noqa: SLF001
+    controller._target_inert = {charger: "phase_cannot_be_judged"}  # noqa: SLF001
+    controller._target_floor_limited = {charger}  # noqa: SLF001
+    controller._target_write_wait = {charger: 30.0}  # noqa: SLF001
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("the hold broke")
+
+    monkeypatch.setattr(controller, "_hold_to_import_target", broken)
+    controller._compute_regulator_decisions()  # noqa: SLF001
+
+    assert controller._target_locked == set()  # noqa: SLF001
+    assert controller._target_inert == {}  # noqa: SLF001
+    assert controller._target_floor_limited == set()  # noqa: SLF001
+    assert controller._target_write_wait == {}  # noqa: SLF001

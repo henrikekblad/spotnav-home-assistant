@@ -466,10 +466,17 @@ class Regulation:
             if not self._target_failed_logged:
                 self._target_failed_logged = True
                 _LOGGER.exception("SpotNav site %s: the import target could not be applied; nothing is held for it", self.entry_id)
+            # What the hold decided on its last run, as its own start resets it (`_hold_to_import_target`): a plan
+            # reads the inert and floor-limited chargers with no budget in force. The pauses and caps kept for their
+            # hour stay; a later hour's budget drops them.
             self._target_budget = None
             self._target_shares = {}
             self._target_lowered = set()
+            self._target_locked = set()
             self._target_raise_lock = {}
+            self._target_write_wait = {}
+            self._target_inert = {}
+            self._target_floor_limited = set()
             self.shed_order.clear(dt_util.utcnow(), "error")
             self._target_not_applied = TARGET_NOT_APPLIED_ERROR
             self._note_target_state(TARGET_NOT_APPLIED_ERROR)
