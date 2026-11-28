@@ -4,6 +4,7 @@ test that failed before its fix."""
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from custom_components.spotnav import runtime
 from custom_components.spotnav.execution.controller import ChargingController, stored_plan
 from custom_components.spotnav.execution.target_stop import ESTIMATE_CONFIRM_WAIT_S, EstimateCheck
 
@@ -230,4 +232,43 @@ async def test_a_failing_car_reader_leaves_a_debug_line_when_the_finished_level_
     assert controller._finished_soc() is None  # noqa: SLF001
     assert any(record.exc_info and "halo" in record.getMessage() for record in caplog.records)
     controller.plan = None
+    await controller.async_shutdown()
+
+
+class _BrokenStore:
+    def settings(self, entry_id: str) -> Any:
+        raise RuntimeError("the settings store is not loaded")
+
+
+class _OddStore:
+    def __init__(self, amps: Any) -> None:
+        self.amps = amps
+
+    def settings(self, entry_id: str) -> Any:
+        return self
+
+
+async def test_the_switched_currents_snapshot_survives_a_settings_store_that_fails(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`switched_current` guards the setting's read ("the fuse's protection must not depend on reading a setting");
+    the diagnostics' snapshot read it unguarded, so the whole download failed for a switch-only charger."""
+    controller = await _plain_controller(hass)
+    assert controller.is_switch_only
+    monkeypatch.setattr(runtime, "domain_data", lambda _hass: SimpleNamespace(auto_store=_BrokenStore()))
+
+    assert controller.switched_current_snapshot() is not None
+    await controller.async_shutdown()
+
+
+async def test_both_readers_of_the_charging_current_setting_follow_one_rule(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`_setting_amps` takes only a whole positive number; `configured_charging_current_a` took any value."""
+    controller = await _plain_controller(hass)
+    controller._requested_current_a = 10  # noqa: SLF001
+    monkeypatch.setattr(runtime, "domain_data", lambda _hass: SimpleNamespace(auto_store=_OddStore("16")))
+
+    assert controller._setting_amps() is None  # noqa: SLF001
+    assert controller.configured_charging_current_a() == 10.0
     await controller.async_shutdown()
