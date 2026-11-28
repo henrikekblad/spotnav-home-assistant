@@ -21,6 +21,7 @@ from .const import (
     AUTOMATIC_STOP,
     OWED_CHECK_S,
     OWED_GIVE_UP_S,
+    OWED_NOT_LOADED_WARN_S,
     OWED_OUTAGE_GAP_S,
     START_RETRY_AFTER_S,
     STOP_CHECK_S,
@@ -378,8 +379,9 @@ class Retries:
         The charger is looked at every `OWED_CHECK_S`; once ready, the decision is taken again (`_async_settle_owed`),
         and after `OWED_GIVE_UP_S` it is given up on. Logged once per outage: a wait that begins within
         `OWED_OUTAGE_GAP_S` of the last one's end (a link that keeps dropping) is logged at debug level only. The log
-        says whether the charger is offline (its integration has loaded its entities, which are unavailable) or its
-        integration has not loaded yet."""
+        says whether the charger is offline (its integration has loaded its entities, which are unavailable: a
+        warning) or its integration has not loaded yet (right after a restart: info, and a warning only once the wait
+        outlasts `OWED_NOT_LOADED_WARN_S`)."""
         if current:
             self._owed_current = True
         else:
@@ -391,21 +393,32 @@ class Retries:
         ended = self._owed_ended_at
         same_outage = ended is not None and (now - ended).total_seconds() < OWED_OUTAGE_GAP_S
         self._owed_waits = self._owed_waits + 1 if same_outage else 1
+        offline = self.adapter.offline()
         why = (
             "the charger is offline (its entities are unavailable)"
-            if self.adapter.offline()
+            if offline
             else "the charger is not ready yet (its integration has not loaded)"
         )
+        # An integration that has not loaded (right after a restart) loads within seconds: told at info level, and
+        # warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
+        level = logging.DEBUG if same_outage else logging.WARNING if offline else logging.INFO
+        # Kept with this wait's watch, not on the controller: what was told at info level only, until warned of.
+        quiet: list[str] = [f"{what} was not sent"] if level == logging.INFO else []
         _LOGGER.log(
-            logging.DEBUG if same_outage else logging.WARNING,
+            level,
             "SpotNav charger %s: %s was not sent, %s; it is decided again once the charger is ready%s",
             self.entry_id,
             what,
             why,
             f" (wait {self._owed_waits} of this outage)" if same_outage else "",
         )
+
+        @callback
+        def tick(now: datetime) -> None:
+            self._owed_tick(now, quiet)
+
         self._owed_cancel = async_track_time_interval(
-            self.hass, self._owed_tick, timedelta(seconds=OWED_CHECK_S), cancel_on_shutdown=True
+            self.hass, tick, timedelta(seconds=OWED_CHECK_S), cancel_on_shutdown=True
         )
 
     def _cancel_owed(self) -> None:
@@ -426,7 +439,7 @@ class Retries:
         return self._owed_command or self._owed_current
 
     @callback
-    def _owed_tick(self, _now: datetime | None = None) -> None:
+    def _owed_tick(self, _now: datetime | None = None, quiet: list[str] | None = None) -> None:
         """Look at the charger once more for what is owed: a decision whose charger is ready now is taken again,
         a wait past `OWED_GIVE_UP_S` is given up on (a command owed while a window of the plan is open waits for the
         window's end)."""
@@ -438,6 +451,17 @@ class Retries:
             self._cancel_owed()
             return
         ready = self._charger_ready()
+        if quiet and not ready and (dt_util.utcnow() - since).total_seconds() >= OWED_NOT_LOADED_WARN_S:
+            # Told at info level when it began (`_owe`); still not ready, it is warned of once.
+            told = quiet.pop()
+            _LOGGER.warning(
+                "SpotNav charger %s: %s and the charger is still not ready after %s s (%s); it is decided again once "
+                "it is",
+                self.entry_id,
+                told,
+                int(OWED_NOT_LOADED_WARN_S),
+                "its entities are unavailable" if self.adapter.offline() else "its integration has not loaded",
+            )
         command = self._owed_command and ready
         current = self._owed_current and ready and self.adapter.current_ready()
         if command or current:

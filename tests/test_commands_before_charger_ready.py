@@ -364,7 +364,59 @@ async def test_a_charger_whose_integration_has_not_loaded_is_logged_so(
     # Home Assistant's placeholder for an entity whose integration has not loaded yet.
     hass.states.async_set(CONTROL, "unavailable", {"restored": True})
     controller._owe("the window's start")  # noqa: SLF001
-    assert _owed_warnings(caplog) == [
+    # Right after a restart an integration loads within seconds: told at info level, not warned of.
+    assert _owed_warnings(caplog) == []
+    assert _owed_lines(caplog, "INFO") == [
         "SpotNav charger entry_a: the window's start was not sent, the charger is not ready yet (its integration has "
         "not loaded); it is decided again once the charger is ready"
     ]
+
+
+def _owed_lines(caplog: pytest.LogCaptureFixture, level: str) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelname == level and "was not sent" in record.getMessage()
+    ]
+
+
+async def test_an_integration_that_loads_within_seconds_is_never_warned_of(
+    hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The field case of 27 November: at Home Assistant's start the stop outside the plan's windows met a charger
+    whose integration had not loaded, and it was ready five seconds later; the line was a warning nobody could act
+    on."""
+    charger = Charger(hass)
+    controller = await _restart_before_the_charger(hass, charger, _window(timedelta(hours=2)))
+    assert controller.commands_owed
+    await _after(hass, freezer, 5)
+    charger.load("on")
+    await _after(hass, freezer, 6)
+    assert not controller.commands_owed
+    await _after(hass, freezer, 600)
+    assert [line for line in _owed_lines(caplog, "WARNING")] == []
+    assert [r for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()] == []
+    assert len(_owed_lines(caplog, "INFO")) == 1
+
+
+async def test_an_integration_still_not_loaded_after_two_minutes_is_warned_of_once(
+    hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    charger = Charger(hass)
+    controller = await _restart_before_the_charger(hass, charger, _window(timedelta(hours=2)))
+    for _ in range(11):
+        await _after(hass, freezer, 10)
+    still = [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()]
+    assert still == [], "not within two minutes"
+    for _ in range(3):
+        await _after(hass, freezer, 10)
+    still = [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()]
+    assert still == [
+        "SpotNav charger entry_a: the stop outside the plan's windows was not sent and the charger is still not ready "
+        "after 120 s (its integration has not loaded); it is decided again once it is"
+    ]
+    for _ in range(10):
+        await _after(hass, freezer, 60)
+    again = [r for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()]
+    assert len(again) == 1, "warned of once"
+    assert controller.commands_owed or "is given up" in caplog.text

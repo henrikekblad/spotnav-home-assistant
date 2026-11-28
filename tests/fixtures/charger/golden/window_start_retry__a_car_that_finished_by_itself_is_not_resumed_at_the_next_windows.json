@@ -1197,7 +1197,7 @@ null
 "raised": "ServiceNotFound"
 },
 {
-"log": "WARNING",
+"log": "INFO",
 "msg": "SpotNav charger entry_easee: the charge's current was not sent, the charger is not ready yet (its integration has not loaded); it is decided again once the charger is ready"
 },
 {

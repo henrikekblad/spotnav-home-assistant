@@ -2038,7 +2038,7 @@ null
 "msg": "Could not set the charger's current through ChangeConfiguration; the request is recorded but not applied"
 },
 {
-"log": "WARNING",
+"log": "INFO",
 "msg": "SpotNav charger entry_a: the charge's current was not sent, the charger is not ready yet (its integration has not loaded); it is decided again once the charger is ready"
 },
 {
