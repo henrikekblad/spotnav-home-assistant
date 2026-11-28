@@ -16,6 +16,7 @@ from ..ownership_state import own_stop_from_record
 from ...core import events as core_events
 from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE
 from ...core.migration import legacy_intent, legacy_owner, migrate_from_keys
+from ...card_asset import async_manifest_version
 from .const import RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
 from .plan_record import stored_plan
 from .records import _carries_ownership_keys
@@ -244,8 +245,6 @@ class Lifecycle:
 
     async def _integration_version(self) -> str | None:
         """This integration's version, which names a coverage tally begun now (`None` when it cannot be read)."""
-        from ...card_asset import async_manifest_version
-
         try:
             version = await async_manifest_version(self.hass)
         except Exception:  # noqa: BLE001 - the tally only names it
