@@ -107,10 +107,40 @@ describe("the lines", () => {
     const value = answer();
     const past = value.hours[2]!;
     const ahead = value.hours.find((hour) => hour.battery_action === "grid_charge")!;
-    expect(hourFigures("en", value, past, NOW)).toMatch(/^07:00–08:00 · house 1\.9 kW \(forecast 1\.7 kW\) · heat 0\.9 kW · battery \d+ %$/);
+    // The forecast is the median the battery plan counts on (the p75 was 1.7 kW), with its learnt band.
+    expect(hourFigures("en", value, past, NOW)).toMatch(/^07:00–08:00 · house 1\.9 kW \(forecast 1\.8 kW\) · 10–90 % band 1\.8–1\.9 kW · heat 0\.9 kW · battery \d+ %$/);
     expect(hourFigures("en", value, ahead, NOW)).toMatch(
-      /^0[2-4]:00–0[3-5]:00 · house 1\.0 kW expected · heat 0\.5 kW expected · battery \d+ % planned · charges from the grid$/,
+      /^0[2-4]:00–0[3-5]:00 · house 1\.0 kW expected · 10–90 % band 0\.9–1\.0 kW · heat 0\.5 kW expected · battery \d+ % planned · charges from the grid$/,
     );
+    // The forecast hidden: no band either.
+    expect(hourFigures("en", value, past, NOW, "energy", new Set(["car", "forecast"]))).toMatch(/^07:00–08:00 · house 1\.9 kW · heat 0\.9 kW · battery \d+ %$/);
+  });
+
+  it("set a heat-only bar against the heat forecast, never the whole house's", () => {
+    const value = answer();
+    const past = value.hours[2]!;
+    const heatOnly = new Set(["car", "house"]);
+    expect(hourFigures("en", value, past, NOW, "energy", heatOnly)).toMatch(/^07:00–08:00 · heat 0\.9 kW \(forecast 1\.0 kW\) · 10–90 % band 0\.9–0\.9 kW · battery \d+ %$/);
+    const svg = body(value, { hidden: { energy: ["car", "house"] } }).querySelector(".spotnav-house-surface svg")!;
+    expect(svg.querySelectorAll(".spotnav-house-forecast-tick[data-part='heat']")).toHaveLength(12);
+    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='heat']")).toHaveLength(36);
+    expect(svg.querySelectorAll("[data-part='house']")).toHaveLength(0);
+    expect(legendOf(body(value, { hidden: { energy: ["car", "house"] } }))).toContain("Heat forecast (band 10–90 %)");
+  });
+
+  it("fall back to the p75 forecast from a backend before the median", () => {
+    const raw = read("house/villa_battery_sun.json");
+    for (const hour of raw.hours as Array<Record<string, unknown>>) {
+      for (const key of ["house_median_kw", "house_band_low_kw", "house_band_high_kw", "heat_band_low_kw", "heat_band_high_kw"]) {
+        delete hour[key];
+      }
+    }
+    const decoded = decodeHouse(raw);
+    const value = decoded.ok ? decoded.value : null!;
+    expect(value.hours.every((hour) => hour.house_median_kw === null && hour.house_band_low_kw === null)).toBe(true);
+    expect(hourFigures("en", value, value.hours[2]!, NOW)).toMatch(/^07:00–08:00 · house 1\.9 kW \(forecast 1\.7 kW\) · heat 0\.9 kW · battery \d+ %$/);
+    expect(legendOf(body(value))).toContain("Forecast");
+    expect(body(value).querySelectorAll(".spotnav-house-forecast-band")).toHaveLength(0);
   });
 });
 
@@ -126,6 +156,8 @@ describe("the body", () => {
     expect(svg.querySelectorAll(".spotnav-house-bar")).toHaveLength(36);
     expect(svg.querySelectorAll(".spotnav-house-bar-forecast")).toHaveLength(24);
     expect(svg.querySelectorAll(".spotnav-house-forecast-tick")).toHaveLength(12);
+    // The median's learnt band behind every hour's bar, in the house's tint.
+    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='house']")).toHaveLength(36);
     // The heat pump's part of each bar: measured in the past, forecast ahead.
     expect(svg.querySelectorAll(".spotnav-house-heat-bar")).toHaveLength(36);
     expect(svg.querySelectorAll(".spotnav-house-heat-forecast")).toHaveLength(24);
@@ -436,7 +468,7 @@ describe("the legend", () => {
   });
 
   it("keeps the grid charging and selling tints and their legend items to the price view", () => {
-    expect(legendOf(body(answer()))).toEqual(["House", "Heat", "Forecast", "Sun · dotted = forecast service", "Car"]);
+    expect(legendOf(body(answer()))).toEqual(["House", "Heat", "Forecast (median, band 10–90 %)", "Sun · dotted = forecast service", "Car"]);
     expect(legendOf(body(answer(), { view: "price" }))).toEqual([
       "Buy price",
       "Sell price",

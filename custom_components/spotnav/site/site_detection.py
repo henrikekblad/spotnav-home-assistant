@@ -909,7 +909,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # `battery_w` passed on as it is, "positive means the battery is discharging" (`sensor.py` `_battery_power`), so
     # negated. Sign from the source, unverified on hardware.
     BatteryRow(("emaldo",), _re(r"(?:^|_)battery_power$"), inverted=True, label="Emaldo (cloud)"),
-    # Emaldo through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local `abfff0a`):
+    # Emaldo through the community driver emaldo-local over MQTT discovery (johanneswilm/ha-emaldo-local `abfff0a`):
     # `<prefix>:<device id>:battery_power` (the prefix `emaldo-local` or a variant of it), "+ = charging" (`telemetry.rs`),
     # so as it is. `mqtt` is every device's: only a device whose maker names Emaldo ("Emaldo (community Rust driver)").
     # Sign from the source, unverified on hardware.

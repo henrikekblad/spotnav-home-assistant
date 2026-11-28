@@ -483,10 +483,12 @@
         "description": "Priser til automatiseringer, der ikke handler om en bil, for eksempel gulvvarme eller vaskemaskine. Hvilket prisområde?",
         "data": {
           "area_id": "Prisområde",
+          "price_sensor": "Prissensor (valgfri)",
           "entsoe_key": "ENTSO-E-nøgle (hele installationen, valgfri)",
           "entsoe_key_remove": "Fjern ENTSO-E-nøglen"
         },
         "data_description": {
+          "price_sensor": "En sensor hvis attributter viser områdets kommende priser, fra en integration SpotNav ikke læser direkte (Frank Energie, Nord Pool fra HACS, EPEX Spot, …). Den går forud for alle andre kilder for området. Hvis prisen allerede indeholder moms og afgifter, så slå områdets afgifter fra i næste trin. Lad feltet stå tomt for områdets sædvanlige kilde.",
           "entsoe_key": "Din egen sikkerhedsnøgle til ENTSO-E's Transparency Platform. Med den henter områder, som Nord Pool ikke handler, deres priser fra ENTSO-E. Én nøgle for hele installationen; lad feltet stå tomt for at beholde den gemte. Den vises aldrig igen. Med Nord Pool fra HACS, som erstatter den indbyggede, indtaster du nøglen, så kommer priserne fra ENTSO-E."
         }
       },
@@ -527,6 +529,7 @@
       "fee_value_required": "Indtast dit eget tal, eller vælg forslaget.",
       "fee_no_suggestion": "Prisområdet har intet forslag til den: indtast dit eget tal eller vælg intet.",
       "entsoe_key_rejected": "ENTSO-E godtog ikke nøglen. Tjek den, eller opret en ny på transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kan ikke læse priser fra denne sensor: attributterne skal have én liste med tider og priser (eller lister for i dag og i morgen), og enheden skal være områdets valuta pr. kWh eller MWh.",
       "switch_load_incomplete": "Angiv belastningens mærkeeffekt og driftstid.",
       "switch_load_floor_pair": "Temperaturføleren og den laveste temperatur hører sammen: angiv begge eller ingen.",
       "dc_charger_three_phase": "En DC-lader styres kun på tre faser: SpotNav skriver effekten for tre faser, som på én fase ville trække tre gange den strøm, der regnes med. Vælg 3.",

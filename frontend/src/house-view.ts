@@ -7,7 +7,7 @@ import type { DoesNotFitChoiceCode } from "./does-not-fit";
 import type { NotReadyPress } from "./not-ready-sheet";
 import { attachScrub } from "./chart-scrub";
 import { clock, dateLabel, dayCue, formatFixed, formatNumber, hourLabel, kwhText, kwText, moneyMinorAsMajor as amount, percentWhole, type EntityWords, type FormatContext } from "./format";
-import { heatShown, houseChartHeight, houseShown, renderHouseChart, sunShown, type HouseChart, type HouseChartView } from "./house-chart";
+import { forecastPart, forecastShown, heatShown, houseChartHeight, houseShown, renderHouseChart, sunShown, type HouseChart, type HouseChartView } from "./house-chart";
 import { MODES, type BatteryMode, type HouseAnswer, type HouseHour } from "./house-model";
 import { flowHeight, renderFlow, type LoadsKind, type PillMeasure } from "./house-flow";
 import type { BatteryFlow, HouseHistory } from "./house-history";
@@ -241,19 +241,37 @@ export function hourFigures(
       parts.push(translate(language, "house.readout.priceSell", { sell }));
     }
   }
-  if (view === "energy" && house.kw !== null) {
-    const forecast = hour.house_forecast_kw !== null && visible("forecast");
+  // The forecast drawn: the house's median, or the heat's own with the house hidden, and its band where learnt.
+  const part = forecastPart(answer.hours, hidden);
+  const drawn = forecastShown(hour, part);
+  const forecast = drawn.kw !== null && visible("forecast");
+  const band = (): void => {
+    if (forecast && drawn.low !== null && drawn.high !== null) {
+      parts.push(translate(language, "house.readout.band", { low: formatFixed(language, drawn.low, 1), high: kwText(language, drawn.high) }));
+    }
+  };
+  if (view === "energy" && house.kw !== null && part === "house") {
     if (visible("house") && house.measured && forecast) {
-      parts.push(translate(language, "house.readout.houseBoth", { kw: kwText(language, house.kw), forecast: kwText(language, hour.house_forecast_kw as number) }));
+      parts.push(translate(language, "house.readout.houseBoth", { kw: kwText(language, house.kw), forecast: kwText(language, drawn.kw as number) }));
     } else if (visible("house") && (!house.measured || !forecast)) {
       parts.push(translate(language, house.measured ? "house.readout.house" : "house.readout.houseForecast", { kw: kwText(language, house.kw) }));
     } else if (house.measured && forecast) {
-      parts.push(translate(language, "house.readout.houseForecast", { kw: kwText(language, hour.house_forecast_kw as number) }));
+      parts.push(translate(language, "house.readout.houseForecast", { kw: kwText(language, drawn.kw as number) }));
+    }
+    if (visible("house") || house.measured) {
+      band();
     }
   }
   const heat = heatShown(hour);
   if (view === "energy" && heat !== null && visible("heat")) {
-    parts.push(translate(language, house.measured ? "house.readout.heat" : "house.readout.heatForecast", { kw: kwText(language, heat) }));
+    if (part === "heat" && house.measured && forecast) {
+      parts.push(translate(language, "house.readout.heatBoth", { kw: kwText(language, heat), forecast: kwText(language, drawn.kw as number) }));
+    } else {
+      parts.push(translate(language, house.measured ? "house.readout.heat" : "house.readout.heatForecast", { kw: kwText(language, heat) }));
+    }
+    if (part === "heat") {
+      band();
+    }
   }
   if (view === "energy" && hour.car_kw !== null && hour.car_kw > 0 && visible("car")) {
     parts.push(translate(language, "house.readout.car", { kw: kwText(language, hour.car_kw) }));
@@ -431,8 +449,27 @@ function legend(doc: Document, language: Language, answer: HouseAnswer, view: Ho
     if (answer.hours.some((hour) => heatShown(hour) !== null)) {
       item("heat", "house.legend.heat");
     }
-    if (answer.hours.some((hour) => hour.house_kw !== null && hour.house_forecast_kw !== null)) {
-      item("forecast", "house.legend.forecast");
+    // The forecast drawn: the house's median (the heat's own with the house hidden), and its band where learnt.
+    const part = forecastPart(answer.hours, hidden);
+    const drawn = answer.hours.map((hour) => forecastShown(hour, part));
+    const banded = drawn.some((forecast) => forecast.low !== null);
+    const median = part === "heat" || answer.hours.some((hour) => hour.house_median_kw !== null);
+    if (answer.hours.some((hour, index) => drawn[index]!.kw !== null && (hour.house_kw !== null || banded))) {
+      const key: TranslationKey =
+        part === "heat"
+          ? banded
+            ? "house.legend.forecastHeatBand"
+            : "house.legend.forecastHeat"
+          : banded
+            ? "house.legend.forecastBand"
+            : median
+              ? "house.legend.forecastMedian"
+              : "house.legend.forecast";
+      item("forecast", key);
+      if (banded) {
+        const swatch = list.lastElementChild?.querySelector<HTMLElement>(`.${H.swatch}`);
+        swatch?.setAttribute("data-band", part);
+      }
     }
     if (answer.sun !== null) {
       // The area is the measured sun, then SpotNav's corrected forecast; the dotted line ahead is the service's own.

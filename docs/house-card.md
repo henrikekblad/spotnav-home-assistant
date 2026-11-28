@@ -232,6 +232,19 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   month, as wide as the chart allows, with the house, the heat and the car stacked and the sun as a stepped line over
   them, on a kWh axis. Tap a bar or an hour for its figures; the arrow keys walk them.
 
+  **The forecast** (*Forecast (median, band 10–90 %)* in the legend) is the median house forecast, the figure the
+  battery plan counts on: the short line over a past bar is the first median made for that hour, and a bar ahead is the
+  latest. Behind each hour's bar a light band shows where the hour usually lands, from the 10th to the 90th
+  percentile: SpotNav learns it from how far its own forecast has missed at that time of day over the last two weeks
+  (weekdays and weekends apart), so a measured bar ends inside the band about eight times in ten. The band appears once
+  a week of hours has been scored; until then only the line is drawn. Tap an hour to read the measured load, the
+  forecast and the band.
+  The car's planner counts on a more cautious figure, the 75th percentile with the day's own adjustment (a car left
+  short is worse than a slightly dearer plan), so that figure sits above the outcome more often than not and is not
+  drawn here; the [API](api.md) still carries it as `house_forecast_kw`.
+  Hide *House* and keep *Heat* to see the heat pump alone: the line and the band then become the heat forecast's own
+  (*Heat forecast* in the legend), so heat bars are never set against the whole house's forecast.
+
   The house's bars keep every hour even when a charger with no car keeps dropping offline (it counts as 0 kW, not as a
   missing reading). An hour that is still missing after about a day, because a meter missed it, is filled in from the
   hourly statistics of the meters in Home Assistant's Energy dashboard and the cars' energy, and is marked as filled.

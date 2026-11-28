@@ -483,10 +483,12 @@
         "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios?",
         "data": {
           "area_id": "Zona de precios",
+          "price_sensor": "Sensor de precios (opcional)",
           "entsoe_key": "Clave de ENTSO-E (toda la instalación, opcional)",
           "entsoe_key_remove": "Eliminar la clave de ENTSO-E"
         },
         "data_description": {
+          "price_sensor": "Un sensor cuyos atributos listan los próximos precios de esta zona, de una integración que SpotNav no lee directamente (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Va antes que cualquier otra fuente de esta zona. Si su precio ya incluye el IVA y los cargos, desactiva los cargos de la zona en el paso siguiente. Déjalo vacío para usar la fuente habitual de la zona.",
           "entsoe_key": "Tu propia clave de seguridad para la Transparency Platform de ENTSO-E. Con ella, las zonas que Nord Pool no negocia obtienen sus precios de ENTSO-E. Una clave para toda la instalación; déjalo vacío para conservar la guardada. No se vuelve a mostrar. Con Nord Pool de HACS, que sustituye al integrado, introduce la clave y los precios vendrán de ENTSO-E."
         }
       },
@@ -527,6 +529,7 @@
       "fee_value_required": "Introduce tu propia cifra, o elige la sugerencia.",
       "fee_no_suggestion": "Esta zona no tiene sugerencia para esto: introduce tu propia cifra o elige nada.",
       "entsoe_key_rejected": "ENTSO-E no aceptó esta clave. Compruébala o genera una nueva en transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav no puede leer precios de este sensor: sus atributos necesitan una lista de horas y precios (o listas de hoy y mañana), y su unidad debe ser la moneda de la zona por kWh o MWh.",
       "switch_load_incomplete": "Indica la potencia nominal y el tiempo de funcionamiento de la carga.",
       "switch_load_floor_pair": "El sensor de temperatura y la temperatura mínima van juntos: indica los dos o ninguno.",
       "dc_charger_three_phase": "Un cargador DC solo se controla en trifásico: SpotNav le escribe la potencia de tres fases, que en una sola fase consumiría tres veces la corriente calculada. Elija 3.",

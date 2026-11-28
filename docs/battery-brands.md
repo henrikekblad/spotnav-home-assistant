@@ -246,10 +246,12 @@ either:
   states no size or rating and its energy counters start again every day. Emaldo's own AI runs the battery all the
   time, with the overrides you or an automation write into its plan, and Emaldo runs grid services (FCR, mFRR) with
   it under its Grid Rewards plan, so SpotNav shows the battery as run by Emaldo and plans for it in shadow only.
-- **Locally, through emaldo-local** (johanneswilm/emaldo-local), a community driver on the unit's own module that
-  publishes to Home Assistant over MQTT. Its author calls it untested. SpotNav reads the level and the battery power
-  of the driver's device only; the rest is learnt. While the driver's own policy runs (optimize, charge, discharge or
-  idle) the battery is the driver's; in its hands-off mode (auto) it is free.
+- **Without Emaldo's cloud, through ha-emaldo-local** (johanneswilm/ha-emaldo-local, a community project its author
+  calls untested): you run Emaldo's cloud endpoints yourself, with your module's identity captured while Emaldo's
+  servers still answer, and the project points the ha-emaldo integration above at them. SpotNav then reads the battery
+  through ha-emaldo exactly as above. An earlier version of the project published the battery over MQTT from a driver
+  on the unit's own module; SpotNav still reads such a device (the level and the battery power; the rest is learnt;
+  while the driver's own policy runs the battery is the driver's, in its hands-off mode (auto) it is free).
 
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.

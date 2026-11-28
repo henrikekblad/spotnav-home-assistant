@@ -152,7 +152,7 @@ async def test_configure_offers_the_key_and_stores_an_accepted_one(hass: HomeAss
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     fields = [str(key) for key in result["data_schema"].schema]
-    assert fields == ["area_id", "entsoe_key"]
+    assert fields == ["area_id", "price_sensor", "entsoe_key"]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"area_id": "SE4", "entsoe_key": SECRET}
     )
@@ -192,7 +192,7 @@ async def test_configure_leaves_the_key_alone_when_empty_and_removes_it_on_reque
     await store(hass).async_set_entsoe_key(EntsoeToken(SECRET), "ok")
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert [str(key) for key in result["data_schema"].schema] == ["area_id", "entsoe_key", "entsoe_key_remove"]
+    assert [str(key) for key in result["data_schema"].schema] == ["area_id", "price_sensor", "entsoe_key", "entsoe_key_remove"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"area_id": "SE4"})
     assert result["step_id"] == "price_fees" and store(hass).entsoe_key_state == "ok"
     assert platform.requests == []
@@ -352,3 +352,41 @@ async def test_the_token_is_nowhere_after_any_failure(
         if key == STORE_KEY:
             assert data.pop("entsoe_token") == SECRET
         assert SECRET not in json.dumps(data, default=str), key
+
+
+# ------------------------------------------------------------------ the price sensor
+
+
+async def test_configure_picks_a_readable_price_sensor_and_refuses_one_it_cannot_read(
+    hass: HomeAssistant, platform, freezer
+) -> None:
+    freezer.move_to(NOW)
+    entry = await add_price(hass)
+    hass.states.async_set("sensor.odd", "1", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.prices",
+        "1.2",
+        {
+            "unit_of_measurement": "SEK/kWh",
+            "prices": [{"start": "2026-09-22T00:00:00+02:00", "end": "2026-09-22T01:00:00+02:00", "price": 1.2}],
+        },
+    )
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"area_id": "SE4", "price_sensor": "sensor.odd"}
+    )
+    assert result["step_id"] == "price_init" and result["errors"] == {"price_sensor": "price_sensor_unreadable"}
+    assert store(hass).price_sensor("SE4") is None
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"area_id": "SE4", "price_sensor": "sensor.prices"}
+    )
+    assert result["step_id"] == "price_fees" and store(hass).price_sensor("SE4") == "sensor.prices"
+
+    # Shown again for the area, and an empty field drops it.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    key = next(key for key in result["data_schema"].schema if str(key) == "price_sensor")
+    assert key.description == {"suggested_value": "sensor.prices"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"area_id": "SE4"})
+    assert result["step_id"] == "price_fees" and store(hass).price_sensor("SE4") is None
