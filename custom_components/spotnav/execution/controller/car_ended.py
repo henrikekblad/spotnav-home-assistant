@@ -20,7 +20,6 @@ from ...core.ownership import (
     car_ended_awaits_level,
     car_ended_waits,
     car_ended_holds_window as core_car_ended_holds_window,
-    car_ended_known_full,
     car_ended_reads_level,
     CarFacts,
     NO_CAR_FACTS,
@@ -28,6 +27,7 @@ from ...core.ownership import (
 from ...core.session import CarEnded as EndedRecord, ChargeSession
 from ...site.solar_surplus import SolarConfig
 from .const import AUTOMATIC_STOP
+from .decide import car_ended as decide
 from .decide.windows import open_window_start
 from .plan_record import ChargingPlan
 from .records import _ended_record
@@ -123,17 +123,7 @@ class CarEnded:
         if self._balancing.paused and paused is not None and not paused[1]:
             return False
         holds, facts = self._car_ended_hold()
-        record = _ended_record(self._car_ended)
-        if (
-            holds
-            and facts is not None
-            and record is not None
-            and record.wait is not None
-            and not car_ended_known_full(record, facts)
-            and not car_ended_awaits_level(record, facts)
-        ):
-            return False
-        return holds
+        return decide.car_ended_holds_charge(holds, _ended_record(self._car_ended), facts)
 
     @property
     def plug_in_generation(self) -> int:
@@ -186,12 +176,13 @@ class CarEnded:
         (`vehicle_update_wait`): the car ended the plan's charge short of the target with no level read then that
         says it is full, for this car, and the target is not raised above the one it ended at. Whether a level was
         read since is the planner's own (the reading's age)."""
-        wait = self._car_ended.wait
-        if wait is None or self._car_ended.at is None or target_percent is None:
-            return False
-        if self._car_ended.vehicle is not None and vehicle_id and self._car_ended.vehicle != vehicle_id:
-            return False
-        return target_percent <= wait["target"]
+        return decide.car_ended_waits_for(
+            self._car_ended.wait,
+            ended_at=self._car_ended.at,
+            ended_vehicle=self._car_ended.vehicle,
+            target_percent=target_percent,
+            vehicle_id=vehicle_id,
+        )
 
     @property
     def car_ended_wait(self) -> dict[str, Any] | None:
@@ -202,11 +193,13 @@ class CarEnded:
         if wait is None or self._car_ended.at is None:
             return None
         level = self._car_ended_level_since()
-        if level is not None and not self._car_ended_level_full(level):
-            return None
-        if self._car_drawing_now():
-            return None
-        return {"soc_percent": wait["level"], "estimated": wait["estimated"], "target_percent": wait["target"]}
+        level_full = None if level is None else self._car_ended_level_full(level)
+        return decide.car_ended_wait_status(
+            wait,
+            ended_at=self._car_ended.at,
+            level_full=level_full,
+            drawing=level_full is not False and self._car_drawing_now(),
+        )
 
     def _car_drawing_now(self) -> bool:
         """Whether the car draws current now (`_car_drawing`); what cannot be read is not drawing."""
@@ -331,23 +324,18 @@ class CarEnded:
         """
         async with self._automatic(AUTOMATIC_STOP) as allowed:
             plan = self.plan
-            if by_probe:
-                paused = self._balancing.charge
-                plan_charge = (
-                    self._balancing.paused
-                    and paused is not None
-                    and paused[1]
-                    and self.top_off_until is None
-                )
-            else:
-                plan_charge = self._is_plan_charge and self._control_on
-            if (
-                not allowed
-                or plan is None
-                or not plan_charge
-                or self._target_stopping
-                or self._open_window_end() is None
-            ):
+            paused = self._balancing.charge
+            end = decide.PlanChargeEnd(
+                allowed=allowed,
+                plan=plan is not None,
+                by_probe=by_probe,
+                plan_charge_running=not by_probe and self._is_plan_charge and self._control_on,
+                balancing_holds_plan_charge=self._balancing.paused and paused is not None and paused[1],
+                top_off=self.top_off_until is not None,
+                target_stopping=self._target_stopping,
+                window_open=self._open_window_end() is not None,
+            )
+            if plan is None or not decide.plan_charge_end_decided(end):
                 return
             vehicle_id = plan.vehicle_id
             reading: SocReading | None = None
@@ -433,8 +421,6 @@ class CarEnded:
         car whose level can be read at all, ended short of full on a level nobody read then (an estimate from
         delivered energy, or a reading older than the end). `None` when the car is full, or read below the target
         just now (a later window charges it as planned), or there is no level to wait for."""
-        if full or plan.target_soc_percent is None or reading is None or reading.soc_percent is None:
-            return None
-        if not reading.estimated and reading.age_s is not None and reading.age_s <= SOC_FRESH_MAX_AGE_S:
-            return None
-        return {"target": plan.target_soc_percent, "level": reading.soc_percent, "estimated": bool(reading.estimated)}
+        return decide.car_ended_wait_for(
+            full=full, target=plan.target_soc_percent, reading=reading, fresh_max_age_s=SOC_FRESH_MAX_AGE_S
+        )
