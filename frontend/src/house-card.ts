@@ -300,11 +300,11 @@ export class SpotnavHouseCard extends HTMLElement {
   }
 
   /** The history dialog: a day, month or year of the house (any user who sees the card). */
-  showHistory(opener: HTMLElement | null = null): void {
+  showHistory(opener: HTMLElement | null = null, period: { period: HistoryPeriod; date: string | null } | null = null): void {
     if (this.target() === null) {
       return;
     }
-    this.ensureHistory().open(opener);
+    this.ensureHistory().open(opener, period);
   }
 
   /** The shared settings popover, opened at its top (the house's own section is the site). */
@@ -1002,7 +1002,7 @@ export class SpotnavHouseCard extends HTMLElement {
             this.render();
           },
           ...(admin ? { onSettings: () => this.showSettings() } : {}),
-          onHistory: (opener) => this.showHistory(opener),
+          onHistory: (opener, period) => this.showHistory(opener, period),
           onHouseLoads: (opener, kind, period) => this.showLoads(opener, kind, period ?? null),
           onDoesNotFit: (chargerId, code) => {
             void this.doesNotFitChoice(chargerId, code);

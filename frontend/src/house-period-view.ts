@@ -15,11 +15,12 @@
 // Every figure is the backend's; text is written with `textContent` only.
 
 import { attachScrub, scrubBars } from "./chart-scrub";
-import { formatNumber, kwhText } from "./format";
+import { formatNumber, kwhText, moneyTidy } from "./format";
 import type { EnergyFlow } from "./house-model";
 import type { BatteryFlow, HouseBucket, HouseHistory } from "./house-history";
 import { bucketWords } from "./house-history";
 import { translate, type Language, type TranslationKey } from "./i18n";
+import { periodLabel, type HistoryPeriod } from "./period-history";
 import { VISUAL_CLASSES as C } from "./visual-styles";
 import { element } from "./dom";
 
@@ -39,6 +40,7 @@ export const PERIOD_VIEW_CLASSES = {
   key: "spotnav-house-pbars-key",
   readout: "spotnav-house-pbars-readout",
   total: "spotnav-house-total",
+  moneyLine: "spotnav-house-period-money",
 } as const;
 
 const P = PERIOD_VIEW_CLASSES;
@@ -63,6 +65,81 @@ export function flowWords(language: Language, flow: BatteryFlow, money: (minor: 
     parts.push(translate(language, "house.flow.in", { kwh: kwhText(language, flow.charged), cost: money(flow.charge_cost) }));
   }
   return parts.length === 0 ? null : parts.join(" · ");
+}
+
+// ------------------------------------------------------------------------------------------------ the period's money line
+
+/** The first letter in capitals, as a line begins ("november 2026" in Swedish). */
+function capital(language: Language, words: string): string {
+  return words.slice(0, 1).toLocaleUpperCase(language) + words.slice(1);
+}
+
+/** The nightly review may lag: a part counts as covering the period when at most this many of the days before today
+ * are missing from it. */
+const REVIEW_LAG_DAYS = 2;
+
+function reviewed(days: number, periodDays: number): boolean {
+  return days > 0 && days >= periodDays - REVIEW_LAG_DAYS;
+}
+
+/** The money of a month or a year in one line under the Energy graph: "November 2026: electricity 1 234 kr · without
+ * battery 1 500 kr · the sun gave 300 kr". Every figure is the history's own (the details dialog's Money section):
+ * the cost is `cost.net`; without the battery is the cost plus what the battery saved, and the sun's value is the
+ * nightly reviews' (or, without a battery, `sun`), each only where its days cover the period's days before today (the last two may be missing: the nightly review lags),
+ * so a part of the period never reads as the whole. A part the site does not have is left out; `null` with no part
+ * (a day has none, and neither has a period without prices or reviews). */
+export function periodMoneyLine(language: Language, history: HouseHistory): string | null {
+  if (history.period === "day") {
+    return null;
+  }
+  const parts: string[] = [];
+  const money = history.money;
+  const cost = history.cost;
+  const priced = cost !== null && cost.priced > 0 && cost.priced >= cost.periods;
+  const review = history.review;
+  if (priced) {
+    parts.push(translate(language, "house.periodLine.cost", { amount: moneyTidy(language, cost.net, money) }));
+    const covered = review !== null && review.battery_saving !== null && reviewed(review.battery_days, review.period_days);
+    if (covered) {
+      parts.push(translate(language, "house.periodLine.without", { amount: moneyTidy(language, cost.net + review.battery_saving!, money) }));
+    }
+  }
+  let sun: number | null = null;
+  if (review !== null) {
+    sun = review.sun_gave !== null && reviewed(review.sun_days, review.period_days) ? review.sun_gave : null;
+  } else if (history.sun !== null && reviewed(history.sun.days, history.sun.period_days)) {
+    sun = history.sun.gave;
+  }
+  if (sun !== null && sun > 0) {
+    parts.push(translate(language, "house.periodLine.sun", { amount: moneyTidy(language, sun, money) }));
+  }
+  return parts.length === 0 ? null : translate(language, "house.periodLine", { period: capital(language, periodLabel(language, history.period, history.date)), parts: parts.join(" · ") });
+}
+
+/** The line as a button on one row (cut with an ellipsis on a narrow screen); it opens the details for the same
+ * period. `null` where there is no line. */
+export function periodMoneyButton(
+  doc: Document,
+  language: Language,
+  history: HouseHistory,
+  open: ((opener: HTMLElement, period: { period: HistoryPeriod; date: string | null }) => void) | null,
+  date: string | null,
+): HTMLElement | null {
+  const words = periodMoneyLine(language, history);
+  if (words === null || history.period === "day") {
+    return null;
+  }
+  const period = history.period;
+  const line = element(doc, "button", `${C.muted} ${P.moneyLine}`, words);
+  line.setAttribute("type", "button");
+  line.dataset["line"] = "period-money";
+  if (open === null) {
+    line.disabled = true;
+    return line;
+  }
+  line.setAttribute("title", translate(language, "house.periodLine.open", { period: periodLabel(language, period, history.date) }));
+  line.addEventListener("click", () => open(line, { period, date }));
+  return line;
 }
 
 // ------------------------------------------------------------------------------------------------ tiles
@@ -656,6 +733,29 @@ export const PERIOD_VIEW_STYLES = `
   .spotnav-house-total-sub {
     margin: -6px 0 0;
     font-size: 0.85rem;
+  }
+  .${P.moneyLine} {
+    display: block;
+    width: 100%;
+    margin: 4px 0 0;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: start;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button.${P.moneyLine}:not(:disabled) {
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  button.${P.moneyLine}:focus-visible {
+    outline: 2px solid var(--primary-color, #03a9f4);
+    outline-offset: 2px;
   }
   .spotnav-house-period-surface {
     position: relative;

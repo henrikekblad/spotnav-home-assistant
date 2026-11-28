@@ -249,6 +249,13 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   missing reading). An hour that is still missing after about a day, because a meter missed it, is filled in from the
   hourly statistics of the meters in Home Assistant's Energy dashboard and the cars' energy, and is marked as filled.
 
+  On a **Month** or a **Year** one line under the chart gives the period's money: "November 2026: electricity 521 kr ·
+  without battery 573 kr · the sun gave 91 kr". The cost is the period's net cost; *without battery* is the cost plus
+  what the battery saved, and *the sun gave* is the sun's value, both as in the details' Money section. A part the site
+  does not have is left out, and so is one that covers only some of the period's days (it would read as the whole; the last two days may be missing, as the nightly review lags), or
+  a cost with prices for only part of the period; with nothing to say there is no line. It is one row and is cut on a
+  narrow screen. Tap it to open the details for the same month or year. Day has no such line.
+
   ![The house card's Energy chart tab on a month: a bar per day with the house, the heat and the car stacked and the sun as a stepped line](images/house-card-chart.png)
 
 * **Earnings**: what SpotNav saved over the period as bars, an hour, a day or a month each, stacked with a part per

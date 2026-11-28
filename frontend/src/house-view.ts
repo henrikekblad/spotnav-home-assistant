@@ -13,7 +13,7 @@ import { flowHeight, renderFlow, type LoadsKind, type PillMeasure } from "./hous
 import type { BatteryFlow, HouseHistory } from "./house-history";
 import { planSentence, renderNow, type HouseNow } from "./house-now";
 import { localDayKey } from "./chart";
-import { energyChart, flowWords, tilesBlock, PERIOD_VIEW_CLASSES } from "./house-period-view";
+import { energyChart, flowWords, periodMoneyButton, tilesBlock, PERIOD_VIEW_CLASSES } from "./house-period-view";
 import { earnBars, earnLegend, earnNotes, earnParts, earnTotal } from "./house-earnings";
 import { dayOnly, houseTabs, periodPicker, shownHouseTab, tabList, tabPanel, type HouseTab, type PeriodChoice, type TabFit } from "./house-tabs";
 import type { HistoryPeriod } from "./period-history";
@@ -86,7 +86,7 @@ export interface HouseHandlers {
   onLegend?(view: HouseChartView, hidden: string[]): void;
   onSelect(index: number | null): void;
   /** The "i" in the header: the details, the history dialog (`history-dialog.ts`). Without it the card has none. */
-  onHistory?(opener: HTMLElement): void;
+  onHistory?(opener: HTMLElement, period?: { period: HistoryPeriod; date: string | null }): void;
   /** An administrator's settings gear: the shared settings popover. Without it the card has no gear. */
   onSettings?(): void;
   /** The test chip tapped: its explanation shown or hidden. Without it the chip opens and closes in place. */
@@ -1021,6 +1021,12 @@ function graphPanel(input: HouseRenderInput, answer: HouseAnswer, panel: HTMLEle
   const width = Math.max(240, Math.round(input.width));
   const chart = energyChart(input.doc, input.language, history, width, input.ui.fill ?? houseChartHeight(width), input.ui.bar ?? null, input.handlers.onBar?.bind(input.handlers), boxed(input));
   panel.append(chart ?? statusParagraph(input.doc, input.language, "hist.house.noEnergy", "no-energy"));
+  // A month's or a year's money in one line, which opens the details for the same period.
+  const onHistory = input.handlers.onHistory?.bind(input.handlers) ?? null;
+  const line = periodMoneyButton(input.doc, input.language, history, onHistory === null ? null : (opener, period) => onHistory(opener, period), choice.date);
+  if (line !== null) {
+    panel.append(line);
+  }
 }
 
 /** A past day's hours with the history's prices where the day's own answer has none (the battery plan keeps only the
