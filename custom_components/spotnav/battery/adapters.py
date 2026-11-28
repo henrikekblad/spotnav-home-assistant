@@ -391,7 +391,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `balancing_state` (FCR-N, FCR-D, mFRR, Emaldo's grid services) changes with every activation, so none of them is a
   mode here. `grid_power` (+ import) and `dual_power` (the house load) exist, but without a DC-side battery reading
   no conversion loss is learnt from them, so they are not mapped.
-* Emaldo through the community local driver emaldo-local (johanneswilm/emaldo-local `abfff0a`, GPL-3, "untested", read
+* Emaldo through the community local driver emaldo-local (johanneswilm/ha-emaldo-local `abfff0a`, GPL-3, "untested", read
   2026-11-28), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
   (`app/src/discovery.rs`): read only. Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
   Emaldo is read (the driver's is "Emaldo (community Rust driver)"). Unique id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`

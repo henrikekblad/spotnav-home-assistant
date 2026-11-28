@@ -4039,7 +4039,7 @@
   }
  },
  "emaldo_local": {
-  "_source": "johanneswilm/emaldo-local abfff0a: MQTT discovery (`app/src/discovery.rs` `publish_discovery`), unique ids `<prefix>:<device id>:<object id>` with the prefix `emaldo-local` by default, the device's manufacturer \"Emaldo (community Rust driver)\". Platform `mqtt` (shared): the unrelated MQTT entities of another device are in it on purpose. Not a real registry; built from the source.",
+  "_source": "johanneswilm/ha-emaldo-local abfff0a: MQTT discovery (`app/src/discovery.rs` `publish_discovery`), unique ids `<prefix>:<device id>:<object id>` with the prefix `emaldo-local` by default, the device's manufacturer \"Emaldo (community Rust driver)\". Platform `mqtt` (shared): the unrelated MQTT entities of another device are in it on purpose. Not a real registry; built from the source.",
   "platform": "mqtt",
   "manufacturer": "Emaldo (community Rust driver)",
   "battery": "sensor.emaldo_power_core_battery_power",

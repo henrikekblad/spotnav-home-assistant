@@ -1054,8 +1054,8 @@ OVERVIEW: tuple[Overview, ...] = (
     ),
     Overview(
         "Emaldo (emaldo-local)",
-        "emaldo-local, a community driver on the unit (johanneswilm/emaldo-local), local over MQTT discovery; "
-        "untested by its author",
+        "the MQTT driver from an earlier version of the community project johanneswilm/ha-emaldo-local, local; "
+        "untested by its author (the project now keeps ha-emaldo working without Emaldo's cloud instead)",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
         control="Not mapped: read only. The driver takes commands over MQTT; control waits for a tester who runs it",
