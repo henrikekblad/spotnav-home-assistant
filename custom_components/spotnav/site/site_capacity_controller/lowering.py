@@ -6,7 +6,6 @@ damper, the step guard and the record of writes."""
 from __future__ import annotations
 
 import logging
-import math
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import replace
@@ -28,6 +27,18 @@ from ..regulator import (
     RegulatorDecision,
 )
 from ..site_capacity import PhaseName, SiteCapacityResult
+from .decide.overload import (
+    basis_readings,
+    forgets_pause,
+    highest_basis_current,
+    is_a_raise,
+    magnitude_lowering,
+    magnitude_raise,
+    must_lower_cut,
+    over_basis_phases,
+    reads_from_charger,
+    write_must_lower,
+)
 from .const import _WRITES_KEPT, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
@@ -190,8 +201,10 @@ class Lowering:
         a charger still reading above what was written is cut again at once, and so is a cut asked for while another
         phase over the limit has reported since the cut (`_cut_took_on_reading`). `phases_read_at` is when each
         phase's reading was taken, as this pass found them before anything was written."""
-        setpoint = math.floor(target_a + 1e-9)
-        if previous_setpoint is not None and setpoint >= previous_setpoint:
+        cut = must_lower_cut(target_a, previous_setpoint)
+        setpoint = cut.setpoint
+        if cut.already_lowered:
+            assert previous_setpoint is not None
             self._log_active_control_outcome(
                 charger_entry_id,
                 decision,
@@ -253,22 +266,11 @@ class Lowering:
         phase is the one with the least room, which a stale reading inflated by the charger's old current can stay,
         and another phase's newer overload is not left to stand until that phase reports."""
         now = dt_util.utcnow().timestamp()
-        over = [
-            phase
-            for phase in decision.basis
-            if phase in decision.overloaded_phases
-            or ((margin := fresh.measured_margin_a.get(phase)) is not None and margin < 0.0)
-        ]
+        over = over_basis_phases(decision, fresh.measured_margin_a)
         return self._step_guard_for(charger_entry_id).cut_took_on_reading(
             site_read_at=site_read_at,
             written_a=written_a,
-            readings=[
-                (
-                    basis.measured_current_a,
-                    None if basis.measured_current_age_s is None else now - basis.measured_current_age_s,
-                )
-                for basis in decision.basis.values()
-            ],
+            readings=basis_readings(decision, now),
             written_at=self._written_at.get(charger_entry_id),
             over_read_at=[(phase, phases_read_at.get(phase)) for phase in over],
         )
@@ -287,11 +289,13 @@ class Lowering:
         has not answered that stop yet. Paused again it is sent nothing, but the site is told again and decides again
         at once (a pass, the pause, a recompute, a pass, as fast as the loop runs, until the charger reports off). The
         pause stays remembered; once the stop has had its time, a charger still charging is paused again."""
-        if (
-            previous_setpoint is not None
-            and previous_setpoint < min_current_a
-            and (charger_controller.charging or charger_controller.start_pending)
-            and not (charger_controller.stop_settling and proposed < min_current_a)
+        if forgets_pause(
+            previous_setpoint=previous_setpoint,
+            min_current_a=min_current_a,
+            charging=charger_controller.charging,
+            start_pending=charger_controller.start_pending,
+            stop_settling=charger_controller.stop_settling,
+            proposed=proposed,
         ):
             damper.forget_write(None)
             return None
@@ -315,12 +319,13 @@ class Lowering:
         Never while a stop of ours settles (`written_a` below the minimum): the charger reads its old current until
         it answers, which is the stop on its way, not a current above the one written (the pause would otherwise be
         sent again and again)."""
-        if written_a is None or (written_a < min_current_a and charger_controller.stop_settling):
+        if written_a is None or not reads_from_charger(
+            written_a=written_a, min_current_a=min_current_a, stop_settling=charger_controller.stop_settling
+        ):
             return None
-        measured = [basis.measured_current_a for basis in decision.basis.values() if basis.measured_current_a is not None]
         on_charger = charger_above_written(
             written_a=written_a,
-            measured_a=max(measured) if measured else None,
+            measured_a=highest_basis_current(decision),
             charger_read_at=self._charger_read_at(decision),
             written_at=self._written_at.get(charger_entry_id),
         )
@@ -368,14 +373,15 @@ class Lowering:
         site_read_at = self._phase_read_at(fresh, again.limiting_phase)
         phases_read_at = self._phases_read_at(fresh)
         damper = self._damper_for(charger_entry_id)
-        setpoint = min(decision.proposed_current_a, again.proposed_current_a)
         # A pause remembered while the charger charges again (a person restarted it) is a first write, as for an
         # import overload: the charge is lowered, not paused again.
         previous_setpoint = self._forget_pause_when_charging(
-            damper, charger_controller, damper.last_written_a, self._min_current_a(charger_entry_id), setpoint
+            damper,
+            charger_controller,
+            damper.last_written_a,
+            self._min_current_a(charger_entry_id),
+            min(decision.proposed_current_a, again.proposed_current_a),
         )
-        measured = [b.measured_current_a for b in decision.basis.values() if b.measured_current_a is not None]
-        ceiling = previous_setpoint if previous_setpoint is not None else (max(measured) if measured else None)
         # What was written, before a reading above it is taken for what is on the charger.
         written_a = previous_setpoint
         # A charger reading above what was written is lowered from what it draws, as an import overload is: the
@@ -389,10 +395,15 @@ class Lowering:
             previous_setpoint,
             self._min_current_a(charger_entry_id),
         )
-        if on_charger is not None and previous_setpoint is not None:
-            setpoint = min(setpoint, previous_setpoint)
-            ceiling = previous_setpoint = on_charger
-        if ceiling is None or setpoint >= ceiling:
+        lowering = magnitude_lowering(
+            proposed=decision.proposed_current_a,
+            again_a=again.proposed_current_a,
+            previous_setpoint=previous_setpoint,
+            measured_a=highest_basis_current(decision),
+            on_charger=on_charger,
+        )
+        setpoint, previous_setpoint = lowering.setpoint, lowering.previous_setpoint
+        if not lowering.lowers:
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="not_a_lowering")
             return
         guard = self._step_guard_for(charger_entry_id)
@@ -469,19 +480,21 @@ class Lowering:
         previous_setpoint = self._forget_pause_when_charging(
             damper, charger_controller, damper.last_written_a, self._min_current_a(charger_entry_id), again.proposed_current_a
         )
-        drawn = max((delivered.get(phase).value or 0.0) for phase in phases)
-        base = drawn if previous_setpoint is None else min(drawn, previous_setpoint)
         reserved = self._reserved_by_others_a(charger_entry_id)
-        rooms = [fresh.measured_margin_a.get(phase) for phase in phases]
-        if any(room is None for room in rooms):
+        raised = magnitude_raise(
+            drawn_a=max((delivered.get(phase).value or 0.0) for phase in phases),
+            previous_setpoint=previous_setpoint,
+            rooms_a=[fresh.measured_margin_a.get(phase) for phase in phases],
+            reserved_a=[reserved.get(phase, 0.0) for phase in phases],
+            proposed=decision.proposed_current_a,
+            again_a=again.proposed_current_a,
+            floor_a=self._charger_floor_a(charger_entry_id),
+        )
+        base, setpoint = raised.base, raised.setpoint
+        if setpoint is None:
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="room_not_judged")
             return
-        room = min(max(0.0, room - reserved.get(phase, 0.0)) for phase, room in zip(phases, rooms))  # type: ignore[operator]
-        setpoint = amps_at_floor(
-            min(decision.proposed_current_a, again.proposed_current_a, base + room) + 1e-9,
-            self._charger_floor_a(charger_entry_id),
-        )
-        if setpoint <= base or (previous_setpoint is not None and setpoint <= previous_setpoint):
+        if not is_a_raise(setpoint, base=base, previous_setpoint=previous_setpoint):
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="not_a_raise")
             return
         guarded = self._step_guard_for(charger_entry_id).guard(
@@ -504,7 +517,7 @@ class Lowering:
                 guarded.rule,
             )
             setpoint = amps_at_floor(guarded.proposed_a + 1e-9, self._charger_floor_a(charger_entry_id))
-            if setpoint <= base or (previous_setpoint is not None and setpoint <= previous_setpoint):
+            if not is_a_raise(setpoint, base=base, previous_setpoint=previous_setpoint):
                 self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail=guarded.rule)
                 return
         decision = replace(decision, proposed_current_a=float(setpoint))
@@ -554,13 +567,13 @@ class Lowering:
         write = await charger_controller.async_apply_regulated_current(
             setpoint,
             # The import target's urgent lowering is no fuse matter: a write the charger refuses is retried, never a stop.
-            must_lower=(
-                is_import_overload(decision)
-                or damping.reason == "protection"
-                or (
-                    damping.reason == "urgent"
-                    and not (target_pause or self._target_lowering(decision, previous_setpoint))
-                )
+            must_lower=write_must_lower(
+                decision=decision,
+                damping_reason=damping.reason,
+                target_pause=target_pause,
+                target_lowering=damping.reason == "urgent"
+                and not target_pause
+                and self._target_lowering(decision, previous_setpoint),
             ),
         )
         if not write.written:

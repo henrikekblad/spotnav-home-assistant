@@ -19,11 +19,12 @@ from ...planning.auto_settings import MANUAL_START, MANUAL_STOP
 from ...runtime import controller_for, domain_data
 from ...util import amps_at_floor
 from ..measurement_source import PhaseMeasurementSource
-from ..regulator import is_import_overload, RegulatorDecision
+from ..regulator import RegulatorDecision
 from ..site_capacity import SiteCapacityResult
 from ..site_membership import SiteMembershipConflict
+from .decide.overload import is_must_lower
 from .const import (
-    REASON_MAGNITUDE_LOWERING, RELEASED_UNTIL_UNPLUG, RELEASED_UNTIL_UNPLUG_LATEST_HOUR, RELEASED_UNTIL_UNPLUG_LEAST,
+    RELEASED_UNTIL_UNPLUG, RELEASED_UNTIL_UNPLUG_LATEST_HOUR, RELEASED_UNTIL_UNPLUG_LEAST,
     SHUTDOWNS_KEY,
 )
 
@@ -113,10 +114,8 @@ def _current_write_lock(charger_controller: Any) -> tuple[float, float, float | 
         return 0.0, 0.0, None
 
 def _must_lower(decision: RegulatorDecision) -> bool:
-    """Whether `decision` lowers a charger for an overload: an import overload (`is_import_overload`), or one by |I|
-    where the direction is not known (`REASON_MAGNITUDE_LOWERING`). Neither is held by anything that is not about
-    safety; both are re-checked on the fresh reading before they are written."""
-    return is_import_overload(decision) or decision.reason == REASON_MAGNITUDE_LOWERING
+    """Whether `decision` lowers a charger for an overload (`decide.overload.is_must_lower`)."""
+    return is_must_lower(decision)
 
 def _shutdowns(hass: HomeAssistant) -> dict[str, asyncio.Task[None]]:
     return hass.data.setdefault(SHUTDOWNS_KEY, {})
