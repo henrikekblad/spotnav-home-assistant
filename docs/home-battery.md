@@ -50,7 +50,7 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | EcoFlow PowerOcean | EF-PowerOcean-TcpModbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | The EcoFlow app is locked while SpotNav controls. |
 | Kostal Plenticore | Kostal Plenticore Battery Control (HACS) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Needs the installer setting *External via protocol (Modbus TCP)*. |
 | Fronius Gen24 (BYD, Reserva) | Fronius (core, Home Assistant 2026.11 or later) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No sale yet. |
-| Sofar, Growatt, Sungrow, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
+| Sofar, Growatt, Sungrow, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Sessy, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
 
 "Mapped" means SpotNav has the commands, read from the integration's source, behind the same switch and the same
 check: nothing is written until a hardware test has passed on your plant and its result was approved with a control

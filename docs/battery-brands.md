@@ -234,6 +234,18 @@ either:
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.
 
+## Sessy, RCT Power, Varta, LuxPower and Zonneplan (read only)
+
+**Read only.** SpotNav reads these batteries for the battery plan in shadow and the signal, and writes nothing to them.
+Each is read from its integration's source and not yet tested on a battery: [tell us](supported.md) how yours reads.
+
+- **Sessy** (the Netherlands), with the HACS integration Sessy (PimDoos/ha-sessy), locally over the Sessy dongle.
+  SpotNav reads the level, the battery power, the charged and discharged energy and the minimum state of charge (newer
+  firmware). The size and the ratings are learnt: the minimum and maximum power are your settings, not the unit's
+  rating. The battery counts as free only while its power strategy is *Null on the meter*; under *Dynamic* (Sessy's
+  own price schedule), *Eco*, *SessyConnect*, *Idle* or *API* (someone else's setpoint, such as Omnibattery or evcc)
+  SpotNav shows it as run by someone else.
+
 ## FoxESS
 
 **FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): limits only, never run on a

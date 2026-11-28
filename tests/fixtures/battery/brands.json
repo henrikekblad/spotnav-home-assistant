@@ -4157,5 +4157,134 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "sessy": {
+  "_source": "PimDoos/ha-sessy d9d908d (1.0.6, sessypy 0.2.6): unique ids `sessy-<dongle serial>-sensor-<English name without spaces>`, lower-cased, on every platform (`entity.py`); the battery's entities on the \"Sessy Battery\" device, manufacturer \"Sessy\". Not a real registry; built from the source.",
+  "platform": "sessy",
+  "manufacturer": "Sessy",
+  "battery": "sensor.sessy_battery_ab12_power",
+  "entities": [
+   {
+    "entity_id": "sensor.sessy_battery_ab12_power",
+    "unique_id": "sessy-ab12cd34-sensor-power",
+    "device": "sb",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_charge_power",
+    "unique_id": "sessy-ab12cd34-sensor-chargepower",
+    "device": "sb",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_discharge_power",
+    "unique_id": "sessy-ab12cd34-sensor-dischargepower",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_state_of_charge",
+    "unique_id": "sessy-ab12cd34-sensor-stateofcharge",
+    "device": "sb",
+    "state": "64.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_charged_energy",
+    "unique_id": "sessy-ab12cd34-sensor-chargedenergy",
+    "device": "sb",
+    "state": "1250000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_discharged_energy",
+    "unique_id": "sessy-ab12cd34-sensor-dischargedenergy",
+    "device": "sb",
+    "state": "1100000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_external_power",
+    "unique_id": "sessy-ab12cd34-sensor-externalpower",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.sessy_battery_ab12_power_strategy",
+    "unique_id": "sessy-ab12cd34-sensor-powerstrategy",
+    "device": "sb",
+    "state": "nom",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_minimum_state_of_charge",
+    "unique_id": "sessy-ab12cd34-sensor-minimumstateofcharge",
+    "device": "sb",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_maximum_power",
+    "unique_id": "sessy-ab12cd34-sensor-maximumpower",
+    "device": "sb",
+    "state": "2200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_minimum_power",
+    "unique_id": "sessy-ab12cd34-sensor-minimumpower",
+    "device": "sb",
+    "state": "50",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_power_setpoint",
+    "unique_id": "sessy-ab12cd34-sensor-powersetpoint",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sessy",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

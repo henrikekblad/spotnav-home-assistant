@@ -495,6 +495,20 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `givenergy_local` (per battery module); the firmware (GivTCP gives it as an attribute, `givenergy_local` as the device's
   `sw_version`, which is read from the registry). The cloud `ge_cloud` has one entity per cloud setting under the cloud's own
   names and is not read.
+* Sessy (Dutch, 5 kWh units), `sessy` (PimDoos/ha-sessy `d9d908d`, 1.0.6, library sessypy 0.2.6, local HTTP to the unit's
+  dongle, read 2026-11-28): read only. Unique id `sessy-<dongle serial>-<suffix>`, lower-cased, the suffix `sensor-` and the
+  entity's English name without spaces on every platform (`entity.py`), numbers and selects too; the battery's entities sit
+  on the dongle's "Sessy Battery" device (manufacturer "Sessy"). The level is `sensor-stateofcharge` (%, the API's unit
+  interval times 100). The battery's power is `sensor-power` (W, the API's `sessy.power` as it is), discharge-positive: the
+  integration's own "Charge Power" is that value's negative part and "Discharge Power" its positive part (`util.py`
+  `only_negative_as_positive`, `only_positive`), so it is negated; sign from the source, unverified on a unit. The counters
+  are `sensor-chargedenergy` and `sensor-dischargedenergy` (Wh, `sessy_energy.import_wh` and `export_wh`, total increasing),
+  read only where the unit's firmware has the energy API. The floor is the number `sensor-minimumstateofcharge` (%, the
+  setting `min_soc`, newer firmware only). No size and no rating is an entity: the numbers `sensor-maximumpower` and
+  `sensor-minimumpower` (W) are the person's settings, so both are learnt. The mode is the select `sensor-powerstrategy`
+  (the strategy's name without `POWER_STRATEGY_`, lower-cased): free only in `nom` (null on the meter, the unit's own
+  self-consumption); `roi` is Sessy's dynamic price schedule, `eco` its eco charging, `sessy_connect` Sessy's cloud,
+  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, evcc). The power setpoint number is not read.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1723,10 +1737,34 @@ GIVENERGY: Final = Adapter(
     ),
 )
 
+def _sessy(key: str, *domains: str) -> Match:
+    """`sessy-<dongle serial>-<key>`: the key with the `sensor-` the integration puts before every name, on every
+    platform."""
+    return Match(domains or ("sensor",), re.compile(rf"^sessy-.+-{re.escape(key)}$"))
+
+
+#: Sessy through `sessy` (see the module): read only.
+SESSY: Final = Adapter(
+    brand="sessy",
+    label="Sessy",
+    platforms=("sessy",),
+    facts={
+        "soc": _sessy("sensor-stateofcharge"),
+        "charged_total": _sessy("sensor-chargedenergy"),
+        "discharged_total": _sessy("sensor-dischargedenergy"),
+    },
+    modes=(
+        # Null on the meter is the unit's own self-consumption; every other strategy is Sessy's, the cloud's or someone's.
+        ModeRule(_sessy("sensor-powerstrategy", "select"), frozenset({"nom"}), "power strategy"),
+    ),
+    reserves=(ReserveSource(_sessy("sensor-minimumstateofcharge", "number")),),
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY,
 )
 
 

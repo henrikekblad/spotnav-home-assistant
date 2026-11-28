@@ -96,6 +96,7 @@ UPSTREAMS: dict[str, Source] = {
     "omnibattery": _hacs("ffunes/Omnibattery"),
     "sonnenbatterie": _hacs("weltmeyer/ha_sonnenbatterie"),
     "emaldo": _hacs("wertigpar/ha-emaldo"),
+    "sessy": _hacs("PimDoos/ha-sessy", "PimDoos/sessypy"),
     "alphaess_modbus": _hacs("senalse/ha-alphaess-modbus"),
     "alphaess": _hacs("CharlesGillanders/homeassistant-alphaESS"),
     "e3dc_rscp": _hacs("torbennehmer/hacs-e3dc"),

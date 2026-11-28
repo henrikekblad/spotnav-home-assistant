@@ -203,6 +203,7 @@ NAMES: dict[str, str] = {
     "anker_solix": "Anker Solix",
     "sonnenbatterie": "sonnenBatterie",
     "emaldo": "Emaldo",
+    "sessy": "Sessy",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1033,6 +1034,17 @@ OVERVIEW: tuple[Overview, ...] = (
         note="Joins Tibber's virtual power plant, which refuses mode changes while it runs. The size is read only "
         "when its disabled sensor is enabled, the energy counters are Home Assistant's own sums and not read, and "
         "the ratings are one figure, the stack's maximum power.",
+    ),
+    Overview(
+        "Sessy",
+        "`sessy`, HACS (PimDoos/ha-sessy), local over the Sessy dongle's HTTP API",
+        keys=("sessy",),
+        adapter="sessy",
+        control="Not mapped: read only. A power setpoint and the power strategy exist locally (evcc drives the "
+        "strategy); no timeout of a setpoint is documented",
+        note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
+        "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
+        "the ratings are learnt.",
     ),
     Overview(
         "Emaldo (cloud)",

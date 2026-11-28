@@ -948,6 +948,10 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     BatteryRow(
         ("givenergy_local",), _re(r"^[a-z]{2}\d{4}[a-z]\d{3}_p_battery$"), inverted=True, label="GivEnergy (local Modbus)"
     ),
+    # Sessy (`sessy`, PimDoos/ha-sessy `d9d908d`): `sessy-<serial>-sensor-power`, the API's `sessy.power` as it is, whose
+    # negative part the integration names "Charge Power" and its positive part "Discharge Power" (`util.py`): so
+    # discharge-positive and negated. The dongle's P1 and CT meter powers have other names. Sign unverified on hardware.
+    BatteryRow(("sessy",), _re(r"^sessy-.+-sensor-power$"), inverted=True, label="Sessy"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery

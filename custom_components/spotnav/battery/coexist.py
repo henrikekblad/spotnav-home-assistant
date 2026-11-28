@@ -72,6 +72,9 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   replace slot by slot, a manual sale, an emergency charge, and the grid services (FCR-N, FCR-D, mFRR) Emaldo runs with
   its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community driver emaldo-local (johanneswilm `abfff0a`)
   replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
+* Sessy's own control is its power strategy: Dynamic (`roi`, the unit's own price schedule from the day-ahead prices),
+  Eco charging, Sessy Connect (Sessy's cloud) and an outside setpoint over its local API (`api`), beside null on the
+  meter, its self-consumption (PimDoos/ha-sessy `d9d908d`, `select.py`, sessypy 0.2.6 `SessyPowerStrategy`).
 * E3/DC's own control is the portal's AI360 and Smart-Charge (price-driven charging that "overrides external charge
   commands", the E3DC Maestro README and evcc's template note), the idle periods and the weather-regulated charge;
   none of them is readable from Home Assistant. `e3dc_maestro` (TommiG1 `72c9754`) is a controller that calls
@@ -152,6 +155,8 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     # beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
     Coexistence("emaldo_local", "Emaldo (emaldo-local)", (),
                 "emaldo-local's policy engine (idle, charge, discharge, its optimize planner), or Emaldo's app in its bridge role"),
+    Coexistence("sessy", "Sessy", ("sessy",),
+                "Sessy app and portal: Dynamic (its own price schedule), Eco charging and Sessy Connect"),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),
     Coexistence("sonnen", "sonnen", ("sonnenbatterie",), "sonnen app: time-of-use and its own optimization mode", ("Tibber VPP [V]",)),

@@ -487,6 +487,8 @@ PLAN_REASON = {
     "sma": "no_capacity",
     # GivEnergy's size is not read (misreported on some packs); the rating is the inverter's maximum battery rate: learnt.
     "givenergy": "no_capacity",
+    # Sessy states neither a size nor a rating (its power numbers are settings): learnt.
+    "sessy": "no_capacity",
 }
 
 
