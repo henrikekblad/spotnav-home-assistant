@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
+from ...core.clock import stamp_after_step_back
 from ..commands import WATCHDOG_S, BrandControl, Native
 from ..learned import SOURCE_LEARNED
 from ..ledger import Ledger
@@ -165,6 +166,11 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
 
     def step(self, inputs: ExecInputs) -> StepResult:
         now = inputs.now
+        released = stamp_after_step_back(self.state.released_at, now, self.rearm_s)
+        if released != self.state.released_at:
+            # The clock stepped back further than the re-arm: the hand-back counts as now, so neither the re-arm nor a
+            # block that clears by itself waits for the clock to come back (`core/clock.py`). Kept with the state.
+            self.state = replace(self.state, released_at=released)
         self._sense(inputs)
         probing = self._probing(inputs)
         if not probing:

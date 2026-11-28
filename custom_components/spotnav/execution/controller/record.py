@@ -253,7 +253,8 @@ class Record(ChargerHost):
             return
         now = dt_util.utcnow()
         since = self._session_dirty_since
-        if since is None:
+        if since is None or since > now:
+            # A change since a stamp after now (the clock stepped back) waits its delay from now, not for the clock.
             self._session_dirty_since = now
         elif (now - since).total_seconds() >= SESSION_SAVE_DELAY_S:
             self._session_dirty_since = None

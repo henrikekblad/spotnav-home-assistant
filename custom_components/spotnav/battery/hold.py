@@ -47,6 +47,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Final, Literal
 
+from ..core.clock import stamp_after_step_back
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES
 from .commands import SNAPSHOT, Native, control_for
 from .executor import (
@@ -352,6 +353,11 @@ def step(memory: HoldMemory, inputs: HoldInputs) -> tuple[HoldMemory, HoldDecisi
     today = now.date().isoformat()
     if memory.day != today:
         memory = replace(memory, day=today, writes_today=0)
+    changed = stamp_after_step_back(memory.last_change, now, REARM_S)
+    armed = stamp_after_step_back(memory.armed_since, now, ARM_S)
+    if (changed, armed) != (memory.last_change, memory.armed_since):
+        # The clock stepped back further than the re-arm or the arming: counted from now (`core/clock.py`).
+        memory = replace(memory, last_change=changed, armed_since=armed)
     memory = _count_energy(memory, inputs)
     if not inputs.grid_charging:
         memory = replace(memory, noted=())

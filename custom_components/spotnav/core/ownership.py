@@ -62,6 +62,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import ClassVar, Final
 
+from .clock import stamp_after_step_back
 from .events import (
     BalancingDropped,
     BalancingPause,
@@ -462,6 +463,19 @@ def safety_resume_gap_s(session: ChargeSession) -> float:
     return min(SAFETY_RESUME_GAP_S * 2**doublings, SAFETY_RESUME_GAP_MAX_S)
 
 
+def clock_rebased(session: ChargeSession, now: datetime) -> ChargeSession:
+    """The session with each stamp that starts a gap and lies further in the future than that gap taken as stamped
+    `now` (the clock stepped back: `core/clock.stamp_after_step_back`): the safety stop's, and the person hold's last
+    try and its stops. The gap then runs once from the step, never as long as the step. Every decision reads its session
+    through it, and the runner keeps it when the controller reads the safety gap (`SessionRunner.observe_clock`)."""
+    safety = stamp_after_step_back(session.safety_stopped_at, now, safety_resume_gap_s(session))
+    tried = stamp_after_step_back(session.hold_tried_at, now, PERSON_HOLD_STOP_GAP_S)
+    stops = tuple(stamp_after_step_back(sent, now, PERSON_HOLD_WINDOW_S) or sent for sent in session.hold_stop_times)
+    if (safety, tried, stops) == (session.safety_stopped_at, session.hold_tried_at, session.hold_stop_times):
+        return session
+    return session.with_changes(safety_stopped_at=safety, hold_tried_at=tried, hold_stop_times=stops)
+
+
 def window_end_spared(session: ChargeSession) -> bool:
     """Whether a plan window's end leaves the charge running: it is a person's, a Charge-now start's or the sun's, or
     nobody runs one and load balancing holds such a charge back (its regulator still gives it back). The controller
@@ -481,7 +495,7 @@ def decide(session: ChargeSession, event: Event, now: datetime) -> Decision:
     handler = _HANDLERS.get(type(event))
     if handler is None:
         raise TypeError(f"no rule for {type(event).__name__}")
-    new, commands = handler(session, event, now)
+    new, commands = handler(clock_rebased(session, now), event, now)
     return new, commands or (KEEP,)
 
 
@@ -985,7 +999,8 @@ def _balancing_resume(session: ChargeSession, event: BalancingResume, now: datet
         # The guest's amount is delivered: only a charge a person started is given back.
         return session, ()
     if session.held_for_safety and session.safety_stopped_at is not None:
-        # A stop stamped after now (the system clock stepped back) has not served its gap either.
+        # A stop stamped after now (the system clock stepped back) has not served its gap either; one stamped further
+        # ahead than the gap was taken as stamped now (`clock_rebased`).
         since = (now - session.safety_stopped_at).total_seconds()
         if since < safety_resume_gap_s(session):
             return session, ()
