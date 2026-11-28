@@ -96,6 +96,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -2286,6 +2287,11 @@ class HeatControl:
 
     # ---- what is shown
 
+    def _untested_platform(self, entity_id: str | None) -> bool:
+        """Whether the path's entity belongs to an integration whose path has not run on a real heat pump yet."""
+        entry = None if entity_id is None else er.async_get(self.hass).async_get(entity_id)
+        return entry is not None and entry.platform in paths.UNTESTED_PLATFORMS
+
     def status(self) -> dict[str, Any]:
         """The card's `control` block (see `heat/view.py`)."""
         result = None if self.relay is None else self.checks.get(self.relay)
@@ -2296,7 +2302,7 @@ class HeatControl:
             # The path steered (`heat/paths.py`), whether it has yet to run on a real heat pump, and the path's
             # entities that are disabled in their integration (the opt-in's confirm enables them, `heat/optin.py`).
             "path": path,
-            "untested": path in paths.UNTESTED,
+            "untested": path in paths.UNTESTED or self._untested_platform(config.control_entity),
             "enable_entities": optin.describe(self.hass, config),
             # A stored offset that reads other than the household's own value while SpotNav holds nothing (see
             # `_track_home`): `{entity_id, value, home}`, or `None`.

@@ -1426,9 +1426,10 @@ HEAT_PUMPS: tuple[tuple[str, ...], ...] = (
         "Stiebel Eltron, Tecalor",
         "`pail23/stiebel_eltron_isg_component`, HACS",
         "Local (ISG Modbus)",
-        "Not yet; its SG Ready switches fit the SG Ready path",
+        "SG Ready: its two input switches as the SG Ready path (input 2 blocks, input 1 raises), untested",
         "Comfort and eco targets (unverified)",
-        "",
+        "Read too: outdoor, supply, target and return temperatures, room and hot water. The \"SG Ready Active\" switch "
+        "must be on, which SpotNav does not switch. The inputs' meaning is evcc's template's, to be confirmed on a pump.",
     ),
     (
         "Samsung EHS",

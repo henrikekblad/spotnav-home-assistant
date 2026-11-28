@@ -21,6 +21,11 @@ switch. On the paths here both contacts are one entity read two ways, named by a
   default, as the stored settings beside them are, so they are written as **stored settings** (`CLASS_SETTING`), a
   few times a day. The switch is turned on before the first closing and off again when SpotNav hands back, after
   the mode reads normal (`heat/control.py`), and only if SpotNav turned it on.
+* **`sg_ready` on a pump's own inputs, Stiebel Eltron through its ISG** (`stiebel_eltron_isg`, see `heat/adapters.py`):
+  the relay path's SG Ready, both contacts switches, read and written as two relays would be (`detected_paths` offers
+  input 2, the block, as A and input 1, the raise, as B). The inputs act only while the integration's "SG Ready
+  Active" switch is on, which the person turns on once: SpotNav does not write it. Off, a closing has no effect and the
+  check fails on the calculated supply. Not yet run on a real pump: the card says so (`UNTESTED_PLATFORMS`).
 * **`offset`, a heat-curve offset number.** Lowering writes the value found less the depth, raising the value found
   plus the raise step, each read back as exactly what was written (a value someone else set, even a deeper one, is
   theirs: the lowering has ended and nothing is undone).
@@ -82,6 +87,12 @@ ROLE_RAISE: Final = "raise"
 
 #: The paths that have not run on a real heat pump yet: the card says so under the switch.
 UNTESTED: Final = frozenset({PATH_SG_READY_API, PATH_OFFSET})
+#: The pumps whose SG Ready is two writable inputs of their own integration (`adapters.Capability.sg_contact`), offered
+#: as the SG Ready path (`detected_paths`).
+SG_READY_INPUT_BRANDS: Final = frozenset({"stiebel_isg"})
+#: The integrations whose switches, on a path SpotNav knows otherwise, have not run on a real heat pump yet: the card
+#: says untested for them too (`heat/control.py` `status`).
+UNTESTED_PLATFORMS: Final = frozenset({"stiebel_eltron_isg"})
 
 CLASS_SETTING: Final = "setting"
 CLASS_SETPOINT: Final = "setpoint"
@@ -417,6 +428,15 @@ def detected_paths(pump: Any) -> list[dict[str, Any]]:
         modes, switches = found("sg_ready", "number"), found("sg_ready", "switch")
         if len(modes) == 1 and len(switches) == 1:
             out.append({"path": PATH_SG_READY_API, "control_entity": modes[0], "control_entity_b": switches[0]})
+    if pump.brand in SG_READY_INPUT_BRANDS:
+        # SG Ready on the pump's own two writable inputs: offered as the two-contact SG Ready path, A the input that
+        # blocks and B the one that raises (Stiebel's input 2 and input 1, see `heat/adapters.py`).
+        blocks, raises = (
+            [item.entity_id for item in pump.capabilities if item.kind == "sg_ready" and item.method == "switch" and item.sg_contact == contact]
+            for contact in ("a", "b")
+        )
+        if len(blocks) == 1 and len(raises) == 1:
+            out.append({"path": PATH_SG_READY, "control_entity": blocks[0], "control_entity_b": raises[0]})
     if pump.brand in OFFSET_BRANDS:
         offsets = found("offset", "number")
         if len(offsets) == 1:
@@ -453,6 +473,8 @@ __all__ = [
     "ROLE_RAISE",
     "SWITCH_WRITES_DAY",
     "UNTESTED",
+    "UNTESTED_PLATFORMS",
+    "SG_READY_INPUT_BRANDS",
     "Depth",
     "Snapshot",
     "activation_switch",

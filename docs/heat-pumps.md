@@ -39,6 +39,7 @@ in [Supported heat pumps](supported.md#supported-heat-pumps).
 | CTC (EcoZenith, EcoLogic, EcoAir ...) | CTC Heat Pump (BMS) (`ctc_bms`) or CTC Local Easyconf (`ctc_ecozenith`) | Local Modbus. |
 | Panasonic Aquarea | HeishaMon (`aquarea`, MQTT) | Needs the HeishaMon board. The HeishaMon YAML package is not read. |
 | Thermia Genesis (Diplomat Inverter, Mega, Calibra, Atlas ...) | Thermia Genesis (`thermiagenesis`, local Modbus) | Its numbers and sensors are disabled by default, and the integration reads only the enabled ones: enable the readings under "What is read". Pumps on Thermia's older controller or on the Athena platform are not covered. |
+| Stiebel Eltron (WPM, WPM 3i and LWZ controllers) | Stiebel Eltron ISG (`stiebel_eltron_isg`, HACS, local Modbus to the Internet Service Gateway) | Needs the ISG with its Modbus option. Its SG Ready inputs are offered as the SG Ready path, see below. |
 
 ## What is read
 
@@ -350,6 +351,7 @@ its rebound after), and so in the battery's and the cars' plans and the day's re
 | Heating curve offset, stored | NIBE F series 47011 "Heat Offset S1", NIBE S series 40031 "Heating offset climate system 1" (`nibe_heatpump`, local); any other number you choose | the offset: the value found less 2 steps (1 step below −5 °C outdoors), plus 1 step for a raise | at most 24 | the value found written back |
 | Heating curve offset, volatile | CTC, CTC Heat Pump (BMS) (`ctc_bms`) 1023 "Curve adjustment override" | the override: −3 °C (−2 °C below −5 °C outdoors), +2 °C for a raise | at most 24 changes; renewed every 2 minutes while held | the override released |
 | Heating curve offset, stored | Thermia Genesis, Thermia Genesis (`thermiagenesis`, local) "Comfort Wheel Setting" | the comfort wheel (3 °C on the whole curve a step): the value found less 1 step, plus 1 step for a raise, within 10..40 | at most 12 | the value found written back |
+| SG Ready on the pump's own inputs | Stiebel Eltron, Stiebel Eltron ISG (`stiebel_eltron_isg`, local) | switch "SG Ready Input 2" for a block (contact A), "SG Ready Input 1" for a raise (contact B), as two relays would be | at most 6 switchings (both inputs together) | both inputs off |
 
 SpotNav finds these entities on the pump: under **Control** a path the pump has is marked **Found on the heat pump**,
 and choosing it fills its entities in. Through NIBE's cloud (myUplink) nothing is steered, and CTC Local Easyconf
@@ -390,6 +392,21 @@ it turned on off anyway: with the switch off the pump no longer acts on the mode
 way, and the mode is written back to normal once it can be. A switch that was on before SpotNav came is not
 SpotNav's to turn off. Whether the pump keeps these two registers through a power cut is
 not said in the integration's register list, so they are written as stored settings: a few times a day.
+
+### SG Ready on a Stiebel Eltron's inputs (ISG)
+
+The Stiebel Eltron ISG integration has SG Ready's two inputs as switches, so no relays or wiring are needed. SpotNav
+offers them as the **SG Ready** path: choosing it fills **SG Ready Input 2** in as contact A (the block) and **SG Ready
+Input 1** as contact B (the raise). That order is the reverse of two wired relays: input 2 alone is Stiebel's state 1
+(the frost-protection block), input 1 alone state 3 (raised) and both off state 2 (normal). The mapping comes from
+evcc's Stiebel template, as Stiebel's own Modbus document is not public: **confirming it is the first thing to do on a
+real pump** (the integration's **SG Ready State** sensor shows the state the pump is in).
+
+Everything else is the SG Ready path's: the same rules, the check, both inputs off as every way out and (1,1) never.
+Before you turn **Control the heat** on, turn the integration's **SG Ready Active** switch on yourself: the inputs do
+nothing while it is off, SpotNav does not switch it, and with it off the check finds no effect and control stays off.
+The pump follows SG Ready only in its automatic (programme) mode and in hot-water mode, not in comfort mode
+(evcc's notes on the same controller). The card marks the path untried on this integration.
 
 ### The heating curve offset
 
