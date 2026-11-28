@@ -1217,6 +1217,16 @@ def test_a_balancing_stop_remembers_the_charge_it_holds_back(owner, code, was_on
             ),
             True,
         ),
+        # A safety stop stamped after now (the clock stepped back): its gap has not elapsed (refactor finding S3-2).
+        (
+            ChargeSession(
+                balancing_paused=True,
+                paused_origin="person",
+                held_for_safety=True,
+                safety_stopped_at=T0 + timedelta(seconds=5),
+            ),
+            False,
+        ),
         # 2.5.7: the plan's and a top-off's charge stopped for safety keep the same gap.
         *(
             (

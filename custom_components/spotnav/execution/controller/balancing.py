@@ -325,8 +325,8 @@ class Balancing(ChargerHost):
 
         * the charger already carries it: `not_needed`;
         * it carries something higher and balancing never wrote to it: `not_needed`, not ours to change;
-        * otherwise it is written and read back; only a read-back that carries it is `restored`. A refused
-          or unconfirmed write is `failed` with a stable code.
+        * otherwise it is written and read back; a write the charger carries (`assigned`, or `unchanged`: it already
+          did) is `restored`, on OCPP as on an adapter. A refused or unconfirmed write is `failed` with a stable code.
         """
         async with self._lock:
             return await self._restore_current_locked(lowered_by_balancing=lowered_by_balancing)
@@ -349,7 +349,7 @@ class Balancing(ChargerHost):
             return answer
         assert target is not None  # `restore_before_write` answers whenever there is no target
         outcome = await self._async_assign_current_outcome(amps_at_floor(target, self.min_current_a), verify=True)
-        return decide.restore_after_write(outcome, ocpp=True, actual=actual, target=target)
+        return decide.restore_after_write(outcome, actual=actual, target=target)
 
     async def _restore_adapter_current_locked(
         self, target: int | None, *, lowered_by_balancing: bool
@@ -369,7 +369,7 @@ class Balancing(ChargerHost):
         outcome = await self._async_assign_current_outcome(
             amps_at_floor(target, self.min_current_a), verify=True, reason=WRITE_RESTORE
         )
-        return decide.restore_after_write(outcome, ocpp=False, actual=actual, target=target)
+        return decide.restore_after_write(outcome, actual=actual, target=target)
 
     async def _async_read_assigned_current(self) -> tuple[str, int, str] | None:
         """Read the charger's `AssignedCurrent` slot (OCPP only)."""

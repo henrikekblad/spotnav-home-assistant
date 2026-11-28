@@ -19,7 +19,8 @@ T0 = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 @pytest.mark.parametrize(
     ("since", "settling"),
     [(None, False), (T0, True), (T0 - timedelta(seconds=29), True), (T0 - timedelta(seconds=30), False),
-     (T0 + timedelta(seconds=1), False)],
+     # A stop stamped after now (the clock stepped back): its settle has not elapsed (refactor finding S3-2).
+     (T0 + timedelta(seconds=1), True), (T0 + timedelta(hours=1), True)],
 )
 def test_stop_settling(since: datetime | None, settling: bool) -> None:
     assert decide.stop_settling(since, T0, 30.0) is settling
@@ -40,27 +41,28 @@ def test_stop_deferred(defer: bool, needed: bool, observed: bool | None, deferre
 
 
 @pytest.mark.parametrize(
-    ("needed", "urgent", "balancing", "pending", "observed", "settling", "send", "start", "unobserved"),
+    ("needed", "urgent", "pending", "observed", "settling", "send", "start", "unobserved"),
     [
         # A charge to stop: sent, unless an automatic stop meets one of ours still settling.
-        (True, False, False, False, True, False, "send", False, False),
-        (True, False, False, False, True, True, "settled", False, False),
-        (True, True, False, False, True, True, "send", False, False),
-        (True, False, True, False, True, True, "settled", False, False),
-        # A start of ours unanswered: an urgent stop or balancing's pause answers it; an automatic one does not.
-        (False, True, False, True, False, False, "send", True, False),
-        (False, False, True, True, False, True, "settled", True, False),
-        (False, False, False, True, False, False, "unfed", False, False),
+        (True, False, False, True, False, "send", False, False),
+        (True, False, False, True, True, "settled", False, False),
+        (True, True, False, True, True, "send", False, False),
+        # A start of ours unanswered: any stop answers it, an automatic one (a window's end, a re-arm, a target)
+        # too, so a start that lands late never runs past the stop (refactor finding S3-1).
+        (False, True, True, False, False, "send", True, False),
+        (False, False, True, False, True, "settled", True, False),
+        (False, False, True, False, False, "send", True, False),
+        (False, False, True, None, False, "send", True, False),
         # Nothing to stop: the core still hears of a stop while the control reads something.
-        (False, True, False, False, False, False, "unfed", False, False),
-        (False, True, False, False, None, False, "nothing", False, True),
-        (False, False, False, True, None, True, "nothing", False, True),
+        (False, True, False, False, False, "unfed", False, False),
+        (False, False, False, False, False, "unfed", False, False),
+        (False, True, False, None, False, "nothing", False, True),
+        (False, False, False, None, True, "nothing", False, True),
     ],
 )
 def test_plan_stop(
     needed: bool,
     urgent: bool,
-    balancing: bool,
     pending: bool,
     observed: bool | None,
     settling: bool,
@@ -71,7 +73,6 @@ def test_plan_stop(
     plan = decide.plan_stop(
         stop_needed=needed,
         urgent=urgent,
-        balancing=balancing,
         start_pending=pending,
         control_observation=observed,
         settling=settling,

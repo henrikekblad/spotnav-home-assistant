@@ -73,10 +73,6 @@ else:
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 class Regulation(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
@@ -264,8 +260,7 @@ class Regulation(_Host):
         charger = controller_for(self.hass, charger_entry_id)
         if charger is None:
             return charger_floor_a(None, None)
-        running = getattr(charger, "running_min_current_a", None)
-        return charger_floor_a(running, None if _is_number(running) else getattr(charger, "min_current_a", None))
+        return charger_floor_a(getattr(charger, "running_min_current_a", None), getattr(charger, "min_current_a", None))
 
     def charger_min_current_a(self, charger_entry_id: str) -> float:
         """The charger's minimum current: the wiring's, else its own floor (`_charger_floor_a`: 6 A, a DC charger's

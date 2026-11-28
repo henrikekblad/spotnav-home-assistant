@@ -126,7 +126,8 @@ class Phases(_Host):
         `DEAD_PHASE_HOLD_S` (at least twice the site's maximum age) once since the start: a three-phase meter that
         reads 0 on L2 and L3 for a moment (a restart with L1 read first, a failed poll written as 0, a template's
         default) is still a three-phase site, whose phases are then missing and never left unwatched. After that
-        the evidence counts at once whenever it is read again. It never counts once L2 or L3 was seen live since
+        the evidence counts at once whenever it is read again, and a reading that is no evidence (a voltage missing
+        for a pass) keeps the site on L1 meanwhile. It never counts once L2 or L3 was seen live since
         the start (its voltage read, or a charger drawing on more than one phase): a supply that had three phases
         has them still, whatever its meter reads now."""
         now_s = self._yield_now()

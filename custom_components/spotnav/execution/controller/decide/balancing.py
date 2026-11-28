@@ -9,7 +9,6 @@ from datetime import datetime
 from typing import Literal
 
 from ...charger_outcomes import (
-    ASSIGN_ASSIGNED,
     ASSIGN_NO_TARGET,
     ASSIGN_RATE_LIMITED,
     ASSIGN_READ_FAILED,
@@ -152,11 +151,12 @@ def safety_gap_running(
     *, held_for_safety: bool, safety_stopped_at: datetime | None, now: datetime, gap_s: float
 ) -> bool:
     """Whether the charge balancing holds back was stopped for safety less than `gap_s` ago: its resume is refused
-    until then."""
+    until then. A stop stamped after now (the system clock stepped back) has not served its gap: the charge stays held
+    until the clock reaches the stamp and the gap after it (the core's rule, `core/ownership._balancing_resume`)."""
     if not held_for_safety or safety_stopped_at is None:
         return False
     since = (now - safety_stopped_at).total_seconds()
-    return 0 <= since < gap_s
+    return since < gap_s
 
 
 def restore_unavailable(code: str, *, target: int | None, lowered_by_balancing: bool) -> CurrentRestore:
@@ -195,10 +195,10 @@ def restore_before_write(
     return None
 
 
-def restore_after_write(outcome: str, *, ocpp: bool, actual: int | None, target: int) -> CurrentRestore:
-    """The restore's answer from its verified write: restored only when the read-back carries it (OCPP's `assigned`;
-    an adapter's write in effect and confirmed), else failed with the write's code."""
-    restored = outcome == ASSIGN_ASSIGNED if ocpp else outcome in IN_EFFECT_OUTCOMES and outcome != ASSIGN_UNCONFIRMED
-    if restored:
+def restore_after_write(outcome: str, *, actual: int | None, target: int) -> CurrentRestore:
+    """The restore's answer from its verified write, one rule for OCPP and an adapter: restored when the charger
+    carries it (`assigned`, or `unchanged`: it already did), else failed with the write's code (an `unconfirmed` write
+    too: the read-back did not show it)."""
+    if outcome in IN_EFFECT_OUTCOMES and outcome != ASSIGN_UNCONFIRMED:
         return CurrentRestore(RESTORE_RESTORED, None, actual, target)
     return CurrentRestore(RESTORE_FAILED, outcome, actual, target)

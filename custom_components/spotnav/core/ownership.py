@@ -985,8 +985,9 @@ def _balancing_resume(session: ChargeSession, event: BalancingResume, now: datet
         # The guest's amount is delivered: only a charge a person started is given back.
         return session, ()
     if session.held_for_safety and session.safety_stopped_at is not None:
+        # A stop stamped after now (the system clock stepped back) has not served its gap either.
         since = (now - session.safety_stopped_at).total_seconds()
-        if 0 <= since < safety_resume_gap_s(session):
+        if since < safety_resume_gap_s(session):
             return session, ()
     # The charge balancing paused goes on as what it was; nobody's stays nobody's (the charger's own once it is
     # seen charging), never a Charge-now start a window's end would spare.

@@ -150,8 +150,9 @@ def test_assumed_balancing_current(
         (True, T0 - timedelta(seconds=299), 300, True),
         (True, T0 - timedelta(seconds=300), 300, False),
         (True, T0, 300, True),
-        # A stop stamped after now (a clock step back) is no gap running.
-        (True, T0 + timedelta(seconds=5), 300, False),
+        # A stop stamped after now (the clock stepped back): its gap has not elapsed (refactor finding S3-2).
+        (True, T0 + timedelta(seconds=5), 300, True),
+        (True, T0 + timedelta(seconds=900), 300, True),
     ],
 )
 def test_safety_gap_running(held: bool, stopped_at: datetime | None, gap_s: float, running: bool) -> None:
@@ -193,19 +194,17 @@ def test_restore_before_write(
 
 
 @pytest.mark.parametrize(
-    ("outcome", "ocpp", "restored"),
+    ("outcome", "restored"),
     [
-        (ASSIGN_ASSIGNED, True, True),
-        (ASSIGN_UNCHANGED, True, False),
-        (ASSIGN_UNCONFIRMED, True, False),
-        (ASSIGN_ASSIGNED, False, True),
-        (ASSIGN_UNCHANGED, False, True),
-        (ASSIGN_UNCONFIRMED, False, False),
-        (ASSIGN_RATE_LIMITED, False, False),
+        (ASSIGN_ASSIGNED, True),
+        # One rule for OCPP and an adapter: a write the charger already carried is restored (refactor finding S3-3).
+        (ASSIGN_UNCHANGED, True),
+        (ASSIGN_UNCONFIRMED, False),
+        (ASSIGN_RATE_LIMITED, False),
     ],
 )
-def test_restore_after_write(outcome: str, ocpp: bool, restored: bool) -> None:
-    answer = decide.restore_after_write(outcome, ocpp=ocpp, actual=6, target=10)
+def test_restore_after_write(outcome: str, restored: bool) -> None:
+    answer = decide.restore_after_write(outcome, actual=6, target=10)
     if restored:
         assert answer == CurrentRestore(RESTORE_RESTORED, None, 6, 10)
     else:

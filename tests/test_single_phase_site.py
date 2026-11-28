@@ -331,10 +331,14 @@ async def test_a_derived_site_whose_l2_and_l3_read_0_v_runs_on_l1_after_the_hold
     for _ in range(3):
         assert site.site_phases == SINGLE_PHASE
 
-    # Unknown is no evidence: three phases while it lasts, and L1 alone at once when the 0 V is read again.
+    # Unknown is no evidence either way: the held site stays on L1 while it lasts, an L2 unknown as an L1 voltage
+    # missing for a pass (refactor finding, step 3: `dead_phase_step`), and only a live phase ends the hold.
     hass.states.async_set("sensor.gx_l2_voltage", "unknown", {"unit_of_measurement": "V"})
-    assert _judged(site) == PHASES
+    assert _judged(site) == SINGLE_PHASE
     hass.states.async_set("sensor.gx_l2_voltage", "0", {"unit_of_measurement": "V"})
+    hass.states.async_set("sensor.gx_l1_voltage", "unavailable", {"unit_of_measurement": "V"})
+    assert _judged(site) == SINGLE_PHASE
+    hass.states.async_set("sensor.gx_l1_voltage", "231", {"unit_of_measurement": "V"})
     assert _judged(site) == SINGLE_PHASE
     assert len([record for record in caplog.records if "held as single-phase" in record.getMessage()]) == 1
 

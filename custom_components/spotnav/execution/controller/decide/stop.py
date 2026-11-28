@@ -13,11 +13,12 @@ from ..const import EXECUTION_STOP_HELD_AT_FLOOR
 
 def stop_settling(settle_since: datetime | None, now: datetime, settle_s: float) -> bool:
     """Whether a stop of ours went out less than `settle_s` ago and nothing has started the charge since
-    (`settle_since` is cleared then): another stop now is the same off decision."""
+    (`settle_since` is cleared then): another stop now is the same off decision. A stop stamped after now (the
+    system clock stepped back) has not settled yet: the shell counts it from now (`_stop_settling`)."""
     if settle_since is None:
         return False
     elapsed = (now - settle_since).total_seconds()
-    return 0 <= elapsed < settle_s
+    return elapsed < settle_s
 
 
 def stop_deferred(*, defer_unready: bool, stop_needed: bool, control_observation: bool | None) -> bool:
@@ -45,15 +46,16 @@ def plan_stop(
     *,
     stop_needed: bool,
     urgent: bool,
-    balancing: bool,
     start_pending: bool,
     control_observation: bool | None,
     settling: bool,
 ) -> StopPlan:
-    """The stop's route. A person's, a safety stop (`urgent`) or load balancing's pause (`balancing`) also goes out while
-    a start of ours is unanswered (the control still reads off, and the start would land after a stop that sent
-    nothing). A stop of an automatic decision while another settles sends nothing; an urgent one always goes out."""
-    start_on_its_way = (urgent or balancing) and not stop_needed and start_pending
+    """The stop's route. Any stop also goes out while a start of ours is unanswered (the control still reads off, and
+    the start would land after a stop that sent nothing): a person's, a safety stop (`urgent`), load balancing's pause,
+    and an automatic decision's (a window's end, a re-arm outside the windows, a target), so a start that lands late
+    never runs past it. A stop of an automatic decision while another settles sends nothing; an urgent one always goes
+    out."""
+    start_on_its_way = not stop_needed and start_pending
     needed = stop_needed or start_on_its_way
     unobserved = not needed and control_observation is None
     if needed and not urgent and settling:

@@ -20,10 +20,11 @@ def _number(value: object) -> bool:
 
 def charger_floor_a(running_floor: object, start_floor: object) -> float:
     """A charger's own floor: its running minimum where it reports one (`running_min_current_a`), else its start floor
-    (`min_current_a`), taken only below the 6 A of an AC charger and above nothing; else 6 A."""
-    floor = running_floor if _number(running_floor) else start_floor
-    if _number(floor) and 0.0 < floor < DEFAULT_MIN_CURRENT_A:  # type: ignore[operator]
-        return float(floor)  # type: ignore[arg-type]
+    (`min_current_a`), each taken only below the 6 A of an AC charger and above nothing; else 6 A. A running minimum
+    outside that range is no floor of its own and leaves the start floor below 6 A as it is."""
+    for floor in (running_floor, start_floor):
+        if _number(floor) and 0.0 < floor < DEFAULT_MIN_CURRENT_A:  # type: ignore[operator]
+            return float(floor)  # type: ignore[arg-type]
     return DEFAULT_MIN_CURRENT_A
 
 

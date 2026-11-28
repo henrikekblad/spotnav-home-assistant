@@ -65,7 +65,6 @@ class Stop(ChargerHost):
             clear_schedule=clear_schedule,
             urgent=urgent,
             defer_unready=defer_unready,
-            balancing=balancing,
             by_person=by_person,
         )
 
@@ -75,7 +74,6 @@ class Stop(ChargerHost):
         clear_schedule: bool = False,
         urgent: bool = False,
         defer_unready: bool = False,
-        balancing: bool = False,
         by_person: bool = False,
     ) -> None:
         """The stop itself, with the operation lock held: stop charging, optionally removing the saved
@@ -111,14 +109,13 @@ class Stop(ChargerHost):
         # What cannot be read (a restart before the charger's entities exist) says nothing about whether the charge is
         # still running, so its owner survives until it can be seen.
         was_owner = self._core_owner
-        # A person's, a safety stop (`urgent`) or load balancing's pause (`balancing`) also goes out while a Start of
-        # ours is unanswered: the control still reads off, and the start would land after a stop that sent nothing
-        # (05:15 on 2026-11-01: a pause five seconds after the window's start, the car then charging against it).
-        # Sent, it answers that start: nothing awaits the start's answer any more.
+        # Any stop also goes out while a Start of ours is unanswered: the control still reads off, and the start would
+        # land after a stop that sent nothing (05:15 on 2026-11-01: a pause five seconds after the window's start, the
+        # car then charging against it; a window's end would let the late start run past it the same way). Sent, it
+        # answers that start: nothing awaits the start's answer any more.
         plan = decide.plan_stop(
             stop_needed=stop_needed,
             urgent=urgent,
-            balancing=balancing,
             start_pending=self.start_pending,
             control_observation=self._control_observation,
             settling=self._stop_settling(),
