@@ -18,8 +18,8 @@ when a day is worth asking for ([schedule_authority]).
 * Great Britain's Octopus rates, any import tariff, through the Octopus Energy integration ([OctopusProvider],
   `providers/octopus.py`):
   the customer's own meter's rates, on the Paris day (23:00 to 23:00 UK time);
-* Zonneplan's dynamic tariff through the Zonneplan integration ([ZonneplanProvider], `providers/zonneplan.py`):
-  the all-in prices it already holds, on the Amsterdam day, for the area `NL-ZONNEPLAN` only;
+* Zonneplan's dynamic tariff through a Zonneplan integration, Home Assistant's own (its action) or HACS's (its
+  tariff sensor) ([ZonneplanProvider], `providers/zonneplan.py`): the all-in prices it already holds, on the Amsterdam day, for the area `NL-ZONNEPLAN` only;
 * Spain's and Portugal's day-ahead prices through Home Assistant's own `omie` integration ([OmieProvider],
   `providers/omie.py`): asked like Nord Pool, on the CET day, without a key.
 
@@ -30,8 +30,9 @@ domain and no action, so it does not count); OMIE for Spain's and Portugal's day
 loaded with its action; else ENTSO-E for an area the platform
 publishes while a key is set that it has not rejected; else **none**: the area has no source, nothing is asked for,
 and its notice names the action that gives it one. There is no fallback from one to the other within an attempt.
-The choice is taken again whenever a `nordpool`, `pvpc_hourly_pricing`, `octopus_energy`, `zonneplan_one` or `omie`
-entry is added, removed, loaded or unloaded, or the `nordpool` or `omie` action registered or removed (Home Assistant's `SIGNAL_CONFIG_ENTRY_CHANGED`, which it sends for each of those,
+The choice is taken again whenever a `nordpool`, `pvpc_hourly_pricing`, `octopus_energy`, `zonneplan_one`, `zonneplan`
+or `omie` entry is added, removed, loaded or unloaded, or the `nordpool`, `zonneplan` or `omie` action registered or
+removed (Home Assistant's `SIGNAL_CONFIG_ENTRY_CHANGED`, which it sends for each of those,
 a load or unload being a state change of the entry), whenever one of the Octopus integration's rate entities changes
 (the meter's tariff is read from it), whenever a sensor is added to, removed from, enabled or disabled in the entity
 registry (Zonneplan's tariff sensor), and whenever the ENTSO-E key is set, cleared or rejected.
@@ -374,7 +375,7 @@ class ProviderRouter:
         octopus_meter = octopus is not None and octopus.serves(area_id)
         key_state = None if self._entsoe is None else self._entsoe.key_state()
         zonneplan = self._zonneplan
-        zonneplan_entry = self._entry_state(ZONNEPLAN_DOMAIN)
+        zonneplan_entry = self._zonneplan_entry()
         return SourceFacts(
             nordpool_route=self._nordpool is not None and self._nordpool.serves(area_id),
             nordpool_entry=self._entry_state("nordpool"),
@@ -398,6 +399,13 @@ class ProviderRouter:
 
     def _entry_state(self, domain: str) -> EntryState:
         return entry_state(self._hass, domain)
+
+    def _zonneplan_entry(self) -> EntryState:
+        """Zonneplan's entry as the notices read it: Home Assistant's own integration counts only with its action
+        (Home Assistant 2026.12 on); either one loaded is loaded."""
+        if self._zonneplan is not None and self._zonneplan.core_ready():
+            return "loaded"
+        return self._entry_state(ZONNEPLAN_DOMAIN)
 
     @callback
     def async_start(self, hass: HomeAssistant) -> Callable[[], None]:
@@ -546,8 +554,9 @@ class ProviderRouter:
 PVPC_DOMAIN: Final = "pvpc_hourly_pricing"
 OCTOPUS_DOMAIN: Final = "octopus_energy"
 ZONNEPLAN_DOMAIN: Final = "zonneplan_one"
+ZONNEPLAN_CORE_DOMAIN: Final = "zonneplan"
 OMIE_DOMAIN: Final = "omie"
 #: The integrations whose action, registered or removed, may move the choice.
-ACTION_DOMAINS: Final = frozenset({"nordpool", OMIE_DOMAIN})
+ACTION_DOMAINS: Final = frozenset({"nordpool", OMIE_DOMAIN, ZONNEPLAN_CORE_DOMAIN})
 #: Every integration whose entries decide a provider or a notice.
-FOLLOWED_DOMAINS: Final = ("nordpool", PVPC_DOMAIN, OCTOPUS_DOMAIN, ZONNEPLAN_DOMAIN, *sorted(ACTION_DOMAINS - {"nordpool"}))
+FOLLOWED_DOMAINS: Final = ("nordpool", PVPC_DOMAIN, OCTOPUS_DOMAIN, ZONNEPLAN_DOMAIN, ZONNEPLAN_CORE_DOMAIN, OMIE_DOMAIN)

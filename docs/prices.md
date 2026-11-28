@@ -37,7 +37,7 @@ source an area uses follows from what you have set up; there is no setting to ch
 | Spain – PVPC (regulated) | Red Eléctrica, through Home Assistant's built-in [PVPC](https://www.home-assistant.io/integrations/pvpc_hourly_pricing/) integration | The PVPC integration |
 | Great Britain – Octopus Energy (14 regions) | Your own rates on any Octopus tariff (Agile, Flux, Go, fixed), through the [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) integration | The Octopus Energy integration, from HACS, with your meter |
 | Spain (day-ahead), Portugal | OMIE, through Home Assistant's built-in [OMIE](https://www.home-assistant.io/integrations/omie/) integration (no key needed) | The OMIE integration, or your own ENTSO-E key |
-| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration | The Zonneplan integration, from HACS |
+| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later) or the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration from HACS | One of the two Zonneplan integrations |
 | Every other area: Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead) and Portugal | The ENTSO-E Transparency Platform | Your own free ENTSO-E key |
 
 - **Nord Pool.** SpotNav asks the integration's `nordpool.get_prices_for_date` for each day of the area it
@@ -69,8 +69,10 @@ source an area uses follows from what you have set up; there is no setting to ch
   in the diagnostics (`provisional`) say from when until when the plan is priced on today's pattern, and the log says
   once when a day needs it and once when its real rates replace it. Agile and Intelligent
   Octopus wait for the published rates. See [Great Britain](supported.md#great-britain-octopus-energy).
-- **Zonneplan** reads the tariff the Zonneplan integration already holds, for the area
-  *Netherlands – Zonneplan*. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
+- **Zonneplan** reads the tariff a Zonneplan integration already holds, for the area
+  *Netherlands – Zonneplan*: Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/)
+  integration (its action `zonneplan.get_electricity_prices`, from Home Assistant 2026.12) or the one from HACS (its
+  sensor *Current quarter hourly electricity tariff*). With both, the built-in one is used. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
   VAT and tax show as *Included in the price* and nothing is added. The area *Netherlands* stays the spot
   price with your own fees: the two areas never share days or a price history, and when the Zonneplan
   integration is down there is no fallback to the spot price. While the Zonneplan integration is loaded and

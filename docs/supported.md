@@ -432,7 +432,7 @@ Your Home Assistant fetches the prices itself, from a source you add once ([Pric
 | Spain (day-ahead), Portugal | Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key) |
 | Spain – PVPC (regulated) | Home Assistant's built-in PVPC integration (Red Eléctrica) |
 | Great Britain – Octopus Energy, 14 regions | The Octopus Energy integration (HACS), your own meter |
-| Netherlands – Zonneplan | The Zonneplan integration (HACS), Zonneplan's dynamic tariff |
+| Netherlands – Zonneplan | Home Assistant's built-in Zonneplan integration (2026.12 or later) or the one from HACS, Zonneplan's dynamic tariff |
 
 The card's area picker lists every area and names, in the price settings, where its prices come from or what to add. The SpotNav relay no longer delivers prices (since SpotNav 2.0).
 
@@ -452,7 +452,7 @@ Prices: Octopus Energy. SpotNav is not affiliated with Octopus Energy.
 
 - **For Zonneplan customers.** *Netherlands – Zonneplan* (`NL-ZONNEPLAN`) is Zonneplan's dynamic tariff per kWh, in quarter-hours. The area *Netherlands* (`NL`) stays the day-ahead spot price with your own fees; the two never share days or a price history.
 - **All-in.** The tariff already contains Zonneplan's purchase fee, the energy tax and VAT, so VAT and energy tax are locked as *Included in the price* and nothing is added. Grid transfer stays a normal setting, off by default: Dutch network costs are per connection, not per kWh.
-- **Your prices.** They are read from the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration, installed through HACS (its sensor *Current quarter hourly electricity tariff* must be on). SpotNav does not contact Zonneplan itself. While that integration is loaded and the area *Netherlands* has prices of its own, it shows a hint to choose *Netherlands – Zonneplan*. When it is down there is no fallback to the spot price: the days already held keep planning, and tomorrow waits.
+- **Your prices.** They are read from Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later, its action `zonneplan.get_electricity_prices`) or from the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration installed through HACS (its sensor *Current quarter hourly electricity tariff* must be on); with both, the built-in one is used. SpotNav does not contact Zonneplan itself. While that integration is loaded and the area *Netherlands* has prices of its own, it shows a hint to choose *Netherlands – Zonneplan*. When it is down there is no fallback to the spot price: the days already held keep planning, and tomorrow waits.
 - **When.** Tomorrow's tariff appears in the afternoon, after the day-ahead auction. If the integration's forecast right after Zonneplan is added starts at the current quarter-hour rather than at midnight, that first day is not used (SpotNav never fills in prices it does not have): tomorrow's tariff is fetched in the afternoon, and charging is planned from midnight, when it becomes today's.
 
 Prices: Zonneplan. SpotNav is not affiliated with Zonneplan.
