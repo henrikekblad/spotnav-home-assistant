@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -16,11 +16,17 @@ from ...core import events as core_events
 from ...core.ownership import NO_CAR_FACTS, window_end_spared
 from ..session_runner import CommandOutcome, FeedToken
 from .const import AUTOMATIC_START, AUTOMATIC_STOP, HYBRID_LOG_TOKEN
+from .decide import windows as decide
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class Windows:
+class Windows(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property
@@ -53,8 +59,7 @@ class Windows:
             windows = plan.windows
         except ValueError:
             return None
-        now = dt_util.utcnow()
-        return next((end for start, end in windows if start <= now < end), None)
+        return decide.open_window_end(windows, dt_util.utcnow())
 
     async def async_start_on_plug_in(self) -> bool:
         """A vehicle was plugged in: start the installed plan's window that is open now, as its start
@@ -169,10 +174,7 @@ class Windows:
             windows = plan.windows
         except ValueError:
             return None
-        now = dt_util.utcnow()
-        if any(start <= now < end for start, end in windows):
-            return None
-        return min((start for start, _ in windows if start > now), default=None)
+        return decide.next_window_start(windows, dt_util.utcnow())
 
     async def _reschedule_locked(self) -> None:
         """Arm the plan's timers, or clear a plan that is over. The lock is held.
@@ -196,7 +198,8 @@ class Windows:
             # is armed. Plans come through `validate_plan` or `stored_plan`, so only one changed afterwards gets here.
             _LOGGER.warning("SpotNav charger %s: the plan's windows cannot be read; nothing is armed", self.entry_id)
             return
-        if now >= windows[-1][1]:
+        phase = decide.rearm_phase(windows, now)
+        if phase == "past_last":
             token = self._runner.begin()
             facts = self._core_facts(
                 lambda: {
@@ -238,7 +241,7 @@ class Windows:
                     lambda: core_events.Rearm(past_last=True, top_off_resumes=resumes, **facts),
                     outcome=outcome,
                 )
-        active = any(start <= now < end for start, end in windows)
+        active = phase == "open"
         if active and self._car_ended_holds_window():
             # The car ended a person's charge in this plug-in: the window open then is not started again,
             # nor any later one while the car is known full and its need has not grown.
@@ -285,22 +288,18 @@ class Windows:
                 self._core_end_event(token, facts, lambda: core_events.Rearm(past_last=False, **facts), outcome=outcome)
             # Saved soon once decided: the stop's result held the plug-in, which the core's session keeps.
             self._save_memory_soon()
-        for index, (start, end) in enumerate(windows):
-            if start > now:
-                self._timer_cancels.append(async_track_point_in_utc_time(
-                    self.hass, self._async_start_callback, start
-                ))
-            if end > now:
-                # Two methods rather than one taking a flag: binding the flag needs a lambda or
-                # partial, which is not marked `@callback`, so Home Assistant runs it in a worker
-                # thread where `async_create_task` raises, `async_stop` never runs and the charge
-                # control stays on.
-                final = index == len(windows) - 1
-                self._timer_cancels.append(async_track_point_in_utc_time(
-                    self.hass,
-                    self._async_final_end_callback if final else self._async_end_callback,
-                    end,
-                ))
+        for kind, at in decide.window_timers(windows, now):
+            # Three methods rather than one taking a flag: binding the flag needs a lambda or partial, which is not
+            # marked `@callback`, so Home Assistant runs it in a worker thread where `async_create_task` raises,
+            # `async_stop` never runs and the charge control stays on.
+            action = (
+                self._async_start_callback
+                if kind == "start"
+                else self._async_final_end_callback
+                if kind == "final_end"
+                else self._async_end_callback
+            )
+            self._timer_cancels.append(async_track_point_in_utc_time(self.hass, action, at))
 
     async def _async_start_window(self) -> bool:
         """Open a window: start its charge, or report that the target ended the plan.
@@ -402,8 +401,7 @@ class Windows:
             windows = plan.windows
         except ValueError:
             return False
-        now = dt_util.utcnow()
-        return any(start <= now < end for start, end in windows)
+        return decide.window_open(windows, dt_util.utcnow())
 
     @callback
     def _async_start_callback(self, _now: datetime) -> None:
@@ -510,17 +508,25 @@ class Windows:
         self._final_window_end()
 
     def _final_window_end(self) -> None:
-        if window_end_spared(self._runner.session):
+        spared = window_end_spared(self._runner.session)
+        end = decide.final_window_end(
+            spared=spared,
+            top_off_wanted=not spared and self._top_off_wanted() is not None,
+            plan=self.plan is not None,
+            control_on=self._control_on,
+            car_ended_waits=self._car_ended.wait is not None,
+        )
+        if end.action == "spare":
             # Not the plan's charge: the plan ends with its last window, the charge goes on (decided again
             # under the lock).
             self._async_spawn(self._async_window_end_stop(clear_schedule=True), "the last window's end")
             return
-        if self._top_off_wanted() is not None:
+        if end.action == "top_off":
             # A car still drawing on a charge to its own limit finishes it: the top-off decides again
             # under the lock, and ends the plan as this would have when it may not run.
             self._async_spawn(self._async_begin_top_off(), "the last window's end")
             return
-        if self.plan is not None and self._control_on and self._car_ended.wait is None:
+        if end.plan_done and self.plan is not None:
             # A charge still running at the last window's end: the plan is done. Not when the car ended it short of
             # the target: that end was told when the car ended it.
             self._record_completion("plan_done", target_soc_percent=self.plan.target_soc_percent)

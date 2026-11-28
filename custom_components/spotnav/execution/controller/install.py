@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -17,10 +17,15 @@ from .const import AUTOMATIC_STOP, EXECUTION_RESCHEDULE_FAILED, EXECUTION_ROLLBA
 from .plan_record import ChargingPlan
 from .results import ChargingExecutionError
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Install:
+class Install(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_rearm(self) -> None:

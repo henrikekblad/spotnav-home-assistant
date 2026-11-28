@@ -18,8 +18,9 @@ PACKAGE = Path(__file__).resolve().parent.parent / "custom_components" / "spotna
 #: The controller's package: the class and its mixins, each on the one state.
 CONTROLLER = PACKAGE / "execution" / "controller"
 #: The controller's own parts (`PersonHold` keeps its state on the controller): they read the accessors as the
-#: controller does, and keep no ownership of their own either.
-CONTROLLER_PARTS = tuple(sorted(CONTROLLER.glob("*.py")))
+#: controller does, and keep no ownership of their own either. The host protocol (`host.py`) is not one: it only
+#: declares every member for the type checker, each accessor's getter among them.
+CONTROLLER_PARTS = tuple(sorted(path for path in CONTROLLER.glob("*.py") if path.name != "host.py"))
 
 #: The controller's fields that mirrored the session before it was the truth: none may come back.
 GONE: frozenset[str] = frozenset(

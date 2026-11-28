@@ -4,6 +4,7 @@ the charge at its floor, and an automatic stop owed or tried again."""
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -11,12 +12,18 @@ from ...const import DEFAULT_MIN_CURRENT_A
 from ..chargers.base import STOP_HELD_AT_FLOOR
 from ...core.ownership import SENT_STOP
 from .const import EXECUTION_STOP_HELD_AT_FLOOR, EXECUTION_STOP_NOT_EXECUTED, STOP_NOT_DONE_CODES, STOP_RETRY_S
+from .decide import stop as decide
 from .results import ChargingExecutionError
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class Stop:
+class Stop(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_stop(
@@ -50,7 +57,7 @@ class Stop:
         by_person: bool = False,
     ) -> None:
         """`async_stop` itself, with the operation lock held."""
-        if self._top_off_until is not None and not balancing:
+        if decide.ends_top_off(top_off_running=self._top_off_until is not None, balancing=balancing):
             # The plan ends with its top-off.
             _LOGGER.info("SpotNav charger %s: the top-off is stopped", self.entry_id)
             clear_schedule = True
@@ -93,7 +100,10 @@ class Stop:
         """
         if by_person:
             self._set_own_stop(False)
-        if defer_unready and not self._stop_needed and self._control_observation is None:
+        stop_needed = self._stop_needed
+        if decide.stop_deferred(
+            defer_unready=defer_unready, stop_needed=stop_needed, control_observation=self._control_observation
+        ):
             _LOGGER.debug(
                 "SpotNav charger %s: the stop was not sent, the charge control cannot be read yet", self.entry_id
             )
@@ -105,12 +115,19 @@ class Stop:
         # ours is unanswered: the control still reads off, and the start would land after a stop that sent nothing
         # (05:15 on 2026-11-01: a pause five seconds after the window's start, the car then charging against it).
         # Sent, it answers that start: nothing awaits the start's answer any more.
-        start_on_its_way = (urgent or balancing) and not self._stop_needed and self.start_pending
-        needed = self._stop_needed or start_on_its_way
+        plan = decide.plan_stop(
+            stop_needed=stop_needed,
+            urgent=urgent,
+            balancing=balancing,
+            start_pending=self.start_pending,
+            control_observation=self._control_observation,
+            settling=self._stop_settling(),
+        )
+        start_on_its_way = plan.start_on_its_way
         # For the core: a stop that sends nothing because the control says nothing keeps the owner.
-        self._core_unobserved = not needed and self._control_observation is None
+        self._core_unobserved = plan.unobserved
         self._stop_settled = False
-        if needed and not urgent and self._stop_settling():
+        if plan.send == "settled":
             # A stop of ours is on its way and the charger has not answered it: this off decision is that stop's.
             # Sent again it meets no transaction, and the charger rejects it.
             _LOGGER.debug(
@@ -119,7 +136,7 @@ class Stop:
             self._stop_settled = True
             self._cancel_stop_retry()
             self._command_unfed = SENT_STOP
-        elif needed:
+        elif plan.send == "send":
             was_sent_at = self._stop_sent_at
             self._stop_sent_at = dt_util.utcnow()
             self._last_switch_command = ("off", self._stop_sent_at)
@@ -164,10 +181,15 @@ class Stop:
             self._stop_settle_since = self._stop_sent_at
             self._seen_charging = self.charging
             self._command_unfed = SENT_STOP
-            if not by_person:
+            session = self._runner.session
+            own = decide.own_stop_after_send(
+                by_person=by_person,
+                held_off_by_person=session.held_off_by_person,
+                span_pause=session.span_pause is not None,
+            )
+            if own is not None:
                 # A stop of SpotNav's own decision, unless it holds the charger off for a person's Stop or pause.
-                session = self._runner.session
-                self._set_own_stop(not (session.held_off_by_person or session.span_pause is not None))
+                self._set_own_stop(own)
             if start_on_its_way:
                 # Nor is a current owed to it once it lands (a session-bound number): a late answer of the start
                 # would otherwise write the plan's current into the paused charge.
@@ -176,7 +198,7 @@ class Stop:
                 # The start's late answer (the control on, then off once the stop lands) is not the charge starting
                 # again: the stop stays the one on its way, and is not sent again before it has had its time.
                 self._seen_charging = None
-        elif self._control_observation is not None:
+        elif plan.send == "unfed":
             self._command_unfed = SENT_STOP
         # Whatever start was on its way is over: its share of the site's margin is free for another.
         self._reserve_start(None)
@@ -214,7 +236,14 @@ class Stop:
         except ChargingExecutionError as err:
             if err.code not in STOP_NOT_DONE_CODES:
                 raise
-            if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
+            floored = err.code == EXECUTION_STOP_HELD_AT_FLOOR
+            not_done = decide.automatic_stop_not_done(
+                err.code,
+                ready=False if floored else self._charger_ready(),
+                charging=False if floored else self.charging,
+                control_on=self._control_observation is True,
+            )
+            if not_done.told == "floor_retry":
                 # The charge runs on at the floor: the stop is tried again until the charger has a pause to give.
                 _LOGGER.info(
                     "SpotNav charger %s: %s held the charge at the floor; trying again in %ss",
@@ -224,11 +253,10 @@ class Stop:
                 )
                 self._arm_stop_retry()
                 return False
-            ready = self._charger_ready()
-            if not ready:
+            if not_done.owe:
                 # The charger's integration has not loaded: the decision is taken again once it has.
                 self._owe(what)
-            if self.charging or self._control_observation is True:
+            if not_done.told == "retry":
                 _LOGGER.warning(
                     "SpotNav charger %s: %s was not executed; trying again in %ss",
                     self.entry_id,
@@ -236,7 +264,7 @@ class Stop:
                     int(STOP_RETRY_S),
                 )
                 self._arm_stop_retry()
-            elif ready:
+            elif not_done.told == "nothing_left":
                 _LOGGER.info(
                     "SpotNav charger %s: %s was not executed; the charger is not seen charging, so nothing is "
                     "left to stop",

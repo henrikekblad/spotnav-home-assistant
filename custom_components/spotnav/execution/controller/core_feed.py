@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -16,8 +16,13 @@ from ..session_runner import CommandOutcome, SessionRunner, FeedToken
 from .const import STOP_ACK_S
 from .records import _report_kind
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
-class CoreFeed:
+
+class CoreFeed(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ the charge-ownership core's runner

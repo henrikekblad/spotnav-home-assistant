@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -26,12 +26,18 @@ from ..target_stop import SocReading
 from ...runtime import entry_task
 from ...vehicles import vehicle_charge_start as _charge_start
 from .. import top_off
+from .decide import car_refusal as decide
 from .values import _optional_percent
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class CarRefusal:
+class CarRefusal(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ the car refusing the offered current
@@ -72,17 +78,17 @@ class CarRefusal:
         the car draws (so neither this notifier nor an app's own check tells it twice, and the plain "the car takes no
         current" stays held back)."""
         connected = self.adapter.vehicle_connected()
-        if connected is None:
-            # Not known yet whether the car is still there: looked for again later.
+        plug_in = None if connected is None else self._car_start_plug_in()
+        vehicle_id = None if not connected or plug_in is None else self._car_start_subject()[0]
+        look = decide.refuses_restore_look(connected=connected, plug_in=plug_in, vehicle_id=vehicle_id)
+        if look == "later":
+            # Not known yet whether the car is still there, or nothing names the car yet (the settings are wired after
+            # the controller): looked for again later.
             return
-        plug_in = self._car_start_plug_in()
-        if connected is False or plug_in is None:
+        if look == "done":
             self._car_refuses_restore_pending = False
             return
-        vehicle_id, _ = self._car_start_subject()
-        if vehicle_id is None:
-            # Nothing names the car yet (the settings are wired after the controller): looked for again later.
-            return
+        assert vehicle_id is not None and plug_in is not None
         self._car_refuses_restore_pending = False
         stored = _charge_start.stored_notice(self.hass, vehicle_id, plug_in)
         if stored is None:
@@ -130,18 +136,20 @@ class CarRefusal:
     def _car_start_subject(self) -> tuple[str | None, float | None]:
         """The car at this charger and its target: the plan's, for the plan's charge, else what the settings name
         (`set_car_start_target`)."""
-        vehicle_id: str | None = None
-        target: float | None = None
+        settings: tuple[str | None, float | None] = (None, None)
         if self._car_start_target is not None:
             try:
                 vehicle_id, target = self._car_start_target()
+                settings = (vehicle_id, target)
             except Exception:  # noqa: BLE001 - an unreadable setting names no car
                 _LOGGER.debug("car_start_subject: ignored failure (an unreadable setting names no car)", exc_info=True)
         plan = self.plan
-        if plan is not None and self._is_plan_charge:
-            vehicle_id = plan.vehicle_id or vehicle_id
-            target = plan.target_soc_percent
-        return vehicle_id, target
+        return decide.car_start_subject(
+            settings,
+            plan_charge=plan is not None and self._is_plan_charge,
+            plan_vehicle=None if plan is None else plan.vehicle_id,
+            plan_target=None if plan is None else plan.target_soc_percent,
+        )
 
     def _car_start_level(self, vehicle_id: str | None) -> tuple[float | None, bool]:
         """The car's level read now, and whether it counts as an estimate (`car_start.counts_as_estimate`)."""
@@ -171,7 +179,7 @@ class CarRefusal:
         """Whether the charger's status says it offers current and the car refuses it: OCPP's `SuspendedEV` on the
         connector, else the profile's verified values (`ChargerAdapter.car_refuses_offer`)."""
         if self.ocpp_target is not None or self.adapter.is_ocpp:
-            return connector_status is not None and connector_status.lower() == SUSPENDED_EV_STATUS.lower()
+            return decide.refuses_by_status(connector_status, SUSPENDED_EV_STATUS)
         return self.adapter.car_refuses_offer()
 
     @callback
@@ -215,10 +223,13 @@ class CarRefusal:
             start_pending=self.start_pending,
             phase_switch_settling=self.phase_switch_settling,
         )
-        if memory.started_at is not None and memory.answered_at is None:
-            if (now - memory.started_at).total_seconds() < CAR_START_CALL_GIVE_UP_S:
-                # The call in the car is on its way (it may wake the car first): nothing is decided until it answers.
-                return
+        call = decide.car_start_call(
+            started_at=memory.started_at, answered_at=memory.answered_at, now=now, give_up_s=CAR_START_CALL_GIVE_UP_S
+        )
+        if call == "waiting":
+            # The call in the car is on its way (it may wake the car first): nothing is decided until it answers.
+            return
+        if call == "timed_out":
             # A call that never answered (a store write that hangs, say) counts as timed out: the car has had its
             # time, and what follows is decided as after a timeout.
             _LOGGER.info("SpotNav charger %s: the start in the car did not answer; taken as timed out", self.entry_id)
@@ -229,8 +240,9 @@ class CarRefusal:
             # The start's moment is over (the charge ended, or the charger holds it): no line for it.
             memory.line = None
             self._notify()
-        if refused_s is None or refused_s < CAR_START_AFTER_S or memory.told:
+        if not decide.refusal_acted_on(refused_s, after_s=CAR_START_AFTER_S, told=memory.told):
             return
+        assert refused_s is not None
         vehicle_id, _target = self._car_start_subject()
         if not _charge_start.has_charge_switch(self.hass, vehicle_id) or not _charge_start.car_here(
             self.hass, self.entry_id, vehicle_id
@@ -321,7 +333,11 @@ class CarRefusal:
             return
         memory.answered_at = dt_util.utcnow()
         self._car_refusal.reset()
-        if result not in (_charge_start.RESULT_OK, _charge_start.RESULT_TIMEOUT) and memory.line == LINE_STARTED:
+        if decide.start_answer_refuses(
+            result,
+            answered_ok=(_charge_start.RESULT_OK, _charge_start.RESULT_TIMEOUT),
+            line_started=memory.line == LINE_STARTED,
+        ):
             _LOGGER.info("SpotNav charger %s: the start in the car did not go out (%s)", self.entry_id, result)
             if self._car_start_allowed_level(memory):
                 self._car_refuses(memory, memory.answered_at)

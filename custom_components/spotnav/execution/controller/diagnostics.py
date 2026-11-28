@@ -9,10 +9,15 @@ from typing import Any, TYPE_CHECKING
 from homeassistant.util import dt as dt_util
 
 if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
+if TYPE_CHECKING:
     from ...debug_day import ChargerDay
 
 
-class Diagnostics:
+class Diagnostics(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def car_plug_facts(self) -> dict[str, Any]:

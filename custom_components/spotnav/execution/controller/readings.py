@@ -4,7 +4,7 @@ whether it can only be switched."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import callback
@@ -22,8 +22,13 @@ from ..charge_progress import (
     START_ACK_TIMEOUT_S,
 )
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
-class Readings:
+
+class Readings(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property

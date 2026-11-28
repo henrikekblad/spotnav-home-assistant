@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval, async_track_point_in_utc_time
@@ -15,13 +15,19 @@ from .. import top_off
 from ...core import events as core_events
 from ...core.ownership import window_end_spared
 from ..session_runner import CommandOutcome
-from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE, TOP_OFF_FULL, TOP_OFF_OFF, TOP_OFF_UNPLUGGED
+from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE
+from .decide import topping_off as decide
 from .plan_record import ChargingPlan, _parse_datetime
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class TopOff:
+class TopOff(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ the top-off (`top_off.py`)
@@ -75,16 +81,21 @@ class TopOff:
             window_end = plan.windows[-1][1]
         except ValueError:
             return None
-        if not self._control_on or self._balancing.paused or self._hold_blocked():
-            return None
-        if window_end_spared(self._runner.session):
-            return None
-        if self.adapter.vehicle_connected() is False or self._car_drawing() is not True:
-            return None
-        until = top_off.deadline(window_end, self._plan_departure())
-        if until <= dt_util.utcnow():
-            return None
-        return until
+        facts = decide.TopOffFacts(
+            control_on=self._control_on,
+            balancing_paused=self._balancing.paused,
+            hold_blocked=self._hold_blocked(),
+            spared=window_end_spared(self._runner.session),
+            connected=self.adapter.vehicle_connected(),
+            drawing=self._car_drawing(),
+        )
+        return decide.top_off_wanted(
+            facts,
+            to_vehicle_limit=True,
+            last_window_end=window_end,
+            departure=self._plan_departure(),
+            now=dt_util.utcnow(),
+        )
 
     async def _async_begin_top_off(self) -> None:
         """The plan's last window ended with the car still drawing on a charge to its own limit: keep the
@@ -115,12 +126,17 @@ class TopOff:
                     # It could not decide: nothing is sent, no top-off begins, and the plan is left as it is.
                     return
                 stop = ("stop", "final_window_end") in verdict
-                if stop:
+                begin = decide.begin_top_off(
+                    wanted=until is not None,
+                    stop=stop,
+                    control_on=self._control_on,
+                    car_ended_waits=self._car_ended.wait is not None,
+                )
+                if begin.action != "top_off":
                     until = None
-                if until is None:
-                    if self._control_on and self._car_ended.wait is None:
+                    if begin.plan_done:
                         self._record_completion("plan_done", target_soc_percent=plan.target_soc_percent)
-                    if not stop:
+                    if begin.action == "spare":
                         # Not the plan's charge: it goes on, and the plan ends.
                         await self._window_end_spare_locked(clear_schedule=True)
                         return
@@ -128,6 +144,7 @@ class TopOff:
                     stopped = await self._automatic_stop_locked("the last window end's stop", clear_schedule=True)
                     outcome = self._core_stop_outcome(stopped)
                     return
+                assert until is not None
                 self._top_off_until = until
                 self._top_off_idle_since = None
                 _LOGGER.info(
@@ -147,11 +164,15 @@ class TopOff:
         deadline is still ahead. One that is over is forgotten, and the plan's charge is stopped as any
         charge that strays past the last window is. Whether one goes on."""
         until = self._top_off_until
-        if until is None:
+        resume = decide.resume_top_off(
+            until=until, plan=self.plan is not None, now=now, hold_blocked=until is not None and self._hold_blocked()
+        )
+        if resume == "none":
             return False
-        if self.plan is None or now >= until or self._hold_blocked():
+        if resume == "clear":
             self._clear_top_off()
             return False
+        assert until is not None
         # A restart looks afresh: the car must stop drawing for the whole idle time again.
         self._top_off_idle_since = None
         self._arm_top_off_timers()
@@ -202,28 +223,19 @@ class TopOff:
         until = self.top_off_until
         if until is None:
             return
-        now = dt_util.utcnow()
-        if now >= until:
-            self._async_spawn(self._async_end_top_off(TOP_OFF_DEADLINE), "the top-off\'s end")
-            return
-        if self.adapter.vehicle_connected() is False:
-            self._async_spawn(self._async_end_top_off(TOP_OFF_UNPLUGGED), "the top-off\'s end")
-            return
-        if self._balancing.paused:
-            self._top_off_idle_since = None
-            return
-        if self._control_observation is False:
-            self._async_spawn(self._async_end_top_off(TOP_OFF_OFF), "the top-off\'s end")
-            return
-        if self._car_drawing() is not False:
-            self._top_off_idle_since = None
-            return
-        since = self._top_off_idle_since
-        if since is None:
-            self._top_off_idle_since = now
-            return
-        if (now - since).total_seconds() >= top_off.IDLE_S:
-            self._async_spawn(self._async_end_top_off(TOP_OFF_FULL), "the top-off\'s end")
+        tick = decide.top_off_tick(
+            now=dt_util.utcnow(),
+            until=until,
+            connected=self.adapter.vehicle_connected(),
+            balancing_paused=self._balancing.paused,
+            control_observation=self._control_observation,
+            drawing=self._car_drawing(),
+            idle_since=self._top_off_idle_since,
+            idle_s=top_off.IDLE_S,
+        )
+        self._top_off_idle_since = tick.idle_since
+        if tick.end is not None:
+            self._async_spawn(self._async_end_top_off(tick.end), "the top-off\'s end")
 
     async def _async_end_top_off(self, reason: str) -> None:
         """End a top-off, decided again under the lock, and the plan with it.
@@ -250,30 +262,25 @@ class TopOff:
         self, reason: str, until: datetime, plan: ChargingPlan, note: dict[str, Any]
     ) -> None:
         """`_async_end_top_off` itself, with the boundary's lock and the operation lock held."""
-        now = dt_util.utcnow()
-        if reason == TOP_OFF_DEADLINE:
-            valid = now >= until
-        elif reason == TOP_OFF_UNPLUGGED:
-            valid = self.adapter.vehicle_connected() is False
-        elif reason == TOP_OFF_OFF:
-            valid = self._control_observation is False and not self._balancing.paused
-        else:
-            since = self._top_off_idle_since
-            valid = (
-                not self._balancing.paused
-                and since is not None
-                and (now - since).total_seconds() >= top_off.IDLE_S
-                and self._car_drawing() is False
-            )
+        valid = decide.top_off_end_holds(
+            reason,
+            now=dt_util.utcnow(),
+            until=until,
+            connected=self.adapter.vehicle_connected(),
+            control_observation=self._control_observation,
+            balancing_paused=self._balancing.paused,
+            idle_since=self._top_off_idle_since,
+            drawing=self._car_drawing(),
+            idle_s=top_off.IDLE_S,
+        )
         note["valid"] = valid
         verdict = self._runner.verdict(core_events.TopOffEnd(reason=reason, valid=valid), note["token"])
         if verdict is None or ("stop", "top_off_end") not in verdict:
             return
         _LOGGER.info("SpotNav charger %s: the top-off ends (%s)", self.entry_id, reason)
-        if reason == TOP_OFF_FULL:
-            self._record_completion("vehicle_full", target_soc_percent=plan.target_soc_percent)
-        elif reason == TOP_OFF_DEADLINE and self._control_on:
-            self._record_completion("plan_done", target_soc_percent=plan.target_soc_percent)
+        completion = decide.top_off_completion(reason, control_on=self._control_on)
+        if completion is not None:
+            self._record_completion(completion, target_soc_percent=plan.target_soc_percent)
         note["outcome"] = CommandOutcome(False)
         stopped = await self._automatic_stop_locked("the top-off's stop", clear_schedule=True)
         note["outcome"] = self._core_stop_outcome(stopped)

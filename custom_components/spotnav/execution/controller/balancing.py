@@ -7,20 +7,15 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
 from ...util import amps_at_floor
 from ..chargers.base import (
-    ASSIGN_ASSIGNED,
     ASSIGN_NO_TARGET,
-    ASSIGN_RATE_LIMITED,
-    ASSIGN_READ_FAILED,
-    ASSIGN_TARGET_UNAVAILABLE,
-    ASSIGN_UNCONFIRMED,
     ASSIGN_UNSUPPORTED,
-    IN_EFFECT_OUTCOMES,
     STOP_HELD_AT_FLOOR,
     WRITE_REGULATOR,
     WRITE_RESTORE,
@@ -37,26 +32,20 @@ from .const import (
     REGULATED_HELD,
     REGULATED_SHUT_DOWN,
     REGULATED_STOPPED,
-    REGULATED_STOPPING,
-    REGULATED_WROTE,
-    RESTORE_FAILED,
-    RESTORE_NOT_NEEDED,
-    RESTORE_NO_AUTHORITATIVE_CURRENT,
-    RESTORE_RESTORED,
 )
+from .decide import balancing as decide
 from .results import ChargingExecutionError, CurrentRestore, RegulatedWrite, ResolvedCurrent
 from .values import _safe_float
 
-#: A refused write's outcomes that already say the charger cannot be read now (its current unreadable, no target, the
-#: target unavailable, a must-lower not read back in time): a refused lowering then stops without reading again.
-_UNREADABLE_OUTCOMES: frozenset[str] = frozenset(
-    {ASSIGN_READ_FAILED, ASSIGN_NO_TARGET, ASSIGN_TARGET_UNAVAILABLE, ASSIGN_UNCONFIRMED}
-)
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class Balancing:
+class Balancing(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property
@@ -89,19 +78,19 @@ class Balancing:
         if resolved.amps is not None or not self.charging:
             self._assumed_told = False
             return resolved
-        amps = self._setting_amps()
-        why = "the charging current set"
-        if amps is None and self.plan is not None:
-            amps, why = self.plan.amps, "the plan's current"
-        if amps is None:
-            amps, why = ASSUMED_CURRENT_A, f"{ASSUMED_CURRENT_A} A"
+        setting_amps = self._setting_amps()
         maximum = None
         if self.current_limit:
             state = self.hass.states.get(self.current_limit)
             maximum = None if state is None else _safe_float(state.attributes.get("max"))
-        if maximum is not None and DEFAULT_MIN_CURRENT_A <= maximum < amps:
-            # Never reckoned above what the charger can take, whichever current it came from.
-            amps, why = int(maximum), "the current limit's maximum"
+        assumed = decide.assumed_balancing_current(
+            setting_amps=setting_amps,
+            plan_amps=None if self.plan is None else self.plan.amps,
+            assumed_a=ASSUMED_CURRENT_A,
+            limit_max_a=maximum,
+            floor_a=DEFAULT_MIN_CURRENT_A,
+        )
+        amps, why = assumed.amps, assumed.why
         if not self._assumed_told:
             self._assumed_told = True
             _LOGGER.info(
@@ -137,10 +126,12 @@ class Balancing:
         (`safety_resume_gap_s`, growing with each safety stop of the plug-in): the core refuses its resume until then,
         so the regulator does not ask, nor does the battery probe (one refused resume per pass otherwise)."""
         session = self._runner.session
-        if not session.held_for_safety or session.safety_stopped_at is None:
-            return False
-        since = (dt_util.utcnow() - session.safety_stopped_at).total_seconds()
-        return 0 <= since < safety_resume_gap_s(session)
+        return decide.safety_gap_running(
+            held_for_safety=session.held_for_safety,
+            safety_stopped_at=session.safety_stopped_at,
+            now=dt_util.utcnow(),
+            gap_s=safety_resume_gap_s(session),
+        )
 
     @property
     def balancing_stop_on_its_way(self) -> bool:
@@ -179,7 +170,7 @@ class Balancing:
           is **stopped**, since nothing slower than a stop can be trusted to protect the fuse. Known means
           read from the charger now (`_async_known_carried_a`, a few seconds at most); the request on record and
           the last write are not what the charger carries after a reboot of its own. A refusal that already says
-          the charger cannot be read (`_UNREADABLE_OUTCOMES`) stops without reading again;
+          the charger cannot be read (`decide.balancing.UNREADABLE_OUTCOMES`) stops without reading again;
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
@@ -192,7 +183,7 @@ class Balancing:
         """
         if self._shut_down:
             return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
-        if amps < self.running_min_current_a - 1e-9:
+        if decide.below_floor(amps, self.running_min_current_a):
             # Below the floor no valid pilot current exists, for OCPP as for any charger: the only
             # way to give the car less is to stop it (OCPP sends nothing for such a value). A DC charger's floor
             # while it charges may be its running minimum (`running_min_current_a`).
@@ -202,27 +193,23 @@ class Balancing:
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
         confirm = must_lower and self.adapter.current.confirms_must_lower
         outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
-        if outcome == REGULATED_STOPPING:
-            # A stop is on its way: it gives the car less than any current would, and a current written
-            # while it lands would lift it on a charger that pauses by its limit.
-            return RegulatedWrite(REGULATED_HELD, REGULATED_STOPPING, False)
-        if outcome == REGULATED_SHUT_DOWN:
-            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
-        if outcome in IN_EFFECT_OUTCOMES and not (confirm and outcome == ASSIGN_UNCONFIRMED):
-            return RegulatedWrite(REGULATED_WROTE, outcome, True)
-        if not must_lower:
-            return RegulatedWrite(REGULATED_HELD, outcome, False)
-        applied = None if outcome in _UNREADABLE_OUTCOMES else await self._async_known_carried_a()
-        if applied is not None and amps >= applied:
+        judged = decide.judge_regulated_write(outcome, must_lower=must_lower, confirm=confirm)
+        if judged.answer is not None:
+            return judged.answer
+        applied = await self._async_known_carried_a() if judged.read_carried else None
+        refused = decide.refused_lowering(
+            amps, applied, outcome=outcome, power_control=self.current_control == CURRENT_CONTROL_POWER
+        )
+        if not refused.stop:
             # Already at or below what the fuse needs: nothing to lower.
             return RegulatedWrite(REGULATED_HELD, outcome, False)
-        if outcome == ASSIGN_RATE_LIMITED and self.current_control == CURRENT_CONTROL_POWER:
+        if refused.note_interval_stop:
             # A DC charger's limit is written at most every 10 s: a must-lower inside it stops the charge (the
             # fail-safe), counted for the tester's report.
             note = getattr(self.adapter.current, "note_interval_stop", None)
             if callable(note):
                 note()
-        if outcome == ASSIGN_RATE_LIMITED:
+        if refused.rate_limited:
             # Load balancing keeps room free with this charger's writes for a week (`rate_limited_stop_at`).
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
@@ -243,26 +230,26 @@ class Balancing:
         except Exception:  # noqa: BLE001 - a read that fails is a setpoint not known: the fuse gets the stop
             _LOGGER.debug("SpotNav charger %s: reading what the charger carries failed", self.entry_id, exc_info=True)
             return None
-        if present is None:
-            return None
-        written = current.last_written_a
-        return present if written is None else max(present, written)
+        return decide.carried_a(present, current.last_written_a)
 
     def _log_regulated_stop(self, code: str, cause: str | None) -> None:
         """Say once that load balancing stops the charge, under the operation lock. Several passes of the regulator
         (and a failed battery probe's own stop) may each ask for the same pause before the charger is seen off: a
         pause while balancing already holds the charge is that pause again, and only a debug line. A pause is load
         balancing doing its work (info); a safety stop, a current the charger would not take, is a warning."""
-        if code == "pause":
-            if self._balancing.paused:
-                _LOGGER.debug("SpotNav charger %s: load balancing already holds the charge paused", self.entry_id)
-                return
+        told = decide.regulated_stop_told(
+            code, cause, paused=self._balancing.paused, power_control=self.current_control == CURRENT_CONTROL_POWER
+        )
+        if told == "already_paused":
+            _LOGGER.debug("SpotNav charger %s: load balancing already holds the charge paused", self.entry_id)
+            return
+        if told == "pause":
             _LOGGER.info(
                 "SpotNav charger %s: pausing the charge; load balancing leaves less than the charger's minimum current",
                 self.entry_id,
             )
             return
-        if code == "safety_stop" and cause == ASSIGN_RATE_LIMITED and self.current_control == CURRENT_CONTROL_POWER:
+        if told == "dc_interval":
             _LOGGER.info("SpotNav charger %s: DC charger stopped to protect the fuse (write interval)", self.entry_id)
             return
         _LOGGER.warning(
@@ -352,35 +339,17 @@ class Balancing:
                 target, lowered_by_balancing=lowered_by_balancing
             )
         if self.ocpp_target is None:
-            return CurrentRestore(
-                RESTORE_NOT_NEEDED if not lowered_by_balancing else RESTORE_FAILED,
-                None if not lowered_by_balancing else ASSIGN_NO_TARGET,
-                None,
-                target,
+            return decide.restore_unavailable(
+                ASSIGN_NO_TARGET, target=target, lowered_by_balancing=lowered_by_balancing
             )
         read = await self._async_read_assigned_current()
         actual = None if read is None else assigned_amps_for_connector(read[2], read[1])
-        if target is None:
-            # Nothing authoritative to return to: a failure the person must see if balancing may have
-            # lowered this charger; otherwise nothing to restore.
-            return CurrentRestore(
-                RESTORE_FAILED if lowered_by_balancing else RESTORE_NOT_NEEDED,
-                RESTORE_NO_AUTHORITATIVE_CURRENT if lowered_by_balancing else None,
-                actual,
-                None,
-            )
-        if actual is not None and actual == target:
-            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
-        if actual is not None and actual > target and not lowered_by_balancing:
-            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
-        if actual is None and not lowered_by_balancing:
-            # Nothing says balancing wrote here and the charger cannot be read: unproven either way,
-            # and writing to a charger we never lowered is not ours to do. Say so, do not claim.
-            return CurrentRestore(RESTORE_FAILED, ASSIGN_READ_FAILED, None, target)
+        answer = decide.restore_before_write(target=target, actual=actual, lowered_by_balancing=lowered_by_balancing)
+        if answer is not None:
+            return answer
+        assert target is not None  # `restore_before_write` answers whenever there is no target
         outcome = await self._async_assign_current_outcome(amps_at_floor(target, self.min_current_a), verify=True)
-        if outcome == ASSIGN_ASSIGNED:
-            return CurrentRestore(RESTORE_RESTORED, None, actual, target)
-        return CurrentRestore(RESTORE_FAILED, outcome, actual, target)
+        return decide.restore_after_write(outcome, ocpp=True, actual=actual, target=target)
 
     async def _restore_adapter_current_locked(
         self, target: int | None, *, lowered_by_balancing: bool
@@ -389,32 +358,18 @@ class Balancing:
         adapter's own setpoint. A rate-limited or refused write is `failed` with its code.
         """
         if not self.adapter.capabilities.set_current:
-            return CurrentRestore(
-                RESTORE_NOT_NEEDED if not lowered_by_balancing else RESTORE_FAILED,
-                None if not lowered_by_balancing else ASSIGN_UNSUPPORTED,
-                None,
-                target,
+            return decide.restore_unavailable(
+                ASSIGN_UNSUPPORTED, target=target, lowered_by_balancing=lowered_by_balancing
             )
         actual = self.adapter.current.setpoint_a()
-        if target is None:
-            return CurrentRestore(
-                RESTORE_FAILED if lowered_by_balancing else RESTORE_NOT_NEEDED,
-                RESTORE_NO_AUTHORITATIVE_CURRENT if lowered_by_balancing else None,
-                actual,
-                None,
-            )
-        if actual is not None and actual == target:
-            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
-        if actual is not None and actual > target and not lowered_by_balancing:
-            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
-        if actual is None and not lowered_by_balancing:
-            return CurrentRestore(RESTORE_FAILED, ASSIGN_READ_FAILED, None, target)
+        answer = decide.restore_before_write(target=target, actual=actual, lowered_by_balancing=lowered_by_balancing)
+        if answer is not None:
+            return answer
+        assert target is not None  # `restore_before_write` answers whenever there is no target
         outcome = await self._async_assign_current_outcome(
             amps_at_floor(target, self.min_current_a), verify=True, reason=WRITE_RESTORE
         )
-        if outcome in IN_EFFECT_OUTCOMES and outcome != ASSIGN_UNCONFIRMED:
-            return CurrentRestore(RESTORE_RESTORED, None, actual, target)
-        return CurrentRestore(RESTORE_FAILED, outcome, actual, target)
+        return decide.restore_after_write(outcome, ocpp=False, actual=actual, target=target)
 
     async def _async_read_assigned_current(self) -> tuple[str, int, str] | None:
         """Read the charger's `AssignedCurrent` slot (OCPP only)."""
