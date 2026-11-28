@@ -60,8 +60,12 @@ class Phases(ChargerHost):
         )
 
     def _charger_switching_phases(self) -> bool:
+        """The charger's own report that it switches, or that it waits out its minimum pause (go-e's `mcpd`, which
+        follows a switch) within `PAUSE_AFTER_SWITCH_S` of a switch of ours: never the car ending the charge."""
         switch = self.adapter.phase_switch
-        return switch is not None and switch.switching()
+        if switch is None:
+            return False
+        return switch.switching() or (switch.pausing() and self._phases.pause_is_switch(dt_util.utcnow()))
 
     @property
     def phase_switches_this_plug_in(self) -> int:

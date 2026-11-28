@@ -11,7 +11,8 @@ these:
 * `phase_mode_select` (`PhaseModeSelect`): the `psm` select (auto / one phase / three phases) that go-e and Fronius
   Wattpilot share, `goe.py` and `wattpilot.py` (start-only there). One or three phases is written, never auto, and
   auto reads as unknown. The `modelStatus` sensor's "not charging because of phase switch" (code 23) is the switching
-  status.
+  status, and its "not charging because of minimum pause duration" (code 24, go-e's `mcpd`) the charger's own pause,
+  a settle only right after a switch of ours.
 
 Easee's phase mode is a service, not an entity of these kinds (`easee.py`).
 """
@@ -52,6 +53,21 @@ MODEL_STATUS_SWITCHING: Final = frozenset(
         "not charging because of phase switch",
         "nicht laden während der phasenumschaltung",
         "notchargingbecausephaseswitch",
+    }
+)
+
+
+#: The model status "not charging because of minimum pause duration" (24; go-e API v2 `apikeys-en.md`, the `mcpd`
+#: wait that also follows a phase switch) as each integration words it: the code, go-e MQTT's slug (syssi
+#: `definitions/sensor.py`), go-e API v2's English and German text (marq24 `pygoecharger_ha/const.py`), the API's
+#: enum name (all lower case).
+MODEL_STATUS_MIN_PAUSE: Final = frozenset(
+    {
+        "24",
+        "minimum_pause_duration",
+        "not charging because of minimum pause duration",
+        "nicht laden, warte minimale ladepause ab",
+        "notchargingbecauseminpauseduration",
     }
 )
 
@@ -122,9 +138,11 @@ class PhaseModeSelect(PhaseSwitch):
         three: tuple[str, ...],
         switching_entity_ids: tuple[str, ...] = (),
         switching_values: frozenset[str] = frozenset(),
+        pause_values: frozenset[str] = frozenset(),
     ) -> None:
         super().__init__(
-            hass, entity_id, switching_entity_ids=switching_entity_ids, switching_values=switching_values
+            hass, entity_id, switching_entity_ids=switching_entity_ids, switching_values=switching_values,
+            pause_values=pause_values,
         )
         self._options: dict[int, tuple[str, ...]] = {1: one, 3: three}
 
@@ -198,6 +216,7 @@ def phase_mode_select(
             three=three,
             switching_entity_ids=tuple(charger_entities(context, platform, "sensor", MODEL_STATUS_KEYS)),
             switching_values=MODEL_STATUS_SWITCHING,
+            pause_values=MODEL_STATUS_MIN_PAUSE,
         )
 
     return factory

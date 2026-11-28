@@ -481,12 +481,15 @@ class PhaseSwitch(ABC):
         *,
         switching_entity_ids: tuple[str, ...] = (),
         switching_values: frozenset[str] = frozenset(),
+        pause_values: frozenset[str] = frozenset(),
     ) -> None:
         self.hass = hass
         self.entity_id = entity_id
         #: Status sensors that say, with one of `switching_values` (lower case), that the charger is switching now.
         self.switching_entity_ids = switching_entity_ids
         self.switching_values = switching_values
+        #: The same sensors' values (lower case) for a minimum pause of the charger's own (`pausing`).
+        self.pause_values = pause_values
 
     @abstractmethod
     async def async_set_phases(self, phases: Literal[1, 3]) -> PhaseSwitchResult:
@@ -503,6 +506,14 @@ class PhaseSwitch(ABC):
         counted as a settle, like the time after a switch of ours (`ChargingController.phase_switch_settling`)."""
         return any(
             _lower(self.hass.states.get(entity_id)) in self.switching_values for entity_id in self.switching_entity_ids
+        )
+
+    def pausing(self) -> bool:
+        """Whether the charger reports that it waits out a minimum charge pause of its own (go-e's `mcpd`, which also
+        follows a phase switch): the switch's settle only right after a switch of ours
+        (`phase_switching.PhaseSwitchState.pause_is_switch`)."""
+        return bool(self.pause_values) and any(
+            _lower(self.hass.states.get(entity_id)) in self.pause_values for entity_id in self.switching_entity_ids
         )
 
 

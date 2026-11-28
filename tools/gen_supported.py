@@ -111,9 +111,13 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "which solar on a cloudy day can reach. With APM or in stand-alone mode the charger ignores current writes "
     "(Code 527), so there is no current control.",
     ("charger", "goecharger_api2"): "Keep the hidden setting `sua` (simulate unplugging always) off: with it on, a stop "
-    "can leave the charger in \"minimum pause duration\" until it is rebooted.",
+    "can leave the charger in \"minimum pause duration\" until it is rebooted. Keep the minimum charge pause duration "
+    "(`mcpd`) at 60 s or less: after a phase switch the charger waits it out, and SpotNav counts that pause as part of "
+    "the switch for at most 5 minutes.",
     ("charger", "goecharger_mqtt"): "Keep the hidden setting `sua` (simulate unplugging always) off: with it on, a stop "
-    "can leave the charger in \"minimum pause duration\" until it is rebooted.",
+    "can leave the charger in \"minimum pause duration\" until it is rebooted. Keep the minimum charge pause duration "
+    "(`mcpd`) at 60 s or less: after a phase switch the charger waits it out, and SpotNav counts that pause as part of "
+    "the switch for at most 5 minutes.",
     ("battery", "zendure_ha"): "Each Zendure device has its own battery power and the integration has no total: "
     "with several devices on one account, SpotNav reads one of them.",
     ("battery", "anker_solix"): "Read from Anker's cloud, at most once a minute and often only every five "

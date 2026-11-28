@@ -7,7 +7,12 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from custom_components.spotnav.execution.phase_switching import CONFIRM_S, PhaseSwitchState, SETTLE_S
+from custom_components.spotnav.execution.phase_switching import (
+    CONFIRM_S,
+    PAUSE_AFTER_SWITCH_S,
+    PhaseSwitchState,
+    SETTLE_S,
+)
 from custom_components.spotnav.execution.plan_car_ended import PLAN_CAR_IDLE_S, PlanChargeWatch
 from custom_components.spotnav.planning.phases import MIN_SAMPLES, PhaseObserver
 from custom_components.spotnav.site.auto_phase import AUTO_PHASE_SETTLE_S, AutoPhaseTracker
@@ -30,6 +35,18 @@ def test_a_switch_settles_for_settle_s_and_counts_against_the_budget() -> None:
     assert state.settling(_at(SETTLE_S - 1)) and not state.settling(_at(SETTLE_S))
     assert (state.switches, state.last_switch_at) == (1, T0)
     assert state.switched_phases is None, "one phase counts once the read-back shows it"
+
+
+def test_a_chargers_own_pause_counts_only_in_the_window_after_a_switch_of_ours() -> None:
+    """go-e waits out its minimum charge pause (`mcpd`, up to 120 s, evcc-io/evcc#36513) after a switch, beyond the
+    settle: that pause is the switch's own for `PAUSE_AFTER_SWITCH_S`, never a pause of a charge SpotNav did not
+    switch."""
+    state = PhaseSwitchState()
+    assert not state.pause_is_switch(T0)
+    state.sent(1, T0, counted=True)
+    assert PAUSE_AFTER_SWITCH_S >= SETTLE_S + 120.0
+    assert state.pause_is_switch(_at(SETTLE_S + 30.0)) and state.pause_is_switch(_at(PAUSE_AFTER_SWITCH_S - 1))
+    assert not state.pause_is_switch(_at(PAUSE_AFTER_SWITCH_S))
 
 
 def test_setting_three_back_is_not_counted_and_is_three_at_once() -> None:
@@ -151,3 +168,24 @@ def test_a_credited_start_is_not_judged_while_a_switch_settles() -> None:
     # Not settling, the same reading is the false credit it is.
     verdict = solar.observe(replace(_credited(210.0, -six_a_w, 6.0), phase_switch_settling=False))
     assert (verdict.action, verdict.reason) == ("stop", "battery_credit_false")
+
+
+def test_the_controller_counts_the_chargers_minimum_pause_as_a_settle_only_after_its_own_switch() -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.spotnav.execution.controller.phases import Phases  # noqa: PLC0415
+
+    switch = SimpleNamespace(switching=lambda: False, pausing=lambda: True)
+    host = SimpleNamespace(adapter=SimpleNamespace(phase_switch=switch), _phases=PhaseSwitchState())
+    # A pause with no switch of ours (a price pause, say): the car or the charger, judged as ever.
+    assert Phases._charger_switching_phases(host) is False  # type: ignore[arg-type]
+    # The pause 150 s after the switch (go-e's `mcpd` of 120 s after the 90 s settle): still the switch's.
+    host._phases.sent(1, dt_util.utcnow() - timedelta(seconds=SETTLE_S + 60.0), counted=True)
+    assert Phases._charger_switching_phases(host) is True  # type: ignore[arg-type]
+    host._phases.sent_at = dt_util.utcnow() - timedelta(seconds=PAUSE_AFTER_SWITCH_S + 1.0)
+    assert Phases._charger_switching_phases(host) is False  # type: ignore[arg-type]
+    # The switch status itself counts whenever it shows.
+    switch.switching = lambda: True
+    assert Phases._charger_switching_phases(host) is True  # type: ignore[arg-type]
