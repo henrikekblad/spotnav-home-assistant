@@ -1804,9 +1804,35 @@ def prices_section() -> list[str]:
                     "Spain (day-ahead), Portugal",
                     "Your own free ENTSO-E key (the ENTSO-E Transparency Platform)",
                 ),
+                (
+                    "Netherlands (day-ahead)",
+                    "Home Assistant's built-in EnergyZero integration (2026.10 or later), no key needed, when Nord "
+                    "Pool is not set up",
+                ),
+                (
+                    "Spain (day-ahead), Portugal",
+                    "Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key)",
+                ),
                 ("Spain – PVPC (regulated)", "Home Assistant's built-in PVPC integration (Red Eléctrica)"),
                 ("Great Britain – Octopus Energy, 14 regions", "The Octopus Energy integration (HACS), your own meter"),
-                ("Netherlands – Zonneplan", "The Zonneplan integration (HACS), Zonneplan's dynamic tariff"),
+                (
+                    "Any area",
+                    "A price sensor you pick (Frank Energie, Nord Pool or ENTSO-E from HACS, EPEX Spot, ...), whose "
+                    "attributes list the prices ahead",
+                ),
+                (
+                    "Sweden, Norway, Germany and the Netherlands – Tibber",
+                    "Home Assistant's built-in Tibber integration, your home's own all-in price",
+                ),
+                (
+                    "Netherlands – easyEnergy",
+                    "Home Assistant's built-in easyEnergy integration, easyEnergy's tariff as billed",
+                ),
+                (
+                    "Netherlands – Zonneplan",
+                    "Home Assistant's built-in Zonneplan integration (2026.12 or later) or the one from HACS, "
+                    "Zonneplan's dynamic tariff",
+                ),
             ],
         ),
         "",
@@ -1850,9 +1876,12 @@ def prices_section() -> list[str]:
         "- **All-in.** The tariff already contains Zonneplan's purchase fee, the energy tax and VAT, so VAT and "
         "energy tax are locked as *Included in the price* and nothing is added. Grid transfer stays a normal "
         "setting, off by default: Dutch network costs are per connection, not per kWh.",
-        "- **Your prices.** They are read from the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) "
-        "integration, installed through HACS (its sensor *Current quarter hourly electricity tariff* must be "
-        "on). SpotNav does not contact Zonneplan itself. While that integration is loaded and the "
+        "- **Your prices.** They are read from Home Assistant's built-in "
+        "[Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or "
+        "later, its action `zonneplan.get_electricity_prices`) or from the "
+        "[Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration installed through HACS (its "
+        "sensor *Current quarter hourly electricity tariff* must be on); with both, the built-in one is used. "
+        "SpotNav does not contact Zonneplan itself. While that integration is loaded and the "
         "area *Netherlands* has prices of its own, it shows a hint to choose *Netherlands – Zonneplan*. When it is down there is no fallback "
         "to the spot price: the days already held keep planning, and tomorrow waits.",
         "- **When.** Tomorrow's tariff appears in the afternoon, after the day-ahead auction. If the "
@@ -1861,6 +1890,33 @@ def prices_section() -> list[str]:
         "tariff is fetched in the afternoon, and charging is planned from midnight, when it becomes today's.",
         "",
         "Prices: Zonneplan. SpotNav is not affiliated with Zonneplan.",
+        "",
+        "### Netherlands (easyEnergy)",
+        "",
+        "- **For easyEnergy customers.** *Netherlands – easyEnergy* (`NL-EASYENERGY`) is easyEnergy's tariff as "
+        "billed per kWh, in quarter-hours: the market price, the energy tax and easyEnergy's purchase fee, all with "
+        "VAT. VAT and energy tax are locked as *Included in the price*. The area *Netherlands* stays the spot price "
+        "with your own fees.",
+        "- **Your prices.** They are read from Home Assistant's built-in "
+        "[easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration (its action "
+        "`easyenergy.get_energy_usage_prices`). SpotNav does not contact easyEnergy itself. When it is down there is "
+        "no fallback to the spot price.",
+        "",
+        "Prices: easyEnergy. SpotNav is not affiliated with easyEnergy.",
+        "",
+        "### Tibber (Sweden, Norway, Germany, the Netherlands)",
+        "",
+        "- **For Tibber customers.** One area per country (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), "
+        "priced at your home's own Tibber price in quarter-hours. The country's spot areas stay as they are.",
+        "- **All-in.** Tibber's price already holds VAT, and in Sweden and the Netherlands the energy tax; in Germany "
+        "also the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per kWh "
+        "yourself.",
+        "- **Your prices.** They are read from Home Assistant's built-in "
+        "[Tibber](https://www.home-assistant.io/integrations/tibber/) integration (its action `tibber.get_prices`); "
+        "the home is the one whose *Electricity price* sensor is in the area's currency. Tibber holds only today and "
+        "tomorrow.",
+        "",
+        "Prices: Tibber. SpotNav is not affiliated with Tibber.",
         "",
     ]
 

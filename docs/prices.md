@@ -36,7 +36,11 @@ source an area uses follows from what you have set up; there is no setting to ch
 | Sweden, Norway, Denmark, Finland, Estonia, Latvia, Lithuania, Germany/Luxembourg, the Netherlands, Belgium, France, Austria, Poland, Romania, Bulgaria | Nord Pool, through Home Assistant's built-in [Nord Pool](https://www.home-assistant.io/integrations/nordpool/) integration | The Nord Pool integration (**Settings → Devices & services → Add integration → Nord Pool**) |
 | Spain – PVPC (regulated) | Red Eléctrica, through Home Assistant's built-in [PVPC](https://www.home-assistant.io/integrations/pvpc_hourly_pricing/) integration | The PVPC integration |
 | Great Britain – Octopus Energy (14 regions) | Your own rates on any Octopus tariff (Agile, Flux, Go, fixed), through the [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) integration | The Octopus Energy integration, from HACS, with your meter |
-| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration | The Zonneplan integration, from HACS |
+| Netherlands (day-ahead) | EnergyZero, through Home Assistant's built-in [EnergyZero](https://www.home-assistant.io/integrations/energyzero/) integration (also listed as ANWB Energie; Home Assistant 2026.10 or later; no key needed) | The EnergyZero integration, if Nord Pool is not set up |
+| Spain (day-ahead), Portugal | OMIE, through Home Assistant's built-in [OMIE](https://www.home-assistant.io/integrations/omie/) integration (no key needed) | The OMIE integration, or your own ENTSO-E key |
+| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later) or the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration from HACS | One of the two Zonneplan integrations |
+| Netherlands – easyEnergy | easyEnergy's dynamic tariff as billed, through Home Assistant's built-in [easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration | The easyEnergy integration |
+| Sweden – Tibber, Norway – Tibber, Germany – Tibber, Netherlands – Tibber | Your Tibber home's own price, through Home Assistant's built-in [Tibber](https://www.home-assistant.io/integrations/tibber/) integration | The Tibber integration (its *Electricity price* sensor on) |
 | Every other area: Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead) and Portugal | The ENTSO-E Transparency Platform | Your own free ENTSO-E key |
 
 - **Nord Pool.** SpotNav asks the integration's `nordpool.get_prices_for_date` for each day of the area it
@@ -56,6 +60,27 @@ source an area uses follows from what you have set up; there is no setting to ch
   **Settings → Electricity price**, or in the electricity price's **Configure**. There is one key for the
   whole installation. It is stored in Home Assistant, never logged and never shown in diagnostics; ENTSO-E
   checks it once when you save it.
+- **OMIE** is the Iberian market's own day-ahead price, the same figure ENTSO-E publishes for Spain and Portugal,
+  without a key. SpotNav asks the integration's `omie.get_prices_for_date` for each CET day it needs, in quarter-hours
+  and euro, and adds your own fees as for any spot area. Where both are there, OMIE is used before your ENTSO-E key.
+- **EnergyZero** answers the Dutch day-ahead price too. SpotNav asks its `energyzero.get_energy_prices` for the
+  market price without VAT, in quarter-hours, and files it as the area *Netherlands* (`NL`) with your own fees. Its
+  "all-in" price is only that market price plus the energy tax (no supplier's fee), which `NL`'s own VAT and tax
+  suggestions already add, so it is not read. Nord Pool comes first where both are set up; EnergyZero comes before
+  your ENTSO-E key.
+- **easyEnergy** gives the area *Netherlands – easyEnergy* (`NL-EASYENERGY`): SpotNav asks its
+  `easyenergy.get_energy_usage_prices` for the invoice price in quarter-hours, which is what an easyEnergy customer
+  is billed per kWh (the market price, energy tax and easyEnergy's purchase fee, all with VAT). VAT and tax show as
+  *Included in the price* and nothing is added. Like Zonneplan's area it never shares days with *Netherlands*.
+  easyEnergy's integration reports "no prices yet" and "cannot reach easyEnergy" alike, so tomorrow that fails is
+  taken as not out yet.
+- **Tibber** gives one area per country it sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at
+  your home's own Tibber price in quarter-hours, through `tibber.get_prices`. That price is Tibber's total, so what
+  it already holds is locked as *Included in the price*: in Sweden VAT and energy tax (as Tibber's API documents
+  it); in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
+  grid bill charges per kWh on top yourself. The home is the one whose *Electricity price* sensor is in the area's
+  currency; with two such homes their prices must be the same. The price is kept in euro with the day's ECB rate,
+  like every non-euro area. Tibber holds only today and tomorrow, so there is no history to fetch.
 - **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
   from the Octopus Energy integration, whatever the tariff, so they are your own tariff's prices; with an export
   meter there, its rates are what a sold kWh earns. On a tariff with the same rates every day (Flux, Go, Cosy,
@@ -65,13 +90,27 @@ source an area uses follows from what you have set up; there is no setting to ch
   in the diagnostics (`provisional`) say from when until when the plan is priced on today's pattern, and the log says
   once when a day needs it and once when its real rates replace it. Agile and Intelligent
   Octopus wait for the published rates. See [Great Britain](supported.md#great-britain-octopus-energy).
-- **Zonneplan** reads the tariff the Zonneplan integration already holds, for the area
-  *Netherlands – Zonneplan*. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
+- **Zonneplan** reads the tariff a Zonneplan integration already holds, for the area
+  *Netherlands – Zonneplan*: Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/)
+  integration (its action `zonneplan.get_electricity_prices`, from Home Assistant 2026.12) or the one from HACS (its
+  sensor *Current quarter hourly electricity tariff*). With both, the built-in one is used. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
   VAT and tax show as *Included in the price* and nothing is added. The area *Netherlands* stays the spot
   price with your own fees: the two areas never share days or a price history, and when the Zonneplan
   integration is down there is no fallback to the spot price. While the Zonneplan integration is loaded and
   the area *Netherlands* has prices of its own, it shows a hint to choose *Netherlands – Zonneplan*. See
   [the Netherlands](supported.md#netherlands-zonneplan).
+
+- **A price sensor of your own.** For a price integration SpotNav does not read directly (Frank Energie, Nord Pool
+  or ENTSO-E from HACS, EPEX Spot, Energi Data Service, Ostrom, ...), pick its price sensor in the electricity
+  price's **Configure** (*Price sensor*). It then comes before every other source for that area. SpotNav reads
+  only shapes it can read without guessing: one attribute holding a list of slots with a start (`start`,
+  `start_time`, `startsAt`, `from`, `time`), optionally an end (`end`, `end_time`, `till`, `until`) and a number
+  (`value`, `price`, `price_per_kwh`, `total`), or a `raw_today`/`raw_tomorrow` or `prices_today`/`prices_tomorrow`
+  pair of such lists, or plain `today`/`tomorrow` number lists from local midnight in hours or quarter-hours. The
+  sensor's unit must be the area's currency (or its cent, öre or penny) per kWh or MWh. A sensor with two such
+  lists, or another unit, is refused when you pick it. SpotNav cannot tell from the attributes whether the price
+  is the spot price or already all-in: for an all-in sensor (Frank Energie's *current electricity price*), turn the
+  area's VAT, tax and grid fee off in the next step, or they are added twice.
 
 An area with no source of its own shows a notice in the card (**Settings → Electricity price**) with the
 one step that gives it one ("Add Nord Pool", "Add your ENTSO-E key", "Add PVPC", "Add Octopus Energy",
@@ -84,7 +123,7 @@ The SpotNav relay no longer delivers prices (since SpotNav 2.0); it only wakes t
 notifications.
 
 **What SpotNav contacts for prices.** Only Home Assistant's own integrations that you added (which
-contact Nord Pool, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
+contact Nord Pool, OMIE, EnergyZero, easyEnergy, Tibber, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
 (`web-api.tp.entsoe.eu`) when you have entered a key, and the European Central Bank's public reference
 rates (`www.ecb.europa.eu`, once a day) for an area priced in another currency than the euro. Nothing
 about your charging is sent anywhere.
@@ -117,6 +156,10 @@ Prices for tomorrow are published once a day, at a time that depends on the sour
 |---|---|
 | Nord Pool through Home Assistant | about 12:45 Brussels time |
 | ENTSO-E day-ahead (your key) | about 13:00 Brussels time |
+| OMIE through Home Assistant (Spain, Portugal) | about 13:00 Brussels time |
+| EnergyZero through Home Assistant (Netherlands) | after the 13:00 Brussels auction |
+| easyEnergy (Netherlands – easyEnergy) | after the 13:00 Brussels auction |
+| Tibber (the Tibber areas) | shortly after the 13:00 Brussels auction |
 | Octopus Energy (Great Britain) | Agile about 16:00 UK time; a tariff known in advance (Flux, Go, fixed) in the afternoon, planned on today's rates until then |
 | Zonneplan (Netherlands – Zonneplan) | in the afternoon, after the 13:00 Brussels auction |
 | Red Eléctrica PVPC (Spain, regulated) | about 20:15 Madrid time |

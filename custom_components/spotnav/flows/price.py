@@ -39,7 +39,8 @@ from ..pricing.price_points import (
     suggestion,
 )
 from ..pricing.price_source import async_write_price_entry, default_price_title, FEE_COMPONENTS
-from ..pricing.price_store import async_setup_price_store
+from ..pricing.price_store import async_setup_price_store, PriceSourceStore
+from ..pricing.providers.price_sensor import readable
 from ..pricing.relay_contract import AreaCatalogue, AreaEntry
 from ..runtime import domain_data
 
@@ -49,6 +50,9 @@ _LOGGER = logging.getLogger(__name__)
 #: The options form's fields for the installation's ENTSO-E key.
 CONF_ENTSOE_KEY = "entsoe_key"
 CONF_ENTSOE_KEY_REMOVE = "entsoe_key_remove"
+#: The options form's field for a sensor whose attributes hold the area's prices (`pricing/providers/price_sensor.py`).
+CONF_PRICE_SENSOR = "price_sensor"
+ERROR_PRICE_SENSOR_UNREADABLE = "price_sensor_unreadable"
 
 #: The largest fee a form accepts, in the area's minor unit per kWh (the charger's number allows the same).
 MAX_FEE = 10000.0
@@ -90,9 +94,15 @@ def area_schema(catalogue: AreaCatalogue, default: str | None) -> vol.Schema:
     )
 
 
-def price_init_schema(catalogue: AreaCatalogue, default: str | None, *, key_set: bool) -> vol.Schema:
-    """The area, the optional ENTSO-E key (never prefilled) and, with a key stored, the box that removes it."""
+def price_init_schema(
+    catalogue: AreaCatalogue, default: str | None, *, key_set: bool, sensor: str | None = None
+) -> vol.Schema:
+    """The area, the optional price sensor (the one picked for the area shown), the optional ENTSO-E key (never
+    prefilled) and, with a key stored, the box that removes it."""
     fields: dict[Any, Any] = dict(area_schema(catalogue, default).schema)
+    fields[vol.Optional(CONF_PRICE_SENSOR, description={"suggested_value": sensor})] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor")
+    )
     fields[vol.Optional(CONF_ENTSOE_KEY)] = selector.TextSelector(
         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off")
     )
@@ -290,6 +300,8 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             area = catalogue.area(user_input[CONF_PRICE_AREA])
             errors = await self._async_entsoe_key(user_input, None if area is None else area.id)
+            if area is not None and not errors:
+                errors = await self._async_price_sensor(store, area, user_input.get(CONF_PRICE_SENSOR))
             self._area = area
             if self._area is not None and not errors:
                 return await self.async_step_price_fees()
@@ -298,9 +310,25 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
             default = user_input[CONF_PRICE_AREA]
         return self.async_show_form(
             step_id="price_init",
-            data_schema=price_init_schema(catalogue, default, key_set=store.entsoe_key_set),
+            data_schema=price_init_schema(
+                catalogue,
+                default,
+                key_set=store.entsoe_key_set,
+                sensor=store.price_sensor(default) if isinstance(default, str) else None,
+            ),
             errors=errors,
         )
+
+    async def _async_price_sensor(self, store: PriceSourceStore, area: AreaEntry, entity_id: Any) -> dict[str, str]:
+        """Pick, or with an empty field drop, the area's price sensor; a sensor whose attributes or unit SpotNav
+        cannot read keeps the form open with that error."""
+        if not isinstance(entity_id, str) or not entity_id:
+            await store.async_set_price_sensor(area.id, None)
+            return {}
+        if not readable(self.hass.states.get(entity_id), area):
+            return {CONF_PRICE_SENSOR: ERROR_PRICE_SENSOR_UNREADABLE}
+        await store.async_set_price_sensor(area.id, entity_id)
+        return {}
 
     async def _async_entsoe_key(self, user_input: dict[str, Any], area_id: str | None) -> dict[str, str]:
         """Store, check or remove the installation's ENTSO-E key from the form; the errors that keep it open."""

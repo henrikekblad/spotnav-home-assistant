@@ -2,7 +2,8 @@
 
 The choice itself is [choose_provider] (`providers/__init__.py`): Home Assistant's PVPC integration for Spain's
 PVPC, the Octopus Energy integration's rates for a Great Britain region, the Zonneplan integration's tariff for
-the Zonneplan area, Home Assistant's Nord Pool integration for an area Nord Pool trades, the person's ENTSO-E key for an area the platform publishes. An area that
+the Zonneplan area, Home Assistant's Nord Pool integration for an area Nord Pool trades, Home Assistant's OMIE
+integration for Spain's and Portugal's day-ahead areas, the person's ENTSO-E key for an area the platform publishes. An area that
 gets none of these has no source: nothing is fetched for it (the SpotNav relay delivers no prices since 2.0), so it
 carries a **notice** naming the action that gives it one ([source_notice]). Nothing else is a notice: a source
 that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays what it is today, `stale` or
@@ -10,6 +11,7 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 
 | Area | State | Notice |
 |---|---|---|
+| any | a price sensor picked for it and there | none |
 | PVPC | a `pvpc_hourly_pricing` entry loaded | none |
 | PVPC | an entry, not loaded | `pvpc_not_loaded` |
 | PVPC | no entry | `add_pvpc` |
@@ -28,6 +30,11 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 | Nord Pool area | a `nordpool` entry, not loaded | `nordpool_not_loaded` |
 | Nord Pool area | no entry, or the HACS one, the ENTSO-E key rejected | `entsoe_key_rejected` |
 | Nord Pool area | no entry, no key | `add_nordpool` |
+| OMIE area (ES, PT) | an `omie` entry loaded with its `get_prices_for_date` action | none |
+| OMIE area (ES, PT) | otherwise | as an ENTSO-E area |
+| a supplier's own tariff area (`NL-EASYENERGY`, the Tibber areas) | its integration loaded with its price action (Tibber: a home priced in the area's currency) | none |
+| a supplier's own tariff area | otherwise | `source_missing` |
+| NL | an `energyzero` entry loaded with its `get_energy_prices` action (Home Assistant 2026.10 on) | none |
 | ENTSO-E area | a usable key | none |
 | ENTSO-E area | the key rejected | `entsoe_key_rejected` |
 | ENTSO-E area | no key | `add_entsoe_key` |
@@ -125,6 +132,17 @@ class SourceFacts:
     zonneplan_tariff: bool = False
     #: Whether the area is another area of Zonneplan's country while a `zonneplan_one` entry is loaded.
     zonneplan_elsewhere: bool = False
+    #: Whether the area is priced by OMIE (ES, PT), and whether Home Assistant's OMIE is there to ask.
+    omie_route: bool = False
+    omie_ready: bool = False
+    #: Whether Home Assistant's EnergyZero is there to ask for the area (NL).
+    energyzero_ready: bool = False
+    #: Whether the area is a supplier's own tariff read through an integration's action (easyEnergy's, Tibber's),
+    #: and whether that integration is there to ask.
+    supplier_route: bool = False
+    #: Whether a sensor the person picked for the area is there.
+    price_sensor: bool = False
+    supplier_ready: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +185,8 @@ def source_notice(facts: SourceFacts) -> ProviderNotice | None:
 
 def _own_notice(facts: SourceFacts) -> ProviderNotice | None:
     """The notice that gives the area a source of its own, `None` when it has one."""
+    if facts.price_sensor:
+        return None
     if facts.pvpc_route:
         if facts.pvpc_entry == "loaded":
             return None
@@ -189,6 +209,10 @@ def _own_notice(facts: SourceFacts) -> ProviderNotice | None:
         if facts.zonneplan_entry == "loaded":
             return ProviderNotice("zonneplan_no_tariff")
         return ProviderNotice("add_zonneplan")
+    if facts.supplier_route:
+        return None if facts.supplier_ready else ProviderNotice("source_missing")
+    if (facts.omie_route and facts.omie_ready) or facts.energyzero_ready:
+        return None
     key_usable = facts.entsoe_route and facts.entsoe_key in ("ok", "unchecked")
     if facts.nordpool_route:
         if facts.nordpool_entry == "loaded" or key_usable:
