@@ -45,3 +45,14 @@ The baseline is `tools/pyright_baseline.json` (error count per file). Use the sa
 `tests/test_broad_except_ratchet.py` counts `except Exception` and bare `except:` per module and fails if a module gains one, or loses one without the baseline being lowered. Prefer catching the specific errors.
 
     python tests/test_broad_except_ratchet.py --update   # rewrite tests/broad_except_baseline.json
+
+## Battery recipe revisions
+
+A battery recipe's revision (`BrandControl.recipe_rev` in `battery/commands.py`) is part of the key a plant's check is kept under, so raising it makes every plant of that brand run the check again, as after a firmware update. `tests/test_recipe_fingerprints.py` holds each revision to what the recipe writes: a fingerprint per brand (`tests/fixtures/battery/recipe_fingerprints.json`) hashes the recipe's control data (roles, entities, services, orders, the writes each action returns at fixed rates, hold variants, phase spec, expiry renewals; never notes or test flags) and the writes its golden traces pin (`tests/fixtures/battery/golden/`, `control_trace*.json`, `expiry_golden.json`: service calls, entities, values and their order, never logs or times). The test fails when a brand's writes changed while its revision did not.
+
+    python tools/recipe_fingerprints.py              # check, as the test does
+    python tools/recipe_fingerprints.py --update     # refresh; refused for a brand whose writes changed at the same revision
+    git worktree add --detach /tmp/last v3.0.0b8     # a read-only checkout of the last release
+    python tools/recipe_fingerprints.py --since /tmp/last   # the brands whose writes changed since then, and where
+
+When a brand's writes change, raise its `recipe_rev` by one and run `--update`. New golden coverage alone needs only `--update`. A change to how much SpotNav charges or when (the plan, the fuse margins) is not a recipe change: it writes the same things to the plant in the same order, and does not raise a revision. `--rehash` rewrites every hash and is only for a change to the tool's own canonical form.
