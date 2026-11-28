@@ -36,14 +36,12 @@ from ...const import (
     CONF_PHASE_SWITCHING,
     CONF_POWER_ENTITY,
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
-    CURRENT_CONTROL_POWER,
     DEFAULT_IDLE_POWER_W,
     DEFAULT_MIN_CURRENT_A,
     DOMAIN,
     MAX_SCHEDULE_PERIODS,
 )
 from ...repairs import CoreFailureRepairs
-from ...util import amps_at_floor
 from ...vehicles.ocpp_identity import (
     connector_sensor_entity_id,
     CURRENT_IMPORT_KEY,
@@ -60,18 +58,7 @@ from ..car_plug_fallback import CarPlugFallback, plan_vehicle, SOURCE_CAR_PLUG
 from ..charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
 from ..power_energy import integrated_energy_unique_id, read_power_w
 from ..chargers.adapter import build_adapter, ChargerAdapter, PRE_SPOTNAV_CURRENT_STORE_KEY, PreSpotnavCurrent
-from ..chargers.sigenergy import EVDC_START_MARGIN_A
-from ..chargers.base import (
-    ASSIGN_BELOW_MINIMUM,
-    ASSIGN_RATE_LIMITED,
-    ASSIGN_TARGET_UNAVAILABLE,
-    ASSIGN_UNCHANGED,
-    ASSIGN_WRITE_FAILED,
-    IN_EFFECT_OUTCOMES,
-    WRITE_RESEND,
-    WRITE_SESSION_START,
-    WRITE_SOLAR,
-)
+from ..chargers.base import ASSIGN_BELOW_MINIMUM, IN_EFFECT_OUTCOMES, WRITE_RESEND, WRITE_SESSION_START, WRITE_SOLAR
 from ..charge_progress import (
     ChargeProgress,
     ChargeProgressFacts,
@@ -103,7 +90,6 @@ from ..target_stop import (
     car_ended_full,
     charge_ceiling_percent,
     EstimateCheck,
-    LAPSE_CHARGE_STARTED,
     LAPSE_CHARGING,
     LAPSE_UNPLUGGED,
     SOC_FRESH_MAX_AGE_S,
@@ -149,7 +135,6 @@ from ..ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_ST
 from ...core.migration import car_ended_from_keys, legacy_intent, legacy_owner, migrate_from_keys
 from ..session_runner import CommandOutcome, SessionRunner, FeedToken
 from .const import (
-    AUTOMATIC_BALANCING_RESUME,
     AUTOMATIC_START,
     AUTOMATIC_STOP,
     CAR_PLUG_REFRESH_TICKS,
@@ -168,7 +153,6 @@ from .const import (
     SESSION_ORDER_KEY,
     SESSION_SAVE_DELAY_S,
     SESSION_STORE_KEY,
-    START_CAUSE_TTL_S,
     STOP_ACK_S,
     STOP_SETTLE_S,
     STORE_VERSION,
@@ -178,12 +162,13 @@ from .const import (
 from .plan_record import ChargingPlan, _parse_datetime, stored_plan
 from .records import _carries_ownership_keys, _earlier_keys_newer, _ended_record, _record_view, store_key
 from .results import AutomaticGate, ChargingExecutionError
-from .values import _optional_percent, _validate_stored_amps, ocpp_target_of, power_start_retry_sleep
+from .values import _optional_percent, _validate_stored_amps, ocpp_target_of
 from .balancing import Balancing
 from .core_feed import CoreFeed
 from .current import Current
 from .diagnostics import Diagnostics
 from .retries import Retries
+from .start import Start
 from .stop import Stop
 from .target import Target
 from .topping_off import TopOff
@@ -194,7 +179,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class ChargingController(Stop, Current, Balancing, Retries, Target, TopOff, CoreFeed, Diagnostics):
+class ChargingController(Start, Stop, Current, Balancing, Retries, Target, TopOff, CoreFeed, Diagnostics):
     """Control one Home Assistant charger from SpotNav commands.
 
     A plan may carry a target state of charge, so the charge must also stop when the car reaches it
@@ -3334,165 +3319,6 @@ class ChargingController(Stop, Current, Balancing, Retries, Target, TopOff, Core
             raise HomeAssistantError("No charging schedule is active")
         await self._reschedule_locked()
 
-    async def async_start(
-        self, amps: int | None = None, *, manual: bool = False, cause: str | None = None
-    ) -> bool:
-        """Start charging: a window opening, a manual button, or a webhook `start` action.
-        Takes the operation lock and delegates to `_start_locked`. `False` when the start command
-        was not executed (the charge control is unavailable), so no caller may claim a start.
-        `cause` is who asked, for the charge session record (`START_CAUSE_*`); a manual start says so.
-        """
-        async with self._lock:
-            if self._runner.depth:
-                # Inside a feed of the execution boundary's (a person's Start, the sun's): that feed is the event.
-                return await self._start_locked(amps, manual=manual, cause=cause)
-            # Decided where it begins (its facts are known up front), as a person's Start through the boundary is: what
-            # the car ended is a person's to overrule before the command goes out, and
-            # while the command is on its way the core knows a start of its own awaits its result, so nothing takes
-            # the charge the charger begins meanwhile for one it began by itself (the sun's take-over).
-            token = self._runner.begin(early=core_events.DirectStart(manual=manual, cause=cause))
-            outcome = CommandOutcome(False)
-            try:
-                executed = await self._start_locked(amps, manual=manual, cause=cause)
-                outcome = self._core_start_outcome(executed)
-                return executed
-            finally:
-                self._runner.end(
-                    token, core_events.DirectStart(manual=manual, cause=cause), outcome=outcome
-                )
-
-    def consume_start_cause(self) -> str | None:
-        """Who started the charge that is now running, once: the last accepted Start's cause if it was
-        sent within `START_CAUSE_TTL_S`, else `None` (the charger started by itself or something else
-        started it). Read by the session recorder (`sessions/recorder.py`).
-        """
-        hint = self._start_cause
-        self._start_cause = None
-        if hint is None or (dt_util.utcnow() - hint[1]).total_seconds() > START_CAUSE_TTL_S:
-            return None
-        return hint[0]
-
-    def set_start_cap(
-        self,
-        cap: Callable[[], float | None] | None,
-        *,
-        reserve: Callable[[float | None], None] | None = None,
-        record: Callable[[float, str], None] | None = None,
-    ) -> None:
-        """Set (or clear) what a start may give the car: the site's allowance in amps while active
-        control is on and the measurements are usable, else `None` (no cap). `reserve` is told what a
-        capped start took (`None` when it did not go out), so the site gives a second start in the same
-        tick only what is left. `record` is told every current that goes to the charger by any path but
-        the site's own regulator (a start, a resend after a blip, the deferred session write, the sun's
-        own write), with its reason: the site's damper and step guard then know what is on the charger,
-        and an overload never reads as "no change" against an older, lower value."""
-        self._start_cap = cap
-        self._start_reserve = reserve if cap is not None else None
-        self._site_record = record if cap is not None else None
-
-    def set_test_hold(self, holds: Callable[[], bool] | None, *, refused: Callable[[], None] | None = None) -> None:
-        """Set (or clear) the site's hold of its chargers during a person's hardware test (`site/charger_test_hold.py`):
-        while `holds` answers true, no start of this charger goes out (`_held_for_test`), and `refused` is told."""
-        self._test_hold = holds
-        self._test_hold_refused = refused if holds is not None else None
-
-    def _held_for_test(self) -> bool:
-        """Whether the site's hardware test holds this charger stopped now. A probe that fails holds nothing: the
-        charger then stays counted at its current in the home battery's cap, which is the side that is safe."""
-        holds = self._test_hold
-        if holds is None:
-            return False
-        try:
-            held = bool(holds())
-        except Exception:  # noqa: BLE001 - see the docstring
-            _LOGGER.debug("SpotNav charger %s: the hardware test's hold could not be read", self.entry_id, exc_info=True)
-            return False
-        if held and self._test_hold_refused is not None:
-            try:
-                self._test_hold_refused()
-            except Exception:  # noqa: BLE001 - only what is armed again at the release
-                _LOGGER.debug("Telling the site about a refused start failed", exc_info=True)
-        return held
-
-    def _site_capped_amps(self, amps: float) -> float:
-        """`amps`, but never more than the site allows this charger now (`set_start_cap`), and never
-        below the charger's minimum on that account: a write that is not a start cannot be refused (the
-        charger may already run on a cleared limit), and the site's regulator lowers or pauses from there,
-        knowing what was written (`_tell_site`)."""
-        allowance = self._start_allowance_a()
-        if allowance is None:
-            return amps
-        # Not a start: a running charge's floor (`running_min_current_a`) is the least it is written at.
-        floor = self.running_min_current_a
-        return min(amps, max(amps_at_floor(floor, floor), amps_at_floor(allowance, floor)))
-
-    @property
-    def start_needs_a(self) -> float:
-        """The least allowance a capped start of this charger goes out at (`_start_needs_a` of its start floor)."""
-        return self._start_needs_a(self.min_current_a)
-
-    @staticmethod
-    def _start_needs_a(floor: float) -> float:
-        """The least allowance a capped start goes out at: the floor, and for a floor below 6 A (a DC charger's, given a
-        power whose grid draw at the lowest limit is not yet measured) `EVDC_START_MARGIN_A` more, so a start at the
-        floor never takes the whole allowance."""
-        if floor < DEFAULT_MIN_CURRENT_A:
-            return floor + EVDC_START_MARGIN_A
-        return floor
-
-    def _tell_site(self, amps: float, reason: str) -> None:
-        """Tell the site a current that went to the charger outside its regulator. Never raises."""
-        record = self._site_record
-        if record is None:
-            return
-        try:
-            record(float(amps), reason)
-        except Exception:  # noqa: BLE001 - a failing note must not fail the write; the regulator's check still holds
-            _LOGGER.debug("Telling the site about a written current failed", exc_info=True)
-
-    def _written_amps(self, amps: int, outcome: str) -> float:
-        """What the charger carries after an in-effect write of `amps`: the adapter may have written more
-        (Easee's start floor), and an unchanged write leaves what the charger reports. The higher of the
-        two, the safe side for a fuse."""
-        current = self.adapter.current
-        known: float | None
-        if outcome == ASSIGN_UNCHANGED:
-            known = current.setpoint_a()
-        else:
-            known = getattr(current, "last_written_a", None)
-        return float(amps if known is None else max(amps, known))
-
-    def _reserve_start(self, amps: float | None) -> None:
-        reserve = self._start_reserve
-        if reserve is None:
-            return
-        try:
-            reserve(amps)
-        except Exception:  # noqa: BLE001 - a failing reservation must not block a start; the regulator still follows
-            _LOGGER.debug("Start reservation failed", exc_info=True)
-
-    def _start_allowance_a(self) -> float | None:
-        cap = self._start_cap
-        if cap is None:
-            return None
-        try:
-            return cap()
-        except Exception:  # noqa: BLE001 - a failing cap must not block a start; the regulator still follows
-            _LOGGER.debug("Start cap failed", exc_info=True)
-            return None
-
-    async def async_take_min_soc_charge(self, origin: str) -> None:
-        """The car reached its minimum charge level and the strategy takes the floor's charge over with no command
-        (the execution boundary decided it, in its feed): a plan window open now (`plan_window`) or the sun
-        (`solar`), which decides it on its next reading."""
-        async with self._lock:
-            # The core handed the floor's charge over in the boundary's feed, before this (`MinSocEnd`).
-            if self._owner_origin != origin:
-                return
-            _LOGGER.info("SpotNav charger %s: the car is at its minimum charge level; %s takes the charge over", self.entry_id, origin)
-            await self._async_save_quietly()
-            self._notify()
-
     async def async_clear_plan_keep_charge(self, *, dropped: bool = False) -> None:
         """Clear the plan without touching the charger: the strategy left it while a charge that is not the plan's
         runs (the car's minimum charge level's), decided in the strategy change's feed. `dropped`: nothing fed the
@@ -3587,318 +3413,6 @@ class ChargingController(Stop, Current, Balancing, Retries, Target, TopOff, Core
                 return True
             finally:
                 self._core_end_event(token, facts, lambda: core_events.PlanSuperseded(**facts), outcome=outcome)
-
-    async def async_battery_probe_start(self, amps: int, *, capped: bool = False) -> bool:
-        """Resume a charge that load balancing paused, at `amps`, as a battery probe.
-
-        Only while `paused_by_balancing`. The charge restarts at `amps` (the car's minimum), but the
-        request on record is kept: the plan's current stays what the car is climbing to. Takes the
-        operation lock, after the execution boundary's gate (`_automatic`). `False` when nothing was started.
-        """
-        async with self._automatic(AUTOMATIC_BALANCING_RESUME):
-            token = self._runner.begin()
-            charging = self._core_facts(
-                lambda: {"charging": self.charging}, core_events.BalancingResume.kind, token=token
-            )
-            note: dict[str, Any] = {"outcome": None, "token": token}
-            try:
-                return await self._battery_probe_start_locked(amps, capped, note)
-            finally:
-                self._core_end_event(
-                    token, charging, lambda: core_events.BalancingResume(**charging), outcome=note["outcome"]
-                )
-
-    async def _battery_probe_start_locked(self, amps: int, capped: bool, note: dict[str, Any]) -> bool:
-        """`async_battery_probe_start` itself, with the boundary's lock and the operation lock held."""
-        origin, _plan_charge = self._balancing.charge or (None, False)
-        # The core decides who may resume and when (the gate, a safety stop's gap). No verdict: nothing is started.
-        verdict = self._runner.verdict(core_events.BalancingResume(charging=self.charging), note["token"])
-        if verdict is None or self._shut_down or ("start", "balancing_resume") not in verdict:
-            return False
-        kept = self._requested_current_a
-        # The charge balancing paused goes on as what it was: the plan's, a person's or the sun's. One that does not go
-        # out (no room still, the command failed) is still the one balancing holds back, unless the car was unplugged
-        # meanwhile: the resume's result decides it.
-        note["outcome"] = CommandOutcome(False)
-        executed = await self._start_locked(amps, capped=capped, cause=None if origin in (None, "manual") else origin)
-        note["outcome"] = CommandOutcome(executed)
-        if not executed:
-            return False
-        # A charge the charger began by itself stays its own (no origin), not a start with no cause. The resume's result
-        # gives the session its owner (the charge it paused), saved with that decision; the session record still
-        # learns who started it.
-        if self._start_cause is not None and origin is not None:
-            self._start_cause = (origin, self._start_cause[1])
-        if kept is not None and self._requested_current_a != kept:
-            self._requested_current_a = kept
-            await self._async_save()
-            self._notify()
-        return True
-
-    async def _start_locked(
-        self,
-        amps: int | None = None,
-        *,
-        manual: bool = False,
-        cause: str | None = None,
-        capped: bool = True,
-    ) -> bool:
-        """The start itself, with the operation lock held (`_start_command_locked`). A start of ours is on its way
-        (`_start_in_flight`) from the moment the charge is SpotNav's until this returns."""
-        try:
-            return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped)
-        finally:
-            self._start_in_flight = False
-
-    async def _retry_power_start_write(self, amps: int, outcome: str) -> str:
-        """A DC charger's session-start limit write that was held by the write interval or failed, tried once more
-        once the interval allows (at most the policy's interval). Under `_assign_lock`."""
-        if outcome not in (ASSIGN_RATE_LIMITED, ASSIGN_WRITE_FAILED):
-            return outcome
-        # A failed write took its place in the write interval too: the retry waits for it.
-        wait_s = self.adapter.current.wait_s()
-        if wait_s > max(self.adapter.policy.min_interval_s, 1.0):
-            return outcome
-        if wait_s > 0:
-            await power_start_retry_sleep(wait_s)
-        return await self._assign_current_locked(amps, verify=False, reason=WRITE_SESSION_START)
-
-    def _power_start_limit_ok(self, outcome: str | None, amps: int | None) -> bool:
-        """Whether a DC charger may be started: the session-start limit is in effect, or the limit it carries reads
-        at or below what it may draw now (`amps`, the current the start asked for within the site's allowance; with
-        none, the allowance, else its ceiling). Started otherwise, it would charge at whatever its register holds, up
-        to its whole rating."""
-        if outcome in IN_EFFECT_OUTCOMES:
-            return True
-        bound: float | None = amps
-        if bound is None:
-            bound = self._start_allowance_a()
-        if bound is None:
-            ceiling = getattr(self.adapter.current, "max_a", None)
-            bound = ceiling() if callable(ceiling) else None
-        carried = self.adapter.current.read_back_a()
-        return bound is not None and carried is not None and carried <= bound
-
-    async def _hold_start_for_room(
-        self, manual: bool, cause: str | None, allowance: float, floor: float
-    ) -> None:
-        """A start load balancing held back for want of room (`allowance` below `floor`): the charge that was asked
-        for waits for headroom as what it is (the plan's, a person's, the sun's), as the start's result says
-        (`balancing_held`, which the core keeps); the regulator's resume gives it back that origin."""
-        # Said once per hold-back: a start asked again at each look while there is no room logs at debug.
-        _LOGGER.log(
-            logging.DEBUG if self._start_held_back else logging.INFO,
-            "SpotNav charger %s: not started, the site allows %.1fA (below the %sA floor)",
-            self.entry_id,
-            allowance,
-            floor,
-        )
-        self._start_held_back = True
-        await self._async_save()
-        self._notify()
-
-    async def _start_command_locked(
-        self,
-        amps: int | None = None,
-        *,
-        manual: bool = False,
-        cause: str | None = None,
-        capped: bool = True,
-    ) -> bool:
-        """The start itself, with the operation lock held: record the requested current (if known) and
-        start charging.
-
-        * `manual` marks a person deciding to charge. It clears any recorded target stop and is not vetoed
-          by a reading at or above the target: with no plan there is nothing to enforce. The veto lives in
-          `_async_start_window`, which only the scheduled path uses.
-        * `requested_current_a` is set only from an explicit request: the `amps` argument, else the current the
-          person set (`_setting_amps`: a plan made at an older one is stale), else the active plan's amps. Otherwise it is preserved across a stop and never backfilled from the entity's live
-          setpoint; with nothing known it stays `None`, never 0.
-        * The request is recorded, not applied, unless this charger opted in to `ChangeConfiguration`
-          (`CONF_CURRENT_CONTROL`). By default the current-limit entity is never written, since that would
-          send a persistent charging profile. The recorded request is what the dashboard reports and what
-          the load balancer computes against.
-        * A start that is not the sun's sets a charger forced to one phase back to three first
-          (`_restore_three_phases_locked`): only the sun's charges switch phases. So does a start of the sun's once
-          phase switching was turned off: the next start of any kind leaves the one phase we set behind. A charge that
-          runs when the setting is turned off is left as it is (no extra interruption).
-        """
-        self._start_held_back = False
-        if self._held_for_test():
-            # A person's hardware test holds every charger of the site stopped (`site/charger_test_hold.py`): nothing
-            # goes out, as a start whose control is unavailable. Its plan is armed again when the hold ends.
-            _LOGGER.debug("SpotNav charger %s: not started, a hardware test of the site runs", self.entry_id)
-            self._notify()
-            return False
-        if manual or cause != "solar" or not self.phase_switching_option:
-            await self._restore_three_phases_locked()
-        # Whatever balancing paused before is over (this start is a charge of its own), and a person's start overrules
-        # what the car ended before: the core decided both where the start began.
-        if manual and self._target_stop is not None:
-            self._target_stop = None
-            await self._async_save()
-        explicit_amps = amps if amps is not None else self._setting_amps()
-        if explicit_amps is None and self.plan is not None:
-            explicit_amps = self.plan.amps
-        if explicit_amps is None and manual:
-            # A person's Start with no current named and no plan (a paused Auto keeps none): the last current
-            # asked for, so the start is still capped by load balancing as every start is.
-            explicit_amps = self._requested_current_a
-        reserved = False
-        # A DC charger (`CURRENT_CONTROL_POWER`) is started only with its power limit in effect (`_power_start_limit_ok`).
-        start_limit_ok = True
-        if self.is_switch_only:
-            # A charger whose current cannot be set draws its whole switched current from the moment it starts: with
-            # active control on it starts only where the site has room for all of it, and the request is recorded
-            # (never written). Held back, the charge waits for the regulator's resume as any held-back start does.
-            if explicit_amps is not None:
-                self._validate_amps(explicit_amps)
-                self._requested_current_a = explicit_amps
-            needed = self.switched_current().amps
-            switch_too_low: float | None = None
-            try:
-                async with self._assign_lock:
-                    allowance = self._start_allowance_a() if capped else None
-                    if allowance is not None and allowance < needed:
-                        switch_too_low = allowance
-                    elif allowance is not None:
-                        self._reserve_start(math.ceil(needed - 1e-9))
-                        reserved = True
-                if switch_too_low is None and explicit_amps is not None:
-                    await self._async_save()
-            except BaseException:
-                if reserved:
-                    self._reserve_start(None)
-                raise
-            if switch_too_low is not None:
-                await self._hold_start_for_room(manual, cause, switch_too_low, needed)
-                return False
-        elif explicit_amps is not None:
-            self._validate_amps(explicit_amps)
-            self._requested_current_a = explicit_amps
-            too_low: float | None = None
-            try:
-                # Under `_assign_lock` from the allowance to the write: a regulator write lowering this charger
-                # that is on its way lands first, and the start never sends a current decided before it.
-                async with self._assign_lock:
-                    # With active control on, a start never gives the car more than the site allows now:
-                    # `min(request, allowance)`, and no start at all below the floor (the request stays on
-                    # record, so the regulator resumes the charge when headroom returns).
-                    allowance = self._start_allowance_a() if capped else None
-                    floor = self.min_current_a
-                    if allowance is not None and allowance < self._start_needs_a(floor) - 1e-9:
-                        too_low = allowance
-                    else:
-                        if allowance is not None:
-                            explicit_amps = min(explicit_amps, amps_at_floor(allowance, floor))
-                            # Taken now, before the next await: a start beside this one in the same tick on the
-                            # same site reads the allowance less this.
-                            self._reserve_start(explicit_amps)
-                            reserved = True
-                        if self.current_control == CURRENT_CONTROL_CHANGE_CONFIGURATION:
-                            await self._assign_current_locked(
-                                explicit_amps, verify=False, reason=WRITE_SESSION_START
-                            )
-                        elif self._writes_current_at_start and not self.adapter.policy.ignored_while_paused:
-                            outcome = await self._assign_current_locked(
-                                explicit_amps, verify=False, reason=WRITE_SESSION_START
-                            )
-                            if self.current_control == CURRENT_CONTROL_POWER and not self._control_on:
-                                # Start is about to be pressed: only with this limit in effect.
-                                outcome = await self._retry_power_start_write(explicit_amps, outcome)
-                                start_limit_ok = self._power_start_limit_ok(outcome, explicit_amps)
-                            # A session-bound number is not there before the session: write when it appears.
-                            self._start_write_pending = (
-                                outcome == ASSIGN_TARGET_UNAVAILABLE and self.adapter.policy.session_bound
-                            )
-                if too_low is None and start_limit_ok:
-                    await self._async_save()
-            except BaseException:
-                # Nothing went out: the site's margin is not on its way to this charger.
-                if reserved:
-                    self._reserve_start(None)
-                raise
-            if too_low is not None:
-                await self._hold_start_for_room(manual, cause, too_low, self._start_needs_a(self.min_current_a))
-                return False
-        elif self.current_control == CURRENT_CONTROL_POWER and self._writes_current_at_start and not self._control_on:
-            # No current named: the limit the charger carries must still be within what it may draw.
-            start_limit_ok = self._power_start_limit_ok(None, None)
-        if not start_limit_ok:
-            if reserved:
-                self._reserve_start(None)
-            _LOGGER.warning(
-                "SpotNav charger %s: the DC charger is not started; its power limit could not be set to what the site "
-                "allows, and it would start at %s A",
-                self.entry_id,
-                self.adapter.current.read_back_a(),
-            )
-            self._notify()
-            return False
-        executed = True
-        # From here the charge is SpotNav's, whoever asked (a window, a manual Start, a webhook,
-        # solar or hybrid execution): the hold of a charge that starts by itself leaves it alone.
-        was_owner = self._core_owner
-        self._start_in_flight = True
-        was_unfed = self._command_unfed
-        # The start's owner (a plan window's start is the plan's; a person's, the sun's or a webhook's is not, and
-        # stays outside the stop of a charge that strays from a replaced plan), until its result is fed at the feed's
-        # end.
-        self._command_unfed = SENT_START
-        if not self._control_on:
-            # Recorded before the first await: an accepted Start the charger has not answered is not
-            # a failure, and the observation must not blame the car (see `charge_progress.py`).
-            sent_at = self._start_sent_at = dt_util.utcnow()
-            self._last_switch_command = ("on", sent_at)
-            # Recorded before the command: a charger that reports charging before the command returns
-            # opens its session record at once, and the record must know who started it.
-            was_cause = self._start_cause
-            self._start_cause = (("manual" if manual else cause or "other"), sent_at)
-            try:
-                executed = await self.adapter.async_start(explicit_amps)
-                if executed:
-                    # A start went out after any stop before it: a stop from now on is a new decision.
-                    self._stop_settle_since = None
-                    self._set_own_stop(False)
-            except BaseException:
-                # The command failed outright: whatever it was to begin is not ours, nor anybody's.
-                if reserved:
-                    self._reserve_start(None)
-                self._start_cause = was_cause
-                self._start_sent_at = None
-                self._start_write_pending = False
-                self._command_unfed = was_unfed
-                raise
-            if not executed:
-                # The command never went out: nothing is awaiting an answer, and nothing may say so.
-                if reserved:
-                    self._reserve_start(None)
-                self._start_cause = was_cause
-                self._start_sent_at = None
-                self._start_write_pending = False
-                self._command_unfed = was_unfed
-            elif (
-                explicit_amps is not None
-                and self._writes_current_at_start
-                and self.adapter.policy.ignored_while_paused
-            ):
-                # A charger that only stores a value while paused takes it once it is running; the site may
-                # have less room than when the start was decided.
-                await self._async_assign_current_outcome(
-                    explicit_amps, reason=WRITE_SESSION_START, capped=capped
-                )
-        if executed:
-            started_at_a = getattr(getattr(self.adapter, "path", None), "started_at_a", None)
-            if started_at_a is not None:
-                # A start that is itself a current write (ABB's): the site learns what it wrote.
-                self._tell_site(started_at_a, WRITE_SESSION_START)
-            # Whoever started it (a plan, the sun, hybrid, a person, a resume), a charge is on: a target's stop
-            # no longer describes the charger.
-            self._end_target_stop(LAPSE_CHARGE_STARTED)
-        if executed and self._core_owner != was_owner:
-            await self._async_save_quietly()
-        self._notify()
-        return executed
 
     async def async_write_solar_current(self, amps: int, *, cap_a: int) -> str:
         """The sun's own write of its current, on a site where active control does not write it
