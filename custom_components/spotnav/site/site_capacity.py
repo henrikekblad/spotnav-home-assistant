@@ -337,14 +337,24 @@ def _draw_on_one_phase(
 ) -> DirectPhaseMeasurement | None:
     """`measured` with `phase` carrying the largest reading of any phase (with the oldest age among the
     phases that read), so a charger reckoned on a phase it may not be drawing on is still taken to draw
-    what it draws. A phase that reads nothing stays as it is when no phase reads."""
+    what it draws. A phase that reads nothing stays as it is when no phase reads.
+
+    The largest reading is as old as its value; every other phase as old as the charger's last word on it,
+    changed or not (`report_age_s`, where known): a charger on one phase reads exactly 0 A on the others for
+    hours, so their value never changes while it reports them on every poll (a Peblar forced to one phase,
+    2026-11-28, held at `charger_measurement_unusable` for its whole charge)."""
     if measured is None:
         return None
     read = [measured.get(p) for p in PHASES if measured.get(p).value is not None]
     if not read:
         return measured
     largest = max(read, key=lambda value: cast(float, value.value))
-    ages = [value.age_s for value in read]
+    ages = [
+        value.age_s
+        if value is largest or value.age_s is None or value.report_age_s is None
+        else min(value.age_s, value.report_age_s)
+        for value in read
+    ]
     report_ages = [value.report_age_s for value in read]
     moved = replace(
         largest,

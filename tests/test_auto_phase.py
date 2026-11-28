@@ -336,3 +336,80 @@ async def test_the_regulator_decides_for_an_automatic_charger(hass: HomeAssistan
     assert decision.reason != "charger_phase_wiring_unknown"
     assert set(decision.basis) == {"L2"}
 
+
+
+def test_a_flat_reading_on_the_phases_it_does_not_draw_on_does_not_age_its_draw() -> None:
+    # A Peblar forced to one phase (2026-11-28): it polls every phase, but L2 and L3 sit at exactly 0.0 A, so Home
+    # Assistant only stamps `last_reported` on them; their value last changed hours ago. The draw on L1 is fresh.
+    flat = PhaseValue(0.0, 7863.0, report_age_s=5.0)
+    measured = DirectPhaseMeasurement(l1=PhaseValue(5.91, 4.0, report_age_s=4.0), l2=flat, l3=flat)
+    request = _request(basis="worst_case", requested_current_a=11.0, measured_current_a=measured)
+
+    (resolved,) = resolve_worst_case_phases([request], {"L1": 15.0, "L2": 18.0, "L3": 12.0})
+
+    assert resolved.phase == "L3"
+    assert resolved.measured_current_a is not None
+    moved = resolved.measured_current_a.get("L3")
+    assert moved.value == 5.91
+    assert moved.age_s == 5.0, "as old as the draw, and as the last report of the phases that read nothing"
+
+
+def test_a_phase_the_charger_no_longer_reports_still_ages_its_draw() -> None:
+    # The same flat 0 A, but not reported for long either: the link may be dead, so the draw is as old as that.
+    silent = PhaseValue(0.0, 7863.0, report_age_s=7863.0)
+    measured = DirectPhaseMeasurement(l1=PhaseValue(5.91, 4.0, report_age_s=4.0), l2=silent, l3=silent)
+    request = _request(basis="worst_case", measured_current_a=measured)
+
+    (resolved,) = resolve_worst_case_phases([request], {"L1": 15.0, "L2": 18.0, "L3": 12.0})
+
+    assert resolved.measured_current_a is not None
+    assert resolved.measured_current_a.get("L3").age_s == 7863.0
+
+
+@pytest.mark.usefixtures("offline_relay", "chargers_not_switch_only")
+async def test_a_one_phase_charge_with_flat_zero_on_the_other_phases_is_raised(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The field case (2026-11-28, a Peblar the sun forced to one phase, a derived site exporting): the car drew 6 A
+    on L1 while the Peblar's L2 and L3 currents read 0.0 A unchanged for hours (polled: `last_reported` moves, the
+    value does not). Reckoned on the worst phase with its draw as old as its oldest phase, the regulator held at
+    `charger_measurement_unusable` for the whole charge and never raised it, with a kilowatt exported."""
+    entry_a, _entry_b, _turn_on, _turn_off = await setup_two_chargers(hass)
+    _set(hass, "ca", 0.0, 0.0, 0.0)
+    # L1 imports a little with the car on it, L2 and L3 export: about 1.3 kW goes out in all.
+    derived = set_derived_site_entities(
+        hass, "auto_flat", 0.0, per_phase_watts={"L1": 800.0, "L2": -900.0, "L3": -1200.0}
+    )
+    site_entry = make_site_entry(
+        hass,
+        entry_id="auto_flat",
+        main_fuse_a=25.0,
+        safety_margin_a=0.0,
+        charger_entry_ids=[entry_a.entry_id],
+        phase_wiring={entry_a.entry_id: _wiring("ca")},
+        measurement_mode=MEASUREMENT_MODE_DERIVED,
+        derived_entities=derived,
+    )
+    assert await hass.config_entries.async_setup(site_entry.entry_id)
+    await hass.async_block_till_done()
+    assert await controller_of(hass, entry_a.entry_id).async_start(amps=16)
+    hass.states.async_set("switch.charger_a", "on")
+    site = controller_of(hass, site_entry.entry_id)
+
+    # Hours later, still charging on L1: L1 moves, L2 and L3 are written again with the same 0.0 A.
+    freezer.tick(3600.0)
+    set_current_sensor(hass, "sensor.ca_l1", 5.91)
+    set_current_sensor(hass, "sensor.ca_l2", 0.0)
+    set_current_sensor(hass, "sensor.ca_l3", 0.0)
+    for phase, watts in (("l1", 800.0), ("l2", -900.0), ("l3", -1200.0)):
+        hass.states.async_set(f"sensor.auto_flat_power_{phase}", str(watts), {"unit_of_measurement": "W"}, force_update=True)
+        hass.states.async_set(f"sensor.auto_flat_reactive_{phase}", "0", {"unit_of_measurement": "var"}, force_update=True)
+        hass.states.async_set(f"sensor.auto_flat_voltage_{phase}", "230.0", {"unit_of_measurement": "V"}, force_update=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ca_l2").last_updated < hass.states.get("sensor.ca_l2").last_reported
+    site._recompute(schedule_apply=False)  # noqa: SLF001
+
+    decision = site.regulator_decisions[entry_a.entry_id]
+
+    assert decision.reason != "charger_measurement_unusable"
+    assert decision.proposed_current_a is not None and decision.proposed_current_a > 6.0
