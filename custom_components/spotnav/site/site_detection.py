@@ -952,6 +952,10 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # negative part the integration names "Charge Power" and its positive part "Discharge Power" (`util.py`): so
     # discharge-positive and negated. The dongle's P1 and CT meter powers have other names. Sign unverified on hardware.
     BatteryRow(("sessy",), _re(r"^sessy-.+-sensor-power$"), inverted=True, label="Sessy"),
+    # RCT Power (`rct_power`, weltenwort `da9724f`): `<entry id>-1074725211`, rctclient's `g_sync.p_acc_lp` "Battery power",
+    # which evcc returns unchanged as its discharge-positive battery power (`meter/rct.go`): negated. Sign unverified on
+    # hardware.
+    BatteryRow(("rct_power",), _re(r"^[0-9a-z]{26,32}-1074725211$"), inverted=True, label="RCT Power"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery

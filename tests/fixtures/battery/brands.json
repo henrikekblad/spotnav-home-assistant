@@ -4286,5 +4286,116 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "rct_power": {
+  "_source": "weltenwort/home-assistant-rct-power-integration da9724f (0.14.2, rctclient 0.0.3): unique ids `<config entry id>-<object id in decimal>` (`lib/entity.py`), the battery's entities on the \"RCT Power Battery\" device and the battery power on the inverter's, manufacturer \"RCT Power\". Not a real registry; built from the source.",
+  "platform": "rct_power",
+  "manufacturer": "RCT Power",
+  "battery": "sensor.rct_power_storage_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.rct_power_storage_battery_power",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1074725211",
+    "device": "inv",
+    "state": "-900",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_state_of_charge",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2509844671",
+    "device": "bat",
+    "state": "64.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_stored_energy",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1433419803",
+    "device": "bat",
+    "state": "4200000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_used_energy",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2835560576",
+    "device": "bat",
+    "state": "3900000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_minimum_state_of_charge",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-3458625295",
+    "device": "bat",
+    "state": "7.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_minimum_state_of_charge_island",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2394920308",
+    "device": "bat",
+    "state": "30.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_charge_capacity",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-3044759997",
+    "device": "bat",
+    "state": "52",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_voltage",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1710149915",
+    "device": "bat",
+    "state": "420.5",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_state_of_charge_target",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2342514696",
+    "device": "bat",
+    "state": "97.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_grid_power",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2439085144",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "rct_power",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

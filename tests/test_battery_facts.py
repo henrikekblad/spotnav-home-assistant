@@ -489,6 +489,8 @@ PLAN_REASON = {
     "givenergy": "no_capacity",
     # Sessy states neither a size nor a rating (its power numbers are settings): learnt.
     "sessy": "no_capacity",
+    # RCT Power's Ah capacity is not confirmed to be the whole battery's and it states no rating: learnt.
+    "rct_power": "no_capacity",
 }
 
 

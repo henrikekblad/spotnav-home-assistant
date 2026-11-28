@@ -509,6 +509,22 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   (the strategy's name without `POWER_STRATEGY_`, lower-cased): free only in `nom` (null on the meter, the unit's own
   self-consumption); `roi` is Sessy's dynamic price schedule, `eco` its eco charging, `sessy_connect` Sessy's cloud,
   `idle` a hold and `api` a setpoint someone else writes (Omnibattery, evcc). The power setpoint number is not read.
+* RCT Power (Power Storage DC with RCT Power Battery), `rct_power` (weltenwort/home-assistant-rct-power-integration
+  `da9724f`, 0.14.2, library rctclient 0.0.3, local over RCT's serial protocol on TCP, read 2026-11-28): read only. Unique
+  id `<config entry id>-<object id>`, the object id the rctclient registry's id in decimal (`lib/entity.py` `unique_id`), the
+  entry id a ULID (26 letters and digits, lower-cased here). The battery's entities sit on the "RCT Power Battery" device
+  (manufacturer "RCT Power", its `sw_version` the BMS's software), the battery power on the inverter's. The level is
+  `battery.soc` (2509844671, the registry's 0..1 times 100 for a % entity, `lib/state_helpers.py`). The battery's power
+  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: evcc's RCT meter returns it as the battery's
+  power unchanged (`meter/rct.go` `CurrentPower`, evcc's battery power being discharge-positive) and the same registry's
+  `power_mng.battery_power_extern` reads "positive = discharge"; so it is negated, unverified on a unit. The counters are
+  `battery.stored_energy` (1433419803, Wh, "Total energy flow into battery") and `battery.used_energy` (2835560576, Wh,
+  "Total energy flow from battery"), the ones evcc reads as the battery's energy. The floor is `power_mng.soc_min`
+  (3458625295, %, "Min SOC target"); the island floor `power_mng.soc_min_island` is not the floor on the grid. No size
+  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (evcc asks the person
+  for the capacity, and a dual-tower plant reads its level wrong, issue #396), and `battery.maximum_discharge_current`
+  is the BMS's limit of the moment with no charge counterpart, so both are learnt. No mode is an entity:
+  `power_mng.soc_strategy`, which evcc writes to hold the battery, is not exposed, so nothing is said of who runs it.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1761,10 +1777,29 @@ SESSY: Final = Adapter(
 )
 
 
+def _rct(object_id: int, *domains: str) -> Match:
+    """`<config entry id>-<object id>`: the rctclient registry's object id in decimal after the entry's ULID."""
+    return Match(domains or ("sensor",), re.compile(rf"^[0-9a-z]{{26,32}}-{object_id}$"))
+
+
+#: RCT Power through `rct_power` (see the module): read only. No mode is readable.
+RCT_POWER: Final = Adapter(
+    brand="rct_power",
+    label="RCT Power",
+    platforms=("rct_power",),
+    facts={
+        "soc": _rct(0x959930BF),  # battery.soc
+        "charged_total": _rct(0x5570401B),  # battery.stored_energy
+        "discharged_total": _rct(0xA9033880),  # battery.used_energy
+    },
+    reserves=(ReserveSource(_rct(0xCE266F0F)),),  # power_mng.soc_min
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER,
 )
 
 

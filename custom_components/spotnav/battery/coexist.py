@@ -157,6 +157,8 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
                 "emaldo-local's policy engine (idle, charge, discharge, its optimize planner), or Emaldo's app in its bridge role"),
     Coexistence("sessy", "Sessy", ("sessy",),
                 "Sessy app and portal: Dynamic (its own price schedule), Eco charging and Sessy Connect"),
+    Coexistence("rct_power", "RCT Power", ("rct_power",),
+                "RCT Power app: the inverter's own SOC target strategy and its grid charging (none readable)"),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),
     Coexistence("sonnen", "sonnen", ("sonnenbatterie",), "sonnen app: time-of-use and its own optimization mode", ("Tibber VPP [V]",)),

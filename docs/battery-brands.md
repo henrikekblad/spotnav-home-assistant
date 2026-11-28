@@ -245,6 +245,11 @@ Each is read from its integration's source and not yet tested on a battery: [tel
   rating. The battery counts as free only while its power strategy is *Null on the meter*; under *Dynamic* (Sessy's
   own price schedule), *Eco*, *SessyConnect*, *Idle* or *API* (someone else's setpoint, such as Omnibattery or evcc)
   SpotNav shows it as run by someone else.
+- **RCT Power** (Power Storage DC with the RCT Power Battery), with the HACS integration RCT Power
+  (weltenwort/home-assistant-rct-power-integration), locally. SpotNav reads the level, the battery power, the energy
+  into and out of the battery and the minimum state of charge. The size and the ratings are learnt: the battery's
+  amp-hour figure is not confirmed to be the whole battery's. The integration shows no operating mode, so SpotNav
+  cannot tell whether something else (such as evcc) holds the battery.
 
 ## FoxESS
 

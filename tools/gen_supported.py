@@ -204,6 +204,7 @@ NAMES: dict[str, str] = {
     "sonnenbatterie": "sonnenBatterie",
     "emaldo": "Emaldo",
     "sessy": "Sessy",
+    "rct_power": "RCT Power",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1045,6 +1046,16 @@ OVERVIEW: tuple[Overview, ...] = (
         note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
         "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
         "the ratings are learnt.",
+    ),
+    Overview(
+        "RCT Power (Power Storage DC)",
+        "`rct_power`, HACS (weltenwort/home-assistant-rct-power-integration), local over RCT's own protocol",
+        keys=("rct_power",),
+        adapter="rct_power",
+        control="Not mapped: read only. The integration writes nothing; evcc holds the battery through the inverter's "
+        "SOC target strategy, which the integration does not expose",
+        note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
+        "battery's amp-hour figure is not confirmed to be the whole battery's.",
     ),
     Overview(
         "Emaldo (cloud)",
