@@ -15,6 +15,7 @@ Pure: no `hass`, entity, service, timer, storage or network.
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -25,6 +26,7 @@ from typing import Any, Final, Literal
 from .. import time_zones
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, power_kw
 from ..pricing.relay_contract import PriceDocument
+from ..pricing.tariff_schedule import band_from_window, TariffSchedule, TariffScheduleError
 
 
 #: Contract version of the inputs, result and JSON fixtures. Bump when a field changes meaning.
@@ -263,6 +265,12 @@ class FiscalChoice:
     #: supplier's terms), as it is paid out: never with VAT, and it may be negative. `None` is none. It prices no
     #: bought kWh (`effective_minor_per_kwh` leaves it out); the sell price (`battery/plan.py:sell_prices`) adds it.
     sell_adjustment_minor_per_kwh: float | None = None
+    #: The grid fee by time band (`pricing/tariff_schedule.py`), with the area's zone and holidays: in a band its fee
+    #: replaces the ordinary grid fee (and the high-load one); `None` for none.
+    fee_bands: TariffSchedule | None = None
+    #: A fixed price for each sold kWh (the area's minor unit per kWh, as paid out: no VAT), in place of the spot price
+    #: and `sell_adjustment`: a feed-in tariff. `None` sells at spot.
+    sell_fixed_minor_per_kwh: float | None = None
 
     def validated(self) -> FiscalChoice:
         """The same choice, once every enabled component has a usable value."""
@@ -275,6 +283,15 @@ class FiscalChoice:
         if sell is not None:
             sell = _finite(sell, "invalid_fiscal", "sell_adjustment_minor_per_kwh")
         window = None if self.high_load_window is None else self.high_load_window.validated()
+        bands = None
+        if self.fee_bands is not None:
+            try:
+                bands = self.fee_bands.validated(needs_zone=True)
+            except TariffScheduleError as err:
+                _refuse("invalid_fiscal", str(err))
+        fixed = self.sell_fixed_minor_per_kwh
+        if fixed is not None:
+            fixed = _finite(fixed, "invalid_fiscal", "sell_fixed_minor_per_kwh")
         if high is not None and window is None:
             _refuse("invalid_fiscal", "the high-load grid fee is on but there is no high-load window")
         if high is None and window is not None:
@@ -303,6 +320,8 @@ class FiscalChoice:
             markup_enabled=self.markup_enabled,
             markup_minor_per_kwh=markup,
             sell_adjustment_minor_per_kwh=sell,
+            fee_bands=bands,
+            sell_fixed_minor_per_kwh=fixed,
         )
 
     @property
@@ -310,10 +329,28 @@ class FiscalChoice:
         """What a sold kWh earns beyond the spot price (minor per kWh, no VAT), zero for none."""
         return self.sell_adjustment_minor_per_kwh or 0.0
 
+    def sell_minor_per_kwh(self, local_major_per_kwh: float) -> float:
+        """What a sold kWh earns at this spot price (minor per kWh, as paid out): the fixed price where one is set,
+        else the spot price plus `sell_adjustment`."""
+        if self.sell_fixed_minor_per_kwh is not None:
+            return self.sell_fixed_minor_per_kwh
+        return local_major_per_kwh * 100 + self.sell_adjustment
+
     @property
     def needs_start(self) -> bool:
-        """Whether a price depends on when the interval is: a high-load window is set."""
-        return self.high_load_window is not None
+        """Whether a price depends on when the interval is: a high-load window or a fee schedule is set."""
+        return self.high_load_window is not None or self.fee_bands is not None
+
+    @property
+    def grid_fee_schedule(self) -> TariffSchedule | None:
+        """Every band that replaces the ordinary grid fee somewhere, in the order they are tried: the fee schedule's
+        bands, then the high-load window as one band (`tariff_schedule.band_from_window`) while its fee is on.
+        `None` when neither is set: the ordinary grid fee holds at every hour."""
+        return _grid_fee_schedule(
+            self.fee_bands,
+            self.high_load_window if self.transfer_high_enabled else None,
+            self.transfer_high_minor_per_kwh,
+        )
 
 
 def _component(name: str, enabled: bool, value: float | None) -> float | None:
@@ -332,18 +369,38 @@ def _component(name: str, enabled: bool, value: float | None) -> float | None:
     return number if enabled else None
 
 
+@functools.lru_cache(maxsize=64)
+def _grid_fee_schedule(
+    bands: TariffSchedule | None, window: HighLoadWindow | None, high_fee: float | None
+) -> TariffSchedule | None:
+    """[bands] followed by the high-load window as one band (see `FiscalChoice.grid_fee_schedule`). Cached: a plan
+    prices hundreds of intervals with one fiscal choice."""
+    found = () if bands is None else bands.bands
+    if window is not None and high_fee is not None:
+        found = (*found, band_from_window(window, high_fee))
+    if not found:
+        return None
+    tz = bands.tz if bands is not None else None
+    holidays = bands.holidays if bands is not None else frozenset()
+    if window is not None:
+        tz = tz or window.tz
+        holidays = holidays | window.holidays
+    return TariffSchedule(found, tz, holidays)
+
+
 def effective_minor_per_kwh(local_major_per_kwh: float, fiscal: FiscalChoice, start: datetime | None = None) -> float:
     """The price an interval is planned against, in the area's minor unit.
 
     The order is not commutative, which is why it lives in one function:
     local major x 100, + the supplier's markup, + energy tax,
-    + transfer fee (the high-load one inside the high-load window),
+    + transfer fee (a fee band's inside that band, the high-load one inside the high-load window),
     + the grid fee's percentage of the spot price (which follows the spot price's sign),
     x (1 + VAT / 100). VAT is last because it applies to the markup, the tax and the fees too. The percentage is
     of the spot price alone, never of the markup. What a sold kWh earns beyond spot is no part of it.
 
-    `start` is the interval's start. It is required while a high-load window is set: without it the fee in
-    force is unknown, which is a refusal (`invalid_fiscal`), never the low fee.
+    `start` is the interval's start. It is required while a high-load window or a fee schedule is set: without it
+    the fee in force is unknown, which is a refusal (`invalid_fiscal`), never the low fee. The high-load window is
+    priced as the last band of the schedule (`FiscalChoice.grid_fee_schedule`).
     """
     spot_minor = local_major_per_kwh * 100
     minor = spot_minor
@@ -352,12 +409,16 @@ def effective_minor_per_kwh(local_major_per_kwh: float, fiscal: FiscalChoice, st
     if fiscal.tax_enabled and fiscal.tax_minor_per_kwh is not None:
         minor += fiscal.tax_minor_per_kwh
     transfer = fiscal.transfer_minor_per_kwh if fiscal.transfer_enabled else None
-    window = fiscal.high_load_window
-    if window is not None:
+    if fiscal.needs_start:
         if start is None:
-            _refuse("invalid_fiscal", "a high-load window is set but the interval's start was not given")
-        if fiscal.transfer_high_enabled and window.contains(start):
-            transfer = fiscal.transfer_high_minor_per_kwh
+            _refuse("invalid_fiscal", "a high-load window or a fee schedule is set but the interval's start was not given")
+        schedule = fiscal.grid_fee_schedule
+        if schedule is not None:
+            if schedule.tz is None:
+                _refuse("invalid_fiscal", "a high-load window or a fee schedule needs the area's time zone")
+            band = schedule.fee_at(_aware(start, "start"))
+            if band is not None:
+                transfer = band
     if transfer is not None:
         minor += transfer
     if fiscal.transfer_percent_enabled and fiscal.transfer_percent is not None:
