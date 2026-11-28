@@ -1955,6 +1955,11 @@ _OWN_BALANCING: Final[tuple[tuple[str, str | None], ...]] = (
     # Perific/Enegic's reporter balances a Zaptec (or Easee) installation through the vendor cloud, on
     # any of its models.
     ("perific", None),
+    # Charge Amps' Amp Guard, as the community GuardRelay (AnderssonPeter/GuardRelay, `cbdd7f9`) announces
+    # it over MQTT discovery: a device named "Charge Amps Amp Guard" with no manufacturer or model, so the
+    # name is all there is to go by. GuardRelay only reads the Guard, which may balance the Charge Amps
+    # charger by itself. Neither Charge Amps cloud integration (`chargeamps`, `chargeamps_cloud`) has one.
+    ("mqtt", "amp guard"),
 )
 
 
@@ -1962,7 +1967,7 @@ def find_own_load_balancing(
     devices: list[RegistryDevice], platform_of_entry: Mapping[str, str]
 ) -> list[OwnBalancing]:
     """Devices of an integration known to balance load by itself (Easee Equalizer, Zaptec Sense,
-    Ferroamp ACE, ONEp1). `platform_of_entry` maps a config entry id to its domain."""
+    Ferroamp ACE, ONEp1, Perific, Charge Amps Amp Guard). `platform_of_entry` maps a config entry id to its domain."""
     found: list[OwnBalancing] = []
     for device in devices:
         domains = {platform_of_entry.get(entry_id) for entry_id in device.config_entry_ids}
