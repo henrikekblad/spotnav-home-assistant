@@ -9,6 +9,8 @@ from ..import_target import ACTION_UNHELD
 from .decide.reasons import (  # noqa: F401 - the regulator's reasons the decisions read live beside them
     DIRECTION_UNKNOWN_REASONS, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_HELD_STILL_NO_RAISE,
     REASON_IMPORT_TARGET_HELD, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE,
+    RELEASE_END_CHARGE_ENDED, RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON,
+    RELEASE_END_TARGET_REMOVED, RELEASE_END_UNPLUGGED,
 )
 
 
@@ -157,19 +159,6 @@ TARGET_ROW_ACTIONS = {ACTION_UNHELD: "exempt"}
 
 #: Where a release of the import target came from (`async_release_import_target`'s `source`, in the change log).
 RELEASE_SOURCE_PLAN = "plan"
-
-#: Why a release ended (`_release_end`, in the change log).
-RELEASE_END_DEPARTURE_PASSED = "departure_passed"
-
-RELEASE_END_UNPLUGGED = "unplugged"
-
-RELEASE_END_CHARGE_ENDED = "charge_ended"
-
-RELEASE_END_NOON = "noon"
-
-RELEASE_END_DEPARTURE_CHANGED = "departure_changed"
-
-RELEASE_END_TARGET_REMOVED = "target_removed"
 
 #: The import target's state as the change log tells its transitions: off (no target), applied, or why not.
 TARGET_STATE_OFF = "off"

@@ -32,3 +32,16 @@ REASON_MAGNITUDE_RAISE = MAGNITUDE_RAISE_REASON
 # |I| still lowers it (`magnitude_overload_lowering`), a charge below its request is raised within the room |I| leaves
 # (`magnitude_decision`), and a charge that lowering paused is still resumed.
 DIRECTION_UNKNOWN_REASONS = frozenset({"phase_direction_unknown", "phase_direction_unknown_at_charge_start"})
+
+#: Why a release ended (`_release_end`, in the change log).
+RELEASE_END_DEPARTURE_PASSED = "departure_passed"
+
+RELEASE_END_UNPLUGGED = "unplugged"
+
+RELEASE_END_CHARGE_ENDED = "charge_ended"
+
+RELEASE_END_NOON = "noon"
+
+RELEASE_END_DEPARTURE_CHANGED = "departure_changed"
+
+RELEASE_END_TARGET_REMOVED = "target_removed"
