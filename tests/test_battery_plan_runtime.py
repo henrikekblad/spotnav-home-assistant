@@ -9,7 +9,8 @@ The prices are given directly (`_read_prices`); the rest is the real site with t
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -117,6 +118,62 @@ async def _planned(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, **state
     controller.battery_shadow.tick(now)
     await hass.async_block_till_done()
     return site, controller, now
+
+
+def _provisional_day(now: datetime, *, provisional: bool) -> Any:
+    """Tomorrow's price document as the plan reads it: repeated from today's, or the published one."""
+    start = bucket_start(now) + timedelta(hours=14)
+    piece = SimpleNamespace(
+        day=date(2026, 9, 23), provisional=provisional, start_instant=start, covers_until_instant=start + timedelta(hours=24)
+    )
+    return SimpleNamespace(pieces=lambda: (piece,), **vars(piece))
+
+
+_PROVISIONAL_INFO = "planning 2026-09-23 on today's Octopus pattern"
+_REPLACED_INFO = "published Octopus rates for 2026-09-23 replace"
+
+
+async def test_a_provisional_next_day_is_shown_in_the_inputs_and_logged_once_until_the_real_rates_replace_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger=plan_runtime.__name__)
+    _site_entry, controller, now = await _planned(hass, monkeypatch)
+    plan = controller.battery_shadow.plan
+    assert plan.snapshot()["inputs"]["provisional"] is None
+    assert not [r for r in caplog.records if "Octopus" in r.getMessage()]
+
+    document = _provisional_day(now, provisional=True)
+    monkeypatch.setattr(BatteryPlanShadow, "_price_days", lambda self, source, at: [document])
+    for _ in range(3):
+        await plan.async_plan(now, TRIGGER_INPUTS)
+    provisional = plan.snapshot()["inputs"]["provisional"]
+    assert provisional == {
+        "from": document.start_instant.isoformat(),
+        "until": document.covers_until_instant.isoformat(),
+        "source": "repeat_today",
+    }
+    assert len([r for r in caplog.records if _PROVISIONAL_INFO in r.getMessage()]) == 1
+
+    real = _provisional_day(now, provisional=False)
+    monkeypatch.setattr(BatteryPlanShadow, "_price_days", lambda self, source, at: [real])
+    for _ in range(2):
+        await plan.async_plan(now, TRIGGER_INPUTS)
+    assert plan.snapshot()["inputs"]["provisional"] is None
+    assert len([r for r in caplog.records if _REPLACED_INFO in r.getMessage()]) == 1
+    assert len([r for r in caplog.records if _PROVISIONAL_INFO in r.getMessage()]) == 1
+    bundle = await async_build_debug_bundle(hass)
+    assert bundle["sites"][0]["diagnostics"]["battery"]["plan"]["inputs"]["provisional"] is None
+
+
+async def test_the_debug_bundle_carries_the_provisional_span(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site, controller, now = await _planned(hass, monkeypatch)
+    document = _provisional_day(now, provisional=True)
+    monkeypatch.setattr(BatteryPlanShadow, "_price_days", lambda self, source, at: [document])
+    await controller.battery_shadow.plan.async_plan(now, TRIGGER_INPUTS)
+    bundle = await async_build_debug_bundle(hass)
+    assert bundle["sites"][0]["diagnostics"]["battery"]["plan"]["inputs"]["provisional"]["source"] == "repeat_today"
 
 
 async def test_the_plan_runs_in_shadow_as_a_benchmark_beside_a_battery_in_its_own_ai_mode(
