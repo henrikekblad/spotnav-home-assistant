@@ -61,7 +61,9 @@ source an area uses follows from what you have set up; there is no setting to ch
   meter there, its rates are what a sold kWh earns. On a tariff with the same rates every day (Flux, Go, Cosy,
   fixed), tomorrow's rates reach the integration only in the afternoon, so until then the battery plan repeats
   today's rates for tomorrow (import and export) and sees tonight's cheap hours; these provisional prices are
-  replaced as soon as the real ones arrive and never count in the day's record or review. Agile and Intelligent
+  replaced as soon as the real ones arrive and never count in the day's record or review. The battery plan's inputs
+  in the diagnostics (`provisional`) say from when until when the plan is priced on today's pattern, and the log says
+  once when a day needs it and once when its real rates replace it. Agile and Intelligent
   Octopus wait for the published rates. See [Great Britain](supported.md#great-britain-octopus-energy).
 - **Zonneplan** reads the tariff the Zonneplan integration already holds, for the area
   *Netherlands – Zonneplan*. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
