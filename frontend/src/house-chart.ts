@@ -10,6 +10,11 @@
 //   line stands at what was forecast for that hour first, so a miss shows at a glance. Where the heat pump's meter is,
 //   the bar's lower part is heat (measured in the past, forecast ahead) in its own warm colour: part of the house, never
 //   stacked on top of it.
+// * The forecast (`forecastShown`): the median the battery plan counts on (not the car planner's cautious p75, which
+//   sits high more often than not), the line over a past bar and the bar's own height ahead; behind each hour's bar its
+//   learnt band from p10 to p90 in a light tint of the house's colour, where the band is learnt. With the house hidden
+//   and the heat shown, the line and the band are the heat forecast's, so a heat-only bar is never set against the
+//   whole house's forecast.
 // * The car: its own part per past hour (the energy flow's car colour), stacked on the house's bar as a month's and a
 //   year's bars stack it, so the hour's whole bar is its mean power with the car; hidden until toggled on in the
 //   legend.
@@ -95,9 +100,29 @@ export function sunShown(hour: HouseHour, nowMs: number): number | null {
   return hour.sun_corrected_kwh ?? hour.sun_forecast_kwh;
 }
 
-/** The house's figure drawn in an hour: the measured load in the past, else the forecast. */
+/** The house's figure drawn in an hour: the measured load in the past, else the forecast (the median, else the
+ * p75 of a backend before the median). */
 export function houseShown(hour: HouseHour): { kw: number | null; measured: boolean } {
-  return hour.house_kw !== null ? { kw: hour.house_kw, measured: true } : { kw: hour.house_forecast_kw, measured: false };
+  return hour.house_kw !== null ? { kw: hour.house_kw, measured: true } : { kw: hour.house_median_kw ?? hour.house_forecast_kw, measured: false };
+}
+
+/** Whose forecast the chart draws: the heat's when the legend shows the heat without the house (on a site with heat
+ * figures), else the house's. */
+export type ForecastPart = "house" | "heat";
+
+export function forecastPart(hours: readonly HouseHour[], hidden: ReadonlySet<string> | undefined): ForecastPart {
+  const shown = (series: string): boolean => !(hidden?.has(series) ?? false);
+  return !shown("house") && shown("heat") && hours.some((hour) => heatShown(hour) !== null) ? "heat" : "house";
+}
+
+/** The forecast drawn for an hour and its band (kW; `low`/`high` `null` while the band learns): the house's median
+ * (else, from a backend before it, the p75), or the heat forecast. */
+export function forecastShown(hour: HouseHour, part: ForecastPart): { kw: number | null; low: number | null; high: number | null } {
+  const [kw, low, high] =
+    part === "heat"
+      ? [hour.heat_forecast_kw, hour.heat_band_low_kw, hour.heat_band_high_kw]
+      : [hour.house_median_kw ?? hour.house_forecast_kw, hour.house_median_kw === null ? null : hour.house_band_low_kw, hour.house_median_kw === null ? null : hour.house_band_high_kw];
+  return kw === null || low === null || high === null ? { kw, low: null, high: null } : { kw, low, high };
 }
 
 /** The heat pump's part of an hour's bar: the measured use beside a measured house figure, the forecast beside a
@@ -157,6 +182,7 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
   const { hours, nowMs, labels } = input;
   const view = input.view ?? "energy";
   const shown_ = (series: string): boolean => !(input.hidden?.has(series) ?? false);
+  const part = forecastPart(hours, input.hidden);
   const count = hours.length;
   const startMs = hours[0]!.startMs;
   const endMs = hours[count - 1]!.startMs + HOUR_MS;
@@ -168,7 +194,8 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
         ? [shown_("buy") ? hour.buy : null, shown_("sellPrice") ? hour.sell : null]
         : [
             shown_("house") ? houseShown(hour).kw : null,
-            shown_("forecast") && hour.house_kw !== null ? hour.house_forecast_kw : null,
+            shown_("forecast") && hour.house_kw !== null ? forecastShown(hour, part).kw : null,
+            shown_("forecast") ? forecastShown(hour, part).high : null,
             shown_("sun") ? sunShown(hour, nowMs) : null,
             shown_("sun") ? hour.sun_forecast_kwh : null,
             shown_("heat") ? heatShown(hour) : null,
@@ -337,6 +364,31 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
     root.append(svg("path", { class: H.sunRaw, d: pathOf(raw, false, base) }));
   }
 
+  // The forecast's band behind each hour's bar, a little wider than the bar so it shows either side.
+  const spread = svg("g", { class: H.forecastBands });
+  for (const hour of view === "energy" && shown_("forecast") ? hours : []) {
+    const { low, high } = forecastShown(hour, part);
+    if (low === null || high === null || high <= 0) {
+      continue;
+    }
+    const left = x(hour.startMs);
+    const width = x(hour.startMs + HOUR_MS) - left;
+    const inset = width * 0.18 * 0.4;
+    const top = yAt(scale, high);
+    spread.append(
+      svg("rect", {
+        class: H.forecastBand,
+        "data-part": part,
+        x: left + inset,
+        y: top,
+        width: Math.max(0.5, width - 2 * inset),
+        height: Math.max(0.5, yAt(scale, Math.max(0, low)) - top),
+        rx: Math.min(2, width / 6),
+      }),
+    );
+  }
+  root.append(spread);
+
   // The house: a bar per hour, and over a measured bar the first forecast as a short line.
   const bars = svg("g", { class: H.bars });
   const carOn = view === "energy" && shown_("car");
@@ -377,10 +429,11 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
         );
       }
     }
-    if (shown_("forecast") && shown.measured && hour.house_forecast_kw !== null) {
-      const y = yAt(scale, hour.house_forecast_kw);
+    const forecast = forecastShown(hour, part).kw;
+    if (shown_("forecast") && shown.measured && forecast !== null) {
+      const y = yAt(scale, forecast);
       const end = left + width - inset * 0.4;
-      bars.append(svg("line", { class: H.forecastTick, x1: left + inset * 0.4, x2: end, y1: y, y2: y }));
+      bars.append(svg("line", { class: H.forecastTick, "data-part": part, x1: left + inset * 0.4, x2: end, y1: y, y2: y }));
     }
     if (carOn && hour.car_kw !== null && hour.car_kw > 0) {
       const under = carBase(hour, shown_);

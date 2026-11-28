@@ -21,8 +21,15 @@ export interface HouseHour {
   startMs: number;
   /** The house's measured load (past hours only). */
   house_kw: number | null;
-  /** Past: the first forecast made for the hour; from the running hour on: the latest. */
+  /** Past: the first forecast made for the hour; from the running hour on: the latest. The car planner's cautious
+   * figure (p75 with the in-day adjustment); the chart draws the median below. */
   house_forecast_kw: number | null;
+  /** The median the battery plan counts on (past: the first logged; ahead: the latest), and its learnt error band
+   * around it (p10 and p90 of the outcome). `null` without a median, while the band learns, and from a backend
+   * before them. */
+  house_median_kw: number | null;
+  house_band_low_kw: number | null;
+  house_band_high_kw: number | null;
   sun_kwh: number | null;
   sun_forecast_kwh: number | null;
   sun_corrected_kwh: number | null;
@@ -38,6 +45,9 @@ export interface HouseHour {
    * is found or set; part of the house's figures, never added to them. `null` from a backend before heat. */
   heat_kw: number | null;
   heat_forecast_kw: number | null;
+  /** The heat forecast's learnt error band (p10, p90); `null` while it learns and from a backend before it. */
+  heat_band_low_kw: number | null;
+  heat_band_high_kw: number | null;
   /** The cars' measured energy in a past hour (kWh = mean kW; the energy flow's own figures); `null` ahead, where the
    * cars could not be measured and from a backend before it. */
   car_kw: number | null;
@@ -393,6 +403,9 @@ function hour(value: unknown): HouseHour {
     startMs: Date.parse(start),
     house_kw: numberOrNull(source.house_kw),
     house_forecast_kw: numberOrNull(source.house_forecast_kw),
+    house_median_kw: additive(source, "house_median_kw", numberOrNull, null),
+    house_band_low_kw: additive(source, "house_band_low_kw", numberOrNull, null),
+    house_band_high_kw: additive(source, "house_band_high_kw", numberOrNull, null),
     sun_kwh: numberOrNull(source.sun_kwh),
     sun_forecast_kwh: numberOrNull(source.sun_forecast_kwh),
     sun_corrected_kwh: numberOrNull(source.sun_corrected_kwh),
@@ -404,6 +417,8 @@ function hour(value: unknown): HouseHour {
     sell: additive(source, "sell", numberOrNull, null),
     heat_kw: additive(source, "heat_kw", numberOrNull, null),
     heat_forecast_kw: additive(source, "heat_forecast_kw", numberOrNull, null),
+    heat_band_low_kw: additive(source, "heat_band_low_kw", numberOrNull, null),
+    heat_band_high_kw: additive(source, "heat_band_high_kw", numberOrNull, null),
     car_kw: additive(source, "car_kw", numberOrNull, null),
   };
 }

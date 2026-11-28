@@ -11,6 +11,12 @@ It shows what the site diagnostics already carry, cut to what a card draws:
   correction would make it, the SoC the battery plan in force expects at each hour's end and its strongest action
   in the hour. The house figure is the forecast's (`house.basis`): the whole load once it has its hours, else the
   import less the chargers.
+  `house_forecast_kw` is the house forecast as the car's planner counts on it (p75 with the in-day adjustment: a car
+  short of room is worse than a dearer plan), so it sits above the outcome more often than not; `house_median_kw` is
+  the median the battery plan counts on (`KIND_HOUSE_MEDIAN`, past hours the first logged, ahead the latest), and
+  `house_band_low_kw`/`house_band_high_kw` its learnt error band around it (p10, p90 of the outcome:
+  `site/forecast_band.py`, learnt from the last two weeks' misses and applied to the past hours too); `null` while the
+  band is learning or the hour has no median. The card draws the median and the band.
 * **`house`**, **`sun`**, **`battery`**: the last week's review of each (mean absolute error and how often the
   forecast was below the outcome), and the battery plan's money side by side: the plan (the site's mode), the
   battery's own way (its optimiser, or whatever it did) and plain self-consumption, over the reviewed days, and the
@@ -49,7 +55,9 @@ It shows what the site diagnostics already carry, cut to what a card draws:
   hours (`day`), the week's review of the heat forecast, and the house forecast as heat plus the rest against the
   whole over the same hours of the last week (`comparison`). Each hour has the heat pump's measured use (`heat_kw`,
   past hours) and its forecast (`heat_forecast_kw`: past, the first logged; ahead, the latest); both are part of
-  `house_kw`/`house_forecast_kw`, never added to them. Shown only: nothing plans on the split.
+  `house_kw`/`house_forecast_kw`, never added to them. `heat_band_low_kw`/`heat_band_high_kw` are the heat forecast's
+  learnt error band (p10, p90, from the heat kind's misses as the house's), `null` while it learns. Shown only:
+  nothing plans on the split.
 
 * **`demand_ceiling`** (additive, shadow): the soft ceiling under the demand charge on today's view
   (`site/demand_ceiling.py`): `{state: "shadow", reason, made_at, month, house_quantile, band, parts, hours:
@@ -94,10 +102,12 @@ from ..battery.plan_shadow import (
 )
 from ..battery.stored_value import StoredValue
 from ..planning.demand_charge import hour_start
+from .forecast_band import ErrorBand
 from .forecast_log import (
     KEEP_HOURS_DAYS,
     KIND_HEAT,
     KIND_HOUSE,
+    KIND_HOUSE_MEDIAN,
     KIND_HOUSE_SPLIT,
     KIND_SUN,
     KIND_SUN_CORRECTED,
@@ -144,6 +154,9 @@ HOUR_KEYS: Final = (
     "start",
     "house_kw",
     "house_forecast_kw",
+    "house_median_kw",
+    "house_band_low_kw",
+    "house_band_high_kw",
     "sun_kwh",
     "sun_forecast_kwh",
     "sun_corrected_kwh",
@@ -154,6 +167,8 @@ HOUR_KEYS: Final = (
     "sell",
     "heat_kw",
     "heat_forecast_kw",
+    "heat_band_low_kw",
+    "heat_band_high_kw",
     "car_kw",
 )
 HEAT_KEYS: Final = (
@@ -252,6 +267,8 @@ class HeatInputs:
     setting_offered: bool = False
     actual: Mapping[datetime, float] = field(default_factory=dict)
     forecast: Mapping[datetime, float] = field(default_factory=dict)
+    #: The heat forecast's learnt error band (`site/forecast_band.py`), `None` while it learns.
+    band: ErrorBand | None = None
 
     @property
     def found(self) -> bool:
@@ -295,6 +312,10 @@ class HouseInputs:
     #: The soft ceiling under the demand charge in shadow (`site/demand_ceiling.SiteDemandCeiling.as_dict`), shown on
     #: today only; `None` elsewhere.
     demand_ceiling: Mapping[str, Any] | None = None
+    #: The house figure's median without the in-day adjustment (the battery plan's), and its learnt error band
+    #: (`site/forecast_band.py`, `None` while it learns).
+    median: LoadForecast | None = None
+    house_band: ErrorBand | None = None
 
 
 def _round(value: float | None, digits: int = 3) -> float | None:
@@ -454,6 +475,15 @@ def _forecast_or_logged(
     return None if first is None else first.forecast
 
 
+def band_bounds(band: ErrorBand | None, value: float | None, start: datetime) -> tuple[float | None, float | None]:
+    """The band's low and high figure (kW, 3 decimals) around a forecast in the hour starting at `start`; `None`
+    without a forecast, while the band learns or where it has no spread for the hour."""
+    if band is None or value is None or band.spread_at(start) is None:
+        return None, None
+    low, high = band.bounds(value, start)
+    return round(low, 3), round(high, 3)
+
+
 def _actual(start: datetime, current: datetime, logged: Mapping[datetime, LoggedHour]) -> float | None:
     if start >= current:
         return None
@@ -471,6 +501,8 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
     corrected_logged = log.hours(KIND_SUN_CORRECTED)
     battery_logged = log.hours(KIND_BATTERY)
     house_latest = {} if inputs.forecast is None else inputs.forecast.by_hour()
+    median_logged = log.hours(KIND_HOUSE_MEDIAN)
+    median_latest = {} if inputs.median is None else inputs.median.by_hour()
     sun = inputs.sun
     battery = inputs.battery
     plan_soc = {} if battery is None else soc_by_hour_end(battery.plan, tz)
@@ -482,10 +514,15 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
     for start in hour_starts(inputs.now, tz) if inputs.day is None else day_hour_starts(inputs.day, tz):
         past = start < current
         house_actual = inputs.house_actual.get(start) if past else None
+        median = _round(_forecast_or_logged(start, current, median_latest, median_logged))
+        band_low, band_high = band_bounds(inputs.house_band, median, start)
         row: dict[str, Any] = {
             "start": start.isoformat(),
             "house_kw": _round(house_actual),
             "house_forecast_kw": _round(_forecast_or_logged(start, current, house_latest, house_logged)),
+            "house_median_kw": median,
+            "house_band_low_kw": band_low,
+            "house_band_high_kw": band_high,
             "sun_kwh": None,
             "sun_forecast_kwh": None,
             "sun_corrected_kwh": None,
@@ -496,11 +533,14 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
             "sell": None,
             "heat_kw": None,
             "heat_forecast_kw": None,
+            "heat_band_low_kw": None,
+            "heat_band_high_kw": None,
             "car_kw": _round(inputs.car_actual.get(start)) if past else None,
         }
         if heat is not None:
             row["heat_kw"] = _round(heat.actual.get(start)) if past else None
             row["heat_forecast_kw"] = _round(_forecast_or_logged(start, current, heat.forecast, heat_logged))
+            row["heat_band_low_kw"], row["heat_band_high_kw"] = band_bounds(heat.band, row["heat_forecast_kw"], start)
         if start in prices:
             row["buy"], row["sell"] = (round(value, 2) for value in prices[start])
         if sun is not None:
