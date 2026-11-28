@@ -1,0 +1,118 @@
+"""A battery level or power no battery can have is not fed to the plan (`battery/plausibility.py`): EcoFlow
+PowerOcean's system SoC read 0 % for a while as its packs read 99 % (MaxGrmm/EF-PowerOcean-TcpModbus#200), and
+Marstek's local API's power spiked to UINT32_MAX watts (jaapp/ha-marstek-local-api#150)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+from custom_components.spotnav.battery.facts import BatteryFacts
+from custom_components.spotnav.battery.plausibility import (
+    HOLD_S,
+    POWER_FLOOR_KW,
+    BatterySanity,
+    power_bound_kw,
+    soc_rate_pct_per_h,
+)
+
+T0 = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
+ECOFLOW = BatteryFacts(
+    battery_entity_id="sensor.powerocean_battery_power", integration="ef_powerocean_tcpmodbus", brand="ecoflow",
+    soc_pct=99.0, power_kw=-0.4, capacity_kwh=10.0, rated_charge_kw=5.0, rated_discharge_kw=5.0,
+)
+
+
+def _at(seconds: float) -> datetime:
+    return T0 + timedelta(seconds=seconds)
+
+
+def test_a_false_zero_level_within_a_minute_is_held_then_unknown_never_fed_as_zero() -> None:
+    sanity = BatterySanity()
+    assert sanity.check(ECOFLOW, T0).soc_pct == 99.0
+    # The system SoC drops to 0 % a minute later while the packs read 99 %: no battery empties in a minute.
+    false_zero = replace(ECOFLOW, soc_pct=0.0)
+    assert sanity.check(false_zero, _at(60)).soc_pct == 99.0
+    assert sanity.check(false_zero, _at(HOLD_S - 1)).soc_pct == 99.0
+    # Beyond the hold: unknown, never 0.
+    assert sanity.check(false_zero, _at(HOLD_S + 10)).soc_pct is None
+    # The level reads right again: taken at once.
+    assert sanity.check(replace(ECOFLOW, soc_pct=98.0), _at(HOLD_S + 20)).soc_pct == 98.0
+    assert sanity.rejected_soc == 3 and sanity.as_dict()["recent"][0]["kind"] == "soc"
+
+
+def test_a_real_level_change_passes_and_a_real_jump_is_taken_once_the_time_explains_it() -> None:
+    sanity = BatterySanity()
+    sanity.check(replace(ECOFLOW, soc_pct=50.0), T0)
+    # 5 kW into 10 kWh for 10 s is about 0.14 points: passes.
+    assert sanity.check(replace(ECOFLOW, soc_pct=50.5), _at(10)).soc_pct == 50.5
+    # A BMS recalibration 15 points up: held at first, taken once the bound grows past it, never stuck.
+    jumped = replace(ECOFLOW, soc_pct=65.5)
+    assert sanity.check(jumped, _at(20)).soc_pct == 50.5
+    rate = soc_rate_pct_per_h(ECOFLOW)
+    taken_after_s = (15.0 - 5.0) / rate * 3600.0 + 10.0
+    assert sanity.check(jumped, _at(10 + taken_after_s + 1)).soc_pct == 65.5
+    # After a long gap (Home Assistant down for an hour) any level is taken.
+    assert sanity.check(replace(ECOFLOW, soc_pct=5.0), _at(10 + taken_after_s + 3600)).soc_pct == 5.0
+
+
+def test_the_rate_of_the_level_is_the_ratings_where_both_are_known_and_two_c_otherwise() -> None:
+    assert soc_rate_pct_per_h(replace(ECOFLOW, capacity_kwh=None)) == 200.0
+    # 5 kW over 10 kWh is 50 %/h, times 2: below 2 C, so 2 C holds.
+    assert soc_rate_pct_per_h(ECOFLOW) == 200.0
+    # A small, fast battery: 2.5 kW over 1 kWh.
+    assert soc_rate_pct_per_h(replace(ECOFLOW, capacity_kwh=1.0, rated_charge_kw=2.5, rated_discharge_kw=2.5)) == 500.0
+
+
+def test_a_power_spike_beyond_any_rating_is_held_then_unknown() -> None:
+    sanity = BatterySanity()
+    assert sanity.check(ECOFLOW, T0).power_kw == -0.4
+    spike = replace(ECOFLOW, power_kw=4.294967295e9)
+    assert sanity.check(spike, _at(10)).power_kw == -0.4
+    assert sanity.check(spike, _at(HOLD_S + 10)).power_kw is None
+    assert sanity.check(replace(ECOFLOW, power_kw=float("nan")), _at(HOLD_S + 20)).power_kw is None
+    assert sanity.rejected_power == 3
+    # A real discharge above a rating estimated low is still a reading: the bound is never below the floor.
+    cold = replace(ECOFLOW, rated_discharge_kw=3.7, rated_charge_kw=3.7)
+    assert power_bound_kw(cold) == POWER_FLOOR_KW
+    assert sanity.check(replace(cold, power_kw=8.0), _at(HOLD_S + 30)).power_kw == 8.0
+    # A large plant's own rating raises it.
+    assert power_bound_kw(replace(ECOFLOW, plant_max_kw=15.0)) == 45.0
+
+
+def test_no_previous_reading_and_no_reading_pass_as_they_are() -> None:
+    sanity = BatterySanity()
+    empty = replace(ECOFLOW, soc_pct=None, power_kw=None)
+    assert sanity.check(empty, T0) is empty
+    # The first level read is taken as it is, whatever it is.
+    assert sanity.check(replace(ECOFLOW, soc_pct=0.0), _at(10)).soc_pct == 0.0
+
+
+async def test_the_shadow_the_plan_and_the_write_path_never_read_a_false_zero(
+    hass, monkeypatch, hass_storage, freezer  # type: ignore[no-untyped-def]
+) -> None:
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.control import BatteryControl  # noqa: PLC0415
+    from tests.test_battery_control import _site  # noqa: PLC0415
+
+    _site_entry, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    shadow = controller.battery_shadow
+    soc = shadow._read_facts().sources["soc"]
+    attributes = dict(hass.states.get(soc).attributes)
+    # The plant read 44.6 % a moment ago: an instant 99 % is no battery's either. An hour later it is.
+    hass.states.async_set(soc, "99", attributes)
+    assert shadow._read_facts().soc_pct == 44.6
+    freezer.tick(timedelta(hours=1))
+    assert shadow._read_facts().soc_pct == 99.0
+    freezer.tick(timedelta(seconds=60))
+    hass.states.async_set(soc, "0", attributes)
+    control = BatteryControl(hass, controller)
+    assert shadow.inputs(dt_util.now()).facts.soc_pct == 99.0
+    assert control._read_facts().soc_pct == 99.0
+    # The plan's look: the shadow's tick hands it the facts it read.
+    shadow.tick(dt_util.now())
+    assert shadow.facts.soc_pct == 99.0 and shadow.plan._facts.soc_pct == 99.0
+    freezer.tick(timedelta(seconds=HOLD_S))
+    assert shadow._read_facts().soc_pct is None and control._read_facts().soc_pct is None
+    assert shadow.snapshot()["plausibility"]["rejected_soc"] >= 4

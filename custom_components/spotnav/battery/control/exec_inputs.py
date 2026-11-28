@@ -54,9 +54,10 @@ class Inputs:
         return self._with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self.found_states()))
 
     def _with_outside(self, facts: BatteryFacts) -> BatteryFacts:
-        """A battery the site's outside-control watch marks is another system's: every look refuses it."""
+        """A battery the site's outside-control watch marks is another system's: every look refuses it. A level or
+        power no battery can have is the last good one, then unknown, as the shadow reads it (`plausible`)."""
         battery_shadow = getattr(self.site, "battery_shadow", None)
-        return facts if battery_shadow is None else battery_shadow.with_outside(facts)
+        return facts if battery_shadow is None else battery_shadow.with_outside(battery_shadow.plausible(facts))
 
     def found_states(self) -> dict[str, str]:
         """The states the battery's executor found before it first wrote, by entity id (`Executor.found_states`)."""
