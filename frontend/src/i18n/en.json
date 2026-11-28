@@ -1887,6 +1887,8 @@
   "battery.need.hardwareTestFirst": "Run the hardware test (Support → Run hardware test) first: until it has passed once on this battery, SpotNav only shows what it would do. After an update SpotNav checks the battery by itself.",
   "battery.need.hardwareTestAgain": "Run the hardware test again (Support → Run hardware test): the battery's check after an update did not pass, so SpotNav only shows what it would do until the test passes.",
   "battery.need.recipeBlocked": "SpotNav has paused control of this battery on its present firmware because of a known problem, and only shows what it would do. A SpotNav update that fixes it resumes control.",
+  "battery.need.integrationUpdate": "Update the {integration} integration to {version} or newer: earlier releases have a known problem with this battery's control.",
+  "battery.need.integrationTooOld": "Control of this battery waits for the {integration} integration {version} or newer: earlier releases break the settings SpotNav writes. SpotNav still reads the battery and shows what it would do.",
   "battery.need.testerSignup": "Control of this battery brand is still being tested together with users. Become a tester (above) to run the hardware test.",
   "battery.need.controlCode": "The hardware test passed. Control starts once you enter the control code you get by e-mail after the developer has read the result (Support → Hardware test).",
   "battery.tester.label": "Tester",

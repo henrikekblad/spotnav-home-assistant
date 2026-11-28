@@ -1,0 +1,106 @@
+"""The integration releases a battery's control is known to misbehave on, and the release that fixed it.
+
+A battery integration's version is read from Home Assistant's loaded integration (`control/report.py`). A version in a
+known bad range is flagged (`version_flag`): the card's checklist names the release to update to (`NEED_UPDATE`), the
+diagnostics and the tester's report carry the flag. Where the bad range breaks the control itself (`blocks`), control
+runs as shadow only until the integration is updated (`NEED_TOO_OLD`); reading the battery is never held back. A
+version that cannot be read or parsed flags nothing.
+
+Each floor comes from the integration's own issues and releases (`plans/research_similar/hw_quirks_2026-11-28.md`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Final
+
+#: The checklist's code where the integration should be updated, control unaffected: `integration_update:<domain>:<min>`.
+NEED_UPDATE: Final = "integration_update"
+#: The checklist's code where control waits for the update (shadow only): `integration_too_old:<domain>:<min>`.
+NEED_TOO_OLD: Final = "integration_too_old"
+
+
+@dataclass(frozen=True, slots=True)
+class VersionFloor:
+    """A battery integration's known bad releases: from `bad_from` (`None`: every older one) up to, not including,
+    `minimum`, the release that fixed it."""
+
+    domain: str
+    minimum: str
+    #: Control runs as shadow only on a bad release (the control's own entities break); `False`: flagged only.
+    blocks: bool
+    bad_from: str | None = None
+    #: Why, for the log and the docs.
+    note: str = ""
+
+
+FLOORS: Final[tuple[VersionFloor, ...]] = (
+    VersionFloor(
+        "solax_modbus", "2026.11.04", blocks=False,
+        note="2026.10.2..2026.11.03 broke remote control modes 1-7 with AC-coupled solar on Meter 2 (#2494); "
+        "2026.11.04's No Discharge can import the sun's power (#2510), which the hold's grid guard hands back.",
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class VersionFlag:
+    """A loaded integration's version in a known bad range."""
+
+    domain: str
+    version: str
+    minimum: str
+    blocks: bool
+
+    @property
+    def need(self) -> str:
+        """The checklist's code (`NEED_TOO_OLD` or `NEED_UPDATE`) with the domain and the release to update to."""
+        return f"{NEED_TOO_OLD if self.blocks else NEED_UPDATE}:{self.domain}:{self.minimum}"
+
+    def as_dict(self) -> dict[str, str | bool]:
+        return {"domain": self.domain, "version": self.version, "minimum": self.minimum, "blocks": self.blocks}
+
+
+_RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)(.*)")
+
+
+def parse(version: str | None) -> tuple[tuple[int, ...], bool] | None:
+    """A version's numbers and whether it is a pre-release (`2.0.4b2`: `((2, 0, 4), True)`); `None` when it does not
+    start with a number. Trailing zeros are dropped, so `2026.11.04` and `2026.11.4` compare equal."""
+    if not version:
+        return None
+    match = _RELEASE.fullmatch(version.strip())
+    if match is None:
+        return None
+    numbers = [int(part) for part in match.group(1).split(".")]
+    while len(numbers) > 1 and numbers[-1] == 0:
+        numbers.pop()
+    return tuple(numbers), bool(match.group(2).strip(" .-+"))
+
+
+def below(version: str, floor: str) -> bool | None:
+    """Whether `version` is older than `floor` (a pre-release of the floor counts as older); `None` when either does
+    not parse."""
+    ours, theirs = parse(version), parse(floor)
+    if ours is None or theirs is None:
+        return None
+    if ours[0] != theirs[0]:
+        return ours[0] < theirs[0]
+    return ours[1] and not theirs[1]
+
+
+def version_flag(
+    domain: str | None, version: str | None, floors: tuple[VersionFloor, ...] | None = None
+) -> VersionFlag | None:
+    """The flag for a loaded integration's version (`None`: in no known bad range, or not readable); `floors`:
+    `FLOORS`."""
+    if not domain or not version:
+        return None
+    for floor in FLOORS if floors is None else floors:
+        if floor.domain != domain or below(version, floor.minimum) is not True:
+            continue
+        if floor.bad_from is not None and below(version, floor.bad_from) is not False:
+            continue
+        return VersionFlag(domain, version, floor.minimum, floor.blocks)
+    return None

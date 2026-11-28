@@ -600,6 +600,13 @@ export function batteryNeed(language: Language, need: string): string {
       return translate(language, "battery.need.hardwareTestAgain");
     case "recipe_blocked":
       return translate(language, "battery.need.recipeBlocked");
+    case "integration_update":
+    case "integration_too_old": {
+      // `<domain>:<release>` after the code (`battery/integration_versions.py`).
+      const [, domain, version] = need.split(":");
+      const key = kind === "integration_update" ? "battery.need.integrationUpdate" : "battery.need.integrationTooOld";
+      return translate(language, key, { integration: domain ?? "", version: version ?? "" });
+    }
     case "tester_signup":
       return translate(language, "battery.need.testerSignup");
     case "control_code":

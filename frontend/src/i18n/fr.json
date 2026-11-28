@@ -1887,6 +1887,8 @@
   "battery.need.hardwareTestFirst": "Lancez d'abord le test matériel (Assistance → Lancer le test matériel) : tant qu'il n'a pas réussi une fois avec cette batterie, SpotNav montre seulement ce qu'il ferait. Après une mise à jour, SpotNav vérifie la batterie lui-même.",
   "battery.need.hardwareTestAgain": "Relancez le test matériel (Assistance → Lancer le test matériel) : la vérification de la batterie après une mise à jour n'a pas réussi, SpotNav montre donc seulement ce qu'il ferait jusqu'à ce que le test réussisse.",
   "battery.need.recipeBlocked": "SpotNav a mis en pause le pilotage de cette batterie avec son micrologiciel actuel en raison d'un problème connu et montre seulement ce qu'il ferait. Une mise à jour de SpotNav qui le corrige reprend le pilotage.",
+  "battery.need.integrationUpdate": "Mettez à jour l'intégration {integration} vers {version} ou plus récent : les versions antérieures ont un problème connu avec le pilotage de cette batterie.",
+  "battery.need.integrationTooOld": "Le pilotage de cette batterie attend l'intégration {integration} {version} ou plus récente : les versions antérieures cassent les réglages que SpotNav écrit. SpotNav lit toujours la batterie et montre ce qu'il ferait.",
   "battery.need.testerSignup": "Le pilotage de cette marque de batterie est encore testé avec des utilisateurs. Devenez testeur (ci-dessus) pour lancer le test matériel.",
   "battery.need.controlCode": "Le test matériel a réussi. Le pilotage démarre dès que vous saisissez le code de pilotage reçu par e-mail une fois que le développeur a lu le résultat (Assistance → Test matériel).",
   "battery.tester.label": "Testeur",

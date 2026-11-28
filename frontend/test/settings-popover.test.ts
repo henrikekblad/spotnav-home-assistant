@@ -137,6 +137,10 @@ describe("the battery's words", () => {
     expect(batteryNeed("en", "hardware_test_again")).toContain("Run the hardware test again");
     expect(batteryNeed("sv", "hardware_test_again")).toContain("Kör hårdvarutestet igen");
     expect(batteryNeed("de", "recipe_blocked")).toContain("pausiert");
+    expect(batteryNeed("en", "integration_update:solax_modbus:2026.11.04")).toBe(
+      "Update the solax_modbus integration to 2026.11.04 or newer: earlier releases have a known problem with this battery's control.",
+    );
+    expect(batteryNeed("sv", "integration_too_old:huawei_solar:2.3.4")).toContain("huawei_solar 2.3.4 eller senare");
     const byHand = batteryNeed(
       "en", "restore_by_hand:select.sigen_mode=Maximum Self Consumption|number.sigen_charge_limit=20.6",
     );

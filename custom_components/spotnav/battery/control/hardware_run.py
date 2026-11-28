@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .. import gate
 from ..commands import GATED_AFTER_RUNNING, BrandControl, Expiry, control_for
 from ..executor import Executor, start_rate
+from ..integration_versions import NEED_UPDATE
 from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD
 from ..verify import (
     TEST_CHARGE_KW, TEST_CHARGE_SOC_MAX_PCT, quick_for, Verification, expiry_long, expiry_max_s,
@@ -95,7 +96,11 @@ class HardwareRun:
             # A recipe never tested here: the person's sign-up as a tester unlocks its first test.
             return NEED_TESTER_SIGNUP
         # The hardware test is what a recipe that writes only after one waits for: never its own refusal.
-        needs = [need for need in self._needs() if need not in _TEST_IGNORES]
+        # An integration release flagged only (`integration_versions.NEED_UPDATE`) is told, never a reason to wait.
+        needs = [
+            need for need in self._needs()
+            if need not in _TEST_IGNORES and not need.startswith(f"{NEED_UPDATE}:")
+        ]
         if needs:
             return f"needs:{needs[0]}"
         if self.trial is not None:
