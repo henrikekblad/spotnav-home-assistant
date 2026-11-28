@@ -41,6 +41,7 @@ export const PERIOD_VIEW_CLASSES = {
   readout: "spotnav-house-pbars-readout",
   total: "spotnav-house-total",
   moneyLine: "spotnav-house-period-money",
+  moneyPart: "spotnav-house-period-money-part",
 } as const;
 
 const P = PERIOD_VIEW_CLASSES;
@@ -117,11 +118,18 @@ export function periodMoneyLine(language: Language, history: HouseHistory): stri
     const words = translate(language, "house.periodLine.sun", { amount: moneyTidy(language, sun.gave, money) });
     parts.push(sun.whole ? words : over(words, sun.days));
   }
-  return parts.length === 0 ? null : parts.join(" · ");
+  if (parts.length === 0) {
+    return null;
+  }
+  const line = parts.join(MONEY_SEPARATOR);
+  return line.charAt(0).toLocaleUpperCase(language) + line.slice(1);
 }
 
-/** The line as a button on one row (cut with an ellipsis on a narrow screen); it opens the details for the same
- * period. `null` where there is no line. */
+/** Between the money line's parts. */
+const MONEY_SEPARATOR = " · ";
+
+/** The line as a button; it opens the details for the same period. On a narrow screen it wraps between its parts,
+ * never inside one, so a figure always stays with its words. `null` where there is no line. */
 export function periodMoneyButton(
   doc: Document,
   language: Language,
@@ -134,7 +142,12 @@ export function periodMoneyButton(
     return null;
   }
   const period = history.period;
-  const line = element(doc, "button", `${C.muted} ${P.moneyLine}`, words);
+  const line = element(doc, "button", `${C.muted} ${P.moneyLine}`);
+  words.split(MONEY_SEPARATOR).forEach((part, index, all) => {
+    // The dot stays at the end of its row; the space after it is where the line may wrap.
+    const last = index === all.length - 1;
+    line.append(element(doc, "span", P.moneyPart, last ? part : `${part} ·`), last ? "" : " ");
+  });
   line.setAttribute("type", "button");
   line.dataset["line"] = "period-money";
   if (open === null) {
@@ -747,10 +760,12 @@ export const PERIOD_VIEW_STYLES = `
     background: none;
     font: inherit;
     font-size: 0.85rem;
+    line-height: 1.5;
     text-align: start;
+    white-space: normal;
+  }
+  .${P.moneyPart} {
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   button.${P.moneyLine}:not(:disabled) {
     cursor: pointer;
