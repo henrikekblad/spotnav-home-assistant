@@ -228,8 +228,14 @@ def _alias(match: re.Match[str]) -> str:
     return _IDS.setdefault(match.group(0), f"<id{len(_IDS) + 1}>")
 
 
+#: The integration's version, as its manifest says: a trace names it `<version>`, so a release does not change it.
+_VERSION: str = json.loads(
+    (Path(__file__).resolve().parent.parent / "custom_components" / "spotnav" / "manifest.json").read_text()
+)["version"]
+
+
 def _text(value: str) -> str:
-    value = _RANDOM_ID.sub(_alias, _ADDRESS.sub("0x?", value))
+    value = _RANDOM_ID.sub(_alias, _ADDRESS.sub("0x?", value)).replace(_VERSION, "<version>")
     return value if _frozen() else _CLOCK.sub("<time>", value)
 
 

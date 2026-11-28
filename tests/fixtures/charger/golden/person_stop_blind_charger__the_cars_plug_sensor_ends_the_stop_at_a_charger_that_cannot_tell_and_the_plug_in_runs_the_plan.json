@@ -612,7 +612,7 @@ true
 "_runner.coverage._unattributed.mirror_drift": 0,
 "_runner.coverage._unattributed.verdict_differs": 0,
 "_runner.coverage._unattributed.written_back": 0,
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.events": "<deque>",
 "_runner.on_record": "<fn>",
 "_runner.session.__type": "ChargeSession",

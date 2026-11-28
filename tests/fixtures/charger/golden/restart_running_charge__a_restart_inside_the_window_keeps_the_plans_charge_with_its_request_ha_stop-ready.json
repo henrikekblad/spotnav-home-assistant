@@ -768,7 +768,7 @@ false
 "_runner.coverage._kinds.restart.first_seen": "2026-10-01T18:00:00+00:00",
 "_runner.coverage._kinds.restart.last_seen": "2026-10-01T18:00:00+00:00",
 "_runner.coverage._loaded": true,
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.session.pending": [
 {
 "__type": "PendingCommand",
@@ -1815,7 +1815,7 @@ true
 "_runner.coverage._kinds.window_start.triggers.timer": 1,
 "_runner.coverage._loaded": true,
 "_runner.coverage._since": "2026-10-01T18:00:00+00:00",
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.session.owner": "plan",
 "_runner.session.pending": [
 {
