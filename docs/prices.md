@@ -40,6 +40,7 @@ source an area uses follows from what you have set up; there is no setting to ch
 | Spain (day-ahead), Portugal | OMIE, through Home Assistant's built-in [OMIE](https://www.home-assistant.io/integrations/omie/) integration (no key needed) | The OMIE integration, or your own ENTSO-E key |
 | Netherlands – Zonneplan | Zonneplan's dynamic tariff, through Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later) or the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration from HACS | One of the two Zonneplan integrations |
 | Netherlands – easyEnergy | easyEnergy's dynamic tariff as billed, through Home Assistant's built-in [easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration | The easyEnergy integration |
+| Sweden – Tibber, Norway – Tibber, Germany – Tibber, Netherlands – Tibber | Your Tibber home's own price, through Home Assistant's built-in [Tibber](https://www.home-assistant.io/integrations/tibber/) integration | The Tibber integration (its *Electricity price* sensor on) |
 | Every other area: Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead) and Portugal | The ENTSO-E Transparency Platform | Your own free ENTSO-E key |
 
 - **Nord Pool.** SpotNav asks the integration's `nordpool.get_prices_for_date` for each day of the area it
@@ -73,6 +74,13 @@ source an area uses follows from what you have set up; there is no setting to ch
   *Included in the price* and nothing is added. Like Zonneplan's area it never shares days with *Netherlands*.
   easyEnergy's integration reports "no prices yet" and "cannot reach easyEnergy" alike, so tomorrow that fails is
   taken as not out yet.
+- **Tibber** gives one area per country it sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at
+  your home's own Tibber price in quarter-hours, through `tibber.get_prices`. That price is Tibber's total, so what
+  it already holds is locked as *Included in the price*: in Sweden VAT and energy tax (as Tibber's API documents
+  it); in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
+  grid bill charges per kWh on top yourself. The home is the one whose *Electricity price* sensor is in the area's
+  currency; with two such homes their prices must be the same. The price is kept in euro with the day's ECB rate,
+  like every non-euro area. Tibber holds only today and tomorrow, so there is no history to fetch.
 - **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
   from the Octopus Energy integration, whatever the tariff, so they are your own tariff's prices; with an export
   meter there, its rates are what a sold kWh earns. On a tariff with the same rates every day (Flux, Go, Cosy,
@@ -103,7 +111,7 @@ The SpotNav relay no longer delivers prices (since SpotNav 2.0); it only wakes t
 notifications.
 
 **What SpotNav contacts for prices.** Only Home Assistant's own integrations that you added (which
-contact Nord Pool, OMIE, EnergyZero, easyEnergy, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
+contact Nord Pool, OMIE, EnergyZero, easyEnergy, Tibber, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
 (`web-api.tp.entsoe.eu`) when you have entered a key, and the European Central Bank's public reference
 rates (`www.ecb.europa.eu`, once a day) for an area priced in another currency than the euro. Nothing
 about your charging is sent anywhere.
@@ -139,6 +147,7 @@ Prices for tomorrow are published once a day, at a time that depends on the sour
 | OMIE through Home Assistant (Spain, Portugal) | about 13:00 Brussels time |
 | EnergyZero through Home Assistant (Netherlands) | after the 13:00 Brussels auction |
 | easyEnergy (Netherlands – easyEnergy) | after the 13:00 Brussels auction |
+| Tibber (the Tibber areas) | shortly after the 13:00 Brussels auction |
 | Octopus Energy (Great Britain) | Agile about 16:00 UK time; a tariff known in advance (Flux, Go, fixed) in the afternoon, planned on today's rates until then |
 | Zonneplan (Netherlands – Zonneplan) | in the afternoon, after the 13:00 Brussels auction |
 | Red Eléctrica PVPC (Spain, regulated) | about 20:15 Madrid time |

@@ -582,7 +582,7 @@ def _price_data(hass: HomeAssistant) -> dict[str, Any]:
                 "tomorrow_data": day_summary(area.tomorrow_snapshot),
                 # The history profile a dated departure weighs (window, weeks, coverage; no prices).
                 "history_profile": manager.profile_summary(area.area_id),
-                # Where the prices come from (`nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, `easyenergy`, or
+                # Where the prices come from (`nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, `easyenergy`, `tibber`, or
                 # `null`
                 # with no source) and the notice the person sees; never a key or a request.
                 "price_source": manager.source_status(area.area_id).as_dict(),

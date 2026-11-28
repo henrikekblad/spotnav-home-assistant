@@ -14,6 +14,7 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
     "routes": {"zonneplan": true, "cet_market_tz": "Europe/Amsterdam"}
     "routes": {"entsoe": {...}, "omie": "es", "cet_market_tz": "Europe/Madrid"}
     "routes": {"easyenergy": true, "cet_market_tz": "Europe/Amsterdam"}
+    "routes": {"tibber": true, "cet_market_tz": "Europe/Stockholm"}
 
 * `nordpool`: Nord Pool's delivery area code; absent for an area Nord Pool does not trade.
 * `entsoe`: the ENTSO-E area code and the sequence policy its documents are read by; absent for an area the
@@ -29,6 +30,8 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
   absent otherwise.
 * `easyenergy`: `true` for the area priced at easyEnergy's own dynamic tariff (`NL-EASYENERGY`), read from Home
   Assistant's easyEnergy integration; absent otherwise.
+* `tibber`: `true` for a country's area priced at a Tibber home's own price (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`,
+  `NL-TIBBER`), read from Home Assistant's Tibber integration; absent otherwise.
 * `cet_market_tz`: the market calendar the providers date their files on: the CET delivery day for Nord Pool and
   ENTSO-E, the Paris day for Octopus (23:00 to 23:00 UK time), the Madrid day for the PVPC and the Amsterdam day
   for Zonneplan. `market_tz` stays
@@ -98,6 +101,7 @@ class AreaRoutes:
     omie: str | None = None
     energyzero: bool = False
     easyenergy: bool = False
+    tibber: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +171,9 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
     easyenergy = raw.get("easyenergy", False)
     if not isinstance(easyenergy, bool):
         _fail(f"{what}.easyenergy must be true or false")
+    tibber = raw.get("tibber", False)
+    if not isinstance(tibber, bool):
+        _fail(f"{what}.tibber must be true or false")
     cet_market_tz = _code(raw.get("cet_market_tz"), f"{what}.cet_market_tz")
     if time_zones.zone(cet_market_tz) is None:
         _fail(f"{what}: {cet_market_tz!r} is not a known timezone")
@@ -180,6 +187,7 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
         omie=omie,
         energyzero=energyzero,
         easyenergy=easyenergy,
+        tibber=tibber,
     )
 
 

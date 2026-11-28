@@ -31,7 +31,7 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 | Nord Pool area | no entry, no key | `add_nordpool` |
 | OMIE area (ES, PT) | an `omie` entry loaded with its `get_prices_for_date` action | none |
 | OMIE area (ES, PT) | otherwise | as an ENTSO-E area |
-| a supplier's own tariff area (`NL-EASYENERGY`) | its integration loaded with its price action | none |
+| a supplier's own tariff area (`NL-EASYENERGY`, the Tibber areas) | its integration loaded with its price action (Tibber: a home priced in the area's currency) | none |
 | a supplier's own tariff area | otherwise | `source_missing` |
 | NL | an `energyzero` entry loaded with its `get_energy_prices` action (Home Assistant 2026.10 on) | none |
 | ENTSO-E area | a usable key | none |
@@ -136,8 +136,8 @@ class SourceFacts:
     omie_ready: bool = False
     #: Whether Home Assistant's EnergyZero is there to ask for the area (NL).
     energyzero_ready: bool = False
-    #: Whether the area is a supplier's own tariff read through an integration's action (easyEnergy's), and whether
-    #: that integration is there to ask.
+    #: Whether the area is a supplier's own tariff read through an integration's action (easyEnergy's, Tibber's),
+    #: and whether that integration is there to ask.
     supplier_route: bool = False
     supplier_ready: bool = False
 

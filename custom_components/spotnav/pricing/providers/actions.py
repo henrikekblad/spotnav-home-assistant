@@ -71,7 +71,8 @@ def loaded_entry_id(hass: HomeAssistant, domain: str) -> str | None:
 
 def loaded_entry_ids(hass: HomeAssistant, domain: str) -> list[str]:
     """Every loaded config entry of an integration, in Home Assistant's order."""
-    return [entry.entry_id for entry in hass.config_entries.async_entries(domain) if entry.state is ConfigEntryState.LOADED]
+    entries = hass.config_entries.async_entries(domain)
+    return [entry.entry_id for entry in entries if entry.state is ConfigEntryState.LOADED]
 
 
 def action_ready(hass: HomeAssistant, domain: str, action: str) -> bool:

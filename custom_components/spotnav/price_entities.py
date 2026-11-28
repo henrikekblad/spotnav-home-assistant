@@ -152,7 +152,7 @@ class PriceNowSensor(SpotNavPriceEntity, SensorEntity):
             "spot_price": None if point is None else rounded(point.spot),
             "next_change": _iso(device.next_price_change()),
             "tomorrow_published": device.tomorrow_published,
-            # Where the prices come from: `nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, `easyenergy`, or
+            # Where the prices come from: `nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, `easyenergy`, `tibber`, or
             # `None`
             # with no source.
             "source": device.source,

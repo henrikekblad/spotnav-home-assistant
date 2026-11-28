@@ -187,6 +187,34 @@
       }
     },
     {
+      "id": "DE-TIBBER",
+      "countries": [
+        "DE"
+      ],
+      "name": "Germany – Tibber",
+      "tz": "Europe/Berlin",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax",
+        "grid_fee"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Berlin"
+      }
+    },
+    {
       "id": "DK1",
       "eic": "10YDK-1--------W",
       "countries": [
@@ -1200,6 +1228,33 @@
       }
     },
     {
+      "id": "NL-TIBBER",
+      "countries": [
+        "NL"
+      ],
+      "name": "Netherlands – Tibber",
+      "tz": "Europe/Amsterdam",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
       "id": "NL-ZONNEPLAN",
       "countries": [
         "NL"
@@ -1224,6 +1279,32 @@
       "routes": {
         "zonneplan": true,
         "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
+      "id": "NO-TIBBER",
+      "countries": [
+        "NO"
+      ],
+      "name": "Norway – Tibber",
+      "tz": "Europe/Oslo",
+      "currency": "NOK",
+      "major_unit": "kr",
+      "minor_unit": "øre",
+      "included": [
+        "vat"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Oslo"
       }
     },
     {
@@ -1462,6 +1543,33 @@
           "half_hourly": false
         },
         "cet_market_tz": "Europe/Brussels"
+      }
+    },
+    {
+      "id": "SE-TIBBER",
+      "countries": [
+        "SE"
+      ],
+      "name": "Sweden – Tibber",
+      "tz": "Europe/Stockholm",
+      "currency": "SEK",
+      "major_unit": "kr",
+      "minor_unit": "öre",
+      "included": [
+        "vat",
+        "tax"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Stockholm"
       }
     },
     {

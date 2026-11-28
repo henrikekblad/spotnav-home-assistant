@@ -1803,6 +1803,10 @@ def prices_section() -> list[str]:
                 ("Spain – PVPC (regulated)", "Home Assistant's built-in PVPC integration (Red Eléctrica)"),
                 ("Great Britain – Octopus Energy, 14 regions", "The Octopus Energy integration (HACS), your own meter"),
                 (
+                    "Sweden, Norway, Germany and the Netherlands – Tibber",
+                    "Home Assistant's built-in Tibber integration, your home's own all-in price",
+                ),
+                (
                     "Netherlands – easyEnergy",
                     "Home Assistant's built-in easyEnergy integration, easyEnergy's tariff as billed",
                 ),
@@ -1881,6 +1885,20 @@ def prices_section() -> list[str]:
         "no fallback to the spot price.",
         "",
         "Prices: easyEnergy. SpotNav is not affiliated with easyEnergy.",
+        "",
+        "### Tibber (Sweden, Norway, Germany, the Netherlands)",
+        "",
+        "- **For Tibber customers.** One area per country (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), "
+        "priced at your home's own Tibber price in quarter-hours. The country's spot areas stay as they are.",
+        "- **All-in.** Tibber's price already holds VAT, and in Sweden and the Netherlands the energy tax; in Germany "
+        "also the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per kWh "
+        "yourself.",
+        "- **Your prices.** They are read from Home Assistant's built-in "
+        "[Tibber](https://www.home-assistant.io/integrations/tibber/) integration (its action `tibber.get_prices`); "
+        "the home is the one whose *Electricity price* sensor is in the area's currency. Tibber holds only today and "
+        "tomorrow.",
+        "",
+        "Prices: Tibber. SpotNav is not affiliated with Tibber.",
         "",
     ]
 
