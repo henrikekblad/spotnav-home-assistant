@@ -4,6 +4,7 @@ off."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime
 
@@ -16,6 +17,7 @@ from ..chargers.base import (
     ASSIGN_NO_TARGET,
     ASSIGN_RATE_LIMITED,
     ASSIGN_READ_FAILED,
+    ASSIGN_TARGET_UNAVAILABLE,
     ASSIGN_UNCONFIRMED,
     ASSIGN_UNSUPPORTED,
     IN_EFFECT_OUTCOMES,
@@ -30,6 +32,7 @@ from ..session_runner import CommandOutcome
 from .const import (
     ASSUMED_CURRENT_A,
     EXECUTION_STOP_HELD_AT_FLOOR,
+    PRESENT_READ_TIMEOUT_S,
     REGULATED_FLOORED,
     REGULATED_HELD,
     REGULATED_SHUT_DOWN,
@@ -43,6 +46,12 @@ from .const import (
 )
 from .results import ChargingExecutionError, CurrentRestore, RegulatedWrite, ResolvedCurrent
 from .values import _safe_float
+
+#: A refused write's outcomes that already say the charger cannot be read now (its current unreadable, no target, the
+#: target unavailable, a must-lower not read back in time): a refused lowering then stops without reading again.
+_UNREADABLE_OUTCOMES: frozenset[str] = frozenset(
+    {ASSIGN_READ_FAILED, ASSIGN_NO_TARGET, ASSIGN_TARGET_UNAVAILABLE, ASSIGN_UNCONFIRMED}
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -168,8 +177,9 @@ class Balancing:
         * a refusal when `must_lower` (an overload, or a reduction in the protection band) and the
           proposal is below what the charger is set to, or what it is set to is unknown: the charge
           is **stopped**, since nothing slower than a stop can be trusted to protect the fuse. Known means
-          read from the charger now (`_async_known_carried_a`); the request on record and the last write are
-          not what the charger carries after a reboot of its own;
+          read from the charger now (`_async_known_carried_a`, a few seconds at most); the request on record and
+          the last write are not what the charger carries after a reboot of its own. A refusal that already says
+          the charger cannot be read (`_UNREADABLE_OUTCOMES`) stops without reading again;
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
@@ -202,7 +212,7 @@ class Balancing:
             return RegulatedWrite(REGULATED_WROTE, outcome, True)
         if not must_lower:
             return RegulatedWrite(REGULATED_HELD, outcome, False)
-        applied = await self._async_known_carried_a()
+        applied = None if outcome in _UNREADABLE_OUTCOMES else await self._async_known_carried_a()
         if applied is not None and amps >= applied:
             # Already at or below what the fuse needs: nothing to lower.
             return RegulatedWrite(REGULATED_HELD, outcome, False)
@@ -224,10 +234,12 @@ class Balancing:
         Only what the charger itself reports counts (`CurrentPath.async_present_a`): neither the request on record
         nor what SpotNav last wrote stands in for it, since a charger back on its own setting (a reboot, a restart of
         ours with nothing written yet) carries neither. A write of ours the charger has not reported yet may still
-        land, so the last accepted write is counted as well. Unknown, or a read that fails, is a stop."""
+        land, so the last accepted write is counted as well. Unknown, a read that fails, or one that does not answer
+        within `PRESENT_READ_TIMEOUT_S` (OCPP's is a service call), is a stop."""
         current = self.adapter.current
         try:
-            present = await current.async_present_a()
+            async with asyncio.timeout(PRESENT_READ_TIMEOUT_S):
+                present = await current.async_present_a()
         except Exception:  # noqa: BLE001 - a read that fails is a setpoint not known: the fuse gets the stop
             _LOGGER.debug("SpotNav charger %s: reading what the charger carries failed", self.entry_id, exc_info=True)
             return None
