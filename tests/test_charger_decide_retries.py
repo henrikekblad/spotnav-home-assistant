@@ -321,6 +321,36 @@ def test_owed_log_level(same_outage: bool, offline: bool, level: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("same_outage", "offline", "near_start", "level"),
+    [
+        (False, True, True, "info"),  # an OCPP charger reconnecting after Home Assistant's start
+        (False, True, False, "warning"),  # offline later in a run
+        (False, False, True, "info"),
+        (False, False, False, "info"),
+        (True, True, True, "debug"),
+        (True, True, False, "debug"),
+    ],
+)
+def test_owed_log_level_near_start(same_outage: bool, offline: bool, near_start: bool, level: str) -> None:
+    assert decide.owed_log_level(same_outage=same_outage, offline=offline, near_start=near_start) == level
+
+
+@pytest.mark.parametrize(
+    ("started_at", "after_s", "near"),
+    [
+        (T0, 0.0, True),
+        (T0, 119.0, True),
+        (T0, 120.0, False),
+        (T0, 3600.0, False),
+        (None, 0.0, False),  # no start known: told as any other wait
+    ],
+)
+def test_owed_near_start(started_at: datetime | None, after_s: float, near: bool) -> None:
+    now = T0 + timedelta(seconds=after_s)
+    assert decide.owed_near_start(started_at=started_at, now=now, window_s=120.0) is near
+
+
+@pytest.mark.parametrize(
     ("ready", "after_s", "due"),
     [
         (False, 119.0, False),

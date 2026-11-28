@@ -38,7 +38,7 @@ from datetime import datetime, timedelta
 from typing import Final
 
 from .conversion_loss import ac_kw
-from .hindsight import BASIS_DAY, BASIS_NEXT_DAY, OWN, PLANNING_MODES, against, end_value_next_day, facit_day
+from .hindsight import BASIS_DAY, BASIS_NEXT_DAY, OWN, PLANNING_MODES, against, day_refill, end_value_next_day, facit_day
 from .plan_model import BatteryParams
 from .plan_shadow import BATTERY_AC_STATISTICS, BUCKET, Bucket, DayReview, PriceSlot, Run
 from .review_baselines import grid_cost, no_battery_cost
@@ -118,7 +118,7 @@ def rebuilt_review(
     if not MIN_COVER_SHARE * review.covered <= len(quarters) <= MAX_COVER_SHARE * review.covered:
         return None
     nothing = no_battery_cost(quarters)
-    value = end_value_next_day(prices_after, end, next_end, battery, wear)
+    value = end_value_next_day(prices_after, end, next_end, battery, wear, day_refill(quarters, battery))
     kwargs = {} if sell_margin is None else {"sell_margin": sell_margin}
     stored = review.facit
     made = facit_day(

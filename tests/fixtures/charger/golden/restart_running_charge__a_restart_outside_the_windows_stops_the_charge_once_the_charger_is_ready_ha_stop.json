@@ -768,7 +768,7 @@ false
 "_runner.coverage._kinds.restart.first_seen": "2026-10-01T18:00:00+00:00",
 "_runner.coverage._kinds.restart.last_seen": "2026-10-01T18:00:00+00:00",
 "_runner.coverage._loaded": true,
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.session.pending": [
 {
 "__type": "PendingCommand",
@@ -1779,7 +1779,7 @@ false
 "msg": "SpotNav charger entry-a: the stop was not sent, the charge control cannot be read yet"
 },
 {
-"log": "WARNING",
+"log": "INFO",
 "msg": "SpotNav charger entry-a: the stop outside the plan's windows was not sent, the charger is offline (its entities are unavailable); it is decided again once the charger is ready"
 },
 {
@@ -1827,7 +1827,7 @@ true
 "_runner.coverage._kinds.window_start.triggers.timer": 1,
 "_runner.coverage._loaded": true,
 "_runner.coverage._since": "2026-10-01T18:00:00+00:00",
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.session.owner": "plan",
 "_saved_handback": [
 false,

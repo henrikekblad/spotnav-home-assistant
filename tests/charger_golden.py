@@ -187,8 +187,11 @@ SCENARIOS: dict[str, tuple[str, ...]] = {
 #: How deep the integration's own objects kept on a controller are followed.
 DEPTH = 4
 #: The controller's attributes the trace leaves out: Home Assistant, the collaborators it was handed (the execution
-#: boundary, the debug bundle's keeper), and its listeners, which other parts add as their own setup runs.
-LEFT_OUT: frozenset[str] = frozenset({"hass", "_automatic_gate", "_debug_day", "_listeners", "_charge_state_listeners"})
+#: boundary, the debug bundle's keeper), its listeners, which other parts add as their own setup runs, and when it
+#: started (it never changes, and what it decides shows as the level of the lines it tells).
+LEFT_OUT: frozenset[str] = frozenset(
+    {"hass", "_automatic_gate", "_debug_day", "_listeners", "_charge_state_listeners", "_started_at"}
+)
 #: Attributes left out at any depth: whether a store's delayed save is still waiting (the executor's timing).
 LEFT_OUT_NESTED: frozenset[str] = frozenset({"_dirty", "_save_waits"})
 #: The code whose service calls and lines are recorded: the controller and what it drives (the adapters, the
@@ -228,8 +231,14 @@ def _alias(match: re.Match[str]) -> str:
     return _IDS.setdefault(match.group(0), f"<id{len(_IDS) + 1}>")
 
 
+#: The integration's version, as its manifest says: a trace names it `<version>`, so a release does not change it.
+_VERSION: str = json.loads(
+    (Path(__file__).resolve().parent.parent / "custom_components" / "spotnav" / "manifest.json").read_text()
+)["version"]
+
+
 def _text(value: str) -> str:
-    value = _RANDOM_ID.sub(_alias, _ADDRESS.sub("0x?", value))
+    value = _RANDOM_ID.sub(_alias, _ADDRESS.sub("0x?", value)).replace(_VERSION, "<version>")
     return value if _frozen() else _CLOCK.sub("<time>", value)
 
 

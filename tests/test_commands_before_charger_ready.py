@@ -39,6 +39,7 @@ from custom_components.spotnav.execution.chargers.generic import ButtonPath, Num
 from custom_components.spotnav.execution.chargers.ocpp import OcppAssignedCurrent
 from custom_components.spotnav.execution.charger_profiles import WritePolicy
 from custom_components.spotnav.execution.controller import OWED_GIVE_UP_S, ChargingController
+from custom_components.spotnav.execution.controller.const import OWED_START_GRACE_S
 from custom_components.spotnav.vehicles.ocpp_identity import OcppConnectorTarget
 
 from .helpers import install_schedule
@@ -333,6 +334,8 @@ async def test_an_offline_charger_is_logged_as_offline_once_per_outage(
     charger = Charger(hass)
     charger.load("off")
     controller = await _controller(hass)
+    # Later in a run, not near the controller's start (`OWED_START_GRACE_S`): offline is a warning at once.
+    controller._started_at = dt_util.utcnow() - timedelta(seconds=OWED_START_GRACE_S)  # noqa: SLF001
     for _drop in range(5):
         hass.states.async_set(CONTROL, "unavailable")
         controller._owe("the window's start")  # noqa: SLF001 - the decision that met the offline charger
@@ -420,3 +423,70 @@ async def test_an_integration_still_not_loaded_after_two_minutes_is_warned_of_on
     again = [r for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()]
     assert len(again) == 1, "warned of once"
     assert controller.commands_owed or "is given up" in caplog.text
+
+
+# ------------------------------------------------------------------------------------------ offline at the start
+
+
+def _still_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and "still not ready" in r.getMessage()]
+
+
+async def test_a_charger_offline_at_the_start_that_reconnects_is_never_warned_of(
+    hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The field case of b9: right after a restart an OCPP HALO takes about a minute to reconnect; the stop outside
+    the plan's windows met it offline (its entities loaded, unavailable). Told at info level, never warned of."""
+    charger = Charger(hass)
+    charger.load("off")
+    controller = await _controller(hass)
+    hass.states.async_set(CONTROL, "unavailable")
+    controller._owe("the stop outside the plan's windows")  # noqa: SLF001 - the decision that met it offline
+    assert _owed_lines(caplog, "WARNING") == []
+    assert _owed_lines(caplog, "INFO") == [
+        "SpotNav charger entry_a: the stop outside the plan's windows was not sent, the charger is offline (its "
+        "entities are unavailable); it is decided again once the charger is ready"
+    ]
+    await _after(hass, freezer, 60)
+    charger.load("off")  # reconnected
+    await _after(hass, freezer, 6)
+    assert not controller.commands_owed
+    await _after(hass, freezer, 600)
+    assert _owed_lines(caplog, "WARNING") == []
+    assert _still_lines(caplog) == []
+
+
+async def test_a_charger_still_offline_two_minutes_after_the_start_is_warned_of_once(
+    hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    charger = Charger(hass)
+    charger.load("off")
+    controller = await _controller(hass)
+    hass.states.async_set(CONTROL, "unavailable")
+    controller._owe("the stop outside the plan's windows")  # noqa: SLF001
+    for _ in range(11):
+        await _after(hass, freezer, 10)
+    assert _still_lines(caplog) == [], "not within two minutes"
+    for _ in range(3):
+        await _after(hass, freezer, 10)
+    assert _still_lines(caplog) == [
+        "SpotNav charger entry_a: the stop outside the plan's windows was not sent and the charger is still not "
+        "ready after 120 s (it is offline, its entities are unavailable); it is decided again once it is"
+    ]
+    for _ in range(5):
+        await _after(hass, freezer, 60)
+    assert len(_still_lines(caplog)) == 1, "warned of once"
+    assert [line for line in _owed_lines(caplog, "WARNING") if "still not ready" not in line] == []
+
+
+async def test_a_charger_offline_later_in_a_run_is_warned_of_at_once(
+    hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture
+) -> None:
+    charger = Charger(hass)
+    charger.load("off")
+    controller = await _controller(hass)
+    await _after(hass, freezer, 121)
+    hass.states.async_set(CONTROL, "unavailable")
+    controller._owe("the window's start")  # noqa: SLF001
+    assert len(_owed_lines(caplog, "WARNING")) == 1
+    assert _owed_lines(caplog, "INFO") == []

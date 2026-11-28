@@ -176,6 +176,8 @@ class Lowering(_Host):
         if write.outcome != REGULATED_STOPPED:
             # Not paused (the command failed or was refused): the chargers held at their minimum for it are paused.
             self._failed_switched_pauses.append((charger_entry_id, frozenset(decision.basis)))
+        else:
+            self._switch_paused_at[charger_entry_id] = self._yield_now()
 
     async def _async_apply_must_lower(
         self,

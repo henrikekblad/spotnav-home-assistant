@@ -783,7 +783,7 @@ false
 "_runner.coverage._kinds.unplug.first_seen": "2026-10-09T14:00:00+00:00",
 "_runner.coverage._kinds.unplug.last_seen": "2026-10-09T14:00:00+00:00",
 "_runner.coverage._loaded": true,
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.on_record": "<fn>",
 "_runner.session.plugged": false,
 "_saved_handback": [

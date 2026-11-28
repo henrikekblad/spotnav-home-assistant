@@ -41,7 +41,8 @@ or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0
   and plain self-consumption; `review_totals` sums the days kept (30). Each run is charged the change of its stored
   energy at the day's end value (the plan's own rule on the day's prices, `plan.end_worth`: its median buy price
   times the round trip, at most what a refill costs on the day and the days before it that are kept, at the true
-  wear), so one that empties the battery does not look cheap. `saving` (the site's mode
+  wear, the refill sized as the plan sizes it on the day's measured house, `hindsight.day_refill`), so one that
+  empties the battery does not look cheap. `saving` (the site's mode
   against self-consumption) is the one figure to show, `mode_savings` the same per mode (and for the defensive
   variant, `VARIANT_DEFENSIVE`: the site's mode planned on the learnt error band's pessimistic side); `actual_saving` says
   what the battery's own way earned against the same baseline: the figure a battery in its own AI mode is judged
@@ -78,7 +79,7 @@ from ..pricing.export_rates import ExportRates
 from .export_curtail import curtail_slots, curtails, would_save
 from .conversion_loss import ac_kw
 from .facts import BatteryFacts
-from .hindsight import IDLE_KW, CellTemperature, Facit, measured_slot
+from .hindsight import IDLE_KW, CellTemperature, Facit, day_refill, measured_slot
 from .plan import REFILL_DAYS, action_power, buy_prices, end_worth, run_slot, sell_prices
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
@@ -1403,7 +1404,16 @@ def review_day(
         back = int((day_end - bucket.end).total_seconds() // 86400)
         if bucket.buy is not None and _finite(bucket.buy) and 0 <= back < REFILL_DAYS:
             priced[back].append((float(bucket.buy), (bucket.end - bucket.start).total_seconds() / 3600.0))
-    end_value = end_worth(statistics.median(float(b.buy) for b in usable), priced, battery, wear)  # type: ignore[arg-type]
+    # The refill sized as the live plan sizes it (`hindsight.day_refill`): the day's own need, not a whole battery.
+    refill = day_refill(usable, battery)
+    end_value = end_worth(
+        statistics.median(float(b.buy) for b in usable),  # type: ignore[arg-type]
+        priced,
+        battery,
+        wear,
+        refill.charge_kw,
+        refill.need_kwh,
+    )
     start_kwh = min(battery.max_kwh, max(battery.min_kwh, battery.usable_kwh * start_soc / 100))
     planned = [b for b in usable if b.ran_action is not None]
     reviewed = [name for name in modes if planned and all(name in b.ran_modes for b in planned)]

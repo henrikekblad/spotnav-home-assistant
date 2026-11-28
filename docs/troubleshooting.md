@@ -208,7 +208,9 @@ changes.
 - **"... was not sent, the charger is offline (its entities are unavailable)."** The charger's integration has
   loaded, but the charger itself is not reachable (an OCPP charge point whose link is down). SpotNav decides again
   once it is back. A link that keeps dropping is logged once per outage (until it has stayed up for half an hour);
-  `controller.owed_wait.waits_this_outage` in the diagnostics counts the drops. "... the charger is not ready yet
+  `controller.owed_wait.waits_this_outage` in the diagnostics counts the drops. In the first two minutes after
+  Home Assistant starts (or SpotNav is reloaded) it is an info line, since an OCPP charger takes about a minute to
+  reconnect, and a warning only if the charger is still offline two minutes later. "... the charger is not ready yet
   (its integration has not loaded)" is the same right after a restart, before the charger's integration is there:
   an info line, since it loads within seconds, and a warning only if it is still not ready two minutes later.
   While the charger last said no car is plugged in, an offline moment starts nothing at all.

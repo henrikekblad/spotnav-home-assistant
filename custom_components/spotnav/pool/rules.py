@@ -5,7 +5,10 @@ otherwise: the circulation's run-on (owner: 2 to 5 minutes), the minimum times, 
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Final
+
+from ..loads.short_cycle import COMPRESSOR, HEATER, PUMP, CycleRules
 
 #: The stable load ids the site's priority list refers to (one pool and one spa per site; house cooling is the zones'
 #: setpoint raise in cool mode).
@@ -26,6 +29,21 @@ CIRCULATION_MIN_ON_MIN: Final = 30
 CIRCULATION_MIN_OFF_MIN: Final = 15
 CIRCULATION_STARTS_HOUR: Final = 2
 CIRCULATION_STARTS_DAY: Final = 8
+#: The short-cycle guard's rules (`loads/short_cycle.py`): the values above, at least the defaults of a compressor
+#: and of a pump (theirs are stricter, so they stand).
+HEAT_PUMP_CYCLE: Final = CycleRules(
+    min_on=timedelta(minutes=HEAT_PUMP_MIN_ON_MIN),
+    min_off=timedelta(minutes=HEAT_PUMP_MIN_OFF_MIN),
+    starts_day=HEAT_PUMP_STARTS_DAY,
+).stricter(COMPRESSOR)
+CIRCULATION_CYCLE: Final = CycleRules(
+    min_on=timedelta(minutes=CIRCULATION_MIN_ON_MIN),
+    min_off=timedelta(minutes=CIRCULATION_MIN_OFF_MIN),
+    starts_hour=CIRCULATION_STARTS_HOUR,
+    starts_day=CIRCULATION_STARTS_DAY,
+).stricter(PUMP)
+#: The spa's heater and the sauna's (a resistive element behind a contactor or a preset): a heater's defaults.
+HEATER_CYCLE: Final = HEATER
 #: Writes per entity per local day of a stored setting (a setpoint, Balboa's preset, a cloud write), and of on/off.
 SETPOINT_WRITES_DAY: Final = 6
 ON_OFF_WRITES_DAY: Final = 12

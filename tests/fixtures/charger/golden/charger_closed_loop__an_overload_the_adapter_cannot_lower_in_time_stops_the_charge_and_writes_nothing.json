@@ -808,7 +808,7 @@ false
 "_runner.coverage._kinds.timer.first_seen": "2026-09-30T12:00:00+00:00",
 "_runner.coverage._kinds.timer.last_seen": "2026-09-30T12:00:00+00:00",
 "_runner.coverage._loaded": true,
-"_runner.coverage._version": "3.0.0b8",
+"_runner.coverage._version": "<version>",
 "_runner.on_record": "<fn>",
 "_runner.session.pending": [
 {

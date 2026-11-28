@@ -100,6 +100,11 @@ OWED_OUTAGE_GAP_S: Final = 1800.0
 #: A command owed because the charger's integration has not loaded (not one that is offline) is told at info level:
 #: right after a restart it loads within seconds. Still not ready this many seconds later, it is warned of once.
 OWED_NOT_LOADED_WARN_S: Final = 120.0
+#: A charger offline (its entities unavailable) when a command is owed within this many seconds of the controller's
+#: start (a start of Home Assistant, or a reload) is told at info level too: an OCPP charger (Charge Amps HALO)
+#: reconnects about a minute after Home Assistant starts. Still not ready `OWED_NOT_LOADED_WARN_S` later, it is
+#: warned of once. Offline later in a run, it is a warning at once.
+OWED_START_GRACE_S: Final = 120.0
 #: A window's start (its timer, a re-arm, a plug-in, an owed start settled) that leaves the charger not charging is
 #: decided again this many seconds after it, at most once each: a cloud error, a start the charger accepted and did
 #: not act on (Easee's `awaiting_start`). Never while the charger's own scheduler holds the charge, while its enable
