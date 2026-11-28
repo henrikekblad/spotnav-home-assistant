@@ -142,8 +142,8 @@ async def test_every_area_carries_the_lists_own_metadata_and_nothing_else(
         "transfer_minor": None,
     }
     assert by_id["DE-LU"]["suggestions"] == {
-        "vat_percent": None,
-        "tax_minor": None,
+        "vat_percent": 19.0,
+        "tax_minor": 2.05,
         "transfer_minor": None,
     }
     # Nothing about this installation's own plumbing travels, in keys or in values.
