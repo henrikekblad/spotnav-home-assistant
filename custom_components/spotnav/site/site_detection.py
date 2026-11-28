@@ -896,7 +896,21 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         discharge_regex=_re(r"_battery-discharge$"),
         label="E3/DC",
     ),
-    # Growatt through 0xAHA's `growatt_modbus` (`29d6b2b`): `<entry id>_battery_power`, the signed power, "positive = charging"
+    # Emaldo through its cloud integration (`emaldo`, wertigpar/ha-emaldo `dfb7d88`): `<uid base>_battery_power`, the relay's
+    # `battery_w` passed on as it is, "positive means the battery is discharging" (`sensor.py` `_battery_power`), so
+    # negated. Sign from the source, unverified on hardware.
+    BatteryRow(("emaldo",), _re(r"(?:^|_)battery_power$"), inverted=True, label="Emaldo (cloud)"),
+    # Emaldo through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local `abfff0a`):
+    # `<prefix>:<device id>:battery_power` (the prefix `emaldo-local` or a variant of it), "+ = charging" (`telemetry.rs`),
+    # so as it is. `mqtt` is every device's: only a device whose maker names Emaldo ("Emaldo (community Rust driver)").
+    # Sign from the source, unverified on hardware.
+    BatteryRow(
+        ("mqtt",),
+        _re(r"^emaldo[^:]*:[^:]+:battery_power$"),
+        device_manufacturer="emaldo",
+        label="Emaldo (emaldo-local, MQTT)",
+    ),
+    # Growatt through 0xAHA's `growatt_modbus` (`29d6b2b`):`<entry id>_battery_power`, the signed power, "positive = charging"
     # (`sensor.py` L736), so as it is. The entry id is a ULID, which leaves out the other repository's
     # `growatt_modbus_<serial>_<key>` of the same domain.
     BatteryRow(("growatt_modbus",), _re(r"^[0-9a-z]{26,32}_battery_power$"), label="Growatt (Modbus)"),

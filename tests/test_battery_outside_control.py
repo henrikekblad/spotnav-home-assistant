@@ -62,9 +62,9 @@ def test_every_brand_named_in_the_research_has_a_row_and_is_watch_only() -> None
     assert coexistence_for("nobody", "nothing") is None
 
 
-def test_emaldo_has_no_integration_and_names_its_own_plan_and_partner() -> None:
+def test_emaldo_is_read_through_its_cloud_integration_and_names_its_own_plan_and_partner() -> None:
     row = coexistence_for("emaldo")
-    assert row is not None and row.platforms == ()
+    assert row is not None and row.platforms == ("emaldo",)
     assert "Bixia" in row.aggregators[0]
 
 
