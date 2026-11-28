@@ -28,6 +28,7 @@ from ...core.ownership import (
 from ...core.session import CarEnded as EndedRecord, ChargeSession
 from ...site.solar_surplus import SolarConfig
 from .const import AUTOMATIC_STOP
+from .decide.windows import open_window_start
 from .plan_record import ChargingPlan
 from .records import _ended_record
 
@@ -62,8 +63,7 @@ class CarEnded:
             windows = self.plan.windows
         except ValueError:
             return False, None
-        now = dt_util.utcnow()
-        open_start = next((start for start, end in windows if start <= now < end), None)
+        open_start = open_window_start(windows, dt_util.utcnow())
         if open_start is None:
             return False, None
         facts = self._car_facts(record)
