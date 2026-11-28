@@ -169,8 +169,9 @@ class ActiveControl:
         return bool(self.config.get(CONF_ACTIVE_CONTROL_ENABLED, False))
 
     def _reset_active_control_state(self) -> None:
-        """Forget damping, yield-stepping state, its diagnostics and log memory; the observation
-        side keeps running.
+        """Forget damping, yield-stepping state, its diagnostics and log memory, the record of what was written and
+        when, the pauses that failed and the writes reserved; the observation side keeps running. Nothing from
+        before a turn off is acted on after it is turned on again.
         """
         self._dampers.clear()
         self._step_guards.clear()
@@ -183,6 +184,12 @@ class ActiveControl:
         self._credited_a.clear()
         self._raise_credits.clear()
         self._raise_credited_a.clear()
+        self._failed_switched_pauses.clear()
+        self._written_at.clear()
+        self._regulated_writes.clear()
+        self._start_reservations.clear()
+        self._solar_write_reservations.clear()
+        self._regulator_write_reservations.clear()
         self._cancel_probe_timer()
         self._yield_stepping_last.clear()
         self._logged_yield_stepping.clear()

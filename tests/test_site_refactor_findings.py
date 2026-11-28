@@ -3,6 +3,8 @@ repo), each pinned by the scenario that showed it."""
 
 from __future__ import annotations
 
+from collections import deque
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -108,3 +110,33 @@ async def test_a_switch_only_chargers_pause_is_a_must_lower_for_the_fuse_only(
     )
 
     assert charger.must_lower == [must_lower]
+
+
+# -- 3. turning active control off and on starts from clean state
+
+
+async def test_turning_active_control_off_forgets_failed_pauses_writes_and_reservations(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+    now = dt_util.utcnow()
+    controller._failed_switched_pauses.append((charger, frozenset({"L1"})))  # noqa: SLF001
+    controller._written_at[charger] = now.timestamp()  # noqa: SLF001
+    controller._regulated_writes[charger] = deque([(now, 10.0, 16.0)])  # noqa: SLF001
+    for table in (
+        controller._start_reservations,  # noqa: SLF001
+        controller._solar_write_reservations,  # noqa: SLF001
+        controller._regulator_write_reservations,  # noqa: SLF001
+    ):
+        table[charger] = (10.0, ("L1",), controller._yield_now() + 60.0)  # noqa: SLF001
+
+    await controller.async_disable_active_control()
+
+    assert controller._failed_switched_pauses == []  # noqa: SLF001
+    assert controller._written_at == {}  # noqa: SLF001
+    assert controller._regulated_writes == {}  # noqa: SLF001
+    assert controller._start_reservations == {}  # noqa: SLF001
+    assert controller._solar_write_reservations == {}  # noqa: SLF001
+    assert controller._regulator_write_reservations == {}  # noqa: SLF001
