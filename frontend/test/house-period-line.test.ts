@@ -1,4 +1,4 @@
-// The Energy graph's money line for a month or a year (SpotNav 3.0): "November 2026: electricity 521 kr · without battery
+// The Energy graph's money line for a month or a year (SpotNav 3.0): "electricity 521 kr · without battery
 // 573 kr · the sun gave 91 kr", from the history the graph already holds, and the tap that opens the details for the
 // same period.
 
@@ -62,10 +62,10 @@ describe("the Energy graph's money line", () => {
   it("says the month's cost, what it would have cost without the battery and what the sun gave", () => {
     const month = wholeMonth();
     // 52 122 öre net, the battery saved 5 200, the sun gave 9 100 (minor units): 521 kr, 573 kr, 91 kr.
-    expect(periodMoneyLine("en", month)).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+    expect(periodMoneyLine("en", month)).toBe("electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
     const card = graph(month, { period: "month", date: null }, { onHistory: vi.fn() });
     const line = card.querySelector<HTMLButtonElement>("button[data-line='period-money']")!;
-    expect(line.textContent).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+    expect(line.textContent).toBe("electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
     expect(line.title).toBe("Open the details for November 2026");
     // The line sits under the graph.
     expect(card.querySelector(".spotnav-house-period-surface")!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -76,28 +76,35 @@ describe("the Energy graph's money line", () => {
     expect(style).toMatch(/\.\$\{P\.moneyLine\} \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/s);
   });
 
-  it("leaves out a part that does not cover the period's days, so a part of it never reads as the whole", () => {
-    // 13 of the month's 15 days is the review's lag, so the month shows all; a year with 13 of 319 days shows the cost.
-    expect(periodMoneyLine("en", history("villa_year.json"))).toBe("2026: electricity 521 kr");
-    expect(periodMoneyLine("en", history("villa_month.json"))).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+  it("says a part that covers only some of the period's days over the days it has", () => {
+    // 13 of the month's 15 days is the review's lag, so the month shows all; a year with 13 of 319 days says so.
+    expect(periodMoneyLine("en", history("villa_year.json"))).toBe("electricity 521 kr · the battery saved 52 kr (13 d) · the sun gave 91 kr (13 d)");
+    expect(periodMoneyLine("en", history("villa_month.json"))).toBe("electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
   });
 
   it("lets the nightly review lag by two days, but not a day missing earlier or more than two", () => {
     const month = history("villa_month.json");
     const withDays = (battery: number, sun: number): HouseHistory => ({ ...month, review: { ...month.review!, battery_days: battery, sun_days: sun, period_days: 15 } });
     // The last two days not yet reviewed: 13 of 15.
-    expect(periodMoneyLine("en", withDays(13, 13))).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
-    // A day missing earlier in the period too: 12 of 15 hides the part.
-    expect(periodMoneyLine("en", withDays(12, 13))).toBe("November 2026: electricity 521 kr · the sun gave 91 kr");
-    expect(periodMoneyLine("en", withDays(13, 12))).toBe("November 2026: electricity 521 kr · without battery 573 kr");
+    expect(periodMoneyLine("en", withDays(13, 13))).toBe("electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+    // A review that began mid-period (12 of 15 days): each part is said over the days it has.
+    expect(periodMoneyLine("en", withDays(12, 13))).toBe("electricity 521 kr · the battery saved 52 kr (12 d) · the sun gave 91 kr");
+    expect(periodMoneyLine("en", withDays(13, 12))).toBe("electricity 521 kr · without battery 573 kr · the sun gave 91 kr (12 d)");
+    expect(periodMoneyLine("en", withDays(0, 0))).toBe("electricity 521 kr");
+  });
+
+  it("reads as a real site whose review began mid-month: 13 and 14 of 27 days", () => {
+    const month = history("villa_month.json");
+    const site: HouseHistory = { ...month, review: { ...month.review!, battery_days: 13, sun_days: 14, period_days: 27 } };
+    expect(periodMoneyLine("en", site)).toBe("electricity 521 kr · the battery saved 52 kr (13 d) · the sun gave 91 kr (14 d)");
   });
 
   it("shows the sun alone on a site without a battery, and nothing the site does not have", () => {
-    expect(periodMoneyLine("en", history("solar_alone_month.json"))).toBe("November 2026: electricity 521 kr · the sun gave 135 kr");
+    expect(periodMoneyLine("en", history("solar_alone_month.json"))).toBe("electricity 521 kr · the sun gave 135 kr");
     const bare = { ...wholeMonth(), review: null, sun: null };
-    expect(periodMoneyLine("en", bare)).toBe("November 2026: electricity 521 kr");
+    expect(periodMoneyLine("en", bare)).toBe("electricity 521 kr");
     const noSun = { ...wholeMonth(), review: { ...wholeMonth().review!, sun_gave: null } };
-    expect(periodMoneyLine("en", noSun)).toBe("November 2026: electricity 521 kr · without battery 573 kr");
+    expect(periodMoneyLine("en", noSun)).toBe("electricity 521 kr · without battery 573 kr");
   });
 
   it("has no line without prices for the whole period, and none at all without a figure", () => {
@@ -145,7 +152,7 @@ describe("the Energy graph's money line", () => {
           expect(translate(language, "house.periodLine.sun", { amount: "1" }), language).not.toBe("the sun gave 1");
         }
       }
-      expect(periodMoneyLine("sv", wholeMonth())).toMatch(/^November 2026: elkostnad 521 kr · utan batteri 573 kr · solen gav 91 kr$/);
+      expect(periodMoneyLine("sv", wholeMonth())).toMatch(/^elkostnad 521 kr · utan batteri 573 kr · solen gav 91 kr$/);
     } finally {
       forgetLanguages();
     }
