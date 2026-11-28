@@ -33,7 +33,7 @@ const BLOCK = {
 
 const OFF = { policy: "off", explicit_value: null, effective_value: null };
 /** What a block from a backend before the supplier's two figures reads as. */
-const NO_SUPPLIER = { supplier_markup: null, sell_adjustment: null, sells: null };
+const NO_SUPPLIER = { supplier_markup: null, sell_adjustment: null, sells: null, sell_fixed: null, fee_bands: null };
 /** Nothing stored: what a fresh electricity price carries. */
 const NOTHING = {
   ...BLOCK,
@@ -477,7 +477,7 @@ describe("the supplier's markup and what a sold kWh earns", () => {
   const SUPPLIER = { ...NOTHING, supplier_markup: MARKUP, sell_adjustment: { ...OFF, unit: "öre/kWh" } };
 
   it("are read together, and a block with only one of them is dropped", () => {
-    expect(decodeGridTariff(SUPPLIER)).toEqual({ ...SUPPLIER, demand: null, sells: null });
+    expect(decodeGridTariff(SUPPLIER)).toEqual({ ...SUPPLIER, demand: null, sells: null, sell_fixed: null, fee_bands: null });
     for (const broken of [
       { ...NOTHING, supplier_markup: MARKUP },
       { ...NOTHING, sell_adjustment: SELL },
@@ -588,5 +588,53 @@ describe("the supplier's markup and what a sold kWh earns", () => {
     expect(sent(hass, "spotnav/update_grid_tariff").map((m) => (m["grid_tariff"] as Record<string, unknown>)["supplier_markup"])).toEqual([
       { enabled: false, value: 4.5 },
     ]);
+  });
+});
+
+describe("the fixed sell price and the grid fee's time bands", () => {
+  const FIXED = { policy: "manual", explicit_value: 7.86, effective_value: 7.86, unit: "öre/kWh" };
+  const BAND = { name: "HT", days: "all", from_month: 10, to_month: 3, start: "17:00", end: "20:45", fee: 14 };
+  const NIGHT = { name: "", days: "weekends", from_month: 1, to_month: 12, start: "22:00", end: "06:00", fee: 2 };
+  const SUPPLIER = {
+    ...NOTHING,
+    supplier_markup: { ...OFF, unit: "öre/kWh" },
+    sell_adjustment: { ...OFF, unit: "öre/kWh" },
+    sells: true,
+  };
+  const WITH = { ...SUPPLIER, sell_fixed: FIXED, fee_bands: [BAND, NIGHT] };
+
+  it("are read together, and a block with only one of them or a malformed band is dropped", () => {
+    expect(decodeGridTariff(WITH)).toEqual({ ...WITH, demand: null });
+    expect(decodeGridTariff({ ...WITH, fee_bands: null }).fee_bands).toBeNull();
+    for (const broken of [
+      { ...SUPPLIER, sell_fixed: FIXED },
+      { ...SUPPLIER, fee_bands: [BAND] },
+      { ...WITH, fee_bands: [{ ...BAND, days: "fridays" }] },
+      { ...WITH, fee_bands: [{ ...BAND, start: "7:00" }] },
+      { ...WITH, fee_bands: [{ ...BAND, extra: 1 }] },
+    ]) {
+      const decoded = decodeDashboard({ ...read("dashboard", "cheapest_no_site.json"), grid_tariff: broken });
+      expect(decoded.ok && decoded.value.grid_tariff, JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it("shows the bands read-only after the grid fee and the fixed price among the supplier's figures", async () => {
+    const { element } = await open(dashboard(WITH));
+    const keys = rowKeys(element);
+    expect(keys).toContain("fee_band_0");
+    expect(keys.indexOf("fee_band_1")).toBe(keys.indexOf("fee_band_0") + 1);
+    expect(keys.indexOf("sell_fixed")).toBeGreaterThan(keys.indexOf("fee_band_1"));
+    const row = (key: string) => priceSection(element).querySelector(`[data-row='${key}']`)!;
+    expect(row("fee_band_0").textContent).toBe("Grid fee band HTEvery day 17:00–20:45, Oct–Mar: 14 öre/kWh");
+    expect(row("fee_band_1").textContent).toBe("Grid fee bandWeekends 22:00–06:00, all year: 2 öre/kWh");
+    expect(row("fee_band_0").querySelector("button")).toBeNull();
+    expect(row("sell_fixed").textContent).toBe("Fixed price for sold power7.86 öre/kWh");
+  });
+
+  it("are never shown where the price includes the grid fee, and the fixed price hides where nothing is sold", async () => {
+    const included = await open(dashboard({ ...WITH, ...INCLUDED, sell_fixed: { ...OFF, unit: "öre/kWh" }, sells: false }));
+    const keys = rowKeys(included.element);
+    expect(keys).not.toContain("fee_band_0");
+    expect(keys).not.toContain("sell_fixed");
   });
 });

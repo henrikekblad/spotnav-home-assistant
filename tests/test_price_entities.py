@@ -131,8 +131,8 @@ async def test_another_area_starts_from_its_own_suggestions_and_never_copies_a_f
 
     assert price.data["area_id"] == DE_LU and price.title == "Electricity price DE-LU"
     assert hass.states.get(tax).attributes["unit_of_measurement"] != se_unit
-    assert hass.states.get(policy).state == "off", "DE-LU suggests nothing"
-    assert hass.states.get(tax).state == "unknown", "and no copied figure"
+    assert hass.states.get(policy).state == "suggested", "DE-LU's own suggestion"
+    assert float(hass.states.get(tax).state) == 2.05, "and no copied figure"
     assert domain_data(hass).price_refresh.owner_area("price:price_a") == DE_LU, "the device moved to the area"
 
     await call(hass, "select", "select_option", {"entity_id": area, "option": SE4})

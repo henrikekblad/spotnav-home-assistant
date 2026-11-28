@@ -1,6 +1,6 @@
 {
   "v": 2,
-  "generated": "2026-10-30T16:40:50Z",
+  "generated": "2026-11-28T21:15:40Z",
   "areas": [
     {
       "id": "AT",
@@ -164,6 +164,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 19,
+      "suggested_tax": 2.05,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -285,6 +287,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 24,
+      "suggested_tax": 0.21,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1124,6 +1128,7 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1152,6 +1157,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 21,
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1468,6 +1475,8 @@
       "currency": "PLN",
       "major_unit": "zł",
       "minor_unit": "gr",
+      "vat_percent": 23,
+      "suggested_tax": 0.5,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1736,6 +1745,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 19,
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"

@@ -31,6 +31,7 @@ from ..execution.catch_up import CatchUp
 from ..execution.power_energy import configured_register_entity
 from ..notifications.settings import NotificationSettings, NotificationSettingsError
 from .planner import high_load_window_problem, HighLoadWindow, MAX_PERIODS, MIN_PERIODS
+from ..pricing.tariff_schedule import TariffSchedule, TariffScheduleError
 from ..runtime import domain_data
 from ..vehicles.camera_settings import CameraSettings, CameraSettingsError
 
@@ -293,8 +294,13 @@ GRID_TARIFF_FEES: Final = ("transfer_percent", "transfer_high")
 SUPPLIER_MARKUP: Final = "supplier_markup"
 #: What a sold kWh earns beyond the spot price (the area's minor unit per kWh, as paid out: no VAT, may be negative).
 SELL_ADJUSTMENT: Final = "sell_adjustment"
+#: A fixed price for each sold kWh (a feed-in tariff; the area's minor unit per kWh, as paid out: no VAT), in place of
+#: the spot price and `sell_adjustment`.
+SELL_FIXED: Final = "sell_fixed"
 #: The two supplier figures, in the order they are stored and sent.
 SUPPLIER_FEES: Final = (SUPPLIER_MARKUP, SELL_ADJUSTMENT)
+#: The grid fee by time band (`pricing/tariff_schedule.py`), a list of bands beside the grid tariff; `null` for none.
+FEE_BANDS: Final = "fee_bands"
 HIGH_LOAD_WINDOW: Final = "high_load_window"
 HIGH_LOAD_WINDOW_KEYS: Final = ("days", "from_month", "to_month", "from_hour", "to_hour")
 
@@ -348,8 +354,13 @@ class DemandComponent:
     `period_min` is the period a peak is measured over, the clock hour (60) or the quarter hour (15: each hour's
     highest quarter-hour mean, `demand_charge.HourMean.quarter_kw`); `min_kw` the least billed (an Austrian bill is
     at least 2 kW); `step_kw` where the price rises to `step_factor` times itself for the part above (Austria: 1.5
-    above 10 kW; `None` for no step). An Austrian part is `top_n` 1 (the month's single highest quarter hour), no
-    window, a quarter-hour period, `min_kw` 2, `step_kw` 10, `step_factor` 1.5.
+    above 10 kW; `None` for no step). An Austrian part, once its network area's price splits at 10 kW (by 30 June 2028
+    at the latest), is `top_n` 1 (the month's single highest quarter hour), no window, a quarter-hour period,
+    `min_kw` 2, `step_kw` 10, `step_factor` 1.5; before that (from 1 January 2027) one uniform price, no minimum and
+    no step (`planning/demand_presets.py`). The factor 1.5 is E-Control's draft tariff regulation (SNE-T-V 2027,
+    every network area's two prices); the principles regulation (BGBl. II Nr. 299/2026 §6(2)) sets two prices but no
+    factor, and press reports of a doubled price (2) do not match the draft. Checked 2026-11-28; recheck once the
+    tariff regulation is final.
     """
 
     top_n: int = 1
@@ -567,6 +578,9 @@ class GridTariff:
     `demand` is the demand charge's components (`DemandComponent`, at most `MAX_DEMAND_COMPONENTS`), empty for none.
     They price nothing: the site measures the hours they count (`site/demand_tracker.py`) and shows the peaks.
     `power_level` is the grid operator's power level (`PowerLevel`), `None` for none: a hard cap in its hours.
+    `fee_bands` is the grid fee by time band (`TariffSchedule`, stored without zone or holidays), `None` for none: in
+    a band its fee replaces the grid fee (and the high-load one). `sell_fixed` is a fixed price for each sold kWh (a
+    feed-in tariff), off or on with a figure: on, a sold kWh earns it in place of spot plus `sell_adjustment`.
     """
 
     transfer_percent: FiscalOverride = FiscalOverride()
@@ -576,6 +590,8 @@ class GridTariff:
     supplier_markup: FiscalOverride = FiscalOverride()
     sell_adjustment: FiscalOverride = FiscalOverride()
     power_level: PowerLevel | None = None
+    fee_bands: TariffSchedule | None = None
+    sell_fixed: FiscalOverride = FiscalOverride()
 
     @property
     def empty(self) -> bool:
@@ -587,11 +603,13 @@ class GridTariff:
         high = self.transfer_high.validated("transfer_high")
         markup = self.supplier_markup.validated(SUPPLIER_MARKUP)
         sell = self.sell_adjustment.validated(SELL_ADJUSTMENT, signed=True)
+        fixed = self.sell_fixed.validated(SELL_FIXED)
         for name, fee in (
             ("transfer_percent", percent),
             ("transfer_high", high),
             (SUPPLIER_MARKUP, markup),
             (SELL_ADJUSTMENT, sell),
+            (SELL_FIXED, fixed),
         ):
             if fee.enabled and fee.value is None:
                 _refuse("invalid_fiscal", f"{name} is on but has no figure (no area suggests one)")
@@ -613,6 +631,8 @@ class GridTariff:
             supplier_markup=markup,
             sell_adjustment=sell,
             power_level=None if self.power_level is None else self.power_level.validated(),
+            fee_bands=fee_bands_validated(self.fee_bands),
+            sell_fixed=fixed,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -624,6 +644,8 @@ class GridTariff:
             SUPPLIER_MARKUP: self.supplier_markup.as_dict(),
             SELL_ADJUSTMENT: self.sell_adjustment.as_dict(),
             POWER_LEVEL: None if self.power_level is None else self.power_level.as_dict(),
+            FEE_BANDS: None if self.fee_bands is None else self.fee_bands.as_list(),
+            SELL_FIXED: self.sell_fixed.as_dict(),
         }
 
     @classmethod
@@ -664,6 +686,18 @@ class GridTariff:
                 level = PowerLevel.from_dict(data.get(POWER_LEVEL))
             except AutoSettingsError:
                 level = None
+        bands: TariffSchedule | None = None
+        if data.get(FEE_BANDS) is not None:
+            try:
+                bands = fee_bands_from(data.get(FEE_BANDS))
+            except AutoSettingsError:
+                bands = None
+        try:
+            fixed = FiscalOverride() if data.get(SELL_FIXED) is None else FiscalOverride.from_stored(
+                data.get(SELL_FIXED), SELL_FIXED
+            )
+        except AutoSettingsError:
+            fixed = FiscalOverride()
         return cls(
             fees["transfer_percent"],
             fees["transfer_high"],
@@ -672,7 +706,29 @@ class GridTariff:
             supplier_markup=fees[SUPPLIER_MARKUP],
             sell_adjustment=fees[SELL_ADJUSTMENT],
             power_level=level,
+            fee_bands=bands,
+            sell_fixed=fixed,
         )
+
+
+def fee_bands_from(raw: Any) -> TariffSchedule:
+    """A stored or sent list of fee bands (`pricing/tariff_schedule.py`), or `invalid_fiscal`. Never coerced."""
+    try:
+        return TariffSchedule.from_list(raw)
+    except TariffScheduleError as err:
+        _refuse("invalid_fiscal", str(err))
+        raise  # unreachable: _refuse raises
+
+
+def fee_bands_validated(bands: TariffSchedule | None) -> TariffSchedule | None:
+    """[bands] validated (without a zone: a stored schedule has none), or `invalid_fiscal`."""
+    if bands is None:
+        return None
+    try:
+        return bands.validated()
+    except TariffScheduleError as err:
+        _refuse("invalid_fiscal", str(err))
+        raise  # unreachable: _refuse raises
 
 
 @dataclass(frozen=True, slots=True)

@@ -221,12 +221,16 @@ def house_part(
 
 
 def fees_part(fiscal: Any) -> dict[str, Any] | None:
-    """The fees as numbers and switches (`planner.FiscalChoice`); the high-load window as text."""
+    """The fees as numbers and switches (`planner.FiscalChoice`); the high-load window as text, the fee bands as
+    their stored list."""
     if fiscal is None:
         return None
     out: dict[str, Any] = {}
     for item in fields(fiscal):
         value = getattr(fiscal, item.name)
+        if item.name == "fee_bands" and value is not None:
+            out[item.name] = value.as_list()
+            continue
         out[item.name] = value if value is None or isinstance(value, (bool, int, float, str)) else str(value)
     return out
 
@@ -265,7 +269,7 @@ def prices_part(hass: HomeAssistant, source: Any, start: datetime, end: datetime
         list(
             with_export_rates(
                 [(point.start, point.end, point.spot) for point in points],
-                sell_prices(spots, fiscal.sell_adjustment),
+                sell_prices(spots, fiscal.sell_adjustment, fiscal.sell_fixed_minor_per_kwh),
                 area_export_rates(hass, source.area_id),
             )
         )

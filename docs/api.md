@@ -741,12 +741,23 @@ only where `sells` is true or the figure is on or has a stored value (never hide
 `sells` is absent. The webhook sends the two figures and `sells` only to an app that asks for them (`"reads":
 ["supplier_fees"]`, in the dashboard and in `update_grid_tariff`'s answer).
 
+Two more additive keys: `sell_fixed`, a fixed price for each sold kWh (a feed-in tariff, `{policy, explicit_value,
+effective_value, unit}`, `policy` `off` or `manual`, the area's minor unit per kWh, never with VAT): while on, a sold
+kWh earns it in every slot in place of spot plus `sell_adjustment`; and `fee_bands`, the grid fee by time band or
+`null`: `[{"name", "days", "from_month", "to_month", "start", "end", "fee"}]`, `days` one of `all`, `weekdays`,
+`mon_sat`, `weekends`, `saturday`, `sunday` (a public holiday counts as a Sunday), months 1-12 wrapping over the new
+year, `start`/`end` quarter hours as `"HH:MM"` on the area's clock (`end` up to `"24:00"`; an end before the start
+wraps over midnight and the night belongs to the day it starts on), `fee` the grid fee in the band (minor unit per
+kWh, before VAT) in place of the grid fee and the high-load fee. The first band that holds an interval wins; at most
+16. The webhook sends both only to an app that asks for them (`"reads": ["fee_bands"]`).
+
 `update_grid_tariff {"expected_write_revision", "grid_tariff"}` replaces the three parts in full; `grid_tariff` is
 `{"transfer_percent": {"enabled", "value"}, "transfer_high": {"enabled", "value"}, "high_load_window"}`, every key
 required, and optionally `"demand_components"` (the list as `demand.components` states it, `[]` removes every
 part; absent keeps the stored parts, so a writer that does not know them leaves them alone), and optionally
 `"supplier_markup"` and `"sell_adjustment"` (each `{"enabled", "value"}`, absent keeps the stored figure; only
-`sell_adjustment` may be negative). A part needs `top_n`
+`sell_adjustment` may be negative), `"sell_fixed"` (`{"enabled", "value"}`, absent keeps it) and `"fee_bands"`
+(the list as the block states it, `null` removes them, absent keeps them). A part needs `top_n`
 1, 3 or 5, a window of whole hours or `null`, and prices that are `null` or not negative; at most three parts. A fee that is on needs its figure, and the high-load fee needs a window (a window may stay while its fee
 is off). It is the card's `spotnav/update_grid_tariff` for the webhook's own charger, through the same core, and
 answers `{"ok", "error", "field_errors", "grid_tariff", "action"}` with the block re-read after the write. HTTP 200
