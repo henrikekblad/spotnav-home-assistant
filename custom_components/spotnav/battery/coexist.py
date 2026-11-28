@@ -68,6 +68,9 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   Energie battery (start 1, mode 2, 1800 s) [F]; no Nordic aggregator was found. The integration domains are senalse's
   `alphaess_modbus` (v1.15.0) and CharlesGillanders' cloud `alphaess` (v0.9.0)
   (`plans/research_integrations/alphaess_control_2026-11-23.md`).
+* Emaldo's own control is its AI's plan of 15-minute slots, which overrides written through the app or `emaldo`'s services
+  replace slot by slot, a manual sale, an emergency charge, and the grid services (FCR-N, FCR-D, mFRR) Emaldo runs with
+  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README).
 * E3/DC's own control is the portal's AI360 and Smart-Charge (price-driven charging that "overrides external charge
   commands", the E3DC Maestro README and evcc's template note), the idle periods and the weather-regulated charge;
   none of them is readable from Home Assistant. `e3dc_maestro` (TommiG1 `72c9754`) is a controller that calls
@@ -100,7 +103,8 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
 * The integration domains were read from each integration's `manifest.json` on 2026-11-14: core `tibber`,
   `homevolt`, `goodwe`, `enphase_envoy`, `powerwall`, `victron_gx`; custom `checkwatt` (faanskit/ha-checkwatt
   0.3.0), `greenely` (linsvensson/sensor.greenely 2.1.3), `omnibattery` (ffunes/Omnibattery 1.6.1), `ferroamp` (henricm/ha-ferroamp 1.18.0),
-  `sonnenbatterie` (weltmeyer/ha_sonnenbatterie 2026.11.1, read on 2026-11-23 at `9441b4a`, 2026.11.6), and the adapters' own (`adapters.py`). No Home
+  `sonnenbatterie` (weltmeyer/ha_sonnenbatterie 2026.11.1, read on 2026-11-23 at `9441b4a`, 2026.11.6), `emaldo`
+  (wertigpar/ha-emaldo 1.0.0-beta54, read on 2026-11-28 at `dfb7d88`), and the adapters' own (`adapters.py`). No Home
   Assistant integration was found for Pixii; Sungrow is mostly read through YAML Modbus (no config entry): its row has no platform, as `modbus`
   is every Modbus device's, and is found by the brand of the facts (`adapters.SUNGROW`, chosen by unique id).
 
@@ -137,10 +141,11 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     Coexistence("sungrow", "Sungrow", (), "iSolarCloud", ("CheckWatt [F]", "Greenely (pilot) [V]")),
     Coexistence("goodwe", "GoodWe", ("goodwe",), "SEMS: eco modes", ("CheckWatt [F]", "Greenely (pilot) [V]")),
     Coexistence("pixii", "Pixii", (), "Pixii Home", ("Greenely [V]",)),
-    # Emaldo has no Home Assistant integration (a gh search found none, 2026-11-23): its own hardware is run from its
-    # cloud, by its own optimiser and its Grid Rewards guarantee plan, sold with Bixia (since July 2026, [V] in
-    # `plans/research_integrations/commercial_energy_gap_2026-11-14.md`).
-    Coexistence("emaldo", "Emaldo", (), "Emaldo app: its own optimiser and Grid Rewards plan",
+    # Emaldo's hardware is run from its cloud, by its own AI and its Grid Rewards guarantee plan, sold with Bixia (since
+    # July 2026, [V] in `plans/research_integrations/commercial_energy_gap_2026-11-14.md`); the grid services it runs are
+    # FCR-N, FCR-D and mFRR (`emaldo`'s `balancing_state`, wertigpar/ha-emaldo `dfb7d88`).
+    Coexistence("emaldo", "Emaldo", ("emaldo",),
+                "Emaldo app: its AI's 15-minute plan, the person's overrides of it, and grid services (FCR, mFRR)",
                 ("Bixia, Grid Rewards guarantee plan [V]",)),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),

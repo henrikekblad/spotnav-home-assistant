@@ -3863,5 +3863,179 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "emaldo": {
+  "_source": "wertigpar/ha-emaldo dfb7d88 (1.0.0-beta54): unique ids `<uid base>_<key>` on every platform (`sensor.py` `_uid_base`, the Emaldo device's id), the device's manufacturer \"Emaldo\"; entity ids as `has_entity_name` makes them from the English names (`translations/en.json`). Not a real registry; built from the source.",
+  "platform": "emaldo",
+  "manufacturer": "Emaldo",
+  "battery": "sensor.emaldo_battery_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.emaldo_battery_battery_power",
+    "unique_id": "HMvSUfAafuYCokvv_battery_power",
+    "device": "em",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_soc",
+    "unique_id": "HMvSUfAafuYCokvv_battery_soc",
+    "device": "em",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_module_1_soc",
+    "unique_id": "HMvSUfAafuYCokvv_module_slot_0_soc",
+    "device": "em",
+    "state": "12",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_total_energy",
+    "unique_id": "HMvSUfAafuYCokvv_total_energy",
+    "device": "em",
+    "state": "6400",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_module_1_maximum_capacity",
+    "unique_id": "HMvSUfAafuYCokvv_module_slot_0_full_energy_wh",
+    "device": "em",
+    "state": "5000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_charged_today",
+    "unique_id": "HMvSUfAafuYCokvv_battery_charged_today",
+    "device": "em",
+    "state": "3.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_discharged_today",
+    "unique_id": "HMvSUfAafuYCokvv_battery_discharged_today",
+    "device": "em",
+    "state": "2.9",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_grid_power",
+    "unique_id": "HMvSUfAafuYCokvv_grid_power",
+    "device": "em",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_solar_power",
+    "unique_id": "HMvSUfAafuYCokvv_solar_power",
+    "device": "em",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_plan_source",
+    "unique_id": "HMvSUfAafuYCokvv_plan_source",
+    "device": "em",
+    "state": "Internal",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_active_mode",
+    "unique_id": "HMvSUfAafuYCokvv_active_mode",
+    "device": "em",
+    "state": "Idle",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_balancing_state",
+    "unique_id": "HMvSUfAafuYCokvv_balancing_state",
+    "device": "em",
+    "state": "idle",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_ai_battery_range_override",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_override",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_manual_selling",
+    "unique_id": "HMvSUfAafuYCokvv_manual_selling",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_emergency_charge",
+    "unique_id": "HMvSUfAafuYCokvv_emergency_charge",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.emaldo_battery_ai_emergency_reserve",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_emergency",
+    "device": "em",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.emaldo_battery_ai_smart_reserve",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_smart",
+    "device": "em",
+    "state": "72",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "emaldo",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

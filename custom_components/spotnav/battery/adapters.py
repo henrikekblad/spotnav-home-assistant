@@ -368,6 +368,28 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   (idle, discharge, charge) and says nothing of who runs it. Not read: `e3dc_rscp_connect` (tobias-terhaar), whose
   size and rating are no entities.
 
+* Emaldo (Power Core, Power Store, Power Pulse), `emaldo` (wertigpar/ha-emaldo `dfb7d88`, 1.0.0-beta54, cloud polling over
+  Emaldo's REST API and its UDP relay, read 2026-11-28): read only. Unique id `<uid base>_<key>` on every platform, the
+  base the Emaldo device's id (the home's id on an entry from before beta41's sticky scheme, `uid_base.py`), the
+  device's manufacturer "Emaldo" and no `sw_version`. The level is `battery_soc` (%). The battery's power is
+  `battery_power` (W, the relay's `battery_w` passed on as it is, "positive means the battery is discharging",
+  `sensor.py` `_battery_power`), discharge-positive; which side of the inverter it is measured on is not stated, so it is
+  read as it is (the Power Core's solar is DC-coupled through its own MPPT). The size is learnt: `total_energy` is the
+  energy stored now (the modules' summed `current_energy_wh`) with the full capacity only an attribute, and the
+  per-module `module_slot_<n>_full_energy_wh` are one module each. No rating is an entity. The counters
+  `battery_charged_today` and `battery_discharged_today` are not read: they reset at midnight (`last_reset`, state class
+  `total`) and are the cloud's 5-minute power series added up, so a window across midnight would be spoilt every night;
+  the round trip is learnt from the measured power. No floor is read: the AI's emergency reserve
+  (`battery_range_emergency`, a number) binds the AI only while `battery_range_override` is on ("with it false the
+  markers are stored but not applied", README), and the UPS reserve is peak shaving's. Emaldo's own AI runs the battery
+  at all times (its 15-minute plan, `plan_source` "Internal"), or overrides someone wrote into that plan ("Override"),
+  so the mode has no free state: it reads the switch `battery_range_override`, either way the AI's, and the switches
+  `manual_selling` and `emergency_charge` (an export or a grid charge the person or an automation started).
+  `plan_source` and `active_mode` follow the plan's 15-minute slots and would read as settings someone changes, and
+  `balancing_state` (FCR-N, FCR-D, mFRR, Emaldo's grid services) changes with every activation, so none of them is a
+  mode here. `grid_power` (+ import) and `dual_power` (the house load) exist, but without a DC-side battery reading
+  no conversion loss is learnt from them, so they are not mapped.
+
 * Growatt hybrids through 0xAHA's `growatt_modbus` (0xAHA/Growatt_ModbusTCP `29d6b2b`, v2.0.7, local Modbus, read 2026-11-23,
   `plans/research_integrations/growatt_control_2026-11-23.md`): read only, beside the `solax_modbus` Growatt plugin above, which
   is unchanged. Unique id `<config entry id>_<key>` (`entity.py` line 55), the key the register map's name; the entry
@@ -1528,6 +1550,22 @@ E3DC: Final = Adapter(
     ),
 )
 
+#: Emaldo through its cloud integration `emaldo` (see the module): read only. Its own AI runs the battery at all times,
+#: so no mode is free.
+EMALDO: Final = Adapter(
+    brand="emaldo",
+    label="Emaldo",
+    platforms=("emaldo",),
+    facts={"soc": _key("battery_soc")},
+    modes=(
+        # On: the AI is held inside the person's reserve band; off: it picks its own. Either way the AI's.
+        ModeRule(_key("battery_range_override", "switch"), frozenset(), "AI battery range override"),
+        ModeRule(_key("manual_selling", "switch"), frozenset({"off"}), "manual selling", required=False),
+        ModeRule(_key("emergency_charge", "switch"), frozenset({"off"}), "emergency charge", required=False),
+    ),
+)
+
+
 def _entry_key(key: str, *domains: str) -> Match:
     """`<config entry id>_<key>`: the id a ULID's 26 lower-case letters and digits (32 hex for an old entry), so that
     another repository's `growatt_modbus_<serial>_<key>` is not it."""
@@ -1651,7 +1689,7 @@ GIVENERGY: Final = Adapter(
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
 )
 
 

@@ -474,6 +474,8 @@ PLAN_REASON = {
     "alphaess": "no_capacity",
     # E3/DC states the size and both ratings (the device's specification): the plan has all it needs.
     "e3dc": None,
+    # Emaldo's cloud integration states neither a size nor a rating as an entity: learnt.
+    "emaldo": "no_capacity",
     # 0xAHA's Growatt integration states a size (Ah times the voltage) and no rating: learnt.
     "growatt_modbus": "no_rated_power",
     # SENEC states neither a size nor a rating on any route: learnt.
