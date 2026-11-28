@@ -351,3 +351,36 @@ async def test_the_import_targets_error_path_forgets_its_decisions_per_charger(
     assert controller._target_inert == {}  # noqa: SLF001
     assert controller._target_floor_limited == set()  # noqa: SLF001
     assert controller._target_write_wait == {}  # noqa: SLF001
+
+
+# -- 14. a recompute's optional part that keeps failing logs its traceback once per episode
+
+
+async def test_a_learning_that_fails_on_every_recompute_logs_its_traceback_once(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+
+    def broken() -> None:
+        raise RuntimeError("learning broke")
+
+    def errors() -> list[logging.LogRecord]:
+        return [
+            record
+            for record in caplog.records
+            if record.levelno >= logging.ERROR and "switched current" in record.getMessage()
+        ]
+
+    learn = controller._learn_switched_currents  # noqa: SLF001
+    monkeypatch.setattr(controller, "_learn_switched_currents", broken)
+    caplog.clear()
+    for _ in range(3):
+        controller._recompute(schedule_apply=False)  # noqa: SLF001
+    assert len(errors()) == 1
+
+    monkeypatch.setattr(controller, "_learn_switched_currents", learn)
+    controller._recompute(schedule_apply=False)  # noqa: SLF001
+    monkeypatch.setattr(controller, "_learn_switched_currents", broken)
+    controller._recompute(schedule_apply=False)  # noqa: SLF001
+    assert len(errors()) == 2, "a new episode is told again"

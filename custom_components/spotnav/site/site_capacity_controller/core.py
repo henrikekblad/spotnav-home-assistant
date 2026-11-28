@@ -296,6 +296,8 @@ class SiteCapacityController(
         # Each part of `_observe_demand` failing now (the hour's feed, the house forecast, the sun review, the demand
         # ceiling) -> how many recomputes in a row it failed: told once at WARNING, again once it works.
         self._hour_feed_failures: dict[str, int] = {}
+        # An optional part of the recompute failing now -> how many recomputes in a row (`_recompute_part`).
+        self._recompute_part_failures: dict[str, int] = {}
         # The import target (`_hold_to_import_target`), as of the last recompute: the hour's budget (`None` while not
         # applied, and why), what it does to each charger, and which chargers' decisions it lowered. Per charger the
         # hour the target paused it in (it stays paused until the next) and the departure it set the target aside
@@ -485,6 +487,26 @@ class SiteCapacityController(
             self.hass, charger_entry_ids=charger_entry_ids, exclude_entry_id=self.entry_id
         )
 
+    def _recompute_part(self, part: str, run: Callable[[], object]) -> None:
+        """Run an optional part of the recompute. A failure is logged with its traceback once, when it begins, and at
+        DEBUG while it lasts (a recompute runs on every state change, several a second); the first run that works
+        again says so and clears it, so a new failure is told again."""
+        try:
+            run()
+        except Exception:  # noqa: BLE001 - an optional part never holds back a decision or a lowering
+            failures = self._recompute_part_failures.get(part, 0) + 1
+            self._recompute_part_failures[part] = failures
+            if failures == 1:
+                _LOGGER.exception("SpotNav site %s: %s failed; told again once it works", self.entry_id, part)
+            else:
+                _LOGGER.debug(
+                    "SpotNav site %s: %s still fails (%d in a row)", self.entry_id, part, failures, exc_info=True
+                )
+            return
+        failures = self._recompute_part_failures.pop(part, None)
+        if failures is not None:
+            _LOGGER.info("SpotNav site %s: %s works again (after %d failures)", self.entry_id, part, failures)
+
     def _recompute(self, *, schedule_apply: bool = True) -> None:
         previous = self.result
         previous_conflicts = self._last_logged_conflicts
@@ -498,14 +520,9 @@ class SiteCapacityController(
         previous_battery = self._recompute_battery
         self._recompute_battery = self._battery_reading()
         self._observe_charger_starts(previous, previous_battery)
-        try:
-            self._learn_switched_currents()
-        except Exception:  # noqa: BLE001 - learning is optional: it never holds back a decision or a lowering
-            _LOGGER.exception("SpotNav site %s: learning a switched current failed", self.entry_id)
-        try:
-            self._observe_grid_sign()
-        except Exception:  # noqa: BLE001 - a warning only: it never holds back a decision or a lowering
-            _LOGGER.exception("SpotNav site %s: checking the grid meter's sign failed", self.entry_id)
+        # Learning is optional, and the sign check a warning only: neither ever holds back a decision or a lowering.
+        self._recompute_part("learning a switched current", self._learn_switched_currents)
+        self._recompute_part("checking the grid meter's sign", self._observe_grid_sign)
         self._update_direction_history()
         self._update_measurement_lost()
         self._sync_phase_conflict_issue()
