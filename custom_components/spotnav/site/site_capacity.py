@@ -370,6 +370,44 @@ def _draw_on_one_phase(
     )
 
 
+def flat_zero_aged_by_report(
+    measured: DirectPhaseMeasurement | None, max_age_s: float
+) -> DirectPhaseMeasurement | None:
+    """`measured` with each phase that reads about nothing (at most `MEASUREMENT_TOLERANCE_A`) aged by the
+    charger's last word on it (`report_age_s`), changed or not, while another of its phases reads a draw above that,
+    fresh by its value: a charger wired for three phases charging a one-phase car reads exactly 0 A on two phases for
+    hours, so their value never changes while it reports them on every poll (as a one-phase charge's, handled by
+    `_draw_on_one_phase`). Every other phase, and a charger with no fresh draw, is left as it is: a phase not reported
+    either stays as old as its value."""
+    if measured is None:
+        return None
+    values = {phase: measured.get(phase) for phase in PHASES}
+    drawing = any(
+        value.value is not None
+        and value.problem is None
+        and abs(value.value) > MEASUREMENT_TOLERANCE_A
+        and value.age_s is not None
+        and value.age_s <= max_age_s
+        for value in values.values()
+    )
+    if not drawing:
+        return measured
+
+    def aged(value: PhaseValue) -> PhaseValue:
+        if (
+            value.value is None
+            or value.problem is not None
+            or abs(value.value) > MEASUREMENT_TOLERANCE_A
+            or value.age_s is None
+            or value.report_age_s is None
+            or value.report_age_s >= value.age_s
+        ):
+            return value
+        return replace(value, age_s=value.report_age_s)
+
+    return DirectPhaseMeasurement(l1=aged(values["L1"]), l2=aged(values["L2"]), l3=aged(values["L3"]))
+
+
 def resolve_worst_case_phases(
     requests: Sequence[ChargerRequest],
     headroom_a: Mapping[PhaseName, float | None],
