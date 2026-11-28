@@ -47,6 +47,12 @@ FLOORS: Final[tuple[VersionFloor, ...]] = (
         "setting goes unavailable, among them the maximum charging and discharging power a hold and its hand-back "
         "write (wlcrs/huawei_solar#1495, #1493; fixed in 2.3.4).",
     ),
+    VersionFloor(
+        "solis_modbus", "4.6.0", blocks=False,
+        note="Before 4.6.0 Battery Power Net applies the sign twice on firmware that reports 33149/50 signed "
+        "(S6-EH3P...-H): a discharge reads as a charge (Pho3niX90/solis_modbus#578). Which firmware does is not "
+        "readable, so every older release is flagged; a second battery's Combined Power (4.6.0) is read first.",
+    ),
 )
 
 

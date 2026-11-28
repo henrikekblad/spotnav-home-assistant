@@ -238,6 +238,7 @@ The site uses a house battery's power to tell the car's draw from the house's, a
 | Sungrow (`sungrow`) | Charge-positive, used as it is |  | Detected from the integration's source |
 | Sungrow (`sungrow`) | Charge and discharge are two entities, combined |  | Detected from the integration's source |
 | Omnibattery, all batteries (`omnibattery`) | Charge-positive, used as it is |  | Detected from the integration's source |
+| Solis Modbus, both batteries (second battery on) (`solis_modbus`) | Discharge-positive, negated |  | Detected from the integration's source |
 | Solis Modbus (`solis_modbus`) | Discharge-positive, negated |  | Detected from the integration's source |
 | SolaX Modbus, Solinteg plugin (`solax_modbus`) | Discharge-positive, negated | Only devices from solinteg (named "gabriel c." by the integration). Also M-TEC Energy Butler and Wattsonic. | Detected from the integration's source |
 | SMA (`sma`, `pysmaplus`) | Charge and discharge are two entities, combined |  | Detected from the integration's source |

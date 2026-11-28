@@ -105,3 +105,10 @@ def test_huawei_solar_2_2_0_to_2_3_3_holds_control_back_and_older_and_fixed_rele
         assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:huawei_solar:2.3.4", version
     for version in ("2.1.9", "2.3.4", "2.4.0"):
         assert version_flag("huawei_solar", version) is None, version
+
+
+def test_solis_modbus_before_4_6_0_is_flagged_for_the_battery_power_nets_sign() -> None:
+    flag = version_flag("solis_modbus", "4.5.0")
+    assert flag is not None and not flag.blocks and flag.need == f"{NEED_UPDATE}:solis_modbus:4.6.0"
+    assert version_flag("solis_modbus", "4.6.0-rc.15") is not None
+    assert version_flag("solis_modbus", "4.6.0") is None

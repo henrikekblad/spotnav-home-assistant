@@ -348,6 +348,11 @@ neither *RC Force Battery Charge* nor *RC Force Battery Discharge* on; with the 
 option those entities are missing and SpotNav cannot tell (and has nothing to control). A time-of-use period switched
 on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. The control follows.
 
+**Use Solis Modbus 4.6.0 or newer.** On firmware that reports the battery's power signed (the S6-EH3P...-H, for one),
+earlier releases give *Battery Power Net* the sign twice, so a discharge reads as a charge (the integration's issue
+578); the checklist asks for the update. With a second battery switched on in the integration (4.6.0), SpotNav
+reads *Battery Combined Power*, both batteries together, instead of *Battery Power Net*, which is battery 1 alone.
+
 For a Solis hybrid through the HACS integration **Solis Modbus** (`solis_modbus`, Pho3niX90), with the integration's
 full sensor set (not "essential sensors only") and **one** inverter in Home Assistant (the integration's force
 services are refused with more). SpotNav uses the inverter's own **remote-control force**, the same register an

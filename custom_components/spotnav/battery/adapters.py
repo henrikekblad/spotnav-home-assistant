@@ -96,7 +96,9 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `hmi_version` (33002, line 41; the device's `sw_version` is "Protocol <n>", the Modbus protocol, not the
   firmware). The battery's counters are `total_battery_charge_energy` and `total_battery_discharge_energy`
   (33161/33165, kWh in whole kWh, lines 901/932). The battery's power is the derived "Battery Power Net"
-  (`battery_power_combined`, discharge-positive, `site_detection.BATTERY_ROWS`). The inverter's "AC Grid Port Active
+  (`battery_power_combined`, discharge-positive, `site_detection.BATTERY_ROWS`), or with a second battery (4.6.0)
+  "Battery Combined Power" (`battery_combined_power`, both batteries), read first: the net before 4.6.0 has the wrong
+  sign on firmware that reports the power signed (#578). The inverter's "AC Grid Port Active
   Power Phase A-C" (33512/33515/33518, S16, lines 1799-1823) states no sign, so there is no `plant_phase_power`.
 * Marstek (Venus E, C, D, A), read 2026-11-23 (`plans/v3_marstek_adapter.md`), one adapter for two integrations
   (the control recipe, `commands.MARSTEK_CONTROL`, is `marstek_modbus`'s only). Each finds only its own entities (the battery entity's platform), so the keys of both
