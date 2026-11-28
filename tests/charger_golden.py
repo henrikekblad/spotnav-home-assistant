@@ -34,6 +34,7 @@ import pytest
 from freezegun import api as freezegun_api
 from homeassistant.core import ServiceRegistry
 
+from custom_components.spotnav import log_buffer
 from custom_components.spotnav.execution.controller import ChargingController
 
 FIXTURES = Path(__file__).parent / "fixtures" / "charger" / "golden"
@@ -402,7 +403,10 @@ def install(monkeypatch: pytest.MonkeyPatch, *, steps: bool = True) -> tuple[Rec
     monkeypatch.setattr(ServiceRegistry, "async_call", called)
     logger = logging.getLogger("custom_components.spotnav")
     handler = _Lines(recorder)
-    level = logger.level
+    # The level set on the logger itself, never `logger.level`: once the debug bundle's buffer is attached, that is a
+    # property reporting at least INFO (`log_buffer._CapturingLogger`), and setting it back would leave INFO set where
+    # nothing was, so the next test's DEBUG lines would never reach its `caplog`.
+    level = logger.__dict__.get(log_buffer._USER_LEVEL, logger.__dict__.get("level", logging.NOTSET))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
 
