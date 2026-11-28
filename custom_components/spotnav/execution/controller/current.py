@@ -251,7 +251,7 @@ class Current:
 
     @property
     def switched_current_learner(self) -> SwitchedCurrent:
-        """The learner the site feeds this charger's readings to (`site/site_capacity_controller.py`)."""
+        """The learner the site feeds this charger's readings to (`site/site_capacity_controller/`)."""
         return self._switched
 
     @property
