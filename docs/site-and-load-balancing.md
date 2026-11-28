@@ -78,7 +78,8 @@ shown in [Set up SpotNav](setup.md#2-add-your-home). You provide:
   the meter is lost, and the home battery and other loads are given nothing from the grid. A Repairs
   message names the site and the charger and says what to do: add the meter's sensors for L2 and L3
   in the site's settings (or, if the house really has one phase, correct the charger's measured
-  current). The message goes away by itself once the site's settings are changed.
+  current). The message goes away by itself once the site's settings are changed. It also stays through a reload
+  or a restart of Home Assistant, and the hold resumes at once, without waiting for a charger to show it again.
 - **Chargers on this site**, and for each charger whether it is three-phase or single-phase, and for
   a single-phase charger its phase: L1, L2, L3 or **Automatic (follows the charger)**, the default.
   Automatic is for a charger whose phase is not fixed, such as one behind an Easee Equalizer, which

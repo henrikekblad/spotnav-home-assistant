@@ -127,8 +127,7 @@ a vehicle integration, charge a fixed number of kWh instead.
   later period charges as planned. With no level to read at all, or on a plan with no target (a kWh amount),
   the car that stopped taking the plan's charge is done for this plug-in: no later period starts it again
   until a level read after the end shows it has room, it is unplugged and plugged in again, or a person
-  presses Start (which always charges it). (On 27 November a car with no level to read was started in five
-  periods in two hours and ended each within minutes, taking nothing.) Either way SpotNav asks the car's integration once to read its level
+  presses Start (which always charges it). Either way SpotNav asks the car's integration once to read its level
   again (and, while the plan waits for the level, wakes a car that [opted in](#waking-the-car-for-a-reading)); a
   fresh reading below the target is planned again at once.
   The car having stopped by itself is what lets a level within that margin count: no reading or estimate

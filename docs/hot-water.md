@@ -163,7 +163,10 @@ that has failed, or a tank that cools faster than expected.
 * **Full heat every day.** With a power sensor on the switch's device that SpotNav trusts (below), full heat is the
   element drawing (500 W or more) and then idle (under 50 W) for 15 minutes in a row while on: its thermostat is
   satisfied. From **20 hours**
-  after the last full heat the switch stays on, whatever the price, until full heat is seen again. With an optional
+  after the last full heat the switch stays on, whatever the price, until full heat is seen again. After the power
+  sensor has been lost (unavailable or unknown), full heat counts only from a draw seen after it came back: an idle
+  stretch right after an outage is not taken as a thermostat that finished, so the next full heat is not dated hours
+  late. With an optional
   **tank sensor**, full heat is the tank at 60 °C for 10 minutes, and under 40 °C it is turned on at once until it
   reads 45 °C. Without either, it gets one **5-hour window every night** (the cheapest five hours between 22:00 and
   07:00; without prices 01:00-06:00), never shortened.
