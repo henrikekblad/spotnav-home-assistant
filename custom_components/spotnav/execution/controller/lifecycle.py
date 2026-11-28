@@ -260,7 +260,8 @@ class Lifecycle:
         try:
             await work
         except Exception as err:  # noqa: BLE001 - logged; the charge stays as it was
-            _LOGGER.warning("SpotNav charger %s: %s failed: %s", self.entry_id, what, type(err).__name__)
+            _LOGGER.warning("SpotNav charger %s: %s failed: %s: %s", self.entry_id, what, type(err).__name__, err)
+            _LOGGER.debug("SpotNav charger %s: %s failed", self.entry_id, what, exc_info=True)
 
     def _cancel_timers(self) -> None:
         for cancel in self._timer_cancels:

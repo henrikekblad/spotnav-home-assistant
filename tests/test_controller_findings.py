@@ -3,10 +3,12 @@ test that failed before its fix."""
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
 from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav.execution.controller import ChargingController, stored_plan
@@ -166,4 +168,36 @@ async def test_a_spawned_save_that_fails_is_logged_with_the_charger_named(
     await hass.async_block_till_done()
 
     assert any("halo" in record.getMessage() and "failed" in record.getMessage() for record in caplog.records)
+    await controller.async_shutdown()
+
+
+async def test_a_spawned_decision_that_fails_is_logged_with_its_reason(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """"The window's start failed: HomeAssistantError" was all a debug bundle showed of a refused cloud start."""
+    controller = await _plain_controller(hass)
+    caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.execution.controller")
+
+    async def _boom() -> None:
+        raise HomeAssistantError("the cloud refused the start")
+
+    controller._async_spawn(_boom(), "the window's start")  # noqa: SLF001
+    await hass.async_block_till_done()
+
+    warnings = [record for record in caplog.records if record.levelno == logging.WARNING and "halo" in record.getMessage()]
+    assert warnings and "the cloud refused the start" in warnings[0].getMessage()
+    assert any(record.exc_info for record in caplog.records if record.levelno == logging.DEBUG)
+    await controller.async_shutdown()
+
+
+async def test_a_failed_save_is_logged_with_its_reason(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
+    controller = await _plain_controller(hass)
+
+    async def _boom() -> None:
+        raise OSError("disk full")
+
+    controller._async_save = _boom  # noqa: SLF001
+    await controller._async_save_quietly()  # noqa: SLF001
+
+    assert any("disk full" in record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
     await controller.async_shutdown()

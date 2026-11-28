@@ -327,9 +327,12 @@ class Install:
             await self._reschedule_locked()
         except Exception as err:  # noqa: BLE001 - reported as a rollback failure, not raised raw
             _LOGGER.error(
-                "Rolling back a failed SpotNav installation also failed: %s",
+                "SpotNav charger %s: rolling back a failed installation also failed: %s: %s",
+                self.entry_id,
                 type(err).__name__,
+                err,
             )
+            _LOGGER.debug("SpotNav charger %s: the rollback failed", self.entry_id, exc_info=True)
             raise ChargingExecutionError(
                 EXECUTION_ROLLBACK_FAILED,
                 "the previous charging plan could not be restored",

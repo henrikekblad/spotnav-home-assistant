@@ -54,7 +54,10 @@ class Record:
         try:
             await self._async_save()
         except Exception as err:  # noqa: BLE001 - the flag is a safeguard, never a reason to fail
-            _LOGGER.warning("Saving the SpotNav charger record failed: %s", type(err).__name__)
+            _LOGGER.warning(
+                "SpotNav charger %s: saving the charger record failed: %s: %s", self.entry_id, type(err).__name__, err
+            )
+            _LOGGER.debug("SpotNav charger %s: saving the charger record failed", self.entry_id, exc_info=True)
 
     def _memory_signature(self) -> tuple[Any, ...]:
         """The facts `_save_memory_soon` keeps saved, as one comparable value."""
