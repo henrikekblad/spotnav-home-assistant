@@ -161,6 +161,12 @@
       ],
       "tone": "normal"
     },
+    "car_ended_done": {
+      "params": [
+        "until"
+      ],
+      "tone": "normal"
+    },
     "car_ended_waiting": {
       "params": [
         "estimated",

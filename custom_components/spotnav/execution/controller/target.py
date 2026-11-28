@@ -54,10 +54,11 @@ class Target(ChargerHost):
             return False
 
     async def _end_car_ended_wait_locked(self) -> None:
-        """A level read after the car ended the plan's charge says it is below the target (`_car_ended_awaits_level`):
-        the wait is over, and a window open now starts as a re-arm starts it (later windows by their timers). The
-        window that was open when the car ended the charge stays skipped (R3). With the lock held."""
-        if self._car_ended.wait is None:
+        """A level read after the car ended the plan's charge says it is below the target (`_car_ended_awaits_level`),
+        or has room for a plan the car's end made done for the plug-in (`plan_done_until`, a plan with or without a
+        target): the wait is over, and a window open now starts as a re-arm starts it (later windows by their timers).
+        The window that was open when the car ended the charge stays skipped (R3). With the lock held."""
+        if self._car_ended.wait is None and self._car_ended.plan_done_until is None:
             return
         level = self._car_ended_level_since()
         if level is None or self._car_ended_level_full(level):
@@ -418,7 +419,7 @@ class Target(ChargerHost):
         with no entity to watch nothing is armed and the reason is reported as `no_source`.
         """
         self._async_disarm_target_listener()
-        if self.plan is None or self.plan.target_soc_percent is None:
+        if self.plan is None or (self.plan.target_soc_percent is None and not self._watches_level_for_plan_done()):
             return
         reading = self.target_reading()
         # The charger's energy register is watched with the reading: between two readings of a
@@ -448,10 +449,21 @@ class Target(ChargerHost):
     def _async_target_state_changed(self, _event: Event[EventStateChangedData]) -> None:
         """A new reading arrived while a target is being enforced.
 
-        Fires whether or not a window is open (a car charged elsewhere makes a later plan moot). It may only
-        stop something: it never starts a charger or changes a current, and does nothing once the plan is
-        gone, which makes a target stop terminal.
+        Fires whether or not a window is open (a car charged elsewhere makes a later plan moot). It stops
+        something, or ends a wait for the car's level (`_end_car_ended_wait_locked`, which lets an open window start
+        as a re-arm would); it never changes a current, and does nothing once the plan is gone, which makes a target
+        stop terminal. Also for a plan without a target the car's end made done (`_watches_level_for_plan_done`).
         """
-        if self.plan is None or self.plan.target_soc_percent is None:
+        if self.plan is None:
+            return
+        if self.plan.target_soc_percent is None:
+            if self._watches_level_for_plan_done():
+                # A plan without a target the car's end made done: a level with room charges it again.
+                self._async_spawn(self._async_enforce_target(), "the car's level after it ended the charge")
             return
         self._async_spawn(self._async_enforce_target(), "the target's stop")
+
+    def _watches_level_for_plan_done(self) -> bool:
+        """Whether the car's level is watched for a plan without a target that the car's end made done for the
+        plug-in (`plan_done_until`): a level read that shows room charges it again in an open window."""
+        return self._car_ended.plan_done_until is not None

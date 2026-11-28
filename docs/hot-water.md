@@ -164,7 +164,8 @@ that has failed, or a tank that cools faster than expected.
   element drawing (500 W or more) and then idle (under 50 W) for 15 minutes in a row while on: its thermostat is
   satisfied. From **20 hours**
   after the last full heat the switch stays on, whatever the price, until full heat is seen again. After the power
-  sensor has been lost (unavailable or unknown), full heat counts only from a draw seen after it came back: an idle
+  sensor has been lost (unavailable or unknown) for 15 minutes, full heat counts only from a draw seen after it came
+  back (a reading or two lost keeps the draw already seen): an idle
   stretch right after an outage is not taken as a thermostat that finished, so the next full heat is not dated hours
   late. With an optional
   **tank sensor**, full heat is the tank at 60 °C for 10 minutes, and under 40 °C it is turned on at once until it

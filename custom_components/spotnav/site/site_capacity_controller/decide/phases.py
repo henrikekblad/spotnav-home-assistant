@@ -42,10 +42,15 @@ def other_phases_evidence(
     idle_readings: Mapping[PhaseName, Sequence[tuple[float | None, float]]],
     dead_below_v: float,
 ) -> Evidence | None:
-    """What L2's and L3's readings say now. `live`: a voltage of one of them at or above `dead_below_v`. `dead`: L1's
-    voltage above it, theirs below it, and each one's power and current (where read: `(reading, idle)`) about nothing.
-    `None`: neither (a missing or unknown reading is no evidence)."""
+    """What L2's and L3's readings say now. `live`: a voltage of one of them at or above `dead_below_v`, or a fresh
+    power or current of one of them (`(reading, idle)`) above its idle mark, whatever its voltage reads: a phase that
+    carries load has supply. `dead`: L1's voltage above it, theirs below it, and each one's power and current (where
+    read) about nothing. `None`: neither (a missing or unknown reading is no evidence)."""
     if any(volts is not None and abs(volts) >= dead_below_v for volts in others_v.values()):
+        return "live"
+    if any(
+        value is not None and abs(value) > idle for readings in idle_readings.values() for value, idle in readings
+    ):
         return "live"
     if l1_v is None or l1_v < dead_below_v:
         return None
@@ -89,7 +94,7 @@ def dead_phase_step(
     """The dead-phase hold on this reading. A live L2 or L3, or a charger drawing on several phases, ends it for good
     (until a restart). Otherwise the dead evidence must have lasted `hold_s` once since the start; after that it counts
     at once whenever it is read again, and a reading that is no evidence (L1's voltage missing for a pass, L2's
-    unknown) keeps the site on L1: the hold stands until evidence ends it, it does not flip for one reading."""
+    unknown; a load on L2 or L3 is live evidence, not this) keeps the site on L1: the hold stands until evidence ends it, it does not flip for one reading."""
     if evidence == "live" or several_phases:
         hold = replace(hold, seen_live=True)
     if hold.seen_live:

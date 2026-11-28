@@ -332,6 +332,9 @@ class CapturedLive:
     #: The car ended the plan's charge short of the target and the plan waits for its level
     #: (`ChargingController.car_ended_wait`), else `None`.
     car_ended_wait: dict[str, Any] | None = None
+    #: The car stopped taking the plan's charge by itself and the plan is done for the plug-in
+    #: (`ChargingController.car_ended_done`: `{"until"}`), else `None`.
+    car_ended_done: dict[str, Any] | None = None
     #: The car refusing the offered current (`ChargingController.car_start_status`), else `None`.
     car_start: dict[str, Any] | None = None
 
@@ -1358,6 +1361,7 @@ def _capture_dashboard(
             top_off_until=None if controller is None else controller.top_off_until,
             min_soc_percent=_min_soc_percent(hass, entry_id),
             car_ended_wait=None if controller is None else controller.car_ended_wait,
+            car_ended_done=None if controller is None else controller.car_ended_done,
             car_start=None if controller is None else controller.car_start_status,
         ),
         execution=CapturedExecution(
@@ -2933,6 +2937,7 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         guest_done=capture.guest_done,
         sun_fill_limit_percent=finite_number(((None if site is None else site.solar_state) or {}).get("sun_fill_limit_percent")),
         **_car_ended_facts(capture.live.car_ended_wait, settings),
+        car_ended_done_until=_car_ended_done_until(capture.live.car_ended_done),
         balancing_paused=site is not None and site.balancing_paused,
         balancing_retry_at=None if site is None else _utc(site.balancing_retry_at),
         balancing_cause=None if site is None else site.balancing_cause,
@@ -3007,6 +3012,13 @@ def _import_target_facts(status: Any) -> ImportTargetFacts | None:
         release_until=None if release_until is None else _utc(release_until),
         release_peak_kw=status.release_peak_kw,
     )
+
+
+def _car_ended_done_until(done: dict[str, Any] | None) -> datetime | None:
+    """When the windows charge the car again at the latest after it ended the plan's charge with the plan done for
+    the plug-in (`ChargingController.car_ended_done`), else `None`."""
+    until = None if done is None else done.get("until")
+    return _utc(until) if isinstance(until, datetime) else None
 
 
 def _car_ended_facts(wait: dict[str, Any] | None, settings: Any) -> dict[str, Any]:

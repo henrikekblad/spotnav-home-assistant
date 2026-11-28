@@ -20,7 +20,9 @@ from ...const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_MEASURED_CURRENT_SOURCE,
     CONF_MEASUREMENT_MODE,
+    CONF_MAX_AGE_S,
     CONF_PHASE_WIRING,
+    DEFAULT_MAX_AGE_S,
     MEASUREMENT_MODE_DERIVED,
     MEASUREMENT_MODE_DIRECT,
 )
@@ -43,6 +45,7 @@ from ..regulator import (
 from ..site_capacity import (
     ACTIVE_CONTROL_READY,
     ChargerRequest,
+    flat_zero_aged_by_report,
     PhaseBasis,
     PhaseName,
     PHASES,
@@ -299,6 +302,7 @@ class Regulation(_Host):
         result (`resolve_worst_case_phases`)."""
         charger_entry_ids: list[str] = list(self.config.get(CONF_CHARGER_ENTRY_IDS) or [])
         phase_wiring: dict[str, dict[str, Any]] = self.config.get(CONF_PHASE_WIRING) or {}
+        max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
         requests: list[ChargerRequest] = []
         for order, charger_entry_id in enumerate(charger_entry_ids):
             wiring = phase_wiring.get(charger_entry_id) or {}
@@ -317,6 +321,10 @@ class Regulation(_Host):
                     requested = switched
                 if measured is None:
                     measured = self._switched_measurement(charger_controller, phases, phase, switched)
+            if phases != 1 and not switch_only:
+                # A one-phase car on a charger wired for three phases: its flat 0 A on the other two phases is aged
+                # by the charger's last report of them, not by the value, so the reading stays usable.
+                measured = flat_zero_aged_by_report(measured, max_age_s)
             if phases == 1 and phase is None:
                 phase = self._followed_phase(charger_entry_id, measured)
                 basis = "measured" if phase is not None else "worst_case"

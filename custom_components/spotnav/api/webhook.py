@@ -125,6 +125,10 @@ APP_READS_BALANCING_PAUSED: Final = "balancing_paused"
 #: `APP_READS_CAR_ENDED_WAITING` gets the line it already words for a wait for the car's level in its place.
 APP_UNREAD_CAR_ENDED_CODES: Final = ("car_ended_waiting",)
 APP_READS_CAR_ENDED_WAITING: Final = "car_ended_waiting"
+#: The plan done for the plug-in after the car stopped taking its charge by itself: an app that does not read
+#: `APP_READS_CAR_ENDED_DONE` gets the line it already words for a plan that waits for the car in its place.
+APP_UNREAD_CAR_ENDED_DONE_CODES: Final = ("car_ended_done",)
+APP_READS_CAR_ENDED_DONE: Final = "car_ended_done"
 #: A solar charge the sun switched to one phase: an app that does not read `APP_READS_SOLAR_ONE_PHASE` gets the
 #: ordinary solar charging line, with the same current, in its place.
 APP_UNREAD_SOLAR_ONE_PHASE_CODES: Final = ("solar_charging_one_phase",)
@@ -268,6 +272,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
         return {"code": "load_balancing_limited", "params": {"limit_a": 0, "phase": None, "cause": params.get("cause")}}
     if code in APP_UNREAD_CAR_ENDED_CODES and APP_READS_CAR_ENDED_WAITING not in opted_in:
         return {"code": "waiting_for_vehicle_update", "params": {}}
+    if code in APP_UNREAD_CAR_ENDED_DONE_CODES and APP_READS_CAR_ENDED_DONE not in opted_in:
+        return {"code": "waiting_for_vehicle_update", "params": {}}
     if code in APP_UNREAD_SOLAR_ONE_PHASE_CODES and APP_READS_SOLAR_ONE_PHASE not in opted_in:
         params = line.get("params") if isinstance(line.get("params"), dict) else {}
         return {"code": "solar_charging", "params": {"requested_a": params.get("requested_a")}}
@@ -394,7 +400,8 @@ def _for_app(body: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     status lines, `solar_no_car_status` for the solar lines of an empty charger, `min_soc` for the car's minimum
     charge level: its status line and the vehicle rows' `min_percent`; `auto_periods` for a `max_periods` of
     null; `balancing_paused` for the plan's charge load balancing paused; `car_ended_waiting` for the plan waiting for
-    the car's level after the car ended its charge; `charging_after_departure` for the status lines of the charge after
+    the car's level after the car ended its charge; `car_ended_done` for the plan done for the plug-in after the car
+    stopped taking its charge by itself; `charging_after_departure` for the status lines of the charge after
     a missed departure; `wake_for_reading` for the vehicle rows' `wake_for_reading`; `solar_one_phase` for a solar charge the sun
     switched to one phase; `price_source` for the dashboard's `price_source` block; `phase_switching` for its
     `phase_switching` block; `grid_tariff` for its `grid_tariff` block; `price_provider` for `prices.provider`; `setup` for its `setup` block; `plan_facts` for the status lines

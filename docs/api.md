@@ -1484,6 +1484,15 @@ end may keep its charge control on), the plan's lines and `waiting_for_vehicle_u
 The webhook says `waiting_for_vehicle_update` (no params) in its place unless the request asks for it
 (`"reads": ["car_ended_waiting"]`).
 
+**The car stopped the plan's charge by itself, with no level to show room.** When the car drew in the plan's charge
+and then stopped by itself (or the charger says it finished) with no level read to show it has room (no level
+sensor, an older reading, or a plan with no target), no window starts it again before the next local midnight, a
+level read that shows room (also one read in an open window, which starts it), a plan for another need or departure,
+a new plug-in, or a person's Start. The status headline is `car_ended_done` (tone `normal`; `until`, the instant the
+windows charge it again at the latest) while the car draws nothing; clients say that Start charges it now. The
+webhook says `waiting_for_vehicle_update` (no params) in its place unless the request asks for it
+(`"reads": ["car_ended_done"]`).
+
 **Best effort before a departure.** When the need cannot be met by the departure, the plan is every
 whole quarter-hour from the first usable one up to the departure (one run, automatic or whatever number `max_periods` says,
 so the period limit never costs energy), installed and charged like any other: `planning` stays

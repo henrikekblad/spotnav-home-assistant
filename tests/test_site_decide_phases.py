@@ -43,7 +43,11 @@ def test_one_supply_reading(state, unit, kind, age, value) -> None:
         (10.0, {"L2": 0.0, "L3": 0.0}, {}, None),  # L1 without supply either
         (230.0, {"L2": 0.0, "L3": None}, {}, None),  # L3 unread
         (230.0, {"L2": 0.0, "L3": 0.0}, {"L2": [(3.0, 5.0)], "L3": [(-4.9, 5.0)]}, "dead"),
-        (230.0, {"L2": 0.0, "L3": 0.0}, {"L2": [(3.0, 5.0), (0.5, 0.2)]}, None),  # a current drawn
+        # A phase that carries load has supply, whatever its voltage reads (final review, finding 1).
+        (230.0, {"L2": 0.0, "L3": 0.0}, {"L2": [(3.0, 5.0), (0.5, 0.2)]}, "live"),  # a current drawn
+        (230.0, {"L2": 0.0, "L3": 0.0}, {"L2": [(2800.0, 50.0), (12.0, 0.5)]}, "live"),
+        (None, {"L2": 0.0, "L3": None}, {"L3": [(-60.0, 50.0)]}, "live"),  # whatever L1 reads
+        (230.0, {"L2": 0.0, "L3": 0.0}, {"L2": [(None, 50.0), (0.4, 0.5)]}, None),  # unread power, idle current
         (230.0, {"L2": 0.0, "L3": 0.0}, {"L3": [(None, 5.0)]}, None),  # a power unread
     ],
 )
@@ -83,6 +87,20 @@ def test_a_live_phase_ends_the_hold_for_good(evidence, several) -> None:
     # Never again, whatever L2 and L3 read.
     later = _step(step.hold, "dead", 10_000.0)
     assert not later.on_l1 and later.change is None and later.hold.seen_live
+
+
+def test_a_held_site_leaves_the_hold_when_l2_carries_load_at_zero_volts() -> None:
+    # Final review, finding 1: L2's voltage reads 0 V (a template default) while its power and current show the
+    # stove; the hold must end, not keep the site on L1 as for a missing reading.
+    held = d.DeadPhaseHold(since=0.0, held=True)
+    evidence = d.other_phases_evidence(
+        l1_v=230.0,
+        others_v={"L2": 0.0, "L3": 0.0},
+        idle_readings={"L2": [(2800.0, 50.0), (12.0, 0.5)], "L3": [(0.0, 50.0), (0.0, 0.5)]},
+        dead_below_v=_V,
+    )
+    step = _step(held, evidence, 600.0)
+    assert not step.on_l1 and step.change == "released"
 
 
 def test_the_conflicts_settings() -> None:

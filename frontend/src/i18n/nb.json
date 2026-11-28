@@ -82,6 +82,7 @@
   "status.carEndedWaitingEstimate": "Bilen avsluttet ladingen ved ~{soc} % (anslått); venter på bilens nivå",
   "status.carEndedWaiting": "Bilen avsluttet ladingen ved {soc} %; venter på bilens nivå",
   "status.carEndedWaitingUnknown": "Bilen avsluttet ladingen; venter på bilens nivå",
+  "status.carEndedDone": "Bilen stoppet ladingen av seg selv. Planen lader den igjen etter midnatt eller når bilens nivå viser at det er plass; trykk på Start for å lade nå.",
   "status.carStartMade": "Bilen tok ikke imot strøm; SpotNav startet ladingen i bilen",
   "status.pausedShort": "Automatisk lading er pauset.",
   "status.planEnergy": "{kwh} kWh",

@@ -345,7 +345,7 @@ class SessionRunner:
 
     def observe_clock(self) -> None:
         """The clock as the controller reads a gap of the session's (the safety gap): a stamp further in the future than
-        its gap (the clock stepped back by more) is taken as stamped now and kept (`ownership.clock_rebased`), so the
+        its gap (the clock stepped back by more) is taken as stamped now, once seen so for a minute, and kept (`ownership.clock_rebased`), so the
         gap runs out one gap after the step even when no event comes to decide meanwhile. Not while a feed is open
         (its decision reads the session through the same rule). Never raises."""
         if self._any_open():

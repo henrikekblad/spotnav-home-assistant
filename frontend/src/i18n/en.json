@@ -82,6 +82,7 @@
   "status.carEndedWaitingEstimate": "The car ended the charge at ~{soc} % (estimated); waiting for the car's level",
   "status.carEndedWaiting": "The car ended the charge at {soc} %; waiting for the car's level",
   "status.carEndedWaitingUnknown": "The car ended the charge; waiting for the car's level",
+  "status.carEndedDone": "The car stopped charging by itself. The plan charges it again after midnight or once its level shows room; press Start to charge now.",
   "status.carStartMade": "The car took no current; SpotNav started the charge in the car",
   "status.pausedShort": "Automatic charging is paused.",
   "status.planEnergy": "{kwh} kWh",

@@ -317,7 +317,8 @@ again."""
     def _other_phases_now(self) -> Literal["dead", "live"] | None:
         """What a derived site's readings say of L2 and L3 now. `dead`: each one's own voltage reads below
         `DEAD_PHASE_BELOW_V` and its power (and current, where read) about nothing, fresh, and L1's voltage reads
-        above it. `live`: the voltage of one of them reads at or above it, fresh. `None`: neither (a phase whose
+        above it. `live`: the voltage of one of them reads at or above it, or its power or current above the idle
+        mark, fresh. `None`: neither (a phase whose
         readings are missing or unknown is no evidence: on a three-phase meter that is a phase unread, which the
         site reports and never leaves unwatched)."""
         if self.config.get(CONF_MEASUREMENT_MODE) != MEASUREMENT_MODE_DERIVED:

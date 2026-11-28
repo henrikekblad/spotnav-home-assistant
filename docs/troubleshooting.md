@@ -320,8 +320,9 @@ the history profile and the charge history.
 ## Site
 
 - **The clock was set back.** After a big step back (a time sync, a manual change), a safety stop or a battery
-  re-arm is held for at most one gap, as if stamped when the step was seen, so it never waits out hours of a clock
-  that was wrong. Nothing needs doing.
+  re-arm is held for one gap from a minute after the step was seen, so it never waits out hours of a clock that was
+  wrong. The minute lets a host without a clock battery (a Raspberry Pi after a power cut) boot on its old time and
+  be set right by the network first, so the gap is not cut short. Nothing needs doing.
 - **`invalid_measurements`.** The chargers' measured currents together exceed the site's total on
   a phase. Usually a wrong sensor, a sensor mapped twice, or the wrong phase.
 - **Load balancing cannot be turned on.** The card says why: no commandable charger, a

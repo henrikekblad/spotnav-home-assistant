@@ -26,6 +26,7 @@ from custom_components.spotnav.site.site_capacity import (
     calculate_site_capacity,
     ChargerRequest,
     DirectPhaseMeasurement,
+    flat_zero_aged_by_report,
     PhaseValue,
     resolve_worst_case_phases,
     SiteCalculationConfig,
@@ -413,3 +414,68 @@ async def test_a_one_phase_charge_with_flat_zero_on_the_other_phases_is_raised(
 
     assert decision.reason != "charger_measurement_unusable"
     assert decision.proposed_current_a is not None and decision.proposed_current_a > 6.0
+
+
+@pytest.mark.usefixtures("offline_relay", "chargers_not_switch_only")
+async def test_a_three_phase_charger_with_a_one_phase_car_and_flat_zero_on_l2_and_l3_is_raised(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The open question beside the Peblar fix (final review): a charger wired for three phases charging a one-phase
+    car reads the same flat 0.0 A on L2 and L3 for hours (polled: `last_reported` moves, the value does not). Its
+    reading must not turn `charger_measurement_unusable` for that, as the one-phase charger's did."""
+    entry_a, _entry_b, _turn_on, _turn_off = await setup_two_chargers(hass)
+    _set(hass, "ca", 0.0, 0.0, 0.0)
+    derived = set_derived_site_entities(
+        hass, "three_flat", 0.0, per_phase_watts={"L1": 800.0, "L2": -900.0, "L3": -1200.0}
+    )
+    site_entry = make_site_entry(
+        hass,
+        entry_id="three_flat",
+        main_fuse_a=25.0,
+        safety_margin_a=0.0,
+        charger_entry_ids=[entry_a.entry_id],
+        phase_wiring={entry_a.entry_id: {**_wiring("ca"), "phases": 3}},
+        measurement_mode=MEASUREMENT_MODE_DERIVED,
+        derived_entities=derived,
+    )
+    assert await hass.config_entries.async_setup(site_entry.entry_id)
+    await hass.async_block_till_done()
+    assert await controller_of(hass, entry_a.entry_id).async_start(amps=16)
+    hass.states.async_set("switch.charger_a", "on")
+    site = controller_of(hass, site_entry.entry_id)
+
+    freezer.tick(3600.0)
+    set_current_sensor(hass, "sensor.ca_l1", 5.91)
+    set_current_sensor(hass, "sensor.ca_l2", 0.0)
+    set_current_sensor(hass, "sensor.ca_l3", 0.0)
+    for phase, watts in (("l1", 800.0), ("l2", -900.0), ("l3", -1200.0)):
+        hass.states.async_set(f"sensor.three_flat_power_{phase}", str(watts), {"unit_of_measurement": "W"}, force_update=True)
+        hass.states.async_set(f"sensor.three_flat_reactive_{phase}", "0", {"unit_of_measurement": "var"}, force_update=True)
+        hass.states.async_set(f"sensor.three_flat_voltage_{phase}", "230.0", {"unit_of_measurement": "V"}, force_update=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ca_l2").last_updated < hass.states.get("sensor.ca_l2").last_reported
+    site._recompute(schedule_apply=False)  # noqa: SLF001
+
+    decision = site.regulator_decisions[entry_a.entry_id]
+
+    assert decision.reason != "charger_measurement_unusable", decision
+    assert decision.proposed_current_a is not None and decision.proposed_current_a > 6.0, decision
+
+
+def test_a_flat_zero_is_aged_by_its_report_only_beside_a_fresh_draw() -> None:
+    flat = PhaseValue(0.0, 7863.0, report_age_s=5.0)
+    silent = PhaseValue(0.0, 7863.0, report_age_s=7863.0)
+    drawing = PhaseValue(5.91, 4.0, report_age_s=4.0)
+    aged = flat_zero_aged_by_report(DirectPhaseMeasurement(l1=drawing, l2=flat, l3=silent), MAX_AGE)
+    assert aged is not None
+    assert aged.get("L1") == drawing and aged.get("L2").age_s == 5.0
+    assert aged.get("L3").age_s == 7863.0, "a phase not reported for long stays as old as its value"
+    # No fresh draw on any phase (an idle charger, or one whose draw itself is stale): left as it is.
+    idle = DirectPhaseMeasurement(l1=flat, l2=flat, l3=flat)
+    assert flat_zero_aged_by_report(idle, MAX_AGE) is idle
+    stale_draw = DirectPhaseMeasurement(l1=PhaseValue(5.91, 600.0, report_age_s=4.0), l2=flat, l3=flat)
+    assert flat_zero_aged_by_report(stale_draw, MAX_AGE) is stale_draw
+    # A flat reading that is a draw is not aged by its report (a cached value from a dead link).
+    held = PhaseValue(6.0, 7863.0, report_age_s=5.0)
+    aged = flat_zero_aged_by_report(DirectPhaseMeasurement(l1=drawing, l2=held, l3=flat), MAX_AGE)
+    assert aged is not None and aged.get("L2") == held

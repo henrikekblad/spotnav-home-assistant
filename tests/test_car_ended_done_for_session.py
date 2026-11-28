@@ -6,10 +6,17 @@ for a car that had ended the plan's charge at 01:49 with no fresh level. Before,
 open then. Now no later window of the plug-in starts the car until a level read after the end shows room, the car is
 plugged in again, or a person starts it (a person's Start still charges it). A level read fresh at the end that
 shows room keeps the old rule (`test_car_ended_waits_for_level`), and so does a wait for the level.
+
+Bounded since the final review before 3.0.0b9 (finding 2): only a car that had drawn in the charge (or a charger that
+says it finished) makes the plan done, not a car that refuses before any draw (its own timer or departure schedule)
+nor refused battery probes; it ends at the next local midnight, when a plan for another need or departure is
+installed, on a level read that shows room (also one read in an open window of a plan without a target, which starts
+the charge), on a new plug-in or a person's Start; and the status says so with Start as the way to charge now.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -17,8 +24,10 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
 
+from custom_components.spotnav.core import events as ev
 from custom_components.spotnav.core.ownership import (
     CarFacts,
+    decide,
     car_ended_done_for_session,
     car_ended_holds_window,
 )
@@ -38,8 +47,11 @@ T0 = datetime(2026, 11, 27, 11, 50, tzinfo=timezone.utc)
 # -- the rule (pure)
 
 
+MIDNIGHT = T0 + timedelta(hours=11)  # the bound the shell gives it (`decide.car_ended.plan_done_until`)
+
+
 def test_a_plan_done_record_holds_every_later_window_until_a_level_read_since_shows_room() -> None:
-    record = CarEnded(at=T0, plan_done=True)
+    record = CarEnded(at=T0, plan_done_until=MIDNIGHT)
     session = ChargeSession(car_ended=record)
     later = T0 + timedelta(minutes=40)
     assert car_ended_holds_window(session, open_window_start=later)
@@ -47,20 +59,45 @@ def test_a_plan_done_record_holds_every_later_window_until_a_level_read_since_sh
     full_since = CarFacts(car_level=100.0, car_level_at=T0 + timedelta(minutes=5), car_level_full=True)
     assert car_ended_holds_window(session, open_window_start=later, facts=full_since)
     room_since = CarFacts(car_level=60.0, car_level_at=T0 + timedelta(minutes=5))
-    assert not car_ended_done_for_session(record, room_since)
+    assert not car_ended_done_for_session(record, room_since, at=later)
     assert not car_ended_holds_window(session, open_window_start=later, facts=room_since)
     # A record of a person's charge, or one where a level showed room at the end: the old rule.
     assert not car_ended_holds_window(ChargeSession(car_ended=CarEnded(at=T0)), open_window_start=later)
 
 
-def test_the_plan_done_flag_round_trips_and_an_older_record_reads_without_it() -> None:
-    session = ChargeSession(car_ended=CarEnded(at=T0, plan_done=True))
+def test_a_plan_done_ends_at_its_bound() -> None:
+    session = ChargeSession(car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
+    assert car_ended_holds_window(session, open_window_start=MIDNIGHT - timedelta(minutes=1))
+    assert not car_ended_holds_window(session, open_window_start=MIDNIGHT)
+    assert not car_ended_holds_window(session, open_window_start=MIDNIGHT + timedelta(hours=2))
+
+
+def test_a_plan_for_another_need_and_a_level_with_room_end_it_in_the_core() -> None:
+    session = ChargeSession(owner="plan", car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
+    same, _ = decide(session, ev.PlanInstalled(window_open=False), T0 + timedelta(minutes=5))
+    assert same.car_ended.plan_done, "a replan for new prices keeps it"
+    other, _ = decide(session, ev.PlanInstalled(window_open=False, need_changed=True), T0 + timedelta(minutes=5))
+    assert other.car_ended == CarEnded(at=T0), "the end itself stays: the window open then is still skipped"
+    room = ev.CarLevelRead(car_level=55.0, car_level_at=T0 + timedelta(minutes=30), car_level_full=False)
+    read, _ = decide(session, room, T0 + timedelta(minutes=31))
+    assert read.car_ended == CarEnded(at=T0)
+    older = ev.CarLevelRead(car_level=55.0, car_level_at=T0 - timedelta(minutes=30), car_level_full=False)
+    kept, _ = decide(session, older, T0 + timedelta(minutes=31))
+    assert kept.car_ended.plan_done, "a level from before the end says nothing new"
+
+
+def test_the_plan_done_bound_round_trips_and_an_older_record_reads_without_it() -> None:
+    session = ChargeSession(car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
     raw = session.to_dict()
-    assert raw["car_ended"]["plan_done"] is True
-    assert ChargeSession.from_dict(raw).car_ended == CarEnded(at=T0, plan_done=True)
+    assert raw["car_ended"]["plan_done_until"] == MIDNIGHT.isoformat()
+    assert ChargeSession.from_dict(raw).car_ended == CarEnded(at=T0, plan_done_until=MIDNIGHT)
     plain = ChargeSession(car_ended=CarEnded(at=T0)).to_dict()
-    assert "plan_done" not in plain["car_ended"], "the shape an earlier build reads"
+    assert "plan_done_until" not in plain["car_ended"], "the shape an earlier build reads"
     assert ChargeSession.from_dict(plain).car_ended == CarEnded(at=T0)
+    # The unbounded flag of a build before 3.0.0b9: read, and dropped (a plan done with no bound holds no window).
+    legacy = ChargeSession(car_ended=CarEnded(at=T0)).to_dict()
+    legacy["car_ended"]["plan_done"] = True
+    assert ChargeSession.from_dict(legacy).car_ended == CarEnded(at=T0)
 
 
 # -- the controller on a plain switch charger
@@ -83,13 +120,19 @@ class NoLevel:
         self.percent, self.read_at = percent, dt_util.utcnow()
 
 
-async def _ended(hass: HomeAssistant, timers: FakeScheduler, car: Any) -> World:
+async def _ended(hass: HomeAssistant, timers: FakeScheduler, car: Any, *, drew: bool = True) -> World:
     world = await pause_world(hass, timers)
     world.controller._soc_reader = car  # noqa: SLF001
     world.controller._car_drawing = lambda: False  # type: ignore[method-assign]  # noqa: SLF001
     await install_schedule(world.controller, two_windows())  # a kWh plan: no target
     await hass.async_block_till_done()
     assert world.controller.charging
+    if drew:
+        # The car drew in the charge before it stopped (the watch saw it).
+        world.controller._plan_watch.observe(  # noqa: SLF001
+            now=dt_util.utcnow(), plan_charge=True, control_on=True, drawing=True, connector_status=None,
+            held=False, balancing_paused=False, start_pending=False,
+        )
     await world.controller._async_plan_car_ended()  # noqa: SLF001 - the watch's five minutes
     await hass.async_block_till_done()
     await world.switch("off")
@@ -105,10 +148,92 @@ async def test_no_later_window_starts_a_car_that_ended_the_plans_charge_with_no_
     hass: HomeAssistant, timers: FakeScheduler, freezer: Any
 ) -> None:
     world = await _ended(hass, timers, NoLevel())
-    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    record = world.controller._runner.session.car_ended  # noqa: SLF001
+    assert record.plan_done
+    local = dt_util.as_local(record.at)
+    assert dt_util.as_local(record.plan_done_until) == datetime.combine(
+        local.date() + timedelta(days=1), datetime.min.time(), tzinfo=local.tzinfo
+    ), "the next local midnight"
+    assert world.controller.car_ended_done == {"until": record.plan_done_until}
     starts = len(world.starts)
     await _next_window(world, freezer)
     assert len(world.starts) == starts, "the plan is done for the plug-in"
+    await world.shutdown()
+
+
+async def test_a_car_that_refused_before_it_drew_skips_only_the_window_open_then(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    # A car whose own timer or departure schedule allows charging later refuses the 20:00 window before drawing:
+    # the 02:00 window still starts it.
+    world = await _ended(hass, timers, NoLevel(), drew=False)
+    record = world.controller._runner.session.car_ended  # noqa: SLF001
+    assert record is not None and not record.plan_done
+    assert world.controller.car_ended_done is None
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts + 1
+    await world.shutdown()
+
+
+async def test_a_plan_done_ends_at_the_next_local_midnight(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    local = dt_util.as_local(dt_util.utcnow())
+    freezer.move_to(local.replace(hour=22, minute=30, second=0, microsecond=0))
+    world = await _ended(hass, timers, NoLevel())
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    starts = len(world.starts)
+    await _next_window(world, freezer)  # 00:31: past midnight
+    assert len(world.starts) == starts + 1, "a new day charges the car again"
+    await world.shutdown()
+
+
+async def test_a_plan_for_another_departure_charges_the_car_again(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    world = await _ended(hass, timers, NoLevel())
+    assert world.controller.car_ended_done is not None
+    plan = world.controller.plan
+    assert plan is not None
+    await world.controller.async_install(replace(plan, departure=(dt_util.utcnow() + timedelta(days=1)).isoformat()))
+    await hass.async_block_till_done()
+    assert not world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert world.controller.car_ended_done is None
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts + 1
+    await world.shutdown()
+
+
+class StaleLevel(NoLevel):
+    """A car whose level was read long before the end, from `sensor.car_soc`."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__()
+        self.hass = hass
+        self.percent, self.read_at = 62.0, dt_util.utcnow() - timedelta(hours=6)
+        hass.states.async_set("sensor.car_soc", "62", {"unit_of_measurement": "%"})
+
+    def reads(self, percent: float) -> None:
+        super().reads(percent)
+        self.hass.states.async_set("sensor.car_soc", str(percent), {"unit_of_measurement": "%"})
+
+
+async def test_a_level_read_in_an_open_window_of_a_plan_without_a_target_starts_the_charge(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    car = StaleLevel(hass)
+    world = await _ended(hass, timers, car)
+    assert world.controller._runner.session.car_ended.plan_done, "a level six hours old shows nothing now"  # noqa: SLF001
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts, "held"
+    freezer.tick(timedelta(minutes=10))
+    car.reads(58.0)
+    await hass.async_block_till_done()
+    assert len(world.starts) == starts + 1, "the level shows room: the open window starts the car"
+    assert world.controller.car_ended_done is None
     await world.shutdown()
 
 
@@ -252,3 +377,21 @@ async def test_an_easee_car_that_completes_the_plans_charge_with_no_level_is_not
     await _later(hass, freezer, 75 * 60, step=60.0)
     assert commands.count("resume") == 1, "no later window resumes a car that ended the charge"
     await controller.async_shutdown()
+
+
+# -- the status line
+
+
+def test_the_status_line_and_what_an_older_app_gets_in_its_place() -> None:
+    from custom_components.spotnav.api.dashboard import _car_ended_done_until
+    from custom_components.spotnav.api.webhook import APP_READS_CAR_ENDED_DONE, _for_app
+    from custom_components.spotnav.planning.status_compose import STATUS_CODES
+
+    assert STATUS_CODES["car_ended_done"] == ("normal", ("until",))
+    assert _car_ended_done_until({"until": MIDNIGHT}) == MIDNIGHT
+    assert _car_ended_done_until(None) is None
+    line = {"code": "car_ended_done", "params": {"until": MIDNIGHT.isoformat()}}
+    body = {"ok": True, "status": {"tone": "normal", "lines": [line]}}
+    older = _for_app(body, {"action": "dashboard", "reads": ["car_ended_waiting"]})
+    assert older["status"]["lines"] == [{"code": "waiting_for_vehicle_update", "params": {}}]
+    assert _for_app(body, {"action": "dashboard", "reads": [APP_READS_CAR_ENDED_DONE]}) == body

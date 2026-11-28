@@ -51,7 +51,9 @@ Precedence (first match wins the headline; "add" rows append a fact line)
      car still drawing on a charge to its own limit: it charges until the car is full, at most until
      `until`) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
      the target, at `soc_percent` from delivered energy or an older reading, and takes nothing now: no window
-     starts it again until its level is read) > charging_after_departure{target, level, until, kwh, requested_kwh}
+     starts it again until its level is read) > car_ended_done{until} (the car stopped taking the plan's charge by
+     itself after it drew, with no level read to show room: no window starts it again before `until`, the local
+     midnight, a level read that shows room or a plan for another need; Start charges it now) > charging_after_departure{target, level, until, kwh, requested_kwh}
      (the departure passed short of the plan's need and the car charges on at once, at most until `until`
      (`execution/catch_up.py`): a target's `target` and the car's `level`, or for an energy need `kwh` delivered
      toward it and `requested_kwh`, the others null; under a hybrid headline it takes that headline's place) >
@@ -269,6 +271,10 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # known), `estimated` from delivered energy or a reading older than the end, and no window starts it again
     # until its level is read: a reading below the target charges it again, one at the target ends the plan.
     "car_ended_waiting": (TONE_NORMAL, ("soc_percent", "estimated")),
+    # The car stopped taking the plan's charge by itself after it drew, and no level read shows room: no window starts
+    # it again before `until` (the local midnight after the end), a level read that shows room, or a plan for another
+    # need or departure. A person's Start charges it now; clients say so.
+    "car_ended_done": (TONE_NORMAL, ("until",)),
     "plan_energy": (TONE_NORMAL, ("kwh",)),
     "plan_cost": (TONE_NORMAL, ("amount_minor", "currency")),
     # What the plan saves against charging the same energy now at full power (`amount_minor`, the minor unit,
@@ -742,6 +748,9 @@ class StatusFacts:
     car_ended_waiting: bool = False
     car_ended_soc_percent: float | None = None
     car_ended_estimated: bool = False
+    #: The car stopped taking the plan's charge by itself and the plan is done for the plug-in
+    #: (`ChargingController.car_ended_done`): when windows charge it again at the latest, else `None`.
+    car_ended_done_until: datetime | None = None
     #: Load balancing holds the charge back (`ChargingController.paused_by_balancing`): when it is tried again
     #: (`None`: as soon as there is room) and why there is no room (`SiteCapacityController.balancing_pause`).
     balancing_paused: bool = False
@@ -1136,6 +1145,10 @@ def _plan_headline(facts: StatusFacts) -> list[dict[str, Any]]:
                 estimated=facts.car_ended_estimated,
             )
         ]
+    if facts.car_ended_done_until is not None:
+        # The car ended the charge by itself and the plan is done for the plug-in: nothing starts it before `until`
+        # unless its level shows room or the need changes; Start charges it now.
+        return [_line("car_ended_done", until=aware_iso(facts.car_ended_done_until))]
     catch_up = _catch_up_line(facts)
     if catch_up is not None:
         return [catch_up]

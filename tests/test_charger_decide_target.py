@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -234,4 +235,33 @@ def test_car_ended_holds_charge() -> None:
     ],
 )
 def test_plan_done_for_session(full: bool, wait: dict[str, Any] | None, level: SocReading | None, done: bool) -> None:
-    assert car_ended.plan_done_for_session(full=full, wait=wait, reading=level, fresh_max_age_s=180.0) is done
+    assert car_ended.plan_done_for_session(full=full, wait=wait, reading=level, fresh_max_age_s=180.0, drew=True) is done
+    # A car that refused before it drew (its own timer or departure schedule), or refused battery probes: never done
+    # for the plug-in, only the window open then is skipped (final review, finding 2).
+    assert car_ended.plan_done_for_session(full=full, wait=wait, reading=level, fresh_max_age_s=180.0, drew=False) is False
+
+
+def test_a_plan_done_lasts_until_the_next_local_midnight() -> None:
+    zone = ZoneInfo("Europe/Stockholm")
+    assert car_ended.plan_done_until(datetime(2026, 11, 27, 20, 5, tzinfo=zone)) == datetime(2026, 11, 28, tzinfo=zone)
+    assert car_ended.plan_done_until(datetime(2026, 11, 27, 0, 0, tzinfo=zone)) == datetime(2026, 11, 28, tzinfo=zone)
+    # Across the autumn's clock change, still the local midnight.
+    bound = car_ended.plan_done_until(datetime(2026, 10, 24, 23, 30, tzinfo=zone))
+    assert bound == datetime(2026, 10, 25, tzinfo=zone) and bound.utcoffset() == timedelta(hours=2)
+
+
+def test_a_plan_for_another_need_or_departure_is_not_the_one_done() -> None:
+    from custom_components.spotnav.execution.controller.plan_record import ChargingPlan
+
+    base = ChargingPlan(
+        start="2026-11-27T20:00:00+00:00", end="2026-11-28T06:00:00+00:00", amps=16, energy_kwh=10.0,
+        departure="2026-11-28T07:00:00+00:00", auto_settings_revision=3,
+    )
+    assert car_ended.plan_need_changed(None, base)
+    # A replan for new prices (other windows, the energy left): the same need.
+    assert not car_ended.plan_need_changed(base, replace(base, start="2026-11-27T22:00:00+00:00", energy_kwh=7.5))
+    assert car_ended.plan_need_changed(base, replace(base, departure="2026-11-29T07:00:00+00:00"))
+    assert car_ended.plan_need_changed(base, replace(base, auto_settings_revision=4))
+    assert car_ended.plan_need_changed(base, replace(base, target_soc_percent=80.0))
+    manual = replace(base, auto_settings_revision=None)
+    assert car_ended.plan_need_changed(manual, replace(manual, energy_kwh=12.0))

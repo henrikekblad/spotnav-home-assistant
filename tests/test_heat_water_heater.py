@@ -91,16 +91,25 @@ def test_full_heat_is_the_element_drawing_and_then_idle_for_fifteen_minutes_whil
     rules.observe(NOON + 10 * MIN, on=True, power_w=200.0, **look)
     assert not rules.observe(NOON + 17 * MIN, on=True, power_w=5.0, **look)
     assert rules.observe(NOON + 32 * MIN, on=True, power_w=5.0, **look)
-    # The meter lost after a draw: the thermostat may have been satisfied anywhere in the outage, so an idle after it
-    # is no full heat until a draw is seen again (it would stamp the last full heat hours late).
+    # The meter lost after a draw for FULL_IDLE_FOR: the thermostat may have been satisfied anywhere in the outage, so
+    # an idle after it is no full heat until a draw is seen again (it would stamp the last full heat hours late).
     rules = Rules()
     rules.observe(NOON, on=True, power_w=2900.0, **look)
-    rules.observe(NOON + MIN, on=True, power_w=None, **look)
-    for minute in range(2, 40):
+    for minute in range(1, 17):
+        rules.observe(NOON + minute * MIN, on=True, power_w=None, **look)
+    for minute in range(17, 40):
         assert not rules.observe(NOON + minute * MIN, on=True, power_w=5.0, **look)
     rules.observe(NOON + 40 * MIN, on=True, power_w=2900.0, **look)
     assert not rules.observe(NOON + 41 * MIN, on=True, power_w=5.0, **look)
     assert rules.observe(NOON + 56 * MIN, on=True, power_w=5.0, **look)
+    # One lost reading near the end of the heat (a Zigbee plug, a Shelly reconnect) keeps the draw seen: an outage
+    # shorter than FULL_IDLE_FOR cannot hide a full heat by more than its own length (final review, finding 4).
+    rules = Rules()
+    rules.observe(NOON, on=True, power_w=2900.0, **look)
+    rules.observe(NOON + MIN, on=True, power_w=None, **look)
+    rules.observe(NOON + 2 * MIN, on=True, power_w=5.0, **look)
+    assert not rules.observe(NOON + 16 * MIN, on=True, power_w=5.0, **look)
+    assert rules.observe(NOON + 17 * MIN, on=True, power_w=5.0, **look)
 
 
 def test_with_a_tank_sensor_full_heat_is_sixty_degrees_for_ten_minutes_and_a_cold_tank_heats_at_once() -> None:

@@ -82,6 +82,7 @@
   "status.carEndedWaitingEstimate": "Auto lopetti latauksen noin {soc} %:ssa (arvio); odotetaan auton varaustasoa",
   "status.carEndedWaiting": "Auto lopetti latauksen {soc} %:ssa; odotetaan auton varaustasoa",
   "status.carEndedWaitingUnknown": "Auto lopetti latauksen; odotetaan auton varaustasoa",
+  "status.carEndedDone": "Auto lopetti latauksen itse. Suunnitelma lataa sen taas puolenyön jälkeen tai kun auton varaustaso näyttää, että tilaa on; paina Aloita, niin lataus alkaa nyt.",
   "status.carStartMade": "Auto ei ottanut virtaa vastaan; SpotNav käynnisti latauksen autossa",
   "status.pausedShort": "Automaattinen lataus on keskeytetty.",
   "status.planEnergy": "{kwh} kWh",

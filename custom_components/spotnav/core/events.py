@@ -354,9 +354,10 @@ class CarEnded(Event):
     wait_target: float | None = None
     wait_level: float | None = None
     wait_estimated: bool = False
-    #: The plan's charge only: the car is not shown full, the plan waits for no level, and no level read fresh then
-    #: showed room (`core.ownership.car_ended_done_for_session`).
-    plan_done: bool = False
+    #: The plan's charge only: until when the plan is done for the plug-in (the local midnight after the end; `None`: not
+    #: done): the car had drawn (or the charger said it finished), is not shown full, the plan waits for no level, and
+    #: no level read fresh then showed room (`core.ownership.car_ended_done_for_session`).
+    plan_done_until: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -460,10 +461,12 @@ class TopOffEnd(Event):
 @dataclass(frozen=True)
 class PlanInstalled(Event):
     """A new plan replaces the one in force: a top-off ends; with no window open now a balancing pause's wish
-    ends."""
+    ends. `need_changed`: the new plan is for another need or departure than the one in force, so a plan the car's own
+    end made done for the plug-in (`CarEnded.plan_done_until`) is done no more."""
 
     kind: ClassVar[str] = "plan_installed"
     window_open: bool = False
+    need_changed: bool = False
 
 
 @dataclass(frozen=True)
