@@ -20,7 +20,8 @@ export const HOUSE_CLASSES = {
   bars: "spotnav-house-bars",
   bar: "spotnav-house-bar",
   barForecast: "spotnav-house-bar-forecast",
-  forecastTick: "spotnav-house-forecast-tick",
+  forecastLine: "spotnav-house-forecast-line",
+  forecastEdge: "spotnav-house-forecast-edge",
   forecastBands: "spotnav-house-forecast-bands",
   forecastBand: "spotnav-house-forecast-band",
   carBar: "spotnav-house-car-bar",
@@ -292,19 +293,33 @@ export const HOUSE_STYLES = `
   .${H.heatBar}.${H.heatForecast} {
     opacity: 0.55;
   }
-  .${H.forecastTick} {
+  /* The median: one smooth line over the bars, in the text colour so it reads on a light and a dark card. */
+  .${H.forecastLine} {
+    fill: none;
     stroke: var(--primary-text-color, #212121);
-    stroke-width: 1.5;
+    stroke-width: 1.6;
     stroke-linecap: round;
-    opacity: 0.75;
+    stroke-linejoin: round;
+    opacity: 0.85;
+    pointer-events: none;
   }
-  /* The forecast's learnt band (p10 to p90) behind the bars: a light tint of the part's own colour. */
+  /* The learnt band (p10 to p90): one smooth translucent area over the bars, so past and forecast bars show through,
+     with a thin edge. The text colour is white on a dark card and dark on a light one. */
   .${H.forecastBand} {
-    fill: var(--spotnav-house-colour);
-    opacity: 0.2;
+    fill: var(--primary-text-color, #212121);
+    opacity: 0.16;
+    pointer-events: none;
   }
-  .${H.forecastBand}[data-part="heat"] {
-    fill: var(--spotnav-heat-colour);
+  .${H.forecastEdge} {
+    fill: none;
+    stroke: var(--primary-text-color, #212121);
+    stroke-width: 1;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .${H.forecastEdge}[data-part="heat"] {
+    stroke: var(--spotnav-heat-colour);
+    opacity: 0.9;
   }
   .${H.sunArea} {
     fill: var(--spotnav-sun-colour);
@@ -560,7 +575,8 @@ export const HOUSE_STYLES = `
     }
     .${H.soc},
     .${H.sunRaw},
-    .${H.forecastTick} {
+    .${H.forecastEdge},
+    .${H.forecastLine} {
       stroke: CanvasText;
     }
   }

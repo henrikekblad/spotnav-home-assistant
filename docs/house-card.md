@@ -233,11 +233,11 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   them, on a kWh axis. Tap a bar or an hour for its figures; the arrow keys walk them.
 
   **The forecast** (*Forecast (median, band 10–90 %)* in the legend) is the median house forecast, the figure the
-  battery plan counts on: the short line over a past bar is the first median made for that hour, and a bar ahead is the
-  latest. Behind each hour's bar a light band shows where the hour usually lands, from the 10th to the 90th
-  percentile: SpotNav learns it from how far its own forecast has missed at that time of day over the last two weeks
+  battery plan counts on, drawn as one smooth line through the hours, over the bars: past hours show the first median made
+  for that hour, hours ahead (tomorrow's too) the latest. Over the bars a translucent band with a thin edge shows where
+  the hour usually lands, from the 10th to the 90th percentile: SpotNav learns it from how far its own forecast has missed at that time of day over the last two weeks
   (weekdays and weekends apart), so a measured bar ends inside the band about eight times in ten. The band appears once
-  a week of hours has been scored; until then only the line is drawn. Tap an hour to read the measured load, the
+  a week of hours has been scored; until then only the line is drawn. The line and the band break where an hour has no median rather than bridging it. Tap an hour to read the measured load, the
   forecast and the band.
   The car's planner counts on a more cautious figure, the 75th percentile with the day's own adjustment (a car left
   short is worse than a slightly dearer plan), so that figure sits above the outcome more often than not and is not
