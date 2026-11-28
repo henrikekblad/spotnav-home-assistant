@@ -205,7 +205,12 @@ def suggest_area(
     if catalogue is None or not isinstance(country, str) or not country.strip():
         return None
     code = country.strip().upper()
-    candidates = [entry.id for entry in catalogue.areas if code in (name.upper() for name in entry.countries)]
+    entries = [entry for entry in catalogue.areas if code in (name.upper() for name in entry.countries)]
+    # A supplier's own tariff (Tibber, easyEnergy, Zonneplan: a price that already holds VAT or tax) is a
+    # choice a person makes, never a guess: the country's market areas are suggested first, and a
+    # country with only such tariffs (Great Britain's Agile regions) still gets one.
+    market = [entry for entry in entries if not entry.included]
+    candidates = [entry.id for entry in (market or entries)]
     if not candidates:
         return None
     if len(candidates) == 1:

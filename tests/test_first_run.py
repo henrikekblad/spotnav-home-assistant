@@ -335,3 +335,23 @@ async def test_a_store_written_before_the_marker_existed_still_loads(hass) -> No
     await reopened.async_load()
     assert reopened.settings("a").area_id == "SE4"
     assert reopened.suggested("a") == ()
+
+
+@pytest.mark.parametrize(
+    ("country", "lat", "lon", "expected"),
+    [
+        ("DE", None, None, "DE-LU"),  # DE-TIBBER shares the country; Tibber's own tariff is never the guess
+        ("NL", None, None, "NL"),  # easyEnergy, Tibber and Zonneplan tariffs share it too
+        ("SE", 59.33, 18.07, "SE3"),
+        ("NO", 59.91, 10.75, "NO1"),
+    ],
+)
+def test_a_suppliers_own_tariff_is_never_the_suggested_area(country, lat, lon, expected) -> None:
+    import json
+    from pathlib import Path
+
+    from custom_components.spotnav.pricing.area_catalogue import parse_bundled
+
+    path = Path(__file__).parents[1] / "custom_components/spotnav/pricing/areas.json"
+    bundled = parse_bundled(json.loads(path.read_text(encoding="utf-8")))
+    assert suggest_area(bundled.catalogue, country, lat, lon) == expected
