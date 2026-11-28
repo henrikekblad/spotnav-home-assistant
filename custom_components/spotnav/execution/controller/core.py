@@ -7,7 +7,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import asdict, replace
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, UTC
 from typing import Any, TYPE_CHECKING
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -62,16 +62,7 @@ from ..phase_switching import PhaseSwitchState, STORE_KEY as PHASE_SWITCHING_STO
 from ..plan_car_ended import PlanChargeWatch
 from ..car_start import CarRefusalWatch, CarStartMemory
 from ..switched_current import SwitchedCurrent
-from ..target_stop import (
-    car_ended_full,
-    charge_ceiling_percent,
-    EstimateCheck,
-    LAPSE_CHARGING,
-    LAPSE_UNPLUGGED,
-    SOC_FRESH_MAX_AGE_S,
-    SocReading,
-)
-from .. import top_off
+from ..target_stop import EstimateCheck, LAPSE_CHARGING, LAPSE_UNPLUGGED, SocReading
 from ..window_hold import WindowHold
 from ..ownership_state import (
     BalancingMemory,
@@ -83,32 +74,13 @@ from ..ownership_state import (
     SafetyHold,
 )
 from ...core import events as core_events
-from ...core.ownership import (
-    car_ended_awaits_level,
-    car_ended_waits,
-    car_ended_holds_window as core_car_ended_holds_window,
-    car_ended_known_full,
-    car_ended_reads_level,
-    CarFacts,
-    NO_CAR_FACTS,
-    owner_as_sent,
-    SOC_DROP_PCT,
-    spotnav_owned,
-)
+from ...core.ownership import CarFacts, NO_CAR_FACTS, owner_as_sent, SOC_DROP_PCT, spotnav_owned
 from ...core.replay import CLOCK_TOLERANCE_S
-from ...core.session import (
-    CarEnded as EndedRecord,
-    ChargeSession,
-    OWNER_CHARGER_SELF,
-    OWNER_NONE,
-    SessionError,
-    STORED_VERSION,
-)
+from ...core.session import ChargeSession, OWNER_CHARGER_SELF, OWNER_NONE, SessionError, STORED_VERSION
 from ..ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_STORE_VERSION, store_key as coverage_key
 from ...core.migration import car_ended_from_keys, legacy_intent, legacy_owner, migrate_from_keys
 from ..session_runner import SessionRunner
 from .const import (
-    AUTOMATIC_STOP,
     CAR_PLUG_REFRESH_TICKS,
     CONNECTION_PLUGGED_IN,
     CONNECTION_UNPLUGGED,
@@ -125,10 +97,11 @@ from .const import (
     _CORE_OWNER_ORIGIN,
 )
 from .plan_record import ChargingPlan, _parse_datetime, stored_plan
-from .records import _carries_ownership_keys, _earlier_keys_newer, _ended_record, _record_view, store_key
+from .records import _carries_ownership_keys, _earlier_keys_newer, _record_view, store_key
 from .results import AutomaticGate
 from .values import _validate_stored_amps, ocpp_target_of
 from .balancing import Balancing
+from .car_ended import CarEnded
 from .car_refusal import CarRefusal
 from .core_feed import CoreFeed
 from .current import Current
@@ -151,8 +124,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class ChargingController(
-    CarRefusal, Install, Windows, Holds, Start, Stop, Current, Balancing, Phases, Solar, Retries, Target, TopOff,
-    CoreFeed, Diagnostics,
+    CarEnded, CarRefusal, Install, Windows, Holds, Start, Stop, Current, Balancing, Phases, Solar, Retries, Target,
+    TopOff, CoreFeed, Diagnostics,
 ):
     """Control one Home Assistant charger from SpotNav commands.
 
@@ -1428,410 +1401,6 @@ class ChargingController(
         """The last connection the charger reported in so many words (`None` until it said one since this
         controller started): what a status that now says nothing (a blip, a `Ready`) last said."""
         return self._plugged
-
-    def _car_ended_holds_window(self) -> bool:
-        """Whether the car ended a person's charge by itself in this plug-in (`async_note_car_ended`) and the
-        window open now is not to start it again.
-
-        Only a car known full (`core.ownership.car_ended_known_full`) keeps every later window of the plug-in from
-        starting it, unless its state of charge has dropped since by the hysteresis the sun's rules use
-        (`SOC_DROP_PCT`): the need grew. A car that only stopped drawing (its own timer, a preconditioning
-        pause, a fault, or a state of charge nobody can read) skips just the window already open then; a
-        later window charges it as planned."""
-        holds, facts = self._car_ended_hold()
-        if facts is not None:
-            self._core_car_facts = facts
-        return holds
-
-    def _car_ended_hold(self) -> tuple[bool, CarFacts | None]:
-        """`_car_ended_holds_window` without keeping its facts for the core's event: whether the window open now holds, and the car facts
-        it was decided on (`None` when no window is open or nothing ended). The rule is the core's
-        (`core.ownership.car_ended_holds_window`), on the car-ended record and the car facts read now."""
-        record = _ended_record(self._car_ended)
-        if record is None or self.plan is None:
-            return False, None
-        try:
-            windows = self.plan.windows
-        except ValueError:
-            return False, None
-        now = dt_util.utcnow()
-        open_start = next((start for start, end in windows if start <= now < end), None)
-        if open_start is None:
-            return False, None
-        facts = self._car_facts(record)
-        holds = core_car_ended_holds_window(ChargeSession(car_ended=record), open_window_start=open_start, facts=facts)
-        return holds, facts
-
-    def _car_plan_facts(self) -> CarFacts:
-        """The plan's part of the car facts (`core.ownership.CarFacts`): its target, its car, and the level a car read
-        at the end must have reached to be known full for it (the car's own ceiling when the plan charges to it, else
-        the target). None known with no plan."""
-        plan = self.plan
-        if plan is None:
-            return NO_CAR_FACTS
-        full_at = (
-            charge_ceiling_percent(self.vehicle_limit_percent(plan.vehicle_id))
-            if self.charges_to_vehicle_limit()
-            else plan.target_soc_percent
-        )
-        return CarFacts(plan_target=plan.target_soc_percent, plan_vehicle=plan.vehicle_id, plan_full_at=full_at)
-
-    def _car_facts(
-        self,
-        record: EndedRecord,
-        reads: Callable[[EndedRecord | None, CarFacts], bool] = car_ended_reads_level,
-    ) -> CarFacts:
-        """What the car-ended rule reads besides the record, read now: the plan's part, and the record's car's level
-        only when the rule reads it (`reads`: whether its need grew, or a level read since the end): a reading may move
-        and save its estimate's anchor."""
-        facts = self._car_plan_facts()
-        if not reads(record, facts) or self._soc_reader is None:
-            return facts
-        try:
-            reading = self._soc_reader(record.vehicle)
-        except Exception:  # noqa: BLE001 - an unreadable car says nothing new
-            _LOGGER.debug("car_facts: ignored failure (an unreadable car says nothing new)", exc_info=True)
-            return facts
-        if reading is None or reading.soc_percent is None:
-            return facts
-        read_at = None if reading.age_s is None else dt_util.utcnow() - timedelta(seconds=max(0.0, reading.age_s))
-        return replace(
-            facts,
-            car_level=reading.soc_percent,
-            car_level_at=read_at,
-            car_level_full=self._car_ended_level_full(reading),
-        )
-
-    @property
-    def car_ended_holds_charge(self) -> bool:
-        """Whether the car ended the plan's charge by itself and the window open now is not to start it again
-        (`_car_ended_holds_window`, a wait for its level among them): load balancing neither resumes nor probes a
-        plan's charge it holds back then. A charge that is not the plan's (a person's, the sun's) is not held here.
-
-        A wait for the car's level that ended (a level read below the target, a raised target) holds nothing more,
-        though the window open at the end would still skip a start: the charge control the watch's end leaves on lets
-        the car take what it wants then, and load balancing gives back the charge it holds back the same way."""
-        paused = self._balancing.charge
-        if self._balancing.paused and paused is not None and not paused[1]:
-            return False
-        holds, facts = self._car_ended_hold()
-        record = _ended_record(self._car_ended)
-        if (
-            holds
-            and facts is not None
-            and record is not None
-            and record.wait is not None
-            and not car_ended_known_full(record, facts)
-            and not car_ended_awaits_level(record, facts)
-        ):
-            return False
-        return holds
-
-    @property
-    def plug_in_generation(self) -> int:
-        """Which plug-in this is: changes with every plug-in and unplug this controller sees."""
-        return self._session_generation
-
-    def _car_ended_awaits_level(self) -> bool:
-        """Whether the plan waits for the car's level after the car ended its charge short of the target
-        (`_car_ended_wait`): every window holds, the one open then and every later one, until a level read after
-        the end says the car is below the target (`_car_ended_level_since`, by more than the margin a car that ended
-        a charge may read below its goal and still be full), the car is unplugged or plugged in again, the target is
-        raised above the one the car ended at, or a person starts the charge. A level read since at the target ends
-        the plan instead (`_enforce_target_locked`). The rule is the core's (`core.ownership.car_ended_awaits_level`).
-
-        Before, only the window open at the end was skipped and a later one started a car that took nothing (the
-        field night of 14 October: an estimate of 86 % against a target of 91 % for a car that was full)."""
-        record = _ended_record(self._car_ended)
-        if record is None or record.wait is None or self.plan is None:
-            return False
-        return car_ended_awaits_level(record, self._car_facts(record, car_ended_waits))
-
-    def _car_ended_level_since(self) -> SocReading | None:
-        """The car's level read after it ended the plan's charge (`_car_ended_at`), or `None`: a reading made after
-        it, or an estimate carried from one."""
-        ended_at = self._car_ended.at
-        if ended_at is None or self._soc_reader is None:
-            return None
-        try:
-            reading = self._soc_reader(self._car_ended.vehicle)
-        except Exception:  # noqa: BLE001 - an unreadable car says nothing new
-            _LOGGER.debug("car_ended_level_since: ignored failure (an unreadable car says nothing new)", exc_info=True)
-            return None
-        if reading is None or reading.soc_percent is None or reading.age_s is None:
-            return None
-        read_at = dt_util.utcnow() - timedelta(seconds=max(0.0, reading.age_s))
-        return reading if read_at > ended_at else None
-
-    def _car_ended_level_full(self, reading: SocReading) -> bool:
-        """Whether a level read after the car ended the plan's charge says it is full for the plan
-        (`target_stop.car_ended_full`)."""
-        plan = self.plan
-        return plan is not None and car_ended_full(
-            reading,
-            target_soc_percent=plan.target_soc_percent,
-            vehicle_max_percent=self.vehicle_limit_percent(plan.vehicle_id),
-        )
-
-    def car_ended_waits_for(self, *, target_percent: float | None, vehicle_id: str | None) -> bool:
-        """Whether the planner waits for the car's level rather than plan the target again
-        (`vehicle_update_wait`): the car ended the plan's charge short of the target with no level read then that
-        says it is full, for this car, and the target is not raised above the one it ended at. Whether a level was
-        read since is the planner's own (the reading's age)."""
-        wait = self._car_ended.wait
-        if wait is None or self._car_ended.at is None or target_percent is None:
-            return False
-        if self._car_ended.vehicle is not None and vehicle_id and self._car_ended.vehicle != vehicle_id:
-            return False
-        return target_percent <= wait["target"]
-
-    @property
-    def car_ended_wait(self) -> dict[str, Any] | None:
-        """For the status: the car ended the plan's charge and nothing since says its level is below the target, and
-        it is not drawing now. `{"soc_percent", "estimated", "target_percent"}`: the level it ended at (`None` when
-        none was known), whether that was an estimate, and the target then; `None` otherwise."""
-        wait = self._car_ended.wait
-        if wait is None or self._car_ended.at is None:
-            return None
-        level = self._car_ended_level_since()
-        if level is not None and not self._car_ended_level_full(level):
-            return None
-        if self._car_drawing_now():
-            return None
-        return {"soc_percent": wait["level"], "estimated": wait["estimated"], "target_percent": wait["target"]}
-
-    def _car_drawing_now(self) -> bool:
-        """Whether the car draws current now (`_car_drawing`); what cannot be read is not drawing."""
-        try:
-            return self._car_drawing() is True
-        except Exception:  # noqa: BLE001 - what cannot be read is not drawing
-            _LOGGER.debug("car_drawing_now: ignored failure (what cannot be read is not drawing)", exc_info=True)
-            return False
-
-    async def async_note_car_ended(self, vehicle_id: str | None = None) -> dict[str, Any]:
-        """The car ended a person's charge by itself (it is full, or stopped drawing): no window of the plan
-        starts it again in this plug-in unless its need grew (`_car_ended_holds_window`), and the sun's
-        rules wait afresh, as after a charge they ran that the car ended (`_seed_ended`): tried again after the
-        first retry from now, at once after a new plug-in. `vehicle_id` is the car whose state of charge is
-        read for it. Returns the record's facts for the core's `CarEnded` (fed by the execution boundary, whose
-        feed this is): the core's record is the one it decides from them."""
-        from ...site.solar_surplus import SolarConfig
-
-        async with self._lock:
-            now = dt_util.utcnow()
-            reading = None
-            if self._soc_reader is not None:
-                try:
-                    reading = self._soc_reader(vehicle_id)
-                except Exception:  # noqa: BLE001 - an unreadable car is a state of charge not known
-                    _LOGGER.debug("async_note_car_ended: ignored failure (an unreadable car is a state of charge not known)", exc_info=True)
-                    reading = None
-            # Only a read state of charge says whether the car is full (`core.ownership.car_ended_known_full`), never
-            # an estimate carried forward. A person's charge the car ended waits for nothing: only the plan's own
-            # charge does.
-            soc = None if reading is None or getattr(reading, "estimated", False) else reading.soc_percent
-            # A record kept from an earlier charge (its retry long past) must not let the sun start the car the
-            # watch just found full: the wait starts now.
-            retry_s = SolarConfig().ended_retry_s
-            self._solar_car_ended = {
-                "cause": "car_stopped",
-                "retry_at": (now + timedelta(seconds=retry_s)).isoformat(),
-                "next_retry_s": retry_s * 2.0,
-                "context": {
-                    "plugged_in_at": None if self._plugged_in_at is None else self._plugged_in_at.isoformat(),
-                    "soc_percent": soc,
-                    "limit_percent": None,
-                    "target_percent": None,
-                },
-            }
-            await self._async_save_quietly()
-            return {"soc": soc, "vehicle": vehicle_id}
-
-    @property
-    def car_ended_at(self) -> datetime | None:
-        """When the car last ended a charge by itself in this plug-in (a person's, or the plan's), or `None`."""
-        return self._car_ended.at
-
-    def set_car_ended_observer(self, observer: Callable[[str | None, bool], None] | None) -> None:
-        """Who is told when the car ended the plan's charge by itself: the car whose level was read, and whether
-        that level says it is full (the planner plans again, and the car is asked once for a fresh reading)."""
-        self._car_ended_observer = observer
-
-    def set_reading_asker(self, asker: Callable[[str | None], bool] | None) -> None:
-        """Who asks a car's integration to read the car again (`vehicle_refresh.async_ask_vehicle_update`): called
-        with the car when only an estimate says the target is reached, it answers whether a re-read was asked (a car
-        with nothing to re-read offers none). Without one, the estimate decides at once (`confirm_estimate`)."""
-        self._reading_asker = asker
-
-    @callback
-    def note_car_refused_probe(self) -> None:
-        """Load balancing's battery probes found the car taking nothing, in a row, with the charger saying so too
-        (`site/battery_probe.py`, `car_refused`): the car has ended the plan's charge by itself, though load balancing
-        holds that charge back and the watch (`PlanChargeWatch`) cannot see it. Handled as the watch's end, under the
-        lock (`_async_plan_car_ended`)."""
-        if self._shut_down:
-            return
-        self._async_spawn(
-            self._async_plan_car_ended(by_probe=True), "the car's end of the plan's charge, seen by the battery probe"
-        )
-
-    @callback
-    def _look_at_plan_charge_timer(self, _now: datetime) -> None:
-        self._car_plug_tick()
-        # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
-        self._look_at_car_start()
-        self._look_at_plan_charge()
-
-    @callback
-    def _look_at_plan_charge(self) -> None:
-        """One look at the plan's charge in an open window (`PlanChargeWatch`): the car ending it by itself is
-        handled under the lock (`_async_plan_car_ended`)."""
-        if self._shut_down:
-            return
-        in_window = self.plan is not None and self.top_off_until is None and self._open_window_end() is not None
-        facts = self.charge_progress_facts()
-        ended = self._plan_watch.observe(
-            now=dt_util.utcnow(),
-            plan_charge=in_window and self._is_plan_charge and not self._target_stopping,
-            control_on=self._control_on,
-            drawing=top_off.car_drawing(
-                connector_status=facts.connector_status,
-                current_a=facts.current_import_a,
-                power_mode=facts.power_mode,
-                power_w=facts.power_w,
-                idle_power_w=facts.idle_power_w,
-            ),
-            connector_status=facts.connector_status,
-            held=self.adapter.held_by_charger(),
-            balancing_paused=self._balancing.paused or self.balancing_stop_on_its_way,
-            start_pending=self.start_pending,
-            phase_switch_settling=self.phase_switch_settling,
-            restart_at=self.car_start_at,
-        )
-        if ended:
-            self._async_spawn(self._async_plan_car_ended(), "the car's end of the plan's charge")
-
-    async def _async_plan_car_ended(self, *, by_probe: bool = False) -> None:
-        """The car stopped taking the plan's charge by itself in an open window (`PlanChargeWatch`), or refused load
-        balancing's battery probes while it held that charge back (`by_probe`: the charge control is off then, and the
-        charge balancing holds back must be the plan's).
-
-        Decided again under the lock, as an automatic decision. The car-ended record (R3) starts now, as after a
-        person's charge: the window open now does not start the car again, and a later one does only when the car
-        was not read full. When its level (a reading, or the estimate from delivered energy) says it is full for the
-        plan (`car_ended_full`), the plan ends there: a target's stop, with its record, or a met need, and the windows
-        ahead are cleared, so nothing chases a car that takes no more. Otherwise the charge and the plan stay; the
-        car may have stopped for a reason of its own. Either way the observer is told once.
-        """
-        async with self._automatic(AUTOMATIC_STOP) as allowed:
-            plan = self.plan
-            if by_probe:
-                paused = self._balancing.charge
-                plan_charge = (
-                    self._balancing.paused
-                    and paused is not None
-                    and paused[1]
-                    and self.top_off_until is None
-                )
-            else:
-                plan_charge = self._is_plan_charge and self._control_on
-            if (
-                not allowed
-                or plan is None
-                or not plan_charge
-                or self._target_stopping
-                or self._open_window_end() is None
-            ):
-                return
-            vehicle_id = plan.vehicle_id
-            reading: SocReading | None = None
-            if self._soc_reader is not None:
-                try:
-                    reading = self._soc_reader(vehicle_id)
-                except Exception:  # noqa: BLE001 - an unreadable car is a state of charge not known
-                    _LOGGER.debug("async_plan_car_ended: ignored failure (an unreadable car is a state of charge not known)", exc_info=True)
-                    reading = None
-            full = car_ended_full(
-                reading,
-                target_soc_percent=plan.target_soc_percent,
-                vehicle_max_percent=self.vehicle_limit_percent(vehicle_id),
-            )
-            # Only a read state of charge makes the car known full for later windows
-            # (`core.ownership.car_ended_known_full`).
-            ended = CarEndedRecord(
-                at=dt_util.utcnow(),
-                soc=None if reading is None or reading.estimated else reading.soc_percent,
-                vehicle=vehicle_id,
-                wait=self._car_ended_wait_for(plan, reading, full),
-            )
-            wait_for = ended.wait
-            self._runner.feed(
-                core_events.CarEnded(
-                    plan=True,
-                    soc=ended.soc,
-                    vehicle=ended.vehicle,
-                    wait_target=None if wait_for is None else wait_for["target"],
-                    wait_level=None if wait_for is None else wait_for["level"],
-                    wait_estimated=False if wait_for is None else wait_for["estimated"],
-                ),
-            )
-            # Saved once decided: the core's record keeps the car's end.
-            await self._async_save_quietly()
-            _LOGGER.info(
-                "SpotNav charger %s: the car stopped taking the plan's charge by itself (%s%s)",
-                self.entry_id,
-                "full" if full else "not shown full",
-                "; it refused load balancing's probes" if by_probe else "",
-            )
-            wait = self._car_ended.wait
-            if wait is not None:
-                _LOGGER.info(
-                    "SpotNav charger %s: the car ended the charge at %s against a target of %.0f %%; no window starts "
-                    "it again until its level is read",
-                    self.entry_id,
-                    "an unknown level" if wait["level"] is None
-                    else f"{wait['level']:.0f} % ({'estimated' if wait['estimated'] else 'an older reading'})",
-                    wait["target"],
-                )
-                if wait["estimated"]:
-                    # Told as the charge's end, on the estimate: "Charging stopped at about 86 % (estimated), the
-                    # target is 91 %." A level read later tells the end again if it ends the plan.
-                    self._record_completion(
-                        "target",
-                        target_soc_percent=wait["target"],
-                        soc_percent=wait["level"],
-                        basis="estimate",
-                        reading_age_s=None if reading is None else reading.age_s,
-                    )
-            if full:
-                if plan.target_soc_percent is not None:
-                    self._target_stopping = True
-                    try:
-                        await self._target_stop_locked(reading, gated=True, car_ended=True)
-                    finally:
-                        self._target_stopping = False
-                else:
-                    await self._need_met_locked(completion="vehicle_full")
-            self._notify()
-        observer = self._car_ended_observer
-        if observer is not None:
-            try:
-                observer(vehicle_id, full)
-            except Exception:  # noqa: BLE001 - the charge is decided; telling it must not undo that
-                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", self.entry_id)
-
-    def _car_ended_wait_for(
-        self, plan: ChargingPlan, reading: SocReading | None, full: bool
-    ) -> dict[str, Any] | None:
-        """What the plan waits for after the car ended its charge (`_car_ended_wait`): only a plan with a target, for a
-        car whose level can be read at all, ended short of full on a level nobody read then (an estimate from
-        delivered energy, or a reading older than the end). `None` when the car is full, or read below the target
-        just now (a later window charges it as planned), or there is no level to wait for."""
-        if full or plan.target_soc_percent is None or reading is None or reading.soc_percent is None:
-            return None
-        if not reading.estimated and reading.age_s is not None and reading.age_s <= SOC_FRESH_MAX_AGE_S:
-            return None
-        return {"target": plan.target_soc_percent, "level": reading.soc_percent, "estimated": bool(reading.estimated)}
 
     def take_legacy_person_stop(self) -> bool:
         """A person's Stop an older release stored (`person_stopped`), once: the execution boundary takes it
