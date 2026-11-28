@@ -28,7 +28,7 @@ from ..regulator import (
     RegulatorDecision,
 )
 from ..site_capacity import PhaseName, SiteCapacityResult
-from .const import _WRITES_KEPT, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
+from .const import _WRITES_KEPT, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -149,6 +149,8 @@ class Lowering:
                 0,
                 previous,
                 None,
+                # Paused whole, from no current on record: the import target's pause is told apart by its reason.
+                target_pause=decision.reason in IMPORT_TARGET_REASONS,
             )
         except Exception:
             self._failed_switched_pauses.append((charger_entry_id, frozenset(decision.basis)))
@@ -542,9 +544,11 @@ class Lowering:
         yield_verdict: YieldVerdict | None,
         *,
         site_read_at: float | None = None,
+        target_pause: bool = False,
     ) -> RegulatedWrite:
         """The write of one charger's regulated current and what it means for its damper and the log; returns what
-        the charger's write path said."""
+        the charger's write path said. `target_pause`: the import target pauses a switch-only charger, whose
+        current is never on record (`_target_lowering` cannot tell): no fuse matter either."""
         # The charger's own write path owns the OCPP read-modify-write and stays best-effort; any
         # other adapter may refuse by policy, and then the fuse decides (stop or hold).
         write = await charger_controller.async_apply_regulated_current(
@@ -553,7 +557,10 @@ class Lowering:
             must_lower=(
                 is_import_overload(decision)
                 or damping.reason == "protection"
-                or (damping.reason == "urgent" and not self._target_lowering(decision, previous_setpoint))
+                or (
+                    damping.reason == "urgent"
+                    and not (target_pause or self._target_lowering(decision, previous_setpoint))
+                )
             ),
         )
         if not write.written:

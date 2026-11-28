@@ -7,7 +7,11 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.spotnav.execution.controller import RegulatedWrite
+from custom_components.spotnav.site.regulator import RegulatorDecision
+from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 from custom_components.spotnav.site.site_capacity_controller import START_CREDIT_S
+from custom_components.spotnav.site.site_capacity_controller.const import REASON_IMPORT_TARGET_PAUSED
 from custom_components.spotnav.site.site_capacity_controller.state import RaiseCredit
 
 from .test_lb_start_credit import _halo
@@ -38,7 +42,7 @@ async def test_reads_of_the_site_leave_a_start_credit_and_a_raise_credit_as_they
     halo.advance(START_CREDIT_S + 1.0)
     before = _credit_state(controller)
 
-    controller.capability_snapshot
+    assert controller.capability_snapshot is not None
     controller._most_restrictive_margin_by_charger(controller.result)  # noqa: SLF001
     controller._direction_known_for(charger)  # noqa: SLF001
 
@@ -64,7 +68,43 @@ async def test_a_read_does_not_stamp_a_write_on_an_open_raise_credit(
     damper.record_write(12.0)
     before = _credit_state(controller)
 
-    controller.capability_snapshot
+    assert controller.capability_snapshot is not None
 
     assert _credit_state(controller) == before
     assert controller._raise_credits[charger].writes == ((now, 16.0),)  # noqa: SLF001
+
+
+# -- 2. an import-target pause of a switch-only charger is no fuse matter
+
+
+class _SwitchedCharger:
+    """A switch-only charger in a charge whose every regulated write is recorded; the pause is refused."""
+
+    charging = True
+    start_pending = False
+    stop_settling = False
+
+    def __init__(self) -> None:
+        self.must_lower: list[bool] = []
+
+    async def async_apply_regulated_current(self, amps: float, *, must_lower: bool) -> RegulatedWrite:
+        self.must_lower.append(must_lower)
+        return RegulatedWrite("held", "refused", False)
+
+
+@pytest.mark.parametrize(
+    ("reason", "must_lower"),
+    [(REASON_IMPORT_TARGET_PAUSED, False), ("reducing_current_due_to_active_import_overload", True)],
+)
+async def test_a_switch_only_chargers_pause_is_a_must_lower_for_the_fuse_only(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, reason: str, must_lower: bool
+) -> None:
+    halo = await _halo(hass, monkeypatch)
+    charger = _SwitchedCharger()
+    decision = RegulatorDecision(proposed_current_a=0.0, reason=reason, limiting_phase="L1")
+
+    await halo.controller._async_pause_switch_only(  # noqa: SLF001
+        halo.charger.entry_id, charger, decision, RegulatorDamper()
+    )
+
+    assert charger.must_lower == [must_lower]
