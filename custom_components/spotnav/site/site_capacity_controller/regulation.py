@@ -307,7 +307,9 @@ class Regulation:
 
     def _build_requests(self, *, credit: bool = True, resolve: bool = True) -> list[ChargerRequest]:
         """One request per charger; with `credit`, a charger just started is credited with the draw the latest
-        result shows it took (`_credited_measurements`).
+        result shows it took (`_credited_measurements`). A read: the credits are reckoned as the next decision would
+        reckon them, and none is ended, stamped or recorded (`_with_credits(commit=False)`); only the decision itself
+        (`_compute_regulator_decisions`) moves them, so their timeline never depends on when the site was read.
 
         An "Automatic" single-phase charger (no phase chosen) is on the phase its own measured current shows it
         drawing on (`_followed_phase`), else, with `resolve`, on the phase with the least headroom in the latest
@@ -354,14 +356,26 @@ class Regulation:
             requests = resolve_worst_case_phases(requests, latest.measured_margin_a, self.site_phases)
         if not credit:
             return requests
-        return self._with_credits(requests)
+        return self._with_credits(requests, commit=False)
 
-    def _with_credits(self, requests: list[ChargerRequest]) -> list[ChargerRequest]:
+    def _with_credits(self, requests: list[ChargerRequest], *, commit: bool = True) -> list[ChargerRequest]:
         """`requests` (built without the credit) with a charger just started, or just raised, credited
-        (`_build_requests`)."""
+        (`_build_requests`). Without `commit` the credits' own state is left exactly as it was: what reckoning them
+        ends, stamps or records is undone."""
         site_a = self.result.measured_phase_current_a
-        credited = self._credited_measurements(requests, site_a)
-        credited = {**credited, **self._raise_credited_measurements(requests, site_a, credited)}
+        if commit:
+            credited = self._credited_measurements(requests, site_a)
+            credited = {**credited, **self._raise_credited_measurements(requests, site_a, credited)}
+        else:
+            tables = (self._start_credits, self._credited_a, self._raise_credits, self._raise_credited_a)
+            saved = [dict(table) for table in tables]
+            try:
+                credited = self._credited_measurements(requests, site_a)
+                credited = {**credited, **self._raise_credited_measurements(requests, site_a, credited)}
+            finally:
+                for table, kept in zip(tables, saved, strict=True):
+                    table.clear()
+                    table.update(kept)
         return [
             replace(request, measured_current_a=credited[request.charger_entry_id])
             if request.charger_entry_id in credited
