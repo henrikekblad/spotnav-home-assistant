@@ -177,3 +177,33 @@ def test_pairs_from_the_log_and_the_view() -> None:
     [[when, low, mid, high]] = shown["hours"]
     assert when == start.isoformat() and low < mid == 2.0 < high
     assert shown["band"]["form"] == FORM_ADDITIVE and "weekday/12" in shown["band"]["cells"]
+
+
+
+def test_the_house_forecasts_band_is_learnt_once_per_hour_and_scored_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`SiteHouseForecast.learnt_band`: the card's reads take the band held while nothing it is learnt from changed."""
+    from types import SimpleNamespace
+
+    from custom_components.spotnav.site import house_forecast
+
+    log = ForecastLog(tz=TZ)
+    for day in days_before(WINDOW_DAYS):
+        log.record_forecast(KIND_HOUSE_MEDIAN, {local(day, h): 1.0 for h in range(24)}, local(day, 0) - timedelta(hours=1))
+        for h in range(24):
+            log.record_actual(KIND_HOUSE_MEDIAN, local(day, h), 1.0 + (0.5 if h % 2 else -0.5))
+    site = SimpleNamespace(log=log, holidays=None, _bands={})
+    learnt: list[datetime] = []
+
+    def counted(pairs, now, tz, form, *, holidays=None):  # noqa: ANN001, ANN202
+        learnt.append(now)
+        return learn(pairs, now, tz, form, holidays=holidays)
+
+    monkeypatch.setattr(house_forecast, "learn_band", counted)
+    band_of = house_forecast.SiteHouseForecast.learnt_band
+    band = band_of(site, KIND_HOUSE_MEDIAN, NOW)  # type: ignore[arg-type]
+    again = band_of(site, KIND_HOUSE_MEDIAN, NOW + timedelta(minutes=5))  # type: ignore[arg-type]
+    assert band is not None and again is band and len(learnt) == 1
+    band_of(site, KIND_HOUSE_MEDIAN, NOW + timedelta(hours=1))  # type: ignore[arg-type]
+    assert len(learnt) == 2
+    # A kind never logged is learning.
+    assert band_of(site, "heat_kw", NOW) is None  # type: ignore[arg-type]

@@ -113,7 +113,7 @@ from .forecast_log import (
     DayReview,
     next_day_hours,
 )
-from .forecast_band import FORM_ADDITIVE, learn as learn_band, pairs_from_log, view as band_view
+from .forecast_band import FORM_ADDITIVE, ErrorBand, learn as learn_band, pairs_from_log, view as band_view
 from .heat_meter import HeatSplit, SiteHeatMeter, heat_split
 from .house_history import HourFlows, HouseHistory
 from .load_forecast import forecast_house_load, LoadForecast, WINDOW_DAYS
@@ -414,6 +414,8 @@ class SiteHouseForecast:
         self._outdoor_looked = False
         self.holiday_entity_id: str | None = None
         self.holidays: frozenset[date] | None = None
+        #: The learnt error bands by log kind, with what they were learnt from (`learnt_band`).
+        self._bands: dict[str, tuple[tuple[Any, ...], ErrorBand | None]] = {}
         self._holidays_day: date | None = None
         self._temperatures: dict[datetime, float] = {}
         self._for_hour: datetime | None = None
@@ -1026,11 +1028,28 @@ class SiteHouseForecast:
 
     # ---- what is shown
 
+    def learnt_band(self, kind: str, now: datetime) -> ErrorBand | None:
+        """The learnt error band of a log kind's first forecasts (`site/forecast_band.py`, additive: the house's
+        median, `KIND_HOUSE_MEDIAN`, or the heat pump's, `KIND_HEAT`); `None` while it is learning. Learnt again only
+        when the hour, the scored hours or the holidays change, so a card's reads cost nothing in between."""
+        pairs = pairs_from_log(self.log.hours(kind))
+        key = (
+            now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0),
+            self.log.tz,
+            len(pairs),
+            pairs[-1] if pairs else None,
+            self.holidays,
+        )
+        held = self._bands.get(kind)
+        if held is not None and held[0] == key:
+            return held[1]
+        band = learn_band(pairs, now, self.log.tz, FORM_ADDITIVE, holidays=self.holidays)
+        self._bands[kind] = (key, band)
+        return band
+
     def band_view(self, now: datetime) -> dict[str, Any]:
         """The median's learnt error band over its hours from the running one on, from the log's misses."""
-        band = learn_band(
-            pairs_from_log(self.log.hours(KIND_HOUSE_MEDIAN)), now, self.log.tz, FORM_ADDITIVE, holidays=self.holidays
-        )
+        band = self.learnt_band(KIND_HOUSE_MEDIAN, now)
         current = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
         hours = {} if self.median is None else self.median.by_hour()
         return band_view(band, {start: kw for start, kw in hours.items() if start >= current}).as_dict()
