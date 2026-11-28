@@ -91,6 +91,16 @@ def test_full_heat_is_the_element_drawing_and_then_idle_for_fifteen_minutes_whil
     rules.observe(NOON + 10 * MIN, on=True, power_w=200.0, **look)
     assert not rules.observe(NOON + 17 * MIN, on=True, power_w=5.0, **look)
     assert rules.observe(NOON + 32 * MIN, on=True, power_w=5.0, **look)
+    # The meter lost after a draw: the thermostat may have been satisfied anywhere in the outage, so an idle after it
+    # is no full heat until a draw is seen again (it would stamp the last full heat hours late).
+    rules = Rules()
+    rules.observe(NOON, on=True, power_w=2900.0, **look)
+    rules.observe(NOON + MIN, on=True, power_w=None, **look)
+    for minute in range(2, 40):
+        assert not rules.observe(NOON + minute * MIN, on=True, power_w=5.0, **look)
+    rules.observe(NOON + 40 * MIN, on=True, power_w=2900.0, **look)
+    assert not rules.observe(NOON + 41 * MIN, on=True, power_w=5.0, **look)
+    assert rules.observe(NOON + 56 * MIN, on=True, power_w=5.0, **look)
 
 
 def test_with_a_tank_sensor_full_heat_is_sixty_degrees_for_ten_minutes_and_a_cold_tank_heats_at_once() -> None:
@@ -459,6 +469,10 @@ def test_no_prices_or_loss_ever_keep_the_switch_off_over_eight_hours(seed: int, 
 
 @settings(max_examples=150, deadline=None)
 @given(seed=st.integers(0, 10**6), outages=OUTAGES, mode=st.sampled_from([MODE_METERED, MODE_TANK]))
+# The thermostat satisfied inside a ten-hour meter outage: a draw from before it once made the idle after it the last
+# full heat, stamped two hours late, and the next one came 24 h 4 min after the true one.
+@example(seed=225, outages=[(1, 235, "meter"), (256, 600, "meter")], mode=MODE_METERED)
+@example(seed=264938, outages=[(2688, 407, "meter"), (5925, 517, "meter"), (3550, 132, "meter"), (1076, 586, "meter")], mode=MODE_METERED)
 def test_where_full_heat_is_seen_the_tank_reaches_its_thermostat_within_every_24_hours(seed: int, outages, mode: str) -> None:
     """Metered: the thermostat itself is satisfied (the tank at its 65 °C) within every 24 hours. With a tank sensor,
     full heat is the tank at 60 °C: it is there within every 24 hours."""

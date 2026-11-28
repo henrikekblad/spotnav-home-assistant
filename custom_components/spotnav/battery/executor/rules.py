@@ -39,6 +39,11 @@ from .values import _tolerance
 class Rules:
     """The start and exit rules. A mixin of `Executor`, on its state and control."""
 
+    @property
+    def rearm_s(self) -> float:
+        """How long after a hand-back the control takes the battery again at the earliest (seconds)."""
+        return REARM_S if self.control.rearm_s is None else max(REARM_S, self.control.rearm_s)
+
     def _action_problem(self, inputs: ExecInputs, action: str) -> str | None:
         """Why the brand cannot run this action now (an AC charge policy that forbids grid charging)."""
         if not self.control.supports(action):
@@ -319,7 +324,7 @@ class Rules:
         budget = self._charge_budget(inputs)
         if budget is not None:
             return budget
-        rearm = REARM_S if self.control.rearm_s is None else max(REARM_S, self.control.rearm_s)
+        rearm = self.rearm_s
         if state.released_at is not None and (inputs.now - state.released_at).total_seconds() < rearm:
             return "rearm"
         for role, value, why in self.control.watched:

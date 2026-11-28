@@ -124,7 +124,10 @@ class Balancing(ChargerHost):
     def safety_gap_running(self) -> bool:
         """Whether the charge load balancing holds back was stopped for safety less than its gap ago
         (`safety_resume_gap_s`, growing with each safety stop of the plug-in): the core refuses its resume until then,
-        so the regulator does not ask, nor does the battery probe (one refused resume per pass otherwise)."""
+        so the regulator does not ask, nor does the battery probe (one refused resume per pass otherwise). A stop
+        stamped further in the future than its gap (the clock stepped back by more) is re-stamped now and kept
+        (`SessionRunner.observe_clock`): the charge is held one gap from the step, not until the clock is back."""
+        self._runner.observe_clock()
         session = self._runner.session
         return decide.safety_gap_running(
             held_for_safety=session.held_for_safety,
