@@ -182,6 +182,53 @@ def test_the_rated_power_is_the_highest_steady_one_and_only_rises() -> None:
     assert learned.rated_charge_kw == 4.0
 
 
+def _quarter(start: datetime, kw: float, soc_from: float, soc_to: float) -> Bucket:
+    bucket = Bucket(start=start)
+    bucket.battery_kwh, bucket.covered_s = kw * 0.25, 900.0
+    bucket.soc_start, bucket.soc_end = soc_from, soc_to
+    return bucket
+
+
+def test_a_single_quarter_hour_whose_soc_bears_it_out_lifts_the_rating_both_ways() -> None:
+    # A SolaX under Predbat (no rating read): a grid charge in single quarter hours at 9.3 kW, else 3.3 kW held twice
+    # in a row. 9.26 kW for a quarter hour is 2.3 kWh, 18 points of 12.3 kWh: the SoC moved 19.
+    learned = LearnedBattery()
+    learned.learn(
+        [*_run(T0, 3.3, 20.0, 6.5, 2), _quarter(T0 + timedelta(hours=2), 9.26, 25.0, 44.0),
+         *_run(T0 + timedelta(hours=4), -2.2, 80.0, -4.3, 2), _quarter(T0 + timedelta(hours=6), -6.0, 70.0, 57.0)],
+        NOW,
+        capacity_kwh=12.288,
+    )
+    assert (learned.rated_charge_kw, learned.rated_discharge_kw) == (9.3, 6.0)
+    assert learned.rating(True) == (9.3, "held")
+
+
+def test_a_single_quarter_hour_the_soc_does_not_bear_out_teaches_nothing() -> None:
+    learned = LearnedBattery()
+    spikes = [
+        _quarter(T0, 9.0, 25.0, 27.0),  # a meter that jumps: 2.2 kWh read, two points moved
+        _quarter(T0 + timedelta(hours=1), 9.0, 25.0, 25.0),  # no SoC movement at all
+        _quarter(T0 + timedelta(hours=2), 9.0, 44.0, 25.0),  # the SoC went the other way
+        _quarter(T0 + timedelta(hours=3), 9.0, 10.0, 90.0),  # far more than the energy can explain
+    ]
+    learned.learn(spikes, NOW, capacity_kwh=12.0)
+    assert learned.rated_charge_kw is None
+    # Without a size there is nothing to bear it out against.
+    learned.learn([_quarter(T0 + timedelta(hours=4), 9.0, 25.0, 43.0)], NOW)
+    assert learned.rated_charge_kw is None
+
+
+def test_the_learnt_rating_never_stands_above_what_the_inverter_or_the_plant_states() -> None:
+    from dataclasses import replace as replaced
+
+    learned = LearnedBattery()
+    learned.learn([_quarter(T0, 9.26, 25.0, 44.0)], NOW, capacity_kwh=12.288)
+    facts = replaced(_goodwe(), rated_charge_kw=None, rated_discharge_kw=None, inverter_charge_kw=8.0,
+                     plant_max_kw=10.0, sources={}, estimates=())
+    assert with_learned(facts, learned).rated_charge_kw == 8.0
+    assert with_learned(replaced(facts, inverter_charge_kw=None), learned).rated_charge_kw == 9.3
+
+
 def test_a_run_of_fully_measured_quarter_hours_only_counts_for_the_rated_power() -> None:
     learned = LearnedBattery()
     learned.learn(_run(T0, 6.0, 20.0, 1.0, 4, covered=600.0), NOW)
