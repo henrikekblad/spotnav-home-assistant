@@ -160,6 +160,10 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     Coexistence("rct_power", "RCT Power", ("rct_power",),
                 "RCT Power app: the inverter's own SOC target strategy and its grid charging (none readable)"),
     Coexistence("varta", "VARTA", ("varta_storage",), "VARTA's own self-consumption and the VARTA app (none readable)"),
+    # Predbat, the planner most LuxPower owners run in Great Britain, is found by its own states
+    # (`runtime.external_planner`), as for GivEnergy.
+    Coexistence("luxpower", "LuxPower", ("lxp_modbus",),
+                "LuxPower app and portal: AC charge and forced discharge time windows"),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),
     Coexistence("sonnen", "sonnen", ("sonnenbatterie",), "sonnen app: time-of-use and its own optimization mode", ("Tibber VPP [V]",)),

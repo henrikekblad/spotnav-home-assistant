@@ -493,6 +493,9 @@ PLAN_REASON = {
     "rct_power": "no_capacity",
     # VARTA's installed capacity carries a power unit and is not read, and it states no rating: learnt.
     "varta": "no_capacity",
+    # LuxPower states the size (Ah times the voltage) and the BMS's present limits as the ratings: the plan has all it
+    # needs.
+    "luxpower": None,
 }
 
 

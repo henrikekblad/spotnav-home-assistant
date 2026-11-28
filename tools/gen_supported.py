@@ -206,6 +206,7 @@ NAMES: dict[str, str] = {
     "sessy": "Sessy",
     "rct_power": "RCT Power",
     "varta_storage": "VARTA Storage",
+    "lxp_modbus": "LuxPower (Modbus)",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1067,6 +1068,17 @@ OVERVIEW: tuple[Overview, ...] = (
         "element firmware",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
+    ),
+    Overview(
+        "LuxPower (LXP hybrids; also EG4)",
+        "`lxp_modbus`, HACS (ant0nkr/luxpower-ha-integration), local Modbus through the WiFi dongle",
+        keys=("lxp_modbus",),
+        adapter="luxpower",
+        control="Not mapped: read only. The integration writes AC charge and forced discharge with their time windows; "
+        "none of them ends by itself",
+        note="The size is the battery's amp-hours times its voltage and the ratings are the BMS's present current limits, "
+        "estimates. AC charging or a forced discharge switched on, by the Lux app, Predbat or an automation, makes the "
+        "battery someone else's.",
     ),
     Overview(
         "Emaldo (cloud)",

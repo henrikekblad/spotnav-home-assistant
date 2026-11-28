@@ -4517,5 +4517,170 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "luxpower": {
+  "_source": "ant0nkr/luxpower-ha-integration 66d1315 (1.1.2): unique ids `<prefix>_<register>_<name>` with the default empty prefix, calculated entities `<prefix>_<registers>_<name>`, per-pack ones `<prefix>_batt_<serial>_<register>_<name>` (`entity.py`); manufacturer \"LuxpowerTek\". Not a real registry; built from the source.",
+  "platform": "lxp_modbus",
+  "manufacturer": "LuxpowerTek",
+  "battery": "sensor.lux_battery_flow",
+  "entities": [
+   {
+    "entity_id": "sensor.lux_battery_flow",
+    "unique_id": "_10_11_battery_flow",
+    "device": "lx",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_charge_power",
+    "unique_id": "_10_battery_charge_power",
+    "device": "lx",
+    "state": "1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_discharge_power",
+    "unique_id": "_11_battery_discharge_power",
+    "device": "lx",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_soc",
+    "unique_id": "_5_battery_soc",
+    "device": "lx",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_voltage",
+    "unique_id": "_4_battery_voltage",
+    "device": "lx",
+    "state": "52.0",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_capacity",
+    "unique_id": "_97_battery_capacity",
+    "device": "lx",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_bms_max_charge_current",
+    "unique_id": "_81_bms_max_charge_current",
+    "device": "lx",
+    "state": "100.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_bms_max_discharge_current",
+    "unique_id": "_82_bms_max_discharge_current",
+    "device": "lx",
+    "state": "100.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_charge_energy_total",
+    "unique_id": "_50_51_charge_energy_total",
+    "device": "lx",
+    "state": "2100.4",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_discharge_energy_total",
+    "unique_id": "_52_53_discharge_energy_total",
+    "device": "lx",
+    "state": "1950.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_ac_charge_energy_total",
+    "unique_id": "_48_49_ac_charge_energy_total",
+    "device": "lx",
+    "state": "800.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_ab1234_soc",
+    "unique_id": "_batt_ab1234_5_soc",
+    "device": "pack",
+    "state": "12",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.lux_ac_charging",
+    "unique_id": "_21_ac_charging",
+    "device": "lx",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.lux_forced_discharge",
+    "unique_id": "_21_forced_discharge",
+    "device": "lx",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.lux_on_grid_cut_off_soc",
+    "unique_id": "_105_on-grid_cut-off_soc",
+    "device": "lx",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.lux_off_grid_cut_off_soc",
+    "unique_id": "_125_off-grid_cut-off_soc",
+    "device": "lx",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "luxpower",
+   "soc_pct": 64.0,
+   "capacity_kwh": 10.4,
+   "rated_charge_kw": 5.2,
+   "rated_discharge_kw": 5.2,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

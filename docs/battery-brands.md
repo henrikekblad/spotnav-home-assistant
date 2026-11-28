@@ -254,6 +254,11 @@ Each is read from its integration's source and not yet tested on a battery: [tel
   locally. SpotNav reads the level and the battery power; with the integration's option for the unit's web pages on,
   also the inverter's energy into and out of the battery. The size and the ratings are learnt: the integration gives
   the installed capacity a power unit. No operating mode is readable.
+- **LuxPower** (LXP hybrids, also sold as EG4), with the HACS integration LuxPower Inverter (Modbus)
+  (ant0nkr/luxpower-ha-integration), locally through the WiFi dongle. SpotNav reads the level, the battery power, the
+  energy into and out of the battery and the on-grid cut-off; the size is the battery's amp-hours times its voltage and
+  the ratings are the BMS's present current limits, both estimates. While *AC Charging* or *Forced Discharge* is on
+  (set by the Lux app, Predbat or an automation) SpotNav shows the battery as run by someone else.
 
 ## FoxESS
 

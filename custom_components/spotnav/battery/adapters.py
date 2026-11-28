@@ -537,6 +537,22 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   is in Wh (register 1071 times 10) but the integration gives it the unit W. No rating, floor or mode is an entity (the
   `state` 0..7 is the unit's own BUSY, RUN, CHARGE, DISCHARGE, STANDBY, ERROR, PASSIVE and ISLANDING), so nothing is
   said of who runs it. The Varta Pulse Neo integration `varta_pulse_neo` (tobiasvoll) is another domain and not read.
+* LuxPower (LXP hybrids, also sold as EG4), `lxp_modbus` (ant0nkr/luxpower-ha-integration `66d1315`, 1.1.2, local Modbus
+  over the WiFi dongle's port 8000, read 2026-11-28): read only. Unique id `<prefix>_<register>_<name>`, the prefix the
+  person's (empty by default, so the id starts with `_`), the register the input or holding register and the name the
+  entity's English name lower-cased with spaces as underscores (`entity.py`); a calculated entity has its registers
+  joined (`10_11_battery_flow`), a per-pack entity `_batt_<serial>_` before them, which is never read; the device's
+  manufacturer "LuxpowerTek". The level is `5_battery_soc` (input 5, low byte). The battery's power is the calculated
+  `10_11_battery_flow` (W, discharge power input 11 less charge power input 10, `sensor_types.py`), discharge-positive,
+  so negated; sign from the source, unverified on a unit. The size is `97_battery_capacity` (Ah) times
+  `4_battery_voltage` (V) and the ratings the BMS's present limits `81_bms_max_charge_current` and
+  `82_bms_max_discharge_current` (A) times the same voltage, estimates as for Solinteg. The counters are the calculated
+  `50_51_charge_energy_total` and `52_53_discharge_energy_total` (kWh, all energy into and out of the battery; the "AC
+  Charge Energy Total" is grid charging alone). The floor is the number `105_on-grid_cut-off_soc` (holding 105, the end of
+  discharge on the grid; the off-grid cut-off is not it). The modes are the switches `21_ac_charging` (holding 21 bit 7,
+  grid charging in its time windows, which the Lux app, Predbat or an automation sets) and `21_forced_discharge` (bit
+  10), each free when off; Predbat itself is found by its own states (`runtime.external_planner`). Parallel slaves have
+  their master-only entities disabled, so their level reads disabled.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1826,10 +1842,39 @@ VARTA: Final = Adapter(
 )
 
 
+def _lxp(key: str, *domains: str) -> Match:
+    """`<prefix>_<register>_<name>`, the prefix the person's (empty by default): the key is the register and the name, a
+    per-pack entity's `_batt_<serial>_` never one of them."""
+    return _key(key, *domains, reject=r"_batt_")
+
+
+#: LuxPower through `lxp_modbus` (see the module): read only.
+LUXPOWER: Final = Adapter(
+    brand="luxpower",
+    label="LuxPower",
+    platforms=("lxp_modbus",),
+    facts={
+        "soc": _lxp("5_battery_soc"),
+        "capacity_ah": _lxp("97_battery_capacity"),
+        "voltage": _lxp("4_battery_voltage"),
+        "charge_current": _lxp("81_bms_max_charge_current"),
+        "discharge_current": _lxp("82_bms_max_discharge_current"),
+        "charged_total": _lxp("50_51_charge_energy_total"),
+        "discharged_total": _lxp("52_53_discharge_energy_total"),
+    },
+    modes=(
+        # Grid charging in its windows and a forced discharge, whoever set them (the Lux app, Predbat, an automation).
+        ModeRule(_lxp("21_ac_charging", "switch"), frozenset({"off"}), "AC charging"),
+        ModeRule(_lxp("21_forced_discharge", "switch"), frozenset({"off"}), "forced discharge", required=False),
+    ),
+    reserves=(ReserveSource(_lxp("105_on-grid_cut-off_soc", "number")),),
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER, VARTA,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER, VARTA, LUXPOWER,
 )
 
 
