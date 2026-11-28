@@ -19,8 +19,10 @@ from custom_components.spotnav.const import (
 )
 from custom_components.spotnav.diagnostics import entry_diagnostics
 from custom_components.spotnav.site.measurement_source import PhaseMeasurementSource, source_to_dict
+from custom_components.spotnav.site.site_detection import apply_battery_candidate
 
 from .helpers import make_site_entry, set_current_sensor
+from .test_site_detection import Registry
 from .world import controller_of
 
 PHASES = ("L1", "L2", "L3")
@@ -323,3 +325,39 @@ async def test_an_unavailable_half_of_the_battery_pair_is_unusable_not_zero(hass
     value = controller.battery_aggregate_power()
 
     assert value is not None and value.value is None and value.problem == "missing"
+
+
+@pytest.mark.parametrize(
+    ("row", "entity_id", "reported_w", "charge_positive_w"),
+    [
+        # The cloud integration reports discharge-positive: 1500 W discharging is -1500 W charging.
+        ("emaldo", "sensor.emaldo_battery_battery_power", 1500.0, -1500.0),
+        # emaldo-local reports charge-positive, taken as it is.
+        ("emaldo_local", "sensor.emaldo_power_core_battery_power", 1500.0, 1500.0),
+    ],
+)
+async def test_a_battery_detected_from_an_emaldo_row_feeds_the_grid_sign_check(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, row: str, entity_id: str, reported_w: float, charge_positive_w: float
+) -> None:
+    # Final review, finding 5: Emaldo's two power signs are unverified on hardware. The site's sign check (the grid's,
+    # `sign_check.py`) reads the battery that a detected row sets like any other: it keeps a step out while the battery
+    # moves, so a step is never counted on the battery's sign, and the battery's figure is the row's sign applied.
+    r = Registry()
+    if row == "emaldo":
+        r.device("em", model="PC1-BAK15-HS10", manufacturer="Emaldo", entry="ec")
+        r.add("emaldo", "emaldo_battery_battery_power", "uid_battery_power", device_class="power", unit="W", device="em", entry="ec")
+    else:
+        r.device("pc", model="Power Core", manufacturer="Emaldo (community Rust driver)", entry="mq")
+        r.add("mqtt", "emaldo_power_core_battery_power", "emaldo-local:uid:battery_power", device_class="power", unit="W", device="pc", entry="mq")
+    [candidate] = r.detect().batteries
+    assert candidate.entity_id == entity_id
+    extra = apply_battery_candidate({}, candidate)
+    power(hass, entity_id, reported_w)
+    _entry, controller = await battery_site(hass, f"emaldo_sign_{row}", **extra)
+
+    assert controller.battery_aggregate_power().value == charge_positive_w
+    samples = []
+    monkeypatch.setattr(controller._grid_sign, "observe", lambda sample: samples.append(sample) or [])
+    controller._observe_grid_sign()
+    [sample] = samples
+    assert sample.battery_known and sample.battery is not None and sample.battery.value == charge_positive_w
