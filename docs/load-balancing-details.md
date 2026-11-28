@@ -101,7 +101,8 @@ With **Load balancing** on (see [Active load balancing](site-and-load-balancing.
   balancing holds the car at its minimum of 6 A until it is back." A reading that is merely unchanged
   while Home Assistant keeps hearing from the sensor is not a lost one. When the measurement is back the
   regulator works as before from its next pass, and raises the car by its usual damped steps, never
-  straight back to the old current. Like any other decision, this one waits while a meter reports too
+  straight back to the old current. The log warns when the hold begins and again every hour while it lasts,
+  and says when it ends. Like any other decision, this one waits while a meter reports too
   seldom or a charger is claimed by more than one site. The site's diagnostics count the times it
   happened, with the last (`measurement_lost`).
 - **A step up stops one amp short of the room there is**, so the car settles one step below the

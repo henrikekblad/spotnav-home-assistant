@@ -133,6 +133,7 @@ class SiteHost(Protocol):
     _measurement_lost_since: dict[str, float]
     _measurement_lost_stepped: set[str]
     _measurement_lost_steps: int
+    _measurement_lost_warned_at: dict[str, float]
     _measurement_unhealthy_since: float | None
     _other_phase_seen_live: bool
     _phase_conflict_charger: str | None

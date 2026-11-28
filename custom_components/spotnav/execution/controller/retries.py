@@ -22,6 +22,7 @@ from .const import (
     AUTOMATIC_STOP,
     OWED_CHECK_S,
     OWED_GIVE_UP_S,
+    OWED_NOT_LOADED_WARN_S,
     OWED_OUTAGE_GAP_S,
     START_RETRY_AFTER_S,
     STOP_CHECK_S,
@@ -38,6 +39,8 @@ else:
     ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
+#: The log levels `decide.owed_log_level` names.
+_LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING}
 
 
 class Retries(ChargerHost):
@@ -358,8 +361,9 @@ class Retries(ChargerHost):
         The charger is looked at every `OWED_CHECK_S`; once ready, the decision is taken again (`_async_settle_owed`),
         and after `OWED_GIVE_UP_S` it is given up on. Logged once per outage: a wait that begins within
         `OWED_OUTAGE_GAP_S` of the last one's end (a link that keeps dropping) is logged at debug level only. The log
-        says whether the charger is offline (its integration has loaded its entities, which are unavailable) or its
-        integration has not loaded yet."""
+        says whether the charger is offline (its integration has loaded its entities, which are unavailable: a
+        warning) or its integration has not loaded yet (right after a restart: info, and a warning only once the wait
+        outlasts `OWED_NOT_LOADED_WARN_S`)."""
         if current:
             self._owed_current = True
         else:
@@ -371,21 +375,40 @@ class Retries(ChargerHost):
         wait = decide.owed_wait(now=now, last_ended_at=self._owed_ended_at, gap_s=OWED_OUTAGE_GAP_S, waits=self._owed_waits)
         same_outage = wait.same_outage
         self._owed_waits = wait.waits
+        offline = self.adapter.offline()
         why = (
             "the charger is offline (its entities are unavailable)"
-            if self.adapter.offline()
+            if offline
             else "the charger is not ready yet (its integration has not loaded)"
         )
+        # An integration that has not loaded (right after a restart) loads within seconds: told at info level, and
+        # warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
+        level = _LEVELS[decide.owed_log_level(same_outage=same_outage, offline=offline)]
+        entry_id = self.entry_id
+        # Kept with this wait's watch, not on the controller: the warning still due for a wait told at info level.
+        quiet: list[str] = (
+            [
+                f"SpotNav charger {entry_id}: {what} was not sent and the charger is still not ready after "
+                f"{int(OWED_NOT_LOADED_WARN_S)} s (its integration has not loaded); it is decided again once it is"
+            ]
+            if level == logging.INFO
+            else []
+        )
         _LOGGER.log(
-            logging.DEBUG if same_outage else logging.WARNING,
+            level,
             "SpotNav charger %s: %s was not sent, %s; it is decided again once the charger is ready%s",
-            self.entry_id,
+            entry_id,
             what,
             why,
             f" (wait {self._owed_waits} of this outage)" if same_outage else "",
         )
+
+        @callback
+        def tick(now: datetime) -> None:
+            self._owed_tick(now, quiet)
+
         self._owed_cancel = async_track_time_interval(
-            self.hass, self._owed_tick, timedelta(seconds=OWED_CHECK_S), cancel_on_shutdown=True
+            self.hass, tick, timedelta(seconds=OWED_CHECK_S), cancel_on_shutdown=True
         )
 
     def _cancel_owed(self) -> None:
@@ -406,7 +429,7 @@ class Retries(ChargerHost):
         return self._owed_command or self._owed_current
 
     @callback
-    def _owed_tick(self, _now: datetime | None = None) -> None:
+    def _owed_tick(self, _now: datetime | None = None, quiet: list[str] | None = None) -> None:
         """Look at the charger once more for what is owed: a decision whose charger is ready now is taken again,
         a wait past `OWED_GIVE_UP_S` is given up on (a command owed while a window of the plan is open waits for the
         window's end)."""
@@ -430,6 +453,11 @@ class Retries(ChargerHost):
             # What was owed went out meanwhile (a later start wrote the current).
             self._cancel_owed()
             return
+        if quiet and decide.owed_late_warning_due(
+            ready=ready, since=since, now=dt_util.utcnow(), warn_s=OWED_NOT_LOADED_WARN_S
+        ):
+            # Told at info level when it began (`_owe`); still not ready, it is warned of once.
+            _LOGGER.warning("%s", quiet.pop())
         if tick.action == "settle":
             self._owed_command = self._owed_command and not tick.command
             self._owed_settling = True

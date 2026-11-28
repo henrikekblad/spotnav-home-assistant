@@ -235,6 +235,23 @@ def owed_wait(*, now: datetime, last_ended_at: datetime | None, gap_s: float, wa
     return OwedWait(same, waits + 1 if same else 1)
 
 
+OwedLevel = Literal["debug", "info", "warning"]
+
+
+def owed_log_level(*, same_outage: bool, offline: bool) -> OwedLevel:
+    """How a new wait is told: a wait of an outage already told at debug level; a charger that is offline (its
+    integration loaded, its entities unavailable) as a warning; one whose integration has not loaded yet (right after
+    a restart, it loads within seconds) at info level, warned of later only if it lasts (`owed_late_warning_due`)."""
+    if same_outage:
+        return "debug"
+    return "warning" if offline else "info"
+
+
+def owed_late_warning_due(*, ready: bool, since: datetime, now: datetime, warn_s: float) -> bool:
+    """Whether a wait told at info level is warned of now: the charger is still not ready `warn_s` after it began."""
+    return not ready and (now - since).total_seconds() >= warn_s
+
+
 OwedAction = Literal["none", "cancel", "settle", "keep", "give_up", "wait"]
 
 

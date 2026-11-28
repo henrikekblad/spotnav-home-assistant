@@ -247,7 +247,9 @@ def _easee(hass: HomeAssistant, status: str) -> None:
 async def test_a_car_that_finished_by_itself_is_not_resumed_at_the_next_windows(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """SN-7PME: an Easee charged the car full and said `completed`; each later window sent `resume` again."""
+    """SN-7PME: an Easee charged the car full and said `completed`; each later window sent `resume` again. With no
+    level of the car to read, no later window resumes it at all (`test_car_ended_done_for_session`); one with a
+    level read just now that shows room gets one try for the plan (below)."""
     controller = await _shaped_charger(hass, "easee")
     _easee(hass, "awaiting_start")
     commands = _easee_commands(hass)
@@ -259,7 +261,7 @@ async def test_a_car_that_finished_by_itself_is_not_resumed_at_the_next_windows(
     _easee(hass, "completed")  # the car is full
     await hass.async_block_till_done()
     await _walk(hass, freezer, 9000, step=60)
-    assert commands.count("resume") == 2, f"the window's start and one try for the plan, no more: {commands}"
+    assert commands.count("resume") == 1, f"the window's start, and no later window: {commands}"
 
 
 def _soc(level: list[float]) -> Any:
@@ -448,7 +450,10 @@ async def test_a_new_plan_does_not_pause_an_empty_charger(hass: HomeAssistant, f
 
 
 async def _completed_after_charging(hass: HomeAssistant, freezer: Any, plan: dict[str, Any]):
+    """An Easee that charged until `completed`, for a car whose level read just now shows room (so the plan's one
+    try at a later window stands)."""
     controller = await _shaped_charger(hass, "easee")
+    controller._soc_reader = _soc([60.0])  # noqa: SLF001
     _easee(hass, "awaiting_start")
     commands = _easee_commands(hass)
     await install_schedule(controller, plan)

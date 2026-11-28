@@ -54,6 +54,22 @@ def car_ended_wait_for(
     return {"target": target, "level": reading.soc_percent, "estimated": bool(reading.estimated)}
 
 
+def plan_done_for_session(
+    *, full: bool, wait: dict[str, Any] | None, reading: SocReading | None, fresh_max_age_s: float
+) -> bool:
+    """Whether the plan is done for the plug-in once the car stopped taking its charge by itself
+    (`core.ownership.car_ended_done_for_session`): not full, no wait for a level, and no level read just now (not an
+    estimate, at most `fresh_max_age_s` old) that shows room."""
+    fresh = (
+        reading is not None
+        and reading.soc_percent is not None
+        and not reading.estimated
+        and reading.age_s is not None
+        and reading.age_s <= fresh_max_age_s
+    )
+    return not full and wait is None and not fresh
+
+
 def car_ended_waits_for(
     wait: dict[str, Any] | None,
     *,

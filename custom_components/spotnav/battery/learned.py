@@ -11,8 +11,12 @@ the battery's energy and the SoC at the start and end of each) show it.
   (the last `MAX_SAMPLES` kept, one per run's end), and only when at least `MIN_SAMPLES` of them lie within
   `AGREE_SHARE` of that median: runs that disagree (a SoC that is not linear, a meter that lies) teach nothing.
 * **Rated power.** The highest power two consecutive fully measured quarter hours both held, charging and
-  discharging apart. It is a floor: the battery may well manage more than it was ever asked for, and the
-  plant's own limit shows in it. It only ever rises.
+  discharging apart, or a single fully measured quarter hour held where its SoC bears it out: with the size known,
+  the SoC moved the same way at least `SOC_AGREE_SHARE` and at most `1 / SOC_AGREE_SHARE` of what its energy
+  makes of that size (a meter that jumps moves no SoC). A plan that charges in single cheap quarter hours (Predbat on
+  a SolaX) never holds its full power twice in a row. It is a floor: the battery may well manage more than it was
+  ever asked for, and the plant's own limit shows in it. It only ever rises, and never stands above a limit the
+  inverter or the plant states (`with_learned`).
 * **The rating a battery stops at** (`charge_cap_kw`, `discharge_cap_kw`). A floor that only rises cannot correct a
   rating that is too high: a BMS' current limit times the voltage says what the cells allow (16 kW), not what the
   charger in front of them carries (6 kW), and a plan that counts on the first fills half of what it meant to. So a
@@ -109,6 +113,9 @@ FUSE_SHARE: Final = 0.85
 COLD_C: Final = 10.0
 #: A later saturated run moves the cap only when it differs from it by this share or more.
 CAP_MOVE_SHARE: Final = 0.05
+#: How closely a single quarter hour's SoC must bear out its energy for it to count for the rated power (see the
+#: module): the SoC moved at least this share of what the energy makes of the size, and at most its inverse.
+SOC_AGREE_SHARE: Final = 0.5
 
 
 @dataclass(slots=True)
@@ -150,16 +157,24 @@ class LearnedBattery:
 
     # ---- learning
 
-    def learn(self, buckets: Iterable[Bucket], now: datetime, round_trip: float | None = None) -> bool:
+    def learn(
+        self,
+        buckets: Iterable[Bucket],
+        now: datetime,
+        round_trip: float | None = None,
+        capacity_kwh: float | None = None,
+    ) -> bool:
         """Take in the quarter hours kept; `True` when something new was learnt. Idempotent over the same buckets.
-        The size counts the round trip learnt (`round_trip` stands in for it where given)."""
+        The size counts the round trip learnt (`round_trip` stands in for it where given); a single quarter hour's
+        SoC is checked against `capacity_kwh` (the size read), else the size learnt."""
         round_trip = self.round_trip_efficiency if round_trip is None else round_trip
+        capacity = capacity_kwh if capacity_kwh is not None and capacity_kwh > 0 else self.capacity_kwh
         ordered = sorted((b for b in buckets if b.end <= now), key=lambda b: b.start)
         changed = False
         for run in _runs(ordered, now):
             changed |= self._take_run(run, round_trip)
         changed |= self._take_saturated(ordered)
-        changed |= self._take_rated(ordered)
+        changed |= self._take_rated(ordered, capacity, round_trip)
         return changed
 
     def _take_saturated(self, ordered: list[Bucket]) -> bool:
@@ -205,17 +220,19 @@ class LearnedBattery:
         self.samples = sorted([*self.samples, (end, kwh)], key=lambda item: item[0])[-MAX_SAMPLES:]
         return True
 
-    def _take_rated(self, ordered: list[Bucket]) -> bool:
+    def _take_rated(self, ordered: list[Bucket], capacity: float | None, round_trip: float) -> bool:
         changed = False
         previous: float | None = None
         previous_end: datetime | None = None
         for bucket in ordered:
             kw = _mean_kw(bucket)
-            if kw is None or previous is None or previous_end != bucket.start or previous * kw <= 0:
-                previous, previous_end = kw, bucket.end
-                continue
-            held = round(min(abs(previous), abs(kw)), 1)
+            paired = kw is not None and previous is not None and previous_end == bucket.start and previous * kw > 0
+            pair = min(abs(previous), abs(kw)) if paired else 0.0  # type: ignore[arg-type]
+            single = abs(kw) if kw is not None and _soc_bears_out(bucket, kw, capacity, round_trip) else 0.0
             previous, previous_end = kw, bucket.end
+            if kw is None or max(pair, single) <= 0:
+                continue
+            held = round(max(pair, single), 1)
             if held > MAX_RATED_KW:
                 continue
             if kw > 0 and held > (self.rated_charge_kw or 0.0):
@@ -371,6 +388,20 @@ def _percentile(values: list[float], share: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * (at - low)
 
 
+def _soc_bears_out(bucket: Bucket, kw: float, capacity: float | None, round_trip: float) -> bool:
+    """Whether one fully measured quarter hour's SoC moved as its energy says for a battery of `capacity` (see the
+    module): a power a meter read but no cell took is no rating."""
+    if capacity is None or capacity <= 0 or abs(kw) < STEADY_KW or bucket.soc_start is None or bucket.soc_end is None:
+        return False
+    root = math.sqrt(min(1.0, max(0.5, round_trip)))
+    stored = bucket.battery_kwh * root if kw > 0 else bucket.battery_kwh / root
+    expected = stored / capacity * 100.0
+    moved = bucket.soc_end - bucket.soc_start
+    if expected * moved <= 0:
+        return False
+    return SOC_AGREE_SHARE * abs(expected) <= abs(moved) <= abs(expected) / SOC_AGREE_SHARE
+
+
 def _mean_kw(bucket: Bucket) -> float | None:
     """The battery's mean power over a fully measured quarter hour (kW, + charging), else `None`."""
     if bucket.covered_s < FULL_COVER_S:
@@ -433,12 +464,20 @@ def with_learned(facts: BatteryFacts, learned: LearnedBattery) -> BatteryFacts:
         estimates.append(EST_CAPACITY_LEARNED)
         sources["capacity"] = "learned"
     rated = False
-    for key, read, (seen, how) in (
-        ("rated_charge", facts.rated_charge_kw, learned.rating(True)),
-        ("rated_discharge", facts.rated_discharge_kw, learned.rating(False)),
+    for key, read, (seen, how), limits in (
+        ("rated_charge", facts.rated_charge_kw, learned.rating(True), (facts.inverter_charge_kw, facts.plant_max_kw)),
+        (
+            "rated_discharge",
+            facts.rated_discharge_kw,
+            learned.rating(False),
+            (facts.inverter_discharge_kw, facts.plant_max_kw),
+        ),
     ):
         if seen is None:
             continue
+        # Never above what the inverter or the plant states it carries (see the module).
+        stated = [kw for kw in limits if kw is not None and kw > 0]
+        seen = min([seen, *stated])
         # A rating worked out from the BMS's present current limit (`facts.EST_RATED_FROM_CURRENT`, "<A> x <V>") is
         # what the BMS allows now, which it lowers for its own reasons (near full or empty, cold, a setting): the
         # power the battery has been seen to hold is a truer floor, so the higher of the two counts. It is also only

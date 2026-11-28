@@ -1150,7 +1150,9 @@ class BatteryPlanShadow:
         log = self.site.house_forecast.log
         for hour in self.actuals.close_hours(now, tz):
             log.record_actual(KIND_BATTERY, hour, self.actuals.soc_at_hour_end(hour, tz))
-        if self._facts.battery_entity_id is not None and self.learned.learn(self.actuals.buckets.values(), now):
+        if self._facts.battery_entity_id is not None and self.learned.learn(
+            self.actuals.buckets.values(), now, capacity_kwh=self._facts.capacity_kwh
+        ):
             _LOGGER.debug("SpotNav battery plan: learnt %s", self.learned.view())
         params, _reason, _estimates = limited_params(*battery_params(self._facts), self._facts)
         # The stored energy's value and each day's money (`stored_value.py`), from the quarter hours completed.

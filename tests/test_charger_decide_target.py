@@ -219,3 +219,19 @@ def test_car_ended_holds_charge() -> None:
     assert car_ended.car_ended_holds_charge(True, waiting, below) is False
     # A raised target ends the wait too.
     assert car_ended.car_ended_holds_charge(True, waiting, replace(facts, plan_target=90.0, plan_full_at=90.0)) is False
+
+
+@pytest.mark.parametrize(
+    ("full", "wait", "level", "done"),
+    [
+        (False, None, None, True),  # no level to read (27 November: five windows, 0 kWh)
+        (False, None, reading(60.0, age_s=6 * 3600.0), True),  # a level from before the end shows nothing now
+        (False, None, reading(60.0, estimated=True), True),  # an estimate is no level read
+        (False, None, reading(60.0, age_s=30.0), False),  # read just now with room: the old rule
+        (False, None, reading(None), True),
+        (True, None, None, False),  # full: the plan ends instead
+        (False, {"target": 91.0, "level": 86.0, "estimated": True}, None, False),  # the wait for the level decides
+    ],
+)
+def test_plan_done_for_session(full: bool, wait: dict[str, Any] | None, level: SocReading | None, done: bool) -> None:
+    assert car_ended.plan_done_for_session(full=full, wait=wait, reading=level, fresh_max_age_s=180.0) is done

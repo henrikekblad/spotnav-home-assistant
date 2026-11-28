@@ -209,7 +209,8 @@ changes.
   loaded, but the charger itself is not reachable (an OCPP charge point whose link is down). SpotNav decides again
   once it is back. A link that keeps dropping is logged once per outage (until it has stayed up for half an hour);
   `controller.owed_wait.waits_this_outage` in the diagnostics counts the drops. "... the charger is not ready yet
-  (its integration has not loaded)" is the same right after a restart, before the charger's integration is there.
+  (its integration has not loaded)" is the same right after a restart, before the charger's integration is there:
+  an info line, since it loads within seconds, and a warning only if it is still not ready two minutes later.
   While the charger last said no car is plugged in, an offline moment starts nothing at all.
 - **"This charge control is already used by another SpotNav charger."** A charge control or current
   number can belong to only one SpotNav charger.

@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from ....const import DEFAULT_MIN_CURRENT_A
 from ...site_capacity import PhaseName, PhaseValue
@@ -114,6 +115,19 @@ def unhealthy_since(*, unhealthy: bool, since: float | None, now: float) -> floa
     if not unhealthy:
         return None
     return now if since is None else since
+
+
+def lost_hold_notice(
+    *, held: bool, warned_at: float | None, now: float, repeat_s: float
+) -> Literal["none", "mark", "warn"]:
+    """What a charger held at its minimum on a lost measurement is told on this pass: nothing while it is not held
+    (`none`), the first warning's time noted (`mark`: the step to the minimum warned of it), or the warning repeated
+    once `repeat_s` has passed since the last (`warn`), so a hold that lasts is noticed, at most that often."""
+    if not held:
+        return "none"
+    if warned_at is None:
+        return "mark"
+    return "warn" if now - warned_at >= repeat_s else "none"
 
 
 def above_minimum_by_state(

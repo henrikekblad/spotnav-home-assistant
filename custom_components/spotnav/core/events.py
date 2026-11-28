@@ -354,6 +354,9 @@ class CarEnded(Event):
     wait_target: float | None = None
     wait_level: float | None = None
     wait_estimated: bool = False
+    #: The plan's charge only: the car is not shown full, the plan waits for no level, and no level read fresh then
+    #: showed room (`core.ownership.car_ended_done_for_session`).
+    plan_done: bool = False
 
 
 @dataclass(frozen=True)

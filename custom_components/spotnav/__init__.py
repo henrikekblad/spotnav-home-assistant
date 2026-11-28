@@ -817,7 +817,12 @@ async def _async_setup_auto_preview(
 
     def _soc_moved() -> None:
         # New session or real progress, or the car's battery size or limit became known or changed: plan again from
-        # what is known now. A target's need and "Fill"'s room both follow the car's level and battery size.
+        # what is known now. A target's need and "Fill"'s room both follow the car's level and battery size. Not
+        # while the charger says the car is unplugged: a car driving reports a lower level every few minutes, and
+        # each plan for it was installed and armed for nothing (27 November: some 50 plans in six hours away);
+        # the plug-in plans again from the latest level (`AutoPlannerController.note_connection`).
+        if data.controller.known_connected is False:
+            return
         settings = settings_store.settings(entry_id)
         if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit:
             entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")

@@ -1683,7 +1683,7 @@ false
 "msg": "SpotNav charger entry_a: the stop was not sent, the charge control cannot be read yet"
 },
 {
-"log": "WARNING",
+"log": "INFO",
 "msg": "SpotNav charger entry_a: the stop outside the plan's windows was not sent, the charger is not ready yet (its integration has not loaded); it is decided again once the charger is ready"
 },
 {

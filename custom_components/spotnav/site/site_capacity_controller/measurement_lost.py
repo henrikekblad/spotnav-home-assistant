@@ -24,10 +24,11 @@ from ..site_capacity import PHASES, SiteCapacityResult
 from .decide.regulation import (
     above_minimum_by_state,
     fresh_readings_above_minimum,
+    lost_hold_notice,
     lost_long_enough,
     unhealthy_since,
 )
-from .const import MEASUREMENT_LOST_ABOVE_MINIMUM_A
+from .const import MEASUREMENT_LOST_ABOVE_MINIMUM_A, MEASUREMENT_LOST_REPEAT_S
 
 if TYPE_CHECKING:
     from .host import SiteHost as _Host
@@ -62,20 +63,53 @@ class MeasurementLost(_Host):
         """Note, per charger, since when the site's measurement has been lost for it, and forget it once it is
         read again: from then on the regulator decides as before (it may raise again by its own rules)."""
         now = self._yield_now()
+        entry_id, result = self.entry_id, self.result
         self._measurement_unhealthy_since = unhealthy_since(
-            unhealthy=self.result.state in UNHEALTHY_STATES, since=self._measurement_unhealthy_since, now=now
+            unhealthy=result.state in UNHEALTHY_STATES, since=self._measurement_unhealthy_since, now=now
+        )
+        stepped, lost_since, warned_at = (
+            self._measurement_lost_stepped,
+            self._measurement_lost_since,
+            self._measurement_lost_warned_at,
         )
         for charger_entry_id in list(self.config.get(CONF_CHARGER_ENTRY_IDS) or []):
-            if self._measurement_lost_failure(charger_entry_id, self.result) is None:
-                self._measurement_lost_stepped.discard(charger_entry_id)
-                if self._measurement_lost_since.pop(charger_entry_id, None) is not None:
-                    _LOGGER.info(
-                        "SpotNav site %s load balancing: the measurement is back for charger %s; regulated again",
-                        self.entry_id,
+            lost = self._measurement_lost_failure(charger_entry_id, result)
+            if lost is None:
+                held = charger_entry_id in stepped
+                stepped.discard(charger_entry_id)
+                warned_at.pop(charger_entry_id, None)
+                since = lost_since.pop(charger_entry_id, None)
+                if since is not None:
+                    # Said where the hold was said; a spell shorter than the grace (or one that held nothing) was
+                    # never told, so its end is not either.
+                    _LOGGER.log(
+                        logging.INFO if held else logging.DEBUG,
+                        "SpotNav site %s load balancing: the measurement is back for charger %s after %.0f s; "
+                        "regulated again",
+                        entry_id,
+                        charger_entry_id,
+                        now - since,
+                    )
+                continue
+            since = lost_since.setdefault(charger_entry_id, now)
+            notice = lost_hold_notice(
+                held=charger_entry_id in stepped,
+                warned_at=warned_at.get(charger_entry_id),
+                now=now,
+                repeat_s=MEASUREMENT_LOST_REPEAT_S,
+            )
+            if notice != "none":
+                if notice == "warn":
+                    _LOGGER.warning(
+                        "SpotNav site %s load balancing: the site's measurement is still lost (%s on %s) after "
+                        "%.0f min; charger %s is held at its minimum until it is back",
+                        entry_id,
+                        lost.kind,
+                        lost.phase,
+                        (now - since) / 60.0,
                         charger_entry_id,
                     )
-            else:
-                self._measurement_lost_since.setdefault(charger_entry_id, now)
+                warned_at[charger_entry_id] = now
 
     def _measurement_lost_due(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
         """How the measurement is lost for this charger on `result`, once it has been for `MEASUREMENT_LOST_GRACE_S`;

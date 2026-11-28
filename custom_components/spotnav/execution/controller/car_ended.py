@@ -327,6 +327,7 @@ class CarEnded(ChargerHost):
         ahead are cleared, so nothing chases a car that takes no more. Otherwise the charge and the plan stay; the
         car may have stopped for a reason of its own. Either way the observer is told once.
         """
+        entry_id = self.entry_id
         async with self._automatic(AUTOMATIC_STOP) as allowed:
             plan = self.plan
             paused = self._balancing.charge
@@ -364,6 +365,11 @@ class CarEnded(ChargerHost):
                 wait=self._car_ended_wait_for(plan, reading, full),
             )
             wait_for = ended.wait
+            # Not full, no level to wait for, and no level read fresh now that shows room: the plan is done for the
+            # plug-in until a level read later does (`core.ownership.car_ended_done_for_session`).
+            done = decide.plan_done_for_session(
+                full=full, wait=wait_for, reading=reading, fresh_max_age_s=SOC_FRESH_MAX_AGE_S
+            )
             self._runner.feed(
                 core_events.CarEnded(
                     plan=True,
@@ -372,13 +378,14 @@ class CarEnded(ChargerHost):
                     wait_target=None if wait_for is None else wait_for["target"],
                     wait_level=None if wait_for is None else wait_for["level"],
                     wait_estimated=False if wait_for is None else wait_for["estimated"],
+                    plan_done=done,
                 ),
             )
             # Saved once decided: the core's record keeps the car's end.
             await self._async_save_quietly()
             _LOGGER.info(
                 "SpotNav charger %s: the car stopped taking the plan's charge by itself (%s%s)",
-                self.entry_id,
+                entry_id,
                 "full" if full else "not shown full",
                 "; it refused load balancing's probes" if by_probe else "",
             )
@@ -387,7 +394,7 @@ class CarEnded(ChargerHost):
                 _LOGGER.info(
                     "SpotNav charger %s: the car ended the charge at %s against a target of %.0f %%; no window starts "
                     "it again until its level is read",
-                    self.entry_id,
+                    entry_id,
                     "an unknown level" if wait["level"] is None
                     else f"{wait['level']:.0f} % ({'estimated' if wait['estimated'] else 'an older reading'})",
                     wait["target"],
@@ -402,6 +409,12 @@ class CarEnded(ChargerHost):
                         basis="estimate",
                         reading_age_s=None if reading is None else reading.age_s,
                     )
+            if done:
+                _LOGGER.info(
+                    "SpotNav charger %s: no level read shows the car has room; no window starts it again in this "
+                    "plug-in until one does (a person's Start still charges it)",
+                    entry_id,
+                )
             if full:
                 if plan.target_soc_percent is not None:
                     self._target_stopping = True
@@ -417,7 +430,7 @@ class CarEnded(ChargerHost):
             try:
                 observer(vehicle_id, full)
             except Exception:  # noqa: BLE001 - the charge is decided; telling it must not undo that
-                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", self.entry_id)
+                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", entry_id)
 
     def _car_ended_wait_for(
         self, plan: ChargingPlan, reading: SocReading | None, full: bool

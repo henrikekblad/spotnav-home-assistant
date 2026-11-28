@@ -97,6 +97,9 @@ OWED_GIVE_UP_S: Final = 900.0
 #: One outage of a charger is logged once: a wait (`_owe`) that begins within this many seconds of the last one's end
 #: is the same outage (an OCPP link that drops every few minutes), logged at debug level only.
 OWED_OUTAGE_GAP_S: Final = 1800.0
+#: A command owed because the charger's integration has not loaded (not one that is offline) is told at info level:
+#: right after a restart it loads within seconds. Still not ready this many seconds later, it is warned of once.
+OWED_NOT_LOADED_WARN_S: Final = 120.0
 #: A window's start (its timer, a re-arm, a plug-in, an owed start settled) that leaves the charger not charging is
 #: decided again this many seconds after it, at most once each: a cloud error, a start the charger accepted and did
 #: not act on (Easee's `awaiting_start`). Never while the charger's own scheduler holds the charge, while its enable

@@ -176,3 +176,18 @@ def test_a_charge_above_its_minimum_by_what_the_site_knows(charging, pending, pa
 )
 def test_a_charge_above_its_minimum_by_its_own_reading(readings, above) -> None:
     assert d.fresh_readings_above_minimum(readings, max_age_s=120.0, minimum_a=6.0, above_a=1.0) is above
+
+
+@pytest.mark.parametrize(
+    ("held", "warned_at", "now", "notice"),
+    [
+        (False, None, 100.0, "none"),  # not held at its minimum: nothing to tell
+        (False, 0.0, 9000.0, "none"),
+        (True, None, 100.0, "mark"),  # the step warned of it: the time is noted
+        (True, 0.0, 3599.0, "none"),  # within the hour
+        (True, 0.0, 3600.0, "warn"),  # an hour on: told again
+        (True, 3600.0, 7199.0, "none"),
+    ],
+)
+def test_lost_hold_notice(held: bool, warned_at: float | None, now: float, notice: str) -> None:
+    assert d.lost_hold_notice(held=held, warned_at=warned_at, now=now, repeat_s=3600.0) == notice

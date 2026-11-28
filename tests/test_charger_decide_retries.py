@@ -305,3 +305,30 @@ def test_owed_current_written(
         )
         is written
     )
+
+
+@pytest.mark.parametrize(
+    ("same_outage", "offline", "level"),
+    [
+        (True, True, "debug"),  # an outage already told
+        (True, False, "debug"),
+        (False, True, "warning"),  # loaded, its entities unavailable
+        (False, False, "info"),  # not loaded yet: right after a restart it loads within seconds
+    ],
+)
+def test_owed_log_level(same_outage: bool, offline: bool, level: str) -> None:
+    assert decide.owed_log_level(same_outage=same_outage, offline=offline) == level
+
+
+@pytest.mark.parametrize(
+    ("ready", "after_s", "due"),
+    [
+        (False, 119.0, False),
+        (False, 120.0, True),
+        (False, 600.0, True),
+        (True, 600.0, False),  # ready: it is settled, not warned of
+    ],
+)
+def test_owed_late_warning_due(ready: bool, after_s: float, due: bool) -> None:
+    now = T0 + timedelta(seconds=after_s)
+    assert decide.owed_late_warning_due(ready=ready, since=T0, now=now, warn_s=120.0) is due
