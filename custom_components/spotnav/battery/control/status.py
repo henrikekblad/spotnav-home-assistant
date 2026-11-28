@@ -392,12 +392,8 @@ class Status:
         }
 
     def _integration_flag_block(self) -> dict[str, Any] | None:
-        try:
-            flag = self.integration_flag()
-        except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
-            _LOGGER.debug("integration_flag_block: ignored failure (diagnostics must never fail on one block)",
-                          exc_info=True)
-            return None
+        """The flag as the diagnostics show it. Never raises: the version's read catches its own failure."""
+        flag = self.integration_flag()
         return None if flag is None else flag.as_dict()
 
     def _carried_block(self) -> dict[str, str] | None:
