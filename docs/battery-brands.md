@@ -216,6 +216,24 @@ integration (level and power, and what each states of its size and floor: see
 battery plan can run in shadow. It has no control for them and writes nothing to them. Both are read from the
 integration's source and not yet tested on a battery: [tell us](supported.md) how yours reads.
 
+## Emaldo (read only)
+
+**Read only: Emaldo.** SpotNav reads an Emaldo battery (Power Core, Power Store) two ways, and writes nothing to it on
+either:
+
+- **Through Emaldo's cloud**, with the HACS integration ha-emaldo (wertigpar/ha-emaldo) and your Emaldo login. SpotNav
+  reads the level and the battery power; the size, the ratings and the round trip are learnt, as the integration
+  states no size or rating and its energy counters start again every day. Emaldo's own AI runs the battery all the
+  time, with the overrides you or an automation write into its plan, and Emaldo runs grid services (FCR, mFRR) with
+  it under its Grid Rewards plan, so SpotNav shows the battery as run by Emaldo and plans for it in shadow only.
+- **Locally, through emaldo-local** (johanneswilm/emaldo-local), a community driver on the unit's own module that
+  publishes to Home Assistant over MQTT. Its author calls it untested. SpotNav reads the level and the battery power
+  of the driver's device only; the rest is learnt. While the driver's own policy runs (optimize, charge, discharge or
+  idle) the battery is the driver's; in its hands-off mode (auto) it is free.
+
+Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
+[tell us](supported.md) how yours reads.
+
 ## FoxESS
 
 **FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): limits only, never run on a
