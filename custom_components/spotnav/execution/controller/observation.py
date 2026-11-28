@@ -4,6 +4,7 @@ a charger that forgot it, the phases a charge uses, and the readers told of ever
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import datetime, UTC
 from typing import Any
@@ -25,6 +26,8 @@ from ...core import events as core_events
 from ...core.ownership import SOC_DROP_PCT
 from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTERVAL, STOP_SETTLE_S
 from .plan_record import _parse_datetime
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class Observation:
@@ -176,6 +179,7 @@ class Observation:
         try:
             reading = self._soc_reader(plan.vehicle_id)
         except Exception:  # noqa: BLE001 - an unreadable car is a level not known
+            _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
             return None
         return None if reading is None else reading.soc_percent
 

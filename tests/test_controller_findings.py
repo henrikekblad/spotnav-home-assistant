@@ -216,3 +216,18 @@ async def test_a_plan_whose_instants_cannot_be_read_arms_no_window_instead_of_ra
     assert controller._timer_cancels == []  # noqa: SLF001
     controller.plan = None
     await controller.async_shutdown()
+
+
+async def test_a_failing_car_reader_leaves_a_debug_line_when_the_finished_level_is_read(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    Halo(hass)
+    controller = ChargingController(hass, "halo", dict(CONFIG), soc_reader=_failing_reader)
+    await controller.async_initialize()
+    controller.plan = _plan(target=85.0)
+    caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.execution.controller")
+
+    assert controller._finished_soc() is None  # noqa: SLF001
+    assert any(record.exc_info and "halo" in record.getMessage() for record in caplog.records)
+    controller.plan = None
+    await controller.async_shutdown()
