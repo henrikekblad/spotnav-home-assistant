@@ -329,6 +329,7 @@ class CarEnded:
         ahead are cleared, so nothing chases a car that takes no more. Otherwise the charge and the plan stay; the
         car may have stopped for a reason of its own. Either way the observer is told once.
         """
+        entry_id = self.entry_id
         async with self._automatic(AUTOMATIC_STOP) as allowed:
             plan = self.plan
             if by_probe:
@@ -389,7 +390,7 @@ class CarEnded:
             await self._async_save_quietly()
             _LOGGER.info(
                 "SpotNav charger %s: the car stopped taking the plan's charge by itself (%s%s)",
-                self.entry_id,
+                entry_id,
                 "full" if full else "not shown full",
                 "; it refused load balancing's probes" if by_probe else "",
             )
@@ -398,7 +399,7 @@ class CarEnded:
                 _LOGGER.info(
                     "SpotNav charger %s: the car ended the charge at %s against a target of %.0f %%; no window starts "
                     "it again until its level is read",
-                    self.entry_id,
+                    entry_id,
                     "an unknown level" if wait["level"] is None
                     else f"{wait['level']:.0f} % ({'estimated' if wait['estimated'] else 'an older reading'})",
                     wait["target"],
@@ -417,7 +418,7 @@ class CarEnded:
                 _LOGGER.info(
                     "SpotNav charger %s: no level read shows the car has room; no window starts it again in this "
                     "plug-in until one does (a person's Start still charges it)",
-                    self.entry_id,
+                    entry_id,
                 )
             if full:
                 if plan.target_soc_percent is not None:
@@ -434,7 +435,7 @@ class CarEnded:
             try:
                 observer(vehicle_id, full)
             except Exception:  # noqa: BLE001 - the charge is decided; telling it must not undo that
-                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", self.entry_id)
+                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", entry_id)
 
     def _car_ended_wait_for(
         self, plan: ChargingPlan, reading: SocReading | None, full: bool

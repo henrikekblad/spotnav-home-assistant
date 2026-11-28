@@ -56,13 +56,19 @@ class MeasurementLost:
                 self._measurement_unhealthy_since = now
         else:
             self._measurement_unhealthy_since = None
+        stepped, lost_since, warned_at = (
+            self._measurement_lost_stepped,
+            self._measurement_lost_since,
+            self._measurement_lost_warned_at,
+        )
+        entry_id, result = self.entry_id, self.result
         for charger_entry_id in list(self.config.get(CONF_CHARGER_ENTRY_IDS) or []):
-            lost = self._measurement_lost_failure(charger_entry_id, self.result)
+            lost = self._measurement_lost_failure(charger_entry_id, result)
             if lost is None:
-                held = charger_entry_id in self._measurement_lost_stepped
-                self._measurement_lost_stepped.discard(charger_entry_id)
-                self._measurement_lost_warned_at.pop(charger_entry_id, None)
-                since = self._measurement_lost_since.pop(charger_entry_id, None)
+                held = charger_entry_id in stepped
+                stepped.discard(charger_entry_id)
+                warned_at.pop(charger_entry_id, None)
+                since = lost_since.pop(charger_entry_id, None)
                 if since is not None:
                     # Said where the hold was said; a spell shorter than the grace (or one that held nothing) was
                     # never told, so its end is not either.
@@ -70,27 +76,25 @@ class MeasurementLost:
                         logging.INFO if held else logging.DEBUG,
                         "SpotNav site %s load balancing: the measurement is back for charger %s after %.0f s; "
                         "regulated again",
-                        self.entry_id,
+                        entry_id,
                         charger_entry_id,
                         now - since,
                     )
                 continue
-            since = self._measurement_lost_since.setdefault(charger_entry_id, now)
-            warned = self._measurement_lost_warned_at.get(charger_entry_id)
-            if charger_entry_id in self._measurement_lost_stepped and (
-                warned is None or now - warned >= MEASUREMENT_LOST_REPEAT_S
-            ):
+            since = lost_since.setdefault(charger_entry_id, now)
+            warned = warned_at.get(charger_entry_id)
+            if charger_entry_id in stepped and (warned is None or now - warned >= MEASUREMENT_LOST_REPEAT_S):
                 if warned is not None:
                     _LOGGER.warning(
                         "SpotNav site %s load balancing: the site's measurement is still lost (%s on %s) after "
                         "%.0f min; charger %s is held at its minimum until it is back",
-                        self.entry_id,
+                        entry_id,
                         lost.kind,
                         lost.phase,
                         (now - since) / 60.0,
                         charger_entry_id,
                     )
-                self._measurement_lost_warned_at[charger_entry_id] = now
+                warned_at[charger_entry_id] = now
 
     def _measurement_lost_due(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
         """How the measurement is lost for this charger on `result`, once it has been for `MEASUREMENT_LOST_GRACE_S`;

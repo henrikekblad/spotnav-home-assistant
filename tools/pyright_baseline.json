@@ -132,7 +132,7 @@
   "custom_components/spotnav/execution/chargers/webasto.py": 1,
   "custom_components/spotnav/execution/chargers/zaptec.py": 2,
   "custom_components/spotnav/execution/controller/balancing.py": 68,
-  "custom_components/spotnav/execution/controller/car_ended.py": 76,
+  "custom_components/spotnav/execution/controller/car_ended.py": 74,
   "custom_components/spotnav/execution/controller/car_refusal.py": 68,
   "custom_components/spotnav/execution/controller/connection.py": 50,
   "custom_components/spotnav/execution/controller/core.py": 3,

@@ -402,12 +402,20 @@ class Retries:
         # An integration that has not loaded (right after a restart) loads within seconds: told at info level, and
         # warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
         level = logging.DEBUG if same_outage else logging.WARNING if offline else logging.INFO
-        # Kept with this wait's watch, not on the controller: what was told at info level only, until warned of.
-        quiet: list[str] = [f"{what} was not sent"] if level == logging.INFO else []
+        entry_id = self.entry_id
+        # Kept with this wait's watch, not on the controller: the warning still due for a wait told at info level.
+        quiet: list[str] = (
+            [
+                f"SpotNav charger {entry_id}: {what} was not sent and the charger is still not ready after "
+                f"{int(OWED_NOT_LOADED_WARN_S)} s (its integration has not loaded); it is decided again once it is"
+            ]
+            if level == logging.INFO
+            else []
+        )
         _LOGGER.log(
             level,
             "SpotNav charger %s: %s was not sent, %s; it is decided again once the charger is ready%s",
-            self.entry_id,
+            entry_id,
             what,
             why,
             f" (wait {self._owed_waits} of this outage)" if same_outage else "",
@@ -453,15 +461,7 @@ class Retries:
         ready = self._charger_ready()
         if quiet and not ready and (dt_util.utcnow() - since).total_seconds() >= OWED_NOT_LOADED_WARN_S:
             # Told at info level when it began (`_owe`); still not ready, it is warned of once.
-            told = quiet.pop()
-            _LOGGER.warning(
-                "SpotNav charger %s: %s and the charger is still not ready after %s s (%s); it is decided again once "
-                "it is",
-                self.entry_id,
-                told,
-                int(OWED_NOT_LOADED_WARN_S),
-                "its entities are unavailable" if self.adapter.offline() else "its integration has not loaded",
-            )
+            _LOGGER.warning("%s", quiet.pop())
         command = self._owed_command and ready
         current = self._owed_current and ready and self.adapter.current_ready()
         if command or current:
