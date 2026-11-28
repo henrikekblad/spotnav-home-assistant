@@ -6,7 +6,7 @@ states; a provider only answers "this area's file for this market day" as a `"v"
 other. So every source is checked by one parser, the store keeps one format, and nothing that reads a
 [PriceDocument] knows where it came from.
 
-Nine providers, each fetched by this installation for its own use. None has an index: the publication schedule says
+Ten providers, each fetched by this installation for its own use. None has an index: the publication schedule says
 when a day is worth asking for ([schedule_authority]).
 
 * Nord Pool through Home Assistant's own `nordpool` integration ([NordPoolProvider], `providers/nordpool.py`):
@@ -27,9 +27,12 @@ when a day is worth asking for ([schedule_authority]).
 * easyEnergy's dynamic tariff through Home Assistant's own `easyenergy` integration ([EasyEnergyProvider],
   `providers/easyenergy.py`): the all-in price a customer is billed, on the Amsterdam day, for `NL-EASYENERGY` only;
 * a Tibber home's own price through Home Assistant's own `tibber` integration ([TibberProvider],
-  `providers/tibber.py`): the all-in price, on the country's day, for the Tibber areas (`SE-TIBBER`, ...).
+  `providers/tibber.py`): the all-in price, on the country's day, for the Tibber areas (`SE-TIBBER`, ...);
+* a sensor the person picked for an area, whose attributes list the prices ahead ([PriceSensorProvider],
+  `providers/price_sensor.py`): any integration without an action (Frank Energie, Nord Pool from HACS, EPEX Spot).
 
-[ProviderRouter] picks one per area ([choose_provider]): the PVPC integration for the PVPC area while one of its
+[ProviderRouter] picks one per area ([choose_provider]): the sensor the person picked for the area while it is
+there; the PVPC integration for the PVPC area while one of its
 entries is loaded; the Octopus integration for a GB area while an import meter's rates are there for it; the
 Zonneplan integration for the Zonneplan area while its tariff sensor is there; Nord Pool for an area Nord Pool trades while a `nordpool` config entry is loaded and has its `get_prices_for_date` action (Nord Pool from HACS has the same
 domain and no action, so it does not count); OMIE for Spain's and Portugal's day-ahead areas while an `omie` entry is
@@ -74,6 +77,7 @@ if TYPE_CHECKING:
     from .entsoe import EntsoeProvider
     from .nordpool import NordPoolProvider
     from .octopus import OctopusProvider
+    from .price_sensor import PriceSensorProvider
     from .omie import OmieProvider
     from .pvpc import PvpcProvider
     from .tibber import TibberProvider
@@ -83,7 +87,7 @@ _LOGGER = logging.getLogger(__name__)
 
 #: Which provider a file came from, as stored beside it (`"provider"` in the store's day entries). Files kept from
 #: before 2.0, when the SpotNav relay delivered prices, carry `"relay"`; no provider has that key any more.
-ProviderKey = Literal["nordpool", "entsoe", "pvpc", "octopus", "zonneplan", "omie", "energyzero", "easyenergy", "tibber"]
+ProviderKey = Literal["nordpool", "entsoe", "pvpc", "octopus", "zonneplan", "omie", "energyzero", "easyenergy", "tibber", "price_sensor"]
 
 #: How a provider's attempt for one file ended. An empty answer (Nord Pool's empty list, ENTSO-E's "no matching
 #: data") is `not_published`: the day is not out yet, which is not a failure.
@@ -119,6 +123,7 @@ FetchOutcome = Literal["fetched", "not_published", "failed"]
 #: * `tibber_unavailable`: no loaded `tibber` entry or its action is missing, no home's price sensor in the area's
 #:   currency, or no whole day held for today;
 #: * `tibber_error`: Tibber could not be reached or refused the login, or no answer in time;
+#: * `price_sensor_unavailable`: the sensor picked for the area is gone, or holds no whole day for today;
 #: * `fx_missing`: no ECB rate to convert a day priced in another currency (Octopus, in GBP) to EUR;
 #: * `source_missing`: no way to ask this provider for the area (no key, no route);
 #: * `not_published`: carried by a `not_published` outcome, never recorded as a failure;
@@ -147,6 +152,7 @@ FetchCode = Literal[
     "easyenergy_error",
     "tibber_unavailable",
     "tibber_error",
+    "price_sensor_unavailable",
     "fx_missing",
     "source_missing",
     "provider_refused",
@@ -181,6 +187,7 @@ TRANSPORT_CODES: frozenset[str] = frozenset(
         "easyenergy_error",
         "tibber_unavailable",
         "tibber_error",
+        "price_sensor_unavailable",
         "fx_missing",
         "source_missing",
     }
@@ -300,8 +307,10 @@ def choose_provider(
     energyzero_serves: bool = False,
     easyenergy_serves: bool = False,
     tibber_serves: bool = False,
+    price_sensor_serves: bool = False,
 ) -> ProviderKey | None:
-    """The rule, per area: the PVPC integration for the PVPC area while one of its entries is loaded; the Octopus
+    """The rule, per area: the sensor the person picked for the area, while it is there (their own choice comes
+    first); the PVPC integration for the PVPC area while one of its entries is loaded; the Octopus
     integration for a GB area while an import meter's rates are there for it; the Zonneplan integration for the
     Zonneplan area while its tariff sensor is there; the easyEnergy integration for easyEnergy's area while its
     action is there; the Tibber integration for a Tibber area while a home is priced in its currency; Nord Pool for
@@ -310,6 +319,8 @@ def choose_provider(
     Pool does); else ENTSO-E for an area the platform publishes while a key is set that it has not rejected; else
     none (the area has no source). No area is served by more than one of the first six, so their order is only
     for reading; for NL, Nord Pool comes before EnergyZero."""
+    if price_sensor_serves:
+        return "price_sensor"
     if pvpc_serves and pvpc_loaded:
         return "pvpc"
     if octopus_serves:
@@ -349,6 +360,7 @@ class ProviderRouter:
         energyzero: EnergyZeroProvider | None = None,
         easyenergy: EasyEnergyProvider | None = None,
         tibber: TibberProvider | None = None,
+        price_sensor: PriceSensorProvider | None = None,
     ) -> None:
         self._nordpool = nordpool
         self._entsoe = entsoe
@@ -359,6 +371,7 @@ class ProviderRouter:
         self._energyzero = energyzero
         self._easyenergy = easyenergy
         self._tibber = tibber
+        self._price_sensor = price_sensor
         self._nordpool_loaded = False
         self._pvpc_loaded = False
         # The integrations' entries as last seen ([entry_state]), for the notices; `None` until started.
@@ -396,7 +409,10 @@ class ProviderRouter:
             energyzero_serves=self._energyzero is not None and self._energyzero.serves(area_id),
             easyenergy_serves=self._easyenergy is not None and self._easyenergy.serves(area_id),
             tibber_serves=self._tibber is not None and self._tibber.serves(area_id),
+            price_sensor_serves=self._price_sensor is not None and self._price_sensor.serves(area_id),
         )
+        if key == "price_sensor" and self._price_sensor is not None:
+            return self._price_sensor
         if key == "pvpc" and self._pvpc is not None:
             return self._pvpc
         if key == "octopus" and self._octopus is not None:
@@ -453,6 +469,7 @@ class ProviderRouter:
             omie_route=self._omie is not None and self._omie.has_route(area_id),
             omie_ready=self._omie is not None and self._omie.serves(area_id),
             energyzero_ready=self._energyzero is not None and self._energyzero.serves(area_id),
+            price_sensor=self._price_sensor is not None and self._price_sensor.serves(area_id),
             supplier_route=any(
                 supplier is not None and supplier.has_route(area_id) for supplier in (self._easyenergy, self._tibber)
             ),
@@ -580,6 +597,8 @@ class ProviderRouter:
             )
         if self._entsoe is not None:
             self._unsubscribe.append(self._entsoe.add_key_listener(self._notify))
+        if self._price_sensor is not None:
+            self._unsubscribe.append(self._price_sensor.add_choice_listener(self._notify))
         return self.async_stop
 
     def _nordpool_moved(self) -> bool:

@@ -433,6 +433,7 @@ Your Home Assistant fetches the prices itself, from a source you add once ([Pric
 | Spain (day-ahead), Portugal | Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key) |
 | Spain – PVPC (regulated) | Home Assistant's built-in PVPC integration (Red Eléctrica) |
 | Great Britain – Octopus Energy, 14 regions | The Octopus Energy integration (HACS), your own meter |
+| Any area | A price sensor you pick (Frank Energie, Nord Pool or ENTSO-E from HACS, EPEX Spot, ...), whose attributes list the prices ahead |
 | Sweden, Norway, Germany and the Netherlands – Tibber | Home Assistant's built-in Tibber integration, your home's own all-in price |
 | Netherlands – easyEnergy | Home Assistant's built-in easyEnergy integration, easyEnergy's tariff as billed |
 | Netherlands – Zonneplan | Home Assistant's built-in Zonneplan integration (2026.12 or later) or the one from HACS, Zonneplan's dynamic tariff |

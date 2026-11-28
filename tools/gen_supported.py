@@ -1803,6 +1803,11 @@ def prices_section() -> list[str]:
                 ("Spain – PVPC (regulated)", "Home Assistant's built-in PVPC integration (Red Eléctrica)"),
                 ("Great Britain – Octopus Energy, 14 regions", "The Octopus Energy integration (HACS), your own meter"),
                 (
+                    "Any area",
+                    "A price sensor you pick (Frank Energie, Nord Pool or ENTSO-E from HACS, EPEX Spot, ...), whose "
+                    "attributes list the prices ahead",
+                ),
+                (
                     "Sweden, Norway, Germany and the Netherlands – Tibber",
                     "Home Assistant's built-in Tibber integration, your home's own all-in price",
                 ),

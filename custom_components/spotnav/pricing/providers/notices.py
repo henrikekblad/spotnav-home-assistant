@@ -11,6 +11,7 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 
 | Area | State | Notice |
 |---|---|---|
+| any | a price sensor picked for it and there | none |
 | PVPC | a `pvpc_hourly_pricing` entry loaded | none |
 | PVPC | an entry, not loaded | `pvpc_not_loaded` |
 | PVPC | no entry | `add_pvpc` |
@@ -139,6 +140,8 @@ class SourceFacts:
     #: Whether the area is a supplier's own tariff read through an integration's action (easyEnergy's, Tibber's),
     #: and whether that integration is there to ask.
     supplier_route: bool = False
+    #: Whether a sensor the person picked for the area is there.
+    price_sensor: bool = False
     supplier_ready: bool = False
 
 
@@ -182,6 +185,8 @@ def source_notice(facts: SourceFacts) -> ProviderNotice | None:
 
 def _own_notice(facts: SourceFacts) -> ProviderNotice | None:
     """The notice that gives the area a source of its own, `None` when it has one."""
+    if facts.price_sensor:
+        return None
     if facts.pvpc_route:
         if facts.pvpc_entry == "loaded":
             return None

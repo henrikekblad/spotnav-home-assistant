@@ -483,10 +483,12 @@
         "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied?",
         "data": {
           "area_id": "Prijsgebied",
+          "price_sensor": "Prijssensor (optioneel)",
           "entsoe_key": "ENTSO-E-sleutel (hele installatie, optioneel)",
           "entsoe_key_remove": "ENTSO-E-sleutel verwijderen"
         },
         "data_description": {
+          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan in de volgende stap de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied.",
           "entsoe_key": "Je eigen beveiligingssleutel voor het Transparency Platform van ENTSO-E. Daarmee halen prijsgebieden die Nord Pool niet verhandelt hun prijzen bij ENTSO-E. Eén sleutel voor de hele installatie; laat leeg om de opgeslagen sleutel te houden. Hij wordt nooit meer getoond. Met Nord Pool uit HACS, dat de ingebouwde vervangt, vul je de sleutel in en komen de prijzen van ENTSO-E."
         }
       },
@@ -527,6 +529,7 @@
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
       "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kan geen prijzen uit deze sensor lezen: de attributen moeten één lijst met tijden en prijzen hebben (of lijsten voor vandaag en morgen), en de eenheid moet de munt van dit gebied per kWh of MWh zijn.",
       "switch_load_incomplete": "Geef het nominale vermogen en de looptijd van de last op.",
       "switch_load_floor_pair": "De temperatuursensor en de laagste temperatuur horen bij elkaar: geef beide of geen van beide op.",
       "dc_charger_three_phase": "Een DC-lader wordt alleen driefasig aangestuurd: SpotNav schrijft het vermogen van drie fasen, dat op één fase drie keer de getelde stroom zou trekken. Kies 3.",

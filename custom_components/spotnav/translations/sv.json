@@ -483,10 +483,12 @@
         "description": "Priser för automationer som inte handlar om en bil, till exempel golvvärme eller tvättmaskin. Vilket elområde?",
         "data": {
           "area_id": "Elområde",
+          "price_sensor": "Prissensor (valfri)",
           "entsoe_key": "ENTSO-E-nyckel (hela installationen, valfri)",
           "entsoe_key_remove": "Ta bort ENTSO-E-nyckeln"
         },
         "data_description": {
+          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter i nästa steg. Lämna tomt för områdets vanliga källa.",
           "entsoe_key": "Din egen säkerhetsnyckel för ENTSO-E:s Transparency Platform. Med den hämtar områden som Nord Pool inte handlar sina priser från ENTSO-E. En nyckel för hela installationen; lämna tomt för att behålla den sparade. Den visas aldrig igen. Med Nord Pool från HACS, som ersätter den inbyggda, lägger du in nyckeln så kommer priserna från ENTSO-E."
         }
       },
@@ -527,6 +529,7 @@
       "fee_value_required": "Ange en egen siffra, eller välj förslaget.",
       "fee_no_suggestion": "Elområdet har inget förslag för den: ange en egen siffra eller välj inget.",
       "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kan inte läsa priser från den här sensorn: attributen måste ha en lista med tider och priser (eller listor för i dag och i morgon), och enheten måste vara områdets valuta per kWh eller MWh.",
       "switch_load_incomplete": "Ange lastens märkeffekt och drifttid.",
       "switch_load_floor_pair": "Temperaturgivaren och den lägsta temperaturen hör ihop: ange båda eller ingen.",
       "dc_charger_three_phase": "En DC-laddare styrs bara på tre faser: SpotNav skriver effekten för tre faser, som på en fas skulle dra tre gånger den ström som räknas. Välj 3.",

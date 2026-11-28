@@ -104,6 +104,7 @@ from .providers.nordpool import NordPoolProvider
 from .export_rates import ExportRates
 from .providers.octopus import OctopusProvider
 from .providers.omie import OmieProvider
+from .providers.price_sensor import PriceSensorProvider
 from .providers.pvpc import PvpcProvider
 from .providers.tibber import TibberProvider
 from .providers.zonneplan import ZonneplanProvider
@@ -1178,10 +1179,11 @@ async def async_setup_price_repository(
         return data.price_repository
     # Nord Pool through Home Assistant for the areas it trades while a `nordpool` entry is loaded; else ENTSO-E
     # with the installation's key; none otherwise (the area's notice says what to add). Spain's PVPC and the GB
-    # Agile regions are read from the PVPC and Octopus Energy integrations, and Zonneplan's tariff area from the
-    # Zonneplan integration, Spain's and Portugal's day-ahead prices from the OMIE integration and NL's from the
-    # EnergyZero one, easyEnergy's tariff area from the easyEnergy one and the Tibber areas from the Tibber one, when the person has added them. The bundled catalogue holds every provider's routes, so without
-    # it there is no provider.
+    # Agile regions are read from the PVPC and Octopus Energy integrations, Zonneplan's tariff area from a Zonneplan
+    # integration, Spain's and Portugal's day-ahead prices from the OMIE integration and NL's from the EnergyZero
+    # one, easyEnergy's tariff area from the easyEnergy one and the Tibber areas from the Tibber one, when the person
+    # has added them; a sensor the person picked for an area comes first. The bundled catalogue holds every
+    # provider's routes, so without it there is no provider.
     router = ProviderRouter(
         None if bundled is None else NordPoolProvider(hass, bundled, data.fx_rates, now=now),
         None if bundled is None else EntsoeProvider(hass, bundled, keys, data.fx_rates, now=now),
@@ -1192,6 +1194,7 @@ async def async_setup_price_repository(
         energyzero=None if bundled is None else EnergyZeroProvider(hass, bundled, now=now),
         easyenergy=None if bundled is None else EasyEnergyProvider(hass, bundled, now=now),
         tibber=None if bundled is None else TibberProvider(hass, bundled, data.fx_rates, now=now),
+        price_sensor=None if bundled is None else PriceSensorProvider(hass, bundled, keys, data.fx_rates, now=now),
     )
     repository = PriceRepository(hass, store=store, now=now, bundled=bundled, router=router)
     router.async_start(hass)

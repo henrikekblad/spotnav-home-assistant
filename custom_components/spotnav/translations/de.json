@@ -483,10 +483,12 @@
         "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone?",
         "data": {
           "area_id": "Preiszone",
+          "price_sensor": "Preissensor (optional)",
           "entsoe_key": "ENTSO-E-Schlüssel (ganze Installation, optional)",
           "entsoe_key_remove": "ENTSO-E-Schlüssel entfernen"
         },
         "data_description": {
+          "price_sensor": "Ein Sensor, dessen Attribute die kommenden Preise dieser Zone auflisten, aus einer Integration, die SpotNav nicht direkt liest (Frank Energie, Nord Pool aus HACS, EPEX Spot, …). Er geht allen anderen Quellen dieser Zone vor. Enthält sein Preis schon Mehrwertsteuer und Abgaben, schalte die Abgaben der Zone im nächsten Schritt aus. Leer lassen für die übliche Quelle der Zone.",
           "entsoe_key": "Dein eigener Sicherheitsschlüssel für die Transparency Platform von ENTSO-E. Damit erhalten Preiszonen, die Nord Pool nicht handelt, ihre Preise von ENTSO-E. Ein Schlüssel für die ganze Installation; leer lassen, um den gespeicherten zu behalten. Er wird nie wieder angezeigt. Mit Nord Pool aus HACS, das das eingebaute ersetzt, gibst du den Schlüssel ein und die Preise kommen von ENTSO-E."
         }
       },
@@ -527,6 +529,7 @@
       "fee_value_required": "Gib einen eigenen Wert ein oder wähle den Vorschlag.",
       "fee_no_suggestion": "Diese Preiszone hat dafür keinen Vorschlag: gib einen eigenen Wert ein oder wähle nichts.",
       "entsoe_key_rejected": "ENTSO-E hat diesen Schlüssel nicht akzeptiert. Prüfe ihn oder erzeuge einen neuen auf transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kann aus diesem Sensor keine Preise lesen: Seine Attribute brauchen eine Liste mit Zeiten und Preisen (oder Listen für heute und morgen), und seine Einheit muss die Währung der Zone pro kWh oder MWh sein.",
       "switch_load_incomplete": "Gib die Nennleistung und die Laufzeit der Last an.",
       "switch_load_floor_pair": "Temperatursensor und Mindesttemperatur gehören zusammen: gib beide oder keines an.",
       "dc_charger_three_phase": "Ein DC-Lader wird nur dreiphasig gesteuert: SpotNav schreibt ihm die Leistung von drei Phasen, die auf einer Phase den dreifachen gerechneten Strom ziehen würde. Wähle 3.",
