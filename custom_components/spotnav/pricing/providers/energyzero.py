@@ -48,7 +48,7 @@ DOMAIN: Final = "energyzero"
 ACTION: Final = "get_energy_prices"
 
 #: The first Home Assistant whose action takes `price_type` and `interval` and states each row's end.
-MIN_HA: Final = (2026, 10)
+MIN_HA: Final[tuple[int, int]] = (2026, 10)
 
 #: EnergyZero follows the day-ahead auction (13:00 Brussels).
 PUBLICATION: Final = AreaPublication(local_time=time(13, 0), tz="Europe/Brussels")
@@ -62,7 +62,8 @@ SRC: Final = "energyzero.nl"
 
 def ha_supports_action() -> bool:
     """Whether this Home Assistant's EnergyZero action has the price type and the quarter-hours SpotNav asks."""
-    return (MAJOR_VERSION, MINOR_VERSION) >= MIN_HA
+    running: tuple[int, int] = (int(MAJOR_VERSION), int(MINOR_VERSION))
+    return running >= MIN_HA
 
 
 class EnergyZeroProvider:
