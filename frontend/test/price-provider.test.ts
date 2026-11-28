@@ -154,6 +154,11 @@ describe("the source line", () => {
     ["pvpc", "Prices from PVPC (Home Assistant)"],
     ["octopus", "Prices from Octopus Energy (your own tariff)"],
     ["zonneplan", "Prices from Zonneplan (your tariff, tax and VAT included)"],
+    ["omie", "Prices from OMIE (via Home Assistant)"],
+    ["energyzero", "Prices from EnergyZero (via Home Assistant)"],
+    ["easyenergy", "Prices from easyEnergy (your tariff, tax and VAT included)"],
+    ["tibber", "Prices from Tibber (your tariff, as Tibber states it)"],
+    ["price_sensor", "Prices from a sensor you picked"],
   ])("names %s", async (key, text) => {
     const { element } = await open(dashboard(provider({ key, name: "x", url: "https://example.org/" }, null)));
     const line = priceSection(element).querySelector<HTMLElement>("[data-price-provider]");
@@ -174,6 +179,18 @@ describe("the source line", () => {
     const plain = await open(dashboard(null));
     expect(priceSection(plain.element).querySelector("[data-price-provider]")).toBeNull();
     expect(notice(plain.element)).toBeNull();
+  });
+
+  it.each([
+    ["omie", "Priser från OMIE (via Home Assistant)"],
+    ["energyzero", "Priser från EnergyZero (via Home Assistant)"],
+    ["easyenergy", "Priser från easyEnergy (ditt elpris, skatt och moms ingår)"],
+    ["tibber", "Priser från Tibber (ditt elpris, så som Tibber anger det)"],
+    ["price_sensor", "Priser från en sensor som du valt"],
+  ])("speaks Swedish for %s", async (key, text) => {
+    const { element } = await open(dashboard(provider({ key, name: "x", url: "https://example.org/" }, null)), { language: "sv" });
+    await settle();
+    expect(priceSection(element).querySelector("[data-price-provider]")?.textContent).toBe(text);
   });
 
   it("speaks Swedish", async () => {
@@ -335,7 +352,7 @@ describe("the notices", () => {
 
   it("has its words in every language", () => {
     const keys = Object.keys(TRANSLATIONS.en).filter((key) => key.startsWith("price.notice.") || key.startsWith("price.key.") || key.startsWith("price.provider."));
-    expect(keys.length).toBe(39);
+    expect(keys.length).toBe(44);
     for (const language of LANGUAGES) {
       const words = TRANSLATIONS[language] as Record<string, string>;
       for (const key of keys) {
