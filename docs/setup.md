@@ -232,7 +232,8 @@ choices later](#change-these-choices-later)).
 ### Sigenergy DC charger
 
 Sigenergy's DC charger (EVDC) on a hybrid inverter is added like any other charger, through the
-[Sigenergy ESS integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus) (2.0.3 or newer). In
+[Sigenergy ESS integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus) (2.0.4 or newer: earlier releases can lose writes for about ten minutes after a
+router restart). In
 **Automatic**, pick the device named after the inverter with **DC Charger** at the end: the
 integration's plant, inverter and battery devices are not offered. SpotNav suggests its Start and Stop
 buttons, its **Max Charging Power Limit** with **The charger's power limit in kW**, its total charged

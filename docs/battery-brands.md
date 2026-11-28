@@ -68,6 +68,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
 
 * The integration must allow writes (its own option; it is read-only by default and then drops every write
   without an error, which SpotNav notices: every write is read back).
+* Use the integration's release 2.0.4 or newer. Before it, writes after a router restart could time out silently for
+  about ten minutes; the checklist asks for the update until then (control goes on, every write is read back).
 * The plant's Remote EMS switch, Remote EMS control mode, charge and discharge limits and plant maximum power must be
   enabled in Home Assistant (they are disabled by default); for the export part also Grid Export Limitation. You do not
   have to do it by hand: see [Turning on the control entities](home-battery.md#turning-on-the-control-entities).

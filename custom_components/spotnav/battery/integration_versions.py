@@ -48,6 +48,12 @@ FLOORS: Final[tuple[VersionFloor, ...]] = (
         "write (wlcrs/huawei_solar#1495, #1493; fixed in 2.3.4).",
     ),
     VersionFloor(
+        "sigen", "2.0.4", blocks=False,
+        note="Before 2.0.4 writes after a router restart timed out silently for about ten minutes; 2.0.4 recycles a "
+        "dead link on a write timeout and expires queued commands after 10 s (TypQxQ/Sigenergy-Local-Modbus#526). "
+        "Every write is read back, so control goes on.",
+    ),
+    VersionFloor(
         "solis_modbus", "4.6.0", blocks=False,
         note="Before 4.6.0 Battery Power Net applies the sign twice on firmware that reports 33149/50 signed "
         "(S6-EH3P...-H): a discharge reads as a charge (Pho3niX90/solis_modbus#578). Which firmware does is not "

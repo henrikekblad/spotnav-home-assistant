@@ -112,3 +112,13 @@ def test_solis_modbus_before_4_6_0_is_flagged_for_the_battery_power_nets_sign() 
     assert flag is not None and not flag.blocks and flag.need == f"{NEED_UPDATE}:solis_modbus:4.6.0"
     assert version_flag("solis_modbus", "4.6.0-rc.15") is not None
     assert version_flag("solis_modbus", "4.6.0") is None
+
+
+def test_sigen_before_2_0_4_is_flagged_for_its_lost_writes_and_control_goes_on() -> None:
+    # 2.0.4: a write timeout recycles a dead link and queued commands expire after 10 s; before it, writes after a
+    # router restart timed out silently for about ten minutes (TypQxQ/Sigenergy-Local-Modbus#526). Every write is
+    # read back, so control goes on.
+    for version in ("1.2.7.5", "2.0.3", "2.0.4b2"):
+        flag = version_flag("sigen", version)
+        assert flag is not None and not flag.blocks and flag.need == f"{NEED_UPDATE}:sigen:2.0.4", version
+    assert version_flag("sigen", "2.0.4") is None and version_flag("sigen", "2.1.0") is None

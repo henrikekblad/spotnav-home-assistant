@@ -6881,7 +6881,9 @@
      "confirmed:export_limit",
      "handed_back:unload"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": "starting",
     "report": {
@@ -6979,7 +6981,9 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -7760,7 +7764,9 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": null,
@@ -7889,7 +7895,9 @@
      "verify_started:V100R001C21SPC117 | sigen 1.0.0",
      "verify_stopped:pending"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -8714,7 +8722,9 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": null,
@@ -8976,7 +8986,9 @@
      "handed_back:hardware_test_deadline",
      "would_do:hold"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:sigen:2.0.4"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": null,
