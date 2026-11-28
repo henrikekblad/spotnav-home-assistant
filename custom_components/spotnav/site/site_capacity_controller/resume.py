@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import deque
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
@@ -16,12 +16,14 @@ from homeassistant.util import dt as dt_util
 
 from ...const import CONF_CHARGER_ENTRY_IDS, CONF_PHASE_WIRING, REGULATOR_DWELL_S
 from ...runtime import controller_for
+from ...loads.short_cycle import held_back
 from ...util import amps_at_floor
 from ..battery_probe import BatteryProbe, PROBE_IDLE_BELOW_A
 from ..regulator_damping import RegulatorDamper
 from ..regulator import RegulatorDecision
 from ..site_capacity import SiteCapacityResult
 from .const import (
+    SWITCH_ONLY_CYCLE,
     DIRECTION_UNKNOWN_REASONS, LIMIT_BATTERY_CHARGING_W, LIMIT_CAUSE_BATTERY_SHARES_FUSE, LIMIT_CAUSE_HOUSE_CONSUMPTION,
     LIMIT_CAUSE_IMPORT_TARGET, RESUME_BACKOFF_S, RESUME_LIMIT, RESUME_WINDOW_S,
 )
@@ -201,6 +203,10 @@ class Resume(_Host):
         dwell_s = REGULATOR_DWELL_S
         if now - since < dwell_s:
             return False
+        if switch_only and self._switch_off_too_short(charger_entry_id, now):
+            # The short-cycle guard (`SWITCH_ONLY_CYCLE`): its contactor and the car's on-board charger are not switched
+            # back on within minutes of the pause. The dwell stands, so the resume goes out at the first pass after.
+            return False
         if getattr(charger_controller, "safety_gap_running", False) is True:
             # A safety stop's gap still runs: the core would refuse the resume. The dwell stands, so the resume goes
             # out at the first pass after the gap that still has the room.
@@ -235,6 +241,24 @@ class Resume(_Host):
         while times and now - times[0] >= RESUME_WINDOW_S:
             times.popleft()
         return len(times)
+
+    def _switch_off_too_short(self, charger_entry_id: str, now: float) -> bool:
+        """Whether a switch-only charger's pause by load balancing is younger than the short-cycle guard's minimum off
+        time (`SWITCH_ONLY_CYCLE`, `loads/short_cycle.py`), on the site's own clock (`_yield_now`)."""
+        paused = self._switch_paused_at.get(charger_entry_id)
+        if paused is None:
+            return False
+        # The guard reads instants; the site's clock is seconds of its own, so both are put on one time line.
+        hold = held_back(
+            want_on=True,
+            on_since=None,
+            off_since=datetime.fromtimestamp(paused, UTC),
+            now=datetime.fromtimestamp(now, UTC),
+            rules=SWITCH_ONLY_CYCLE,
+        )
+        if hold is None:
+            del self._switch_paused_at[charger_entry_id]
+        return hold is not None
 
     def _resume_backed_off(
         self, charger_entry_id: str, decision: RegulatorDecision, now: float, previous_setpoint: float | None

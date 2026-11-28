@@ -13,7 +13,8 @@ planned lowered run: `planned_run_end`):
   quarter blips), at least `MIN_NORMAL` after SpotNav's last lowering ended, while the lowered time of the last 24
   hours (a rolling day) leaves `MIN_LOWER` under `MAX_DAY`, and the day's writes leave room for its end too
   (`MAX_WRITES_DAY`).
-* A lowering lasts at least `MIN_LOWER` and at most `MAX_RUN` in a row, never past `MAX_DAY` in 24 hours; it ends
+* A lowering lasts at least `MIN_LOWER` and at most `MAX_RUN` in a row (the minimum times through the shared
+  short-cycle guard, `LOWER_CYCLE`), never past `MAX_DAY` in 24 hours; it ends
   when the plan stops lowering once `MIN_LOWER` has passed.
 * A safety reason ends a lowering at once, also before `MIN_LOWER`, and starts none: outdoors at or below
   `NO_LOWER_AT_C` (`too_cold`), a counted room below the comfort band (`room_cold`), data that is not good
@@ -59,6 +60,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
 
+from ..loads.short_cycle import COMPRESSOR, CycleRules, held_back
 from .shadow_rule import ACTION_LOWER, ACTION_PREHEAT, ACTION_RETURN, BandHour
 
 MIN_LOWER: Final = timedelta(minutes=45)
@@ -130,6 +132,13 @@ MAX_RAISE_DAY: Final = timedelta(hours=6)
 #: Writes a raise leaves of the day's `MAX_WRITES_DAY` (shared with lowering): the closing and opening of the lowering
 #: that follows the pre-heat, the saving the raise is for.
 RAISE_KEEPS_WRITES: Final = 2
+
+#: The short-cycle guard's rules for each contact (`loads/short_cycle.py`): a lowering at least `MIN_LOWER` closed
+#: and `MIN_NORMAL` open between two, a raise at least `MIN_RAISE` and `MIN_NORMAL` between two, each at least a
+#: compressor's defaults (theirs are stricter, so they stand). A safety reason or a raise block opens the contact at
+#: once, before the guard is asked.
+LOWER_CYCLE: Final = CycleRules(min_on=MIN_LOWER, min_off=MIN_NORMAL).stricter(COMPRESSOR)
+RAISE_CYCLE: Final = CycleRules(min_on=MIN_RAISE, min_off=MIN_NORMAL).stricter(COMPRESSOR)
 
 RAISE_PLANNED: Final = "raise_planned"
 RAISE_MIN: Final = "raise_min"
@@ -222,15 +231,16 @@ def decide(s: Situation) -> Decision:
             return Decision(False, REASON_MAX_RUN)
         hold_until = min(s.held_since + MAX_RUN, s.now + day_left)
         if s.plan_until is None or s.plan_until <= s.now:
-            if s.now - s.held_since < MIN_LOWER:
-                return Decision(True, REASON_MIN_LOWER, min(hold_until, s.held_since + MIN_LOWER))
+            hold = held_back(want_on=False, on_since=s.held_since, off_since=None, now=s.now, rules=LOWER_CYCLE)
+            if hold is not None:
+                return Decision(True, REASON_MIN_LOWER, min(hold_until, hold.until))
             return Decision(False, REASON_NORMAL)
         return Decision(True, REASON_PLANNED, min(hold_until, s.plan_until))
     if s.safety is not None:
         return Decision(False, s.safety)
     if s.plan_until is None or s.plan_until <= s.now:
         return Decision(False, REASON_NORMAL)
-    if s.last_end is not None and s.now - s.last_end < MIN_NORMAL:
+    if held_back(want_on=True, on_since=None, off_since=s.last_end, now=s.now, rules=LOWER_CYCLE) is not None:
         return Decision(False, REASON_REST)
     until = min(s.plan_until, s.now + MAX_RUN, s.now + day_left)
     if until - s.now < MIN_LOWER:
@@ -354,15 +364,16 @@ def decide_raise(s: RaiseSituation) -> Decision:
             return Decision(False, RAISE_MAX_RUN)
         hold_until = min(s.held_since + MAX_RAISE_RUN, s.now + day_left)
         if s.plan_until is None or s.plan_until <= s.now:
-            if s.now - s.held_since < MIN_RAISE:
-                return Decision(True, RAISE_MIN, min(hold_until, s.held_since + MIN_RAISE))
+            hold = held_back(want_on=False, on_since=s.held_since, off_since=None, now=s.now, rules=RAISE_CYCLE)
+            if hold is not None:
+                return Decision(True, RAISE_MIN, min(hold_until, hold.until))
             return Decision(False, RAISE_NONE)
         return Decision(True, RAISE_PLANNED, min(hold_until, s.plan_until))
     if s.block is not None:
         return Decision(False, s.block)
     if s.plan_until is None or s.plan_until <= s.now:
         return Decision(False, RAISE_NONE)
-    if s.last_end is not None and s.now - s.last_end < MIN_NORMAL:
+    if held_back(want_on=True, on_since=None, off_since=s.last_end, now=s.now, rules=RAISE_CYCLE) is not None:
         return Decision(False, RAISE_REST)
     until = min(s.plan_until, s.now + MAX_RAISE_RUN, s.now + day_left)
     if until - s.now < MIN_RAISE:

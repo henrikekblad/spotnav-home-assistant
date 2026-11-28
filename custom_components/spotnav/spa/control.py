@@ -19,6 +19,10 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
   reads locked (a door open, Tylö's door fault: an on is turned off), never past the device's own longest run
   (Harvia's on time, Saunum's session length, else `SAUNA_MAX_ON`), and never turned on by a restore: an exit only ever
   turns a sauna off.
+
+**Both**: a switching of the plan's own waits for the shared short-cycle guard's minimum on and off times
+(`pool.rules.HEATER_CYCLE`, `loads/short_cycle.py`); a hard rule's write (the floor, a shed step, an off for the lock,
+the longest run or a stale plan) and a person's "now" press never wait.
 """
 
 from __future__ import annotations
@@ -42,7 +46,8 @@ from ..loads.hold_part import (
     STATE_PAUSED,
     HoldPart,
 )
-from ..pool.rules import LOAD_SAUNA, LOAD_SPA, ON_OFF_WRITES_DAY, SETPOINT_WRITES_DAY
+from ..loads.short_cycle import CycleTrack
+from ..pool.rules import HEATER_CYCLE, LOAD_SAUNA, LOAD_SPA, ON_OFF_WRITES_DAY, SETPOINT_WRITES_DAY
 from ..sauna.config import FAMILY_SAUNUM, SaunaConfig
 from .adapters import (
     HEAT_PRESET,
@@ -124,6 +129,8 @@ class DeadlinePart:
         self.max_on_for: datetime | None = None
         # Kept: the dial last written (°C).
         self.dial_written: float | None = None
+        #: The heater as read at each look, for the short-cycle guard (memory only: a restart holds nothing back).
+        self._cycle = CycleTrack()
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -174,6 +181,8 @@ class DeadlinePart:
     def observe(self, now: datetime, config: SpaConfig | SaunaConfig) -> None:
         self.route = route_of(config.family, config.entity_id)
         self._read(config)
+        route = self.route
+        self._cycle.see(None if route is None or self.heat_read is None else self.heat_read == route.on, now)
         read_back = READ_BACK_CLOUD if self._cloud() else READ_BACK_LOCAL
         self.part.observe(KEY_HEAT, self.heat_read, now, read_back)
         if self.part.observe(KEY_SET, self.set_read, now, read_back) == OBSERVED_FOREIGN:
@@ -395,7 +404,9 @@ class DeadlinePart:
         if not want and not held.holds():
             # Only what SpotNav turned on is turned off: a session the person started by hand is theirs.
             return
-        await self._async_set_heat(now, config, route, route.on if want else route.off, exempt=not want)
+        # A "now" press is the person's own start: never held back by the short-cycle guard.
+        pressed_now = nxt is not None and nxt[1] == SOURCE_NOW
+        await self._async_set_heat(now, config, route, route.on if want else route.off, exempt=not want, override=pressed_now)
         if route.setpoint == SETPOINT_DIAL and want:
             await self._async_dial(now, config, route, config.target_c)
 
@@ -409,13 +420,20 @@ class DeadlinePart:
         exempt: bool,
         idle: bool = False,
         reserve: int = 0,
+        override: bool = False,
     ) -> None:
+        """The heater on or off. An [exempt] write (a hard rule: the floor, a shed step, an off for the lock, the
+        longest run or a stale plan) is held back by neither the day's budget nor the short-cycle guard
+        (`HEATER_CYCLE`); an [override] (a person's "now" press) by the guard only."""
         part = self.part
         held = part.held(KEY_HEAT)
         if held.pending is not None or same(held.target(self.heat_read), value):
             return
         call = heat_call(route, config.entity_id, value)
         if call is None:
+            return
+        if not exempt and self._cycle.held_back(value == route.on, now, HEATER_CYCLE, override=override) is not None:
+            # The minimum on and off times of the heater's contactor: the next look switches it.
             return
         kind = KIND_SETTING if route.heat == HEAT_PRESET or route.cloud else KIND_SWITCH
         limit = None if exempt else (SETPOINT_WRITES_DAY if kind == KIND_SETTING else ON_OFF_WRITES_DAY)

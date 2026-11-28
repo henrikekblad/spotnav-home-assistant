@@ -58,6 +58,7 @@ from ..const import DOMAIN
 from ..site.shed_order import LOAD_WATER_HEATER, Offer
 from .automations import SteeringAutomation, steering_automations
 from .config import HeatConfig
+from ..loads.short_cycle import CycleTrack
 from .water_heater import (
     FULL_DRAW_W,
     HISTORY_DAYS,
@@ -65,6 +66,7 @@ from .water_heater import (
     WINDOW_CHEAP,
     WANT_OFF,
     WANT_SHED,
+    WATER_HEATER_CYCLE,
     Kept,
     Rules,
     Want,
@@ -183,6 +185,8 @@ class WaterHeaterControl:
         self._look_fresh = False
         self._drawn_s: dict[str, float] = {}
         self._drawn_at: datetime | None = None
+        #: The switch as read at each look, for the short-cycle guard (memory only: a restart holds nothing back).
+        self._cycle = CycleTrack()
         control.parts["water_heater"] = self
         shadow.extra_deltas.append(self.forecast_delta)
 
@@ -364,6 +368,7 @@ class WaterHeaterControl:
         self.entity = switch
 
         read = self._read(switch)
+        self._cycle.see(read, now)
         self.power_sensor, power = self._power(switch)
         if self.meter_seen is not None and (self.meter_seen["entity"] != switch or self.meter_seen["sensor"] != self.power_sensor):
             # Another meter: it has to follow SpotNav's own switching itself.
@@ -534,7 +539,12 @@ class WaterHeaterControl:
         self.state, self.reason = (STATE_VERIFYING if verifying else STATE_RUNNING), want.reason
         if want.on == read:
             return
-        await self._async_write(want.on, now, planned=(not want.on) or want.reason == WINDOW_CHEAP, why=want.reason, power=power)
+        planned = (not want.on) or want.reason == WINDOW_CHEAP
+        # The short-cycle guard (`WATER_HEATER_CYCLE`): a switching of the plan's own waits out the minimum on and off
+        # times; a hard rule's on and the check's switchings never wait.
+        if self._cycle.held_back(want.on, now, WATER_HEATER_CYCLE, override=not planned or verifying) is not None:
+            return
+        await self._async_write(want.on, now, planned=planned, why=want.reason, power=power)
 
     # ---- the shed order (`site/shed_order.py`)
 

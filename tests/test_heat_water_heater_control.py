@@ -422,13 +422,33 @@ async def test_the_shed_order_pauses_it_for_the_ceiling_and_puts_it_back(hass: H
     await heater.async_look(moment + 2 * MIN)
     offer = heater.shed_offer()
     assert offer is not None and offer.ready and not offer.drawing
-    # Put back: on at the next look, inside its window.
+    # Put back: on once the contactor has been off the short-cycle guard's two minutes (`WATER_HEATER_CYCLE`), inside
+    # its window.
     del controller.shed_order.steps[LOAD_WATER_HEATER]
     await heater.async_look(moment + 3 * MIN)
+    assert switch.calls == ["off"], "off a minute only: the minimum off time holds the on back"
     await heater.async_look(moment + 4 * MIN)
+    await heater.async_look(moment + 5 * MIN)
     assert switch.calls == ["off", "on"] and not heater.held_off
     # Both switchings count toward the day's cap.
     assert sum(heater.rules.kept.switchings.values()) == 2
+
+
+async def test_a_hard_rules_on_is_never_held_back_by_the_short_cycle_guard(hass: HomeAssistant, freezer) -> None:
+    """Paused for the ceiling a moment ago, then full heat falls due: on at the next look, not two minutes later."""
+    from custom_components.spotnav.site.shed_order import LOAD_WATER_HEATER, Step
+
+    site, heater, switch, now = await _site(hass, freezer)
+    controller = site_controller_for(hass, site.entry_id)
+    moment = await _checked(hass, heater, switch, now)
+    end = moment.replace(minute=0) + H
+    controller.shed_order.steps[LOAD_WATER_HEATER] = Step(LOAD_WATER_HEATER, True, moment, end, 3000.0, end - H)
+    await heater.async_look(moment + MIN)
+    await heater.async_look(moment + MIN + timedelta(seconds=30))
+    assert switch.calls == ["off"] and heater.held_off
+    heater.rules.kept.last_full = moment - 21 * H
+    await heater.async_look(moment + 2 * MIN)
+    assert switch.calls == ["off", "on"], "full heat is a hard rule: the minimum off time does not hold it"
 
 
 async def test_a_hard_rule_keeps_it_on_whatever_the_shed_order_asks(hass: HomeAssistant, freezer) -> None:

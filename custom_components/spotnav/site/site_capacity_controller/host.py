@@ -169,6 +169,7 @@ class SiteHost(Protocol):
     _start_reservations: dict[str, tuple[float, tuple[PhaseName, ...], float]]
     _state_listener_cancel: Callable[[], None] | None
     _step_guards: dict[str, StepGuard]
+    _switch_paused_at: dict[str, float]
     _switched_net_site: dict[str, dict[PhaseName, float | None]]
     _switched_seen_charging: dict[str, bool]
     _target_acknowledged: dict[str, str]
@@ -835,6 +836,9 @@ class SiteHost(Protocol):
         ...
 
     def _stopped_charger_reading(self, charger_entry_id: str, wiring: dict[str, Any]) -> DirectPhaseMeasurement | None:
+        ...
+
+    def _switch_off_too_short(self, charger_entry_id: str, now: float) -> bool:
         ...
 
     def _switched_draw_a(self, charger_controller: Any, wiring: dict[str, Any], phases: int) -> float | None:

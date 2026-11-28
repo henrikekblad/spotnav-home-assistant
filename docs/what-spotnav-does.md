@@ -97,6 +97,27 @@ Read more: [Solar](solar.md).
 - It never skips a safety rule: the fuse, the write limits, the comfort band and the read-back of every write.
 - It never stops a boost or a charge you started yourself.
 - When it stops controlling something, it puts back what it found, as below.
+- It never switches a relay on and off within minutes (short-cycle protection, below).
+
+## Short-cycle protection
+
+Every relay SpotNav switches on its own plan keeps a minimum on time, a minimum off time and a cap on starts. A device
+with stricter rules of its own keeps them; the table is the floor. These are conservative defaults chosen for the kind
+of load, not figures from a standard: a compressor needs time for its oil to return and its pressures to even out (a
+common anti-short-cycle delay is 3 to 5 minutes), and a contactor wears with every switching.
+
+| Load | Minimum on | Minimum off | Starts | Its own rules (stricter, kept) |
+|------|-----------|-------------|--------|--------------------------------|
+| Heat pump relay (lowering) | 10 min | 10 min | 3 an hour | 45 min lowered, 1 h between, 6 writes a day |
+| SG Ready raise | 10 min | 10 min | 3 an hour | 30 min raised, 1 h between |
+| Pool heat pump | 10 min | 10 min | 3 an hour | 30 min on, 10 min off, 6 starts a day |
+| Pool circulation | 5 min | 5 min | 4 an hour | 30 min on, 15 min off, 2 an hour, 8 a day |
+| Water heater, spa heater, sauna | 2 min | 2 min | 6 an hour | the water heater's 8 planned switchings a day |
+| Charger switched whole (a resume after a load-balancing pause) | | 2 min | | 2 resumes in 10 minutes, then 15 minutes none |
+
+A safety stop is never held back: the main fuse, the import target, the pool's interlock and faults, the sauna's door,
+the longest run, a cold house or a cold tank, and the water heater's fail-safe on. Neither is anything you do
+yourself: a "now" press, a change at the panel, a hand-back.
 
 ## When SpotNav lets go
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from ...const import DOMAIN
+from ...loads.short_cycle import CHARGER
 from ..import_target import ACTION_UNHELD
 from .decide.reasons import (  # noqa: F401 - the regulator's reasons the decisions read live beside them
     DIRECTION_UNKNOWN_REASONS, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_HELD_STILL_NO_RAISE,
@@ -70,6 +71,11 @@ RESUME_LIMIT = 2
 RESUME_WINDOW_S = 600.0
 
 RESUME_BACKOFF_S = 900.0
+
+#: A switch-only charger is resumed after a pause of load balancing only once it has been off this guard's minimum off
+#: time (`loads/short_cycle.py`): its contactor and the car's on-board charger are not switched back on within minutes.
+#: The pause itself is a safety stop and never waits.
+SWITCH_ONLY_CYCLE = CHARGER
 
 #: How long (seconds) shutdown and turning active control off wait for the apply passes and the chargers'
 #: operations they cancel to end.

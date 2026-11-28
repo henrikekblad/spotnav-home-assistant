@@ -26,7 +26,9 @@ day's need `E` is the `NEED_QUANTILE` of the last days' kWh times `NEED_SHARE`, 
 `MIN_HOURS`) split 60/40 into a night window ending by 05:00 and a day window ending by 17:00; otherwise (unmetered,
 or under `WARM_DAYS` of history) the 5-hour night window ending by 07:00 and a 3-hour day window ending by 17:00. Each
 is the cheapest block of its span, one without a tight hour where one fits. Away changes nothing. At most
-`MAX_SWITCHINGS_DAY` planned switchings a day: the next off would pass it, so the switch stays on for the day.
+`MAX_SWITCHINGS_DAY` planned switchings a day: the next off would pass it, so the switch stays on for the day. A
+switching of the plan's own (a cheap window's on, a planned off, the ceiling's pause) waits for the shared short-cycle
+guard's minimum on and off times (`WATER_HEATER_CYCLE`); a hard rule's on never waits.
 
 **The ceiling** (`site/shed_order.py`): the site's shed order may pause a cheap window to the period's end
 (`Rules.want(shed_until=...)`, `ceiling`), after every hard rule above, within the longest off stretch, and counted
@@ -45,6 +47,7 @@ from typing import Any, Final
 from zoneinfo import ZoneInfo
 
 from ..core.parse import aware_instant
+from ..loads.short_cycle import HEATER
 
 H: Final = timedelta(hours=1)
 
@@ -68,6 +71,10 @@ FORCED_ON: Final = timedelta(hours=1)
 SHED_FULL_WITHIN: Final = timedelta(hours=16)
 SENSOR_LOST_AFTER: Final = timedelta(minutes=10)
 MAX_SWITCHINGS_DAY: Final = 8
+#: The short-cycle guard's rules for the element's contactor (`loads/short_cycle.py`, the shell asks it before a
+#: switching of the plan's own: a cheap window's on, a planned off, the ceiling's pause; every hard rule's on is never
+#: held back). A resistive element: the defaults of a heater, which only spare the contactor.
+WATER_HEATER_CYCLE: Final = HEATER
 
 #: The unmetered night window (D3: 5 h) and its span, and the day window.
 NIGHT_HOURS: Final = 5

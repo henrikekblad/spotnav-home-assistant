@@ -115,12 +115,15 @@ async def test_a_booked_bath_and_the_idle_hold_step_live_and_a_hand_change_hands
     assert devices.writes()[-1] == ("climate.set_preset_mode", SPA, "rest")
     assert control.spa.offers(NOW + 2 * MIN, control.config().spa)[LOAD_SPA].held
     order.steps.clear()
-    await looks(control, NOW + 3 * MIN, NOW + 4 * MIN)
+    await control.async_look(NOW + 3 * MIN)
+    assert devices.writes()[-1] == ("climate.set_preset_mode", SPA, "rest"), "Rest a minute only: the guard holds"
+    # Once the heater has been off the short-cycle guard's two minutes (`HEATER_CYCLE`): Ready again, read back.
+    await looks(control, NOW + 4 * MIN, NOW + 5 * MIN)
     assert devices.writes()[-1] == ("climate.set_preset_mode", SPA, "ready")
     # The person sets Rest on the panel: theirs to the next day, nothing written back.
     devices.set(SPA, "off", preset_mode="rest")
     count = len(devices.calls)
-    await looks(control, NOW + 5 * MIN, NOW + 8 * MIN)
+    await looks(control, NOW + 6 * MIN, NOW + 9 * MIN)
     assert len(devices.calls) == count and control.spa.part.state == STATE_HANDED_BACK
 
 
@@ -325,3 +328,36 @@ async def test_a_paused_spa_is_paused_and_says_until_when(hass: HomeAssistant) -
     status = control.spa.status(NOW + 3 * MIN, control.config().spa)
     assert status["state"] == STATE_PAUSED and status["reason"] == "no_read_back" and status["failures"] >= 1
     assert status["paused_until"] is not None
+
+
+async def test_the_sauna_s_door_stop_is_at_once_and_its_restart_waits_out_the_short_cycle_guard(hass: HomeAssistant) -> None:
+    """The lock's off is a safety stop: at once, whatever the minimum on time. Its restart is the plan's own: it waits
+    the heater's minimum off time (`HEATER_CYCLE`, two minutes) after the sauna read off."""
+    heat, off = ("climate.set_hvac_mode", SAUNA, "heat"), ("climate.set_hvac_mode", SAUNA, "off")
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna())
+    shadow.sauna.set("heat", current=22.0, session=NOW + H)
+    await looks(control, NOW, NOW + MIN)
+    assert devices.writes() == [heat]
+    shadow.sauna.set("heat", current=40.0, session=NOW + H, locked=True)
+    await control.async_look(NOW + 90 * S)
+    assert devices.writes() == [heat, off], "a minute on only: the door's off goes out at once"
+    shadow.sauna.set("heat", current=40.0, session=NOW + H, locked=False)
+    await looks(control, NOW + 2 * MIN, NOW + 3 * MIN + 30 * S)
+    assert devices.writes() == [heat, off], "off under two minutes: the restart waits"
+    await control.async_look(NOW + 4 * MIN)
+    assert devices.writes() == [heat, off, heat]
+
+
+async def test_the_spa_s_floor_is_never_held_back_by_the_short_cycle_guard(hass: HomeAssistant) -> None:
+    """Water at the floor turns the heat on at the next look, however short the heater was off."""
+    devices = _balboa(hass)
+    control, shadow, _order = make_control(hass, _spa())
+    shadow.spa.set("heat", current=31.0)
+    await looks(control, NOW, NOW + MIN)
+    shadow.spa.set("idle", current=38.0)
+    await looks(control, NOW + 2 * MIN, NOW + 3 * MIN)
+    assert devices.writes()[-1] == ("climate.set_preset_mode", SPA, "rest")
+    shadow.spa.set("idle", current=9.5)
+    await control.async_look(NOW + 3 * MIN + 30 * S)
+    assert devices.writes()[-1] == ("climate.set_preset_mode", SPA, "ready") and control.spa.part.reason == "floor"

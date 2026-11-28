@@ -166,6 +166,9 @@ class SiteCapacityController(
         # goes out after it was resumed `RESUME_LIMIT` times in it.
         self._resume_times: dict[str, deque[float]] = {}
         self._resume_backoff_until: dict[str, float] = {}
+        # When (`_yield_now`) each switch-only charger was last paused by load balancing: no resume within the
+        # short-cycle guard's minimum off time after it (`SWITCH_ONLY_CYCLE`).
+        self._switch_paused_at: dict[str, float] = {}
         self._probe_timer_cancel: Callable[[], None] | None = None
         # When (`_yield_now`) the probe timer is armed for, and every probe check still due.
         self._probe_timer_due: float | None = None

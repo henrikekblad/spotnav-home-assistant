@@ -17,9 +17,10 @@ administrator, one tap): without it nothing is written and the card says what Sp
    opt-out (the heat pump before the circulation, the run-on respected, only where the device still reads SpotNav's
    value); a heat that would wait for the water to move is left off. After that nothing is written, and the person
    owns the pool until it is reopened.
-3. **Minimum times and budgets**: the heat pump `HEAT_PUMP_MIN_ON_MIN`/`MIN_OFF`, at most `HEAT_PUMP_STARTS_DAY`
-   starts in a day; the circulation `CIRCULATION_MIN_ON_MIN`/`MIN_OFF`, `CIRCULATION_STARTS_HOUR` and
-   `CIRCULATION_STARTS_DAY`; the setpoint at most `SETPOINT_WRITES_DAY` writes a day, on/off `ON_OFF_WRITES_DAY`. A
+3. **Minimum times and budgets**, through the shared short-cycle guard (`loads/short_cycle.py`, `HEAT_PUMP_CYCLE`,
+   `CIRCULATION_CYCLE`): the heat pump `HEAT_PUMP_MIN_ON_MIN`/`MIN_OFF`, at most `HEAT_PUMP_STARTS_DAY` starts in a
+   day (and a compressor's 3 an hour); the circulation `CIRCULATION_MIN_ON_MIN`/`MIN_OFF`, `CIRCULATION_STARTS_HOUR`
+   and `CIRCULATION_STARTS_DAY`; the setpoint at most `SETPOINT_WRITES_DAY` writes a day, on/off `ON_OFF_WRITES_DAY`. A
    write that a hard rule needs (the interlock's off, the run-on's on) is never held back by them.
 4. Only `heat` and `off` are written to a climate pump (and the dial's setpoint, once per change); a pump found in
    another mode (cool, auto) is watched until it reads `heat` or `off` again.
@@ -77,15 +78,11 @@ from ..loads.hold_part import (
 from .config import SHAPE_CLIMATE, PoolConfig
 from .detect import CLOUD_DOMAINS
 from .plan import DEFAULT_CIRCULATION_KW, DEFAULT_HEAT_PUMP_KW
+from ..loads.short_cycle import HOLD_MIN_OFF, held_back
 from .rules import (
     CIRC_LEAD_S,
-    CIRCULATION_MIN_OFF_MIN,
-    CIRCULATION_MIN_ON_MIN,
-    CIRCULATION_STARTS_DAY,
-    CIRCULATION_STARTS_HOUR,
-    HEAT_PUMP_MIN_OFF_MIN,
-    HEAT_PUMP_MIN_ON_MIN,
-    HEAT_PUMP_STARTS_DAY,
+    CIRCULATION_CYCLE,
+    HEAT_PUMP_CYCLE,
     LOAD_POOL_CIRCULATION,
     LOAD_POOL_HEAT,
     ON_OFF_WRITES_DAY,
@@ -508,10 +505,19 @@ class PoolPart:
                 part.reason = REASON_FAULT
             elif self.circ_on_since is None or now - self.circ_on_since < timedelta(seconds=CIRC_LEAD_S) or not flow:
                 part.reason = REASON_INTERLOCK
-            elif self.hp_stopped_at is not None and now - self.hp_stopped_at < timedelta(minutes=HEAT_PUMP_MIN_OFF_MIN):
-                pass
-            elif part.budget.started(KEY_HP, now - timedelta(days=1)) >= HEAT_PUMP_STARTS_DAY:
-                part.reason = REASON_STARTS_CAP
+            elif (
+                hold := held_back(
+                    want_on=True,
+                    on_since=None,
+                    off_since=self.hp_stopped_at,
+                    starts=part.budget.starts.get(KEY_HP, ()),
+                    now=now,
+                    rules=HEAT_PUMP_CYCLE,
+                )
+            ) is not None:
+                # The short-cycle guard: the minimum off time waits quietly, a start over the cap says so.
+                if hold.reason != HOLD_MIN_OFF:
+                    part.reason = REASON_STARTS_CAP
             elif not await part.async_write(
                 KEY_HP, self._hp_call(pool, on_value), on_value, now, kind=KIND_SWITCH, limit=ON_OFF_WRITES_DAY  # type: ignore[arg-type]
             ):
@@ -519,7 +525,7 @@ class PoolPart:
             else:
                 part.budget.note_start(KEY_HP, now)
         elif not want and heading_on and held.pending is None:
-            if self.hp_on_since is None or now - self.hp_on_since >= timedelta(minutes=HEAT_PUMP_MIN_ON_MIN):
+            if held_back(want_on=False, on_since=self.hp_on_since, off_since=None, now=now, rules=HEAT_PUMP_CYCLE) is None:
                 # Off is never held back by the budget: the start counted the cycle.
                 await part.async_write(KEY_HP, self._hp_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
         await self._async_dial(now, pool, set_read)
@@ -574,13 +580,18 @@ class PoolPart:
                 await part.async_write(KEY_CIRC, self._circ_call(pool, "on"), "on", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
                 part.budget.note_start(KEY_CIRC, now)
                 return
-            if self.circ_stopped_at is not None and now - self.circ_stopped_at < timedelta(minutes=CIRCULATION_MIN_OFF_MIN):
-                return
-            if (
-                part.budget.started(KEY_CIRC, now - timedelta(days=1)) >= CIRCULATION_STARTS_DAY
-                or part.budget.started(KEY_CIRC, now - timedelta(hours=1)) >= CIRCULATION_STARTS_HOUR
-            ):
-                part.reason = REASON_STARTS_CAP
+            hold = held_back(
+                want_on=True,
+                on_since=None,
+                off_since=self.circ_stopped_at,
+                starts=part.budget.starts.get(KEY_CIRC, ()),
+                now=now,
+                rules=CIRCULATION_CYCLE,
+            )
+            if hold is not None:
+                # The short-cycle guard: the minimum off time waits quietly, a start over a cap says so.
+                if hold.reason != HOLD_MIN_OFF:
+                    part.reason = REASON_STARTS_CAP
                 return
             if await part.async_write(KEY_CIRC, self._circ_call(pool, "on"), "on", now, kind=KIND_SWITCH, limit=ON_OFF_WRITES_DAY):  # type: ignore[arg-type]
                 part.budget.note_start(KEY_CIRC, now)
@@ -590,7 +601,7 @@ class PoolPart:
             if run_on:
                 part.reason = REASON_RUN_ON
                 return
-            if self.circ_on_since is not None and now - self.circ_on_since < timedelta(minutes=CIRCULATION_MIN_ON_MIN):
+            if held_back(want_on=False, on_since=self.circ_on_since, off_since=None, now=now, rules=CIRCULATION_CYCLE):
                 return
             await part.async_write(KEY_CIRC, self._circ_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
 
@@ -674,7 +685,7 @@ class PoolPart:
             if order(LOAD_POOL_HEAT, now) is not None:
                 out[LOAD_POOL_HEAT] = Offer(live=True, ready=True, give_w=hp_give, drawing=running, held=not running, pending=running)
             else:
-                settled = self.hp_on_since is not None and now - self.hp_on_since >= timedelta(minutes=HEAT_PUMP_MIN_ON_MIN)
+                settled = self.hp_on_since is not None and now - self.hp_on_since >= HEAT_PUMP_CYCLE.min_on
                 ready = running and settled
                 out[LOAD_POOL_HEAT] = Offer(
                     live=True, ready=ready, give_w=hp_give if running else 0.0, drawing=running,
@@ -697,7 +708,7 @@ class PoolPart:
                     live=True, ready=True, give_w=give, drawing=on, held=not on, pending=on, until_max=until_max
                 )
             else:
-                settled = self.circ_on_since is not None and now - self.circ_on_since >= timedelta(minutes=CIRCULATION_MIN_ON_MIN)
+                settled = self.circ_on_since is not None and now - self.circ_on_since >= CIRCULATION_CYCLE.min_on
                 fits = beyond or (until_max is not None and until_max > now)
                 ready = on and settled and fits
                 why = None if ready else ("off" if not on else "min_on" if not settled else "need")
