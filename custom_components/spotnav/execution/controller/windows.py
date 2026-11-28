@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -18,10 +18,15 @@ from ..session_runner import CommandOutcome, FeedToken
 from .const import AUTOMATIC_START, AUTOMATIC_STOP, HYBRID_LOG_TOKEN
 from .decide import windows as decide
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Windows:
+class Windows(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property

@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -29,10 +29,15 @@ from .. import top_off
 from .decide import car_refusal as decide
 from .values import _optional_percent
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class CarRefusal:
+class CarRefusal(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ the car refusing the offered current

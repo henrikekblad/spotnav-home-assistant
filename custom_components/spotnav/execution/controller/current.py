@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -19,10 +19,15 @@ from ..switched_current import SwitchedCurrent, SwitchedCurrentValue
 from .decide import current as decide
 from .values import _safe_float, _validate_current_limit_state, charger_current_range, power_range
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Current:
+class Current(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _setting_amps(self) -> int | None:

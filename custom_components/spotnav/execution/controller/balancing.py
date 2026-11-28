@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -36,10 +37,15 @@ from .decide import balancing as decide
 from .results import ChargingExecutionError, CurrentRestore, RegulatedWrite, ResolvedCurrent
 from .values import _safe_float
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Balancing:
+class Balancing(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property

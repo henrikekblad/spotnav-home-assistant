@@ -8,6 +8,7 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -18,10 +19,15 @@ from ...core.ownership import automatic_allowed, SENT_START
 from .const import AUTOMATIC_START, AUTOMATIC_STOP, STOP_ACK_S
 from .results import AutomaticGate
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Holds:
+class Holds(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def set_automatic_gate(self, gate: AutomaticGate | None) -> None:

@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -32,10 +32,15 @@ from .decide.windows import open_window_start
 from .plan_record import ChargingPlan
 from .records import _ended_record
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class CarEnded:
+class CarEnded(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _car_ended_holds_window(self) -> bool:

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING
 
 from homeassistant.core import callback, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
@@ -32,10 +32,15 @@ from .const import (
 )
 from .decide import retries as decide
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Retries:
+class Retries(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _start_retry_limit(self) -> int:
@@ -479,7 +484,7 @@ class _StartRetryView:
 
     __slots__ = ("_allowed", "_controller")
 
-    def __init__(self, controller: Any, allowed: bool) -> None:
+    def __init__(self, controller: ChargerHost, allowed: bool) -> None:
         self._controller = controller
         self._allowed = allowed
 
@@ -550,7 +555,7 @@ class _UnheldView:
 
     __slots__ = ("_controller",)
 
-    def __init__(self, controller: Any) -> None:
+    def __init__(self, controller: ChargerHost) -> None:
         self._controller = controller
 
     @property
@@ -572,7 +577,7 @@ class _UnheldView:
     @property
     def command_on_its_way(self) -> bool:
         controller = self._controller
-        return (
+        return bool(
             controller._stop_in_flight
             or controller._start_in_flight
             or controller.start_pending

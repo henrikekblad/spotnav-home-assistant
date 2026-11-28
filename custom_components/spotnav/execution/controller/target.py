@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback, Event, EventStateChangedData, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
@@ -29,10 +29,15 @@ from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_STOP
 from .decide import target as decide
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Target:
+class Target(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def _async_enforce_target(self) -> bool:

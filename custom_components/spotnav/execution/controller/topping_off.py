@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval, async_track_point_in_utc_time
@@ -19,10 +19,15 @@ from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE
 from .decide import topping_off as decide
 from .plan_record import ChargingPlan, _parse_datetime
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class TopOff:
+class TopOff(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ the top-off (`top_off.py`)

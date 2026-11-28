@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 
 from homeassistant.core import callback, HassJob
 from homeassistant.helpers.event import async_call_later
@@ -17,10 +17,15 @@ from ..chargers.base import IN_EFFECT_OUTCOMES, WRITE_SOLAR
 from ..phase_switching import CHARGER_SWITCHING_RECHECK_S, CONFIRM_S
 from .decide import phases as decide
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Phases:
+class Phases(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     # ------------------------------------------------------------------ phase switching (`phase_switching.py`)

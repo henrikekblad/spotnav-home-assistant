@@ -5,13 +5,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ..chargers.base import ASSIGN_BELOW_MINIMUM, WRITE_SOLAR
 from .const import REGULATED_SHUT_DOWN, REGULATED_STOPPING
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
-class Solar:
+
+class Solar(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @property

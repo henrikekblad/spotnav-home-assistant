@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime, UTC
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import callback
@@ -31,10 +31,15 @@ from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTE
 from .decide.stop import stop_settling
 from .plan_record import _parse_datetime
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Observation:
+class Observation(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     @callback

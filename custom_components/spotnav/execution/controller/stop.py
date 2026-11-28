@@ -4,6 +4,7 @@ the charge at its floor, and an automatic stop owed or tried again."""
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -14,10 +15,15 @@ from .const import EXECUTION_STOP_HELD_AT_FLOOR, EXECUTION_STOP_NOT_EXECUTED, ST
 from .decide import stop as decide
 from .results import ChargingExecutionError
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Stop:
+class Stop(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_stop(
