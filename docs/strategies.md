@@ -353,8 +353,9 @@ cannot, and for a direct site without the total it says the meter's total grid p
   - Only a solar charge switches. A plan's period, your **Start**, a top-off, the car's minimum charge level
     and Hybrid's grid part always charge on all three phases; when one of them takes over a charge on one
     phase, three phases are set back first, at the minimum current.
-  - A charge on one phase is reckoned on the phase it draws on. A charger that reads a flat 0 A on the two phases
-    it does not draw on (Peblar forced to one phase) does not make its reading unusable: the sun can still raise it.
+  - A charger that reads a flat 0 A on the two phases it does not draw on (Peblar forced to one phase) does not make
+    its reading unusable: the sun can still raise it. While the site exports, such a charge is still reckoned on the
+    phase with the least room, not on the phase it draws on.
   - A solar start whose surplus carries one phase at the minimum but not three starts on one phase. The phase
     is set right before the start, never while the charger is idle.
   - On three phases at the minimum, when the surplus stays short of three phases for the stop delay (five
