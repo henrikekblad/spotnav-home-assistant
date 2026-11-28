@@ -4,7 +4,7 @@ may draw on, and, after the grace, the charger stepped to its minimum until it i
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -21,12 +21,23 @@ from ..regulator import (
     RegulatorDecision,
 )
 from ..site_capacity import PHASES, SiteCapacityResult
+from .decide.regulation import (
+    above_minimum_by_state,
+    fresh_readings_above_minimum,
+    lost_long_enough,
+    unhealthy_since,
+)
 from .const import MEASUREMENT_LOST_ABOVE_MINIMUM_A
+
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class MeasurementLost:
+class MeasurementLost(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _measurement_lost_failure(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
@@ -51,11 +62,9 @@ class MeasurementLost:
         """Note, per charger, since when the site's measurement has been lost for it, and forget it once it is
         read again: from then on the regulator decides as before (it may raise again by its own rules)."""
         now = self._yield_now()
-        if self.result.state in UNHEALTHY_STATES:
-            if self._measurement_unhealthy_since is None:
-                self._measurement_unhealthy_since = now
-        else:
-            self._measurement_unhealthy_since = None
+        self._measurement_unhealthy_since = unhealthy_since(
+            unhealthy=self.result.state in UNHEALTHY_STATES, since=self._measurement_unhealthy_since, now=now
+        )
         for charger_entry_id in list(self.config.get(CONF_CHARGER_ENTRY_IDS) or []):
             if self._measurement_lost_failure(charger_entry_id, self.result) is None:
                 self._measurement_lost_stepped.discard(charger_entry_id)
@@ -72,7 +81,7 @@ class MeasurementLost:
         """How the measurement is lost for this charger on `result`, once it has been for `MEASUREMENT_LOST_GRACE_S`;
         else `None`."""
         since = self._measurement_lost_since.get(charger_entry_id)
-        if since is None or self._yield_now() - since < MEASUREMENT_LOST_GRACE_S:
+        if since is None or not lost_long_enough(since, self._yield_now(), MEASUREMENT_LOST_GRACE_S):
             return None
         return self._measurement_lost_failure(charger_entry_id, result)
 
@@ -81,32 +90,25 @@ class MeasurementLost:
         the site gave it nothing it knows of (a charge that just started), its own fresh reading, or, with none,
         taken as above (a charge at an unknown current). Never a charger that is off or paused: nothing is
         started."""
-        if not (charger_controller.charging or charger_controller.start_pending):
-            return False
-        if charger_controller.paused_by_balancing or charger_controller.stop_settling:
-            return False
         minimum = self._minimum_setpoint(charger_entry_id)
-        written = self._last_written_a(charger_entry_id)
-        if written is not None:
-            return written > minimum
+        by_state = above_minimum_by_state(
+            charging=charger_controller.charging,
+            start_pending=charger_controller.start_pending,
+            paused_by_balancing=charger_controller.paused_by_balancing,
+            stop_settling=charger_controller.stop_settling,
+            minimum_a=minimum,
+            written_a=self._last_written_a(charger_entry_id),
+        )
+        if by_state is not None:
+            return by_state
         wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
         delivered = self._read_charger_measured_current(wiring)
-        max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        readings = (
-            []
-            if delivered is None
-            else [
-                value.value
-                for value in (delivered.get(phase) for phase in PHASES)
-                if value.value is not None
-                and value.problem is None
-                and value.age_s is not None
-                and value.age_s <= max_age_s
-            ]
+        return fresh_readings_above_minimum(
+            () if delivered is None else (delivered.get(phase) for phase in PHASES),
+            max_age_s=float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S)),
+            minimum_a=minimum,
+            above_a=MEASUREMENT_LOST_ABOVE_MINIMUM_A,
         )
-        if not readings:
-            return True
-        return max(readings) > minimum + MEASUREMENT_LOST_ABOVE_MINIMUM_A
 
     async def _async_step_to_minimum(
         self,

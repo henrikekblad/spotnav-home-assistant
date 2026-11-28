@@ -5,9 +5,7 @@ diagnostics."""
 from __future__ import annotations
 
 import logging
-import math
-from dataclasses import replace
-from typing import Any, cast
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -28,12 +26,26 @@ from ..regulator_damping import RegulatorDamper
 from ..step_guard import StepGuard
 from ..regulator import RegulatorDecision
 from ..site_capacity import PhaseName, PHASES, SiteCapacityResult
-from .const import IMPORT_TARGET_REASONS
+from .decide.overload import (
+    battery_charge_a,
+    charger_read_at,
+    needs_target_ceiling,
+    newest_read_at,
+    phase_read_at,
+    restores_target_lowering,
+    target_lowering,
+    verdict_under_target,
+)
+
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Stepping:
+class Stepping(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _step_guard_for(self, charger_entry_id: str) -> StepGuard:
@@ -46,10 +58,7 @@ class Stepping:
     @staticmethod
     def _site_read_at(fresh: SiteCapacityResult) -> float | None:
         """When the newest of the site's phase readings was taken (epoch seconds), or `None`."""
-        ages = [age for age in fresh.phase_signed_active_power_age_s.values() if age is not None]
-        if not ages:
-            return None
-        return dt_util.utcnow().timestamp() - min(ages)
+        return newest_read_at(list(fresh.phase_signed_active_power_age_s.values()), dt_util.utcnow().timestamp())
 
     def _phase_read_at(self, fresh: SiteCapacityResult, phase: PhaseName | None) -> float | None:
         """When this phase's own reading was taken (epoch seconds): the `last_reported` of the entity it is read from
@@ -61,14 +70,12 @@ class Stepping:
         if phase is None:
             return self._site_read_at(fresh)
         reported = self._active_power_last_reported(phase)
-        if reported is not None:
-            return reported.timestamp()
-        age = fresh.phase_signed_active_power_age_s.get(phase)
-        if age is None:
-            age = fresh.phase_age_s.get(phase)
-        if age is None:
-            return None
-        return dt_util.utcnow().timestamp() - age
+        return phase_read_at(
+            reported_at=None if reported is None else reported.timestamp(),
+            signed_age_s=fresh.phase_signed_active_power_age_s.get(phase),
+            age_s=fresh.phase_age_s.get(phase),
+            now=dt_util.utcnow().timestamp(),
+        )
 
     def _phases_read_at(self, fresh: SiteCapacityResult) -> dict[PhaseName, float | None]:
         """When each phase's own reading was taken (`_phase_read_at`), epoch seconds."""
@@ -77,10 +84,7 @@ class Stepping:
     @staticmethod
     def _charger_read_at(decision: RegulatorDecision) -> float | None:
         """When the oldest of the charger's own phase readings the decision used was taken, or `None`."""
-        ages = [basis.measured_current_age_s for basis in decision.basis.values()]
-        if not ages or any(age is None for age in ages):
-            return None
-        return dt_util.utcnow().timestamp() - max(ages)
+        return charger_read_at(decision, dt_util.utcnow().timestamp())
 
     def _damper_for(self, charger_entry_id: str) -> RegulatorDamper:
         """This charger's damping state, created on first use with the fixed deadband and dwell.
@@ -188,27 +192,18 @@ class Stepping:
         """Whether a raise only gives back what the target itself lowered this charger by this hour: no higher than the
         most it held it to this hour (`_target_last_cap`)."""
         budget = self._target_budget
-        held = self._target_last_cap.get(charger_entry_id)
-        return (
-            budget is not None
-            and held is not None
-            and held[0] == budget.hour_start
-            and proposed is not None
-            and previous_setpoint is not None
-            and previous_setpoint < proposed <= held[1]
+        return restores_target_lowering(
+            budget_hour=None if budget is None else budget.hour_start,
+            held=self._target_last_cap.get(charger_entry_id),
+            proposed=proposed,
+            previous_setpoint=previous_setpoint,
         )
 
     @staticmethod
     def _target_lowering(decision: RegulatorDecision, previous_setpoint: float | None) -> bool:
         """Whether `decision` is the import target lowering the charger below what was last written to it: a decision
         the target made that gives the charger more than it has (the fuse would give it more still) is a raise."""
-        proposed = decision.proposed_current_a
-        return (
-            decision.reason in IMPORT_TARGET_REASONS
-            and proposed is not None
-            and previous_setpoint is not None
-            and proposed < previous_setpoint
-        )
+        return target_lowering(decision, previous_setpoint)
 
     def _yield_verdict_under_target(
         self,
@@ -226,24 +221,16 @@ class Stepping:
         proposal (a revert, a step back) is always kept. The fuse is untouched either way: each only gives the charger
         less than the stepper would."""
         proposed = decision.proposed_current_a
-        if self._target_lowering(decision, previous_setpoint):
-            if (
-                verdict.action == "write"
-                and verdict.current_a is not None
-                and proposed is not None
-                and verdict.current_a < proposed
-            ):
-                return verdict
-            return None
-        if verdict.action != "write" or verdict.current_a is None or proposed is None or verdict.current_a <= proposed:
-            return verdict
-        ceiling = self._target_ceiling_a(charger_entry_id)
-        if ceiling is None or verdict.current_a <= ceiling:
-            return verdict
-        stepped = float(math.floor(ceiling))
-        if stepped <= proposed or stepped < self._min_current_a(charger_entry_id):
-            return None
-        return replace(verdict, current_a=stepped, reaches_request=False)
+        lowering = self._target_lowering(decision, previous_setpoint)
+        # The target's ceiling and the charger's minimum are read only where the verdict is held to them.
+        if not needs_target_ceiling(verdict=verdict, proposed=proposed, target_lowering=lowering):
+            ceiling, minimum = None, 0.0
+        else:
+            ceiling = self._target_ceiling_a(charger_entry_id)
+            minimum = self._min_current_a(charger_entry_id)
+        return verdict_under_target(
+            verdict=verdict, proposed=proposed, target_lowering=lowering, ceiling_a=ceiling, min_current_a=minimum
+        )
 
     @staticmethod
     def _battery_charge_a(
@@ -253,14 +240,7 @@ class Stepping:
         diagnostic estimate's headroom gain over the measured margin (`site/site_capacity.py`),
         `None` when the battery is not charging or no phase has a usable estimate.
         """
-        gains: list[float] = []
-        for phase in phases:
-            estimate = fresh.estimated_headroom_if_battery_yields_a.get(phase)
-            margin = fresh.measured_margin_a.get(phase)
-            if estimate is None or margin is None:
-                return None
-            gains.append(max(0.0, estimate - margin))
-        return min(gains) if gains else None
+        return battery_charge_a(phases, fresh.estimated_headroom_if_battery_yields_a, fresh.measured_margin_a)
 
     def _record_yield_stepping_verdict(
         self, charger_entry_id: str, verdict: YieldVerdict

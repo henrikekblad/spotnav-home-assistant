@@ -10,7 +10,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, cast
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -21,17 +21,29 @@ from ..regulator_damping import DampingDecision
 from ..regulator import applyability_failure, DEFAULT_ZERO_MARGIN_W, is_import_overload, RegulatorDecision
 from ..site_capacity import PhaseName, SiteCapacityResult
 from .const import (
-    DETAIL_HELD_BATTERY_AT_LIMIT, DETAIL_HELD_METER_TOO_SLOW, DIRECTION_UNKNOWN_REASONS,
-    REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_HELD_STILL_NO_RAISE, REASON_IMPORT_TARGET_HELD,
-    REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE,
+    DETAIL_HELD_BATTERY_AT_LIMIT, DETAIL_HELD_METER_TOO_SLOW, REASON_HELD_STILL_NO_RAISE, REASON_IMPORT_TARGET_HELD,
 )
 from .state import ChargerRoute, RegulatedStep, RegulationStart
+from .decide.overload import (
+    guard_taken,
+    held_while_phases_settle,
+    overload_target_a,
+    raise_held_while_paused,
+    route_by_decision,
+    step_start,
+    yield_judges_overload,
+)
 from .helpers import _must_lower, regulated_setpoint
+
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Apply:
+class Apply(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _schedule_apply_active_control(self) -> None:
@@ -231,11 +243,9 @@ class Apply:
         protection."""
         if getattr(charger_controller, "phase_switch_settling", False) is not True:
             return False
-        if is_import_overload(decision) or decision.reason == REASON_MAGNITUDE_LOWERING:
-            return False
-        proposed = decision.proposed_current_a
-        previous = self._last_written_a(charger_entry_id)
-        return proposed is None or previous is None or proposed >= previous
+        return held_while_phases_settle(
+            settling=True, decision=decision, previous_setpoint=self._last_written_a(charger_entry_id)
+        )
 
     async def _async_apply_to_charger(
         self,
@@ -315,16 +325,12 @@ class Apply:
             return ChargerRoute("step_to_minimum", lost=lost)
         if self._held_while_phases_settle(charger_entry_id, charger_controller, decision):
             return ChargerRoute("held", detail="phase_switch_settling")
-        if decision.proposed_current_a is None:
-            if decision.reason in DIRECTION_UNKNOWN_REASONS and charger_controller.paused_by_balancing:
-                return ChargerRoute("resume_direction_unknown")
-            if decision.reason == REASON_CHARGER_MEASUREMENT_UNUSABLE and charger_controller.paused_by_balancing:
-                return ChargerRoute("resume_or_probe_unusable")
-            return ChargerRoute("no_proposal")
-        if decision.reason == REASON_MAGNITUDE_LOWERING:
-            return ChargerRoute("magnitude_lowering")
-        if decision.reason == REASON_MAGNITUDE_RAISE:
-            return ChargerRoute("magnitude_raise")
+        by_decision = route_by_decision(
+            decision,
+            paused_by_balancing=charger_controller.paused_by_balancing,
+        )
+        if by_decision is not None:
+            return ChargerRoute(by_decision)
         failure = applyability_failure(
             decision=decision,
             signed_active_power_w=fresh.phase_signed_active_power_w,
@@ -408,30 +414,31 @@ class Apply:
 
         # What was written, before an overload takes a reading above it for what is on the charger.
         written_a = previous_setpoint
-        if is_import_overload(decision):
-            on_charger = self._overload_from_charger(
+        # An import overload (`is_import_overload`, its pause included): from here on no gate that is not about safety
+        # holds its lowering. It ends in a write of a lower current (or, refused, the charger's safety stop), unless
+        # what is on the charger is already at or below the proposal (`_async_apply_must_lower`). Its proposal never
+        # goes above what was written on account of a charger reading above it (`step_start`).
+        overload = is_import_overload(decision)
+        on_charger = (
+            self._overload_from_charger(
                 charger_entry_id, charger_controller, decision, damper, previous_setpoint, min_current_a
             )
-            if on_charger is not None and previous_setpoint is not None:
-                # The proposal never goes above what was written on that account.
-                if proposed > previous_setpoint:
-                    proposed = previous_setpoint
-                    decision = replace(decision, proposed_current_a=proposed)
-                previous_setpoint = on_charger
-
-        # An import overload (`is_import_overload`, its pause included): from here on no gate that is not about safety holds its lowering.
-        # It ends in a write of a lower current (or, refused, the charger's safety stop), unless what is on the
-        # charger is already at or below the proposal (`_async_apply_must_lower`).
-        overload = is_import_overload(decision)
-        lowering_due = overload and (previous_setpoint is None or proposed < previous_setpoint)
+            if overload
+            else None
+        )
+        begun = step_start(
+            proposed=proposed, previous_setpoint=previous_setpoint, on_charger=on_charger, overload=overload
+        )
+        if begun.capped:
+            decision = replace(decision, proposed_current_a=begun.proposed)
         return RegulationStart(
             decision=decision,
-            proposed=proposed,
+            proposed=begun.proposed,
             damper=damper,
-            previous_setpoint=previous_setpoint,
+            previous_setpoint=begun.previous_setpoint,
             written_a=written_a,
-            overload=overload,
-            lowering_due=lowering_due,
+            overload=begun.overload,
+            lowering_due=begun.lowering_due,
         )
 
     def _decide_regulated_step(
@@ -450,12 +457,12 @@ class Apply:
         proposed = start.proposed
         previous_setpoint = start.previous_setpoint
         minimum = self._min_current_a(charger_entry_id)
-        if (
-            not start.lowering_due
-            and previous_setpoint is not None
-            and previous_setpoint < minimum
-            and proposed > previous_setpoint
-            and charger_controller.paused_by_balancing
+        if raise_held_while_paused(
+            lowering_due=start.lowering_due,
+            previous_setpoint=previous_setpoint,
+            min_current_a=minimum,
+            proposed=proposed,
+            paused_by_balancing=charger_controller.paused_by_balancing,
         ):
             # A charge load balancing paused is given back by the resume or the probe above, with their margin and
             # dwell, never by a raise of the regulator's: the charger is stopped, and a current written to it would
@@ -467,11 +474,7 @@ class Apply:
             charger_entry_id, start, decision, proposed, minimum, fresh, margin_by_charger
         )
         yield_verdict = self._regulated_yield_verdict(charger_entry_id, decision, fresh, previous_setpoint)
-        if start.overload and not (
-            yield_verdict is not None
-            and (yield_verdict.yield_verified or yield_verdict.battery_share_step)
-            and yield_verdict.reason != "passthrough_ceiling"
-        ):
+        if start.overload and not yield_judges_overload(yield_verdict):
             return self._overload_step(
                 charger_entry_id,
                 charger_controller,
@@ -536,11 +539,13 @@ class Apply:
             site_read_at=site_read_at,
             min_current_a=self._min_current_a(charger_entry_id),
         )
-        if (
-            guarded.rule is not None
-            and guarded.proposed_a != proposed
-            # An overload takes the guard's gentler lowering (a trimmed overshoot), never its hold.
-            and not (start.overload and (previous_setpoint is None or guarded.proposed_a >= previous_setpoint))
+        # An overload takes the guard's gentler lowering (a trimmed overshoot), never its hold.
+        if guard_taken(
+            rule=guarded.rule,
+            guarded_a=guarded.proposed_a,
+            proposed=proposed,
+            overload=start.overload,
+            previous_setpoint=previous_setpoint,
         ):
             _LOGGER.debug(
                 "SpotNav site %s active control: charger %s proposal %sA taken as %sA (%s)",
@@ -609,17 +614,8 @@ class Apply:
         # hard ceiling, `yield_ceiling_a`), and a step into the battery's share within its allowance over the
         # limit, which is how that yield gets verified on a battery holding the grid at the fuse: the stepper
         # judges that overload, and takes the step back unless the battery gives way.
-        stepped = (
-            yield_verdict.current_a
-            if yield_verdict is not None
-            and yield_verdict.action == "write"
-            and yield_verdict.current_a is not None
-            and previous_setpoint is not None
-            and yield_verdict.current_a < previous_setpoint
-            else None
-        )
         # The stepper's own lowering (a step taken back) never goes above the overload's: the lower one is written.
-        target_a = proposed if stepped is None else min(stepped, proposed)
+        target_a = overload_target_a(proposed=proposed, previous_setpoint=previous_setpoint, verdict=yield_verdict)
         if self._lowering_held_by_battery(
             charger_entry_id, charger_controller, decision, fresh, previous_setpoint, target_a
         ):

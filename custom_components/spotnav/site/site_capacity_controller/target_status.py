@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -13,10 +13,15 @@ from .const import LIMIT_CAUSE_IMPORT_TARGET, TARGET_ROW_ACTIONS, TARGET_STATE_A
 from .helpers import _plan_departure
 from .state import ImportTargetStatus
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class TargetStatus:
+class TargetStatus(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def import_target_holds(self, charger_entry_id: str) -> bool:

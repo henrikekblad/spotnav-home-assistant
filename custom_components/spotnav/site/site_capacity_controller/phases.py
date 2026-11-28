@@ -8,9 +8,8 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import math
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -43,14 +42,29 @@ from ..site_detection import (
 from ..measurement_source import source_from_dict
 from ..auto_phase import AutoPhaseTracker, drawn_phase
 from ..site_capacity import (
-    classify_current,
-    classify_power,
     DirectPhaseMeasurement,
     PhaseName,
     PHASES,
     phases_of,
     SiteCapacityResult,
 )
+
+from .decide.phases import (
+    conflict_judged,
+    conflict_settings,
+    dead_phase_step,
+    DeadPhaseHold,
+    draws_on_several_phases,
+    other_phases_evidence,
+    PhaseConflict,
+    reckoned_phases,
+    supply_reading,
+)
+
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -72,7 +86,7 @@ def async_delete_phase_conflict_issue(hass: HomeAssistant, entry_id: str) -> Non
         ir.async_delete_issue(hass, DOMAIN, phase_conflict_issue_id(entry_id))
 
 
-class Phases:
+class Phases(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     @property
@@ -117,29 +131,25 @@ class Phases:
         has them still, whatever its meter reads now."""
         now_s = self._yield_now()
         evidence = self._other_phases_now()
-        if evidence == "live" or self._charger_on_several_phases():
-            self._other_phase_seen_live = True
-        if self._other_phase_seen_live:
-            if self._dead_phases_held:
-                _LOGGER.warning(
-                    "SpotNav site %s: L2 or L3 reads live again, so the site is watched on all three phases again",
-                    self.entry_id,
-                )
-            self._dead_phases_since = None
-            self._dead_phases_held = False
-            self._dead_phases_held_at = None
-            return False
-        if evidence != "dead":
-            if not self._dead_phases_held:
-                self._dead_phases_since = None
-            return False
-        if self._dead_phases_held:
-            return True
-        if self._dead_phases_since is None:
-            self._dead_phases_since = now_s
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        if now_s - self._dead_phases_since >= max(DEAD_PHASE_HOLD_S, 2.0 * max_age_s):
-            self._dead_phases_held = True
+        step = dead_phase_step(
+            DeadPhaseHold(self._dead_phases_since, self._dead_phases_held, self._other_phase_seen_live),
+            evidence=evidence,
+            several_phases=evidence != "live" and self._charger_on_several_phases(),
+            now=now_s,
+            hold_s=max(DEAD_PHASE_HOLD_S, 2.0 * max_age_s),
+        )
+        self._dead_phases_since = step.hold.since
+        self._dead_phases_held = step.hold.held
+        self._other_phase_seen_live = step.hold.seen_live
+        if step.hold.seen_live:
+            self._dead_phases_held_at = None
+        if step.change == "released":
+            _LOGGER.warning(
+                "SpotNav site %s: L2 or L3 reads live again, so the site is watched on all three phases again",
+                self.entry_id,
+            )
+        elif step.change == "held":
             self._dead_phases_held_at = dt_util.utcnow()
             _LOGGER.warning(
                 "SpotNav site %s is set up with three phases, but L2 and L3 read no voltage and draw nothing: the "
@@ -147,7 +157,7 @@ class Phases:
                 "restarts",
                 self.entry_id,
             )
-        return self._dead_phases_held
+        return step.on_l1
 
     def _single_phase_conflict(self) -> bool:
         """Whether the site is set up as single-phase (its meter measures L1 alone, `core.electric.site_phase_count`)
@@ -155,26 +165,40 @@ class Phases:
         not watch, and a fuse on L2 or L3 could be overloaded unseen. It stands once a charger has read so without a
         break for `PHASE_CONFLICT_HOLD_S`, and from then until the site's settings change (L2 and L3 added, or the
         charger's measured current corrected): the site's measurement is unusable meanwhile (`_build_config`), so
-        every charger is held as for a lost meter and nothing else is allocated on the site."""
-        config_id = self._phase_settings_key()
-        if self._phase_conflict_config != config_id or site_phase_count(self.config) != 1:
-            self._phase_conflict_config = config_id
-            self._phase_conflict_since = None
-            self._phase_conflict_charger = None
-            if site_phase_count(self.config) != 1:
-                return False
+        every charger is held as for a lost meter and nothing else is allocated on the site. A conflict the run before this
+one judged (a reload that left its Repairs issue, `_adopt_phase_conflict_issue`) stands from the first recompute while
+the settings are those it was raised on (`_phase_conflict_issue_carried`), not only once this run has judged it
+again."""
+        single_phase = site_phase_count(self.config) == 1
+        conflict = conflict_settings(
+            PhaseConflict(self._phase_conflict_config, self._phase_conflict_since, self._phase_conflict_charger),
+            config_id=self._phase_settings_key(),
+            single_phase=single_phase,
+        )
+        self._phase_conflict_config, self._phase_conflict_since, self._phase_conflict_charger = (
+            conflict.config,
+            conflict.since,
+            conflict.charger,
+        )
+        if not single_phase:
+            return False
         if self._phase_conflict_charger is not None:
             return True
-        charger_entry_id = self._charger_drawing_on_several_phases()
-        if charger_entry_id is None:
-            self._phase_conflict_since = None
+        if self._phase_conflict_issue_carried():
+            # Judged by the run before this one (a reload) on the settings the site has now: it stands from this run's
+            # first recompute, and goes as one judged here does, once a setting it was judged on changes.
+            return True
+        drawing = self._charger_drawing_on_several_phases()
+        step = conflict_judged(
+            conflict,
+            drawing=drawing,
+            now=self._yield_now() if drawing is not None else 0.0,
+            hold_s=PHASE_CONFLICT_HOLD_S,
+        )
+        self._phase_conflict_since, self._phase_conflict_charger = step.conflict.since, step.conflict.charger
+        if not step.began:
             return False
-        now_s = self._yield_now()
-        if self._phase_conflict_since is None:
-            self._phase_conflict_since = now_s
-        if now_s - self._phase_conflict_since < PHASE_CONFLICT_HOLD_S:
-            return False
-        self._phase_conflict_charger = charger_entry_id
+        charger_entry_id = drawing
         _LOGGER.warning(
             "SpotNav site %s is set up as single-phase (L1 only), but charger %s draws on more than one phase: "
             "the site's chargers are held and nothing else is allocated until L2 and L3 are added in the site's "
@@ -205,7 +229,8 @@ class Phases:
 
     def _adopt_phase_conflict_issue(self) -> None:
         """A run of the site before this one (a reload) left its single-phase conflict issue standing: taken over, with
-        the settings it was raised on, so it stays while the site keeps them (`_phase_conflict_issue_carried`)."""
+        the settings it was raised on, so it stays while the site keeps them (`_phase_conflict_issue_carried`), and the
+        conflict with it: the chargers are held from the first recompute (`_single_phase_conflict`)."""
         issue = None
         with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
             issue = ir.async_get(self.hass).async_get_issue(DOMAIN, phase_conflict_issue_id(self.entry_id))
@@ -214,6 +239,13 @@ class Phases:
         self._phase_conflict_issue_raised = True
         settings = (issue.data or {}).get(_ISSUE_SETTINGS)
         self._phase_conflict_issue_settings = settings if isinstance(settings, str) else None
+        if self._phase_conflict_issue_carried():
+            _LOGGER.warning(
+                "SpotNav site %s is set up as single-phase (L1 only), but a charger drew on more than one phase before "
+                "the reload: the site's chargers stay held and nothing else is allocated until L2 and L3 are added in "
+                "the site's settings",
+                self.entry_id,
+            )
 
     def _phase_conflict_issue_carried(self) -> bool:
         """Whether the issue standing was raised on the settings the site has now, by a run before this one that this
@@ -275,15 +307,9 @@ class Phases:
             measured = self._read_charger_measured_current(wiring)
             if measured is None:
                 continue
-            drawing = 0
-            for phase in PHASES:
-                value = measured.get(phase)
-                if value is None or value.value is None or value.problem is not None:
-                    continue
-                ages = [age for age in (value.age_s, value.report_age_s) if age is not None]
-                if ages and min(ages) <= max_age_s and abs(value.value) > LIVE_PHASE_A:
-                    drawing += 1
-            if drawing > 1:
+            if draws_on_several_phases(
+                (measured.get(phase) for phase in PHASES), max_age_s=max_age_s, live_a=LIVE_PHASE_A
+            ):
                 return str(charger_entry_id)
         return None
 
@@ -302,42 +328,27 @@ class Phases:
             state = self._state_or_none(entity_id) if isinstance(entity_id, str) and entity_id else None
             if state is None:
                 return None
-            unit = state.attributes.get("unit_of_measurement")
-            if kind == "voltage":
-                # 0 V is the evidence looked for, which the voltage's own check refuses as no reading.
-                try:
-                    value: float | None = float(state.state)
-                except (TypeError, ValueError):
-                    return None
-                problem = None if str(unit or "").strip().lower() == "v" else "invalid"
-            else:
-                classify = classify_power if kind == "power" else classify_current
-                value, problem = classify(state.state, unit)
-            if value is None or problem is not None:
-                return None
             age_s = (dt_util.utcnow() - state.last_updated).total_seconds()
             reported = getattr(state, "last_reported", None)
             if reported is not None:
                 age_s = min(age_s, (dt_util.utcnow() - reported).total_seconds())
-            return value if math.isfinite(value) and age_s <= max_age_s else None
+            return supply_reading(
+                state.state, state.attributes.get("unit_of_measurement"), kind, age_s=age_s, max_age_s=max_age_s
+            )
 
-        others = {phase: reading((entities.get(phase) or {}).get("voltage")) for phase in ("L2", "L3")}
-        if any(volts is not None and abs(volts) >= DEAD_PHASE_BELOW_V for volts in others.values()):
-            return "live"
-        l1_volts = reading((entities.get("L1") or {}).get("voltage"))
-        if l1_volts is None or l1_volts < DEAD_PHASE_BELOW_V:
-            return None
-        for phase in ("L2", "L3"):
-            phase_entities = entities.get(phase) or {}
-            if others[phase] is None:
-                return None
-            for key, idle in (("power", DEAD_PHASE_IDLE_W), ("current", DEAD_PHASE_IDLE_A)):
-                if not phase_entities.get(key):
-                    continue
-                value = reading(phase_entities.get(key), key)
-                if value is None or abs(value) > idle:
-                    return None
-        return "dead"
+        return other_phases_evidence(
+            l1_v=reading((entities.get("L1") or {}).get("voltage")),
+            others_v={phase: reading((entities.get(phase) or {}).get("voltage")) for phase in ("L2", "L3")},
+            idle_readings={
+                phase: [
+                    (reading((entities.get(phase) or {}).get(key), key), idle)
+                    for key, idle in (("power", DEAD_PHASE_IDLE_W), ("current", DEAD_PHASE_IDLE_A))
+                    if (entities.get(phase) or {}).get(key)
+                ]
+                for phase in ("L2", "L3")
+            },
+            dead_below_v=DEAD_PHASE_BELOW_V,
+        )
 
     def _followed_phase(
         self, charger_entry_id: str, measured: DirectPhaseMeasurement | None
@@ -361,16 +372,16 @@ class Phases:
         reckoned. A must-lower never waits for, and never uses, a phase switch. On a single-phase site every charger is
         a single-phase one on L1, whatever its wiring says: it can use no more phases than the site has."""
         site_phases = self.site_phases
-        if len(site_phases) == 1:
-            return 1, site_phases[0]
         wiring = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
         phases = wiring.get("phases", 3)
-        phase = wiring.get("phase")
-        if phases == 3:
-            charger_controller = controller_for(self.hass, charger_entry_id)
-            if getattr(charger_controller, "switched_phases", None) == 1:
-                return 1, None
-        return phases, phase
+        switched = (
+            getattr(controller_for(self.hass, charger_entry_id), "switched_phases", None)
+            if len(site_phases) != 1 and phases == 3
+            else None
+        )
+        return reckoned_phases(  # type: ignore[return-value]
+            site_phases, phases=phases, phase=wiring.get("phase"), switched_phases=switched
+        )
 
     def charger_phase_snapshot(self) -> dict[str, dict[str, Any]]:
         """Per charger, for the diagnostics: its phases, the phase a single-phase charger is reckoned on now and

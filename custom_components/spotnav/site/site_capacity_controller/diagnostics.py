@@ -3,7 +3,7 @@ capability snapshot, and the solar and hybrid state per charger."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ...const import (
     CONF_ACTIVE_CONTROL_ENABLED,
@@ -21,7 +21,13 @@ from ..measurement_source import grid_power_source_from_dict
 from .state import SiteEvaluation
 
 
-class Diagnostics:
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
+
+class Diagnostics(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _build_evaluation(self) -> SiteEvaluation:

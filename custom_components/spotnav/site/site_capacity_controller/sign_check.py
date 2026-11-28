@@ -4,7 +4,7 @@ each recompute gives the step test, the warning raised or cleared, and the tally
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -34,10 +34,15 @@ from ..grid_sign import (
 )
 from ..site_capacity import PHASES, PhaseName, PhaseValue
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class GridSign:
+class GridSign(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     async def _async_save_grid_sign(self) -> None:
