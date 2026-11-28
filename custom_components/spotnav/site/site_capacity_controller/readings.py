@@ -295,12 +295,16 @@ class Readings:
         """The charger's state `_build_requests` reads beyond its entities and its request (`_readings_key`): the
         phases it is reckoned on (a phase switch), whether it charges and whether a start is on its way. An
         "Automatic" charger's followed phase is not in it: it moves only with a reading (in the key) or with its
-        settle time, far longer than the reuse."""
+        settle time, far longer than the reuse. The start is read without its side effect (`_core_start_pending`;
+        `start_pending` forgets an answered start, and this key is built on every read of the site)."""
         charger_controller = controller_for(self.hass, charger_entry_id)
+        if charger_controller is None:
+            return (self.reckoned_phases(charger_entry_id), None, None)
+        pending = getattr(charger_controller, "_core_start_pending", None)
         return (
             self.reckoned_phases(charger_entry_id),
-            None if charger_controller is None else bool(charger_controller.charging),
-            None if charger_controller is None else bool(charger_controller.start_pending),
+            bool(charger_controller.charging),
+            bool(pending() if callable(pending) else charger_controller.start_pending),
         )
 
     def _build_config(self) -> SiteCalculationConfig:
