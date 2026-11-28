@@ -1791,6 +1791,10 @@ def prices_section() -> list[str]:
                     "Spain (day-ahead), Portugal",
                     "Your own free ENTSO-E key (the ENTSO-E Transparency Platform)",
                 ),
+                (
+                    "Spain (day-ahead), Portugal",
+                    "Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key)",
+                ),
                 ("Spain – PVPC (regulated)", "Home Assistant's built-in PVPC integration (Red Eléctrica)"),
                 ("Great Britain – Octopus Energy, 14 regions", "The Octopus Energy integration (HACS), your own meter"),
                 ("Netherlands – Zonneplan", "The Zonneplan integration (HACS), Zonneplan's dynamic tariff"),

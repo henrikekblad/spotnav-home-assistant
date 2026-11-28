@@ -169,6 +169,8 @@ def test_the_placeholder_source(bundled) -> None:
         lambda area: area["routes"].__setitem__("octopus", 3),
         lambda area: area["routes"].__setitem__("pvpc", ""),
         lambda area: area["routes"].__setitem__("zonneplan", "yes"),
+        lambda area: area["routes"].__setitem__("omie", "fr"),
+        lambda area: area["routes"].__setitem__("omie", True),
     ],
 )
 def test_any_fault_refuses_the_whole_file(damage) -> None:

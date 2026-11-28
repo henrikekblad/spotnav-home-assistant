@@ -299,6 +299,7 @@
           "eic": "10YES-REE------0",
           "half_hourly": false
         },
+        "omie": "es",
         "cet_market_tz": "Europe/Madrid"
       }
     },
@@ -1402,6 +1403,7 @@
           "eic": "10YPT-REN------W",
           "half_hourly": false
         },
+        "omie": "pt",
         "cet_market_tz": "Europe/Madrid"
       }
     },

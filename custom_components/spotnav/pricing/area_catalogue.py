@@ -12,6 +12,7 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
     "routes": {"octopus": "C", "cet_market_tz": "Europe/Paris"}
     "routes": {"pvpc": "2.0TD", "cet_market_tz": "Europe/Madrid"}
     "routes": {"zonneplan": true, "cet_market_tz": "Europe/Amsterdam"}
+    "routes": {"entsoe": {...}, "omie": "es", "cet_market_tz": "Europe/Madrid"}
 
 * `nordpool`: Nord Pool's delivery area code; absent for an area Nord Pool does not trade.
 * `entsoe`: the ENTSO-E area code and the sequence policy its documents are read by; absent for an area the
@@ -21,6 +22,8 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
 * `pvpc`: the PVPC tariff the area is priced at (`2.0TD`), as Home Assistant's PVPC integration names it.
 * `zonneplan`: `true` for the area priced at Zonneplan's own dynamic tariff (`NL-ZONNEPLAN`), read from the
   Zonneplan integration; absent otherwise.
+* `omie`: the country Home Assistant's OMIE integration is asked for (`es`, `pt`), for Spain's and Portugal's
+  day-ahead areas; absent otherwise.
 * `cet_market_tz`: the market calendar the providers date their files on: the CET delivery day for Nord Pool and
   ENTSO-E, the Paris day for Octopus (23:00 to 23:00 UK time), the Madrid day for the PVPC and the Amsterdam day
   for Zonneplan. `market_tz` stays
@@ -55,6 +58,9 @@ BUNDLED_PATH: Final = Path(__file__).with_name("areas.json")
 #: The contract version the file is written in.
 BUNDLED_VERSION: Final = 2
 
+#: The countries Home Assistant's OMIE integration answers for.
+OMIE_COUNTRIES: Final = frozenset({"es", "pt"})
+
 #: Great Britain's fourteen GSP groups, as Octopus letters them (no I, no O).
 OCTOPUS_REGIONS: Final = frozenset("ABCDEFGHJKLMNP")
 
@@ -84,6 +90,7 @@ class AreaRoutes:
     octopus: str | None = None
     pvpc: str | None = None
     zonneplan: bool = False
+    omie: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +151,9 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
     zonneplan = raw.get("zonneplan", False)
     if not isinstance(zonneplan, bool):
         _fail(f"{what}.zonneplan must be true or false")
+    omie = raw.get("omie")
+    if omie is not None and (not isinstance(omie, str) or omie not in OMIE_COUNTRIES):
+        _fail(f"{what}.omie must be es or pt")
     cet_market_tz = _code(raw.get("cet_market_tz"), f"{what}.cet_market_tz")
     if time_zones.zone(cet_market_tz) is None:
         _fail(f"{what}: {cet_market_tz!r} is not a known timezone")
@@ -154,6 +164,7 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
         octopus=octopus,
         pvpc=pvpc,
         zonneplan=zonneplan,
+        omie=omie,
     )
 
 

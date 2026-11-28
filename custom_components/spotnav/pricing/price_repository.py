@@ -101,6 +101,7 @@ from .providers.entsoe import EntsoeProvider
 from .providers.nordpool import NordPoolProvider
 from .export_rates import ExportRates
 from .providers.octopus import OctopusProvider
+from .providers.omie import OmieProvider
 from .providers.pvpc import PvpcProvider
 from .providers.zonneplan import ZonneplanProvider
 from .providers.notices import SourceStatus
@@ -1175,7 +1176,8 @@ async def async_setup_price_repository(
     # Nord Pool through Home Assistant for the areas it trades while a `nordpool` entry is loaded; else ENTSO-E
     # with the installation's key; none otherwise (the area's notice says what to add). Spain's PVPC and the GB
     # Agile regions are read from the PVPC and Octopus Energy integrations, and Zonneplan's tariff area from the
-    # Zonneplan integration, when the person has added them. The bundled catalogue holds every provider's routes, so
+    # Zonneplan integration, and Spain's and Portugal's day-ahead prices from the OMIE integration, when the person
+    # has added them. The bundled catalogue holds every provider's routes, so
     # without it there is no provider.
     router = ProviderRouter(
         None if bundled is None else NordPoolProvider(hass, bundled, data.fx_rates, now=now),
@@ -1183,6 +1185,7 @@ async def async_setup_price_repository(
         pvpc=None if bundled is None else PvpcProvider(hass, bundled, now=now),
         octopus=None if bundled is None else OctopusProvider(hass, bundled, data.fx_rates, now=now),
         zonneplan=None if bundled is None else ZonneplanProvider(hass, bundled, now=now),
+        omie=None if bundled is None else OmieProvider(hass, bundled, now=now),
     )
     repository = PriceRepository(hass, store=store, now=now, bundled=bundled, router=router)
     router.async_start(hass)
