@@ -9,7 +9,7 @@ import logging
 import math
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -65,6 +65,11 @@ from .const import (
     TARGET_NOT_APPLIED_ERROR,
 )
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
@@ -72,7 +77,7 @@ def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-class Regulation:
+class Regulation(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     @staticmethod

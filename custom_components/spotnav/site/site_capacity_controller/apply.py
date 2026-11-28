@@ -10,7 +10,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, cast
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -35,10 +35,15 @@ from .decide.overload import (
 )
 from .helpers import _must_lower, regulated_setpoint
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Apply:
+class Apply(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _schedule_apply_active_control(self) -> None:

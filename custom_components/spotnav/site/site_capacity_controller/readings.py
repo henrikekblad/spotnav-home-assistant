@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -75,7 +75,13 @@ from .const import CALCULATION_REUSE_S
 from .helpers import _source_entity_ids
 
 
-class Readings:
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
+
+class Readings(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _observe_reports(self) -> None:

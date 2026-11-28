@@ -9,7 +9,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback, Event, EventStateChangedData, EventStateReportedData
 from homeassistant.helpers.event import (
@@ -26,10 +26,15 @@ from ...runtime import controller_for
 from .const import RETIRE_TIMEOUT_S
 from .helpers import _shutdowns
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Life:
+class Life(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     async def async_initialize(self) -> None:

@@ -9,7 +9,7 @@ import contextlib
 import json
 import logging
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -61,6 +61,11 @@ from .decide.phases import (
     supply_reading,
 )
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 #: The key in the single-phase conflict issue's data that holds the site's settings it was raised on
@@ -81,7 +86,7 @@ def async_delete_phase_conflict_issue(hass: HomeAssistant, entry_id: str) -> Non
         ir.async_delete_issue(hass, DOMAIN, phase_conflict_issue_id(entry_id))
 
 
-class Phases:
+class Phases(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     @property

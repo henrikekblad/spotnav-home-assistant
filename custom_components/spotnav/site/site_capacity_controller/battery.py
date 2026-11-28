@@ -4,7 +4,7 @@ side for the hour tracker and the import target."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ...const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
@@ -34,7 +34,13 @@ from .decide.battery import (
 from .const import BATTERY_RISE_WINDOW_S, LIMIT_BATTERY_CHARGING_W
 
 
-class BatteryRules:
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
+
+class BatteryRules(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _fresh_battery_w(self) -> float | None:

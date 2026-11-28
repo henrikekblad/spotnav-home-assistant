@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from functools import partial
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -24,10 +24,15 @@ from .helpers import (
     _aware_instant, _log_replan_failure, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
 )
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class TargetRelease:
+class TargetRelease(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     async def _async_load_released(self) -> None:

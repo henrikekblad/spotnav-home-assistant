@@ -8,7 +8,7 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -20,10 +20,15 @@ from ...core.electric import site_fuse_kw
 from .const import _DEMAND_ZONE_TTL_S
 from .helpers import _home_zone, _phase_count
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class House:
+class House(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     @callback

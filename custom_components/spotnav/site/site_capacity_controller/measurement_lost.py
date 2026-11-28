@@ -4,7 +4,7 @@ may draw on, and, after the grace, the charger stepped to its minimum until it i
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -29,10 +29,15 @@ from .decide.regulation import (
 )
 from .const import MEASUREMENT_LOST_ABOVE_MINIMUM_A
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class MeasurementLost:
+class MeasurementLost(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _measurement_lost_failure(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:

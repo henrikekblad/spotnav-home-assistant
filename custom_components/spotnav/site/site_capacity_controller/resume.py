@@ -8,7 +8,7 @@ import logging
 import math
 from collections import deque
 from datetime import timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
@@ -28,10 +28,15 @@ from .const import (
 from .state import BalancingPauseState
 from .helpers import _plugged_in_for_resume, charge_still_wanted
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Resume:
+class Resume(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _cancel_probe_timer(self) -> None:

@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -42,10 +42,15 @@ from .const import (
 )
 from .helpers import _aware_instant, _log_replan_failure, _phase_count, _plan_departure
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class ImportTarget:
+class ImportTarget(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _target_mark(self) -> TargetMark | None:

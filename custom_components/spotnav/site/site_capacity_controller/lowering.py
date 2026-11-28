@@ -5,6 +5,8 @@ damper, the step guard and the record of writes."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import logging
 from collections import deque
 from collections.abc import Mapping
@@ -41,10 +43,15 @@ from .decide.overload import (
 )
 from .const import _WRITES_KEPT, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class Lowering:
+class Lowering(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     async def _async_apply_to_switch_only(
