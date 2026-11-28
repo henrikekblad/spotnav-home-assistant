@@ -4,7 +4,6 @@ three phases set back before a charge that is not the sun's."""
 from __future__ import annotations
 
 import logging
-import math
 from datetime import datetime
 from typing import Literal
 
@@ -16,6 +15,7 @@ from ...const import CONF_PHASE_SWITCHING, DEFAULT_MIN_CURRENT_A
 from ...planning.phases import charging_phases
 from ..chargers.base import IN_EFFECT_OUTCOMES, WRITE_SOLAR
 from ..phase_switching import CHARGER_SWITCHING_RECHECK_S, CONFIRM_S
+from .decide import phases as decide
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,7 +50,9 @@ class Phases:
         """How long (seconds) the settle of a phase switch still runs, 0 when none does; while the charger reports that
         it is switching, at least `CHARGER_SWITCHING_RECHECK_S` (it is looked at again then)."""
         left = self._phases.settle_left_s(dt_util.utcnow())
-        return max(left, CHARGER_SWITCHING_RECHECK_S) if self._charger_switching_phases() else left
+        return decide.settle_left_s(
+            left, charger_switching=self._charger_switching_phases(), recheck_s=CHARGER_SWITCHING_RECHECK_S
+        )
 
     def _charger_switching_phases(self) -> bool:
         switch = self.adapter.phase_switch
@@ -70,10 +72,14 @@ class Phases:
         """Whether the sun may switch this charger's phases now: its option is on, its integration can switch it, it
         is wired for three phases, the planned vehicle's onboard charger is not a one-phase one, and switching was not
         given up in this plug-in."""
-        if not self.phase_switching_option or self._phases.given_up or self.adapter.phase_switch is None:
+        if not decide.may_switch(
+            option=self.phase_switching_option,
+            given_up=self._phases.given_up,
+            has_switch=self.adapter.phase_switch is not None,
+        ):
             return False
         phases = charging_phases(self.hass, self.entry_id)
-        return phases.wiring == 3 and phases.vehicle != 1
+        return decide.wired_for_switching(wiring=phases.wiring, vehicle=phases.vehicle)
 
     def _phases_read_back(self) -> int | None:
         switch = self.adapter.phase_switch
@@ -82,7 +88,9 @@ class Phases:
     def _phase_switching_kept(self) -> bool:
         """Whether anything about phases is looked at: the option on, or a switch of ours kept or on its way."""
         phases = self._phases
-        return self.phase_switching_option or phases.switched_phases is not None or phases.confirming is not None
+        return decide.switching_kept(
+            option=self.phase_switching_option, switched_phases=phases.switched_phases, confirming=phases.confirming
+        )
 
     def reconcile_phases(self) -> None:
         """Look at the charger's read-back: a switch on its way is confirmed or, past `CONFIRM_S`, given up; with none
@@ -190,9 +198,11 @@ class Phases:
             return False
         now = dt_util.utcnow()
         if phases == 3 and (self._control_on or self.charging):
-            amps = max(int(math.ceil(min_current_a - 1e-9)), int(DEFAULT_MIN_CURRENT_A))
-            if self._requested_current_a is not None and self._requested_current_a > amps:
-                self._requested_current_a = amps
+            floor = decide.three_phase_floor(
+                min_current_a, floor_a=DEFAULT_MIN_CURRENT_A, requested_a=self._requested_current_a
+            )
+            amps = floor.amps
+            self._requested_current_a = floor.requested
             outcome = await self._async_assign_current_outcome(amps, reason=WRITE_SOLAR)
             if outcome not in IN_EFFECT_OUTCOMES and self.adapter.capabilities.set_current:
                 _LOGGER.debug(
@@ -237,14 +247,21 @@ class Phases:
         against the budget. After a give-up it is tried once in the plug-in; whether it is sent or confirmed or not, the
         start goes ahead. A charger we never switched is never touched."""
         phases = self._phases
-        if phases.switched_phases != 1 and phases.confirming != 1:
+        forced = phases.switched_phases == 1 or phases.confirming == 1
+        switch = self.adapter.phase_switch if forced else None
+        restore = decide.three_phase_restore(
+            switched_phases=phases.switched_phases,
+            confirming=phases.confirming,
+            has_switch=switch is not None,
+            start_only_mid_charge=switch is not None
+            and switch.start_only
+            and (self.charging or self.adapter.charging_observation() is None or self._car_drawing() is True),
+            given_up=phases.given_up,
+            restore_tried=self._phase_restore_tried,
+        )
+        if restore.action == "none":
             return
-        switch = self.adapter.phase_switch
-        if switch is None:
-            return
-        if switch.start_only and (
-            self.charging or self.adapter.charging_observation() is None or self._car_drawing() is True
-        ):
+        if restore.action == "later":
             # Never mid-charge (Easee, NRGkick, Wattpilot), nor while a charge may run unseen (a status that cannot be
             # read, the car drawing with the control off): the charge goes on as it is, and the next start sets three
             # phases back.
@@ -252,9 +269,7 @@ class Phases:
                 "SpotNav charger %s: three phases are set back at the next start, not while it charges", self.entry_id
             )
             return
-        if phases.given_up:
-            if self._phase_restore_tried:
-                return
+        if restore.tried:
             self._phase_restore_tried = True
         _LOGGER.info("SpotNav charger %s: back to three phases before a charge that is not the sun's", self.entry_id)
         if not await self._switch_phases_locked(3, min_current_a=DEFAULT_MIN_CURRENT_A, counted=False):
