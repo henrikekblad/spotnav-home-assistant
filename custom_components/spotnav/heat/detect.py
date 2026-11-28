@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .adapters import PLATFORMS, adapters_for
 from .facts import HeatEntity, HeatPumpFacts, find_heat_pumps
+from .paths import UNTESTED_PLATFORMS
 
 #: Other heat pump controllers SpotNav steps back for (plan section 6): their integration's domain.
 OTHER_CONTROLLERS = ("effektguard",)
@@ -73,6 +74,13 @@ def cloud_entity(hass: HomeAssistant, entity_id: str) -> bool:
     4: nothing is steered through it). A registry read only."""
     entry = er.async_get(hass).async_get(entity_id)
     return entry is not None and any(adapter.cloud for adapter in adapters_for(entry.platform))
+
+
+def on_untested_platform(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether an entity belongs to an integration whose control path has not run on a real heat pump yet
+    (`paths.UNTESTED_PLATFORMS`). A registry read only."""
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry is not None and entry.platform in UNTESTED_PLATFORMS
 
 
 def sg_ready_api_fits(hass: HomeAssistant, entity_id: str, domain: str) -> bool:

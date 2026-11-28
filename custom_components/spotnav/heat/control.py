@@ -96,7 +96,6 @@ from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -2289,8 +2288,9 @@ class HeatControl:
 
     def _untested_platform(self, entity_id: str | None) -> bool:
         """Whether the path's entity belongs to an integration whose path has not run on a real heat pump yet."""
-        entry = None if entity_id is None else er.async_get(self.hass).async_get(entity_id)
-        return entry is not None and entry.platform in paths.UNTESTED_PLATFORMS
+        from .detect import on_untested_platform  # noqa: PLC0415 - read only when it matters
+
+        return entity_id is not None and on_untested_platform(self.hass, entity_id)
 
     def status(self) -> dict[str, Any]:
         """The card's `control` block (see `heat/view.py`)."""
