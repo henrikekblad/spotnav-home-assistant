@@ -24,6 +24,8 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
   Zonneplan integration; absent otherwise.
 * `omie`: the country Home Assistant's OMIE integration is asked for (`es`, `pt`), for Spain's and Portugal's
   day-ahead areas; absent otherwise.
+* `energyzero`: `true` for the area whose spot price Home Assistant's EnergyZero integration also answers (`NL`);
+  absent otherwise.
 * `cet_market_tz`: the market calendar the providers date their files on: the CET delivery day for Nord Pool and
   ENTSO-E, the Paris day for Octopus (23:00 to 23:00 UK time), the Madrid day for the PVPC and the Amsterdam day
   for Zonneplan. `market_tz` stays
@@ -91,6 +93,7 @@ class AreaRoutes:
     pvpc: str | None = None
     zonneplan: bool = False
     omie: str | None = None
+    energyzero: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +157,9 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
     omie = raw.get("omie")
     if omie is not None and (not isinstance(omie, str) or omie not in OMIE_COUNTRIES):
         _fail(f"{what}.omie must be es or pt")
+    energyzero = raw.get("energyzero", False)
+    if not isinstance(energyzero, bool):
+        _fail(f"{what}.energyzero must be true or false")
     cet_market_tz = _code(raw.get("cet_market_tz"), f"{what}.cet_market_tz")
     if time_zones.zone(cet_market_tz) is None:
         _fail(f"{what}: {cet_market_tz!r} is not a known timezone")
@@ -165,6 +171,7 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
         pvpc=pvpc,
         zonneplan=zonneplan,
         omie=omie,
+        energyzero=energyzero,
     )
 
 

@@ -31,6 +31,7 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 | Nord Pool area | no entry, no key | `add_nordpool` |
 | OMIE area (ES, PT) | an `omie` entry loaded with its `get_prices_for_date` action | none |
 | OMIE area (ES, PT) | otherwise | as an ENTSO-E area |
+| NL | an `energyzero` entry loaded with its `get_energy_prices` action (Home Assistant 2026.10 on) | none |
 | ENTSO-E area | a usable key | none |
 | ENTSO-E area | the key rejected | `entsoe_key_rejected` |
 | ENTSO-E area | no key | `add_entsoe_key` |
@@ -131,6 +132,8 @@ class SourceFacts:
     #: Whether the area is priced by OMIE (ES, PT), and whether Home Assistant's OMIE is there to ask.
     omie_route: bool = False
     omie_ready: bool = False
+    #: Whether Home Assistant's EnergyZero is there to ask for the area (NL).
+    energyzero_ready: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +198,7 @@ def _own_notice(facts: SourceFacts) -> ProviderNotice | None:
         if facts.zonneplan_entry == "loaded":
             return ProviderNotice("zonneplan_no_tariff")
         return ProviderNotice("add_zonneplan")
-    if facts.omie_route and facts.omie_ready:
+    if (facts.omie_route and facts.omie_ready) or facts.energyzero_ready:
         return None
     key_usable = facts.entsoe_route and facts.entsoe_key in ("ok", "unchecked")
     if facts.nordpool_route:

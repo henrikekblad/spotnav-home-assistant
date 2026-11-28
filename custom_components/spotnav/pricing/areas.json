@@ -1168,6 +1168,7 @@
           "eic": "10YNL----------L",
           "half_hourly": false
         },
+        "energyzero": true,
         "cet_market_tz": "Europe/Amsterdam"
       }
     },

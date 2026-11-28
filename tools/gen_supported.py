@@ -1792,6 +1792,11 @@ def prices_section() -> list[str]:
                     "Your own free ENTSO-E key (the ENTSO-E Transparency Platform)",
                 ),
                 (
+                    "Netherlands (day-ahead)",
+                    "Home Assistant's built-in EnergyZero integration (2026.10 or later), no key needed, when Nord "
+                    "Pool is not set up",
+                ),
+                (
                     "Spain (day-ahead), Portugal",
                     "Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key)",
                 ),

@@ -152,7 +152,8 @@ class PriceNowSensor(SpotNavPriceEntity, SensorEntity):
             "spot_price": None if point is None else rounded(point.spot),
             "next_change": _iso(device.next_price_change()),
             "tomorrow_published": device.tomorrow_published,
-            # Where the prices come from: `nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, or `None`
+            # Where the prices come from: `nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, or
+            # `None`
             # with no source.
             "source": device.source,
             # The price of each interval from the running one on, in the sensor's unit: the shape HAEO reads.

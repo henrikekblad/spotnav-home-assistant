@@ -429,6 +429,7 @@ Your Home Assistant fetches the prices itself, from a source you add once ([Pric
 | --- | --- |
 | Sweden, Norway, Denmark, Finland, Estonia, Latvia, Lithuania, Germany/Luxembourg, the Netherlands, Belgium, France, Austria, Poland, Romania, Bulgaria | Home Assistant's built-in Nord Pool integration (or your own ENTSO-E key) |
 | Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead), Portugal | Your own free ENTSO-E key (the ENTSO-E Transparency Platform) |
+| Netherlands (day-ahead) | Home Assistant's built-in EnergyZero integration (2026.10 or later), no key needed, when Nord Pool is not set up |
 | Spain (day-ahead), Portugal | Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key) |
 | Spain – PVPC (regulated) | Home Assistant's built-in PVPC integration (Red Eléctrica) |
 | Great Britain – Octopus Energy, 14 regions | The Octopus Energy integration (HACS), your own meter |
