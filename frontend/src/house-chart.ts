@@ -136,6 +136,99 @@ export function heatShown(hour: HouseHour): number | null {
   return Math.max(0, Math.min(heat, house.kw));
 }
 
+
+type Point = { x: number; y: number };
+
+/** Runs of consecutive points: broken where a point is missing, so a gap is never bridged. */
+function runsOf(points: Array<Point | null>): Point[][] {
+  const runs: Point[][] = [];
+  let run: Point[] = [];
+  for (const point of points) {
+    if (point === null) {
+      if (run.length > 0) {
+        runs.push(run);
+      }
+      run = [];
+    } else {
+      run.push(point);
+    }
+  }
+  if (run.length > 0) {
+    runs.push(run);
+  }
+  return runs;
+}
+
+/** A smooth curve through the points (a monotone cubic, Fritsch-Carlson, so it never overshoots the points' own
+ * values), as path commands after the first point's `M`/`L`: `C` segments, or `L` for two points. */
+function monotoneCurve(points: readonly Point[]): string {
+  const f = (value: number): string => value.toFixed(2);
+  const n = points.length;
+  if (n < 2) {
+    return "";
+  }
+  const dx = points.slice(1).map((point, i) => point.x - points[i]!.x);
+  const slope = points.slice(1).map((point, i) => (dx[i]! === 0 ? 0 : (point.y - points[i]!.y) / dx[i]!));
+  const tangent: number[] = [slope[0]!];
+  for (let i = 1; i < n - 1; i++) {
+    tangent.push(slope[i - 1]! * slope[i]! <= 0 ? 0 : (slope[i - 1]! + slope[i]!) / 2);
+  }
+  tangent.push(slope[n - 2]!);
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) {
+      tangent[i] = 0;
+      tangent[i + 1] = 0;
+      continue;
+    }
+    const a = tangent[i]! / slope[i]!;
+    const b = tangent[i + 1]! / slope[i]!;
+    const size = Math.hypot(a, b);
+    if (size > 3) {
+      tangent[i] = (3 * a * slope[i]!) / size;
+      tangent[i + 1] = (3 * b * slope[i]!) / size;
+    }
+  }
+  let out = "";
+  for (let i = 0; i < n - 1; i++) {
+    const from = points[i]!;
+    const to = points[i + 1]!;
+    const third = dx[i]! / 3;
+    out += `C${f(from.x + third)},${f(from.y + tangent[i]! * third)} ${f(to.x - third)},${f(to.y - tangent[i + 1]! * third)} ${f(to.x)},${f(to.y)}`;
+  }
+  return out;
+}
+
+/** A smooth line through each run of points. */
+function smoothLine(points: Array<Point | null>): string {
+  return runsOf(points)
+    .filter((run) => run.length > 1)
+    .map((run) => `M${run[0]!.x.toFixed(2)},${run[0]!.y.toFixed(2)}${monotoneCurve(run)}`)
+    .join("");
+}
+
+/** A smooth band between two lines over the same hours (a run closes at the first and last hour), and the two
+ * edges alone. A lone hour has no curve to draw, so the band is a flat one across `lone` (the hour's two edges). */
+function smoothBand(highs: Array<Point | null>, lows: Array<Point | null>, lone: (point: Point) => [number, number]): { area: string; edges: string } {
+  const f = (value: number): string => value.toFixed(2);
+  const lowRuns = runsOf(lows);
+  let area = "";
+  let edges = "";
+  runsOf(highs).forEach((high, index) => {
+    const low = lowRuns[index]!;
+    if (high.length === 1) {
+      const [left, right] = lone(high[0]!);
+      area += `M${f(left)},${f(high[0]!.y)}L${f(right)},${f(high[0]!.y)}L${f(right)},${f(low[0]!.y)}L${f(left)},${f(low[0]!.y)}Z`;
+      return;
+    }
+    const down = [...low].reverse();
+    const top = `M${f(high[0]!.x)},${f(high[0]!.y)}${monotoneCurve(high)}`;
+    const bottom = `M${f(down[0]!.x)},${f(down[0]!.y)}${monotoneCurve(down)}`;
+    area += `${top}L${f(down[0]!.x)},${f(down[0]!.y)}${monotoneCurve(down)}Z`;
+    edges += top + bottom;
+  });
+  return { area, edges };
+}
+
 /** A path through points, broken where a point is missing; `area` closes each run down to `baseY`. */
 function pathOf(points: Array<{ x: number; y: number } | null>, area: boolean, baseY: number): string {
   const runs: Array<Array<{ x: number; y: number }>> = [];
@@ -364,31 +457,6 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
     root.append(svg("path", { class: H.sunRaw, d: pathOf(raw, false, base) }));
   }
 
-  // The forecast's band behind each hour's bar, a little wider than the bar so it shows either side.
-  const spread = svg("g", { class: H.forecastBands });
-  for (const hour of view === "energy" && shown_("forecast") ? hours : []) {
-    const { low, high } = forecastShown(hour, part);
-    if (low === null || high === null || high <= 0) {
-      continue;
-    }
-    const left = x(hour.startMs);
-    const width = x(hour.startMs + HOUR_MS) - left;
-    const inset = width * 0.18 * 0.4;
-    const top = yAt(scale, high);
-    spread.append(
-      svg("rect", {
-        class: H.forecastBand,
-        "data-part": part,
-        x: left + inset,
-        y: top,
-        width: Math.max(0.5, width - 2 * inset),
-        height: Math.max(0.5, yAt(scale, Math.max(0, low)) - top),
-        rx: Math.min(2, width / 6),
-      }),
-    );
-  }
-  root.append(spread);
-
   // The house: a bar per hour, and over a measured bar the first forecast as a short line.
   const bars = svg("g", { class: H.bars });
   const carOn = view === "energy" && shown_("car");
@@ -429,12 +497,6 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
         );
       }
     }
-    const forecast = forecastShown(hour, part).kw;
-    if (shown_("forecast") && shown.measured && forecast !== null) {
-      const y = yAt(scale, forecast);
-      const end = left + width - inset * 0.4;
-      bars.append(svg("line", { class: H.forecastTick, "data-part": part, x1: left + inset * 0.4, x2: end, y1: y, y2: y }));
-    }
     if (carOn && hour.car_kw !== null && hour.car_kw > 0) {
       const under = carBase(hour, shown_);
       const top = yAt(scale, under + hour.car_kw);
@@ -452,6 +514,30 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
     }
   }
   root.append(bars);
+
+  // The forecast over the bars: the median as one smooth line through the hours and, where learnt, its band (p10 to
+  // p90) as one smooth translucent area with a thin edge. Both break where an hour has no value.
+  if (view === "energy" && shown_("forecast")) {
+    const drawn = hours.map((hour) => forecastShown(hour, part));
+    const at = (hour: HouseHour, value: number | null): Point | null => (value === null ? null : { x: centre(hour), y: yAt(scale, value) });
+    const highs = hours.map((hour, i) => (drawn[i]!.high === null || drawn[i]!.high! <= 0 ? null : at(hour, drawn[i]!.high)));
+    const lows = hours.map((hour, i) => (highs[i] === null ? null : at(hour, Math.max(0, drawn[i]!.low!))));
+    const first = hours[0]?.startMs ?? 0;
+    const hourWidth = x(first + HOUR_MS) - x(first);
+    const band = smoothBand(highs, lows, (point) => [point.x - hourWidth * 0.4, point.x + hourWidth * 0.4]);
+    const forecast = svg("g", { class: H.forecastBands, "data-part": part });
+    if (band.area !== "") {
+      forecast.append(svg("path", { class: H.forecastBand, "data-part": part, d: band.area }));
+      if (band.edges !== "") {
+        forecast.append(svg("path", { class: H.forecastEdge, "data-part": part, d: band.edges }));
+      }
+    }
+    const line = smoothLine(hours.map((hour, i) => at(hour, drawn[i]!.kw)));
+    if (line !== "") {
+      forecast.append(svg("path", { class: H.forecastLine, "data-part": part, d: line }));
+    }
+    root.append(forecast);
+  }
 
   // The battery: measured, then planned (from the last measured point on, so the two lines meet).
   const hasSoc = hours.some((hour) => hour.soc_pct !== null || (hour.soc_plan_pct !== null && hour.startMs + HOUR_MS > nowMs));

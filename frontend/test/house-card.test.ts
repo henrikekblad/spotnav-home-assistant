@@ -122,8 +122,8 @@ describe("the lines", () => {
     const heatOnly = new Set(["car", "house"]);
     expect(hourFigures("en", value, past, NOW, "energy", heatOnly)).toMatch(/^07:00–08:00 · heat 0\.9 kW \(forecast 1\.0 kW\) · 10–90 % band 0\.9–0\.9 kW · battery \d+ %$/);
     const svg = body(value, { hidden: { energy: ["car", "house"] } }).querySelector(".spotnav-house-surface svg")!;
-    expect(svg.querySelectorAll(".spotnav-house-forecast-tick[data-part='heat']")).toHaveLength(12);
-    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='heat']")).toHaveLength(36);
+    expect(svg.querySelectorAll(".spotnav-house-forecast-line[data-part='heat']")).toHaveLength(1);
+    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='heat']")).toHaveLength(1);
     expect(svg.querySelectorAll("[data-part='house']")).toHaveLength(0);
     expect(legendOf(body(value, { hidden: { energy: ["car", "house"] } }))).toContain("Heat forecast (band 10–90 %)");
   });
@@ -144,6 +144,25 @@ describe("the lines", () => {
   });
 });
 
+describe("the forecast line and band", () => {
+  it("run through the hours after now too, in front of the bars, and break where an hour has no median", () => {
+    const raw = read("house/villa_battery_sun.json");
+    const hours = raw.hours as Array<Record<string, unknown>>;
+    hours[20]!["house_median_kw"] = null;
+    hours[20]!["house_forecast_kw"] = null;
+    hours[20]!["house_band_low_kw"] = null;
+    hours[20]!["house_band_high_kw"] = null;
+    const decoded = decodeHouse(raw);
+    const svg = body(decoded.ok ? decoded.value : null!).querySelector(".spotnav-house-surface svg")!;
+    const line = svg.querySelector(".spotnav-house-forecast-line")!.getAttribute("d")!;
+    expect(line.match(/M/g)).toHaveLength(2);
+    expect(line.match(/C/g)).toHaveLength(33);
+    expect(svg.querySelector(".spotnav-house-forecast-band")!.getAttribute("d")!.match(/Z/g)).toHaveLength(2);
+    const bars = svg.querySelector(".spotnav-house-bars")!;
+    expect(bars.compareDocumentPosition(svg.querySelector(".spotnav-house-forecast-line")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("the body", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
@@ -155,9 +174,10 @@ describe("the body", () => {
     expect(svg.getAttribute("role")).toBe("img");
     expect(svg.querySelectorAll(".spotnav-house-bar")).toHaveLength(36);
     expect(svg.querySelectorAll(".spotnav-house-bar-forecast")).toHaveLength(24);
-    expect(svg.querySelectorAll(".spotnav-house-forecast-tick")).toHaveLength(12);
-    // The median's learnt band behind every hour's bar, in the house's tint.
-    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='house']")).toHaveLength(36);
+    // The median as one smooth line and its learnt band as one smooth area, in front of the bars, through every hour.
+    expect(svg.querySelectorAll(".spotnav-house-forecast-line")).toHaveLength(1);
+    expect(svg.querySelectorAll(".spotnav-house-forecast-band[data-part='house']")).toHaveLength(1);
+    expect(svg.querySelector(".spotnav-house-forecast-line")!.getAttribute("d")!.match(/C/g)!.length).toBe(35);
     // The heat pump's part of each bar: measured in the past, forecast ahead.
     expect(svg.querySelectorAll(".spotnav-house-heat-bar")).toHaveLength(36);
     expect(svg.querySelectorAll(".spotnav-house-heat-forecast")).toHaveLength(24);
@@ -515,7 +535,7 @@ describe("the legend", () => {
     expect(svg.querySelector(".spotnav-house-heat-bar")).toBeNull();
     expect(svg.querySelector(".spotnav-house-sun-area")).toBeNull();
     expect(svg.querySelector(".spotnav-house-sun-raw")).toBeNull();
-    expect(svg.querySelector(".spotnav-house-forecast-tick")).toBeNull();
+    expect(svg.querySelector(".spotnav-house-forecast-line")).toBeNull();
     expect(svg.querySelector(".spotnav-house-soc")).toBeNull();
     expect(svg.querySelectorAll(".spotnav-house-bar")).toHaveLength(36);
     const past = value.hours[2]!;

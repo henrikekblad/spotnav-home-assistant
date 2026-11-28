@@ -69,11 +69,6 @@ export function flowWords(language: Language, flow: BatteryFlow, money: (minor: 
 
 // ------------------------------------------------------------------------------------------------ the period's money line
 
-/** The first letter in capitals, as a line begins ("november 2026" in Swedish). */
-function capital(language: Language, words: string): string {
-  return words.slice(0, 1).toLocaleUpperCase(language) + words.slice(1);
-}
-
 /** The nightly review may lag: a part counts as covering the period when at most this many of the days before today
  * are missing from it. */
 const REVIEW_LAG_DAYS = 2;
@@ -82,12 +77,16 @@ function reviewed(days: number, periodDays: number): boolean {
   return days > 0 && days >= periodDays - REVIEW_LAG_DAYS;
 }
 
-/** The money of a month or a year in one line under the Energy graph: "November 2026: electricity 1 234 kr · without
- * battery 1 500 kr · the sun gave 300 kr". Every figure is the history's own (the details dialog's Money section):
- * the cost is `cost.net`; without the battery is the cost plus what the battery saved, and the sun's value is the
- * nightly reviews' (or, without a battery, `sun`), each only where its days cover the period's days before today (the last two may be missing: the nightly review lags),
- * so a part of the period never reads as the whole. A part the site does not have is left out; `null` with no part
- * (a day has none, and neither has a period without prices or reviews). */
+/** The money of a month or a year in one line under the Energy graph (the period itself shows above the chart):
+ * "electricity 1 234 kr · without battery 1 500 kr · the sun gave 300 kr". Every figure is the history's own (the
+ * details dialog's Money section): the cost is `cost.net`; without the battery is the cost plus what the battery
+ * saved, and the sun's value is the nightly reviews' (or, without a battery, `sun`).
+ * A part that covers the period's days before today (the last two may be missing: the nightly review lags) is said
+ * as above. A part that covers fewer, as when the review began mid-month, is said over the days it has, with their
+ * count: "the battery saved 465 kr (13 d)" and "the sun gave 209 kr (14 d)". The battery's part is then its saving,
+ * not "without battery", because the cost is the whole period's and the two would not add up over different days.
+ * A part the site does not have is left out; `null` with no part (a day has none, and neither has a period without
+ * prices or reviews). */
 export function periodMoneyLine(language: Language, history: HouseHistory): string | null {
   if (history.period === "day") {
     return null;
@@ -97,23 +96,28 @@ export function periodMoneyLine(language: Language, history: HouseHistory): stri
   const cost = history.cost;
   const priced = cost !== null && cost.priced > 0 && cost.priced >= cost.periods;
   const review = history.review;
+  const over = (words: string, days: number): string => translate(language, "house.periodLine.days", { part: words, days: String(days) });
   if (priced) {
     parts.push(translate(language, "house.periodLine.cost", { amount: moneyTidy(language, cost.net, money) }));
-    const covered = review !== null && review.battery_saving !== null && reviewed(review.battery_days, review.period_days);
-    if (covered) {
-      parts.push(translate(language, "house.periodLine.without", { amount: moneyTidy(language, cost.net + review.battery_saving!, money) }));
+    if (review !== null && review.battery_saving !== null && review.battery_days > 0) {
+      if (reviewed(review.battery_days, review.period_days)) {
+        parts.push(translate(language, "house.periodLine.without", { amount: moneyTidy(language, cost.net + review.battery_saving, money) }));
+      } else if (review.battery_saving > 0) {
+        parts.push(over(translate(language, "house.periodLine.saved", { amount: moneyTidy(language, review.battery_saving, money) }), review.battery_days));
+      }
     }
   }
-  let sun: number | null = null;
+  let sun: { gave: number; days: number; whole: boolean } | null = null;
   if (review !== null) {
-    sun = review.sun_gave !== null && reviewed(review.sun_days, review.period_days) ? review.sun_gave : null;
-  } else if (history.sun !== null && reviewed(history.sun.days, history.sun.period_days)) {
-    sun = history.sun.gave;
+    sun = review.sun_gave === null || review.sun_days <= 0 ? null : { gave: review.sun_gave, days: review.sun_days, whole: reviewed(review.sun_days, review.period_days) };
+  } else if (history.sun !== null && history.sun.days > 0) {
+    sun = { gave: history.sun.gave, days: history.sun.days, whole: reviewed(history.sun.days, history.sun.period_days) };
   }
-  if (sun !== null && sun > 0) {
-    parts.push(translate(language, "house.periodLine.sun", { amount: moneyTidy(language, sun, money) }));
+  if (sun !== null && sun.gave > 0) {
+    const words = translate(language, "house.periodLine.sun", { amount: moneyTidy(language, sun.gave, money) });
+    parts.push(sun.whole ? words : over(words, sun.days));
   }
-  return parts.length === 0 ? null : translate(language, "house.periodLine", { period: capital(language, periodLabel(language, history.period, history.date)), parts: parts.join(" · ") });
+  return parts.length === 0 ? null : parts.join(" · ");
 }
 
 /** The line as a button on one row (cut with an ellipsis on a narrow screen); it opens the details for the same
