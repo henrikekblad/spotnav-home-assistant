@@ -284,9 +284,7 @@ class Start:
         carried = self.adapter.current.read_back_a()
         return bound is not None and carried is not None and carried <= bound
 
-    async def _hold_start_for_room(
-        self, manual: bool, cause: str | None, allowance: float, floor: float
-    ) -> None:
+    async def _hold_start_for_room(self, allowance: float, floor: float) -> None:
         """A start load balancing held back for want of room (`allowance` below `floor`): the charge that was asked
         for waits for headroom as what it is (the plan's, a person's, the sun's), as the start's result says
         (`balancing_held`, which the core keeps); the regulator's resume gives it back that origin."""
@@ -376,7 +374,7 @@ class Start:
                     self._reserve_start(None)
                 raise
             if switch_too_low is not None:
-                await self._hold_start_for_room(manual, cause, switch_too_low, needed)
+                await self._hold_start_for_room(switch_too_low, needed)
                 return False
         elif explicit_amps is not None:
             self._validate_amps(explicit_amps)
@@ -424,7 +422,7 @@ class Start:
                     self._reserve_start(None)
                 raise
             if too_low is not None:
-                await self._hold_start_for_room(manual, cause, too_low, self._start_needs_a(self.min_current_a))
+                await self._hold_start_for_room(too_low, self._start_needs_a(self.min_current_a))
                 return False
         elif self.current_control == CURRENT_CONTROL_POWER and self._writes_current_at_start and not self._control_on:
             # No current named: the limit the charger carries must still be within what it may draw.
