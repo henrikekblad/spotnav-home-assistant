@@ -100,7 +100,7 @@ from .executor import HEADROOM_MARGIN_A, SILENCE_GRACE_S
 from .adapters import ADAPTERS
 from .facts import BatteryFacts
 from .preheat import derate_shadow, request_key, shadow_request
-from .hindsight import BASIS_DAY, BASIS_NEXT_DAY, CellTemperature, Facit, end_value_next_day, facit_day
+from .hindsight import BASIS_DAY, BASIS_NEXT_DAY, CellTemperature, Facit, day_refill, end_value_next_day, facit_day
 from .plan import plan_mode, self_consumption
 from .plan_model import (
     ACTION_EXPORT_DISCHARGE,
@@ -814,7 +814,7 @@ def work_facit(
 ) -> Facit | None:
     """The executor's part of a day's perfect plan (`hindsight.py`): the energy left at midnight valued at the next
     day's mean buy price where held, else at the review's own end value; then the plans and the shares."""
-    value = end_value_next_day(prices, end, next_end, battery, wear)
+    value = end_value_next_day(prices, end, next_end, battery, wear, day_refill(usable, battery))
     return facit_day(
         usable,
         battery,

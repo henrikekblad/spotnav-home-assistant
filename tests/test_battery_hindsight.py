@@ -164,6 +164,59 @@ def test_the_days_own_end_value_and_its_perfect_plan_follow_the_same_rule() -> N
     assert full.end_soc_pct > 80
 
 
+def _graded(hour: int) -> float:
+    """Cheap hours of graded price every night: 02 at 10, 03 at 15, 04-05 at 20, the rest at 30."""
+    hour %= 24
+    return {2: 10.0, 3: 15.0, 4: 20.0, 5: 20.0}.get(hour, 30.0)
+
+
+def test_the_review_prices_the_refill_of_the_days_need_as_the_plan_does() -> None:
+    """A house that takes little from the battery: the plan prices the marginal kWh (the cheapest hour alone puts it
+    back), and the night's review now does the same on the day's measured house, not a whole refill from the floor."""
+    from custom_components.spotnav.battery.hindsight import WHOLE_REFILL, day_refill, measured_slot
+    from custom_components.spotnav.battery.plan import daily_need_kwh, default_end_value, refill_power_kw
+    from custom_components.spotnav.battery.plan_model import PlanSlot
+
+    buckets = _day(battery=[0.0] * 24, soc=[50.0] * 25, house=0.1)
+    for index, bucket in enumerate(buckets):
+        bucket.buy, bucket.sell = _graded(index // 4), 5.0
+    before = [Bucket(bucket.start - timedelta(days=1), buy=bucket.buy, sell=bucket.sell) for bucket in buckets]
+    refill = day_refill(buckets, BATTERY)
+    slots = [measured_slot(bucket) for bucket in buckets]
+    assert refill.need_kwh == pytest.approx(daily_need_kwh(slots, BATTERY))
+    assert refill.charge_kw == pytest.approx(refill_power_kw(slots, BATTERY))
+    assert refill.need_kwh < 0.5 * (BATTERY.max_kwh - BATTERY.min_kwh)
+    # The day's need goes back in the 02 hour alone: its price, over the charge's efficiency.
+    marginal = 10.0 / BATTERY.charge_efficiency
+    at = MIDNIGHT + timedelta(days=1, hours=1)
+    review = review_day(DAY, [*before, *buckets], BATTERY, TZ, at, (), MODE_BALANCED)
+    assert review is not None and review.end_value == pytest.approx(marginal)
+    # The next day's figure (the Info tab's "best possible") the same, and the live plan's on the same prices too.
+    end = MIDNIGHT + timedelta(days=1)
+    three = _ahead([_graded(hour) for hour in range(72)], end - timedelta(days=2))
+    assert end_value_next_day(three, end, end + timedelta(days=1), BATTERY, 0.0, refill) == pytest.approx(marginal)
+    planned = tuple(
+        PlanSlot(start=p.start, end=p.end, buy=p.buy, sell=p.sell, house_kw=0.1, solar_kw=0.0, car_kw=0.0)
+        for p in three[48:]
+    )
+    earlier = tuple((p.start, p.end, p.buy) for p in three[:48])
+    assert default_end_value(planned, BATTERY, 0.0, earlier) == pytest.approx(marginal)
+    # A whole refill from the floor, as the review priced it before: the 02, 03 and part of 04 hours, dearer.
+    whole = end_value_next_day(three, end, end + timedelta(days=1), BATTERY, 0.0, WHOLE_REFILL)
+    assert whole is not None and whole > marginal
+    assert day_refill([], BATTERY) == WHOLE_REFILL
+
+
+def test_the_review_refill_is_held_to_the_power_the_site_left_in_the_cheap_hours() -> None:
+    from custom_components.spotnav.battery.hindsight import day_refill
+
+    buckets = _day(battery=[0.0] * 24, soc=[50.0] * 25, house=1.0)
+    for index, bucket in enumerate(buckets):
+        bucket.buy, bucket.sell = _graded(index // 4), 5.0
+        bucket.cap_kw = 3.0  # a fuse that leaves 2 kW beside the house's 1 kW
+    assert day_refill(buckets, BATTERY).charge_kw == pytest.approx(2.0)
+
+
 def test_without_the_next_days_prices_there_is_no_value_yet() -> None:
     end = MIDNIGHT + timedelta(days=1)
     assert end_value_next_day(_ahead([100.0] * 12, end), end, end + timedelta(days=1), BATTERY) is None

@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.spotnav.battery.conversion_loss import ConversionLoss, ac_kw, ac_round_trip, sun_round_trip
-from custom_components.spotnav.battery.hindsight import OWN, end_value_next_day, facit_day
+from custom_components.spotnav.battery.hindsight import OWN, day_refill, end_value_next_day, facit_day
 from custom_components.spotnav.battery.plan_model import BatteryParams
 from custom_components.spotnav.battery.plan_shadow import Bucket, PriceSlot
 from custom_components.spotnav.battery.review_baselines import no_battery_cost
@@ -125,7 +125,7 @@ def _month(
         buckets, socs = _day(data, day, loss)
         _start, end = _bounds(day)
         _end, next_end = _bounds(day + timedelta(days=1))
-        value = end_value_next_day(_around(data, day), end, next_end, battery)
+        value = end_value_next_day(_around(data, day), end, next_end, battery, 0.0, day_refill(buckets, battery))
         assert value is not None
         facit = facit_day(
             buckets,

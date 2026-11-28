@@ -141,8 +141,10 @@ slow charger that cannot fill the whole battery in the window, so the plan does 
 and buy at the day rate for energy the next night puts back for less. On spot prices the cheap hours differ from day
 to day and the dearest of three days is seldom below the first figure, so little changes there. At least two whole
 days of prices must be held before a refill is counted on. The night's review and its perfect plan value the energy
-left at midnight the same way, on the next day, the reviewed day and the one before, with the refill of the whole
-battery at its rating (the review does not hold the house's forecast). There is no setting for it.
+left at midnight the same way, on the next day, the reviewed day and the one before, with the refill sized as the plan
+sizes it: what the house took from the battery that day (its measured use less the sun) at the power the site left in
+the day's cheap hours, so the review's best possible and the plan price the energy left alike. There is no setting
+for it.
 The same loss turns the battery's power to the AC side wherever SpotNav counts the house as the grid less the cars
 and the battery: the house load forecast, the night's review and the perfect plan (see the house card's *Share of
 perfect*). The diagnostics show it under `battery.plan.learned.conversion` (`power_dc`, `source`: `learned`,

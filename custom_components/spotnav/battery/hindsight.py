@@ -25,9 +25,12 @@ that day had everything been known, and each way's share of it.
   that runs its own way; each SpotNav mode; the perfect plan) starts the day at the same measured SoC, and the energy
   each leaves at midnight is valued the same way (`end_value_next_day`): at the next day's mean buy price with its
   fees, less the round trip's loss, and at most what putting it back costs (`plan.end_worth`, the plan's own rule a
-  day on, at the true wear): the cheapest hours that fill the battery on the next day, on the reviewed day and on
-  the day before, the dearest of the three (of two at least: the next day alone gives no refill to count on), with
-  the wear of the charge, over the charge's efficiency. That is a price a real controller could know at the time
+  day on, at the true wear): the cheapest hours that put back what the house takes from the battery in a day, at the
+  power the site leaves for it (`day_refill`: the plan's `daily_need_kwh` and `refill_power_kw` on the reviewed
+  day's measured house, sun and cars, where the plan reads its forecast; the marginal kWh's price, as the plan
+  prices it, not a whole refill from the floor), on the next day, on the reviewed day and on the day before, the
+  most expensive of the three (of two at least: the next day alone gives no refill to count on), with the wear of
+  the charge, over the charge's efficiency. That is a price a real controller could know at the time
   (the next day's prices are published at about 13:00), not hindsight about the dear hours ahead. Until the next
   day's prices are held the review's own end value (the same on the day's own prices and the days before it) stands
   in, and the figure says so (`basis`); it is worked
@@ -68,7 +71,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final, Protocol
 
 from .export_curtail import curtail_slots
-from .plan import REFILL_DAYS, action_power, end_worth, plan_mode, run_slot
+from .plan import REFILL_DAYS, action_power, daily_need_kwh, end_worth, plan_mode, refill_power_kw, run_slot
 from .plan_model import (
     ACTION_SELF_CONSUME,
     DEFAULT_SELL_MARGIN,
@@ -170,14 +173,43 @@ def measured_slot(bucket: MeasuredQuarter) -> PlanSlot:
 # ------------------------------------------------------------------------------------------------ the end value
 
 
+@dataclass(frozen=True, slots=True)
+class Refill:
+    """What a refill of the battery is sized by (`plan.refill_price`): the power it can draw (kW) and the energy it
+    puts back (kWh stored)."""
+
+    charge_kw: float | None = None
+    need_kwh: float | None = None
+
+
+#: A refill sized as before 3.0.0b10: the whole battery from its floor at its rated charge power.
+WHOLE_REFILL: Final = Refill()
+
+
+def day_refill(quarters: Iterable[MeasuredQuarter], battery: BatteryParams) -> Refill:
+    """The refill the review prices the energy left at midnight by, as the live plan does (`plan.default_end_value`):
+    what the house took from a battery that day (`plan.daily_need_kwh`) at the power the site left for a charge in
+    its cheap quarter hours (`plan.refill_power_kw`), on the day's measured house, sun and cars where the plan reads
+    its forecast. No quarter hour: the whole battery at its rated power (`WHOLE_REFILL`)."""
+    slots = [measured_slot(quarter) for quarter in quarters]
+    if not slots:
+        return WHOLE_REFILL
+    return Refill(refill_power_kw(slots, battery), daily_need_kwh(slots, battery))
+
+
 def end_value_next_day(
-    prices: Sequence[PricedSlot], day_end: datetime, next_end: datetime, battery: BatteryParams, wear: float = 0.0
+    prices: Sequence[PricedSlot],
+    day_end: datetime,
+    next_end: datetime,
+    battery: BatteryParams,
+    wear: float = 0.0,
+    refill: Refill = WHOLE_REFILL,
 ) -> float | None:
     """What a kWh left in the battery at [day_end] is worth (minor units, see the module): the mean buy price of the
     next day ([day_end] to [next_end]) over its time, times the round trip, at most what a refill costs
-    (`plan.end_worth`, with [wear] for the charge) on that day and on the days before it that [prices] hold (the
-    reviewed day and the one before: `plan.REFILL_DAYS` in all, and no refill from the next day alone); `None`
-    while the prices do not cover the next day."""
+    (`plan.end_worth`, with [wear] for the charge, sized by [refill], `day_refill`) on that day and on the days
+    before it that [prices] hold (the reviewed day and the one before: `plan.REFILL_DAYS` in all, and no refill from
+    the next day alone); `None` while the prices do not cover the next day."""
     worth = seen = 0.0
     days: list[list[tuple[float, float]]] = [[] for _ in range(REFILL_DAYS)]
     for slot in prices:
@@ -195,7 +227,7 @@ def end_value_next_day(
                 days[back].append((float(slot.buy), (slot.end - slot.start).total_seconds() / 3600.0))
     if seen <= 0 or seen < (next_end - day_end).total_seconds() - 60:
         return None
-    return end_worth(worth / seen, days, battery, wear)
+    return end_worth(worth / seen, days, battery, wear, refill.charge_kw, refill.need_kwh)
 
 
 # ------------------------------------------------------------------------------------------------ the runs

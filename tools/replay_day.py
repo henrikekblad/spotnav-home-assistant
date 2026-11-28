@@ -326,7 +326,7 @@ def facit(record: dict[str, Any]) -> dict[str, Any]:
     table = [shadow.PriceSlot(first, last, float(buy), 0.0) for first, last, buy, _sell in _price_table(record) if buy is not None]
     currency = (record.get("prices") or {}).get("currency") or (record.get("settings") or {}).get("currency")
     wear = model.wear_minor_per_kwh(currency) or model.DEFAULT_CYCLE_COST
-    value = hindsight.end_value_next_day(table, end, next_end, battery, wear)
+    value = hindsight.end_value_next_day(table, end, next_end, battery, wear, hindsight.day_refill(usable, battery))
     basis = hindsight.BASIS_NEXT_DAY if value is not None else hindsight.BASIS_DAY
     made = hindsight.facit_day(
         usable,
