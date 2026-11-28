@@ -79,9 +79,12 @@ The charge is sized to leave **2 A** of it free, plus the battery's **reaction m
 is let go so the battery covers the peak, and under 1 A the battery is handed back at once.
 
 The guard does not only look every 10 seconds. It also checks each new reading of the site's meter, at most once a
-second. When a reading shows that the charge must come down, a hold must be let go or the battery handed back, the
-look runs at once instead of at the next 10-second mark. A raise still waits as before (0.5 kW a minute), the day's
-write caps still hold, and a cloud recipe (Tesla) is only handed back sooner, never written more often.
+second. When a reading shows that the charge must come down by a whole step (0.5 kW, or 0.75 A on the phase it is
+on), a hold must be let go or the battery handed back, the look runs at once instead of at the next 10-second mark.
+Smaller trims wait for that mark, so a wobbling house does not spend the day's writes a second at a time. A raise
+still waits as before (0.5 kW a minute), the day's write caps still hold, and a cloud recipe (Tesla) is only handed
+back sooner, never written more often. While the check, the hardware test or a test action runs, a reading only ever
+hands the battery back sooner: those steps count their readings in the 10-second looks.
 
 **The reaction margin** is the time a battery takes to follow a new charge power, turned into amps. SpotNav times
 each charge power change it writes, from the write (or from the meter reading that asked for it) until the battery's

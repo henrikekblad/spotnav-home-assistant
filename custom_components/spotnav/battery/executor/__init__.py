@@ -53,7 +53,8 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   change of action, only under the hold's start rule less its own share on each phase (`hold_headroom_ok`): in a
   commanded discharge the plant may spread its output evenly and stop covering the loaded phase. Between the
   timer's looks the shell checks the fuse on each reading of the site's meter (`fuse_look_needed`,
-  `control/fuse_watch.py`) and runs the look at once where the running command must give way.
+  `control/fuse_watch.py`) and runs the look at once where the running command must give way (a hand-back at once,
+  a lowering only a whole step under the rate, `FUSE_LOWER_KW`: the fine trim is the timer's).
   Unlike evcc, the battery's charge counts against the main fuse. With the site's solar priority "car first" a
   charger held below what it asked makes the battery yield (`YIELD_STEP_KW` below its measured grid charge, one step
   per `RATE_UP_DWELL_S`, so the car's regulator has time to follow); with "battery first" the

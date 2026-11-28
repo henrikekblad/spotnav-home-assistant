@@ -1,15 +1,17 @@
 """Whether the fuse needs a look now, between the timer's looks (`control/fuse_watch.py`): a reading of the site's
 meter that shows the running command must give way. Pure, one call per reading at most once a second; it reads only
 the rules the look itself runs, so a look it asks for does nothing it would not have done at the next timer look,
-only sooner."""
+only sooner. A lowering is asked only once the clamp is a whole step under the running charge (`FUSE_LOWER_KW`, or
+`FUSE_LOWER_A` on a phase): the fine trim is the timer's, since each lowering is a write against the day's cap and a
+wobbling house would otherwise spend it a second at a time. The hand-back is asked at once."""
 
 from __future__ import annotations
 
 from typing import Final
 
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
-from .const import PEAK_COVER_A, PHASE_TOLERANCE_KW, RATE_TOLERANCE_KW, RESTORE_HEADROOM_A, _RAISES_IMPORT
-from .fuse import _import_headroom_a, grid_charge_cap_kw, phase_charge_kw
+from .const import PEAK_COVER_A, RATE_STEP_KW, RESTORE_HEADROOM_A, _RAISES_IMPORT
+from .fuse import _import_headroom_a, _kw, grid_charge_cap_kw, phase_charge_kw
 from .state import ExecInputs, ExecState
 
 #: What a fuse look is for (the diagnostics' count): the hand-back under `RESTORE_HEADROOM_A`, a hold's peak cover
@@ -17,6 +19,13 @@ from .state import ExecInputs, ExecState
 NEED_HAND_BACK: Final = "hand_back"
 NEED_PEAK_COVER: Final = "peak_cover"
 NEED_LOWER: Final = "lower"
+#: A grid charge is lowered between the timer's looks only when its clamp is this far under its rate (kW, the rate's
+#: own step up), or `FUSE_LOWER_A` on the phases the charge lands on where that is less.
+FUSE_LOWER_KW: Final = RATE_STEP_KW
+#: The same on a phase (A): a charge per phase is lowered when a phase's room is this far under its command. About
+#: `FUSE_LOWER_KW` on three phases, and a quarter amp inside the guard band: a charge sized to `HEADROOM_MARGIN_A`
+#: is lowered before the headroom reaches `RESTORE_HEADROOM_A`, where the hand-back is asked at once.
+FUSE_LOWER_A: Final = 0.75
 
 
 def fuse_look_needed(state: ExecState, inputs: ExecInputs, *, grid_targets: bool = False, slow: bool = False) -> str | None:
@@ -44,10 +53,13 @@ def fuse_look_needed(state: ExecState, inputs: ExecInputs, *, grid_targets: bool
         rates, _why = phase_charge_kw(inputs, state.phase_kw, yield_now=False, grid=grid_targets)
         if rates is None:
             return NEED_LOWER
-        if any(rate < commanded - PHASE_TOLERANCE_KW for rate, commanded in zip(rates, state.phase_kw, strict=True)):
+        step = _kw(FUSE_LOWER_A, inputs.volts_between_phases) / 3
+        if any(rate <= commanded - step for rate, commanded in zip(rates, state.phase_kw, strict=True)):
             return NEED_LOWER
         return None
+    phases = min(max(inputs.charge_phases, 1), 3)
+    step = min(FUSE_LOWER_KW, _kw(FUSE_LOWER_A, inputs.volts_between_phases) * phases / 3)
     cap = grid_charge_cap_kw(inputs, state.rate_kw, yield_now=False)
-    if cap is not None and cap < state.rate_kw - RATE_TOLERANCE_KW:
+    if cap is not None and cap <= state.rate_kw - step:
         return NEED_LOWER
     return None
