@@ -811,8 +811,17 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # AC power plus any DC PV, per battery), created on every install. The unsigned `system_charge_power` and
     # `system_discharge_power` are AC only and are not read. Charge-positive: not inverted.
     BatteryRow(("omnibattery",), _re(r"(?:^|_)system_battery_cell_power$"), label="Omnibattery, all batteries"),
-    # Solis Modbus (Pho3niX90 v4.5.0): the derived "Battery Power Net" (unique key `battery_power_combined`) is the
-    # battery power (33149) negated while register 33135 reads 0 (charging): discharge-positive.
+    # Solis Modbus (Pho3niX90 v4.6.0, `sensors/solis_derived_sensor.py` lines 191-205 and 233-243): with the second
+    # battery's option on, "Battery Combined Power" (unique key `battery_combined_power`) is both batteries' power,
+    # each one's magnitude signed by its direction register (33135 / 34291, 0 = charging): discharge-positive on every
+    # firmware, so it is read first. Else the derived "Battery Power Net" (unique key `battery_power_combined`, battery
+    # 1 alone), the battery power (33149) negated while 33135 reads 0: discharge-positive. Before 4.6.0 the net applies
+    # the sign twice on firmware that reports 33149/50 signed (S6-EH3P...-H: a discharge reads as a charge, #578); the
+    # checklist asks for 4.6.0 (`battery/integration_versions.py`).
+    BatteryRow(
+        ("solis_modbus",), _re(r"(?:^|_)battery_combined_power$"), inverted=True,
+        label="Solis Modbus, both batteries (second battery on)",
+    ),
     BatteryRow(("solis_modbus",), _re(r"battery_power_(?:net|combined)$"), inverted=True),
     # The Solinteg plugin of `solax_modbus` (wills106 `4acd644`): `battery_power` (register 30258, W). The
     # plugin's own "Battery Charge Direction" reads "charge" while it is zero or negative and "discharge"
@@ -910,6 +919,10 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         device_manufacturer="emaldo",
         label="Emaldo (emaldo-local, MQTT)",
     ),
+    # Pixii through `pixiihome_controller` (lemehavit/pixiihome-controller-hacs `655328c`): `<gateway serial>_battery_power`,
+    # the gateway's `batt_w`, "positive charging, negative discharging" (`docs/entities.md`), so as it is. Sign from the
+    # source, unverified on hardware.
+    BatteryRow(("pixiihome_controller",), _re(r"(?:^|_)battery_power$"), label="Pixii (Pixiihome Controller)"),
     # Growatt through 0xAHA's `growatt_modbus` (`29d6b2b`):`<entry id>_battery_power`, the signed power, "positive = charging"
     # (`sensor.py` L736), so as it is. The entry id is a ULID, which leaves out the other repository's
     # `growatt_modbus_<serial>_<key>` of the same domain.

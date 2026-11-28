@@ -143,6 +143,10 @@ class Status:
             needs.append("strategy_ack")
         elif management.state == "self_managed" and not (self.acting()):
             needs.append(f"self_managed:{management.reason}")
+        flag = self.integration_flag()
+        if flag is not None:
+            # A release of the integration known to misbehave: the one to update to (control waits where it blocks).
+            needs.append(flag.need)
         restore = self._restore_by_hand()
         if restore is not None:
             needs.append(restore)
@@ -377,6 +381,8 @@ class Status:
             "fuse_watch": self._fuse_watch_block(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
+            # The battery integration's version where it is in a known bad range (`integration_versions`).
+            "integration_flag": self._integration_flag_block(),
             # Snapshots kept because this version has no recipe for their brand (`_set_aside`).
             "orphaned": [
                 {"key": orphan["key"], **{name: (orphan.get("state") or {}).get(name)
@@ -384,6 +390,11 @@ class Status:
                 for orphan in self._orphaned
             ],
         }
+
+    def _integration_flag_block(self) -> dict[str, Any] | None:
+        """The flag as the diagnostics show it. Never raises: the version's read catches its own failure."""
+        flag = self.integration_flag()
+        return None if flag is None else flag.as_dict()
 
     def _carried_block(self) -> dict[str, str] | None:
         try:

@@ -68,6 +68,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
 
 * The integration must allow writes (its own option; it is read-only by default and then drops every write
   without an error, which SpotNav notices: every write is read back).
+* Use the integration's release 2.0.4 or newer. Before it, writes after a router restart could time out silently for
+  about ten minutes; the checklist asks for the update until then (control goes on, every write is read back).
 * The plant's Remote EMS switch, Remote EMS control mode, charge and discharge limits and plant maximum power must be
   enabled in Home Assistant (they are disabled by default); for the export part also Grid Export Limitation. You do not
   have to do it by hand: see [Turning on the control entities](home-battery.md#turning-on-the-control-entities).
@@ -188,6 +190,24 @@ and a control code come first ([Becoming a tester](home-battery.md#becoming-a-te
 its storage command timeout (30 minutes, renewed); Huawei through the forcible charge services and the battery's
 power limits (installer password); SolaX through the integration's remote control, renewed by its autorepeat.
 
+**Huawei's integration version.** Use Huawei Solar 2.3.4 or newer. On some inverter firmwares the releases from
+2.2.0 to 2.3.3 fail to read the inverter's settings, so the maximum charging and discharging power that a hold and
+its hand-back write go unavailable. On those releases SpotNav still reads the battery, but control only shows what it
+would do, and the checklist asks for the update. Since 2.2.0 the forcible charge services need the installer
+password, and the maximum charging power number sits on the inverter's device rather than the battery's. With two
+inverters in one entry SpotNav may not find it there.
+
+**Huawei with an EMMA.** It is not yet known whether SpotNav can tell who runs the battery when an EMMA is in
+charge: the battery's working mode may not show it, and the EMMA's own optimisation would act beside SpotNav's
+commands. If you have an EMMA, turn its own optimisation off before a hardware test, and send a debug report first
+so the readings can be checked (the integration's issues 1490 and 1492).
+
+**SolaX's hold.** A hold is the remote control's *Enabled No Discharge*. In SolaX Modbus 2026.11.04 that mode follows
+the house's load rather than the grid's balance, and with the sun above the house it can import about the sun's
+power from the grid while the battery charges (the integration's issue 2510). SpotNav hands a hold back when the
+battery charges while the site imports. Use SolaX Modbus 2026.11.04 or newer: the releases from 2026.10.2 to
+2026.11.03 broke the remote control modes with AC-coupled solar on Meter 2 (issue 2494).
+
 ## Ferroamp
 
 **Ferroamp (EnergyHub), untested.** Nothing is written until a hardware test has passed on the hub and its result was
@@ -264,6 +284,18 @@ Each is read from its integration's source and not yet tested on a battery: [tel
   are learnt, as the integration's energy counters start again every day. Zonneplan runs the battery in every control
   mode (dynamic charging, self-consumption, home optimisation, day-ahead arbitrage), so SpotNav shows it as run by
   Zonneplan.
+
+## Pixii (read only)
+
+**Read only: Pixii Home.** SpotNav reads a Pixii PowerShaper through the community HACS integration Pixiihome
+Controller (lemehavit/pixiihome-controller-hacs, a beta), which talks to the Pixii gateway locally. SpotNav reads the
+battery's own level (*Raw Battery SoC*) and its power (*Battery Power*, positive while charging, by the integration's
+documentation and not yet confirmed on a unit); the size and the ratings are learnt. SpotNav writes nothing to it.
+
+The integration is a controller too, with its own price optimisation, solar charging, peak shaving and load balancing,
+and the gateway runs Pixii's own schedules and an aggregator's (Greenely runs Pixii Home in Sweden). So with the
+integration set up, SpotNav treats the battery as run by someone else: it plans for it in shadow only and shows why
+(see [When another system runs your battery](home-battery.md#when-another-system-runs-your-battery)).
 
 ## FoxESS
 
@@ -360,6 +392,11 @@ not the bank the BMS reports). SpotNav counts the battery as running itself only
 neither *RC Force Battery Charge* nor *RC Force Battery Discharge* on; with the integration's "essential sensors only"
 option those entities are missing and SpotNav cannot tell (and has nothing to control). A time-of-use period switched
 on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. The control follows.
+
+**Use Solis Modbus 4.6.0 or newer.** On firmware that reports the battery's power signed (the S6-EH3P...-H, for one),
+earlier releases give *Battery Power Net* the sign twice, so a discharge reads as a charge (the integration's issue
+578); the checklist asks for the update. With a second battery switched on in the integration (4.6.0), SpotNav
+reads *Battery Combined Power*, both batteries together, instead of *Battery Power Net*, which is battery 1 alone.
 
 For a Solis hybrid through the HACS integration **Solis Modbus** (`solis_modbus`, Pho3niX90), with the integration's
 full sensor set (not "essential sensors only") and **one** inverter in Home Assistant (the integration's force
@@ -493,7 +530,10 @@ is needed from you. If you like to follow it in the Marstek app, the steps and w
 2. **Charge from the grid** (a few minutes, at most 2 kW, never more than *Set Charge Power* takes (1500 W on a Venus
    A), and less if the fuse needs it): *RS485 Control Mode* on, *Set Charge Power* at the test's power, *Force Mode*
    charge; *Battery Power* positive at about that power, and the grid import up by about as much on the battery's
-   phase.
+   phase. *RS485 Control Mode* must stay on throughout: on some firmwares (148 to 151.119.115) the battery turns it
+   off by itself within a minute of a forced charge, which stops the charge. The test then fails this step and says
+   so (the plant turned RS485 control back), and SpotNav hands back. Marstek firmware V151 or newer is reported to
+   help.
 3. **Cover the house**: *Force Mode* standby, *RS485 Control Mode* off, *Max Discharge Power* back; the battery covers
    the house again.
 4. **Hand back**: everything as it was before the test.

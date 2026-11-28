@@ -101,6 +101,7 @@ UPSTREAMS: dict[str, Source] = {
     "varta_storage": _hacs("Vip0r/varta_storage", "Vip0r/vartastorage"),
     "lxp_modbus": _hacs("ant0nkr/luxpower-ha-integration"),
     "zonneplan": CORE,
+    "pixiihome_controller": _hacs("lemehavit/pixiihome-controller-hacs"),
     "alphaess_modbus": _hacs("senalse/ha-alphaess-modbus"),
     "alphaess": _hacs("CharlesGillanders/homeassistant-alphaESS"),
     "e3dc_rscp": _hacs("torbennehmer/hacs-e3dc"),

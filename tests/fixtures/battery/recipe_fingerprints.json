@@ -432,7 +432,7 @@
   "recipe_rev": 1
  },
  "solax": {
-  "fingerprint": "57110b34dc27f226",
+  "fingerprint": "9f85d080be81132b",
   "parts": {
    "expiry/solax/-/balanced": "11095cfbc5ab0b50",
    "golden/solax/day_cap": "eea81ac39079ade8",
@@ -454,9 +454,9 @@
    "golden/solax/write_raises": "5f6065a01a3ab21c",
    "golden/solax/write_raises_on_hand_back": "eea81ac39079ade8",
    "golden/solax/write_times_out": "32fd2df6c40747c9",
-   "recipe": "1aca4c5856740a8e"
+   "recipe": "799b6f1b67feea30"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "solinteg": {
   "fingerprint": "4fc8bfc848632b61",

@@ -476,6 +476,8 @@ PLAN_REASON = {
     "e3dc": None,
     # Emaldo, through its cloud or emaldo-local, states neither a size nor a rating as an entity: learnt.
     "emaldo": "no_capacity",
+    # Pixiihome Controller states the energy stored now, not the size, and no rating: learnt.
+    "pixii": "no_capacity",
     "emaldo_local": "no_capacity",
     # 0xAHA's Growatt integration states a size (Ah times the voltage) and no rating: learnt.
     "growatt_modbus": "no_rated_power",

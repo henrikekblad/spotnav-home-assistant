@@ -1887,6 +1887,8 @@
   "battery.need.hardwareTestFirst": "Aja ensin laitteistotesti (Tuki → Aja laitteistotesti): kunnes se on mennyt kerran läpi tällä akulla, SpotNav vain näyttää, mitä se tekisi. Päivityksen jälkeen SpotNav tarkistaa akun itse.",
   "battery.need.hardwareTestAgain": "Aja laitteistotesti uudelleen (Tuki → Aja laitteistotesti): akun tarkistus päivityksen jälkeen ei mennyt läpi, joten SpotNav vain näyttää, mitä se tekisi, kunnes testi menee läpi.",
   "battery.need.recipeBlocked": "SpotNav on keskeyttänyt tämän akun ohjauksen sen nykyisellä laiteohjelmistolla tunnetun ongelman vuoksi ja vain näyttää, mitä se tekisi. Ongelman korjaava SpotNav-päivitys jatkaa ohjausta.",
+  "battery.need.integrationUpdate": "Päivitä integraatio {integration} versioon {version} tai uudempaan: aiemmissa versioissa on tunnettu ongelma tämän akun ohjauksessa.",
+  "battery.need.integrationTooOld": "Tämän akun ohjaus odottaa integraation {integration} versiota {version} tai uudempaa: aiemmat versiot rikkovat asetukset, joita SpotNav kirjoittaa. SpotNav lukee akkua edelleen ja näyttää, mitä se tekisi.",
   "battery.need.testerSignup": "Tämän akkumerkin ohjausta testataan vielä yhdessä käyttäjien kanssa. Ryhdy testaajaksi (yllä), niin voit ajaa laitteistotestin.",
   "battery.need.controlCode": "Laitteistotesti meni läpi. Ohjaus alkaa, kun syötät ohjauskoodin, jonka saat sähköpostilla kehittäjän luettua tuloksen (Tuki → Laitteistotesti).",
   "battery.tester.label": "Testaaja",

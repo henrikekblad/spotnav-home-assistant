@@ -64,6 +64,7 @@ from .monitor import Monitor
 from .outside_control import Observation, OutsideControlWatch
 from .plan_model import ACTION_HOLD
 from .plan_runtime import BatteryPlanShadow
+from .plausibility import BatterySanity
 from .tick import TICK_S
 from .shadow import PART_EXPORT_CURTAIL, PART_HOLD_FOR_CAR, ShadowBook, ShadowEntry
 
@@ -461,6 +462,9 @@ class BatteryShadow:
         self.facts: BatteryFacts = BatteryFacts()
         self.dry_run = HoldDryRun(Ledger(), Monitor())
         self.outside = OutsideControlWatch()
+        #: The battery's last good level and power (`plausibility.py`): a reading no battery can have is never fed to
+        #: the plan, the hold or the write path, which all read the facts through `plausible`.
+        self.sanity = BatterySanity()
         #: Whether SpotNav's own write path (`control/`) acts on the battery now, and whether the person let it take
         #: the plant over from its own optimiser (`battery_control_ai_takeover_ack`); set by that path.
         self.spotnav_acting: Callable[[], bool] = lambda: False
@@ -594,7 +598,12 @@ class BatteryShadow:
 
     def _read_facts(self) -> BatteryFacts:
         power_kw, _age = self._battery_power()
-        return self.with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self._found()))
+        return self.with_outside(self.plausible(read_battery_facts(self.hass, self.site.config, power_kw, self._found())))
+
+    def plausible(self, facts: BatteryFacts) -> BatteryFacts:
+        """The facts with a level or power no battery can have replaced by the last good one, then unknown
+        (`plausibility.BatterySanity`)."""
+        return self.sanity.check(facts, dt_util.utcnow())
 
     def _found(self) -> Mapping[str, str]:
         try:
@@ -736,7 +745,7 @@ class BatteryShadow:
 
     def inputs(self, now: datetime) -> HoldInputs:
         power_kw, age_s = self._battery_power()
-        facts = read_battery_facts(self.hass, self.site.config, power_kw, self._found())
+        facts = self.plausible(read_battery_facts(self.hass, self.site.config, power_kw, self._found()))
         chargers, car_kw = self.grid_charging()
         result = self.site.result
         headrooms = [value for value in result.phase_headroom_a.values() if value is not None]
@@ -934,6 +943,8 @@ class BatteryShadow:
         hold = self._hold
         return {
             "facts": self.facts.as_dict(),
+            # Readings no battery can have, rejected (`plausibility.py`): counted, never shown.
+            "plausibility": self.sanity.as_dict(),
             "parts": {part: self.book.state(part) for part in (PART_HOLD_FOR_CAR, PART_EXPORT_CURTAIL)},
             "hold_for_car": {
                 "held_in_shadow": hold.held,

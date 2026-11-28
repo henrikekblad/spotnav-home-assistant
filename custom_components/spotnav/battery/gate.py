@@ -187,7 +187,7 @@ NOT_APPLICABLE_FIXED_CHARGE: Final = "not_applicable:fixed_charge_over_cap"
 #: Abort reasons (`aborted:<reason>`) that show the plant does not do as told; every other abort is the moment's.
 FAILING_ABORTS: Final = (
     "write_not_taken", "no_effect", "changed_outside_spotnav", "restore_failed", "command_timeout", "not_obeyed",
-    "control_not_found", "control_disabled", "action_not_supported", "no_restore_value",
+    "control_not_found", "control_disabled", "action_not_supported", "no_restore_value", "plant_reverted",
 )
 #: Abort reasons that say only that this one step had no room under the fuse at this moment: the executor refused its
 #: start (`headroom_too_small`, or `fuse_headroom` where the rate left for it was under `MIN_RATE_KW`), or handed it back

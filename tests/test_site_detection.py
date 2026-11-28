@@ -1686,6 +1686,29 @@ def test_the_solis_battery_is_its_discharge_positive_power_net_by_the_unique_key
         assert battery.entity_id == f"sensor.{object_id}" and battery.inverted is True
 
 
+def test_a_solis_with_a_second_battery_is_read_by_its_combined_power_before_the_power_net() -> None:
+    """`solis_modbus` 4.6.0 adds "Battery Combined Power" (`battery_combined_power`, both batteries) with the second
+    battery's option on: the sign from each battery's direction register over the power's magnitude, discharge-positive
+    on every firmware, where "Battery Power Net" before 4.6.0 applies the sign twice on firmware that reports 33149/50
+    signed (S6-EH3P...-H, Pho3niX90/solis_modbus#578). With both, the combined power is read; without it, the net."""
+    base = "solis_modbus_2403123456_solis_modbus_inverter"
+    for with_combined in (True, False):
+        r = Registry()
+        r.device("solis", model="S6-EH3P50K-H", manufacturer="Solis", name="Solis Inverter", entry="solis")
+        r.add("solis_modbus", "solis_battery_power_net", f"{base}_battery_power_combined", device_class="power",
+              unit="W", device="solis", entry="solis", original_name="Battery Power Net")
+        r.add("solis_modbus", "solis_battery_combined_soc", f"{base}_battery_combined_soc", device_class="battery",
+              unit="%", device="solis", entry="solis", original_name="Battery Combined SOC")
+        if with_combined:
+            r.add("solis_modbus", "solis_battery_combined_power", f"{base}_battery_combined_power",
+                  device_class="power", unit="W", device="solis", entry="solis", original_name="Battery Combined Power")
+
+        [battery] = r.detect().batteries
+
+        expected = "sensor.solis_battery_combined_power" if with_combined else "sensor.solis_battery_power_net"
+        assert battery.entity_id == expected and battery.inverted is True
+
+
 def test_frient_meter_interface_over_zha_gets_its_total_with_the_sign_unverified() -> None:
     candidate = one_meter(frient_emizb_zha())
 

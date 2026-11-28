@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from ...beta import learning_gate_open
 from .. import gate
 from ..commands import BrandControl, control_for, blocked, field_tested as recipe_field_tested
+from ..integration_versions import VersionFlag, version_flag
 from ..verify import MAX_REPORTS, supported_modes
 from .trial import ControlNotReachable
 
@@ -32,7 +33,9 @@ class Report:
         passed on this firmware (`hardware_test_due`), whatever is stored and on a beta site too; the test itself and
         every hand-back still run (`_writes_allowed_now`)."""
         options = self._stored_options()
-        if not options.shadow_only and (self.hardware_test_due() is not None or self.recipe_blocked()):
+        if not options.shadow_only and (
+            self.hardware_test_due() is not None or self.recipe_blocked() or self.integration_blocks()
+        ):
             options = replace(options, shadow_only=True)
         return options
 
@@ -107,6 +110,20 @@ class Report:
             _LOGGER.debug("integration_version: ignored failure (not loaded (yet): the version is unknown)", exc_info=True)
             return None
         return None if version is None else str(version)
+
+    def integration_flag(self) -> VersionFlag | None:
+        """The battery integration's loaded version where it is in a known bad range (`integration_versions`), for
+        the checklist, the diagnostics and the tester's report; `None` while the version is unknown."""
+        facts = self.facts
+        if control_for(facts.control_brand) is None:
+            return None
+        return version_flag(facts.integration, self._integration_version(facts.integration))
+
+    def integration_blocks(self) -> bool:
+        """Whether the integration's version breaks the control's own entities (`VersionFloor.blocks`): shadow only
+        until it is updated. Reading the battery goes on."""
+        flag = self.integration_flag()
+        return flag is not None and flag.blocks
 
     def firmware_key(self) -> str:
         """The plant's firmware and integration version as a report key; the last one read while the firmware reads
