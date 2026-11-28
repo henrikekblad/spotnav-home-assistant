@@ -398,7 +398,6 @@ class Apply:
         # Damping decides write or hold; consulted every pass so a pending value's dwell
         # advances.
         damper = self._damper_for(charger_entry_id)
-        # Captured before `consider`, which advances this charger's own
         # Captured before `consider` advances the damper; also the yield stepper's `assigned_a`
         # (the value last written).
         previous_setpoint = damper.last_written_a

@@ -3,7 +3,7 @@
 From a snapshot of configuration and measurements this computes what a
 site-wide load balancer would recommend for each associated SpotNav charger
 (`proposed_current_a`). It never calls a Home Assistant service:
-`site/site_capacity_controller.py` reads entity states, normalizes them into the
+`site/site_capacity_controller/` reads entity states, normalizes them into the
 types here and publishes the result.
 
 - The grid meter sits upstream of every load, so a phase's `measured_total_a`

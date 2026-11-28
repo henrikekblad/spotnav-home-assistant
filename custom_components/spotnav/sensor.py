@@ -790,7 +790,7 @@ class SiteDemandPeakEntity(_BuiltOnChangeSiteSensor):
 class ChargerProposedCurrentEntity(_BuiltOnChangeSiteSensor):
     """One associated charger's proposed current from the site controller.
 
-    Observation and comparison only; see `site/site_capacity_controller.py` for whether and when
+    Observation and comparison only; see `site/site_capacity_controller/` for whether and when
     a proposal is applied.
     """
 

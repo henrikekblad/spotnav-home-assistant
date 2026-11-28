@@ -126,6 +126,8 @@ RELEASED_UNTIL_UNPLUG_LATEST_HOUR = 12
 
 RELEASED_UNTIL_UNPLUG_LEAST = timedelta(hours=6)
 
+#: A phone's button was for a departure that is not the plan's any more (`async_take_what_fits`,
+#: `async_release_import_target`).
 ERROR_STALE_DEPARTURE = "spotnav_stale_departure"
 
 #: "Take what fits" asked for a charge with no plan's departure ahead (`async_take_what_fits`).
