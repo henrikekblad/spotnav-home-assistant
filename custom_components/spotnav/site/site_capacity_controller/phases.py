@@ -155,7 +155,10 @@ class Phases:
         not watch, and a fuse on L2 or L3 could be overloaded unseen. It stands once a charger has read so without a
         break for `PHASE_CONFLICT_HOLD_S`, and from then until the site's settings change (L2 and L3 added, or the
         charger's measured current corrected): the site's measurement is unusable meanwhile (`_build_config`), so
-        every charger is held as for a lost meter and nothing else is allocated on the site."""
+        every charger is held as for a lost meter and nothing else is allocated on the site. A conflict the run before this
+one judged (a reload that left its Repairs issue, `_adopt_phase_conflict_issue`) stands from the first recompute while
+the settings are those it was raised on (`_phase_conflict_issue_carried`), not only once this run has judged it
+again."""
         config_id = self._phase_settings_key()
         if self._phase_conflict_config != config_id or site_phase_count(self.config) != 1:
             self._phase_conflict_config = config_id
@@ -164,6 +167,10 @@ class Phases:
             if site_phase_count(self.config) != 1:
                 return False
         if self._phase_conflict_charger is not None:
+            return True
+        if self._phase_conflict_issue_carried():
+            # Judged by the run before this one (a reload) on the settings the site has now: it stands from this run's
+            # first recompute, and goes as one judged here does, once a setting it was judged on changes.
             return True
         charger_entry_id = self._charger_drawing_on_several_phases()
         if charger_entry_id is None:
@@ -205,7 +212,8 @@ class Phases:
 
     def _adopt_phase_conflict_issue(self) -> None:
         """A run of the site before this one (a reload) left its single-phase conflict issue standing: taken over, with
-        the settings it was raised on, so it stays while the site keeps them (`_phase_conflict_issue_carried`)."""
+        the settings it was raised on, so it stays while the site keeps them (`_phase_conflict_issue_carried`), and the
+        conflict with it: the chargers are held from the first recompute (`_single_phase_conflict`)."""
         issue = None
         with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
             issue = ir.async_get(self.hass).async_get_issue(DOMAIN, phase_conflict_issue_id(self.entry_id))
@@ -214,6 +222,13 @@ class Phases:
         self._phase_conflict_issue_raised = True
         settings = (issue.data or {}).get(_ISSUE_SETTINGS)
         self._phase_conflict_issue_settings = settings if isinstance(settings, str) else None
+        if self._phase_conflict_issue_carried():
+            _LOGGER.warning(
+                "SpotNav site %s is set up as single-phase (L1 only), but a charger drew on more than one phase before "
+                "the reload: the site's chargers stay held and nothing else is allocated until L2 and L3 are added in "
+                "the site's settings",
+                self.entry_id,
+            )
 
     def _phase_conflict_issue_carried(self) -> bool:
         """Whether the issue standing was raised on the settings the site has now, by a run before this one that this

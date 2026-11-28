@@ -284,6 +284,63 @@ async def test_the_conflict_issue_stays_through_a_reload_that_changes_nothing_it
     assert _issue(hass) is None
 
 
+async def _reloaded(hass: HomeAssistant, entry, site, *, data: dict[str, Any] | None = None):
+    """The site reloaded after its shutdown (with `data` saved first), the car drawing nothing: the new run's controller,
+    its clock where `PHASE_CONFLICT_HOLD_S` cannot have passed since its start."""
+    await site.async_shutdown()
+    if data is not None:
+        hass.config_entries.async_update_entry(entry, data={**entry.data, **data})
+    _car(hass, 0, 0, 0)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    again = controller_of(hass, entry.entry_id)
+    assert again is not site
+    return again
+
+
+async def test_a_reload_with_a_standing_conflict_holds_the_chargers_from_the_first_recompute(
+    hass: HomeAssistant,
+) -> None:
+    """The run after a reload holds the chargers at once on the conflict the run before judged, not once it has judged
+    it again: its first recompute (in its start) is already held, with the car reading nothing."""
+    entry, site = await _a_standing_conflict(hass)
+    again = await _reloaded(hass, entry, site)
+    assert again._phase_conflict_charger is None, "not judged by this run"  # noqa: SLF001
+    result = again.result
+    assert result.state == "invalid_measurements" and result.reason == REASON_PHASE_CONFLICT
+    assert all(allocation.proposed_current_a is None for allocation in result.allocations)
+    assert _issue(hass) is not None
+
+
+async def test_a_reload_with_a_setting_the_conflict_was_judged_on_changed_holds_nothing(hass: HomeAssistant) -> None:
+    entry, site = await _a_standing_conflict(hass)
+    for phase in ("l2", "l3"):
+        set_current_sensor(hass, f"sensor.single_{phase}", 5)
+    again = await _reloaded(
+        hass,
+        entry,
+        site,
+        data={CONF_DIRECT_ENTITIES: {phase: f"sensor.single_{phase.lower()}" for phase in PHASES}},
+    )
+    assert again.result.reason != REASON_PHASE_CONFLICT and again.result.state == "observing"
+    assert _issue(hass) is None
+
+
+async def test_a_carried_conflict_resolved_after_the_reload_releases_the_hold(hass: HomeAssistant) -> None:
+    """Held from the first recompute, released as a conflict judged in the same run is: once a setting it was judged
+    on changes (the charger's wiring corrected), and the issue goes with it."""
+    entry, site = await _a_standing_conflict(hass)
+    again = await _reloaded(hass, entry, site)
+    assert again.result.reason == REASON_PHASE_CONFLICT
+    again.config["phase_wiring"] = {"car": {"phases": 1, "phase": "L1", "measured_current_source": None}}
+    again._recompute(schedule_apply=False)  # noqa: SLF001
+    assert again.result.reason != REASON_PHASE_CONFLICT and again.result.state == "observing"
+    assert _issue(hass) is None
+    # Not held again later by the issue's old settings.
+    again._recompute(schedule_apply=False)  # noqa: SLF001
+    assert again.result.reason != REASON_PHASE_CONFLICT
+
+
 async def test_the_conflict_issue_goes_with_the_site_removed(hass: HomeAssistant) -> None:
     entry, _site = await _a_standing_conflict(hass)
     assert await hass.config_entries.async_remove(entry.entry_id)
