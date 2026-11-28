@@ -487,7 +487,10 @@ is needed from you. If you like to follow it in the Marstek app, the steps and w
 2. **Charge from the grid** (a few minutes, at most 2 kW, never more than *Set Charge Power* takes (1500 W on a Venus
    A), and less if the fuse needs it): *RS485 Control Mode* on, *Set Charge Power* at the test's power, *Force Mode*
    charge; *Battery Power* positive at about that power, and the grid import up by about as much on the battery's
-   phase.
+   phase. *RS485 Control Mode* must stay on throughout: on some firmwares (148 to 151.119.115) the battery turns it
+   off by itself within a minute of a forced charge, which stops the charge. The test then fails this step and says
+   so (the plant turned RS485 control back), and SpotNav hands back. Marstek firmware V151 or newer is reported to
+   help.
 3. **Cover the house**: *Force Mode* standby, *RS485 Control Mode* off, *Max Discharge Power* back; the battery covers
    the house again.
 4. **Hand back**: everything as it was before the test.

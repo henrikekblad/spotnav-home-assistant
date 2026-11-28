@@ -179,7 +179,7 @@ from typing import Any, Final, Literal
 
 from .commands import ACTION_CURTAIL_EXPORT, WATCHDOG_RENEW_S, BrandControl, Expiry, Phases
 from .executor import HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
-from .ledger import READBACK_DEADLINE_S
+from .ledger import READBACK_DEADLINE_S, same
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, phase_volts
 from .gate import (
     EXPIRY_LOOK_S,
@@ -208,6 +208,15 @@ from .plan_model import ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_HOLD,
 
 #: How long a mode settles after its writes are taken before readings count (s), as the monitor's grace.
 SETTLE_S: Final = 300.0
+#: Controls a plant is known to turn back by itself while a command of SpotNav's runs, per brand: a checked step of
+#: every mode, the hardware test's too. A read-back value of SpotNav's that later reads otherwise while the mode runs
+#: ends the step as `aborted:plant_reverted:<role>`, a failure that names the control, where it would otherwise read
+#: as the command ignored or as another writer's change. Marstek Venus E (firmware 148 to 151.119.115): RS485 control
+#: turns itself off within 5-40 s of a forced charge (ViperRNMC/marstek_venus_modbus#306, #294). The charge stops with
+#: it, so it fails safe; Marstek's firmware V151 is said to fix the timeouts behind it.
+PLANT_REVERTS: Final[Mapping[str, tuple[str, ...]]] = {"marstek": ("rs485_control",)}
+#: The abort reason of such a revert (`gate.FAILING_ABORTS`).
+PLANT_REVERTED: Final = "plant_reverted"
 READINGS: Final = 3
 #: The charge power tried (kW), at most the battery's own rating.
 TEST_CHARGE_KW: Final = 2.0
@@ -784,6 +793,12 @@ class Verification:
             # test began.
             self.expiry_last_write = now
             self.expiry_writes += 1
+        if result.action != ACTION_SELF_CONSUME and self.stage in ("settle", "read"):
+            reverted = self._plant_reverted()
+            if reverted is not None:
+                # The plant turned SpotNav's control back by itself (`PLANT_REVERTS`): this step's answer, by name.
+                self._abort(now, f"aborted:{PLANT_REVERTED}:{reverted}")
+                return
         if result.action != ACTION_SELF_CONSUME and self.stage != "hand_back":
             hand_back = next((event for event in step.events if event["kind"] == "hand_back"), None)
             not_started = next((event for event in step.events if event["kind"] == "not_started"), None)
@@ -876,6 +891,20 @@ class Verification:
                 self._enter(now, "command")
                 return
             self._next(now)
+
+    def _plant_reverted(self) -> str | None:
+        """A control of `PLANT_REVERTS` the executor wrote and read back that now reads otherwise (the ledger's
+        last reading), `None` while none has."""
+        executor = self.executor
+        state = executor.state
+        for name in PLANT_REVERTS.get(executor.control.brand, ()):
+            entity_id = state.entities.get(name)
+            claim = None if entity_id is None or name not in state.written else executor.ledger.claim(entity_id)
+            if claim is None or claim.owned is None or claim.last_read is None:
+                continue
+            if same(claim.owned, claim.last_read, claim.step) is False:
+                return name
+        return None
 
     def _settle_s(self, result: ModeResult) -> float:
         """How long the step just taken settles before its readings (s): the step with every target at 0 at least

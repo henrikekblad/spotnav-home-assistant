@@ -155,6 +155,9 @@ describe("the battery's words", () => {
     expect(["obeyed", "restored", "ignored", "aborted:no_effect", "aborted:fuse", "not_judgeable:nearly_full"].map(outcomeVerdict)).toEqual([
       "passed", "passed", "failed", "failed", "pending", "pending",
     ]);
+    // A reason that names its control after it, as the gate reads it.
+    expect(["aborted:plant_reverted:rs485_control", "aborted:changed_outside_spotnav:remote_ems"].map(outcomeVerdict))
+      .toEqual(["failed", "failed"]);
   });
 });
 

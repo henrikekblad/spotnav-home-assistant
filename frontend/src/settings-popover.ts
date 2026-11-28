@@ -224,7 +224,7 @@ const ACTION_KEYS: Record<string, TranslationKey> = {
 const PASSING = new Set(["obeyed", "restored"]);
 const FAILING_ABORTS = [
   "write_not_taken", "no_effect", "changed_outside_spotnav", "restore_failed", "command_timeout", "not_obeyed",
-  "control_not_found", "control_disabled", "action_not_supported", "no_restore_value",
+  "control_not_found", "control_disabled", "action_not_supported", "no_restore_value", "plant_reverted",
 ];
 
 /** A mode's outcome as passed, failed or still pending (`battery/gate.py:mode_verdict`). */
@@ -235,7 +235,9 @@ export function outcomeVerdict(outcome: string): "passed" | "failed" | "pending"
   if (outcome === "ignored" || outcome === "partial") {
     return "failed";
   }
-  if (outcome.startsWith("aborted:") && FAILING_ABORTS.includes(outcome.slice("aborted:".length))) {
+  // As the gate: the reason may name its control after it (`aborted:plant_reverted:rs485_control`).
+  const why = outcome.slice("aborted:".length);
+  if (outcome.startsWith("aborted:") && FAILING_ABORTS.some((failing) => why.startsWith(failing))) {
     return "failed";
   }
   return "pending";
