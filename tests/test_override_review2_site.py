@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 
 from .test_start_reservation import _two_charger_site
 from .world import PHASES, set_site_current_a
+from tests import site_patch
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
@@ -55,8 +56,7 @@ async def test_c_one_chargers_held_lock_stalls_anothers_overload_write(
 
     monkeypatch.setattr(ChargingController, "_async_assign_current_outcome", recording)
     monkeypatch.setattr(type(site), "_is_commandable_charger", staticmethod(lambda _controller: True))
-    monkeypatch.setattr(
-        "custom_components.spotnav.site.site_capacity_controller.applyability_failure", lambda **_kwargs: None
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None
     )
     site.regulator_decisions = {a.entry_id: _overload(a.entry_id), b.entry_id: _overload(b.entry_id)}
 
@@ -101,8 +101,7 @@ async def test_one_chargers_slow_write_does_not_hold_anothers_overload_write(
 
     monkeypatch.setattr(ChargingController, "_async_assign_current_outcome", slow_for_a)
     monkeypatch.setattr(type(site), "_is_commandable_charger", staticmethod(lambda _controller: True))
-    monkeypatch.setattr(
-        "custom_components.spotnav.site.site_capacity_controller.applyability_failure", lambda **_kwargs: None
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None
     )
     site.regulator_decisions = {a.entry_id: _overload(a.entry_id), b.entry_id: _overload(b.entry_id)}
 

@@ -10,7 +10,6 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.spotnav.site import site_capacity_controller
 from custom_components.spotnav.const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_ENTRY_TYPE,
@@ -43,6 +42,7 @@ from .world import set_derived_site_entities, set_site_power_w
 from .world import separate_entities_source
 from .world import controller_of
 from homeassistant.config_entries import ConfigEntryState
+from tests import site_patch
 
 
 async def test_config_flow_creates_a_site_entry_with_direct_measurements(
@@ -1050,7 +1050,7 @@ async def test_active_control_writes_nothing_when_the_compile_time_gate_is_off(
     hass: HomeAssistant, monkeypatch
 ) -> None:
     """Code's half: an opted-in site writes nothing while `ACTIVE_CONTROL_READY` is false."""
-    monkeypatch.setattr(site_capacity_controller, "ACTIVE_CONTROL_READY", False)
+    site_patch.patch(monkeypatch, "ACTIVE_CONTROL_READY", False)
 
     _, _, configure_calls = await _active_control_setup(hass, entry_id="gate_off")
 

@@ -23,6 +23,7 @@ from custom_components.spotnav.site.site_capacity_controller import (
 )
 
 from .test_import_target_hold import _HOUR, _plan, _tight_night, _told
+from tests import site_patch
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
 #: 2026-11-02 13:00 in Stockholm (UTC+1).
@@ -231,7 +232,6 @@ async def test_a_plan_made_again_in_the_background_that_fails_is_logged(hass: Ho
 
     import pytest
 
-    from custom_components.spotnav.site import site_capacity_controller as module
 
     async def fails() -> None:
         raise RuntimeError("no prices")
@@ -239,7 +239,7 @@ async def test_a_plan_made_again_in_the_background_that_fails_is_logged(hass: Ho
     recomputes: list[bool] = []
     site = SimpleNamespace(hass=hass, entry_id="site_1", _recompute=lambda: recomputes.append(True))
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(module, "preview_for", lambda _hass, _id: SimpleNamespace(async_recalculate=fails))
+        site_patch.patch(patch, "preview_for", lambda _hass, _id: SimpleNamespace(async_recalculate=fails))
         SiteCapacityController._replan(site, "charger_1")  # type: ignore[arg-type]
         await hass.async_block_till_done(wait_background_tasks=True)
     assert recomputes == [True]

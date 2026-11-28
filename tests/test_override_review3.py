@@ -9,14 +9,14 @@ import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 
 from .test_start_reservation import _overload, _two_charger_site
+from tests import site_patch
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
 
 def _patch_site(monkeypatch: pytest.MonkeyPatch, site: Any) -> None:
     monkeypatch.setattr(type(site), "_is_commandable_charger", staticmethod(lambda _controller: True))
-    monkeypatch.setattr(
-        "custom_components.spotnav.site.site_capacity_controller.applyability_failure", lambda **_kwargs: None
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None
     )
 
 
