@@ -174,10 +174,11 @@ class ZonneplanProvider:
         return self.has_route(area_id) and (self.core_ready() or bool(self._entities))
 
     def alternative_for(self, area_id: str) -> bool:
-        """Whether the area is another area of a country Zonneplan's tariff area is in (NL beside NL-ZONNEPLAN)."""
+        """Whether the area is another spot area of a country Zonneplan's tariff area is in (NL beside NL-ZONNEPLAN);
+        another supplier's own tariff (an area that includes a fee) is not offered Zonneplan's."""
         catalogue = self._bundled.catalogue
         area = catalogue.area(area_id)
-        if area is None or self.has_route(area_id):
+        if area is None or self.has_route(area_id) or area.included:
             return False
         countries = set(area.countries)
         return any(

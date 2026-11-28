@@ -51,7 +51,7 @@ def bundled():
 def test_the_shipped_file_is_read_whole(bundled) -> None:
     document = shipped()
     assert bundled.catalogue.version == 2
-    assert len(bundled.catalogue.areas) == len(document["areas"]) == 55
+    assert len(bundled.catalogue.areas) == len(document["areas"]) == 56
     assert set(bundled.routes) == set(bundled.catalogue.area_ids)
     assert list(bundled.catalogue.area_ids) == sorted(bundled.catalogue.area_ids)
 
@@ -66,14 +66,15 @@ GB_REGIONS = tuple(f"GB-{letter}" for letter in "ABCDEFGHJKLMNP")
 
 def test_every_area_has_a_provider(bundled) -> None:
     ids = set(bundled.catalogue.area_ids)
-    assert set(GB_REGIONS) <= ids and {"ES-PVPC", "NL-ZONNEPLAN"} <= ids and "IE-SEM" not in ids
+    assert set(GB_REGIONS) <= ids and {"ES-PVPC", "NL-ZONNEPLAN", "NL-EASYENERGY"} <= ids and "IE-SEM" not in ids
     for area_id, routes in bundled.routes.items():
         assert routes.zonneplan == (area_id == "NL-ZONNEPLAN"), area_id
+        assert routes.easyenergy == (area_id == "NL-EASYENERGY"), area_id
         if area_id in GB_REGIONS:
             assert (routes.octopus, routes.entsoe, routes.nordpool, routes.pvpc) == (area_id[-1], None, None, None)
         elif area_id == "ES-PVPC":
             assert (routes.pvpc, routes.entsoe, routes.nordpool, routes.octopus) == ("2.0TD", None, None, None)
-        elif area_id == "NL-ZONNEPLAN":
+        elif area_id in ("NL-ZONNEPLAN", "NL-EASYENERGY"):
             assert (routes.pvpc, routes.entsoe, routes.nordpool, routes.octopus) == (None, None, None, None)
         else:
             assert routes.entsoe is not None and routes.entsoe.eic == bundled.catalogue.area(area_id).eic
@@ -171,6 +172,8 @@ def test_the_placeholder_source(bundled) -> None:
         lambda area: area["routes"].__setitem__("zonneplan", "yes"),
         lambda area: area["routes"].__setitem__("omie", "fr"),
         lambda area: area["routes"].__setitem__("omie", True),
+        lambda area: area["routes"].__setitem__("energyzero", "yes"),
+        lambda area: area["routes"].__setitem__("easyenergy", 1),
     ],
 )
 def test_any_fault_refuses_the_whole_file(damage) -> None:

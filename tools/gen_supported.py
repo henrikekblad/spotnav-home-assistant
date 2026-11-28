@@ -1803,6 +1803,10 @@ def prices_section() -> list[str]:
                 ("Spain – PVPC (regulated)", "Home Assistant's built-in PVPC integration (Red Eléctrica)"),
                 ("Great Britain – Octopus Energy, 14 regions", "The Octopus Energy integration (HACS), your own meter"),
                 (
+                    "Netherlands – easyEnergy",
+                    "Home Assistant's built-in easyEnergy integration, easyEnergy's tariff as billed",
+                ),
+                (
                     "Netherlands – Zonneplan",
                     "Home Assistant's built-in Zonneplan integration (2026.12 or later) or the one from HACS, "
                     "Zonneplan's dynamic tariff",
@@ -1864,6 +1868,19 @@ def prices_section() -> list[str]:
         "tariff is fetched in the afternoon, and charging is planned from midnight, when it becomes today's.",
         "",
         "Prices: Zonneplan. SpotNav is not affiliated with Zonneplan.",
+        "",
+        "### Netherlands (easyEnergy)",
+        "",
+        "- **For easyEnergy customers.** *Netherlands – easyEnergy* (`NL-EASYENERGY`) is easyEnergy's tariff as "
+        "billed per kWh, in quarter-hours: the market price, the energy tax and easyEnergy's purchase fee, all with "
+        "VAT. VAT and energy tax are locked as *Included in the price*. The area *Netherlands* stays the spot price "
+        "with your own fees.",
+        "- **Your prices.** They are read from Home Assistant's built-in "
+        "[easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration (its action "
+        "`easyenergy.get_energy_usage_prices`). SpotNav does not contact easyEnergy itself. When it is down there is "
+        "no fallback to the spot price.",
+        "",
+        "Prices: easyEnergy. SpotNav is not affiliated with easyEnergy.",
         "",
     ]
 

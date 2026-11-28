@@ -433,6 +433,7 @@ Your Home Assistant fetches the prices itself, from a source you add once ([Pric
 | Spain (day-ahead), Portugal | Home Assistant's built-in OMIE integration, no key needed (or your own ENTSO-E key) |
 | Spain – PVPC (regulated) | Home Assistant's built-in PVPC integration (Red Eléctrica) |
 | Great Britain – Octopus Energy, 14 regions | The Octopus Energy integration (HACS), your own meter |
+| Netherlands – easyEnergy | Home Assistant's built-in easyEnergy integration, easyEnergy's tariff as billed |
 | Netherlands – Zonneplan | Home Assistant's built-in Zonneplan integration (2026.12 or later) or the one from HACS, Zonneplan's dynamic tariff |
 
 The card's area picker lists every area and names, in the price settings, where its prices come from or what to add. The SpotNav relay no longer delivers prices (since SpotNav 2.0).
@@ -457,3 +458,10 @@ Prices: Octopus Energy. SpotNav is not affiliated with Octopus Energy.
 - **When.** Tomorrow's tariff appears in the afternoon, after the day-ahead auction. If the integration's forecast right after Zonneplan is added starts at the current quarter-hour rather than at midnight, that first day is not used (SpotNav never fills in prices it does not have): tomorrow's tariff is fetched in the afternoon, and charging is planned from midnight, when it becomes today's.
 
 Prices: Zonneplan. SpotNav is not affiliated with Zonneplan.
+
+### Netherlands (easyEnergy)
+
+- **For easyEnergy customers.** *Netherlands – easyEnergy* (`NL-EASYENERGY`) is easyEnergy's tariff as billed per kWh, in quarter-hours: the market price, the energy tax and easyEnergy's purchase fee, all with VAT. VAT and energy tax are locked as *Included in the price*. The area *Netherlands* stays the spot price with your own fees.
+- **Your prices.** They are read from Home Assistant's built-in [easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration (its action `easyenergy.get_energy_usage_prices`). SpotNav does not contact easyEnergy itself. When it is down there is no fallback to the spot price.
+
+Prices: easyEnergy. SpotNav is not affiliated with easyEnergy.

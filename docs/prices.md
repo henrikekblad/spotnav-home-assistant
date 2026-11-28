@@ -39,6 +39,7 @@ source an area uses follows from what you have set up; there is no setting to ch
 | Netherlands (day-ahead) | EnergyZero, through Home Assistant's built-in [EnergyZero](https://www.home-assistant.io/integrations/energyzero/) integration (also listed as ANWB Energie; Home Assistant 2026.10 or later; no key needed) | The EnergyZero integration, if Nord Pool is not set up |
 | Spain (day-ahead), Portugal | OMIE, through Home Assistant's built-in [OMIE](https://www.home-assistant.io/integrations/omie/) integration (no key needed) | The OMIE integration, or your own ENTSO-E key |
 | Netherlands – Zonneplan | Zonneplan's dynamic tariff, through Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later) or the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration from HACS | One of the two Zonneplan integrations |
+| Netherlands – easyEnergy | easyEnergy's dynamic tariff as billed, through Home Assistant's built-in [easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration | The easyEnergy integration |
 | Every other area: Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead) and Portugal | The ENTSO-E Transparency Platform | Your own free ENTSO-E key |
 
 - **Nord Pool.** SpotNav asks the integration's `nordpool.get_prices_for_date` for each day of the area it
@@ -66,6 +67,12 @@ source an area uses follows from what you have set up; there is no setting to ch
   "all-in" price is only that market price plus the energy tax (no supplier's fee), which `NL`'s own VAT and tax
   suggestions already add, so it is not read. Nord Pool comes first where both are set up; EnergyZero comes before
   your ENTSO-E key.
+- **easyEnergy** gives the area *Netherlands – easyEnergy* (`NL-EASYENERGY`): SpotNav asks its
+  `easyenergy.get_energy_usage_prices` for the invoice price in quarter-hours, which is what an easyEnergy customer
+  is billed per kWh (the market price, energy tax and easyEnergy's purchase fee, all with VAT). VAT and tax show as
+  *Included in the price* and nothing is added. Like Zonneplan's area it never shares days with *Netherlands*.
+  easyEnergy's integration reports "no prices yet" and "cannot reach easyEnergy" alike, so tomorrow that fails is
+  taken as not out yet.
 - **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
   from the Octopus Energy integration, whatever the tariff, so they are your own tariff's prices; with an export
   meter there, its rates are what a sold kWh earns. On a tariff with the same rates every day (Flux, Go, Cosy,
@@ -96,7 +103,7 @@ The SpotNav relay no longer delivers prices (since SpotNav 2.0); it only wakes t
 notifications.
 
 **What SpotNav contacts for prices.** Only Home Assistant's own integrations that you added (which
-contact Nord Pool, OMIE, EnergyZero, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
+contact Nord Pool, OMIE, EnergyZero, easyEnergy, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
 (`web-api.tp.entsoe.eu`) when you have entered a key, and the European Central Bank's public reference
 rates (`www.ecb.europa.eu`, once a day) for an area priced in another currency than the euro. Nothing
 about your charging is sent anywhere.
@@ -131,6 +138,7 @@ Prices for tomorrow are published once a day, at a time that depends on the sour
 | ENTSO-E day-ahead (your key) | about 13:00 Brussels time |
 | OMIE through Home Assistant (Spain, Portugal) | about 13:00 Brussels time |
 | EnergyZero through Home Assistant (Netherlands) | after the 13:00 Brussels auction |
+| easyEnergy (Netherlands – easyEnergy) | after the 13:00 Brussels auction |
 | Octopus Energy (Great Britain) | Agile about 16:00 UK time; a tariff known in advance (Flux, Go, fixed) in the afternoon, planned on today's rates until then |
 | Zonneplan (Netherlands – Zonneplan) | in the afternoon, after the 13:00 Brussels auction |
 | Red Eléctrica PVPC (Spain, regulated) | about 20:15 Madrid time |

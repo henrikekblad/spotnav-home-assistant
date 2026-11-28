@@ -6,7 +6,7 @@ states; a provider only answers "this area's file for this market day" as a `"v"
 other. So every source is checked by one parser, the store keeps one format, and nothing that reads a
 [PriceDocument] knows where it came from.
 
-Seven providers, each fetched by this installation for its own use. None has an index: the publication schedule says
+Eight providers, each fetched by this installation for its own use. None has an index: the publication schedule says
 when a day is worth asking for ([schedule_authority]).
 
 * Nord Pool through Home Assistant's own `nordpool` integration ([NordPoolProvider], `providers/nordpool.py`):
@@ -23,18 +23,21 @@ when a day is worth asking for ([schedule_authority]).
 * Spain's and Portugal's day-ahead prices through Home Assistant's own `omie` integration ([OmieProvider],
   `providers/omie.py`): asked like Nord Pool, on the CET day, without a key;
 * the Netherlands' day-ahead price through Home Assistant's own `energyzero` integration ([EnergyZeroProvider],
-  `providers/energyzero.py`): asked like Nord Pool, on the Amsterdam day, without a key.
+  `providers/energyzero.py`): asked like Nord Pool, on the Amsterdam day, without a key;
+* easyEnergy's dynamic tariff through Home Assistant's own `easyenergy` integration ([EasyEnergyProvider],
+  `providers/easyenergy.py`): the all-in price a customer is billed, on the Amsterdam day, for `NL-EASYENERGY` only.
 
 [ProviderRouter] picks one per area ([choose_provider]): the PVPC integration for the PVPC area while one of its
 entries is loaded; the Octopus integration for a GB area while an import meter's rates are there for it; the
 Zonneplan integration for the Zonneplan area while its tariff sensor is there; Nord Pool for an area Nord Pool trades while a `nordpool` config entry is loaded and has its `get_prices_for_date` action (Nord Pool from HACS has the same
 domain and no action, so it does not count); OMIE for Spain's and Portugal's day-ahead areas while an `omie` entry is
-loaded with its action; EnergyZero for `NL` while an `energyzero` entry is loaded with its action; else ENTSO-E for an area the platform
+loaded with its action; EnergyZero for `NL` while an `energyzero` entry is loaded with its action; easyEnergy for
+`NL-EASYENERGY` while an `easyenergy` entry is loaded with its action; else ENTSO-E for an area the platform
 publishes while a key is set that it has not rejected; else **none**: the area has no source, nothing is asked for,
 and its notice names the action that gives it one. There is no fallback from one to the other within an attempt.
 The choice is taken again whenever a `nordpool`, `pvpc_hourly_pricing`, `octopus_energy`, `zonneplan_one`, `zonneplan`,
-`omie` or `energyzero` entry is added, removed, loaded or unloaded, or the `nordpool`, `zonneplan`, `omie` or
-`energyzero` action registered or removed (Home Assistant's `SIGNAL_CONFIG_ENTRY_CHANGED`, which it sends for each of those,
+`omie`, `energyzero` or `easyenergy` entry is added, removed, loaded or unloaded, or one of their actions
+registered or removed (Home Assistant's `SIGNAL_CONFIG_ENTRY_CHANGED`, which it sends for each of those,
 a load or unload being a state change of the entry), whenever one of the Octopus integration's rate entities changes
 (the meter's tariff is read from it), whenever a sensor is added to, removed from, enabled or disabled in the entity
 registry (Zonneplan's tariff sensor), and whenever the ENTSO-E key is set, cleared or rejected.
@@ -63,6 +66,7 @@ from .notices import entry_state, EntryState, nordpool_loaded, source_notice, So
 
 if TYPE_CHECKING:
     from ..relay_contract import PriceDocument
+    from .easyenergy import EasyEnergyProvider
     from .energyzero import EnergyZeroProvider
     from .entsoe import EntsoeProvider
     from .nordpool import NordPoolProvider
@@ -75,7 +79,7 @@ _LOGGER = logging.getLogger(__name__)
 
 #: Which provider a file came from, as stored beside it (`"provider"` in the store's day entries). Files kept from
 #: before 2.0, when the SpotNav relay delivered prices, carry `"relay"`; no provider has that key any more.
-ProviderKey = Literal["nordpool", "entsoe", "pvpc", "octopus", "zonneplan", "omie", "energyzero"]
+ProviderKey = Literal["nordpool", "entsoe", "pvpc", "octopus", "zonneplan", "omie", "energyzero", "easyenergy"]
 
 #: How a provider's attempt for one file ended. An empty answer (Nord Pool's empty list, ENTSO-E's "no matching
 #: data") is `not_published`: the day is not out yet, which is not a failure.
@@ -106,6 +110,8 @@ FetchOutcome = Literal["fetched", "not_published", "failed"]
 #: * `energyzero_unavailable`: no loaded `energyzero` entry or its action is missing (or Home Assistant is older than
 #:   2026.10), or EnergyZero has no prices for a day that is out;
 #: * `energyzero_error`: EnergyZero could not be reached, or no answer in time;
+#: * `easyenergy_unavailable`: no loaded `easyenergy` entry or its action is missing, or no whole day for today;
+#: * `easyenergy_error`: easyEnergy could not be reached or refused (its `fetch_prices_error`), for today or before;
 #: * `fx_missing`: no ECB rate to convert a day priced in another currency (Octopus, in GBP) to EUR;
 #: * `source_missing`: no way to ask this provider for the area (no key, no route);
 #: * `not_published`: carried by a `not_published` outcome, never recorded as a failure;
@@ -130,6 +136,8 @@ FetchCode = Literal[
     "omie_error",
     "energyzero_unavailable",
     "energyzero_error",
+    "easyenergy_unavailable",
+    "easyenergy_error",
     "fx_missing",
     "source_missing",
     "provider_refused",
@@ -160,6 +168,8 @@ TRANSPORT_CODES: frozenset[str] = frozenset(
         "omie_error",
         "energyzero_unavailable",
         "energyzero_error",
+        "easyenergy_unavailable",
+        "easyenergy_error",
         "fx_missing",
         "source_missing",
     }
@@ -277,10 +287,12 @@ def choose_provider(
     zonneplan_serves: bool = False,
     omie_serves: bool = False,
     energyzero_serves: bool = False,
+    easyenergy_serves: bool = False,
 ) -> ProviderKey | None:
     """The rule, per area: the PVPC integration for the PVPC area while one of its entries is loaded; the Octopus
     integration for a GB area while an import meter's rates are there for it; the Zonneplan integration for the
-    Zonneplan area while its tariff sensor is there; Nord Pool for an area it trades while a `nordpool` entry is
+    Zonneplan area while its tariff sensor is there; the easyEnergy integration for easyEnergy's area while its
+    action is there; Nord Pool for an area it trades while a `nordpool` entry is
     loaded; OMIE for Spain's and Portugal's day-ahead areas, EnergyZero for NL, while the entry is loaded with its
     action (an integration the person added comes before a key, as Nord Pool does); else ENTSO-E for an area the platform publishes while a
     key is set that it has not rejected; else none (the area has no source). No area is served by more than one of
@@ -291,6 +303,8 @@ def choose_provider(
         return "octopus"
     if zonneplan_serves:
         return "zonneplan"
+    if easyenergy_serves:
+        return "easyenergy"
     if nordpool_serves and nordpool_loaded:
         return "nordpool"
     if omie_serves:
@@ -318,6 +332,7 @@ class ProviderRouter:
         zonneplan: ZonneplanProvider | None = None,
         omie: OmieProvider | None = None,
         energyzero: EnergyZeroProvider | None = None,
+        easyenergy: EasyEnergyProvider | None = None,
     ) -> None:
         self._nordpool = nordpool
         self._entsoe = entsoe
@@ -326,6 +341,7 @@ class ProviderRouter:
         self._zonneplan = zonneplan
         self._omie = omie
         self._energyzero = energyzero
+        self._easyenergy = easyenergy
         self._nordpool_loaded = False
         self._pvpc_loaded = False
         # The integrations' entries as last seen ([entry_state]), for the notices; `None` until started.
@@ -361,6 +377,7 @@ class ProviderRouter:
             zonneplan_serves=self._zonneplan is not None and self._zonneplan.serves(area_id),
             omie_serves=self._omie is not None and self._omie.serves(area_id),
             energyzero_serves=self._energyzero is not None and self._energyzero.serves(area_id),
+            easyenergy_serves=self._easyenergy is not None and self._easyenergy.serves(area_id),
         )
         if key == "pvpc" and self._pvpc is not None:
             return self._pvpc
@@ -374,6 +391,8 @@ class ProviderRouter:
             return self._omie
         if key == "energyzero" and self._energyzero is not None:
             return self._energyzero
+        if key == "easyenergy" and self._easyenergy is not None:
+            return self._easyenergy
         if key == "entsoe" and self._entsoe is not None:
             return self._entsoe
         return None
@@ -414,6 +433,8 @@ class ProviderRouter:
             omie_route=self._omie is not None and self._omie.has_route(area_id),
             omie_ready=self._omie is not None and self._omie.serves(area_id),
             energyzero_ready=self._energyzero is not None and self._energyzero.serves(area_id),
+            supplier_route=self._easyenergy is not None and self._easyenergy.has_route(area_id),
+            supplier_ready=self._easyenergy is not None and self._easyenergy.serves(area_id),
         )
 
     def _entry_state(self, domain: str) -> EntryState:
@@ -428,8 +449,8 @@ class ProviderRouter:
 
     @callback
     def async_start(self, hass: HomeAssistant) -> Callable[[], None]:
-        """Follow the `nordpool`, `pvpc_hourly_pricing`, `octopus_energy`, `zonneplan_one`, `zonneplan`, `omie` and
-        `energyzero` config entries and actions, the Octopus rate entities, the sensors in the entity registry and the ENTSO-E key from now on; returns the call
+        """Follow the `nordpool`, `pvpc_hourly_pricing`, `octopus_energy`, `zonneplan_one`, `zonneplan`, `omie`,
+        `energyzero` and `easyenergy` config entries and actions, the Octopus rate entities, the sensors in the entity registry and the ENTSO-E key from now on; returns the call
         that stops following."""
         self._hass = hass
         self._entry_states = {domain: entry_state(hass, domain) for domain in FOLLOWED_DOMAINS}
@@ -576,8 +597,9 @@ ZONNEPLAN_DOMAIN: Final = "zonneplan_one"
 ZONNEPLAN_CORE_DOMAIN: Final = "zonneplan"
 OMIE_DOMAIN: Final = "omie"
 ENERGYZERO_DOMAIN: Final = "energyzero"
+EASYENERGY_DOMAIN: Final = "easyenergy"
 #: The integrations whose action, registered or removed, may move the choice.
-ACTION_DOMAINS: Final = frozenset({"nordpool", OMIE_DOMAIN, ZONNEPLAN_CORE_DOMAIN, ENERGYZERO_DOMAIN})
+ACTION_DOMAINS: Final = frozenset({"nordpool", OMIE_DOMAIN, ZONNEPLAN_CORE_DOMAIN, ENERGYZERO_DOMAIN, EASYENERGY_DOMAIN})
 #: Every integration whose entries decide a provider or a notice.
 FOLLOWED_DOMAINS: Final = (
     "nordpool",
@@ -587,4 +609,5 @@ FOLLOWED_DOMAINS: Final = (
     ZONNEPLAN_CORE_DOMAIN,
     OMIE_DOMAIN,
     ENERGYZERO_DOMAIN,
+    EASYENERGY_DOMAIN,
 )

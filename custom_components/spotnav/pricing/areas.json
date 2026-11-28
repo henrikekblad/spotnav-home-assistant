@@ -1173,6 +1173,33 @@
       }
     },
     {
+      "id": "NL-EASYENERGY",
+      "countries": [
+        "NL"
+      ],
+      "name": "Netherlands – easyEnergy",
+      "tz": "Europe/Amsterdam",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "easyenergy": true,
+        "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
       "id": "NL-ZONNEPLAN",
       "countries": [
         "NL"

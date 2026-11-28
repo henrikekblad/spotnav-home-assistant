@@ -13,10 +13,11 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
     "routes": {"pvpc": "2.0TD", "cet_market_tz": "Europe/Madrid"}
     "routes": {"zonneplan": true, "cet_market_tz": "Europe/Amsterdam"}
     "routes": {"entsoe": {...}, "omie": "es", "cet_market_tz": "Europe/Madrid"}
+    "routes": {"easyenergy": true, "cet_market_tz": "Europe/Amsterdam"}
 
 * `nordpool`: Nord Pool's delivery area code; absent for an area Nord Pool does not trade.
 * `entsoe`: the ENTSO-E area code and the sequence policy its documents are read by; absent for an area the
-  platform does not publish (the Great Britain Agile regions, Spain's PVPC, Zonneplan's tariff).
+  platform does not publish (the Great Britain Agile regions, Spain's PVPC, the suppliers' own tariffs).
 * `octopus`: a Great Britain Agile region's GSP group letter (`A` to `P`), matched against the region of the
   customer's own meter in the Octopus Energy integration.
 * `pvpc`: the PVPC tariff the area is priced at (`2.0TD`), as Home Assistant's PVPC integration names it.
@@ -26,6 +27,8 @@ area is asked for by), never a price. Its shape is the relay's contract-v2 area 
   day-ahead areas; absent otherwise.
 * `energyzero`: `true` for the area whose spot price Home Assistant's EnergyZero integration also answers (`NL`);
   absent otherwise.
+* `easyenergy`: `true` for the area priced at easyEnergy's own dynamic tariff (`NL-EASYENERGY`), read from Home
+  Assistant's easyEnergy integration; absent otherwise.
 * `cet_market_tz`: the market calendar the providers date their files on: the CET delivery day for Nord Pool and
   ENTSO-E, the Paris day for Octopus (23:00 to 23:00 UK time), the Madrid day for the PVPC and the Amsterdam day
   for Zonneplan. `market_tz` stays
@@ -94,6 +97,7 @@ class AreaRoutes:
     zonneplan: bool = False
     omie: str | None = None
     energyzero: bool = False
+    easyenergy: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +164,9 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
     energyzero = raw.get("energyzero", False)
     if not isinstance(energyzero, bool):
         _fail(f"{what}.energyzero must be true or false")
+    easyenergy = raw.get("easyenergy", False)
+    if not isinstance(easyenergy, bool):
+        _fail(f"{what}.easyenergy must be true or false")
     cet_market_tz = _code(raw.get("cet_market_tz"), f"{what}.cet_market_tz")
     if time_zones.zone(cet_market_tz) is None:
         _fail(f"{what}: {cet_market_tz!r} is not a known timezone")
@@ -172,6 +179,7 @@ def _routes(raw: Any, area_id: str) -> AreaRoutes:
         zonneplan=zonneplan,
         omie=omie,
         energyzero=energyzero,
+        easyenergy=easyenergy,
     )
 
 
