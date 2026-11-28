@@ -10,6 +10,7 @@ from homeassistant.util import dt as dt_util
 from ..import_target import ACTION_PAUSED, HourBudget, member_w
 from ...runtime import controller_for
 from .const import LIMIT_CAUSE_IMPORT_TARGET, TARGET_ROW_ACTIONS, TARGET_STATE_APPLIED, TARGET_STATE_OFF
+from .helpers import _plan_departure
 from .state import ImportTargetStatus
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
@@ -103,7 +104,7 @@ class TargetStatus:
     def _release_until(charger_controller: Any) -> str | None:
         """The departure a release would last until (the plan's, while ahead), else `None`: until the unplug."""
         plan = getattr(charger_controller, "plan", None)
-        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
+        departure = _plan_departure(plan)
         return None if departure is None or departure <= dt_util.utcnow() else plan.departure
 
     def _release_peak_kw(self, charger_entry_id: str, charger_controller: Any, budget: HourBudget) -> float | None:

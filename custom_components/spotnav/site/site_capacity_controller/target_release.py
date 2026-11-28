@@ -19,7 +19,9 @@ from .const import (
     ACKNOWLEDGED_TAKES_WHAT_FITS, ERROR_NO_IMPORT_TARGET, ERROR_STALE_DEPARTURE, RELEASE_END_CHARGE_ENDED,
     RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON, RELEASE_END_UNPLUGGED,
 )
-from .helpers import _aware_instant, _unplug_release_since, unplug_release_latest, unplug_release_value
+from .helpers import (
+    _aware_instant, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
+)
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -234,7 +236,7 @@ class TargetRelease:
             self._log_target(charger_entry_id, "release_refused", source=source, error=ERROR_NO_IMPORT_TARGET)
             return ERROR_NO_IMPORT_TARGET
         plan = getattr(controller_for(self.hass, charger_entry_id), "plan", None)
-        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
+        departure = _plan_departure(plan)
         if departure is not None and departure <= dt_util.utcnow():
             departure = None
         if departure is None:

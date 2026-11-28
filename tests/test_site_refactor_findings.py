@@ -230,3 +230,31 @@ async def test_a_single_phase_charger_read_on_l1_only_is_measured_for_the_grid_s
 
     assert reading is not None
     assert reading.value == pytest.approx(10.0 * 230.0)
+
+
+# -- 6. a plan's departure that cannot be read, or has no offset, is refused, never raised
+
+
+@pytest.mark.parametrize("departure", ["not a time", "2026-13-40T10:00:00", "2099-01-01T10:00:00"])
+async def test_a_departure_that_cannot_be_read_or_has_no_offset_is_refused(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, departure: str
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.spotnav.site.site_capacity_controller.const import (  # noqa: PLC0415
+        ERROR_NO_DEPARTURE,
+        ERROR_STALE_DEPARTURE,
+    )
+
+    from . import site_patch  # noqa: PLC0415
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+    stub = SimpleNamespace(plan=SimpleNamespace(departure=departure))
+    site_patch.patch(monkeypatch, "controller_for", lambda _hass, _entry_id: stub)
+    monkeypatch.setattr(controller, "_hold_set_kw", lambda: 6.0)
+
+    assert controller._release_until(stub) is None  # noqa: SLF001
+    assert controller.async_take_what_fits(charger) == ERROR_NO_DEPARTURE
+    assert controller.async_release_import_target(charger, for_departure=4_070_000_000) == ERROR_STALE_DEPARTURE
