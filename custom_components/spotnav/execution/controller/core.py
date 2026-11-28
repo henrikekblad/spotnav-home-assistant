@@ -56,7 +56,7 @@ from ..car_plug_fallback import CarPlugFallback, plan_vehicle, SOURCE_CAR_PLUG
 from ..charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
 from ..power_energy import integrated_energy_unique_id, read_power_w
 from ..chargers.adapter import build_adapter, ChargerAdapter, PRE_SPOTNAV_CURRENT_STORE_KEY, PreSpotnavCurrent
-from ..chargers.base import ASSIGN_BELOW_MINIMUM, WRITE_RESEND, WRITE_SESSION_START, WRITE_SOLAR
+from ..chargers.base import WRITE_RESEND, WRITE_SESSION_START
 from ..charge_progress import (
     ChargeProgress,
     ChargeProgressFacts,
@@ -141,8 +141,6 @@ from .const import (
     PHASE_SAMPLE_INTERVAL,
     PLAN_WATCH_INTERVAL,
     RATE_LIMITED_STOP_STORE_KEY,
-    REGULATED_SHUT_DOWN,
-    REGULATED_STOPPING,
     SESSION_ORDER_KEY,
     SESSION_SAVE_DELAY_S,
     SESSION_STORE_KEY,
@@ -162,6 +160,7 @@ from .current import Current
 from .diagnostics import Diagnostics
 from .phases import Phases
 from .retries import Retries
+from .solar import Solar
 from .start import Start
 from .stop import Stop
 from .target import Target
@@ -173,7 +172,9 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class ChargingController(Start, Stop, Current, Balancing, Phases, Retries, Target, TopOff, CoreFeed, Diagnostics):
+class ChargingController(
+    Start, Stop, Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
+):
     """Control one Home Assistant charger from SpotNav commands.
 
     A plan may carry a target state of charge, so the charge must also stop when the car reaches it
@@ -2714,33 +2715,6 @@ class ChargingController(Start, Stop, Current, Balancing, Phases, Retries, Targe
         """Whether the charger says when a car is plugged in (a status entity), so a plug-in can end things."""
         return self.connection()[1] is not None
 
-    @property
-    def solar_credit_backoff(self) -> tuple[datetime | None, float | None]:
-        """Solar's battery-credit back-off: until when a charging battery is not counted, and the next
-        back-off's length (`None` for the default)."""
-        return self._credit_backoff_until, self._credit_backoff_next_s
-
-    async def async_set_solar_credit_backoff(self, until: datetime | None, next_s: float | None) -> None:
-        """Record solar's battery-credit back-off, saved when it changes."""
-        if not self._restored or (until, next_s) == (self._credit_backoff_until, self._credit_backoff_next_s):
-            return
-        async with self._lock:
-            self._credit_backoff_until, self._credit_backoff_next_s = until, next_s
-            await self._async_save_quietly()
-
-    @property
-    def solar_car_ended(self) -> dict[str, Any] | None:
-        """Solar's wait after a charge the car ended by itself, as the solar coordinator recorded it."""
-        return None if self._solar_car_ended is None else dict(self._solar_car_ended)
-
-    async def async_set_solar_car_ended(self, record: dict[str, Any] | None) -> None:
-        """Record solar's wait after a charge the car ended (plain JSON values), saved when it changes."""
-        if not self._restored or record == self._solar_car_ended:
-            return
-        async with self._lock:
-            self._solar_car_ended = None if record is None else dict(record)
-            await self._async_save_quietly()
-
     def self_started_charge(self) -> bool:
         """Whether a charge runs that the charger began by itself (at plug-in, say): nobody here started
         it, it is no plan window's, no Start is on its way, and it is not a person's (one started again
@@ -3165,29 +3139,6 @@ class ChargingController(Start, Stop, Current, Balancing, Phases, Retries, Targe
                 return True
             finally:
                 self._core_end_event(token, facts, lambda: core_events.PlanSuperseded(**facts), outcome=outcome)
-
-    async def async_write_solar_current(self, amps: int, *, cap_a: int) -> str:
-        """The sun's own write of its current, on a site where active control does not write it
-        (`execution/solar_execution.py`), or a code naming why nothing was written.
-
-        Never more than `cap_a`, the amps the person set for this charger: the sun only ever lowers a charge from
-        what a plain start at those amps already allows, so this write adds no load beyond it, and the fuse stays
-        as safe as with a plain start; and, like a start, never more than the site allows now (`_site_capped_amps`),
-        told to the site once written. Never below the charger's floor (`min_current_a`; below it the sun stops
-        instead). Under the
-        operation lock, so it never lands inside a Start, a Stop or a plan replacement, and never while a stop is on
-        its way or after shut-down. Through the adapter's own policy for repeated writes (`MODULATION_WRITES`): its
-        rate limit, a paused charger that would be lifted by a current, a flash-stored setting.
-        """
-        amps = min(amps, cap_a)
-        if amps < self.running_min_current_a - 1e-9:
-            return ASSIGN_BELOW_MINIMUM
-        async with self._lock:
-            if self._shut_down:
-                return REGULATED_SHUT_DOWN
-            if self._stop_in_flight:
-                return REGULATED_STOPPING
-            return await self._async_assign_current_outcome(amps, reason=WRITE_SOLAR, capped=True)
 
     async def async_shutdown(self) -> None:
         """Cancel local callbacks without changing the charger."""
@@ -4060,11 +4011,6 @@ class ChargingController(Start, Stop, Current, Balancing, Phases, Retries, Targe
         self._async_disarm_target_listener()
         await self._async_save()
         self._notify()
-
-    def set_solar_hold_probe(self, probe: Callable[[], bool] | None) -> None:
-        """The sun's part of the hold guard (`set_hold_guard`), told apart for the core, which decides the pause's part
-        itself. Set after the guard."""
-        self._solar_hold_probe = probe
 
     def _observe_person_hold_timer(self) -> None:
         """`_observe_person_hold` outside a report (its retry, a restore, a stop's retry), fed as a timer
