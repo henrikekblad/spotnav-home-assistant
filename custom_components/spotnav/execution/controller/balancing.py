@@ -1,0 +1,394 @@
+"""Load balancing's side of the charger: its pause and the charge it holds back, the regulator's write and the stop
+when the fuse needs one (`async_apply_regulated_current`), and the current put back when active control is turned
+off."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from homeassistant.util import dt as dt_util
+
+from ...const import CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
+from ...util import amps_at_floor
+from ..chargers.base import (
+    ASSIGN_ASSIGNED,
+    ASSIGN_NO_TARGET,
+    ASSIGN_RATE_LIMITED,
+    ASSIGN_READ_FAILED,
+    ASSIGN_UNCONFIRMED,
+    ASSIGN_UNSUPPORTED,
+    IN_EFFECT_OUTCOMES,
+    STOP_HELD_AT_FLOOR,
+    WRITE_REGULATOR,
+    WRITE_RESTORE,
+)
+from ..chargers.ocpp import assigned_amps_for_connector, OcppAssignedCurrent
+from ...core import events as core_events
+from ...core.ownership import safety_resume_gap_s
+from ..session_runner import CommandOutcome
+from .const import (
+    ASSUMED_CURRENT_A,
+    EXECUTION_STOP_HELD_AT_FLOOR,
+    REGULATED_FLOORED,
+    REGULATED_HELD,
+    REGULATED_SHUT_DOWN,
+    REGULATED_STOPPED,
+    REGULATED_STOPPING,
+    REGULATED_WROTE,
+    RESTORE_FAILED,
+    RESTORE_NOT_NEEDED,
+    RESTORE_NO_AUTHORITATIVE_CURRENT,
+    RESTORE_RESTORED,
+)
+from .results import ChargingExecutionError, CurrentRestore, RegulatedWrite, ResolvedCurrent
+from .values import _safe_float
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class Balancing:
+    """A mixin of `ChargingController`, on its state (see the module)."""
+
+    @property
+    def rate_limited_stop_at(self) -> datetime | None:
+        """When load balancing last stopped the charge because this charger would not take a lower current yet."""
+        return self._rate_limited_stop_at
+
+    def resolve_current(self) -> ResolvedCurrent:
+        """The best available answer to "what current will this charger use": the last amps
+        SpotNav requested if known, else the current-limit entity's usable live setpoint, else
+        unknown. See `ResolvedCurrent` for why `source` must be kept.
+        """
+        if self._requested_current_a is not None:
+            return ResolvedCurrent(self._requested_current_a, "requested")
+        setpoint = self._current_limit_entity_value()
+        if setpoint is not None:
+            return ResolvedCurrent(setpoint, "setpoint")
+        return ResolvedCurrent(None, "unknown")
+
+    def balancing_current(self) -> ResolvedCurrent:
+        """What load balancing reckons this charger asks for (`resolve_current`), never unknown while it charges.
+
+        A charge running with no current on record and no usable setpoint (a charge the charger began by itself, or one
+        whose record a restart lost) would leave the regulator nothing to work from (`requested_current_unknown`), and
+        the charge would run unregulated at whatever the charger was last given. It is reckoned instead at the charging
+        current the person set, else the plan's, else `ASSUMED_CURRENT_A` capped by the current-limit entity's maximum:
+        the regulator then lowers it to what the fuse allows, as any charge. Said once per charge. Not a request: the
+        hand-back (`async_restore_current`) still reads `resolve_current`."""
+        resolved = self.resolve_current()
+        if resolved.amps is not None or not self.charging:
+            self._assumed_told = False
+            return resolved
+        amps = self._setting_amps()
+        why = "the charging current set"
+        if amps is None and self.plan is not None:
+            amps, why = self.plan.amps, "the plan's current"
+        if amps is None:
+            amps, why = ASSUMED_CURRENT_A, f"{ASSUMED_CURRENT_A} A"
+        maximum = None
+        if self.current_limit:
+            state = self.hass.states.get(self.current_limit)
+            maximum = None if state is None else _safe_float(state.attributes.get("max"))
+        if maximum is not None and DEFAULT_MIN_CURRENT_A <= maximum < amps:
+            # Never reckoned above what the charger can take, whichever current it came from.
+            amps, why = int(maximum), "the current limit's maximum"
+        if not self._assumed_told:
+            self._assumed_told = True
+            _LOGGER.info(
+                "SpotNav charger %s: a charge runs with no current on record; load balancing reckons it at %s A (%s), "
+                "so it is regulated",
+                self.entry_id,
+                amps,
+                why,
+            )
+        return ResolvedCurrent(amps, "assumed")
+
+    @property
+    def stop_settling(self) -> bool:
+        """Whether a stop of ours is on its way and the charger has not been seen to start again since
+        (`_stop_settling`): a charger still reporting the charge meanwhile is that stop not answered yet."""
+        return self._stop_settling()
+
+    @property
+    def start_held_by_balancing(self) -> bool:
+        """Whether the last start was held back by load balancing for want of room below the floor (it waits for
+        the regulator's resume), read where that start returned `False`: the start's own outcome, not the memory."""
+        return self._start_held_back
+
+    @property
+    def paused_by_balancing(self) -> bool:
+        """Whether the charger is stopped because load balancing paused it, and nothing has stopped
+        or started it since (a person's Stop, a window's end, a target stop all clear it)."""
+        return self._balancing.paused and not self.charging
+
+    @property
+    def safety_gap_running(self) -> bool:
+        """Whether the charge load balancing holds back was stopped for safety less than its gap ago
+        (`safety_resume_gap_s`, growing with each safety stop of the plug-in): the core refuses its resume until then,
+        so the regulator does not ask, nor does the battery probe (one refused resume per pass otherwise)."""
+        session = self._runner.session
+        if not session.held_for_safety or session.safety_stopped_at is None:
+            return False
+        since = (dt_util.utcnow() - session.safety_stopped_at).total_seconds()
+        return 0 <= since < safety_resume_gap_s(session)
+
+    @property
+    def balancing_stop_on_its_way(self) -> bool:
+        """Whether load balancing's stop is on its way (`_regulated_stop`, from its decision to its result). The core
+        holds the charge back only once that result comes, so a look at the charge in between (the charger already
+        reads off) must take it for balancing's pause, as after the result."""
+        return self._balancing_stop_in_flight
+
+    @property
+    def paused_charge_origin(self) -> str | None:
+        """What the charge load balancing holds back was (`manual` for a person's), or `None`."""
+        return None if self._balancing.charge is None else self._balancing.charge[0]
+
+    def balancing_holds(self, origin: str) -> bool:
+        """Whether load balancing holds a charge of `origin` back, to give it back when there is room."""
+        return self._balancing.paused and self._balancing.charge is not None and self._balancing.charge[0] == origin
+
+    def forget_balancing_pause(self) -> None:
+        """The wish to charge is gone (Auto paused by a person, say): balancing's pause is not a charge
+        to resume any more, and whose charge it was goes with it. Fed to the core (`BalancingDropped`)."""
+        if not self._balancing.paused:
+            return
+        self._runner.feed(core_events.BalancingDropped())
+        self._save_memory_soon()
+
+    async def async_apply_regulated_current(self, amps: int, *, must_lower: bool) -> RegulatedWrite:
+        """The regulator's one write to this charger, through the same `_assign_lock`.
+
+        The write goes through the platform's policy and can be refused; a refusal is then judged against
+        the fuse:
+
+        * a proposal below the charger's floor (`min_current_a`, 6 A on AC) is a pause: the charge is stopped
+          (OCPP keeps its old behaviour of sending nothing);
+        * a refusal when `must_lower` (an overload, or a reduction in the protection band) and the
+          proposal is below what the charger is set to, or what it is set to is unknown: the charge
+          is **stopped**, since nothing slower than a stop can be trusted to protect the fuse;
+        * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
+          `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
+          not confirmed counts as a refusal, so it is stopped as above;
+        * any other refusal just holds; the damper's state is kept at what is really on the
+          charger and the next pass tries again.
+
+        A stop is never refused by a write policy. It takes the operation lock, so it cannot land
+        inside a plan replacement; the write itself does not (see below). A stop the charger answers by
+        holding the charge at its 6 A floor instead of pausing it is `held_at_floor`, never `stopped`.
+        """
+        if self._shut_down:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        if amps < self.running_min_current_a - 1e-9:
+            # Below the floor no valid pilot current exists, for OCPP as for any charger: the only
+            # way to give the car less is to stop it (OCPP sends nothing for such a value). A DC charger's floor
+            # while it charges may be its running minimum (`running_min_current_a`).
+            return await self._regulated_stop("pause")
+        # Never under the operation lock: a must-lower write waits for no Start or Stop on its way (a slow cloud
+        # command). What it must not do is lift a pause, so the state is read again, with no wait in between,
+        # right before the send (`_assign_current_locked`; Easee also between its two sends).
+        confirm = must_lower and self.adapter.current.confirms_must_lower
+        outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
+        if outcome == REGULATED_STOPPING:
+            # A stop is on its way: it gives the car less than any current would, and a current written
+            # while it lands would lift it on a charger that pauses by its limit.
+            return RegulatedWrite(REGULATED_HELD, REGULATED_STOPPING, False)
+        if outcome == REGULATED_SHUT_DOWN:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        if outcome in IN_EFFECT_OUTCOMES and not (confirm and outcome == ASSIGN_UNCONFIRMED):
+            return RegulatedWrite(REGULATED_WROTE, outcome, True)
+        if not must_lower:
+            return RegulatedWrite(REGULATED_HELD, outcome, False)
+        applied = self.adapter.current.setpoint_a()
+        if applied is None:
+            applied = self._requested_current_a
+        if applied is not None and amps >= applied:
+            # Already at or below what the fuse needs: nothing to lower.
+            return RegulatedWrite(REGULATED_HELD, outcome, False)
+        if outcome == ASSIGN_RATE_LIMITED and self.current_control == CURRENT_CONTROL_POWER:
+            # A DC charger's limit is written at most every 10 s: a must-lower inside it stops the charge (the
+            # fail-safe), counted for the tester's report.
+            note = getattr(self.adapter.current, "note_interval_stop", None)
+            if callable(note):
+                note()
+        if outcome == ASSIGN_RATE_LIMITED:
+            # Load balancing keeps room free with this charger's writes for a week (`rate_limited_stop_at`).
+            self._rate_limited_stop_at = dt_util.utcnow()
+            self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
+        return await self._regulated_stop("safety_stop", cause=outcome)
+
+    def _log_regulated_stop(self, code: str, cause: str | None) -> None:
+        """Say once that load balancing stops the charge, under the operation lock. Several passes of the regulator
+        (and a failed battery probe's own stop) may each ask for the same pause before the charger is seen off: a
+        pause while balancing already holds the charge is that pause again, and only a debug line. A pause is load
+        balancing doing its work (info); a safety stop, a current the charger would not take, is a warning."""
+        if code == "pause":
+            if self._balancing.paused:
+                _LOGGER.debug("SpotNav charger %s: load balancing already holds the charge paused", self.entry_id)
+                return
+            _LOGGER.info(
+                "SpotNav charger %s: pausing the charge; load balancing leaves less than the charger's minimum current",
+                self.entry_id,
+            )
+            return
+        if code == "safety_stop" and cause == ASSIGN_RATE_LIMITED and self.current_control == CURRENT_CONTROL_POWER:
+            _LOGGER.info("SpotNav charger %s: DC charger stopped to protect the fuse (write interval)", self.entry_id)
+            return
+        _LOGGER.warning(
+            "SpotNav charger %s: stopping the charge (%s%s); the current cannot be lowered in time",
+            self.entry_id,
+            code,
+            "" if cause is None else f": {cause}",
+        )
+
+    async def _regulated_stop(self, code: str, *, cause: str | None = None) -> RegulatedWrite:
+        if self._shut_down:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        try:
+            async with self._lock:
+                if self._shut_down:
+                    # Shut down while this stop waited for the lock: nothing more goes to the charger.
+                    return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+                self._log_regulated_stop(code, cause)
+                # Only a charge that was running can be one balancing interrupted; a pause written to a charger
+                # somebody already stopped must not make it look wanted. Read under the operation lock: a person's
+                # Stop that lands first is never remembered as a charge to resume. Decided before the stop goes out
+                # (its facts are known now): a report of the charger off that lands while the stop is on its way is
+                # decided after it, so the core holds back the charge it paused, not the nobody's charge that report
+                # leaves. The stop itself never waits for the core: the fuse needs it whatever the core decides.
+                # A start of ours the charger has not answered is a charge on its way: the pause stops it
+                # (`_stop_locked`), and holds it back as it would a running one, so the resume gives it back.
+                pause = core_events.BalancingPause(
+                    code=code, was_on=self._control_on or self._core_start_pending()
+                )
+                token = self._runner.begin(early=pause)
+                outcome = CommandOutcome(False)
+                stop_sent_before = self._stop_sent_at
+                self._balancing_stop_in_flight = True
+                try:
+                    # A balancing stop: a top-off running past the last window goes on, paused like any charge.
+                    # A safety stop is never taken for a pause on its way (`_stop_settling`): the fuse needs it now.
+                    await self._stop_request_locked(balancing=True, urgent=code != "pause")
+                    outcome = self._core_stop_outcome(True)
+                finally:
+                    self._runner.end(token, pause, outcome=outcome)
+                    self._balancing_stop_in_flight = False
+                # Saved soon once decided: the core's session keeps the balancing pause.
+                self._save_memory_soon()
+                # Looked at again later: a charge this paused in an open window is either held back for the
+                # regulator's resume or started again by its window. Never after a safety stop: the core holds a
+                # person's, the plan's or a top-off's charge back for the regulator's resume, no sooner than its
+                # gap, and starting any other again would cycle the charger against the fuse.
+                if code == "pause":
+                    self._arm_unheld_check()
+                else:
+                    self._cancel_unheld_check()
+                stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
+        except ChargingExecutionError as err:
+            if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
+                # Not paused: the charge runs on at the floor, which is what load balancing must count.
+                return RegulatedWrite(REGULATED_FLOORED, STOP_HELD_AT_FLOOR, False)
+            _LOGGER.exception("SpotNav charger %s: the safety stop failed", self.entry_id)
+            return RegulatedWrite(REGULATED_HELD, "stop_failed", False)
+        except Exception:  # noqa: BLE001 - reported, and the next pass tries again
+            _LOGGER.exception("SpotNav charger %s: the safety stop failed", self.entry_id)
+            return RegulatedWrite(REGULATED_HELD, "stop_failed", False)
+        return RegulatedWrite(REGULATED_STOPPED, code, False, stop_sent=stop_sent)
+
+    async def async_restore_current(self, *, lowered_by_balancing: bool) -> CurrentRestore:
+        """Put this charger back on its authoritative current, and say truthfully how it went.
+
+        Only called by the off transition of active load balancing. Same operation lock as every public
+        entry point; its one write goes through `_async_assign_current_outcome` under `_assign_lock`.
+
+        The authoritative current is `resolve_current()` (what SpotNav last asked for, else the validated
+        setpoint). What the charger is really at is read from the charger, never assumed from what the
+        regulator remembers (a restart forgets it; the charger does not).
+
+        * the charger already carries it: `not_needed`;
+        * it carries something higher and balancing never wrote to it: `not_needed`, not ours to change;
+        * otherwise it is written and read back; only a read-back that carries it is `restored`. A refused
+          or unconfirmed write is `failed` with a stable code.
+        """
+        async with self._lock:
+            return await self._restore_current_locked(lowered_by_balancing=lowered_by_balancing)
+
+    async def _restore_current_locked(self, *, lowered_by_balancing: bool) -> CurrentRestore:
+        """The restore itself. Runs with the operation lock held."""
+        target = self.resolve_current().amps
+        if not self.adapter.is_ocpp:
+            return await self._restore_adapter_current_locked(
+                target, lowered_by_balancing=lowered_by_balancing
+            )
+        if self.ocpp_target is None:
+            return CurrentRestore(
+                RESTORE_NOT_NEEDED if not lowered_by_balancing else RESTORE_FAILED,
+                None if not lowered_by_balancing else ASSIGN_NO_TARGET,
+                None,
+                target,
+            )
+        read = await self._async_read_assigned_current()
+        actual = None if read is None else assigned_amps_for_connector(read[2], read[1])
+        if target is None:
+            # Nothing authoritative to return to: a failure the person must see if balancing may have
+            # lowered this charger; otherwise nothing to restore.
+            return CurrentRestore(
+                RESTORE_FAILED if lowered_by_balancing else RESTORE_NOT_NEEDED,
+                RESTORE_NO_AUTHORITATIVE_CURRENT if lowered_by_balancing else None,
+                actual,
+                None,
+            )
+        if actual is not None and actual == target:
+            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
+        if actual is not None and actual > target and not lowered_by_balancing:
+            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
+        if actual is None and not lowered_by_balancing:
+            # Nothing says balancing wrote here and the charger cannot be read: unproven either way,
+            # and writing to a charger we never lowered is not ours to do. Say so, do not claim.
+            return CurrentRestore(RESTORE_FAILED, ASSIGN_READ_FAILED, None, target)
+        outcome = await self._async_assign_current_outcome(amps_at_floor(target, self.min_current_a), verify=True)
+        if outcome == ASSIGN_ASSIGNED:
+            return CurrentRestore(RESTORE_RESTORED, None, actual, target)
+        return CurrentRestore(RESTORE_FAILED, outcome, actual, target)
+
+    async def _restore_adapter_current_locked(
+        self, target: int | None, *, lowered_by_balancing: bool
+    ) -> CurrentRestore:
+        """The restore for a charger whose current is not OCPP's: same outcomes, read from the
+        adapter's own setpoint. A rate-limited or refused write is `failed` with its code.
+        """
+        if not self.adapter.capabilities.set_current:
+            return CurrentRestore(
+                RESTORE_NOT_NEEDED if not lowered_by_balancing else RESTORE_FAILED,
+                None if not lowered_by_balancing else ASSIGN_UNSUPPORTED,
+                None,
+                target,
+            )
+        actual = self.adapter.current.setpoint_a()
+        if target is None:
+            return CurrentRestore(
+                RESTORE_FAILED if lowered_by_balancing else RESTORE_NOT_NEEDED,
+                RESTORE_NO_AUTHORITATIVE_CURRENT if lowered_by_balancing else None,
+                actual,
+                None,
+            )
+        if actual is not None and actual == target:
+            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
+        if actual is not None and actual > target and not lowered_by_balancing:
+            return CurrentRestore(RESTORE_NOT_NEEDED, None, actual, target)
+        if actual is None and not lowered_by_balancing:
+            return CurrentRestore(RESTORE_FAILED, ASSIGN_READ_FAILED, None, target)
+        outcome = await self._async_assign_current_outcome(
+            amps_at_floor(target, self.min_current_a), verify=True, reason=WRITE_RESTORE
+        )
+        if outcome in IN_EFFECT_OUTCOMES and outcome != ASSIGN_UNCONFIRMED:
+            return CurrentRestore(RESTORE_RESTORED, None, actual, target)
+        return CurrentRestore(RESTORE_FAILED, outcome, actual, target)
+
+    async def _async_read_assigned_current(self) -> tuple[str, int, str] | None:
+        """Read the charger's `AssignedCurrent` slot (OCPP only)."""
+        current = self.adapter.current
+        if not isinstance(current, OcppAssignedCurrent):
+            return None
+        return await current.async_read_assigned_current()
