@@ -168,21 +168,27 @@ class CarEndedWait:
 @dataclass(frozen=True)
 class CarEnded:
     """The car ended a charge by itself in this plug-in (R3): when, its level then when one was read (never an
-    estimate: only a read level says the car is full), which car was read (`None`: not known), and what the plan
-    waits for (`None`: nothing)."""
+    estimate: only a read level says the car is full), which car was read (`None`: not known), what the plan
+    waits for (`None`: nothing), and whether the plan is done for the plug-in (`plan_done`: the car stopped taking the
+    plan's own charge, not shown full, with no wait for a level and no fresh level read then that showed room).
+    `plan_done` is serialised only when set, so every other record keeps the shape an earlier build reads."""
 
     at: datetime
     soc: float | None = None
     vehicle: str | None = None
     wait: CarEndedWait | None = None
+    plan_done: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "at": _iso(self.at),
             "soc": self.soc,
             "vehicle": self.vehicle,
             "wait": None if self.wait is None else self.wait.to_dict(),
         }
+        if self.plan_done:
+            out["plan_done"] = True
+        return out
 
 
 @dataclass(frozen=True)
@@ -423,7 +429,7 @@ _WAIT_KEYS: Final = frozenset({"target", "level", "estimated"})
 def _car_ended(raw: Any) -> CarEnded | None:
     if raw is None:
         return None
-    if not isinstance(raw, dict) or set(raw) != _CAR_ENDED_KEYS:
+    if not isinstance(raw, dict) or set(raw) - {"plan_done"} != _CAR_ENDED_KEYS:
         raise SessionError("car_ended is not a car-ended record")
     wait = raw["wait"]
     if wait is not None:
@@ -439,6 +445,7 @@ def _car_ended(raw: Any) -> CarEnded | None:
         soc=_optional_number(raw["soc"], "car_ended.soc"),
         vehicle=_optional_text(raw["vehicle"], "car_ended.vehicle"),
         wait=wait,
+        plan_done=_bool(raw.get("plan_done", False), "car_ended.plan_done"),
     )
 
 

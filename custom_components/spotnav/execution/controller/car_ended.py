@@ -371,6 +371,9 @@ class CarEnded:
                 wait=self._car_ended_wait_for(plan, reading, full),
             )
             wait_for = ended.wait
+            # Not full, no level to wait for, and no level read fresh now that shows room: the plan is done for the
+            # plug-in until a level read later does (`core.ownership.car_ended_done_for_session`).
+            done = not full and wait_for is None and not _fresh_level(reading)
             self._runner.feed(
                 core_events.CarEnded(
                     plan=True,
@@ -379,6 +382,7 @@ class CarEnded:
                     wait_target=None if wait_for is None else wait_for["target"],
                     wait_level=None if wait_for is None else wait_for["level"],
                     wait_estimated=False if wait_for is None else wait_for["estimated"],
+                    plan_done=done,
                 ),
             )
             # Saved once decided: the core's record keeps the car's end.
@@ -409,6 +413,12 @@ class CarEnded:
                         basis="estimate",
                         reading_age_s=None if reading is None else reading.age_s,
                     )
+            if done:
+                _LOGGER.info(
+                    "SpotNav charger %s: no level read shows the car has room; no window starts it again in this "
+                    "plug-in until one does (a person's Start still charges it)",
+                    self.entry_id,
+                )
             if full:
                 if plan.target_soc_percent is not None:
                     self._target_stopping = True
@@ -438,3 +448,14 @@ class CarEnded:
         if not reading.estimated and reading.age_s is not None and reading.age_s <= SOC_FRESH_MAX_AGE_S:
             return None
         return {"target": plan.target_soc_percent, "level": reading.soc_percent, "estimated": bool(reading.estimated)}
+
+
+def _fresh_level(reading: SocReading | None) -> bool:
+    """Whether `reading` is a level read just now (not an estimate, at most `SOC_FRESH_MAX_AGE_S` old)."""
+    return (
+        reading is not None
+        and reading.soc_percent is not None
+        and not reading.estimated
+        and reading.age_s is not None
+        and reading.age_s <= SOC_FRESH_MAX_AGE_S
+    )

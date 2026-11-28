@@ -361,15 +361,34 @@ def car_ended_awaits_level(record: EndedRecord | None, facts: CarFacts) -> bool:
 
 def car_ended_reads_level(record: EndedRecord | None, facts: CarFacts) -> bool:
     """Whether the car-ended rule reads the car's level now (whether its need grew, or a level read since the end):
-    the shell reads the car only then, as today's rule did (a reading may move its estimate's anchor)."""
-    return car_ended_known_full(record, facts) or car_ended_waits(record, facts)
+    the shell reads the car only then, as today's rule did (a reading may move its estimate's anchor), and after the
+    car ended the plan's own charge (`car_ended_done_for_session`)."""
+    return (
+        car_ended_known_full(record, facts)
+        or car_ended_waits(record, facts)
+        or (record is not None and record.plan_done)
+    )
+
+
+def car_ended_done_for_session(record: EndedRecord | None, facts: CarFacts) -> bool:
+    """Whether the car that stopped taking the plan's own charge by itself is done for this plug-in (`plan_done`: not
+    shown full, no wait for a level, and no fresh level read then that showed room) while no level read since the end
+    shows room (`car_level_since` and not `car_level_full`). Every later window holds then, until such a level is
+    read, the car is plugged in again or a person starts it (both drop the record): a car that took nothing in one
+    window takes nothing in the next either (27 November: five windows in two hours, each ended by the car within
+    minutes, 0 kWh, on a plan with no target and a car with no level to read)."""
+    if record is None or not record.plan_done:
+        return False
+    return not (car_level_since(record, facts) and not facts.car_level_full)
 
 
 def car_ended_holds_window(
     session: ChargeSession, *, open_window_start: datetime | None, facts: CarFacts = NO_CAR_FACTS
 ) -> bool:
     """R3: after the car ended a charge (a person's, or the plan's), a car known full keeps every later window of the
-    plug-in from starting it unless its need grew; otherwise only the window already open then is skipped.
+    plug-in from starting it unless its need grew; after the plan's own charge, so does a car no level read since
+    shows room in (`car_ended_done_for_session`); otherwise (a person's charge) only the window already open then is
+    skipped.
 
     A plan that waits for the car's level (`car_ended_awaits_level`: the car ended the plan's charge short of the
     target, its level then an estimate or a reading older than the end, and no level read since says it is below the
@@ -381,6 +400,8 @@ def car_ended_holds_window(
     if car_ended_known_full(record, facts):
         return not car_ended_need_grew(record, facts)
     if car_ended_awaits_level(record, facts):
+        return True
+    if car_ended_done_for_session(record, facts):
         return True
     return open_window_start <= record.at
 
@@ -938,7 +959,7 @@ def _ended_record(event: CarEnded, now: datetime) -> EndedRecord:
         if event.wait_target is None
         else CarEndedWait(target=event.wait_target, level=event.wait_level, estimated=event.wait_estimated)
     )
-    return EndedRecord(at=now, soc=event.soc, vehicle=event.vehicle, wait=wait)
+    return EndedRecord(at=now, soc=event.soc, vehicle=event.vehicle, wait=wait, plan_done=event.plan and event.plan_done)
 
 
 def _car_level_read(session: ChargeSession, event: CarLevelRead, now: datetime) -> Decision:
