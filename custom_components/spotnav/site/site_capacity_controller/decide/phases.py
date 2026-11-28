@@ -88,15 +88,15 @@ def dead_phase_step(
 ) -> DeadPhaseStep:
     """The dead-phase hold on this reading. A live L2 or L3, or a charger drawing on several phases, ends it for good
     (until a restart). Otherwise the dead evidence must have lasted `hold_s` once since the start; after that it counts
-    at once whenever it is read again, and a reading that is no evidence leaves the hold but runs the site on three
-    phases meanwhile."""
+    at once whenever it is read again, and a reading that is no evidence (L1's voltage missing for a pass, L2's
+    unknown) keeps the site on L1: the hold stands until evidence ends it, it does not flip for one reading."""
     if evidence == "live" or several_phases:
         hold = replace(hold, seen_live=True)
     if hold.seen_live:
         released = hold.held
         return DeadPhaseStep(DeadPhaseHold(None, False, True), False, "released" if released else None)
     if evidence != "dead":
-        return DeadPhaseStep(hold if hold.held else replace(hold, since=None), False)
+        return DeadPhaseStep(hold if hold.held else replace(hold, since=None), hold.held)
     if hold.held:
         return DeadPhaseStep(hold, True)
     since = now if hold.since is None else hold.since

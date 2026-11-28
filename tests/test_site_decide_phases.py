@@ -67,9 +67,10 @@ def test_the_dead_phase_hold_needs_the_evidence_to_last() -> None:
     assert step.hold.since == 240.0 and not step.on_l1
     step = _step(step.hold, "dead", 480.0)
     assert step.on_l1 and step.change == "held" and step.hold.held
-    # Held: no evidence runs the site on three phases meanwhile, the hold stays and the evidence counts at once again.
+    # Held: no evidence (L1's voltage missing for a pass) keeps the site on L1 and the hold as it was; only a live
+    # phase ends it (refactor finding, step 3).
     gap = _step(step.hold, None, 500.0)
-    assert not gap.on_l1 and gap.hold.held and gap.change is None
+    assert gap.on_l1 and gap.hold == step.hold and gap.change is None
     again = _step(gap.hold, "dead", 501.0)
     assert again.on_l1 and again.change is None
 
