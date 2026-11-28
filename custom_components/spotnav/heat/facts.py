@@ -120,6 +120,8 @@ class CapabilityStatus:
     start: str | None = None
     stop: str | None = None
     verified: bool = True
+    #: Which input of a two-input SG Ready it is (`adapters.Capability.sg_contact`).
+    sg_contact: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -413,6 +415,7 @@ def _capabilities(capabilities: tuple[Capability, ...], scope: _Scope) -> tuple[
                     start=capability.start,
                     stop=capability.stop,
                     verified=capability.verified,
+                    sg_contact=capability.sg_contact,
                 )
             )
     return tuple(found)

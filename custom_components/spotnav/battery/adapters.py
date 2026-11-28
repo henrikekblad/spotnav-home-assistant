@@ -512,6 +512,76 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `givenergy_local` (per battery module); the firmware (GivTCP gives it as an attribute, `givenergy_local` as the device's
   `sw_version`, which is read from the registry). The cloud `ge_cloud` has one entity per cloud setting under the cloud's own
   names and is not read.
+* Sessy (Dutch, 5 kWh units), `sessy` (PimDoos/ha-sessy `d9d908d`, 1.0.6, library sessypy 0.2.6, local HTTP to the unit's
+  dongle, read 2026-11-28): read only. Unique id `sessy-<dongle serial>-<suffix>`, lower-cased, the suffix `sensor-` and the
+  entity's English name without spaces on every platform (`entity.py`), numbers and selects too; the battery's entities sit
+  on the dongle's "Sessy Battery" device (manufacturer "Sessy"). The level is `sensor-stateofcharge` (%, the API's unit
+  interval times 100). The battery's power is `sensor-power` (W, the API's `sessy.power` as it is), discharge-positive: the
+  integration's own "Charge Power" is that value's negative part and "Discharge Power" its positive part (`util.py`
+  `only_negative_as_positive`, `only_positive`), so it is negated; sign from the source, unverified on a unit. The counters
+  are `sensor-chargedenergy` and `sensor-dischargedenergy` (Wh, `sessy_energy.import_wh` and `export_wh`, total increasing),
+  read only where the unit's firmware has the energy API. The floor is the number `sensor-minimumstateofcharge` (%, the
+  setting `min_soc`, newer firmware only). No size and no rating is an entity: the numbers `sensor-maximumpower` and
+  `sensor-minimumpower` (W) are the person's settings, so both are learnt. The mode is the select `sensor-powerstrategy`
+  (the strategy's name without `POWER_STRATEGY_`, lower-cased): free only in `nom` (null on the meter, the unit's own
+  self-consumption); `roi` is Sessy's dynamic price schedule, `eco` its eco charging, `sessy_connect` Sessy's cloud,
+  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, evcc). The power setpoint number is not read.
+* RCT Power (Power Storage DC with RCT Power Battery), `rct_power` (weltenwort/home-assistant-rct-power-integration
+  `da9724f`, 0.14.2, library rctclient 0.0.3, local over RCT's serial protocol on TCP, read 2026-11-28): read only. Unique
+  id `<config entry id>-<object id>`, the object id the rctclient registry's id in decimal (`lib/entity.py` `unique_id`), the
+  entry id a ULID (26 letters and digits, lower-cased here). The battery's entities sit on the "RCT Power Battery" device
+  (manufacturer "RCT Power", its `sw_version` the BMS's software), the battery power on the inverter's. The level is
+  `battery.soc` (2509844671, the registry's 0..1 times 100 for a % entity, `lib/state_helpers.py`). The battery's power
+  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: evcc's RCT meter returns it as the battery's
+  power unchanged (`meter/rct.go` `CurrentPower`, evcc's battery power being discharge-positive) and the same registry's
+  `power_mng.battery_power_extern` reads "positive = discharge"; so it is negated, unverified on a unit. The counters are
+  `battery.stored_energy` (1433419803, Wh, "Total energy flow into battery") and `battery.used_energy` (2835560576, Wh,
+  "Total energy flow from battery"), the ones evcc reads as the battery's energy. The floor is `power_mng.soc_min`
+  (3458625295, %, "Min SOC target"); the island floor `power_mng.soc_min_island` is not the floor on the grid. No size
+  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (evcc asks the person
+  for the capacity, and a dual-tower plant reads its level wrong, issue #396), and `battery.maximum_discharge_current`
+  is the BMS's limit of the moment with no charge counterpart, so both are learnt. No mode is an entity:
+  `power_mng.soc_strategy`, which evcc writes to hold the battery, is not exposed, so nothing is said of who runs it.
+* VARTA (element, pulse, pulse neo, link, flex storage), `varta_storage` (Vip0r/varta_storage `acc0f7c`, 0.1.9, library
+  vartastorage 0.4.3, local Modbus TCP and optionally the unit's CGI pages, read 2026-11-28): read only. Unique id
+  `<serial>-<key>` (`sensor.py`, the config entry's unique id the unit's serial), the key camel-cased and lower-cased here;
+  one "VARTA Battery" device, manufacturer "VARTA". The level is `stateOfCharge` (%, register 1068). The battery's power
+  is `powerActive` (W, register 1066, "Positive = Charge, Negative = Discharge", `modbus_client.py`
+  `get_active_power`; the library splits it into `powerCharge` and `powerDischarge` the same way), charge-positive, as
+  it is; unverified on a unit. The counters are the CGI's `inverterCharged` and `inverterDischarged` (kWh, the inverter's
+  lifetime AC-to-DC and DC-to-AC energy `EWr_AC_DC` and `EWr_DC_AC`), read only where the person turned the CGI option
+  on: the Modbus `powerChargeTotal` (register 1069) has no discharge counterpart. No size is read: `installed_capacity`
+  is in Wh (register 1071 times 10) but the integration gives it the unit W. No rating, floor or mode is an entity (the
+  `state` 0..7 is the unit's own BUSY, RUN, CHARGE, DISCHARGE, STANDBY, ERROR, PASSIVE and ISLANDING), so nothing is
+  said of who runs it. The Varta Pulse Neo integration `varta_pulse_neo` (tobiasvoll) is another domain and not read.
+* LuxPower (LXP hybrids, also sold as EG4), `lxp_modbus` (ant0nkr/luxpower-ha-integration `66d1315`, 1.1.2, local Modbus
+  over the WiFi dongle's port 8000, read 2026-11-28): read only. Unique id `<prefix>_<register>_<name>`, the prefix the
+  person's (empty by default, so the id starts with `_`), the register the input or holding register and the name the
+  entity's English name lower-cased with spaces as underscores (`entity.py`); a calculated entity has its registers
+  joined (`10_11_battery_flow`), a per-pack entity `_batt_<serial>_` before them, which is never read; the device's
+  manufacturer "LuxpowerTek". The level is `5_battery_soc` (input 5, low byte). The battery's power is the calculated
+  `10_11_battery_flow` (W, discharge power input 11 less charge power input 10, `sensor_types.py`), discharge-positive,
+  so negated; sign from the source, unverified on a unit. The size is `97_battery_capacity` (Ah) times
+  `4_battery_voltage` (V) and the ratings the BMS's present limits `81_bms_max_charge_current` and
+  `82_bms_max_discharge_current` (A) times the same voltage, estimates as for Solinteg. The counters are the calculated
+  `50_51_charge_energy_total` and `52_53_discharge_energy_total` (kWh, all energy into and out of the battery; the "AC
+  Charge Energy Total" is grid charging alone). The floor is the number `105_on-grid_cut-off_soc` (holding 105, the end of
+  discharge on the grid; the off-grid cut-off is not it). The modes are the switches `21_ac_charging` (holding 21 bit 7,
+  grid charging in its time windows, which the Lux app, Predbat or an automation sets) and `21_forced_discharge` (bit
+  10), each free when off; Predbat itself is found by its own states (`runtime.external_planner`). Parallel slaves have
+  their master-only entities disabled, so their level reads disabled.
+* Zonneplan Nexus (Zonneplan's home battery, the Netherlands), core `zonneplan` (home-assistant/core `4c39d6e`, pyzonneplan
+  0.3.2; the battery sensors and the control mode select are in Home Assistant 2026.11, read 2026-11-28): read only,
+  through Zonneplan's cloud. Unique id `<contract uuid>_<key>` on the battery's own device (manufacturer "Zonneplan",
+  `entity.py` `ZonneplanContractEntity`); the account's price entities are `<user uuid>_<key>` on a service device. The
+  level is `state_of_charge` (%). The battery's power is `power` (W), the API's `power_ac` negated by the integration
+  ("The API reports positive while charging; HA uses positive while discharging", `sensor.py`), so discharge-positive and
+  negated again here; on the AC side, unverified on a unit. No size, rating or floor is read: `backup_power_capacity` (Wh)
+  is the capacity usable for backup power, the numbers `max_charge_power` and `max_discharge_power` (Home Assistant 2026.12)
+  are home optimisation's settings and `backup_reserve` is in Wh; the day's `energy_charged_today` and
+  `energy_discharged_today` start again every day. The mode is the select `control_mode` (`self_consumption`,
+  `home_optimization`, `dynamic_charging`, `day_ahead_arbitrage`): every one is Zonneplan's own control from its cloud,
+  so no mode is free.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1760,10 +1830,119 @@ GIVENERGY: Final = Adapter(
     ),
 )
 
+def _sessy(key: str, *domains: str) -> Match:
+    """`sessy-<dongle serial>-<key>`: the key with the `sensor-` the integration puts before every name, on every
+    platform."""
+    return Match(domains or ("sensor",), re.compile(rf"^sessy-.+-{re.escape(key)}$"))
+
+
+#: Sessy through `sessy` (see the module): read only.
+SESSY: Final = Adapter(
+    brand="sessy",
+    label="Sessy",
+    platforms=("sessy",),
+    facts={
+        "soc": _sessy("sensor-stateofcharge"),
+        "charged_total": _sessy("sensor-chargedenergy"),
+        "discharged_total": _sessy("sensor-dischargedenergy"),
+    },
+    modes=(
+        # Null on the meter is the unit's own self-consumption; every other strategy is Sessy's, the cloud's or someone's.
+        ModeRule(_sessy("sensor-powerstrategy", "select"), frozenset({"nom"}), "power strategy"),
+    ),
+    reserves=(ReserveSource(_sessy("sensor-minimumstateofcharge", "number")),),
+)
+
+
+def _rct(object_id: int, *domains: str) -> Match:
+    """`<config entry id>-<object id>`: the rctclient registry's object id in decimal after the entry's ULID."""
+    return Match(domains or ("sensor",), re.compile(rf"^[0-9a-z]{{26,32}}-{object_id}$"))
+
+
+#: RCT Power through `rct_power` (see the module): read only. No mode is readable.
+RCT_POWER: Final = Adapter(
+    brand="rct_power",
+    label="RCT Power",
+    platforms=("rct_power",),
+    facts={
+        "soc": _rct(0x959930BF),  # battery.soc
+        "charged_total": _rct(0x5570401B),  # battery.stored_energy
+        "discharged_total": _rct(0xA9033880),  # battery.used_energy
+    },
+    reserves=(ReserveSource(_rct(0xCE266F0F)),),  # power_mng.soc_min
+)
+
+
+def _varta(key: str, *domains: str) -> Match:
+    """`<serial>-<key>`, the key camel-cased by the integration and matched lower-cased."""
+    return Match(domains or ("sensor",), re.compile(rf"^.+-{re.escape(key.lower())}$"))
+
+
+#: VARTA through `varta_storage` (see the module): read only. No mode is readable and the size is not.
+VARTA: Final = Adapter(
+    brand="varta",
+    label="VARTA",
+    platforms=("varta_storage",),
+    facts={
+        "soc": _varta("stateOfCharge"),
+        "charged_total": _varta("inverterCharged"),
+        "discharged_total": _varta("inverterDischarged"),
+    },
+)
+
+
+def _lxp(key: str, *domains: str) -> Match:
+    """`<prefix>_<register>_<name>`, the prefix the person's (empty by default): the key is the register and the name, a
+    per-pack entity's `_batt_<serial>_` never one of them."""
+    return _key(key, *domains, reject=r"_batt_")
+
+
+#: LuxPower through `lxp_modbus` (see the module): read only.
+LUXPOWER: Final = Adapter(
+    brand="luxpower",
+    label="LuxPower",
+    platforms=("lxp_modbus",),
+    facts={
+        "soc": _lxp("5_battery_soc"),
+        "capacity_ah": _lxp("97_battery_capacity"),
+        "voltage": _lxp("4_battery_voltage"),
+        "charge_current": _lxp("81_bms_max_charge_current"),
+        "discharge_current": _lxp("82_bms_max_discharge_current"),
+        "charged_total": _lxp("50_51_charge_energy_total"),
+        "discharged_total": _lxp("52_53_discharge_energy_total"),
+    },
+    modes=(
+        # Grid charging in its windows and a forced discharge, whoever set them (the Lux app, Predbat, an automation).
+        ModeRule(_lxp("21_ac_charging", "switch"), frozenset({"off"}), "AC charging"),
+        ModeRule(_lxp("21_forced_discharge", "switch"), frozenset({"off"}), "forced discharge", required=False),
+    ),
+    reserves=(ReserveSource(_lxp("105_on-grid_cut-off_soc", "number")),),
+)
+
+
+def _zonneplan(key: str, *domains: str) -> Match:
+    """`<contract uuid>_<key>`: the uuid has hyphens and no underscore."""
+    return Match(domains or ("sensor",), re.compile(rf"^[^_]+_{re.escape(key)}$"))
+
+
+#: Zonneplan Nexus through core `zonneplan` (see the module): read only. Zonneplan runs the battery in every mode.
+ZONNEPLAN: Final = Adapter(
+    brand="zonneplan",
+    label="Zonneplan",
+    platforms=("zonneplan",),
+    facts={"soc": _zonneplan("state_of_charge")},
+    modes=(
+        # Self-consumption, home optimisation, dynamic charging and day-ahead arbitrage: all Zonneplan's, from its cloud.
+        ModeRule(_zonneplan("control_mode", "select"), frozenset(), "control mode"),
+    ),
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, PIXII, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, PIXII, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER,
+    VARTA, LUXPOWER, ZONNEPLAN,
 )
 
 

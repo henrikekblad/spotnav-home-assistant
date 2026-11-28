@@ -961,6 +961,24 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     BatteryRow(
         ("givenergy_local",), _re(r"^[a-z]{2}\d{4}[a-z]\d{3}_p_battery$"), inverted=True, label="GivEnergy (local Modbus)"
     ),
+    # Sessy (`sessy`, PimDoos/ha-sessy `d9d908d`): `sessy-<serial>-sensor-power`, the API's `sessy.power` as it is, whose
+    # negative part the integration names "Charge Power" and its positive part "Discharge Power" (`util.py`): so
+    # discharge-positive and negated. The dongle's P1 and CT meter powers have other names. Sign unverified on hardware.
+    BatteryRow(("sessy",), _re(r"^sessy-.+-sensor-power$"), inverted=True, label="Sessy"),
+    # RCT Power (`rct_power`, weltenwort `da9724f`): `<entry id>-1074725211`, rctclient's `g_sync.p_acc_lp` "Battery power",
+    # which evcc returns unchanged as its discharge-positive battery power (`meter/rct.go`): negated. Sign unverified on
+    # hardware.
+    BatteryRow(("rct_power",), _re(r"^[0-9a-z]{26,32}-1074725211$"), inverted=True, label="RCT Power"),
+    # VARTA (`varta_storage`, Vip0r `acc0f7c`): `<serial>-powerActive`, register 1066, "Positive = Charge, Negative =
+    # Discharge" (vartastorage `modbus_client.py`): as it is. `powerApparent` (kW) is not it. Sign unverified on hardware.
+    BatteryRow(("varta_storage",), _re(r"-poweractive$"), label="VARTA"),
+    # LuxPower (`lxp_modbus`, ant0nkr `66d1315`): the calculated `<prefix>_10_11_battery_flow`, discharge power (input 11)
+    # less charge power (input 10) (`sensor_types.py`): negated. Sign unverified on hardware.
+    BatteryRow(("lxp_modbus",), _re(r"(?:^|_)10_11_battery_flow$"), inverted=True, label="LuxPower"),
+    # Zonneplan Nexus (core `zonneplan`, `4c39d6e`): `<contract uuid>_power`, the API's charge-positive `power_ac` negated
+    # by the integration into discharge-positive (`sensor.py`): negated again. Read from Zonneplan's cloud; sign
+    # unverified on hardware.
+    BatteryRow(("zonneplan",), _re(r"^[^_]+_power$"), inverted=True, label="Zonneplan Nexus"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery

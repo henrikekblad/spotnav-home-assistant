@@ -209,6 +209,11 @@ NAMES: dict[str, str] = {
     "anker_solix": "Anker Solix",
     "sonnenbatterie": "sonnenBatterie",
     "emaldo": "Emaldo",
+    "sessy": "Sessy",
+    "rct_power": "RCT Power",
+    "varta_storage": "VARTA Storage",
+    "lxp_modbus": "LuxPower (Modbus)",
+    "zonneplan": "Zonneplan",
     "pixiihome_controller": "Pixiihome Controller",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
@@ -1042,6 +1047,58 @@ OVERVIEW: tuple[Overview, ...] = (
         "the ratings are one figure, the stack's maximum power.",
     ),
     Overview(
+        "Sessy",
+        "`sessy`, HACS (PimDoos/ha-sessy), local over the Sessy dongle's HTTP API",
+        keys=("sessy",),
+        adapter="sessy",
+        control="Not mapped: read only. A power setpoint and the power strategy exist locally (evcc drives the "
+        "strategy); no timeout of a setpoint is documented",
+        note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
+        "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
+        "the ratings are learnt.",
+    ),
+    Overview(
+        "RCT Power (Power Storage DC)",
+        "`rct_power`, HACS (weltenwort/home-assistant-rct-power-integration), local over RCT's own protocol",
+        keys=("rct_power",),
+        adapter="rct_power",
+        control="Not mapped: read only. The integration writes nothing; evcc holds the battery through the inverter's "
+        "SOC target strategy, which the integration does not expose",
+        note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
+        "battery's amp-hour figure is not confirmed to be the whole battery's.",
+    ),
+    Overview(
+        "VARTA (element, pulse, pulse neo, link, flex)",
+        "`varta_storage`, HACS (Vip0r/varta_storage), local Modbus TCP and optionally the unit's web pages",
+        keys=("varta_storage",),
+        adapter="varta",
+        control="Not mapped: read only. The integration writes nothing; evcc holds and charges through Modbus on newer "
+        "element firmware",
+        note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
+        "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
+    ),
+    Overview(
+        "LuxPower (LXP hybrids; also EG4)",
+        "`lxp_modbus`, HACS (ant0nkr/luxpower-ha-integration), local Modbus through the WiFi dongle",
+        keys=("lxp_modbus",),
+        adapter="luxpower",
+        control="Not mapped: read only. The integration writes AC charge and forced discharge with their time windows; "
+        "none of them ends by itself",
+        note="The size is the battery's amp-hours times its voltage and the ratings are the BMS's present current limits, "
+        "estimates. AC charging or a forced discharge switched on, by the Lux app, Predbat or an automation, makes the "
+        "battery someone else's.",
+    ),
+    Overview(
+        "Zonneplan Nexus",
+        "`zonneplan`, Home Assistant core (2026.11 or later), cloud: with your Zonneplan login",
+        keys=("zonneplan",),
+        adapter="zonneplan",
+        control="Not mapped: read only. The integration switches Zonneplan's control mode and, from 2026.12, its power "
+        "limits and reserve, all through Zonneplan's cloud",
+        note="Zonneplan runs the battery in every control mode, so SpotNav only watches it. The size and the ratings "
+        "are learnt: the integration's energy counters start again every day.",
+    ),
+    Overview(
         "Emaldo (cloud)",
         "`emaldo`, HACS (wertigpar/ha-emaldo), cloud: over HTTPS and UDP to Emaldo's servers, with your Emaldo login",
         keys=("emaldo",),
@@ -1382,9 +1439,10 @@ HEAT_PUMPS: tuple[tuple[str, ...], ...] = (
         "Stiebel Eltron, Tecalor",
         "`pail23/stiebel_eltron_isg_component`, HACS",
         "Local (ISG Modbus)",
-        "Not yet; its SG Ready switches fit the SG Ready path",
+        "SG Ready: its two input switches as the SG Ready path (input 2 blocks, input 1 raises), untested",
         "Comfort and eco targets (unverified)",
-        "",
+        "Read too: outdoor, supply, target and return temperatures, room and hot water. The \"SG Ready Active\" switch "
+        "must be on, which SpotNav does not switch. The inputs' meaning is evcc's template's, to be confirmed on a pump.",
     ),
     (
         "Samsung EHS",

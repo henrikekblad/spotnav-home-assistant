@@ -1413,5 +1413,150 @@
     ]
    }
   }
+ },
+ "stiebel_isg": {
+  "_source": "pail23/stiebel_eltron_isg_component a137ca3 (2025.10.0, pystiebeleltron 0.10.1), a WPM controller: unique id `<entry id>_<key>` (`entity.py` `build_unique_id`), one device per ISG, everything enabled. States made up.",
+  "platform": "stiebel_eltron_isg",
+  "entities": [
+   {
+    "entity_id": "sensor.wpm_outdoor_temperature",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_outdoor_temperature",
+    "device": "isg",
+    "state": "2.5",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_flow_temperature",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_flow_temperature",
+    "device": "isg",
+    "state": "36.4",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_flow_temperature_wp",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_flow_temperature_wp",
+    "device": "isg",
+    "state": "37.0",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_return_temperature",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_return_temperature",
+    "device": "isg",
+    "state": "31.2",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_target_temperature_hk1",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_target_temperature_hk1",
+    "device": "isg",
+    "state": "37.5",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_actual_temperature_hk1",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_actual_temperature_hk1",
+    "device": "isg",
+    "state": "36.1",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_actual_room_temperature_hk1",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_actual_room_temperature_hk1",
+    "device": "isg",
+    "state": "21.3",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_actual_temperature_water",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_actual_temperature_water",
+    "device": "isg",
+    "state": "47.8",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_target_temperature_water",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_target_temperature_water",
+    "device": "isg",
+    "state": "50.0",
+    "unit": "°C",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.wpm_sg_ready_state",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_sg_ready_state",
+    "device": "isg",
+    "state": "2",
+    "unit": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.wpm_compressor_on",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_compressor_on",
+    "device": "isg",
+    "state": "on",
+    "unit": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.wpm_sg_ready_active",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_sg_ready_active",
+    "device": "isg",
+    "state": "on",
+    "unit": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.wpm_sg_ready_input_1",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_sg_ready_input_1",
+    "device": "isg",
+    "state": "off",
+    "unit": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.wpm_sg_ready_input_2",
+    "unique_id": "01jdy2a3b4c5d6e7f8g9h0j1k2_sg_ready_input_2",
+    "device": "isg",
+    "state": "off",
+    "unit": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "stiebel_isg",
+   "readings": {
+    "outdoor_temp_c": 2.5,
+    "supply_temp_c": 36.4,
+    "return_temp_c": 31.2,
+    "room_temp_c": 21.3,
+    "hot_water_temp_c": 47.8,
+    "degree_minutes": null,
+    "compressor_speed": null,
+    "compressor_speed_unit": null,
+    "compressor_running": null,
+    "immersion_kw": null,
+    "immersion_on": null,
+    "priority": null
+   },
+   "missing": {},
+   "price_control": "none",
+   "control": "free",
+   "capabilities": {
+    "sg_ready": [
+     "switch.wpm_sg_ready_active",
+     "switch.wpm_sg_ready_input_2",
+     "switch.wpm_sg_ready_input_1"
+    ]
+   }
+  }
  }
 }

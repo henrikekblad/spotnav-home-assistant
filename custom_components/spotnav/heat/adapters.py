@@ -38,6 +38,22 @@ Sources, read 2026-11-15 (background: `plans/research_integrations/heat_pump_sur
   default, and the integration polls only the registers of enabled entities, every 30 s. Every holding register is
   treated as a stored setting (the manual says nothing of flash wear), and the only single-value shift of the heat
   curve is the comfort wheel (holding 5). The demand in progress is a number (`PRIORITY_CODES_THERMIA`).
+* Stiebel Eltron through its Internet Service Gateway, `stiebel_eltron_isg` (pail23/stiebel_eltron_isg_component
+  `a137ca3`, 2025.10.0, library pystiebeleltron 0.10.1, local Modbus TCP to the ISG, read 2026-11-28): unique id
+  `<entry id>_<key>` with named keys (`entity.py` `build_unique_id`), one device per ISG; the WPM, WPM 3i and LWZ
+  controllers name their readings alike. The outdoor temperature is `outdoor_temperature`, the supply
+  `flow_temperature`, the return `return_temperature`, heating circuit 1's target `target_temperature_hk1` (the flow
+  the curve asks for now) and the hot water `actual_temperature_water`. The compressor's binary sensor `compressor_on`
+  reads on/off and is not read as its state. **SG Ready over Modbus**, as three switches on every controller family
+  (`switch.py`, registers 4001-4003): `sg_ready_active` (4001, "SG Ready on and off", which lets the inputs act),
+  `sg_ready_input_1` (4002) and `sg_ready_input_2` (4003). Their meaning is evcc's Stiebel template's
+  (`templates/definition/charger/stiebel.tpl` `15b0195`; Stiebel's ISG Modbus document is not public): both off is
+  state 2 (normal), input 1 alone state 3 (raised) and input 2 alone state 1 (the frost-protection block), so input 2
+  is SpotNav's contact A and input 1 its contact B, the reverse of a two-relay SG Ready's order. The state the pump is
+  in, `sg_ready_state` (register 5001, 1..4), is a sensor. evcc's template notes that the controller follows SG Ready
+  only in its automatic (programme) and hot-water modes, not in comfort mode. The write is held by the integration
+  until the ISG reads it back; nothing says where the ISG keeps the inputs, so they count as stored settings, as the
+  relay path's switches do.
 """
 
 from __future__ import annotations
@@ -100,6 +116,9 @@ class Capability:
     start: str | None = None
     stop: str | None = None
     verified: bool = True
+    #: For SG Ready on two writable inputs (Stiebel Eltron's ISG): which one it is, `a` the input that blocks (SG Ready
+    #: state 1), `b` the one that raises (state 3), `activation` the switch that lets them act; `""` otherwise.
+    sg_contact: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,7 +442,29 @@ THERMIA_GENESIS: Final = Adapter(
     priority_codes=PRIORITY_CODES_THERMIA,
 )
 
-ADAPTERS: Final[tuple[Adapter, ...]] = (NIBE_F, NIBE_S, MYUPLINK, CTC_BMS, CTC_LOCAL, HEISHAMON, THERMIA_GENESIS)
+STIEBEL_ISG: Final = Adapter(
+    brand="stiebel_isg",
+    label="Stiebel Eltron (ISG)",
+    platforms=("stiebel_eltron_isg",),
+    anchor=_under("outdoor_temperature"),
+    facts={
+        "outdoor_temp": (_under("outdoor_temperature"),),
+        "supply_temp": (_under("flow_temperature"),),
+        # Heating circuit 1's target flow: what the curve asks for now, the check's proof that a block took.
+        "calc_supply_temp": (_under("target_temperature_hk1"),),
+        "return_temp": (_under("return_temperature"),),
+        "room_temp": (_under("actual_room_temperature_hk1"),),
+        "hot_water_temp": (_under("actual_temperature_water"),),
+    },
+    capabilities=(
+        Capability("sg_ready", _under("sg_ready_active", "switch"), "SG Ready on and off: the inputs act only while on.",
+                   sg_contact="activation"),
+        Capability("sg_ready", _under("sg_ready_input_2", "switch"), "SG Ready input 2: state 1, the block.", sg_contact="a"),
+        Capability("sg_ready", _under("sg_ready_input_1", "switch"), "SG Ready input 1: state 3, raised.", sg_contact="b"),
+    ),
+)
+
+ADAPTERS: Final[tuple[Adapter, ...]] = (NIBE_F, NIBE_S, MYUPLINK, CTC_BMS, CTC_LOCAL, HEISHAMON, THERMIA_GENESIS, STIEBEL_ISG)
 
 #: The integrations SpotNav reads heat pumps from.
 PLATFORMS: Final = frozenset(platform for adapter in ADAPTERS for platform in adapter.platforms)

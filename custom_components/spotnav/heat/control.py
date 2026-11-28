@@ -2286,6 +2286,12 @@ class HeatControl:
 
     # ---- what is shown
 
+    def _untested_platform(self, entity_id: str | None) -> bool:
+        """Whether the path's entity belongs to an integration whose path has not run on a real heat pump yet."""
+        from .detect import on_untested_platform  # noqa: PLC0415 - read only when it matters
+
+        return entity_id is not None and on_untested_platform(self.hass, entity_id)
+
     def status(self) -> dict[str, Any]:
         """The card's `control` block (see `heat/view.py`)."""
         result = None if self.relay is None else self.checks.get(self.relay)
@@ -2296,7 +2302,7 @@ class HeatControl:
             # The path steered (`heat/paths.py`), whether it has yet to run on a real heat pump, and the path's
             # entities that are disabled in their integration (the opt-in's confirm enables them, `heat/optin.py`).
             "path": path,
-            "untested": path in paths.UNTESTED,
+            "untested": path in paths.UNTESTED or self._untested_platform(config.control_entity),
             "enable_entities": optin.describe(self.hass, config),
             # A stored offset that reads other than the household's own value while SpotNav holds nothing (see
             # `_track_home`): `{entity_id, value, home}`, or `None`.

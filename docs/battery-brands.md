@@ -256,6 +256,37 @@ either:
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.
 
+## Sessy, RCT Power, Varta, LuxPower and Zonneplan (read only)
+
+**Read only.** SpotNav reads these batteries for the battery plan in shadow and the signal, and writes nothing to them.
+Each is read from its integration's source and not yet tested on a battery: [tell us](supported.md) how yours reads.
+
+- **Sessy** (the Netherlands), with the HACS integration Sessy (PimDoos/ha-sessy), locally over the Sessy dongle.
+  SpotNav reads the level, the battery power, the charged and discharged energy and the minimum state of charge (newer
+  firmware). The size and the ratings are learnt: the minimum and maximum power are your settings, not the unit's
+  rating. The battery counts as free only while its power strategy is *Null on the meter*; under *Dynamic* (Sessy's
+  own price schedule), *Eco*, *SessyConnect*, *Idle* or *API* (someone else's setpoint, such as Omnibattery or evcc)
+  SpotNav shows it as run by someone else.
+- **RCT Power** (Power Storage DC with the RCT Power Battery), with the HACS integration RCT Power
+  (weltenwort/home-assistant-rct-power-integration), locally. SpotNav reads the level, the battery power, the energy
+  into and out of the battery and the minimum state of charge. The size and the ratings are learnt: the battery's
+  amp-hour figure is not confirmed to be the whole battery's. The integration shows no operating mode, so SpotNav
+  cannot tell whether something else (such as evcc) holds the battery.
+- **VARTA** (element, pulse, pulse neo, link, flex), with the HACS integration VARTA Storage (Vip0r/varta_storage),
+  locally. SpotNav reads the level and the battery power; with the integration's option for the unit's web pages on,
+  also the inverter's energy into and out of the battery. The size and the ratings are learnt: the integration gives
+  the installed capacity a power unit. No operating mode is readable.
+- **LuxPower** (LXP hybrids, also sold as EG4), with the HACS integration LuxPower Inverter (Modbus)
+  (ant0nkr/luxpower-ha-integration), locally through the WiFi dongle. SpotNav reads the level, the battery power, the
+  energy into and out of the battery and the on-grid cut-off; the size is the battery's amp-hours times its voltage and
+  the ratings are the BMS's present current limits, both estimates. While *AC Charging* or *Forced Discharge* is on
+  (set by the Lux app, Predbat or an automation) SpotNav shows the battery as run by someone else.
+- **Zonneplan Nexus** (the Netherlands), with Home Assistant's own Zonneplan integration (2026.11 or later) and your
+  Zonneplan login, through Zonneplan's cloud. SpotNav reads the level and the battery power; the size and the ratings
+  are learnt, as the integration's energy counters start again every day. Zonneplan runs the battery in every control
+  mode (dynamic charging, self-consumption, home optimisation, day-ahead arbitrage), so SpotNav shows it as run by
+  Zonneplan.
+
 ## Pixii (read only)
 
 **Read only: Pixii Home.** SpotNav reads a Pixii PowerShaper through the community HACS integration Pixiihome

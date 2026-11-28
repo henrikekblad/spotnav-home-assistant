@@ -135,7 +135,7 @@ def test_no_reading_is_ever_a_value(name: str, state: str | None) -> None:
 
 @pytest.mark.parametrize("name", sorted(BRANDS))
 def test_a_disabled_entity_is_no_value_and_says_so(name: str) -> None:
-    anchor = next(row for row in BRANDS[name]["entities"] if row["unique_id"].endswith(("40004", "30002", "62000", "_outdoor_temp", "TOP14", "_input_outdoor_temperature")))
+    anchor = next(row for row in BRANDS[name]["entities"] if row["unique_id"].endswith(("40004", "30002", "62000", "_outdoor_temp", "TOP14", "_input_outdoor_temperature", "_outdoor_temperature")))
     changes = {anchor["entity_id"]: {"disabled": True}}
 
     pump = _pump(name, **changes)
@@ -406,3 +406,16 @@ def test_thermias_comfort_wheel_is_its_only_control_and_a_stored_one() -> None:
         ("offset", "number.comfort_wheel_setting", False)
     ]
     assert pump.calc_supply_temp_c == 35.0
+
+
+def test_stiebels_sg_ready_inputs_are_told_apart_and_the_compressors_on_off_is_not_its_state() -> None:
+    pump = _pump("stiebel_isg")
+
+    contacts = {capability.entity_id: capability.sg_contact for capability in pump.capabilities}
+    assert contacts == {
+        "switch.wpm_sg_ready_active": "activation",
+        "switch.wpm_sg_ready_input_2": "a",
+        "switch.wpm_sg_ready_input_1": "b",
+    }
+    assert pump.calc_supply_temp_c == 37.5
+    assert pump.compressor_running is None

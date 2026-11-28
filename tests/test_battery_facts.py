@@ -489,6 +489,17 @@ PLAN_REASON = {
     "sma": "no_capacity",
     # GivEnergy's size is not read (misreported on some packs); the rating is the inverter's maximum battery rate: learnt.
     "givenergy": "no_capacity",
+    # Sessy states neither a size nor a rating (its power numbers are settings): learnt.
+    "sessy": "no_capacity",
+    # RCT Power's Ah capacity is not confirmed to be the whole battery's and it states no rating: learnt.
+    "rct_power": "no_capacity",
+    # VARTA's installed capacity carries a power unit and is not read, and it states no rating: learnt.
+    "varta": "no_capacity",
+    # LuxPower states the size (Ah times the voltage) and the BMS's present limits as the ratings: the plan has all it
+    # needs.
+    "luxpower": None,
+    # Zonneplan states neither the battery's size nor a rating: learnt.
+    "zonneplan": "no_capacity",
 }
 
 
