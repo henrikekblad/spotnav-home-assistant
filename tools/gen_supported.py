@@ -205,6 +205,7 @@ NAMES: dict[str, str] = {
     "emaldo": "Emaldo",
     "sessy": "Sessy",
     "rct_power": "RCT Power",
+    "varta_storage": "VARTA Storage",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1056,6 +1057,16 @@ OVERVIEW: tuple[Overview, ...] = (
         "SOC target strategy, which the integration does not expose",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "battery's amp-hour figure is not confirmed to be the whole battery's.",
+    ),
+    Overview(
+        "VARTA (element, pulse, pulse neo, link, flex)",
+        "`varta_storage`, HACS (Vip0r/varta_storage), local Modbus TCP and optionally the unit's web pages",
+        keys=("varta_storage",),
+        adapter="varta",
+        control="Not mapped: read only. The integration writes nothing; evcc holds and charges through Modbus on newer "
+        "element firmware",
+        note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
+        "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
     ),
     Overview(
         "Emaldo (cloud)",

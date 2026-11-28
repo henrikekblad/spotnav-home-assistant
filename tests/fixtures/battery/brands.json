@@ -4397,5 +4397,125 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "varta": {
+  "_source": "Vip0r/varta_storage acc0f7c (0.1.9, vartastorage 0.4.3): unique ids `<serial>-<key>` with camel-cased keys (`sensor.py`), one \"VARTA Battery\" device, manufacturer \"VARTA\"; the inverter counters only with the CGI option. Not a real registry; built from the source.",
+  "platform": "varta_storage",
+  "manufacturer": "VARTA",
+  "battery": "sensor.varta_active_power",
+  "entities": [
+   {
+    "entity_id": "sensor.varta_active_power",
+    "unique_id": "2118123456-powerActive",
+    "device": "va",
+    "state": "-1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_apparent_power",
+    "unique_id": "2118123456-powerApparent",
+    "device": "va",
+    "state": "1.3",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_charge_power",
+    "unique_id": "2118123456-powerCharge",
+    "device": "va",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_discharge_power",
+    "unique_id": "2118123456-powerDischarge",
+    "device": "va",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_state_of_charge",
+    "unique_id": "2118123456-stateOfCharge",
+    "device": "va",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_installed_capacity",
+    "unique_id": "2118123456-installed_capacity",
+    "device": "va",
+    "state": "6500",
+    "unit": "W",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_grid_power",
+    "unique_id": "2118123456-gridPower",
+    "device": "va",
+    "state": "150",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_total_charged_energy",
+    "unique_id": "2118123456-powerChargeTotal",
+    "device": "va",
+    "state": "5100",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_inverter_charged",
+    "unique_id": "2118123456-inverterCharged",
+    "device": "va",
+    "state": "5300",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_inverter_discharged",
+    "unique_id": "2118123456-inverterDischarged",
+    "device": "va",
+    "state": "4700",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_state",
+    "unique_id": "2118123456-state",
+    "device": "va",
+    "state": "3",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "varta",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

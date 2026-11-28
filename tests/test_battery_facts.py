@@ -491,6 +491,8 @@ PLAN_REASON = {
     "sessy": "no_capacity",
     # RCT Power's Ah capacity is not confirmed to be the whole battery's and it states no rating: learnt.
     "rct_power": "no_capacity",
+    # VARTA's installed capacity carries a power unit and is not read, and it states no rating: learnt.
+    "varta": "no_capacity",
 }
 
 

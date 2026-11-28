@@ -250,6 +250,10 @@ Each is read from its integration's source and not yet tested on a battery: [tel
   into and out of the battery and the minimum state of charge. The size and the ratings are learnt: the battery's
   amp-hour figure is not confirmed to be the whole battery's. The integration shows no operating mode, so SpotNav
   cannot tell whether something else (such as evcc) holds the battery.
+- **VARTA** (element, pulse, pulse neo, link, flex), with the HACS integration VARTA Storage (Vip0r/varta_storage),
+  locally. SpotNav reads the level and the battery power; with the integration's option for the unit's web pages on,
+  also the inverter's energy into and out of the battery. The size and the ratings are learnt: the integration gives
+  the installed capacity a power unit. No operating mode is readable.
 
 ## FoxESS
 

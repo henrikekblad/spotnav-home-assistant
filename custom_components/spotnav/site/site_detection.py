@@ -956,6 +956,9 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # which evcc returns unchanged as its discharge-positive battery power (`meter/rct.go`): negated. Sign unverified on
     # hardware.
     BatteryRow(("rct_power",), _re(r"^[0-9a-z]{26,32}-1074725211$"), inverted=True, label="RCT Power"),
+    # VARTA (`varta_storage`, Vip0r `acc0f7c`): `<serial>-powerActive`, register 1066, "Positive = Charge, Negative =
+    # Discharge" (vartastorage `modbus_client.py`): as it is. `powerApparent` (kW) is not it. Sign unverified on hardware.
+    BatteryRow(("varta_storage",), _re(r"-poweractive$"), label="VARTA"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery

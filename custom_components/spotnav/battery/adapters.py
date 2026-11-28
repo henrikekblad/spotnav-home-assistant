@@ -525,6 +525,18 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   for the capacity, and a dual-tower plant reads its level wrong, issue #396), and `battery.maximum_discharge_current`
   is the BMS's limit of the moment with no charge counterpart, so both are learnt. No mode is an entity:
   `power_mng.soc_strategy`, which evcc writes to hold the battery, is not exposed, so nothing is said of who runs it.
+* VARTA (element, pulse, pulse neo, link, flex storage), `varta_storage` (Vip0r/varta_storage `acc0f7c`, 0.1.9, library
+  vartastorage 0.4.3, local Modbus TCP and optionally the unit's CGI pages, read 2026-11-28): read only. Unique id
+  `<serial>-<key>` (`sensor.py`, the config entry's unique id the unit's serial), the key camel-cased and lower-cased here;
+  one "VARTA Battery" device, manufacturer "VARTA". The level is `stateOfCharge` (%, register 1068). The battery's power
+  is `powerActive` (W, register 1066, "Positive = Charge, Negative = Discharge", `modbus_client.py`
+  `get_active_power`; the library splits it into `powerCharge` and `powerDischarge` the same way), charge-positive, as
+  it is; unverified on a unit. The counters are the CGI's `inverterCharged` and `inverterDischarged` (kWh, the inverter's
+  lifetime AC-to-DC and DC-to-AC energy `EWr_AC_DC` and `EWr_DC_AC`), read only where the person turned the CGI option
+  on: the Modbus `powerChargeTotal` (register 1069) has no discharge counterpart. No size is read: `installed_capacity`
+  is in Wh (register 1071 times 10) but the integration gives it the unit W. No rating, floor or mode is an entity (the
+  `state` 0..7 is the unit's own BUSY, RUN, CHARGE, DISCHARGE, STANDBY, ERROR, PASSIVE and ISLANDING), so nothing is
+  said of who runs it. The Varta Pulse Neo integration `varta_pulse_neo` (tobiasvoll) is another domain and not read.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1796,10 +1808,28 @@ RCT_POWER: Final = Adapter(
 )
 
 
+def _varta(key: str, *domains: str) -> Match:
+    """`<serial>-<key>`, the key camel-cased by the integration and matched lower-cased."""
+    return Match(domains or ("sensor",), re.compile(rf"^.+-{re.escape(key.lower())}$"))
+
+
+#: VARTA through `varta_storage` (see the module): read only. No mode is readable and the size is not.
+VARTA: Final = Adapter(
+    brand="varta",
+    label="VARTA",
+    platforms=("varta_storage",),
+    facts={
+        "soc": _varta("stateOfCharge"),
+        "charged_total": _varta("inverterCharged"),
+        "discharged_total": _varta("inverterDischarged"),
+    },
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER, VARTA,
 )
 
 
