@@ -14,17 +14,9 @@ from homeassistant.util import dt as dt_util
 
 from ...vehicles.ocpp_identity import discover_controls, OcppCurrentControls
 from ...runtime import domain_data
-from ..chargers.base import (
-    ASSIGN_RATE_LIMITED,
-    IN_EFFECT_OUTCOMES,
-    MODULATION_WRITES,
-    WRITE_REGULATOR,
-    WRITE_RESEND,
-    WRITE_SESSION_START,
-    WRITE_SETTING,
-)
+from ..chargers.base import ASSIGN_RATE_LIMITED, WRITE_SESSION_START, WRITE_SETTING
 from ..switched_current import SwitchedCurrent, SwitchedCurrentValue
-from .const import ABSOLUTE_MAX_AMPS, ABSOLUTE_MIN_AMPS, REGULATED_SHUT_DOWN, REGULATED_STOPPING
+from .decide import current as decide
 from .values import _safe_float, _validate_current_limit_state, charger_current_range, power_range
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,7 +34,7 @@ class Current:
         except Exception:  # noqa: BLE001 - a start must not fail on reading a setting; the plan's current stands
             _LOGGER.debug("SpotNav charger %s: the charging current could not be read", self.entry_id, exc_info=True)
             return None
-        return amps if isinstance(amps, int) and amps > 0 else None
+        return decide.setting_amps(amps)
 
     async def async_apply_setting_current(self) -> None:
         """The person changed the charging current: the charge SpotNav runs takes it now, not at the next plan
@@ -72,8 +64,9 @@ class Current:
             return
         amps = self._setting_amps()
         origin = self._owner_origin
-        if amps is None or origin is None or origin == "solar":
+        if not decide.setting_applies(amps, origin):
             return
+        assert amps is not None
         try:
             self._validate_amps(amps)
         except ValueError:
@@ -82,12 +75,12 @@ class Current:
         if amps != self._requested_current_a:
             self._requested_current_a = amps
             await self._async_save()
-        if (
-            self.is_commandable
-            and not self.is_switch_only
-            and self._control_on
-            and not self._balancing.paused
-            and not self._stop_in_flight
+        if decide.setting_written(
+            commandable=self.is_commandable,
+            switch_only=self.is_switch_only,
+            control_on=self._control_on,
+            balancing_paused=self._balancing.paused,
+            stop_in_flight=self._stop_in_flight,
         ):
             outcome = await self._async_assign_current_outcome(amps, reason=WRITE_SETTING, capped=True)
             if outcome == ASSIGN_RATE_LIMITED:
@@ -97,7 +90,7 @@ class Current:
     def _arm_setting_retry(self) -> None:
         """Owe the held-back write, and take it up once the charger's policy allows one."""
         self._setting_write_owed = True
-        wait_s = max(1.0, self.adapter.current.wait_s() + 1.0)
+        wait_s = decide.setting_retry_wait_s(self.adapter.current.wait_s())
         self._setting_retry_cancel = async_track_point_in_utc_time(
             self.hass, self._setting_current_retry, dt_util.utcnow() + timedelta(seconds=wait_s)
         )
@@ -162,10 +155,11 @@ class Current:
         `capped` holds the write to what the site allows now, read under `_assign_lock` (`_site_capped_amps`).
         Every write that is not the regulator's own is told to the site once it is in effect (`_tell_site`).
         """
-        if reason in MODULATION_WRITES and self._stop_in_flight:
-            # A stop holds `_assign_lock` while its command is on its way: the regulator's write never waits
-            # for it, it is simply not sent (`_assign_current_locked` checks again once the lock is held).
-            return REGULATED_STOPPING
+        # A stop holds `_assign_lock` while its command is on its way: the regulator's write never waits for it, it is
+        # simply not sent (`_assign_current_locked` checks again, the shut-down too, once the lock is held).
+        held = decide.write_held(reason, shut_down=False, stop_in_flight=self._stop_in_flight)
+        if held is not None:
+            return held
         async with self._assign_lock:
             return await self._assign_current_locked(amps, verify=verify, reason=reason, capped=capped)
 
@@ -173,26 +167,30 @@ class Current:
         self, amps: int, *, verify: bool, reason: str, capped: bool = False
     ) -> str:
         """The write itself. Runs with `_assign_lock` held."""
-        if reason in MODULATION_WRITES and self._shut_down:
-            return REGULATED_SHUT_DOWN
-        if reason in MODULATION_WRITES and self._stop_in_flight:
-            # The regulator writes without the operation lock: a stop on its way (or one that began while this
-            # write waited for `_assign_lock`) is not lifted by a current sent under it.
-            return REGULATED_STOPPING
+        # The regulator writes without the operation lock: a stop on its way (or one that began while this write waited
+        # for `_assign_lock`) is not lifted by a current sent under it.
+        held = decide.write_held(reason, shut_down=self._shut_down, stop_in_flight=self._stop_in_flight)
+        if held is not None:
+            return held
         if capped:
             amps = self._site_capped_amps(amps)
         # Everything below is the adapter's: for an OCPP charger the very same read, rewrite and
         # write of `AssignedCurrent` it has always been (`OcppAssignedCurrent`); for any other, a
         # write under the platform's policy.
         outcome = await self.adapter.async_set_current(amps, reason=reason, verify=verify)
-        if reason in (WRITE_SESSION_START, WRITE_RESEND):
-            if outcome in IN_EFFECT_OUTCOMES:
-                self._owed_current = False
-            elif not self.adapter.current_ready() and not self.adapter.policy.session_bound:
-                # The charger's integration has not loaded its current service or entity: the session's current is
-                # owed, and written once it has (a session-bound number has its own wait, `_start_write_pending`).
-                self._owe("the charge's current", current=True)
-        if reason != WRITE_REGULATOR and outcome in IN_EFFECT_OUTCOMES:
+        owed = decide.start_write_owed(
+            reason,
+            outcome,
+            current_ready=self.adapter.current_ready,
+            session_bound=self.adapter.policy.session_bound,
+        )
+        if owed == "paid":
+            self._owed_current = False
+        elif owed == "owed":
+            # The charger's integration has not loaded its current service or entity: the session's current is
+            # owed, and written once it has (a session-bound number has its own wait, `_start_write_pending`).
+            self._owe("the charge's current", current=True)
+        if decide.tells_site(reason, outcome):
             # The regulator knows its own writes; every other one the site must be told.
             self._tell_site(self._written_amps(amps, outcome), reason)
         return outcome
@@ -208,7 +206,7 @@ class Current:
         """
         if power_range(self.adapter.current) is not None:
             amps = self.adapter.current.read_back_a()
-            return amps if amps is not None and ABSOLUTE_MIN_AMPS <= amps <= ABSOLUTE_MAX_AMPS else None
+            return amps if decide.in_absolute_range(amps) else None
         if self.current_limit:
             value = _validate_current_limit_state(self.hass.states.get(self.current_limit))
             if value is not None:
@@ -263,12 +261,9 @@ class Current:
         """The charging current the person set for this charger: the current Auto plans with ("Laddström"), else
         the plan's, else the last one asked for; `None` when none is set. The setting is read as every start reads
         it (`_setting_amps`): a whole positive number, and a store that cannot be read is no setting."""
-        amps: int | None = self._setting_amps()
-        if amps is None and self.plan is not None:
-            amps = self.plan.amps
-        if amps is None:
-            amps = self._requested_current_a
-        return None if amps is None or amps <= 0 else float(amps)
+        return decide.configured_current_a(
+            self._setting_amps(), None if self.plan is None else self.plan.amps, self._requested_current_a
+        )
 
     def switched_current(self) -> SwitchedCurrentValue:
         """The current this switch-only charger is reckoned at, and its source (`SwitchedCurrent.value`). Never
@@ -289,17 +284,13 @@ class Current:
         self._validate_amps(amps)
 
     def _validate_amps(self, amps: int) -> None:
-        if amps < ABSOLUTE_MIN_AMPS or amps > ABSOLUTE_MAX_AMPS:
-            raise ValueError("Charging current is outside the supported range")
-        if not self.current_limit:
-            return
-        state = self.hass.states.get(self.current_limit)
-        if state is None:
-            return
-        # A non-numeric min/max attribute is ignored; the absolute bounds still apply.
-        minimum = _safe_float(state.attributes.get("min"))
-        maximum = _safe_float(state.attributes.get("max"))
-        if minimum is not None and amps < minimum:
-            raise ValueError(f"Charging current must be at least {minimum:g} A")
-        if maximum is not None and amps > maximum:
-            raise ValueError(f"Charging current must be at most {maximum:g} A")
+        refused = decide.amps_refused(amps)
+        if refused is None and self.current_limit:
+            state = self.hass.states.get(self.current_limit)
+            if state is not None:
+                # A non-numeric min/max attribute is ignored; the absolute bounds still apply.
+                refused = decide.amps_refused(
+                    amps, minimum=_safe_float(state.attributes.get("min")), maximum=_safe_float(state.attributes.get("max"))
+                )
+        if refused is not None:
+            raise ValueError(refused)
