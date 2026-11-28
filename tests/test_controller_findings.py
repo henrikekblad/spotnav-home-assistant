@@ -6,12 +6,14 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav.execution.controller import ChargingController, stored_plan
+from custom_components.spotnav.execution.target_stop import ESTIMATE_CONFIRM_WAIT_S, EstimateCheck
 
 from tests.test_auto_execution import AUTO_METADATA, stored_record
-from tests.test_plan_car_ended import _plan, CONFIG, Halo
+from tests.test_plan_car_ended import _later, _plan, CONFIG, Halo
 
 
 def _failing_reader(vehicle_id: str | None) -> None:
@@ -80,3 +82,69 @@ def test_a_stored_plan_of_the_shape_auto_writes_is_still_read() -> None:
         to_vehicle_limit=False,
     )
     assert stored_plan(record) is not None
+
+
+async def _plain_controller(hass: HomeAssistant) -> ChargingController:
+    Halo(hass)
+    controller = ChargingController(hass, "halo", dict(CONFIG))
+    await controller.async_initialize()
+    return controller
+
+
+async def test_the_stops_retry_does_nothing_once_home_assistant_stops(hass: HomeAssistant, freezer: Any) -> None:
+    """Home Assistant's stop unloads no entry, and a timer armed with `async_call_later` is not cancelled by it (only an
+    interval's job is, whatever `cancel_on_shutdown` says): the retry would re-arm the plan against half-unloaded
+    integrations."""
+    controller = await _plain_controller(hass)
+    controller.plan = _plan(target=None)
+    rearmed: list[bool] = []
+
+    async def _reschedule() -> None:
+        rearmed.append(True)
+
+    controller._reschedule_locked = _reschedule  # noqa: SLF001 - what the retry would run
+    controller._arm_stop_retry()  # noqa: SLF001
+    hass.set_state(CoreState.stopping)
+    await _later(hass, freezer, 60)
+
+    assert rearmed == []
+    hass.set_state(CoreState.running)
+    controller.plan = None
+    await controller.async_shutdown()
+
+
+async def test_the_stops_retry_does_nothing_once_shut_down(hass: HomeAssistant) -> None:
+    controller = await _plain_controller(hass)
+    controller.plan = _plan(target=None)
+    rearmed: list[bool] = []
+
+    async def _reschedule() -> None:
+        rearmed.append(True)
+
+    controller._reschedule_locked = _reschedule  # noqa: SLF001
+    controller._shut_down = True  # noqa: SLF001 - shut down while the retry was due
+
+    await controller._async_retry_stop()  # noqa: SLF001
+
+    assert rearmed == []
+
+
+async def test_the_estimates_check_does_nothing_once_home_assistant_stops(hass: HomeAssistant, freezer: Any) -> None:
+    controller = await _plain_controller(hass)
+    controller.plan = _plan(target=85.0)
+    controller._estimate_check = EstimateCheck("ev6", dt_util.utcnow(), 85.0, True)  # noqa: SLF001
+    enforced: list[bool] = []
+
+    async def _enforce() -> bool:
+        enforced.append(True)
+        return False
+
+    controller._async_enforce_target = _enforce  # noqa: SLF001
+    controller._arm_estimate_check_timer()  # noqa: SLF001
+    hass.set_state(CoreState.stopping)
+    await _later(hass, freezer, ESTIMATE_CONFIRM_WAIT_S + 60)
+
+    assert enforced == []
+    hass.set_state(CoreState.running)
+    controller.plan = None
+    await controller.async_shutdown()

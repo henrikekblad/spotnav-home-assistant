@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.core import callback, Event, EventStateChangedData
+from homeassistant.core import callback, Event, EventStateChangedData, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -244,10 +244,14 @@ class Target:
         @callback
         def _due(_now: datetime) -> None:
             self._estimate_check_cancel = None
+            if self._shut_down or self.hass.is_stopping:
+                return
             if self.plan is not None and self.plan.target_soc_percent is not None:
                 self._async_spawn(self._async_enforce_target(), "the target's stop")
 
-        self._estimate_check_cancel = async_call_later(self.hass, left + 1.0, _due)
+        self._estimate_check_cancel = async_call_later(
+            self.hass, left + 1.0, HassJob(_due, "SpotNav estimate check", cancel_on_shutdown=True)
+        )
 
     def _cancel_estimate_check_timer(self) -> None:
         if self._estimate_check_cancel is not None:
