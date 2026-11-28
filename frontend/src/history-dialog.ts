@@ -82,9 +82,10 @@ export class HistoryDialog<A extends { period: HistoryPeriod; date: string }> {
     return this.dialog?.isOpen() ?? false;
   }
 
-  /** Open at the running month (the period last chosen stays chosen while the card lives). */
-  open(opener: HTMLElement | null): void {
-    this.ui = { ...this.ui, date: null, pending: false, selected: null };
+  /** Open at the running month (the period last chosen stays chosen while the card lives), or at `at`: a period
+   * (`date` null: the running one) the card was showing. */
+  open(opener: HTMLElement | null, at: { period: HistoryPeriod; date: string | null } | null = null): void {
+    this.ui = { ...this.ui, ...(at === null ? {} : { period: at.period }), date: at === null ? null : at.date, pending: false, selected: null };
     this.state = { kind: "loading" };
     this.ensure().show({ title: this.title(), body: this.body(), opener });
     void this.load();
