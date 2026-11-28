@@ -1933,6 +1933,12 @@ SOLAX_CONTROL: Final = BrandControl(
     expiry=Expiry("device_lease", "spotnav", float(WATCHDOG_S), ("trigger",)),
     requires=(("power_control", frozenset({"Disabled"}), "remote_control_in_use"),),
     peak_first={ACTION_HOLD: ("power_control", "trigger"), ACTION_GRID_CHARGE: ("power_control", "trigger")},
+    # "Enabled No Discharge" follows the house's load, not the grid's balance: in solax_modbus 2026.11.04 it imports
+    # about the sun's power from the grid while the battery charges (wills106/homeassistant-solax-modbus#2510, the
+    # maintainer agrees; fix PR #2524 untested). A hold seen charging from the grid is handed back.
+    hold_grid_guard=True,
+    # 2: the hold's grid guard (2026-11-28).
+    recipe_rev=2,
     note="The integration holds the values and sends them on the trigger; only the battery's power shows the"
     " effect.",
 )

@@ -1887,6 +1887,8 @@
   "battery.need.hardwareTestFirst": "Kør hardwaretesten (Support → Kør hardwaretest) først: indtil den er bestået én gang på dette batteri, viser SpotNav kun, hvad den ville gøre. Efter en opdatering kontrollerer SpotNav selv batteriet.",
   "battery.need.hardwareTestAgain": "Kør hardwaretesten igen (Support → Kør hardwaretest): batteriets kontrol efter en opdatering blev ikke bestået, så SpotNav viser kun, hvad den ville gøre, indtil testen er bestået.",
   "battery.need.recipeBlocked": "SpotNav har sat styringen af dette batteri på pause på dets nuværende firmware på grund af et kendt problem og viser kun, hvad den ville gøre. En SpotNav-opdatering, der retter det, genoptager styringen.",
+  "battery.need.integrationUpdate": "Opdatér integrationen {integration} til {version} eller nyere: tidligere versioner har et kendt problem med styringen af dette batteri.",
+  "battery.need.integrationTooOld": "Styringen af dette batteri venter på integrationen {integration} {version} eller nyere: tidligere versioner ødelægger de indstillinger, SpotNav skriver. SpotNav læser stadig batteriet og viser, hvad det ville gøre.",
   "battery.need.testerSignup": "Styringen af dette batterimærke testes stadig sammen med brugere. Bliv tester (ovenfor) for at køre hardwaretesten.",
   "battery.need.controlCode": "Hardwaretesten bestod. Styringen starter, når du har indtastet kontrolkoden, som du får på e-mail, når udvikleren har læst resultatet (Support → Hardwaretest).",
   "battery.tester.label": "Tester",

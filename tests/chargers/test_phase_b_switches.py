@@ -362,3 +362,42 @@ async def test_a_psm_sensor_is_not_the_select(hass: HomeAssistant) -> None:
     adapter = _adapter(hass, shape)
 
     assert adapter.phase_switch is None
+
+
+#: go-e's "not charging because of minimum pause duration" (model status 24, `mcpd`) as each integration words it.
+_MIN_PAUSE = {
+    "goecharger_api2": [("sensor.goecharger_api2_modelstatus_value", "Not charging because of minimum pause duration"),
+                        ("sensor.goecharger_api2_modelstatus_value", "Nicht laden, warte minimale Ladepause ab")],
+    "goecharger_mqtt": [("sensor.goecharger_mqtt_modelstatus", "minimum_pause_duration")],
+}
+
+
+@pytest.mark.parametrize("platform", list(_MIN_PAUSE))
+async def test_go_e_reports_its_minimum_pause_apart_from_the_switch_itself(hass: HomeAssistant, platform: str) -> None:
+    """After a `psm` switch go-e may wait out its minimum charge pause (`mcpd`, 120 s in evcc-io/evcc#36513): a pause
+    of the charger's own (`pausing`), which the controller counts as a settle only right after its own switch."""
+    make, _entity_id, _reads, _expected, _status = CASES[platform]
+    adapter = _adapter(hass, make())
+    switch = adapter.phase_switch
+    assert switch is not None
+    assert switch.pausing() is False
+    for entity_id, value in _MIN_PAUSE[platform]:
+        hass.states.async_set(entity_id, value)
+        assert switch.pausing() is True and switch.switching() is False
+    hass.states.async_set(_MIN_PAUSE[platform][0][0], "unavailable")
+    assert switch.pausing() is False
+
+
+async def test_go_e_api2_reads_the_minimum_pause_by_its_raw_code(hass: HomeAssistant) -> None:
+    adapter = _adapter(hass, _goe_api2())
+    er.async_get(hass).async_update_entity("sensor.goecharger_api2_modelstatus", disabled_by=None)
+    switch = adapter.phase_switch
+    assert switch is not None
+    hass.states.async_set("sensor.goecharger_api2_modelstatus", "24")
+    assert switch.pausing() is True
+
+
+async def test_a_charger_without_a_minimum_pause_status_never_pauses(hass: HomeAssistant) -> None:
+    for make in (_lektrico, _nrgkick):
+        switch = _adapter(hass, make()).phase_switch
+        assert switch is not None and switch.pausing() is False

@@ -105,8 +105,9 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   `homevolt`, `goodwe`, `enphase_envoy`, `powerwall`, `victron_gx`; custom `checkwatt` (faanskit/ha-checkwatt
   0.3.0), `greenely` (linsvensson/sensor.greenely 2.1.3), `omnibattery` (ffunes/Omnibattery 1.6.1), `ferroamp` (henricm/ha-ferroamp 1.18.0),
   `sonnenbatterie` (weltmeyer/ha_sonnenbatterie 2026.11.1, read on 2026-11-23 at `9441b4a`, 2026.11.6), `emaldo`
-  (wertigpar/ha-emaldo 1.0.0-beta54, read on 2026-11-28 at `dfb7d88`), and the adapters' own (`adapters.py`). No Home
-  Assistant integration was found for Pixii; Sungrow is mostly read through YAML Modbus (no config entry): its row has no platform, as `modbus`
+  (wertigpar/ha-emaldo 1.0.0-beta54, read on 2026-11-28 at `dfb7d88`), `pixiihome_controller`
+  (lemehavit/pixiihome-controller-hacs 0.5.36, beta, read on 2026-11-28 at `655328c`), and the adapters' own
+  (`adapters.py`). Sungrow is mostly read through YAML Modbus (no config entry): its row has no platform, as `modbus`
   is every Modbus device's, and is found by the brand of the facts (`adapters.SUNGROW`, chosen by unique id).
 
 Pure: no Home Assistant import.
@@ -141,7 +142,11 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
                 ("CheckWatt [F]", "Greenely (pilot) [V]", "Tibber [U]")),
     Coexistence("sungrow", "Sungrow", (), "iSolarCloud", ("CheckWatt [F]", "Greenely (pilot) [V]")),
     Coexistence("goodwe", "GoodWe", ("goodwe",), "SEMS: eco modes", ("CheckWatt [F]", "Greenely (pilot) [V]")),
-    Coexistence("pixii", "Pixii", (), "Pixii Home", ("Greenely [V]",)),
+    # Pixii Home is read through the community `pixiihome_controller`, itself a controller with a price optimiser, solar
+    # charging and peak shaving (lemehavit/pixiihome-controller-hacs `655328c`); the gateway also runs Pixii's own
+    # scheduler and an aggregator's schedules.
+    Coexistence("pixii", "Pixii", ("pixiihome_controller",),
+                "Pixii Home: the gateway's scheduler; Pixiihome Controller's price optimiser", ("Greenely [V]",)),
     # Emaldo's hardware is run from its cloud, by its own AI and its Grid Rewards guarantee plan, sold with Bixia (since
     # July 2026, [V] in `plans/research_integrations/commercial_energy_gap_2026-11-14.md`); the grid services it runs are
     # FCR-N, FCR-D and mFRR (`emaldo`'s `balancing_state`, wertigpar/ha-emaldo `dfb7d88`).
@@ -249,6 +254,10 @@ OUTSIDE_INTEGRATIONS: Final[tuple[OutsideIntegration, ...]] = (
     # writes its power limits and charge modes. It exists to drive the battery, so its being set up marks it as run by
     # someone else.
     OutsideIntegration("e3dc_maestro", "E3DC Maestro", "runs"),
+    # lemehavit/pixiihome-controller-hacs (manifest `domain`, 0.5.36, `655328c`): the read route of a Pixii Home, and also
+    # a controller with its own price optimiser, solar charging, peak shaving and load balancing that writes the
+    # gateway's schedules. As Omnibattery's, its being set up marks the battery as run by someone else.
+    OutsideIntegration("pixiihome_controller", "Pixiihome Controller", "runs"),
 )
 
 

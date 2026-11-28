@@ -1112,6 +1112,9 @@ while `status.options` shows the switches as stored). After that first pass a ch
 or recipe revision is checked by the routine by itself; `hardware_test_again` says that check (or a later hardware
 test) failed on the key now, and the control only watches until a hardware test passes again. `recipe_blocked` says
 this release holds the brand's recipe back on the plant's firmware or the recipe's revision (only watching).
+Since 3.0.0b10 `integration_update:<domain>:<release>` asks for the battery's integration to be updated to that
+release or newer (a known problem, control goes on), and `integration_too_old:<domain>:<release>` says control only
+watches until it is (the release breaks the settings the control writes; reading goes on).
 Since 3.0.0b6 a recipe still being tested (every brand but Sigenergy; a plant whose control already ran keeps it and
 shows no `tester`) also needs the person's sign-up as a tester
 before its first hardware test (`tester_signup`: the test's `blocked` is `tester_signup` too) and, after the test

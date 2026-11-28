@@ -49,6 +49,10 @@ class TrialRun:
             raise TrialRefused("not_enabled")
         if self.recipe_blocked():
             raise TrialRefused(NEED_RECIPE_BLOCKED)
+        flag = self.integration_flag()
+        if flag is not None and flag.blocks:
+            # The integration's release breaks the control's own entities: not even a forced test action.
+            raise TrialRefused(flag.need)
         due = self.hardware_test_due()
         if due is not None:
             # A recipe that writes only after a person's hardware test: not even a forced test action before one.
@@ -134,5 +138,5 @@ class TrialRun:
         while the recipe waits for a person's hardware test (`hardware_test_due`, a pass withdrawn ends it)."""
         return (
             options.enabled and (not options.shadow_only or trial.force) and self.hardware_test_due() is None
-            and not self.recipe_blocked()
+            and not self.recipe_blocked() and not self.integration_blocks()
         )

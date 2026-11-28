@@ -347,3 +347,40 @@ def test_nothing_is_written_until_a_hardware_test_passed_on_the_plants_firmware(
     assert MARSTEK_CONTROL.hardware_test_first and not MARSTEK_CONTROL.field_tested
     assert hardware_test_first("marstek")
 
+
+
+@dataclass
+class _Reverting(Venus):
+    """A Venus E whose RS485 control switch turns itself off a few looks into a forced charge (firmware 148 to
+    151.119.115, ViperRNMC/marstek_venus_modbus#306, #294): the charge stops, so it fails safe, every time it is
+    turned on again."""
+
+    after_looks: int = 2
+    charging_looks: int = 0
+
+    def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+        if self.states["rs485_control"] == "on" and self.states["force_mode"] == "charge":
+            self.charging_looks += 1
+            if self.charging_looks > self.after_looks:
+                self.states["rs485_control"] = "off"
+                self.charging_looks = 0
+        return super().power_kw(action, rate_kw)
+
+
+def test_the_hardware_test_checks_that_rs485_control_stays_on_through_the_charge_and_names_a_revert() -> None:
+    from custom_components.spotnav.battery.gate import mode_verdict
+    from tests.test_battery_verify import _outcomes, _verify
+
+    for quick in (True, False):
+        executor, plant = _plant()
+        plant = _Reverting(MARSTEK_CONTROL, dict(STATES), idle_kw=-2.0)
+        outcomes = _outcomes(_verify(executor, plant, quick=quick, looks=600))
+        # Not "ignored" and not another writer: the plant's own revert, a failed step that says which control.
+        assert outcomes["hold"] == "obeyed", quick
+        assert outcomes["charge"] == "aborted:plant_reverted:rs485_control", (quick, outcomes)
+        assert mode_verdict(outcomes["charge"]) == "fail"
+        # Handed back: no force left standing for the next system.
+        assert plant.states["rs485_control"] == "off" and executor.state.phase in ("idle", "blocked", "restoring")
+    # A switch that stays on passes the step.
+    executor, plant = _plant()
+    assert _outcomes(_verify(executor, plant, quick=True))["charge"] == "obeyed"
