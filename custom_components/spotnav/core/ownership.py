@@ -472,6 +472,12 @@ def clock_rebased(session: ChargeSession, now: datetime) -> ChargeSession:
     safety = stamp_after_step_back(session.safety_stopped_at, now, safety_resume_gap_s(session))
     tried = stamp_after_step_back(session.hold_tried_at, now, PERSON_HOLD_STOP_GAP_S)
     stops = tuple(stamp_after_step_back(sent, now, PERSON_HOLD_WINDOW_S) or sent for sent in session.hold_stop_times)
+    if tried is not None and tried != session.hold_tried_at:
+        # The last try's twin among the stops goes with it: a settled stop is found by it and taken out of the count.
+        stops = tuple(
+            tried if sent == session.hold_tried_at else rebased
+            for sent, rebased in zip(session.hold_stop_times, stops, strict=True)
+        )
     if (safety, tried, stops) == (session.safety_stopped_at, session.hold_tried_at, session.hold_stop_times):
         return session
     return session.with_changes(safety_stopped_at=safety, hold_tried_at=tried, hold_stop_times=stops)

@@ -167,12 +167,15 @@ def test_every_gap_stamp_of_the_session_is_rebased_and_one_within_its_gap_is_kep
     rebased = clock_rebased(session, back)
     assert rebased.safety_stopped_at == back and rebased.hold_tried_at == back
     assert rebased.hold_stop_times == (back, back)
-    # A step back within the person hold's window keeps its stops, past its last try's gap re-stamps that.
+    # A step back within the person hold's window keeps its stops, past its last try's gap re-stamps that, and the
+    # try's twin among the stops with it, so a settled stop is still found and taken out of the count.
     within = T0 - timedelta(seconds=PERSON_HOLD_WINDOW_S - 100)
     forget_step_backs()  # another step, observed afresh
     assert clock_rebased(session, within - SETTLE) is session
     rebased = clock_rebased(session, within)
-    assert rebased.hold_stop_times == session.hold_stop_times and rebased.hold_tried_at == within
+    assert rebased.hold_tried_at == within
+    assert rebased.hold_stop_times == (T0 - timedelta(seconds=10), within)
+    assert rebased.hold_tried_at in rebased.hold_stop_times
 
 
 async def test_a_clock_back_to_1970_holds_the_safety_stop_one_gap_and_resumes_then(
