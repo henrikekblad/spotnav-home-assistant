@@ -239,3 +239,7 @@ ENABLE_UNAVAILABLE = "active_control_unavailable"
 
 #: How long the hour tracker's clock (`SiteCapacityController.demand_zone`) is kept before it is resolved again.
 _DEMAND_ZONE_TTL_S = 300.0
+
+#: How often a charger still held at its minimum on a lost measurement is warned of again (s): it is noticed, and
+#: never more than hourly.
+MEASUREMENT_LOST_REPEAT_S = 3600.0

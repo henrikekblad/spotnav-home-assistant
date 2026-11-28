@@ -391,6 +391,9 @@ class SiteCapacityController(
         # stepped to its minimum for it (`measurement_lost_snapshot`).
         self._measurement_lost_since: dict[str, float] = {}
         self._measurement_lost_stepped: set[str] = set()
+        # When (`_yield_now`) a charger held at its minimum was last warned of it: told again at most hourly while it
+        # lasts (`MEASUREMENT_LOST_REPEAT_S`).
+        self._measurement_lost_warned_at: dict[str, float] = {}
         self._measurement_lost_steps = 0
         self._measurement_lost_last_step_at: datetime | None = None
         # Since when (`_yield_now`) the site's measurement has been unhealthy at all (`UNHEALTHY_STATES`), whichever
