@@ -5,8 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, UTC
 from typing import Any, TYPE_CHECKING
@@ -108,10 +107,8 @@ from ...core.ownership import (
     car_ended_reads_level,
     CarFacts,
     NO_CAR_FACTS,
-    automatic_allowed,
     owner_as_sent,
     SOC_DROP_PCT,
-    SENT_START,
     spotnav_owned,
     window_end_spared,
 )
@@ -144,7 +141,6 @@ from .const import (
     SESSION_ORDER_KEY,
     SESSION_SAVE_DELAY_S,
     SESSION_STORE_KEY,
-    STOP_ACK_S,
     STOP_SETTLE_S,
     STORE_VERSION,
     SWITCHED_CURRENT_STORE_KEY,
@@ -158,6 +154,7 @@ from .balancing import Balancing
 from .core_feed import CoreFeed
 from .current import Current
 from .diagnostics import Diagnostics
+from .holds import Holds
 from .phases import Phases
 from .retries import Retries
 from .solar import Solar
@@ -173,7 +170,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class ChargingController(
-    Start, Stop, Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
+    Holds, Start, Stop, Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
 ):
     """Control one Home Assistant charger from SpotNav commands.
 
@@ -2525,75 +2522,6 @@ class ChargingController(
         `guest_met`)."""
         return self._runner.session.guest_met
 
-    def set_automatic_gate(self, gate: AutomaticGate | None) -> None:
-        """Set (or clear) the execution boundary every automatic decision of this controller asks first."""
-        self._automatic_gate = gate
-
-    def _automatic_permitted(self, kind: str) -> bool:
-        """Whether an automatic decision of this kind may act now, by the person intent the core keeps
-        (`core.ownership.automatic_allowed`, as the execution boundary's gate reads its stored pause; a person's Stop
-        an older release stored is the core's from the restart on)."""
-        return automatic_allowed(self._runner.session, kind)
-
-    def _held_off_by_person(self) -> bool:
-        """Whether a person's Stop pauses Auto (the core's person intent): any charge the charger begins is stopped."""
-        return self._runner.session.held_off_by_person
-
-    @callback
-    def note_person_hold(self) -> None:
-        """Look now whether a charge runs that a person's Stop holds off (`_observe_person_hold`)."""
-        self._observe_person_hold_timer()
-
-    def _observe_person_hold(self) -> None:
-        """The one gate of the stops under a person's Stop (`PersonHold.observe`, `execution/person_hold.py`)."""
-        self._person_hold.observe()
-
-    def _cancel_person_hold_retry(self) -> None:
-        self._person_hold.cancel_retry()
-
-    def reset_person_hold(self) -> None:
-        """A person's Start or Stop (`AutoExecutor`): they acted, so the stops under it start afresh, and the car's
-        plug sensor stands in afresh only under a Stop (`end_car_plug_fallback`)."""
-        self._reset_person_hold()
-        # Under a Stop that still holds (a person's Stop again) this re-arms at once, from now: intended.
-        self.end_car_plug_fallback()
-
-    def _reset_person_hold(self) -> None:
-        """A new plug-in session, the person acting, or no person's Stop any more: the stops start afresh
-        (`PersonHold.reset`)."""
-        self._person_hold.reset()
-
-    @property
-    def ignores_person_stop(self) -> bool:
-        """Under a person's Stop the charger kept charging, or began again, after `PERSON_HOLD_MAX_STOPS` stops
-        within `PERSON_HOLD_WINDOW_S`: SpotNav sends no more, and the status says so."""
-        return self._c7.gave_up and self._held_off_by_person()
-
-    def _hold_stop_overdue(self) -> bool:
-        """The fact `hold_stop_overdue` (`PersonHold.hold_stop_overdue`)."""
-        return self._person_hold.hold_stop_overdue()
-
-    @asynccontextmanager
-    async def _automatic(self, kind: str) -> AsyncIterator[bool]:
-        """One automatic decision (a timer's, a report's, the regulator's): the boundary's lock first, then
-        this controller's, and whether it may act, decided at the moment it acts. A pause stored meanwhile
-        is seen, and nothing a person does can land between the answer and the command.
-        """
-        gate = self._automatic_gate
-        if gate is None:
-            async with self._lock:
-                yield True
-            return
-        async with gate.automatic_turn(kind) as allowed:
-            async with self._lock:
-                if not allowed:
-                    _LOGGER.debug("SpotNav charger %s: an automatic %s is held back by a pause", self.entry_id, kind)
-                yield allowed
-
-    def _hold_blocked(self) -> bool:
-        """Whether something else owns the charger (a pause, solar execution): nothing is held then."""
-        return self._hold_guard is not None and self._hold_guard()
-
     def _next_window_start(self) -> datetime | None:
         """The start of the next window while the time is outside every window of the plan, else
         `None`: no plan, a plan whose windows are all past, or a window open now.
@@ -2610,70 +2538,6 @@ class ChargingController(
             return None
         return min((start for start, _ in windows if start > now), default=None)
 
-    def _observe_hold(self, state: HoldState) -> bool:
-        """Decide, once per report, whether a charge that started by itself outside a window is
-        stopped (`window_hold.py`). `state` is the hold's memory before the report. Returns whether what the status
-        says moved.
-        """
-        connected = self.adapter.vehicle_connected()
-        before = (state.held, state.overridden, self._last_connected)
-        self._last_connected = connected
-        # What the control said, which the next report reads as the one before it (`was_on`).
-        self._hold.observe(self._control_observation)
-        # The core decided the report where its feed began (`_core_report_verdict`): the hold's stop, the claim of a
-        # charge the charger began in a window, or the stop of the plan's charge outside every window. Each task decides
-        # again under the locks (`_recheck`). No verdict (it could not decide): nothing is sent.
-        verdict = self._core_report_verdict or frozenset()
-        if ("stop", "hold") in verdict:
-            self._async_spawn(self._async_hold_stop(), "the hold's stop")
-        elif ("start", "claim") in verdict:
-            self.hass.async_create_task(self._async_claim_window_charge())
-        elif ("stop", "stray") in verdict:
-            self._async_spawn(self._async_stray_stop(), "the stray charge's stop")
-        state = self._hold_state
-        return ("stop", "hold") in verdict or before != (state.held, state.overridden, connected)
-
-    async def _async_claim_window_charge(self) -> None:
-        """The claim of a window charge a report decided, decided again under the boundary's lock (`_recheck`)."""
-        async with self._automatic(AUTOMATIC_START) as allowed:
-            # Refused by the boundary (a plan superseded by a wait): nothing is claimed, and the core hears the claim did
-            # not go out.
-            await self._recheck(
-                core_events.RECHECK_CLAIM, self._claim_locked if allowed else self._claim_refused, refused=not allowed
-            )
-
-    async def _claim_refused(self) -> bool:
-        """The claim the execution boundary's gate refused: nothing is claimed."""
-        _LOGGER.info(
-            "SpotNav charger %s: a charge began by itself in a planned window; the plan is superseded, it is not claimed",
-            self.entry_id,
-        )
-        return False
-
-    async def _claim_locked(self) -> bool:
-        """The claim itself: the charge running is the plan's, on the charger's full phases."""
-        await self._restore_three_phases_locked()
-        # The claim's owner (the plan's), until its result is fed at the feed's end.
-        self._command_unfed = SENT_START
-        _LOGGER.info("SpotNav charger %s: a charge began by itself in a planned window; it is the plan's", self.entry_id)
-        await self._async_save_quietly()
-        self._notify()
-        return True
-
-    async def _async_hold_stop(self) -> None:
-        """The one stop of a charge that started by itself outside a window: the ordinary stop,
-        decided again under the lock, since a window may have opened meanwhile.
-        """
-        async with self._automatic(AUTOMATIC_STOP):
-            await self._recheck(core_events.RECHECK_HOLD, lambda: self._automatic_stop_locked("the hold's stop"))
-
-    async def _async_stray_stop(self) -> None:
-        """The ordinary stop of a plan charge that runs outside every window, decided again under the
-        lock: a plan may have been installed, or the charge ended, meanwhile.
-        """
-        async with self._automatic(AUTOMATIC_STOP):
-            await self._recheck(core_events.RECHECK_STRAY, lambda: self._automatic_stop_locked("the stray charge's stop"))
-
     async def _async_save_quietly(self) -> None:
         """`_async_save`, logging a failure instead of raising it: the record is a safeguard, never a reason to fail."""
         try:
@@ -2681,65 +2545,10 @@ class ChargingController(
         except Exception as err:  # noqa: BLE001 - the flag is a safeguard, never a reason to fail
             _LOGGER.warning("Saving the SpotNav charger record failed: %s", type(err).__name__)
 
-    def set_hold_guard(self, guard: Callable[[], bool] | None) -> None:
-        """Set (or clear with `None`) the guard that says something else owns the charger (Auto
-        paused by the person, solar or hybrid execution running it). A setter for the reason
-        `set_end_window_guard` is one: the answer comes from objects built after this controller.
-        """
-        self._hold_guard = guard
-        # A new guard: its sun's part is told again (`set_solar_hold_probe`), or the core's facts read it whole.
-        self._solar_hold_probe = None
-
-    @property
-    def hold_until(self) -> datetime | None:
-        """While a charge is held back for a window still ahead, that window's start: the plan has
-        one ahead, nothing else owns the charger, SpotNav has not started a charge, it is not
-        charging and a vehicle is there (reported
-        plugged in, or the hold itself stopped a charge it started). Else `None`.
-        """
-        start = self._next_window_start()
-        if (
-            start is None
-            or self._hold_blocked()
-            or self._hold_state.owned
-            or self.charging
-            or self._hold_state.overridden
-        ):
-            return None
-        if self._hold_state.held or self.adapter.vehicle_connected() is True:
-            return start
-        return None
-
     @property
     def reports_plug_in(self) -> bool:
         """Whether the charger says when a car is plugged in (a status entity), so a plug-in can end things."""
         return self.connection()[1] is not None
-
-    def self_started_charge(self) -> bool:
-        """Whether a charge runs that the charger began by itself (at plug-in, say): nobody here started
-        it, it is no plan window's, no Start is on its way, and it is not a person's (one started again
-        after a hold). A person's Stop pauses Auto, and nothing automatic decides a charge then."""
-        if not self.charging:
-            self._stop_sent_at = None
-            return False
-        stop_sent_at = self._stop_sent_at
-        if stop_sent_at is not None and (dt_util.utcnow() - stop_sent_at).total_seconds() < STOP_ACK_S:
-            # A stop of ours the charger has not answered yet.
-            return False
-        return (
-            self._owner_origin is None
-            and not self._is_plan_charge
-            and not self.start_pending
-            # A start of ours still on its way: the charger may report charging before its command returns, and the
-            # start's owner is the session's only once its result is fed.
-            and not self._start_in_flight
-            and not self._hold_state.overridden
-        )
-
-    @property
-    def hold_overridden(self) -> bool:
-        """Whether a person started the charge again after the hold, and it is allowed to go on."""
-        return self._hold_state.overridden and self.charging
 
     def _maybe_resend_current(self, event: Any) -> None:
         current = self.adapter.current
@@ -4011,11 +3820,6 @@ class ChargingController(
         self._async_disarm_target_listener()
         await self._async_save()
         self._notify()
-
-    def _observe_person_hold_timer(self) -> None:
-        """`_observe_person_hold` outside a report (its retry, a restore, a stop's retry), fed as a timer
-        (`PersonHold.observe_timer`)."""
-        self._person_hold.observe_timer()
 
     def _async_spawn(self, work: Any, what: str) -> None:
         """Run one decision a timer or a report made, as a task whose failure is logged, not raised into
