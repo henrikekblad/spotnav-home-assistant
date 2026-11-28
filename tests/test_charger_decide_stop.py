@@ -19,7 +19,8 @@ T0 = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 @pytest.mark.parametrize(
     ("since", "settling"),
     [(None, False), (T0, True), (T0 - timedelta(seconds=29), True), (T0 - timedelta(seconds=30), False),
-     (T0 + timedelta(seconds=1), False)],
+     # A stop stamped after now (the clock stepped back): its settle has not elapsed (refactor finding S3-2).
+     (T0 + timedelta(seconds=1), True), (T0 + timedelta(hours=1), True)],
 )
 def test_stop_settling(since: datetime | None, settling: bool) -> None:
     assert decide.stop_settling(since, T0, 30.0) is settling

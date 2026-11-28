@@ -152,11 +152,12 @@ def safety_gap_running(
     *, held_for_safety: bool, safety_stopped_at: datetime | None, now: datetime, gap_s: float
 ) -> bool:
     """Whether the charge balancing holds back was stopped for safety less than `gap_s` ago: its resume is refused
-    until then."""
+    until then. A stop stamped after now (the system clock stepped back) has not served its gap: the charge stays held
+    until the clock reaches the stamp and the gap after it (the core's rule, `core/ownership._balancing_resume`)."""
     if not held_for_safety or safety_stopped_at is None:
         return False
     since = (now - safety_stopped_at).total_seconds()
-    return 0 <= since < gap_s
+    return since < gap_s
 
 
 def restore_unavailable(code: str, *, target: int | None, lowered_by_balancing: bool) -> CurrentRestore:

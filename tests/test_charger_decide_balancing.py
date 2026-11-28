@@ -150,8 +150,9 @@ def test_assumed_balancing_current(
         (True, T0 - timedelta(seconds=299), 300, True),
         (True, T0 - timedelta(seconds=300), 300, False),
         (True, T0, 300, True),
-        # A stop stamped after now (a clock step back) is no gap running.
-        (True, T0 + timedelta(seconds=5), 300, False),
+        # A stop stamped after now (the clock stepped back): its gap has not elapsed (refactor finding S3-2).
+        (True, T0 + timedelta(seconds=5), 300, True),
+        (True, T0 + timedelta(seconds=900), 300, True),
     ],
 )
 def test_safety_gap_running(held: bool, stopped_at: datetime | None, gap_s: float, running: bool) -> None:

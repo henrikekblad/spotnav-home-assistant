@@ -13,11 +13,12 @@ from ..const import EXECUTION_STOP_HELD_AT_FLOOR
 
 def stop_settling(settle_since: datetime | None, now: datetime, settle_s: float) -> bool:
     """Whether a stop of ours went out less than `settle_s` ago and nothing has started the charge since
-    (`settle_since` is cleared then): another stop now is the same off decision."""
+    (`settle_since` is cleared then): another stop now is the same off decision. A stop stamped after now (the
+    system clock stepped back) has not settled yet: the shell counts it from now (`_stop_settling`)."""
     if settle_since is None:
         return False
     elapsed = (now - settle_since).total_seconds()
-    return 0 <= elapsed < settle_s
+    return elapsed < settle_s
 
 
 def stop_deferred(*, defer_unready: bool, stop_needed: bool, control_observation: bool | None) -> bool:

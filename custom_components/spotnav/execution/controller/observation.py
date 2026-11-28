@@ -109,8 +109,14 @@ class Observation(ChargerHost):
 
     def _stop_settling(self) -> bool:
         """Whether a stop of ours went out less than `STOP_SETTLE_S` ago and nothing has started the charge since
-        (a start of ours, the charger seen charging again): another stop now is the same off decision."""
-        return stop_settling(self._stop_settle_since, dt_util.utcnow(), STOP_SETTLE_S)
+        (a start of ours, the charger seen charging again): another stop now is the same off decision.
+
+        A stop stamped after now (the system clock stepped back since it went out) is counted from now: its settle is
+        neither skipped nor stretched by the step."""
+        since, now = self._stop_settle_since, dt_util.utcnow()
+        if since is not None and since > now:
+            self._stop_settle_since = since = now
+        return stop_settling(since, now, STOP_SETTLE_S)
 
     def _charge_clock_running(self) -> bool:
         """Whether the charge clock runs: the charger charges or its control is on, or this cannot be

@@ -9,7 +9,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
+from custom_components.spotnav.execution.controller import STOP_SETTLE_S, ChargingController, ChargingPlan
 
 from tests.test_plan_car_ended import CONFIG, CURRENT, SWITCH, _later
 
@@ -61,4 +61,30 @@ async def test_a_windows_end_stops_a_start_of_ours_still_unanswered(hass: HomeAs
 
     assert halo.calls == ["turn_on", "turn_off"]
     assert controller.start_pending is False
+    await controller.async_shutdown()
+
+
+# -- S3-2. a clock step backwards skips neither the stop's settle nor the safety gap
+
+
+async def test_a_clock_step_back_after_a_stop_keeps_it_settling_for_its_settle_from_then(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The system clock steps back a minute right after a stop of ours went out: the stop still settles (another
+    off decision is that stop's), for `STOP_SETTLE_S` counted from when the step was seen, not a minute longer."""
+    halo = _SlowHalo(hass)
+    controller = ChargingController(hass, "halo", dict(CONFIG))
+    await controller.async_initialize()
+    hass.states.async_set(SWITCH, "on")
+    await hass.async_block_till_done()
+    await controller.async_stop(urgent=False)
+    assert halo.calls == ["turn_off"]
+    assert controller.stop_settling is True
+
+    freezer.tick(timedelta(seconds=-60))
+    assert controller.stop_settling is True
+    freezer.tick(timedelta(seconds=STOP_SETTLE_S - 1))
+    assert controller.stop_settling is True
+    freezer.tick(timedelta(seconds=2))
+    assert controller.stop_settling is False
     await controller.async_shutdown()
