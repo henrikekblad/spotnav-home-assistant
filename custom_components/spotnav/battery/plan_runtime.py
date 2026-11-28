@@ -336,6 +336,24 @@ def price_days(hass: HomeAssistant, source: Any, now: datetime, days: int = PRIC
     return documents
 
 
+PROVISIONAL_SOURCE = "repeat_today"
+
+
+def provisional_span(documents: list[Any]) -> tuple[date, dict[str, str]] | None:
+    """Where the plan's prices are provisional: the first provisional day and `{from, until, source}` over the
+    slots built from the provisional files (UTC instants); `None` when every day is a published one."""
+    pieces = [piece for doc in documents for piece in doc.pieces() if piece.provisional]
+    if not pieces:
+        return None
+    first = min(pieces, key=lambda piece: piece.start_instant)
+    span = {
+        "from": first.start_instant.isoformat(),
+        "until": max(piece.covers_until_instant for piece in pieces).isoformat(),
+        "source": PROVISIONAL_SOURCE,
+    }
+    return first.day, span
+
+
 def site_car_windows(
     hass: HomeAssistant, site: SiteCapacityController, exclude: str | None = None
 ) -> list[tuple[datetime, datetime, float]]:
@@ -890,6 +908,8 @@ class BatteryPlanShadow:
         self.trigger: str | None = None
         self.made_at: datetime | None = None
         self.inputs: dict[str, Any] = {}
+        #: The provisional day the plan last used (`None` when none), so the log says it once per day.
+        self._provisional_day: date | None = None
         self.runs = 0
         self.skipped_busy = 0
         self.last_duration_s: float | None = None
@@ -1589,6 +1609,24 @@ class BatteryPlanShadow:
             None if export is None else hash(export.key),
         )
 
+    def _note_provisional(self, now: datetime) -> dict[str, str] | None:
+        """The span the plan prices provisionally, logging at INFO once when a day first needs it and once when its
+        real rates replace it (not on every replan)."""
+        found = provisional_span(self._price_days(self._price_source(), now))
+        day = None if found is None else found[0]
+        if day != self._provisional_day:
+            if day is not None:
+                _LOGGER.info(
+                    "SpotNav battery plan: planning %s on today's Octopus pattern until its rates are published", day
+                )
+            elif self._provisional_day is not None:
+                _LOGGER.info(
+                    "SpotNav battery plan: the published Octopus rates for %s replace the provisional ones",
+                    self._provisional_day,
+                )
+            self._provisional_day = day
+        return None if found is None else found[1]
+
     def buy_slots(self, now: datetime) -> list[PriceSlot]:
         """The price slots with every fee as the plan reads them, from the prices held (nothing is fetched); empty
         without prices or fees. The heat card's shadow rule and cost read them."""
@@ -1819,6 +1857,7 @@ class BatteryPlanShadow:
             raise _NoPlan(reason or "no_soc")
         area_id, prices = self._read_prices(now)
         self._prices = prices
+        provisional = self._note_provisional(now)
         cap = self._cap_kw = self._cap()
         grid_cap, grid_rule = self._grid_cap(now)
         charge_room = self._charge_room(now)
@@ -1931,6 +1970,9 @@ class BatteryPlanShadow:
                 "discharge_loss": params.discharge_loss,
             },
             "price_area": area_id,
+            # The slots priced on today's pattern until the day's own rates are published (`price_days`); `None` when
+            # every price is a published one.
+            "provisional": provisional,
             "import_cap_kw": None if cap is None else round(cap, 3),
             # What the fuse guard lets a grid charge fill (`plan_shadow.charge_import_cap_kw`).
             "charge_room": None if charge_room is None else {
