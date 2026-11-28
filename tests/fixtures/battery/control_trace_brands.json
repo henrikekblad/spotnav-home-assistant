@@ -12911,7 +12911,9 @@
      "confirmed:discharge_power",
      "handed_back:stop"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:solis_modbus:4.6.0"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -13161,7 +13163,9 @@
      "write:discharge_power",
      "confirmed:discharge_power"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:solis_modbus:4.6.0"
+    ],
     "phase": "restoring",
     "refusal": null,
     "report": {
@@ -14044,6 +14048,7 @@
      "hardware_test_done"
     ],
     "needs": [
+     "integration_update:solis_modbus:4.6.0",
      "control_code"
     ],
     "phase": "idle",
@@ -14170,7 +14175,9 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:solis_modbus:4.6.0"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -14842,6 +14849,7 @@
      "hardware_test_done"
     ],
     "needs": [
+     "integration_update:solis_modbus:4.6.0",
      "hardware_test_first"
     ],
     "phase": "idle",
@@ -15086,6 +15094,7 @@
      "would_do:hold"
     ],
     "needs": [
+     "integration_update:solis_modbus:4.6.0",
      "hardware_test_first"
     ],
     "phase": "idle",
@@ -15319,7 +15328,9 @@
      "confirmed:discharge_power",
      "handed_back:shadow_only"
     ],
-    "needs": [],
+    "needs": [
+     "integration_update:solis_modbus:4.6.0"
+    ],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -19183,6 +19194,7 @@
      "would_do:hold"
     ],
     "needs": [
+     "integration_update:solis_modbus:4.6.0",
      "control_code"
     ],
     "phase": "idle",
