@@ -148,3 +148,22 @@ async def test_the_estimates_check_does_nothing_once_home_assistant_stops(hass: 
     hass.set_state(CoreState.running)
     controller.plan = None
     await controller.async_shutdown()
+
+
+async def test_a_spawned_save_that_fails_is_logged_with_the_charger_named(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A task made with a bare `hass.async_create_task` leaves only "Task exception was never retrieved"; spawned
+    through `_async_spawn` its failure is logged with the charger named."""
+    controller = await _plain_controller(hass)
+
+    async def _boom() -> None:
+        raise RuntimeError("store full")
+
+    controller._async_save_memory = _boom  # noqa: SLF001
+    controller._saved_memory = None  # noqa: SLF001 - something to save
+    controller._save_memory_soon()  # noqa: SLF001
+    await hass.async_block_till_done()
+
+    assert any("halo" in record.getMessage() and "failed" in record.getMessage() for record in caplog.records)
+    await controller.async_shutdown()

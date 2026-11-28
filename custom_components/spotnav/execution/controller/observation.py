@@ -205,7 +205,7 @@ class Observation:
             return
         old, new = data.get("old_state"), data.get("new_state")
         if needs_resend(old.state if old is not None else None, new.state if new is not None else None):
-            self.hass.async_create_task(self._async_resend_current())
+            self._async_spawn(self._async_resend_current(), "the current's resend after a blip")
 
     def _maybe_write_after_start(self, event: Any) -> None:
         """A current that found its number unavailable at the start is written once the number is
@@ -220,7 +220,7 @@ class Observation:
         if new is None or new.state == STATE_UNAVAILABLE:
             return
         self._start_write_pending = False
-        self.hass.async_create_task(self._async_write_after_start())
+        self._async_spawn(self._async_write_after_start(), "the current's write after the start")
 
     async def _async_write_after_start(self) -> None:
         """Write the requested current now that the session exists; a refusal is not retried. Under the
@@ -356,7 +356,9 @@ class Observation:
             switched=self.switched_phases == 1 or self.phase_switch_settling,
         )
         if observed is not None:
-            self.hass.async_create_task(async_record_charge_phases(self.hass, self.entry_id, observed))
+            self._async_spawn(
+                async_record_charge_phases(self.hass, self.entry_id, observed), "recording the charge's phases"
+            )
 
     def _async_disarm_progress_listener(self) -> None:
         """Drop the observation's subscription, if one is held."""

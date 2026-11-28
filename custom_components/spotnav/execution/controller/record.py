@@ -86,7 +86,7 @@ class Record:
         its own (a balancing pause, the hold, a charge seen ending by itself, an Easee pause of ours)."""
         if not self._restored or self._memory_signature() == self._saved_memory:
             return
-        self.hass.async_create_task(self._async_save_memory())
+        self._async_spawn(self._async_save_memory(), "saving the charger's memory")
 
     async def _async_save_memory(self) -> None:
         async with self._lock:
@@ -241,7 +241,7 @@ class Record:
             return
         if self._ownership_changed(stored):
             self._session_dirty_since = None
-            self.hass.async_create_task(self._async_save_changed())
+            self._async_spawn(self._async_save_changed(), "saving the charge session")
             return
         now = dt_util.utcnow()
         since = self._session_dirty_since
@@ -249,7 +249,7 @@ class Record:
             self._session_dirty_since = now
         elif (now - since).total_seconds() >= SESSION_SAVE_DELAY_S:
             self._session_dirty_since = None
-            self.hass.async_create_task(self._async_save_changed())
+            self._async_spawn(self._async_save_changed(), "saving the charge session")
 
     def _owner_settled(self) -> None:
         """No feed is open any more (`SessionRunner`): what a start or stop did is the session's from now on

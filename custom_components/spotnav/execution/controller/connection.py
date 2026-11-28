@@ -183,7 +183,7 @@ class Connection:
             self._plugged_in_at = dt_util.utcnow()
             self._plug_in_seen = True
         if connected or had_car_ended:
-            self.hass.async_create_task(self._async_save_connection())
+            self._async_spawn(self._async_save_connection(), "saving the connection")
         _LOGGER.debug("SpotNav charger %s: vehicle %s", self.entry_id, event)
         handled = False
         handler = self._connection_handler

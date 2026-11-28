@@ -412,7 +412,7 @@ class Target:
         self._target_stop = None
         _LOGGER.info("SpotNav charger %s: the target stop no longer describes the car (%s)", self.entry_id, reason)
         if self._restored:
-            self.hass.async_create_task(self._async_save_target_stop())
+            self._async_spawn(self._async_save_target_stop(), "saving the target stop's end")
         return True
 
     async def _async_save_target_stop(self) -> None:
