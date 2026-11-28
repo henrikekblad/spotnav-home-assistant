@@ -35,7 +35,7 @@ from .const import (
     ERROR_NO_DEPARTURE, ERROR_NO_IMPORT_TARGET, ERROR_NO_LATER_DEPARTURE, ERROR_STALE_DEPARTURE, PLAN_LEVEL_HOURS,
     RELEASE_END_DEPARTURE_CHANGED, TARGET_HOUSE_HOURS,
 )
-from .helpers import _aware_instant, _log_replan_failure, _phase_count
+from .helpers import _aware_instant, _log_replan_failure, _phase_count, _plan_departure
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -211,8 +211,8 @@ class ImportTarget:
             self._log_target(charger_entry_id, "takes_what_fits_refused", source=source, error=ERROR_NO_IMPORT_TARGET)
             return ERROR_NO_IMPORT_TARGET
         plan = getattr(controller_for(self.hass, charger_entry_id), "plan", None)
-        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
-        if departure is None or departure.tzinfo is None or departure <= dt_util.utcnow():
+        departure = _plan_departure(plan)
+        if departure is None or departure <= dt_util.utcnow():
             self._log_target(charger_entry_id, "takes_what_fits_refused", source=source, error=ERROR_NO_DEPARTURE)
             return ERROR_NO_DEPARTURE
         assert plan is not None

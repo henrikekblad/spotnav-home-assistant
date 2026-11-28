@@ -126,6 +126,8 @@ RELEASED_UNTIL_UNPLUG_LATEST_HOUR = 12
 
 RELEASED_UNTIL_UNPLUG_LEAST = timedelta(hours=6)
 
+#: A phone's button was for a departure that is not the plan's any more (`async_take_what_fits`,
+#: `async_release_import_target`).
 ERROR_STALE_DEPARTURE = "spotnav_stale_departure"
 
 #: "Take what fits" asked for a charge with no plan's departure ahead (`async_take_what_fits`).
@@ -139,6 +141,10 @@ ERROR_NO_LATER_DEPARTURE = "spotnav_no_later_departure"
 
 #: The target's own code failed (`_compute_regulator_decisions`): the fuse's decisions went as they were.
 TARGET_NOT_APPLIED_ERROR = "error"
+
+#: The hour tracker has not been fed since its feed began to fail (`_observe_demand`): the running hour cannot be
+#: measured, so nothing is held to it until the feed works again.
+TARGET_NOT_APPLIED_TRACKER_STALLED = "hour_feed_failing"
 
 #: Why the target could not hold a charger it would hold (`import_target_snapshot`'s `inert`): a phase it draws on has
 #: no fresh signed reading or none of the charger's own, or a lowering would turn a phase from import to export.

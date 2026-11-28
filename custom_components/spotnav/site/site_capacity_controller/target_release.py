@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -19,7 +20,9 @@ from .const import (
     ACKNOWLEDGED_TAKES_WHAT_FITS, ERROR_NO_IMPORT_TARGET, ERROR_STALE_DEPARTURE, RELEASE_END_CHARGE_ENDED,
     RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON, RELEASE_END_UNPLUGGED,
 )
-from .helpers import _aware_instant, _unplug_release_since, unplug_release_latest, unplug_release_value
+from .helpers import (
+    _aware_instant, _log_replan_failure, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
+)
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -101,9 +104,6 @@ class TargetRelease:
         await Store(hass, 1, f"{DOMAIN}.import_target_release.{entry_id}").async_remove()
         await Store(hass, 1, f"{DOMAIN}.grid_sign.{entry_id}").async_remove()
 
-    def _release_over(self, charger_entry_id: str, departure: str, now: datetime) -> bool:
-        return self._release_end(charger_entry_id, departure, now) is not None
-
     def _release_end(self, charger_entry_id: str, departure: str, now: datetime) -> str | None:
         """Whether a set-aside until `departure` has ended: the departure passed, the car was unplugged, or the plan
         is now for another departure (earlier or later), which the set-aside was not given for. One with no departure
@@ -129,7 +129,7 @@ class TargetRelease:
         return None
 
     def _prune_released(self, now: datetime) -> None:
-        """A person's set-aside, and one the plan's choice made, end as `_release_over` says. A person's set-aside
+        """A person's set-aside, and one the plan's choice made, end as `_release_end` says. A person's set-aside
         until a departure whose plan a person's Start then dropped is kept, until the unplug (`unplug_release_value`,
         from now): the Start is a charge of theirs, and they released the target for this plug-in."""
         changed = False
@@ -161,7 +161,8 @@ class TargetRelease:
                     # The plan may still be for the later departure: made again for the departure as set.
                     preview = preview_for(self.hass, charger_entry_id)
                     if preview is not None:
-                        self.hass.async_create_task(preview.async_recalculate(), eager_start=False)
+                        task = self.hass.async_create_task(preview.async_recalculate(), eager_start=False)
+                        task.add_done_callback(partial(_log_replan_failure, self.entry_id, charger_entry_id))
         if changed:
             self._save_released()
         kept_auto: dict[str, str] = {}
@@ -234,7 +235,7 @@ class TargetRelease:
             self._log_target(charger_entry_id, "release_refused", source=source, error=ERROR_NO_IMPORT_TARGET)
             return ERROR_NO_IMPORT_TARGET
         plan = getattr(controller_for(self.hass, charger_entry_id), "plan", None)
-        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
+        departure = _plan_departure(plan)
         if departure is not None and departure <= dt_util.utcnow():
             departure = None
         if departure is None:

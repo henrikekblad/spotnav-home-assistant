@@ -234,7 +234,7 @@ class Apply:
         if is_import_overload(decision) or decision.reason == REASON_MAGNITUDE_LOWERING:
             return False
         proposed = decision.proposed_current_a
-        previous = self._damper_for(charger_entry_id).last_written_a
+        previous = self._last_written_a(charger_entry_id)
         return proposed is None or previous is None or proposed >= previous
 
     async def _async_apply_to_charger(
@@ -398,7 +398,6 @@ class Apply:
         # Damping decides write or hold; consulted every pass so a pending value's dwell
         # advances.
         damper = self._damper_for(charger_entry_id)
-        # Captured before `consider`, which advances this charger's own
         # Captured before `consider` advances the damper; also the yield stepper's `assigned_a`
         # (the value last written).
         previous_setpoint = damper.last_written_a
@@ -620,7 +619,7 @@ class Apply:
             else None
         )
         # The stepper's own lowering (a step taken back) never goes above the overload's: the lower one is written.
-        target_a = proposed if stepped is None else (stepped if proposed is None else min(stepped, proposed))
+        target_a = proposed if stepped is None else min(stepped, proposed)
         if self._lowering_held_by_battery(
             charger_entry_id, charger_controller, decision, fresh, previous_setpoint, target_a
         ):

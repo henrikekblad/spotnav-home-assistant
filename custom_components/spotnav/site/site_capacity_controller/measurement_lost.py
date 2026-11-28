@@ -86,7 +86,7 @@ class MeasurementLost:
         if charger_controller.paused_by_balancing or charger_controller.stop_settling:
             return False
         minimum = self._minimum_setpoint(charger_entry_id)
-        written = self._damper_for(charger_entry_id).last_written_a
+        written = self._last_written_a(charger_entry_id)
         if written is not None:
             return written > minimum
         wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}

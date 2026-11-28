@@ -52,6 +52,19 @@ def _aware_instant(value: str) -> datetime | None:
         return None
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=dt_util.UTC)
 
+def _plan_departure(plan: Any) -> datetime | None:
+    """A plan's departure as an aware instant, else `None`: no plan, no departure, one that cannot be read, or one
+    without its offset (plans write theirs with it; anything else is refused rather than guessed)."""
+    value = None if plan is None else getattr(plan, "departure", None)
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        moment = dt_util.parse_datetime(value)
+    except ValueError:
+        return None
+    return moment if moment is not None and moment.tzinfo is not None else None
+
+
 def _unplug_release_since(value: str) -> datetime | None:
     """When an until-unplug set-aside (`RELEASED_UNTIL_UNPLUG/<instant>`) was given, else `None`."""
     head, _, since = value.partition("/")
