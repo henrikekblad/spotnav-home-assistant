@@ -555,7 +555,7 @@ class Credits:
         # it is credited with is never more than was last written to it, so the sun's write, a resend or a changed
         # setting do not give the lowered current straight back.
         written = (
-            None if self._direction_known_for(charger_entry_id) else self._damper_for(charger_entry_id).last_written_a
+            None if self._direction_known_for(charger_entry_id) else self._last_written_a(charger_entry_id)
         )
         allowances: list[float] = []
         for phase in phases:

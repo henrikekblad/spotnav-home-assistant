@@ -234,7 +234,7 @@ class Apply:
         if is_import_overload(decision) or decision.reason == REASON_MAGNITUDE_LOWERING:
             return False
         proposed = decision.proposed_current_a
-        previous = self._damper_for(charger_entry_id).last_written_a
+        previous = self._last_written_a(charger_entry_id)
         return proposed is None or previous is None or proposed >= previous
 
     async def _async_apply_to_charger(

@@ -296,3 +296,32 @@ async def test_an_empty_derived_entity_id_is_not_tracked(
     tracked = controller._tracked_entity_ids()  # noqa: SLF001
 
     assert tracked and all(isinstance(entity_id, str) and entity_id for entity_id in tracked)
+
+
+# -- 9. a read never creates a charger's damper
+
+
+async def test_reads_of_what_was_written_leave_no_damper_behind(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.spotnav.const import CONF_MEASUREMENT_MODE, MEASUREMENT_MODE_DIRECT  # noqa: PLC0415
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+    controller._dampers.clear()  # noqa: SLF001
+    stub = SimpleNamespace(
+        phase_switch_settling=True, charging=True, start_pending=False, paused_by_balancing=False, stop_settling=False
+    )
+    decision = RegulatorDecision(proposed_current_a=10.0, reason="increasing_current", limiting_phase="L1")
+
+    controller._held_while_phases_settle(charger, stub, decision)  # noqa: SLF001
+    controller._draws_above_minimum(charger, stub)  # noqa: SLF001
+    # A direct site without a known direction reads what was last written for a start's allowance.
+    monkeypatch.setitem(controller.config, CONF_MEASUREMENT_MODE, MEASUREMENT_MODE_DIRECT)
+    monkeypatch.setattr(controller, "_calculate", lambda: SimpleNamespace(state="observing", measured_margin_a={}))
+    controller.start_allowance_a(charger)
+
+    assert controller._dampers == {}  # noqa: SLF001

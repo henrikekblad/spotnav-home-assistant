@@ -92,6 +92,12 @@ class Stepping:
             self._dampers[charger_entry_id] = damper
         return damper
 
+    def _last_written_a(self, charger_entry_id: str) -> float | None:
+        """What the regulator last wrote to this charger (`RegulatorDamper.last_written_a`), `None` while it has no
+        damper yet: a read, which never creates one (`_damper_for` is for the paths that write)."""
+        damper = self._dampers.get(charger_entry_id)
+        return None if damper is None else damper.last_written_a
+
     def _yield_stepper_for(self, charger_entry_id: str) -> YieldStepper:
         """This charger's `YieldStepper`, created on first use. `ceiling_a` is the fixed multiple of the
         main fuse (`yield_ceiling_a`), `min_current_a` from the charger's wiring (as for the regulator).
