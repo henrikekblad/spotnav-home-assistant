@@ -66,8 +66,15 @@
     "reason": null
   },
   "entry_id": "price_a",
+  "fee_bands": null,
   "high_load_window": null,
   "sell_adjustment": {
+    "effective_value": null,
+    "explicit_value": null,
+    "policy": "off",
+    "unit": "öre/kWh"
+  },
+  "sell_fixed": {
     "effective_value": null,
     "explicit_value": null,
     "policy": "off",

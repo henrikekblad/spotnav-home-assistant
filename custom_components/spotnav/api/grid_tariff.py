@@ -8,7 +8,7 @@ The dashboard's optional `grid_tariff` block (`serialize_grid_tariff`), present 
 (the charger prices with an electricity price entry):
 
     {entry_id, write_revision, transfer_percent, transfer_high, high_load_window, demand,
-     supplier_markup, sell_adjustment, sells, writable}
+     supplier_markup, sell_adjustment, sell_fixed, fee_bands, sells, writable}
 
 * `transfer_percent`/`transfer_high`: `{policy, explicit_value, effective_value, unit}`. `policy` is `off`,
   `manual` or `included` (the area's published price already holds the grid fee: locked like `transfer`, nothing
@@ -20,6 +20,16 @@ The dashboard's optional `grid_tariff` block (`serialize_grid_tariff`), present 
   `supplier_markup` is added to each bought kWh before VAT, as the other fees are (`planning/planner.py:
   effective_minor_per_kwh`). `sell_adjustment` is what a sold kWh earns beyond the spot price, as it is paid out:
   never with VAT, and negative for a deduction (`battery/plan.py:sell_prices`).
+* `sell_fixed` (additive): a fixed price for each sold kWh (a feed-in tariff), `{policy, explicit_value,
+  effective_value, unit}` with `policy` `off` or `manual` and `unit` the area's minor unit per kWh. While on, a sold kWh
+  earns it in every slot, in place of spot plus `sell_adjustment` (`planning/planner.py:FiscalChoice.sell_minor_per_kwh`);
+  a supplier's own export rates still win where read.
+* `fee_bands` (additive): the grid fee by time band, `[{name, days, from_month, to_month, start, end, fee}]` or `null`
+  (`pricing/tariff_schedule.py`). `days` is `all`, `weekdays`, `mon_sat`, `weekends`, `saturday` or `sunday` (a public
+  holiday counts as a Sunday); months 1-12 wrapping over the new year; `start`/`end` quarter hours `"HH:MM"` of the
+  area's clock (`end` up to `24:00`, an end before the start wrapping over midnight); `fee` the grid fee in the band
+  (the area's minor unit per kWh, before VAT), replacing the grid fee and the high-load fee there. The first band that
+  holds an interval wins. Locked (priced as nothing) while the area's price includes the grid fee.
 * `sells` (additive): whether anything is sold on this price, so that the card shows `sell_adjustment` only where it
   can matter. True when any site whose chargers use this price entry has a home battery (its level entity, or a
   battery power entity), a solar forecast, solar production statistics on the Energy dashboard, or a measured grid
@@ -76,7 +86,9 @@ compare-and-set against the entry's write counter:
 optionally, `demand_components` (the list as `demand.components` states it; absent keeps the stored components, so
 a writer that does not know them leaves them alone), `power_level` (as `demand.power_level` states it, `null` removes
 it; absent keeps the stored one), `supplier_markup` and `sell_adjustment` (each `{enabled,
-value}`; absent keeps the stored figure the same way; only `sell_adjustment` takes a negative value). A fee that is on needs its figure (no area suggests one); the
+value}`; absent keeps the stored figure the same way; only `sell_adjustment` takes a negative value), `sell_fixed`
+(`{enabled, value}`, absent keeps it) and `fee_bands` (the list as the block states it, `null` removes them, absent
+keeps them; at most 16 bands). A fee that is on needs its figure (no area suggests one); the
 high-load fee needs a window. A component needs `top_n` 1, 3 or 5, a window of whole hours (or `null`) and prices
 that are `null` or not negative. A tariff equal to the stored one (all off equals none stored) writes nothing and
 leaves the write counter. Refusals: `invalid_fiscal` (the body, with the field that is wrong), `revision_conflict`
@@ -103,11 +115,14 @@ from ..planning.auto_settings import (
     PowerLevel,
     demand_components_from,
     DemandComponent,
+    FEE_BANDS,
+    fee_bands_from,
     FiscalOverride,
     GridTariff,
     high_load_window_dict,
     high_load_window_from,
     SELL_ADJUSTMENT,
+    SELL_FIXED,
     SUPPLIER_FEES,
     SUPPLIER_MARKUP,
 )
@@ -147,7 +162,7 @@ ERROR_NO_PRICE_ENTRY: Final = "spotnav_no_price_entry"
 GRID_TARIFF_KEYS: Final = frozenset({"transfer_percent", "transfer_high", "high_load_window"})
 FEE_KEYS: Final = frozenset({"enabled", "value"})
 #: The body's optional keys: each absent one keeps what is stored.
-OPTIONAL_KEYS: Final = frozenset({DEMAND_COMPONENTS, POWER_LEVEL, *SUPPLIER_FEES})
+OPTIONAL_KEYS: Final = frozenset({DEMAND_COMPONENTS, POWER_LEVEL, *SUPPLIER_FEES, FEE_BANDS, SELL_FIXED})
 #: How far ahead the dashboard looks for the next hour a power level holds in (`level_count.next_counted_start`).
 LEVEL_LOOKAHEAD_H: Final = 48
 
@@ -456,6 +471,8 @@ def serialize_grid_tariff(grid_tariff: CapturedGridTariff | None, *, can_act: bo
         "demand": serialize_demand(captured),
         SUPPLIER_MARKUP: _fee(tariff.supplier_markup, minor_per_kwh, included=False),
         SELL_ADJUSTMENT: _fee(tariff.sell_adjustment, minor_per_kwh, included=False),
+        SELL_FIXED: _fee(tariff.sell_fixed, minor_per_kwh, included=False),
+        FEE_BANDS: None if tariff.fee_bands is None else tariff.fee_bands.as_list(),
         "sells": captured.sells,
         "writable": bool(can_act),
     }
@@ -490,6 +507,16 @@ def _decode_fee(raw: Any, name: str, *, signed: bool = False) -> FiscalOverride:
         )
     except AutoSettingsError as err:
         raise _invalid(str(err), name) from err
+
+
+def _decode_bands(raw: Any) -> Any:
+    """A write's `fee_bands`: `null` for none, else the list of bands, or `invalid_fiscal`."""
+    if raw is None:
+        return None
+    try:
+        return fee_bands_from(raw)
+    except AutoSettingsError as err:
+        raise _invalid(str(err), FEE_BANDS) from err
 
 
 def decode_grid_tariff(raw: Any) -> tuple[GridTariff, bool]:
@@ -532,6 +559,8 @@ def decode_grid_tariff(raw: Any) -> tuple[GridTariff, bool]:
         if SELL_ADJUSTMENT in keys
         else FiscalOverride(),
         power_level=level,
+        fee_bands=_decode_bands(raw[FEE_BANDS]) if FEE_BANDS in keys else None,
+        sell_fixed=_decode_fee(raw[SELL_FIXED], SELL_FIXED) if SELL_FIXED in keys else FiscalOverride(),
     )
     try:
         return tariff.validated(), named
@@ -580,9 +609,10 @@ def _write_grid_tariff(hass: HomeAssistant, source: PriceSource | None, expected
     if not isinstance(body, Mapping) or POWER_LEVEL not in body:
         # A writer that does not know the power level (an app before it) leaves it as stored.
         tariff = replace(tariff, power_level=stored.power_level)
-    for name in SUPPLIER_FEES:
+    for name in (*SUPPLIER_FEES, FEE_BANDS, SELL_FIXED):
         if not isinstance(body, Mapping) or name not in body:
-            # Likewise a writer that does not know the supplier's figures (an app before them).
+            # Likewise a writer that does not know the supplier's figures, the fee bands or the fixed sell price (an
+            # app or card before them).
             tariff = replace(tariff, **{name: getattr(stored, name)})
     if tariff == stored:
         # The tariff as stored (nothing stored reads as all off): nothing to write, and no replan.

@@ -209,3 +209,14 @@ def test_a_fixed_sell_price_replaces_spot_and_the_sale_figure() -> None:
     assert fixed.sell_minor_per_kwh(0.30) == pytest.approx(7.86)
     # The buy price is untouched by it.
     assert effective_minor_per_kwh(0.10, fixed) == effective_minor_per_kwh(0.10, spot)
+
+
+def test_the_plans_sell_prices_take_the_fixed_price_and_the_buy_prices_take_the_bands() -> None:
+    from custom_components.spotnav.battery.plan_shadow import price_slots
+
+    fiscal = _fiscal(fee_bands=MODULE_3, sell_fixed_minor_per_kwh=7.86)
+    start = datetime(2026, 1, 14, 16, 45, tzinfo=BERLIN)
+    rows = [(start + timedelta(minutes=15 * n), start + timedelta(minutes=15 * (n + 1)), -0.02) for n in range(2)]
+    slots = price_slots(rows, fiscal)
+    assert [slot.sell for slot in slots] == [pytest.approx(7.86)] * 2
+    assert [slot.buy for slot in slots] == [pytest.approx((-2 + 8) * 1.19), pytest.approx((-2 + 14) * 1.19)]

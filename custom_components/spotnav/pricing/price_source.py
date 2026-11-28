@@ -62,12 +62,14 @@ from ..planning.auto_settings import (
     AutoSettings,
     AutoSettingsError,
     DEMAND_COMPONENTS,
+    FEE_BANDS,
     DemandComponent,
     FiscalOverride,
     GRID_TARIFF_FEES,
     GridTariff,
     POWER_LEVEL,
     PowerLevel,
+    SELL_FIXED,
     SUPPLIER_FEES,
 )
 from ..runtime import domain_data, holiday_dates
@@ -179,7 +181,8 @@ def source_revision(overrides: AreaAutoSettings) -> str:
     The grid tariff joins the digest only while one is stored, so an entry without one keeps the revision it had;
     its demand-charge components only while there are any, so a tariff without them keeps its revision too (its power
     level likewise only while one is set); the
-    supplier's two figures likewise only while one is stored (off with no figure is none).
+    supplier's two figures and the fixed sell price likewise only while one is stored (off with no figure is none), and
+    the fee bands only while there are any.
     """
     body = overrides.as_dict()
     if overrides.grid_tariff is not None:
@@ -188,7 +191,9 @@ def source_revision(overrides: AreaAutoSettings) -> str:
             del tariff[DEMAND_COMPONENTS]
         if overrides.grid_tariff.power_level is None:
             del tariff[POWER_LEVEL]
-        for name in SUPPLIER_FEES:
+        if overrides.grid_tariff.fee_bands is None:
+            del tariff[FEE_BANDS]
+        for name in (*SUPPLIER_FEES, SELL_FIXED):
             if getattr(overrides.grid_tariff, name) == FiscalOverride():
                 del tariff[name]
         body = {**body, "grid_tariff": tariff}
@@ -470,8 +475,11 @@ def async_write_price_entry(
         # off, each figure kept so switching it on again is one step. The percentage and the window carry no unit and
         # stay.
         stored = fees_from_data(str(previous_area), entry.data).grid_tariff
-        for name in (HIGH_FEE, *SUPPLIER_FEES):
+        for name in (HIGH_FEE, *SUPPLIER_FEES, SELL_FIXED):
             if name in data:
                 kept = None if stored is None else getattr(stored, name).value
                 data[name] = FiscalOverride(enabled=False, value=kept).as_dict()
+        # The fee bands' fees are in the old area's unit and its operator's hours: another area starts without them.
+        if data.get(FEE_BANDS) is not None:
+            data[FEE_BANDS] = None
     hass.config_entries.async_update_entry(entry, data=data, title=title)

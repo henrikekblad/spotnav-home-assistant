@@ -2971,6 +2971,10 @@ class AutoPlannerController:
             fields.update(markup_enabled=True, markup_minor_per_kwh=tariff.supplier_markup.value)
         if tariff.sell_adjustment.enabled:
             fields.update(sell_adjustment_minor_per_kwh=tariff.sell_adjustment.value)
+        if tariff.sell_fixed.enabled:
+            if tariff.sell_fixed.value is None:
+                return None
+            fields.update(sell_fixed_minor_per_kwh=tariff.sell_fixed.value)
         return fields
 
     @staticmethod
@@ -2982,7 +2986,7 @@ class AutoPlannerController:
         Nothing without a tariff, and nothing while the area's published price already includes the grid fee
         (locked like the transfer fee). A fee that is on needs its own figure (no area suggests one); the
         high-load fee also needs its window, which takes the area's zone and the installation's public holidays
-        (`site/holidays.py`). A window kept while its fee is off prices nothing and is left out.
+        (`site/holidays.py`), as do the fee bands. A window kept while its fee is off prices nothing and is left out.
         """
         if tariff is None or included:
             return {}
@@ -3000,6 +3004,10 @@ class AutoPlannerController:
                 transfer_high_minor_per_kwh=tariff.transfer_high.value,
                 high_load_window=replace(window, tz=entry.tz, holidays=holidays),
             )
+        if tariff.fee_bands is not None:
+            if time_zones.zone(entry.tz) is None:
+                return None
+            fields.update(fee_bands=replace(tariff.fee_bands, tz=entry.tz, holidays=holidays))
         return fields
 
     def _consumption_for(self, settings: AutoSettings) -> float:

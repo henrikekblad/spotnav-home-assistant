@@ -132,8 +132,13 @@ def buy_prices(spot_major_per_kwh: Sequence[float], starts: Sequence[datetime], 
     return [effective_minor_per_kwh(spot, fiscal, start) for spot, start in zip(spot_major_per_kwh, starts)]
 
 
-def sell_prices(spot_major_per_kwh: Sequence[float], credit_minor_per_kwh: float = 0.0) -> list[float]:
-    """What an exported kWh earns (minor per kWh): the spot price plus a fixed credit (negative for a fee)."""
+def sell_prices(
+    spot_major_per_kwh: Sequence[float], credit_minor_per_kwh: float = 0.0, fixed_minor_per_kwh: float | None = None
+) -> list[float]:
+    """What an exported kWh earns (minor per kWh): the spot price plus a fixed credit (negative for a fee), or a fixed
+    price for every kWh (a feed-in tariff, `FiscalChoice.sell_fixed_minor_per_kwh`) in place of both where given."""
+    if fixed_minor_per_kwh is not None:
+        return [fixed_minor_per_kwh for _spot in spot_major_per_kwh]
     return [spot * 100 + credit_minor_per_kwh for spot in spot_major_per_kwh]
 
 

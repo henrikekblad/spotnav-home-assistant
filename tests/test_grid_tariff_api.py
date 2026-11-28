@@ -94,6 +94,8 @@ async def test_the_block_sits_beside_the_price_source_and_is_off_until_written(
         "demand": NO_DEMAND,
         "supplier_markup": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
         "sell_adjustment": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
+        "sell_fixed": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
+        "fee_bands": None,
         # A charger in no site: nothing sold on this price.
         "sells": False,
         "writable": True,
@@ -480,3 +482,63 @@ async def test_the_supplier_figures_are_written_read_back_and_kept_by_a_writer_t
     }
     fiscal = price_source_for(hass, "entry_a").fiscal
     assert fiscal is not None and (fiscal.markup_minor_per_kwh, fiscal.sell_adjustment) == (None, 0.0)
+
+
+#: A §14a Module 3 shape as the card states it (example fees, öre here because the test area is SE4).
+BANDS = [
+    {"name": "NT", "days": "all", "from_month": 10, "to_month": 3, "start": "00:00", "end": "06:00", "fee": 2.0},
+    {"name": "HT", "days": "all", "from_month": 10, "to_month": 3, "start": "17:00", "end": "20:45", "fee": 14.0},
+]
+
+
+async def test_the_fee_bands_and_the_fixed_sell_price_are_written_read_back_and_kept_by_a_writer_that_does_not_know_them(
+    hass: HomeAssistant, hass_ws_client, hass_client_no_auth, freezer
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    app = await hass_client_no_auth()
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass)
+    revision = price_source_for(hass, "entry_a").revision
+    fixed = {"enabled": True, "value": 7.86}
+
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "fee_bands": BANDS, "sell_fixed": fixed}))
+    assert frame["success"] is True, frame
+    block = frame["result"]["grid_tariff"]
+    assert block["fee_bands"] == BANDS
+    assert block["sell_fixed"] == {"policy": "manual", "explicit_value": 7.86, "effective_value": 7.86, "unit": "öre/kWh"}
+    assert price.data["fee_bands"] == BANDS and price.data["sell_fixed"] == fixed
+    source = price_source_for(hass, "entry_a")
+    assert source.revision != revision
+    fiscal = source.fiscal
+    assert fiscal is not None and fiscal.sell_fixed_minor_per_kwh == 7.86
+    assert fiscal.fee_bands is not None and fiscal.fee_bands.tz == "Europe/Stockholm"
+
+    # A body without them (an older card or app) changes the rest and keeps them.
+    frame = await ws_call(client, update("entry_a", 1, {**OWNER, "transfer_percent": OFF}))
+    assert frame["success"] is True, frame
+    assert price.data["fee_bands"] == BANDS and price.data["sell_fixed"] == fixed
+
+    # A band off the quarter hour is refused by name.
+    bad = [{**BANDS[0], "start": "00:10"}]
+    refused = await ws_call(client, update("entry_a", 2, {**OWNER, "fee_bands": bad}))
+    assert refused["success"] is False and refused["error"]["code"] == "invalid_fiscal"
+    assert price.data["fee_bands"] == BANDS
+
+    # The app meets them only when it reads them.
+    def dashboard_reads(*reads: str) -> dict[str, Any]:
+        return {"version": 1, "action": "dashboard", "api_version": 1, "reads": ["grid_tariff", *reads]}
+
+    unread = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads())).json())["grid_tariff"]
+    assert "fee_bands" not in unread and "sell_fixed" not in unread
+    read = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads("fee_bands"))).json())["grid_tariff"]
+    assert read["fee_bands"] == BANDS and read["sell_fixed"]["effective_value"] == 7.86
+
+    # `null` removes the bands.
+    frame = await ws_call(client, update("entry_a", 2, {**OWNER, "fee_bands": None, "sell_fixed": OFF}))
+    assert frame["success"] is True, frame
+    assert frame["result"]["grid_tariff"]["fee_bands"] is None
+    assert price.data["fee_bands"] is None
+    fiscal = price_source_for(hass, "entry_a").fiscal
+    assert fiscal is not None and fiscal.fee_bands is None and fiscal.sell_fixed_minor_per_kwh is None

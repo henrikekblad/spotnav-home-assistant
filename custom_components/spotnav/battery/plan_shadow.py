@@ -285,12 +285,15 @@ def price_slots(
     """`(start, end, spot in major per kWh)` rows as plan prices (`plan.buy_prices`, `plan.sell_prices`), in order.
     Every exported kWh earns the spot price plus what the electricity price says a sold kWh earns beyond it
     (`FiscalChoice.sell_adjustment`: the grid operator's credit for production, Swedish "nätnytta", plus or minus the
-    supplier's terms, as paid out with no VAT); `sell_credit` (minor per kWh) stands in for it where given. Where
+    supplier's terms, as paid out with no VAT); `sell_credit` (minor per kWh) stands in for it where given. A fixed
+    sell price (`FiscalChoice.sell_fixed_minor_per_kwh`, a feed-in tariff) is what every slot earns instead. Where
     the supplier's own export rates cover a slot ([export], `pricing/export_rates.py`), that rate is what it earns."""
     rows = sorted(points, key=lambda row: row[0])
     buys = buy_prices([row[2] for row in rows], [row[0] for row in rows], fiscal)
     credit = fiscal.sell_adjustment if sell_credit is None else sell_credit
-    sells = with_export_rates(rows, sell_prices([row[2] for row in rows], credit), export)
+    sells = with_export_rates(
+        rows, sell_prices([row[2] for row in rows], credit, fiscal.sell_fixed_minor_per_kwh), export
+    )
     return [PriceSlot(row[0], row[1], buy, sell) for row, buy, sell in zip(rows, buys, sells)]
 
 
