@@ -116,3 +116,22 @@ async def test_the_shadow_the_plan_and_the_write_path_never_read_a_false_zero(
     freezer.tick(timedelta(seconds=HOLD_S))
     assert shadow._read_facts().soc_pct is None and control._read_facts().soc_pct is None
     assert shadow.snapshot()["plausibility"]["rejected_soc"] >= 4
+
+
+#: The read-only brands of the Europe round: their real readings (the fixtures' level, a power at the unit's own scale)
+#: pass the filter as they are, look after look.
+EU_BRANDS = {"sessy": -2.2, "rct_power": 6.0, "varta": -2.5, "luxpower": 5.0, "zonneplan": -10.0}
+
+
+def test_the_europe_rounds_readings_pass_the_filter_as_they_are() -> None:
+    from tests.test_battery_facts import _facts  # noqa: PLC0415 - the fixtures' facts, as the facts tests build them
+
+    for name, power_kw in EU_BRANDS.items():
+        sanity = BatterySanity()
+        facts = replace(_facts(name), power_kw=power_kw)
+        assert facts.soc_pct is not None, name
+        for minute in range(0, 10):
+            # The level moving a point a minute, faster than any of these units charges.
+            looked = replace(facts, soc_pct=facts.soc_pct + minute)
+            assert sanity.check(looked, _at(60 * minute)) == looked, name
+        assert sanity.rejected_soc == 0 and sanity.rejected_power == 0, name
