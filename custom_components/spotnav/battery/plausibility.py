@@ -56,10 +56,10 @@ def power_bound_kw(facts: BatteryFacts) -> float:
     `POWER_FLOOR_KW`."""
     ratings = [
         value for value in (
-            facts.rated_charge_kw, facts.rated_discharge_kw, facts.plant_max_kw, facts.inverter_charge_kw,
-            facts.inverter_discharge_kw,
+            _finite(facts.rated_charge_kw), _finite(facts.rated_discharge_kw), _finite(facts.plant_max_kw),
+            _finite(facts.inverter_charge_kw), _finite(facts.inverter_discharge_kw),
         )
-        if _finite(value) is not None and value > 0  # type: ignore[operator]
+        if value is not None and value > 0
     ]
     return max(POWER_FLOOR_KW, POWER_MARGIN * max(ratings, default=0.0))
 
@@ -69,7 +69,7 @@ def soc_rate_pct_per_h(facts: BatteryFacts) -> float:
     `RATE_MARGIN` where both are known and that is faster (a rating read low never tightens the bound)."""
     size = _finite(facts.capacity_kwh)
     rating = max(
-        (value for value in (facts.rated_charge_kw, facts.rated_discharge_kw) if _finite(value) is not None),
+        (value for value in (_finite(facts.rated_charge_kw), _finite(facts.rated_discharge_kw)) if value is not None),
         default=None,
     )
     generic = MAX_C_RATE * 100.0

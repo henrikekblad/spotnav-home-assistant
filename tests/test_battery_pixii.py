@@ -48,9 +48,9 @@ def test_with_every_controller_off_and_the_gateway_idle_the_battery_is_free() ->
 @pytest.mark.parametrize(
     ("entity_id", "state", "reason"),
     [
-        (f"switch.price_optimization_px2405a0123_automatic_price_optimization", "on", "price optimization:on"),
+        ("switch.price_optimization_px2405a0123_automatic_price_optimization", "on", "price optimization:on"),
         (f"switch.{GW}_production_control_authority", "on", "production-control authority:on"),
-        (f"switch.adaptive_peak_shaving_px2405a0123_adaptive_peak_shaving", "on", "adaptive peak shaving:on"),
+        ("switch.adaptive_peak_shaving_px2405a0123_adaptive_peak_shaving", "on", "adaptive peak shaving:on"),
         (f"sensor.{GW}_current_service", "Target SoC", "running service:Target SoC"),
         (f"sensor.{GW}_current_service", "Frequency Regulation FCR-N", "running service:Frequency Regulation FCR-N"),
     ],
