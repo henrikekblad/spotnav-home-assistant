@@ -1334,8 +1334,13 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
         RegistryDevice("op", model="P1", name="ONEp1", config_entry_ids=("onep1_entry",)),
         RegistryDevice("ch", model="Home", name="Easee Home", config_entry_ids=("easee_entry",)),  # a charger
         RegistryDevice("sh", model="Pro 3EM", name="Shelly", config_entry_ids=("shelly_entry",)),
+        # GuardRelay's MQTT discovery states a name only, no manufacturer or model.
+        RegistryDevice("ag", name="Charge Amps Amp Guard", config_entry_ids=("mqtt_entry",)),
+        RegistryDevice("z2m", model="EMIZB-132", name="Z2M EMI", config_entry_ids=("mqtt_entry",)),
+        RegistryDevice("cg", name="Amp Guard", config_entry_ids=("shelly_entry",)),  # not on MQTT
     ]
     platforms = {
+        "mqtt_entry": "mqtt",
         "easee_entry": "easee",
         "zaptec_entry": "zaptec",
         "ferroamp_entry": "ferroamp",
@@ -1350,7 +1355,27 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
         ("zaptec", "Sense"),
         ("ferroamp", "Ferroamp"),
         ("onep1", "ONEp1"),
+        ("mqtt", "Charge Amps Amp Guard"),
     ]
+
+
+def test_guardrelays_amp_guard_is_offered_as_a_low_confidence_meter_with_its_phase_currents() -> None:
+    """GuardRelay (AnderssonPeter/GuardRelay, `cbdd7f9`) publishes `ChargeAmpsGuard_<kind>_<l1..l3|total>`
+    sensors on one MQTT device named "Charge Amps Amp Guard". The generic rules offer it, the sign unverified."""
+    r = Registry()
+    r.device("ag", name="Charge Amps Amp Guard", entry="mqtt")
+    for kind, device_class, unit in (("current", "current", "A"), ("voltage", "voltage", "V"), ("power", "power", "W")):
+        for part in ("l1", "l2", "l3", "total"):
+            r.add("mqtt", f"charge_amps_amp_guard_{kind}_{part}", f"ChargeAmpsGuard_{kind}_{part}", device_class=device_class, unit=unit, device="ag", entry="mqtt")
+
+    candidate = one_meter(r)
+
+    assert candidate.title == "Charge Amps Amp Guard"
+    assert candidate.confidence == "low"
+    assert WARNING_SIGN_UNVERIFIED in candidate.warnings
+    assert {phase: v["current"] for phase, v in candidate.derived_entities.items()} == {
+        phase: f"sensor.charge_amps_amp_guard_current_l{n}" for n, phase in enumerate(PHASES, 1)
+    }
 
 
 # ---- freshness ----------------------------------------------------------------------------------

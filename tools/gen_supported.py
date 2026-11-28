@@ -77,6 +77,7 @@ PHASE_SWITCHING_TESTED_ON: dict[str, str] = {"peblar": "Peblar"}
 SET_UP_ON: dict[tuple[str, str], str] = {
     ("meter", "dsmr"): "ESPHome P1 reader",
     ("meter", "easee"): "Easee Equalizer",
+    ("meter", "mqtt/amp-guard"): "Charge Amps Amp Guard through GuardRelay",
     ("vehicle", "toyota"): "Subaru e-Outback through the Toyota integration",
 }
 
@@ -276,6 +277,8 @@ _WARNING_TEXT = {
 
 
 OWN_BALANCING_MODELS = {"equalizer": "Equalizer", "sense": "Sense", "apm": "APM"}
+#: A device found by name on a generic platform is listed under its own name, not the platform's.
+OWN_BALANCING_NAMES = {("mqtt", "amp guard"): "Charge Amps Amp Guard (GuardRelay)"}
 
 
 def name_of(domain: str) -> str:
@@ -657,8 +660,22 @@ def meters_section() -> list[str]:
             verified("meter", "easee"),
         )
     )
+    rows.append(
+        (
+            f"Charge Amps Amp Guard via GuardRelay ({domains_text(('mqtt',))})",
+            "Direct phase currents (L1-L3 entities), with voltages and power per phase",
+            "Not known: whether current and power go negative while exporting",
+            "Found by the device name \"Charge Amps Amp Guard\", which the community GuardRelay (reads the Guard "
+            "and publishes it over MQTT discovery) gives it; it states no manufacturer or model. The Guard "
+            "may balance the Charge Amps charger by itself and may fight active control. Not known: how often "
+            "the values arrive (GuardRelay fetches every 5 seconds by default, which would do for load "
+            "balancing; slower would do for solar only) and whether the sign is kept on export.",
+            verified("meter", "mqtt/amp-guard"),
+        )
+    )
     own = "; ".join(
-        name_of(platform) + (f" {OWN_BALANCING_MODELS.get(needle, needle)}" if needle else "")
+        OWN_BALANCING_NAMES.get((platform, needle))
+        or name_of(platform) + (f" {OWN_BALANCING_MODELS.get(needle, needle)}" if needle else "")
         for platform, needle in sd._OWN_BALANCING
     )
     lines = [
