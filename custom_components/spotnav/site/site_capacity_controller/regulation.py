@@ -21,7 +21,6 @@ from ...const import (
     CONF_MEASURED_CURRENT_SOURCE,
     CONF_MEASUREMENT_MODE,
     CONF_PHASE_WIRING,
-    DEFAULT_MIN_CURRENT_A,
     MEASUREMENT_MODE_DERIVED,
     MEASUREMENT_MODE_DIRECT,
 )
@@ -50,6 +49,16 @@ from ..site_capacity import (
     resolve_worst_case_phases,
     SiteCapacityResult,
 )
+from .decide.regulation import (
+    battery_charging,
+    charger_floor_a,
+    held_still_proposal,
+    limit_cause,
+    minimum_setpoint,
+    requested_current_a,
+    TargetHold,
+    tightest_margin_a,
+)
 from .const import (
     LIMIT_AT_FUSE_MARGIN_A, LIMIT_BATTERY_CHARGING_W, LIMIT_CAUSE_BATTERY_SHARES_FUSE, LIMIT_CAUSE_HOUSE_CONSUMPTION,
     LIMIT_CAUSE_IMPORT_TARGET, LIMIT_CAUSE_MEASUREMENT_LOST, REASON_HELD_STILL_NO_RAISE, START_CREDIT_RAISE_TOLERANCE_A,
@@ -57,6 +66,10 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 class Regulation:
@@ -133,36 +146,20 @@ class Regulation:
         if self._measurement_lost_due(charger_entry_id, self.result) is not None:
             # Held at its minimum until the measurement is back, whatever it asked for.
             return self._minimum_setpoint(charger_entry_id), LIMIT_CAUSE_MEASUREMENT_LOST
-        assigned = damper.last_written_a
         share = self._target_shares.get(charger_entry_id)
-        if (
-            charger_entry_id in self._target_lowered
-            and share is not None
-            and share.action == ACTION_HELD
-            and share.cap_a is not None
-            and assigned is not None
-            and self._minimum_setpoint(charger_entry_id) - 1e-9 <= assigned <= share.cap_a + 0.5
-        ):
-            # The import target, not the fuse, holds it: the hour's budget leaves it no more.
-            return assigned, LIMIT_CAUSE_IMPORT_TARGET
-        requested = next((basis.requested_current_a for basis in decision.basis.values()), None)
-        if assigned is None or requested is None or assigned >= requested - 0.5:
-            return None, None
-        margins = [
-            self.result.measured_margin_a.get(phase) for phase in decision.basis
-        ]
-        usable = [margin for margin in margins if margin is not None]
-        if not usable or min(usable) > LIMIT_AT_FUSE_MARGIN_A:
-            return assigned, None
-        battery = self.battery_aggregate_power()
-        battery_charging = (
-            battery is not None
-            and battery.value is not None
-            and battery.problem is None
-            and battery.value >= LIMIT_BATTERY_CHARGING_W
-        )
-        return assigned, (
-            LIMIT_CAUSE_BATTERY_SHARES_FUSE if battery_charging else LIMIT_CAUSE_HOUSE_CONSUMPTION
+        # The import target, not the fuse, holds it where the hour's budget leaves it no more.
+        return limit_cause(
+            assigned_a=damper.last_written_a,
+            minimum_a=self._minimum_setpoint(charger_entry_id),
+            target=TargetHold(
+                lowered=charger_entry_id in self._target_lowered,
+                held_cap_a=share.cap_a if share is not None and share.action == ACTION_HELD else None,
+            ),
+            requested_a=next((basis.requested_current_a for basis in decision.basis.values()), None),
+            margins_a=[self.result.measured_margin_a.get(phase) for phase in decision.basis],
+            battery_charging=battery_charging(self.battery_aggregate_power(), LIMIT_BATTERY_CHARGING_W),
+            at_fuse_margin_a=LIMIT_AT_FUSE_MARGIN_A,
+            causes=(LIMIT_CAUSE_IMPORT_TARGET, LIMIT_CAUSE_BATTERY_SHARES_FUSE, LIMIT_CAUSE_HOUSE_CONSUMPTION),
         )
 
     def active_control_writes(self, charger_entry_id: str) -> bool:
@@ -248,11 +245,7 @@ class Regulation:
     def _minimum_setpoint(self, charger_entry_id: str) -> int | float:
         """The charger's minimum current in whole amps, never below the floor below which a write is a pause; a DC
         charger's floor (`_charger_floor_a`) as it is, not a whole ampere."""
-        minimum = self._min_current_a(charger_entry_id)
-        floor = self._charger_floor_a(charger_entry_id)
-        if floor < DEFAULT_MIN_CURRENT_A:
-            return floor if minimum <= floor + 1e-9 else math.ceil(minimum - 1e-9)
-        return max(math.ceil(minimum - 1e-9), int(DEFAULT_MIN_CURRENT_A))
+        return minimum_setpoint(self._min_current_a(charger_entry_id), self._charger_floor_a(charger_entry_id))
 
     def _charger_floor_a(self, charger_entry_id: str) -> float:
         """The charger's own floor (`ChargingController.min_current_a`) where it is below the 6 A of an AC charger (a
@@ -264,14 +257,10 @@ class Regulation:
         charging, so load balancing lowers a running charge to it before it pauses, and the sun before it stops. A
         charger that does not charge reckons with its start floor, so a resume or a start still needs that."""
         charger = controller_for(self.hass, charger_entry_id)
-        floor = None
-        if charger is not None:
-            floor = getattr(charger, "running_min_current_a", None)
-            if not isinstance(floor, (int, float)) or isinstance(floor, bool):
-                floor = getattr(charger, "min_current_a", None)
-        if isinstance(floor, (int, float)) and not isinstance(floor, bool) and 0.0 < floor < DEFAULT_MIN_CURRENT_A:
-            return float(floor)
-        return DEFAULT_MIN_CURRENT_A
+        if charger is None:
+            return charger_floor_a(None, None)
+        running = getattr(charger, "running_min_current_a", None)
+        return charger_floor_a(running, None if _is_number(running) else getattr(charger, "min_current_a", None))
 
     def charger_min_current_a(self, charger_entry_id: str) -> float:
         """The charger's minimum current: the wiring's, else its own floor (`_charger_floor_a`: 6 A, a DC charger's
@@ -294,16 +283,10 @@ class Regulation:
         `None` if its wiring is unknown or no phase has a usable margin, which the damper reads as
         hold.
         """
-        margins: dict[str, float | None] = {}
-        for request in self._build_requests():
-            phases = request.phases_used() or ()
-            usable = [
-                value
-                for value in (result.measured_margin_a.get(phase) for phase in phases)
-                if value is not None
-            ]
-            margins[request.charger_entry_id] = min(usable) if usable else None
-        return margins
+        return {
+            request.charger_entry_id: tightest_margin_a(request.phases_used() or (), result.measured_margin_a)
+            for request in self._build_requests()
+        }
 
     def _build_requests(self, *, credit: bool = True, resolve: bool = True) -> list[ChargerRequest]:
         """One request per charger; with `credit`, a charger just started is credited with the draw the latest
@@ -490,16 +473,10 @@ class Regulation:
         for a phase that cannot be judged. Lowerings (an overload, the import target) still act on the kept value."""
         charger_controller = controller_for(self.hass, request.charger_entry_id)
         written = None if charger_controller is None else getattr(charger_controller.adapter, "last_current_a", None)
-        if (
-            isinstance(written, (int, float))
-            and not isinstance(written, bool)
-            and written >= request.min_current_a
-            and (decision.proposed_current_a is None or written >= decision.proposed_current_a)
-        ):
-            return replace(decision, proposed_current_a=float(written))
-        if decision.proposed_current_a is not None and decision.proposed_current_a >= request.min_current_a:
-            return decision
-        return replace(decision, proposed_current_a=None)
+        kept = held_still_proposal(
+            written_a=written, min_current_a=request.min_current_a, proposed=decision.proposed_current_a
+        )
+        return decision if kept == decision.proposed_current_a else replace(decision, proposed_current_a=kept)
 
     def _charger_requested_current(self, charger_entry_id: str) -> float | None:
         """How much this charger asks to draw, for capacity purposes.
@@ -511,11 +488,13 @@ class Regulation:
         charger controller that cannot say.
         """
         charger_controller = controller_for(self.hass, charger_entry_id)
-        if charger_controller is None:
-            return 0.0
-        if not charger_controller.charging and not charger_controller.start_pending:
-            # Off, and no start of ours on its way: it asks for nothing. A start the charger has not answered yet
-            # asks for what it was given, or the regulator would pause the start it is waiting for.
-            return 0.0
-        resolved = charger_controller.balancing_current()
-        return float(resolved.amps) if resolved.amps is not None else None
+        # Off, and no start of ours on its way: it asks for nothing. A start the charger has not answered yet asks for
+        # what it was given, or the regulator would pause the start it is waiting for.
+        if charger_controller is None or (not charger_controller.charging and not charger_controller.start_pending):
+            return requested_current_a(loaded=False, charging=False, start_pending=False, balancing_a=None)
+        return requested_current_a(
+            loaded=True,
+            charging=charger_controller.charging,
+            start_pending=charger_controller.start_pending,
+            balancing_a=charger_controller.balancing_current().amps,
+        )
