@@ -329,12 +329,17 @@ class Target:
         return await self._automatic_stop_locked("the target's stop", clear_schedule=True)
 
     def target_reading(self) -> SocReading | None:
-        """The live reading for the plan's vehicle, or `None` with no plan or no way to read a
-        vehicle. Read fresh on every call.
+        """The live reading for the plan's vehicle, or `None` with no plan, no way to read a vehicle, or a
+        reader that fails (an unreadable car is a level not known, as for every other reader). Read fresh on
+        every call.
         """
         if self._soc_reader is None or self.plan is None:
             return None
-        return self._soc_reader(self.plan.vehicle_id)
+        try:
+            return self._soc_reader(self.plan.vehicle_id)
+        except Exception:  # noqa: BLE001 - an unreadable car is a level not known
+            _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
+            return None
 
     def vehicle_limit_percent(self, vehicle_id: str | None) -> float | None:
         """The vehicle's own charge limit, or `None` when unknown or nothing reads it."""
