@@ -4157,5 +4157,152 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "pixii": {
+  "_source": "lemehavit/pixiihome-controller-hacs 655328c (0.5.36, beta): unique ids `<gateway serial>_<key>` (`sensor.py` `PixiiSensor`, `switch.py`, the adaptive peak shaving switch's `aps_keep_active`), the gateway's device manufacturer \"Pixii\"; the feature switches on their child devices; entity ids as `has_entity_name` makes them from the English names. Not a real registry; built from the source.",
+  "platform": "pixiihome_controller",
+  "manufacturer": "Pixii",
+  "battery": "sensor.pixii_gateway_px2405a0123_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_power",
+    "unique_id": "PX2405A0123_battery_power",
+    "device": "gw",
+    "state": "-1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_raw_battery_soc",
+    "unique_id": "PX2405A0123_raw_soc",
+    "device": "gw",
+    "state": "58",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_usable_battery_soc",
+    "unique_id": "PX2405A0123_usable_soc",
+    "device": "gw",
+    "state": "52",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_stored_energy",
+    "unique_id": "PX2405A0123_stored_energy",
+    "device": "gw",
+    "state": "5.8",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_state_of_health",
+    "unique_id": "PX2405A0123_battery_soh",
+    "device": "gw",
+    "state": "98",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_grid_meter_power",
+    "unique_id": "PX2405A0123_meter_power",
+    "device": "gw",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_building_power",
+    "unique_id": "PX2405A0123_building_power",
+    "device": "gw",
+    "state": "2000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_current_service",
+    "unique_id": "PX2405A0123_current_service",
+    "device": "gw",
+    "state": "Idle",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_production_control_authority",
+    "unique_id": "PX2405A0123_production_control",
+    "device": "gw",
+    "state": "disabled",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.pixii_gateway_px2405a0123_production_control_authority",
+    "unique_id": "PX2405A0123_production_control",
+    "device": "gw",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.price_optimization_px2405a0123_automatic_price_optimization",
+    "unique_id": "PX2405A0123_automatic_price_optimization",
+    "device": "po",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.automatic_solar_charging_px2405a0123_automatic_solar_charging",
+    "unique_id": "PX2405A0123_automatic_solar_charging",
+    "device": "sc",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.adaptive_peak_shaving_px2405a0123_adaptive_peak_shaving",
+    "unique_id": "PX2405A0123_aps_keep_active",
+    "device": "aps",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.load_balancing_px2405a0123_load_balancing",
+    "unique_id": "PX2405A0123_load_balancing",
+    "device": "lb",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "pixii",
+   "soc_pct": 58.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

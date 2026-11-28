@@ -124,6 +124,8 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "minutes, which is slow for telling the car's draw from the battery's.",
     ("battery", "ecoflow_cloud"): "PowerOcean and Stream batteries are not detected: which way their power counts "
     "is not known.",
+    ("battery", "pixiihome_controller"): "A community integration in beta. Which way the power counts is the "
+    "integration's statement, not yet confirmed on a unit.",
     ("battery", "emaldo"): "Read from Emaldo's cloud (the integration polls a relay every few seconds). Which way "
     "the power counts is the integration's statement, not yet confirmed on a unit.",
     ("battery", "mqtt/emaldo"): "emaldo-local is a community driver on the unit itself, in place of Emaldo's software or "
@@ -207,6 +209,7 @@ NAMES: dict[str, str] = {
     "anker_solix": "Anker Solix",
     "sonnenbatterie": "sonnenBatterie",
     "emaldo": "Emaldo",
+    "pixiihome_controller": "Pixiihome Controller",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1061,9 +1064,15 @@ OVERVIEW: tuple[Overview, ...] = (
     ),
     Overview(
         "Pixii (Pixii Home)",
-        "Pixiihome Controller, local through the Pixii gateway's MQTT: not read",
-        control="Unknown: its command documentation is not public",
-        note="Greenely runs Pixii Home in Sweden. An owner reports local Modbus TCP and MQTT with the installer login.",
+        "`pixiihome_controller`, HACS (lemehavit/pixiihome-controller-hacs, beta), local through the Pixii gateway's "
+        "MQTT and its scheduler",
+        keys=("pixiihome_controller",),
+        adapter="pixii",
+        control="Not mapped: read only. The integration writes the gateway's schedules and has no dead-man: an "
+        "interval left behind keeps running",
+        note="The integration is itself a controller, with its own price optimiser, solar charging, peak shaving and "
+        "load balancing, so with it set up SpotNav only watches the battery. Greenely runs Pixii Home in Sweden. The "
+        "level is the battery's raw SoC; the size and the ratings are learnt.",
     ),
     Overview(
         "Ferroamp (EnergyHub)",

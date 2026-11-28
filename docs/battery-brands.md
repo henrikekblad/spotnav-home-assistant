@@ -254,6 +254,18 @@ either:
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.
 
+## Pixii (read only)
+
+**Read only: Pixii Home.** SpotNav reads a Pixii PowerShaper through the community HACS integration Pixiihome
+Controller (lemehavit/pixiihome-controller-hacs, a beta), which talks to the Pixii gateway locally. SpotNav reads the
+battery's own level (*Raw Battery SoC*) and its power (*Battery Power*, positive while charging, by the integration's
+documentation and not yet confirmed on a unit); the size and the ratings are learnt. SpotNav writes nothing to it.
+
+The integration is a controller too, with its own price optimisation, solar charging, peak shaving and load balancing,
+and the gateway runs Pixii's own schedules and an aggregator's (Greenely runs Pixii Home in Sweden). So with the
+integration set up, SpotNav treats the battery as run by someone else: it plans for it in shadow only and shows why
+(see [When another system runs your battery](home-battery.md#when-another-system-runs-your-battery)).
+
 ## FoxESS
 
 **FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): limits only, never run on a

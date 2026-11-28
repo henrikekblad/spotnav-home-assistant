@@ -408,6 +408,21 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   unknown. Whether the driver's writes are on (`writes_enabled`) is an attribute only, so a dry run reads as its mode.
   Override slots that it writes in `auto` too cannot be seen.
 
+* Pixii Home (the PowerShaper behind a Pixii gateway), `pixiihome_controller` (lemehavit/pixiihome-controller-hacs
+  `655328c`, 0.5.36, beta, local MQTT and the gateway's HTTPS scheduler, read 2026-11-28): read only. Unique id
+  `<gateway serial>_<key>` (`sensor.py` `PixiiSensor`, `switch.py` `PixiiControllerSwitch`), the serial
+  `[A-Za-z0-9_-]{1,64}`; the gateway's device manufacturer "Pixii" and no `sw_version`; the feature switches sit on
+  child devices of the same entry. The level is `raw_soc` (%, the battery's native percentage): `usable_soc` is the
+  usable window's, calculated from configured limits where the gateway sends none, so it moves when they change. The
+  battery's power is `battery_power` (W, the gateway's `batt_w`, "positive charging, negative discharging",
+  `docs/entities.md`), charge-positive. The size is learnt: `stored_energy` is the energy stored now. No rating is an
+  entity. The integration is a controller with its own price optimiser, solar charging, peak shaving and load
+  balancing, each behind its own switch and all behind the "Production-control authority" switch
+  (`production_control`), so the mode reads those switches (free only off) and the gateway's running service
+  (`current_service`: "Idle" free; "Scheduler", "Target SoC", "Demand Response", frequency regulation and the rest are
+  Pixii's own scheduler, an aggregator's schedules or the integration's commands, which the label does not tell
+  apart). Its being set up marks the battery as run by someone else (`coexist.OUTSIDE_INTEGRATIONS`).
+
 * Growatt hybrids through 0xAHA's `growatt_modbus` (0xAHA/Growatt_ModbusTCP `29d6b2b`, v2.0.7, local Modbus, read 2026-11-23,
   `plans/research_integrations/growatt_control_2026-11-23.md`): read only, beside the `solax_modbus` Growatt plugin above, which
   is unchanged. Unique id `<config entry id>_<key>` (`entity.py` line 55), the key the register map's name; the entry
@@ -1605,6 +1620,26 @@ EMALDO_LOCAL: Final = Adapter(
 )
 
 
+#: Pixii through `pixiihome_controller` (see the module): read only. The integration's own controllers and the gateway's
+#: running service say who runs it.
+PIXII: Final = Adapter(
+    brand="pixii",
+    label="Pixii",
+    platforms=("pixiihome_controller",),
+    facts={"soc": _key("raw_soc")},
+    modes=(
+        ModeRule(_key("current_service"), frozenset({"Idle"}), "running service"),
+        ModeRule(_key("production_control", "switch"), frozenset({"off"}), "production-control authority",
+                 required=False),
+        ModeRule(_key("automatic_price_optimization", "switch"), frozenset({"off"}), "price optimization",
+                 required=False),
+        ModeRule(_key("automatic_solar_charging", "switch"), frozenset({"off"}), "solar charging", required=False),
+        ModeRule(_key("aps_keep_active", "switch"), frozenset({"off"}), "adaptive peak shaving", required=False),
+        ModeRule(_key("load_balancing", "switch"), frozenset({"off"}), "load balancing", required=False),
+    ),
+)
+
+
 def _entry_key(key: str, *domains: str) -> Match:
     """`<config entry id>_<key>`: the id a ULID's 26 lower-case letters and digits (32 hex for an old entry), so that
     another repository's `growatt_modbus_<serial>_<key>` is not it."""
@@ -1728,7 +1763,7 @@ GIVENERGY: Final = Adapter(
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, PIXII, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY,
 )
 
 

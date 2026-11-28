@@ -919,6 +919,10 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         device_manufacturer="emaldo",
         label="Emaldo (emaldo-local, MQTT)",
     ),
+    # Pixii through `pixiihome_controller` (lemehavit/pixiihome-controller-hacs `655328c`): `<gateway serial>_battery_power`,
+    # the gateway's `batt_w`, "positive charging, negative discharging" (`docs/entities.md`), so as it is. Sign from the
+    # source, unverified on hardware.
+    BatteryRow(("pixiihome_controller",), _re(r"(?:^|_)battery_power$"), label="Pixii (Pixiihome Controller)"),
     # Growatt through 0xAHA's `growatt_modbus` (`29d6b2b`):`<entry id>_battery_power`, the signed power, "positive = charging"
     # (`sensor.py` L736), so as it is. The entry id is a ULID, which leaves out the other repository's
     # `growatt_modbus_<serial>_<key>` of the same domain.
