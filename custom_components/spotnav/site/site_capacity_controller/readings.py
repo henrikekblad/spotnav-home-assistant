@@ -182,7 +182,7 @@ class Readings:
                 entity_ids.update(_source_entity_ids(site_source))
         elif mode == MEASUREMENT_MODE_DERIVED:
             for phase_entities in (self.config.get(CONF_DERIVED_ENTITIES) or {}).values():
-                entity_ids.update((phase_entities or {}).values())
+                entity_ids.update(value for value in (phase_entities or {}).values() if value)
         phase_wiring: dict[str, dict[str, Any]] = self.config.get(CONF_PHASE_WIRING) or {}
         for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []:
             charger_controller = controller_for(self.hass, charger_entry_id)
@@ -247,7 +247,7 @@ class Readings:
                 entity_ids.update(_source_entity_ids(site_source))
         elif mode == MEASUREMENT_MODE_DERIVED:
             for phase_entities in (self.config.get(CONF_DERIVED_ENTITIES) or {}).values():
-                entity_ids.update((phase_entities or {}).values())
+                entity_ids.update(value for value in (phase_entities or {}).values() if value)
         phase_wiring: dict[str, dict[str, Any]] = self.config.get(CONF_PHASE_WIRING) or {}
         for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []:
             measured_source = source_from_dict(

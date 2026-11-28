@@ -276,3 +276,23 @@ async def test_a_phase_switch_calculates_the_site_again_within_the_reuse_window(
         monkeypatch.setattr(ChargingController, "switched_phases", property(lambda _self: 1))
 
         assert controller._calculate() is not first  # noqa: SLF001
+
+
+# -- 8. an empty entity id among a derived site's entities is skipped, never tracked or sorted against a text
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+async def test_an_empty_derived_entity_id_is_not_tracked(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, empty: str | None
+) -> None:
+    from custom_components.spotnav.const import CONF_DERIVED_ENTITIES  # noqa: PLC0415
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    derived = controller.config[CONF_DERIVED_ENTITIES]
+    phase = next(iter(derived))
+    derived[phase] = {**derived[phase], "reactive_power": empty}
+
+    tracked = controller._tracked_entity_ids()  # noqa: SLF001
+
+    assert tracked and all(isinstance(entity_id, str) and entity_id for entity_id in tracked)
