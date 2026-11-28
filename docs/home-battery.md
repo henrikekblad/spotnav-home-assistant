@@ -131,6 +131,12 @@ step too, since only that step shows which sign charges. A failed step leaves co
 saying what did not work (for example "the battery did not stop discharging when held"); turning the switch off and
 on again runs the check again. The result is kept per firmware and integration version.
 
+**When the check runs again.** Only when something that decides what the battery does with SpotNav's writes has
+changed: the battery's firmware, the version of its integration, or the writes SpotNav's recipe for that brand makes
+(which settings, which values, in which order: the recipe's revision, raised for that brand alone). A SpotNav update
+that leaves a brand's writes as they were, for example a change to the plan or to how much is charged under the
+fuse, never makes it check again.
+
 **An update never stops control by itself.** After a firmware update, a new version of the battery's integration or
 a changed SpotNav recipe, SpotNav keeps running the battery with what last passed for that brand on your plant: the
 same steps stay allowed, nothing more. Each step keeps the latest answer it has from an earlier version, so a
