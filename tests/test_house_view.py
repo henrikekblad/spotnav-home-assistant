@@ -38,6 +38,7 @@ from custom_components.spotnav.site.perfect_view import perfect_block
 from custom_components.spotnav.site.forecast_log import (
     KIND_HEAT,
     KIND_HOUSE,
+    KIND_HOUSE_MEDIAN,
     KIND_HOUSE_SPLIT,
     KIND_SUN,
     KIND_SUN_CORRECTED,
@@ -58,6 +59,7 @@ from custom_components.spotnav.site.house_view import (
     hour_actions,
     house_view,
 )
+from custom_components.spotnav.site.forecast_band import FORM_ADDITIVE, learn, pairs_from_log
 from custom_components.spotnav.site.load_forecast import forecast_house_load
 from custom_components.spotnav.site.spotnav_saving import DaySaving, saving_block
 
@@ -125,7 +127,11 @@ def seeded_log(now: datetime, *, sun: bool, battery: bool, heat: bool = False) -
     while start < current + timedelta(hours=AHEAD_HOURS):
         made = start - timedelta(hours=6)
         past = start < current
-        rows = [(KIND_HOUSE, house_kw(start) * (1.12 if local_hour(start) >= 22 else 0.94), house_kw(start))]
+        rows = [
+            (KIND_HOUSE, house_kw(start) * (1.12 if local_hour(start) >= 22 else 0.94), house_kw(start)),
+            # The battery plan's median: closer, a little low or high from day to day.
+            (KIND_HOUSE_MEDIAN, house_kw(start) * (0.96 + 0.03 * (start.day % 3)), house_kw(start)),
+        ]
         if sun:
             rows.append((KIND_SUN, sun_kwh(start) * 1.35, sun_kwh(start)))
             rows.append((KIND_SUN_CORRECTED, sun_kwh(start) * 1.08, sun_kwh(start)))
@@ -315,14 +321,18 @@ def stored_value(now: datetime) -> StoredValue:
 def full_inputs(now: datetime = NOW) -> HouseInputs:
     rows = history(now)
     forecast = forecast_house_load(rows, now, TZ, flat_kw=1.2)
+    median = forecast_house_load(rows, now, TZ, flat_kw=1.2, inday=False, quantile=0.5)
     current = hour_start(now, TZ)
     ahead = [current + timedelta(hours=offset) for offset in range(AHEAD_HOURS)]
+    log = seeded_log(now, sun=True, battery=True, heat=True)
     return HouseInputs(
         site_id=SITE,
         now=now,
         tz=TZ,
-        log=seeded_log(now, sun=True, battery=True, heat=True),
+        log=log,
         forecast=forecast,
+        median=median,
+        house_band=learn(pairs_from_log(log.hours(KIND_HOUSE_MEDIAN)), now, TZ, FORM_ADDITIVE),
         house_actual={row.start: row.house_kw for row in rows if row.house_kw is not None},
         basis="gross",
         sources=HouseSources(
@@ -380,6 +390,7 @@ def full_inputs(now: datetime = NOW) -> HouseInputs:
             setting_offered=True,
             actual={row.start: heat_kw(row.start) for row in rows},
             forecast={start: round(heat_kw(start) * 1.02, 3) for start in ahead},
+            band=learn(pairs_from_log(log.hours(KIND_HEAT)), now, TZ, FORM_ADDITIVE),
         ),
         # The owner's site: the battery under its own control (shadow), so only the car is SpotNav's today.
         saving=saving_block(date(2026, 11, 13), DaySaving(car=1720.5, battery_share=0.0), date(2026, 11, 10)),
@@ -444,6 +455,17 @@ def test_the_full_site_and_its_fixture() -> None:
     assert all(row["house_kw"] is not None and row["house_forecast_kw"] is not None for row in past)
     assert all(row["soc_pct"] is not None and row["battery_action"] is None for row in past)
     assert past[0]["house_forecast_kw"] == round(house_kw(datetime.fromisoformat(past[0]["start"])) * 0.94, 3)
+    # The median the battery plan counts on, the first logged for a past hour and the latest ahead, and its learnt
+    # band around it (p10 to p90 of the outcome); the heat forecast has its own band.
+    first = datetime.fromisoformat(past[0]["start"])
+    assert past[0]["house_median_kw"] == round(house_kw(first) * (0.96 + 0.03 * (first.day % 3)), 3)
+    latest = full_inputs().median.by_hour()
+    assert all(row["house_median_kw"] == round(latest[datetime.fromisoformat(row["start"])], 3) for row in ahead)
+    for row in hours:
+        assert row["house_band_low_kw"] is not None and row["house_band_high_kw"] is not None
+        assert row["house_band_low_kw"] <= row["house_band_high_kw"]
+        assert row["heat_band_low_kw"] is not None and row["heat_band_low_kw"] <= row["heat_band_high_kw"]
+    assert any(row["house_band_low_kw"] < row["house_median_kw"] < row["house_band_high_kw"] for row in hours)
     # From the running hour on: the latest forecasts and the plan, no outcome.
     assert all(row["house_kw"] is None and row["sun_kwh"] is None and row["soc_pct"] is None for row in ahead)
     assert all(row["house_forecast_kw"] is not None and row["soc_plan_pct"] is not None for row in ahead[1:])
@@ -616,6 +638,8 @@ def test_a_house_alone_still_learning() -> None:
     assert view["sources"]["holiday_calendar"] is None and view["sources"]["solar_forecasts"] == []
     # No heat pump meter: no heat block, no heat figures.
     assert view["heat"] is None and all(row["heat_kw"] is None and row["heat_forecast_kw"] is None for row in hours)
+    # No median made yet and no band learnt: the card draws neither.
+    assert all(row[key] is None for row in hours for key in ("house_median_kw", "house_band_low_kw", "house_band_high_kw"))
     _fixture("house_learning.json", view)
 
 
@@ -633,6 +657,7 @@ def test_an_ambiguous_heat_meter_shows_the_candidates_and_no_figures() -> None:
     assert view["heat"]["status"] == "ambiguous" and view["heat"]["candidates"] == list(heat.candidates)
     assert view["heat"]["day"] is None and view["heat"]["review"] is None and view["heat"]["comparison"] is None
     assert all(row["heat_kw"] is None and row["heat_forecast_kw"] is None for row in view["hours"])
+    assert all(row["heat_band_low_kw"] is None and row["heat_band_high_kw"] is None for row in view["hours"])
 
 
 def test_the_strongest_action_in_an_hour() -> None:

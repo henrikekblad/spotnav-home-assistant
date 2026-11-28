@@ -66,7 +66,7 @@ from ..site.session_car import car_energy_from_sessions
 from ..site.spotnav_saving import saving_block
 from ..pricing.price_source import site_price_source
 from ..runtime import controller_for, domain_data, site_controller_for
-from ..site.heat_meter import SOURCE_SETTING, STATUS_NONE, async_heat_periods, needs_setting
+from ..site.heat_meter import SOURCE_SETTING, STATUS_FOUND, STATUS_NONE, async_heat_periods, needs_setting
 from ..site.heat_zones import NO_ZONES, ZoneSources
 from ..site.house_view import (
     HOUSE_API_VERSION,
@@ -80,7 +80,7 @@ from ..site.house_view import (
     hour_starts,
     house_view,
 )
-from ..site.forecast_log import KIND_SUN
+from ..site.forecast_log import KIND_HEAT, KIND_HOUSE_MEDIAN, KIND_SUN
 from ..battery.plan_shadow import KIND_BATTERY, MIN_COVERED_SHARE
 from ..site.house_forecast import BASIS_GROSS
 from ..site.solar_correction import STATUS_LEARNING
@@ -264,6 +264,7 @@ def _heat(hass: HomeAssistant, controller: Any, read: Mapping[datetime, float] |
         setting_offered=needs_setting(heat.detected) or meter.source == SOURCE_SETTING,
         actual={**heat.combined_by_hour(), **(read or {})},
         forecast={} if split is None else split.heat.by_hour(),
+        band=forecast.learnt_band(KIND_HEAT, controller.demand.now()) if meter.status == STATUS_FOUND else None,
     )
 
 
@@ -905,6 +906,8 @@ def house_answer(
             tz=tracker.tz,
             log=forecast.log,
             forecast=forecast.forecast,
+            median=forecast.median,
+            house_band=forecast.learnt_band(KIND_HOUSE_MEDIAN, demand.now()),
             house_actual=actual,
             basis=basis,
             sources=HouseSources(
