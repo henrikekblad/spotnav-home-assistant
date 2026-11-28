@@ -77,9 +77,19 @@ describe("the Energy graph's money line", () => {
   });
 
   it("leaves out a part that does not cover the period's days, so a part of it never reads as the whole", () => {
-    // 13 of the month's 15 days reviewed: only the cost, which is the whole month's.
-    expect(periodMoneyLine("en", history("villa_month.json"))).toBe("November 2026: electricity 521 kr");
+    // 13 of the month's 15 days is the review's lag, so the month shows all; a year with 13 of 319 days shows the cost.
     expect(periodMoneyLine("en", history("villa_year.json"))).toBe("2026: electricity 521 kr");
+    expect(periodMoneyLine("en", history("villa_month.json"))).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+  });
+
+  it("lets the nightly review lag by two days, but not a day missing earlier or more than two", () => {
+    const month = history("villa_month.json");
+    const withDays = (battery: number, sun: number): HouseHistory => ({ ...month, review: { ...month.review!, battery_days: battery, sun_days: sun, period_days: 15 } });
+    // The last two days not yet reviewed: 13 of 15.
+    expect(periodMoneyLine("en", withDays(13, 13))).toBe("November 2026: electricity 521 kr · without battery 573 kr · the sun gave 91 kr");
+    // A day missing earlier in the period too: 12 of 15 hides the part.
+    expect(periodMoneyLine("en", withDays(12, 13))).toBe("November 2026: electricity 521 kr · the sun gave 91 kr");
+    expect(periodMoneyLine("en", withDays(13, 12))).toBe("November 2026: electricity 521 kr · without battery 573 kr");
   });
 
   it("shows the sun alone on a site without a battery, and nothing the site does not have", () => {
