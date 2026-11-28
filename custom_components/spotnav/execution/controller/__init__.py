@@ -9,6 +9,18 @@
   step restores the previous state.
 * A window boundary only starts or stops charging. It never extends or moves a window, and a
   target-state-of-charge stop is terminal for the plan.
+
+The package's parts: the class with its state and the read-only views of the core's session (`core.py`), and its
+mixins, each on that one state: the restore and the shutdown (`lifecycle.py`), the record (`record.py`), what it
+reads of the charger (`readings.py`), the watch of the charger's reports (`observation.py`), the car's connection
+(`connection.py`), the car ending a charge (`car_ended.py`), the car refusing the offered current
+(`car_refusal.py`), the plan's install (`install.py`) and windows (`windows.py`), the gate and the holds
+(`holds.py`), the start (`start.py`), the stop (`stop.py`), the charging current (`current.py`), load balancing's
+side (`balancing.py`), phase switching (`phases.py`), the sun's part (`solar.py`), what is decided again later
+(`retries.py`), the target (`target.py`), the top-off (`topping_off.py`), the core runner's feed (`core_feed.py`)
+and what only the diagnostics read (`diagnostics.py`). Beside them: the constants (`const.py`), the plan
+(`plan_record.py`), the validated readings (`values.py`), the record's shapes (`records.py`) and the answers
+(`results.py`). This module names them all, so every import of `execution.controller` keeps working.
 """
 
 from __future__ import annotations

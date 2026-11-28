@@ -11,7 +11,7 @@ section: Advanced
 > changed only by one pure decision. Names and fields below follow the code.
 
 For developers. Who owns a charger's charge, and which person intent holds, is one explicit record (`ChargeSession`)
-and one pure decision (`decide`). The controller (`execution/controller.py`) and the execution boundary
+and one pure decision (`decide`). The controller (`execution/controller/`) and the execution boundary
 (`execution/auto_execution.py`) feed every happening to the decision through a runner (`execution/session_runner.py`),
 act on the commands it decides and read ownership from the record. How it came to be is at the end.
 
