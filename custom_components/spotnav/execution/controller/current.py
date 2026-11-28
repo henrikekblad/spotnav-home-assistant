@@ -106,7 +106,8 @@ class Current:
     @callback
     def _setting_current_retry(self, _now: datetime | None = None) -> None:
         self._setting_retry_cancel = None
-        if not self._setting_write_owed or self._shut_down:
+        if not self._setting_write_owed or self._shut_down or self.hass.is_stopping:
+            # Home Assistant's stop cancels no point-in-time timer: no raise after load balancing shut down.
             return
         self._async_spawn(self.async_apply_setting_current(), "the changed charging current's write")
 
