@@ -169,6 +169,7 @@ from .pool.runtime import PoolSpaShadow
 from .pool.control import PoolSpaControl
 from .heat.control import HeatControl
 from .heat.runtime import HeatShadow
+from .site.site_capacity_controller.phases import async_delete_phase_conflict_issue
 from .site.site_capacity_controller import (
     async_release_held_charges,
     async_wait_for_shutdown,
@@ -1042,8 +1043,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await site.controller.async_shutdown()
         if entry.disabled_by is not None:
             # A disabled site does not come back by itself: as at a removal, a charge its load balancing held back is
-            # given back or forgotten, since no regulator resumes it.
+            # given back or forgotten, since no regulator resumes it, and its single-phase conflict issue goes.
             await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
+            async_delete_phase_conflict_issue(hass, entry.entry_id)
     elif (
         unloaded
         and entry.disabled_by is not None
@@ -1086,6 +1088,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             _LOGGER.warning("SpotNav site %s: removed while its last run was still handing back", entry.entry_id)
         # Its load balancing is gone with it: a charge it held back is given back or forgotten.
         await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
+        # Its single-phase conflict issue too (the unload before this left it, as for a reload).
+        async_delete_phase_conflict_issue(hass, entry.entry_id)
         await SiteHistory.async_remove_stored(hass, entry.entry_id)
         await DecisionRecorder.async_remove_stored(hass, entry.entry_id)
         await hass.async_add_executor_job(remove_archive, hass.config.config_dir, entry.entry_id)

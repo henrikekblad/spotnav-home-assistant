@@ -12,6 +12,8 @@ import math
 from collections.abc import Mapping
 from typing import Any, Literal
 
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from ...const import (
@@ -51,6 +53,23 @@ from ..site_capacity import (
 )
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
+
+#: The key in the single-phase conflict issue's data that holds the site's settings it was raised on
+#: (`_phase_settings_key`).
+_ISSUE_SETTINGS = "settings"
+
+
+def phase_conflict_issue_id(entry_id: str) -> str:
+    """The id of the site's single-phase conflict issue in Repairs."""
+    return f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_{entry_id}"
+
+
+@callback
+def async_delete_phase_conflict_issue(hass: HomeAssistant, entry_id: str) -> None:
+    """The site's single-phase conflict issue, gone for good: the site is removed or disabled. A reload and Home
+    Assistant's stop leave it; the site's next run takes it over (`_adopt_phase_conflict_issue`)."""
+    with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
+        ir.async_delete_issue(hass, DOMAIN, phase_conflict_issue_id(entry_id))
 
 
 class Phases:
@@ -184,28 +203,50 @@ class Phases:
             default=str,
         )
 
-    def _sync_phase_conflict_issue(self) -> None:
-        """The Repairs issue of `_single_phase_conflict`: raised once while it stands, gone when it no longer does."""
-        from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415 - kept beside its only use
+    def _adopt_phase_conflict_issue(self) -> None:
+        """A run of the site before this one (a reload) left its single-phase conflict issue standing: taken over, with
+        the settings it was raised on, so it stays while the site keeps them (`_phase_conflict_issue_carried`)."""
+        issue = None
+        with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
+            issue = ir.async_get(self.hass).async_get_issue(DOMAIN, phase_conflict_issue_id(self.entry_id))
+        if issue is None:
+            return
+        self._phase_conflict_issue_raised = True
+        settings = (issue.data or {}).get(_ISSUE_SETTINGS)
+        self._phase_conflict_issue_settings = settings if isinstance(settings, str) else None
 
-        issue_id = f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_{self.entry_id}"
-        charger_entry_id = None if self._closed else self._phase_conflict_charger
+    def _phase_conflict_issue_carried(self) -> bool:
+        """Whether the issue standing was raised on the settings the site has now, by a run before this one that this
+        run has not judged again yet (`PHASE_CONFLICT_HOLD_S`): the conflict stands until those settings change."""
+        settings = self._phase_conflict_issue_settings
+        return settings is not None and settings == self._phase_settings_key() and site_phase_count(self.config) == 1
+
+    def _sync_phase_conflict_issue(self) -> None:
+        """The Repairs issue of `_single_phase_conflict`: raised once while it stands, gone once the site's settings
+        resolve it. A shutdown leaves it as it is: a reload's next run takes it over and keeps it while the settings
+        are those it was raised on, also before that run has judged the conflict again; a removal or a disabling of the
+        site deletes it (`async_delete_phase_conflict_issue`)."""
+        if self._closed:
+            return
+        charger_entry_id = self._phase_conflict_charger
         if charger_entry_id is None:
-            if self._phase_conflict_issue_raised:
+            if self._phase_conflict_issue_raised and not self._phase_conflict_issue_carried():
                 self._phase_conflict_issue_raised = False
-                with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
-                    ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                self._phase_conflict_issue_settings = None
+                async_delete_phase_conflict_issue(self.hass, self.entry_id)
             return
         if self._phase_conflict_issue_raised:
             return
         site = self.hass.config_entries.async_get_entry(self.entry_id)
         charger = self.hass.config_entries.async_get_entry(charger_entry_id)
         self._phase_conflict_issue_raised = True
+        self._phase_conflict_issue_settings = self._phase_settings_key()
         with contextlib.suppress(Exception):  # the issue is words only: never in a decision's way
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
-                issue_id,
+                phase_conflict_issue_id(self.entry_id),
+                data={_ISSUE_SETTINGS: self._phase_conflict_issue_settings},
                 is_fixable=False,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key=SINGLE_PHASE_SITE_CONFLICT_ISSUE,

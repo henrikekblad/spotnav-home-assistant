@@ -37,6 +37,8 @@ class Life:
         loop, `_schedule_recompute`) and each charger controller's listener (a requested-current change need not
         change any HA state; at once, in step with the charger's own commands).
         """
+        # Before the first recompute: an issue a reload left standing is this run's to keep or delete.
+        self._adopt_phase_conflict_issue()
         self._recompute()
         self._timer_cancel = async_track_time_interval(
             self.hass,
@@ -167,7 +169,6 @@ class Life:
         looks). The heat control keeps looking until the hardware test is handed back (`_async_hand_back`). The
         chargers' start caps stay until the hand-back has ended (`release_start_caps`)."""
         self._closed = True
-        self._sync_phase_conflict_issue()
         self._cancel_probe_timer()
         for name in ("_history_cancel", "_phase_peaks_cancel", "_timer_cancel", "_state_listener_cancel",
                      "_report_listener_cancel"):
