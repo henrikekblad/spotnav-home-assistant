@@ -188,6 +188,12 @@ and a control code come first ([Becoming a tester](home-battery.md#becoming-a-te
 its storage command timeout (30 minutes, renewed); Huawei through the forcible charge services and the battery's
 power limits (installer password); SolaX through the integration's remote control, renewed by its autorepeat.
 
+**SolaX's hold.** A hold is the remote control's *Enabled No Discharge*. In SolaX Modbus 2026.11.04 that mode follows
+the house's load rather than the grid's balance, and with the sun above the house it can import about the sun's
+power from the grid while the battery charges (the integration's issue 2510). SpotNav hands a hold back when the
+battery charges while the site imports. Use SolaX Modbus 2026.11.04 or newer: the releases from 2026.10.2 to
+2026.11.03 broke the remote control modes with AC-coupled solar on Meter 2 (issue 2494).
+
 ## Ferroamp
 
 **Ferroamp (EnergyHub), untested.** Nothing is written until a hardware test has passed on the hub and its result was
