@@ -186,3 +186,44 @@ async def test_the_rate_a_fuse_look_writes_is_timed_from_the_reading(
     assert control.snapshot()["reaction"]["reason"] == "local_recipe_default"
     control._stop_fuse_watch()
     assert timedelta(0) <= dt_util.utcnow() - reading
+
+
+async def test_a_fuse_look_that_changed_nothing_is_not_started_again_for_the_same_why(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    control, _controller, _plant, headroom = await _charging(hass, monkeypatch, hass_storage)
+    headroom["a"] = (HEADROOM_MARGIN_A + RESTORE_HEADROOM_A) / 2
+    looks: list[int] = []
+
+    async def unchanged(self, now=None):
+        looks.append(1)
+
+    monkeypatch.setattr(BatteryControl, "async_look", unchanged)
+    assert control._fuse_check() == "lower"
+    await control._look_task
+    # The look left the state as it was: the same reading starts no second one, a changed state does.
+    assert control._fuse_check() is None and len(looks) == 1
+    executor = control.executor
+    executor.state = replace(executor.state, rate_kw=executor.state.rate_kw + 0.5)
+    assert control._fuse_check() == "lower"
+    await control._look_task
+    assert len(looks) == 2 and control.fuse_looks == {"lower": 2}
+    # Another why on the same state is asked for at once.
+    headroom["a"] = 0.0
+    assert control._fuse_check() == "hand_back"
+    await control._look_task
+    control._stop_fuse_watch()
+
+
+async def test_a_running_trial_only_asks_the_fuse_watch_for_the_hand_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    control, _controller, _plant, headroom = await _charging(hass, monkeypatch, hass_storage)
+    headroom["a"] = (HEADROOM_MARGIN_A + RESTORE_HEADROOM_A) / 2
+    control.trial = object()  # type: ignore[assignment]
+    assert control._fuse_check() is None
+    headroom["a"] = 0.0
+    assert control._fuse_check() == "hand_back"
+    control.trial = None
+    await control._look_task
+    control._stop_fuse_watch()
