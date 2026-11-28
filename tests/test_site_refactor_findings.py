@@ -3,9 +3,12 @@ repo), each pinned by the scenario that showed it."""
 
 from __future__ import annotations
 
+import logging
 from collections import deque
+from datetime import timedelta
 
 import pytest
+from freezegun import freeze_time
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -13,7 +16,10 @@ from custom_components.spotnav.execution.controller import RegulatedWrite
 from custom_components.spotnav.site.regulator import RegulatorDecision
 from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 from custom_components.spotnav.site.site_capacity_controller import START_CREDIT_S
-from custom_components.spotnav.site.site_capacity_controller.const import REASON_IMPORT_TARGET_PAUSED
+from custom_components.spotnav.site.site_capacity_controller.const import (
+    REASON_IMPORT_TARGET_PAUSED,
+    TARGET_NOT_APPLIED_TRACKER_STALLED,
+)
 from custom_components.spotnav.site.site_capacity_controller.state import RaiseCredit
 
 from .test_lb_start_credit import _halo
@@ -140,3 +146,50 @@ async def test_turning_active_control_off_forgets_failed_pauses_writes_and_reser
     assert controller._start_reservations == {}  # noqa: SLF001
     assert controller._solar_write_reservations == {}  # noqa: SLF001
     assert controller._regulator_write_reservations == {}  # noqa: SLF001
+
+
+# -- 4. the hour tracker's feed failing is told once, and the import target says why it holds nothing
+
+
+def _ours(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    """The site controller's own log records about the hour's measurement."""
+    return [
+        record
+        for record in caplog.records
+        if record.name.startswith("custom_components.spotnav.site") and "hour" in record.getMessage()
+    ]
+
+
+async def test_a_failing_hour_feed_warns_once_clears_itself_and_the_target_says_it_is_stalled(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from .test_import_target_hold import _HOUR, _charging, _world  # noqa: PLC0415 - its world, as it builds it
+
+    with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
+        world = await _world(hass, monkeypatch, frozen, "feed")
+        await world.step()
+        await _charging(world)
+        await world.run(5)
+        controller = world.halo.controller
+        assert controller.import_target_snapshot()["not_applied"] is None
+
+        def broken(*_args, **_kwargs) -> None:
+            raise RuntimeError("a demand component broke")
+
+        observe = controller.demand.observe
+        monkeypatch.setattr(controller.demand, "observe", broken)
+        caplog.clear()
+        caplog.set_level(logging.DEBUG, logger="custom_components.spotnav")
+        await world.run(70)
+
+        warnings = [r for r in _ours(caplog) if r.levelno == logging.WARNING]
+        assert len(warnings) == 1, [r.getMessage() for r in warnings]
+        assert controller.import_target_snapshot()["not_applied"] == TARGET_NOT_APPLIED_TRACKER_STALLED
+
+        monkeypatch.setattr(controller.demand, "observe", observe)
+        caplog.clear()
+        await world.run(2)
+
+        assert [r for r in _ours(caplog) if r.levelno == logging.INFO and "measured again" in r.getMessage()]
+        assert not [r for r in _ours(caplog) if r.levelno >= logging.WARNING]
+        assert controller.import_target_snapshot()["not_applied"] != TARGET_NOT_APPLIED_TRACKER_STALLED

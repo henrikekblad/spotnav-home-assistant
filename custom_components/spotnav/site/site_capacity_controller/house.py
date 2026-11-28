@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -42,42 +43,84 @@ class House:
     def _observe_demand(self) -> None:
         """Give the hour tracker this recompute's net grid power and the chargers' draw (at most every few seconds).
         A measurement only: it never raises into the recompute and nothing here decides anything (the import target
-        reads the hour it keeps, `_hold_to_import_target`)."""
+        reads the hour it keeps, `_hold_to_import_target`, and says it holds nothing while the feed fails,
+        `hour_feed_stalled`). Each part is kept apart, so one that fails never stops the others."""
         if not self.demand.due():
             return
-        try:
-            from ...execution.solar_execution import site_car_w, site_net_grid_w  # noqa: PLC0415 - it imports us
-            from ...pricing.price_source import site_demand_components, site_power_level  # noqa: PLC0415 - it imports the planner
-
-            grid_w = site_net_grid_w(self)
-            car_w = None if grid_w is None else site_car_w(self.hass, self, idle_unread_as_zero=True)
-            # A battery's discharge is kept beside the hour for an import target under `battery_first` only; its
-            # signed power on every site that reads one, for the house's whole load (`site/house_forecast.py`), and
-            # 0 on a site without one (`grid - car` is then the house less the sun).
-            discharge_w = self._battery_first_discharge()[1]
-            battery_set, battery_w = self._battery_live_w()
-            if battery_w is not None:
-                # On the AC side, the meter's: a battery read at the battery (DC) leaves the inverter's loss out of
-                # the house (`battery/conversion_loss.py`).
-                battery_w = self._battery_ac_w(battery_w, grid_w)
-            self.demand.observe(
-                grid_w,
-                car_w,
-                self.demand_zone(),
-                discharge_w,
-                target=self._target_mark(),
-                components=lambda: site_demand_components(self.hass, self.entry_id),
-                outdoor_c=self.house_forecast.outdoor_c(),
-                battery_w=battery_w if battery_set else 0.0,
-                power_level=lambda: site_power_level(self.hass, self.entry_id),
-            )
-            self.house_forecast.tick()
-            self.sun_review.tick()
-            self.demand_ceiling.refresh(self.demand.now())
-        except Exception:  # noqa: BLE001 - a measurement must never disturb the site
-            _LOGGER.debug("SpotNav site %s: the hour's import could not be measured", self.entry_id, exc_info=True)
+        self._hour_feed_part("hour", self._feed_hour)
+        self._hour_feed_part("house_forecast", self.house_forecast.tick)
+        self._hour_feed_part("sun_review", self.sun_review.tick)
+        self._hour_feed_part("demand_ceiling", lambda: self.demand_ceiling.refresh(self.demand.now()))
         if self.demand.backfill_due():
             self.async_start_backfill()
+
+    def _feed_hour(self) -> None:
+        """This recompute's readings to the hour tracker (`SiteDemand.observe`)."""
+        from ...execution.solar_execution import site_car_w, site_net_grid_w  # noqa: PLC0415 - it imports us
+        from ...pricing.price_source import site_demand_components, site_power_level  # noqa: PLC0415 - it imports the planner
+
+        grid_w = site_net_grid_w(self)
+        car_w = None if grid_w is None else site_car_w(self.hass, self, idle_unread_as_zero=True)
+        # A battery's discharge is kept beside the hour for an import target under `battery_first` only; its
+        # signed power on every site that reads one, for the house's whole load (`site/house_forecast.py`), and
+        # 0 on a site without one (`grid - car` is then the house less the sun).
+        discharge_w = self._battery_first_discharge()[1]
+        battery_set, battery_w = self._battery_live_w()
+        if battery_w is not None:
+            # On the AC side, the meter's: a battery read at the battery (DC) leaves the inverter's loss out of
+            # the house (`battery/conversion_loss.py`).
+            battery_w = self._battery_ac_w(battery_w, grid_w)
+        self.demand.observe(
+            grid_w,
+            car_w,
+            self.demand_zone(),
+            discharge_w,
+            target=self._target_mark(),
+            components=lambda: site_demand_components(self.hass, self.entry_id),
+            outdoor_c=self.house_forecast.outdoor_c(),
+            battery_w=battery_w if battery_set else 0.0,
+            power_level=lambda: site_power_level(self.hass, self.entry_id),
+        )
+
+    def _hour_feed_part(self, part: str, run: Callable[[], object]) -> None:
+        """Run one part of the hour's measurement. A failure is told once at WARNING, with its traceback, and counted;
+        while it lasts the same failure is logged at DEBUG only; the first run that works again says so and clears it.
+        Broad on purpose: the parts read other integrations' entities and the price sources, and a measurement must
+        never disturb the site."""
+        try:
+            run()
+        except Exception:  # noqa: BLE001 - a measurement must never disturb the site; told once, then counted
+            failures = self._hour_feed_failures.get(part, 0) + 1
+            self._hour_feed_failures[part] = failures
+            if failures == 1:
+                _LOGGER.warning(
+                    "SpotNav site %s: the hour's import could not be measured (%s); told again once it works",
+                    self.entry_id,
+                    part,
+                    exc_info=True,
+                )
+            else:
+                _LOGGER.debug(
+                    "SpotNav site %s: the hour's import still cannot be measured (%s, %d in a row)",
+                    self.entry_id,
+                    part,
+                    failures,
+                    exc_info=True,
+                )
+            return
+        failures = self._hour_feed_failures.pop(part, None)
+        if failures is not None:
+            _LOGGER.info(
+                "SpotNav site %s: the hour's import is measured again (%s, after %d failures)",
+                self.entry_id,
+                part,
+                failures,
+            )
+
+    @property
+    def hour_feed_stalled(self) -> bool:
+        """Whether the hour tracker has not been fed since its feed began to fail (`_observe_demand`)."""
+        return "hour" in self._hour_feed_failures
 
     @callback
     def async_start_backfill(self) -> bool:

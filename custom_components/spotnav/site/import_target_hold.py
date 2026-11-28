@@ -40,6 +40,9 @@ from .import_target import (
     later_departure,
     lowering_floor_a,
     member_w,
+    NOT_APPLIED_GAP,
+    NOT_APPLIED_NO_HOUR,
+    NOT_APPLIED_NO_READING,
     plan_remaining_kwh,
     RISK_LEAVE_KWH,
     share_budget,
@@ -63,6 +66,7 @@ from .site_capacity_controller import (
     TARGET_NOT_APPLIED_BATTERY_UNKNOWN,
     TARGET_NOT_APPLIED_LOAD_BALANCING_OFF,
     TARGET_NOT_APPLIED_OUTSIDE_LEVEL,
+    TARGET_NOT_APPLIED_TRACKER_STALLED,
     TARGET_STATE_APPLIED,
     TARGET_STATE_OFF,
     TargetRisk,
@@ -142,6 +146,12 @@ class ImportTargetHold:
             self._shed(now, None, [], lasting=True)
             return decisions
         budget, reason = self._import_target_budget(self._site._target_effective.kw, now)
+        if (
+            reason in (NOT_APPLIED_NO_HOUR, NOT_APPLIED_NO_READING, NOT_APPLIED_GAP)
+            and self._site.hour_feed_stalled
+        ):
+            # The hour cannot be measured because its feed fails (`_observe_demand`), not for want of a reading.
+            reason = TARGET_NOT_APPLIED_TRACKER_STALLED
         self._site._target_not_applied = reason
         self._site._note_target_state(TARGET_STATE_APPLIED if reason is None else reason)
         if budget is None:

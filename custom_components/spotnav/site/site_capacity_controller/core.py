@@ -293,6 +293,9 @@ class SiteCapacityController(
         # by a decision; the year review sets its listener (`year_review/runtime.py`).
         self.overload_episodes = OverloadEpisodes()
         self._demand_zone: tuple[float, str] | None = None
+        # Each part of `_observe_demand` failing now (the hour's feed, the house forecast, the sun review, the demand
+        # ceiling) -> how many recomputes in a row it failed: told once at WARNING, again once it works.
+        self._hour_feed_failures: dict[str, int] = {}
         # The import target (`_hold_to_import_target`), as of the last recompute: the hour's budget (`None` while not
         # applied, and why), what it does to each charger, and which chargers' decisions it lowered. Per charger the
         # hour the target paused it in (it stays paused until the next) and the departure it set the target aside
