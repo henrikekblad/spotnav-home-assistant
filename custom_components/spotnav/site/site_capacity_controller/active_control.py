@@ -4,7 +4,7 @@ back given back), and what it did, logged once per change and kept in the decisi
 from __future__ import annotations
 
 import logging
-from typing import Any, Literal
+from typing import Any, Literal, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -20,10 +20,15 @@ from .const import (
 from .state import ChargerRestoreReport, RestoreReport, SiteControllerClosed
 from .helpers import async_release_held_charges
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class ActiveControl:
+class ActiveControl(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _log_active_control_outcome(

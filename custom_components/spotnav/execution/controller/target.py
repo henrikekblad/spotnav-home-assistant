@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback, Event, EventStateChangedData, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
@@ -27,11 +27,17 @@ from ..target_stop import (
 from ...core import events as core_events
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_STOP
+from .decide import target as decide
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class Target:
+class Target(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def _async_enforce_target(self) -> bool:
@@ -146,10 +152,11 @@ class Target:
             record is None
             or plan is None
             or plan.target_soc_percent is None
-            or to_vehicle_limit
-            or reading is None
-            or reading.soc_percent is None
-            or reading.soc_percent < plan.target_soc_percent
+            or not decide.stop_may_stand(
+                plan_target=plan.target_soc_percent,
+                to_vehicle_limit=to_vehicle_limit,
+                reading=reading,
+            )
         ):
             return None
         lapse = target_stop_lapse(
@@ -166,19 +173,9 @@ class Target:
         """A reading (not an estimate) taken after the car was asked, below the target: the ask is answered, and
         the car is asked again only once the estimate has moved on (`confirm_estimate`)."""
         check = self._estimate_check
-        if (
-            check is None
-            or check.answered
-            or reading is None
-            or reading.estimated
-            or reading.soc_percent is None
-            or reading.age_s is None
-            or reading.vehicle_id != check.vehicle_id
-            or reading.soc_percent >= target
+        if check is None or reading is None or not decide.estimate_answered(
+            check, reading, target=target, now=dt_util.utcnow()
         ):
-            return
-        read_at = dt_util.utcnow() - timedelta(seconds=reading.age_s)
-        if read_at < check.asked_at:
             return
         _LOGGER.info(
             "SpotNav charger %s: the car read %s%% after it was asked, below the target %s%%; charging on",
@@ -234,11 +231,10 @@ class Target:
         """Look again when the wait for the asked reading is over: a register that moves seldom would otherwise
         leave the decision waiting for its next step."""
         self._cancel_estimate_check_timer()
-        check = self._estimate_check
-        if check is None or check.answered or not check.refreshable or self._shut_down:
-            return
-        left = ESTIMATE_CONFIRM_WAIT_S - (dt_util.utcnow() - check.asked_at).total_seconds()
-        if left < 0:
+        left = decide.estimate_wait_left_s(
+            self._estimate_check, now=dt_util.utcnow(), wait_s=ESTIMATE_CONFIRM_WAIT_S, shut_down=self._shut_down
+        )
+        if left is None:
             return
 
         @callback
@@ -297,20 +293,14 @@ class Target:
                 stood.get("at"),
             )
             return await self._automatic_stop_locked("the target's stop", clear_schedule=True)
-        self._target_stop = {
-            "at": dt_util.utcnow().isoformat(),
-            "soc_percent": reading.soc_percent if reading else None,
-            "target_soc_percent": self.plan.target_soc_percent if self.plan else None,
-            "source": reading.source if reading else None,
-            "vehicle_id": reading.vehicle_id if reading else None,
-            "reading_age_s": reading.age_s if reading else None,
-            # Which evidence ended the charge: a fresh reading, or the delivered-energy estimate
-            # (target plus margin) when no fresh reading arrived.
-            "estimated": bool(reading.estimated) if reading else False,
-            "basis": "estimate" if reading is not None and reading.estimated else "reading",
-            # The car had stopped taking the charge by itself (`_async_plan_car_ended`).
-            "car_ended": car_ended,
-        }
+        # Which evidence ended the charge (a fresh reading, or the delivered-energy estimate when no fresh reading
+        # arrived), and whether the car had stopped taking the charge by itself (`_async_plan_car_ended`).
+        self._target_stop = decide.target_stop_record(
+            reading,
+            target=self.plan.target_soc_percent if self.plan else None,
+            car_ended=car_ended,
+            now=dt_util.utcnow(),
+        )
         _LOGGER.info(
             "SpotNav charger %s: target %s%% reached on %s (%s%%, %s)%s, stopping",
             self.entry_id,
@@ -322,7 +312,7 @@ class Target:
         )
         self._record_completion(
             # A charge to the car's own limit that the car ended is the car being full, as a top-off's end is.
-            "vehicle_full" if car_ended and self.charges_to_vehicle_limit() else "target",
+            decide.target_completion(car_ended=car_ended, to_vehicle_limit=car_ended and self.charges_to_vehicle_limit()),
             target_soc_percent=self._target_stop["target_soc_percent"],
             soc_percent=self._target_stop["soc_percent"],
             # What the level is: a reading or the estimate from delivered energy, and how old the reading

@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from functools import partial
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -17,17 +17,22 @@ from ..import_target import HourBudget
 from ...planning.auto_settings import MANUAL_START
 from ...runtime import controller_for, domain_data, preview_for
 from .const import (
-    ACKNOWLEDGED_TAKES_WHAT_FITS, ERROR_NO_IMPORT_TARGET, ERROR_STALE_DEPARTURE, RELEASE_END_CHARGE_ENDED,
-    RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON, RELEASE_END_UNPLUGGED,
+    ACKNOWLEDGED_TAKES_WHAT_FITS, ERROR_NO_IMPORT_TARGET, ERROR_STALE_DEPARTURE, RELEASE_END_DEPARTURE_CHANGED,
 )
+from .decide.target import later_end, release_end
 from .helpers import (
     _aware_instant, _log_replan_failure, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
 )
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class TargetRelease:
+class TargetRelease(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     async def _async_load_released(self) -> None:
@@ -112,21 +117,17 @@ class TargetRelease:
         cannot report the plug, or a car that is full, does not keep it into the next day."""
         charger_controller = controller_for(self.hass, charger_entry_id)
         unplugged = charger_controller is not None and charger_controller.adapter.vehicle_connected() is False
-        if unplugged:
-            return RELEASE_END_UNPLUGGED
-        since = _unplug_release_since(departure)
-        if since is not None:
-            ended = None if charger_controller is None else getattr(charger_controller, "car_ended_at", None)
-            if isinstance(ended, datetime) and ended > since:
-                return RELEASE_END_CHARGE_ENDED
-            return RELEASE_END_NOON if now >= unplug_release_latest(since) else None
-        moment = _aware_instant(departure)
-        if moment is None or moment <= now:
-            return RELEASE_END_DEPARTURE_PASSED
+        since = None if unplugged else _unplug_release_since(departure)
         plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
-        if plan is None or plan.departure != departure:
-            return RELEASE_END_DEPARTURE_CHANGED
-        return None
+        return release_end(
+            unplugged=unplugged,
+            unplug_since=since,
+            car_ended_at=None if charger_controller is None else getattr(charger_controller, "car_ended_at", None),
+            unplug_latest=None if since is None else unplug_release_latest(since),
+            departure_at=None if unplugged or since is not None else _aware_instant(departure),
+            plan_departure_is_this=plan is not None and plan.departure == departure,
+            now=now,
+        )
 
     def _prune_released(self, now: datetime) -> None:
         """A person's set-aside, and one the plan's choice made, end as `_release_end` says. A person's set-aside
@@ -181,15 +182,14 @@ class TargetRelease:
         """Why a "Later departure" has ended, else `None`: the later departure passed, the car was unplugged, or the
         plan is for neither the departure moved (not yet made again) nor the later one (another departure was set)."""
         charger_controller = controller_for(self.hass, charger_entry_id)
-        if charger_controller is not None and charger_controller.adapter.vehicle_connected() is False:
-            return RELEASE_END_UNPLUGGED
-        if to <= now:
-            return RELEASE_END_DEPARTURE_PASSED
         plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
-        departure = None if plan is None or not plan.departure else _aware_instant(plan.departure)
-        if departure is None or departure not in (moved, to):
-            return RELEASE_END_DEPARTURE_CHANGED
-        return None
+        return later_end(
+            unplugged=charger_controller is not None and charger_controller.adapter.vehicle_connected() is False,
+            moved=moved,
+            to=to,
+            plan_departure=None if plan is None or not plan.departure else _aware_instant(plan.departure),
+            now=now,
+        )
 
     def _dropped_by_a_start(self, charger_entry_id: str, departure: str, now: datetime) -> bool:
         """Whether a person's set-aside until `departure` (still ahead, the car still plugged in) lost its plan to a

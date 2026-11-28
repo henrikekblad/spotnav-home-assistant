@@ -3,7 +3,7 @@ them, and their switched current learnt from their reading or from the site's st
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -14,7 +14,13 @@ from ..site_capacity import DirectPhaseMeasurement, PhaseName, PHASES, PhaseValu
 from .const import SWITCH_EDGE_COMMAND_S, SWITCHED_FALLBACK_MAXIMUM_A
 
 
-class Switched:
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
+
+class Switched(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _switched_own_reading(self, charger_controller: Any, phases: int) -> tuple[float, float] | None:

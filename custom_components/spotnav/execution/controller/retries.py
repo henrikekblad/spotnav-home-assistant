@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from homeassistant.core import callback, HassJob
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
@@ -30,19 +31,27 @@ from .const import (
     UNHELD_CHECK_S,
     UNHELD_CHECK_TRIES,
 )
+from .decide import retries as decide
+
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
+#: The log levels `decide.owed_log_level` names.
+_LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING}
 
 
-class Retries:
+class Retries(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _start_retry_limit(self) -> int:
         """How many times a window's start is sent again: once on a charger whose start button toggles (Webasto's
         start presses its stop first), else once per `START_RETRY_AFTER_S`."""
-        if getattr(self.adapter.path, "kind", None) == PATH_BUTTONS_TOGGLE:
-            return 1
-        return len(START_RETRY_AFTER_S)
+        return decide.start_retry_limit(
+            toggle_buttons=getattr(self.adapter.path, "kind", None) == PATH_BUTTONS_TOGGLE, sequence=START_RETRY_AFTER_S
+        )
 
     def _arm_start_retry(self) -> None:
         """A window's start is about to go out: decide it again later should the charger not charge
@@ -63,11 +72,17 @@ class Retries:
         """The next retry's appointment, or none once the last went out (the sequence stays, so this window's start
         is not retried afresh until something ends it)."""
         self._clear_start_retry_timer()
-        since = self._start_retry_since
-        if since is None or self._shut_down or self._start_retry_count >= self._start_retry_limit():
+        if self._shut_down:
             return
-        due = since + timedelta(seconds=START_RETRY_AFTER_S[self._start_retry_count])
-        delay = max(0.0, (due - dt_util.utcnow()).total_seconds())
+        delay = decide.start_retry_delay_s(
+            since=self._start_retry_since,
+            count=self._start_retry_count,
+            limit=self._start_retry_limit(),
+            sequence=START_RETRY_AFTER_S,
+            now=dt_util.utcnow(),
+        )
+        if delay is None:
+            return
         self._start_retry_cancel = async_call_later(
             self.hass,
             delay,
@@ -110,41 +125,7 @@ class Retries:
         """Why a window's start is not sent again now (the sequence ends), or `None`. The retry itself is the
         plug-in's start (`_plug_in_start_locked`), which checks the window, the target, the top-off, Auto's gate, who
         else owns the charger, the car ending it, the car being there, a Start on its way and load balancing again."""
-        if not allowed or not self._automatic_permitted(AUTOMATIC_START):
-            return "auto_paused"
-        if self.charging:
-            return "charging"
-        window_end = self._open_window_end()
-        if window_end is None or window_end != self._start_retry_window_end or self.top_off_until is not None:
-            return "window_over"
-        if self.adapter.vehicle_connected() is False:
-            return "unplugged"
-        if self.adapter.held_by_charger():
-            # The charger's own scheduler or load balancer took the start and holds it: sending it again releases
-            # nothing.
-            return "held_by_charger"
-        if self.charger_disabled:
-            return "charger_disabled"
-        if self.adapter.connection()[0] == CONNECTION_FINISHED:
-            # The car finished (or the charger wants it replugged): a start does not change that.
-            return "finished"
-        status = self.charge_progress_facts().connector_status
-        if status is not None and status.lower() == "suspendedev":
-            # The car refuses the charge (full, or its own timer): sending the start again does not change that.
-            return "car_refuses"
-        if self._balancing.paused:
-            # Load balancing holds the charge back: its regulator resumes it, with its own margin and dwell.
-            return "balancing_paused"
-        if self._hold_blocked():
-            return "owned_elsewhere"
-        if self._car_ended_hold()[0]:
-            return "car_ended"
-        if self._control_on:
-            # The charge control already reads on while the charger idles: no stop-and-start kick is sent.
-            return "control_on"
-        if not self.adapter.ready():
-            return "not_ready"
-        return None
+        return decide.start_retry_refused(_StartRetryView(self, allowed))
 
     async def _async_retry_window_start(self) -> None:
         """Decide a window's start again, as a plug-in inside the window decides it, under the boundary's lock and
@@ -216,21 +197,7 @@ class Retries:
         reached). Only with the car known plugged in and the charge control read off, and only while the stopped
         state is SpotNav's own (`_own_stop`): a charge seen since, or a person's stop, makes it somebody else's.
         `None` while a command of ours is on its way: nothing can be said yet."""
-        if self._shut_down or self.plan is None or self.top_off_until is not None or self._open_window_end() is None:
-            return False
-        session = self._runner.session
-        if self._stop_in_flight or self._start_in_flight or self.start_pending or session.pending:
-            return None
-        return (
-            not session.balancing_paused
-            and self._start_retry_since is None
-            and self._own_stop
-            and session.owner == OWNER_NONE
-            and self._control_observation is False
-            and not self._control_on
-            and self.adapter.vehicle_connected() is True
-            and self.plan_expects_charge
-        )
+        return decide.window_charge_unheld(_UnheldView(self))
 
     @callback
     def _async_unheld_check_callback(self, _now: datetime) -> None:
@@ -244,20 +211,29 @@ class Retries:
         if self.hass.is_stopping:
             return
         unheld = self._window_charge_unheld()
-        if unheld is None:
-            self._unheld_check_tries += 1
-            if self._unheld_check_tries < UNHELD_CHECK_TRIES:
-                self._arm_unheld_check(again=True)
+        window_end = self._open_window_end() if unheld else None
+        step = decide.unheld_step(
+            unheld,
+            tries=self._unheld_check_tries,
+            max_tries=UNHELD_CHECK_TRIES,
+            own_stop=self._own_stop,
+            control_observation=self._control_observation,
+            relooked=self._unheld_check_relooked,
+            window_end=window_end,
+            restarted_window_end=self._unheld_restart_window_end,
+        )
+        self._unheld_check_tries = step.tries
+        if step.action == "again":
+            self._arm_unheld_check(again=True)
             return
-        self._unheld_check_tries = 0
-        if not unheld:
-            if self._own_stop and self._control_observation is True and not self._unheld_check_relooked:
-                # A slow charger still reads on after our pause: looked at once more.
-                self._unheld_check_relooked = True
-                self._arm_unheld_check(again=True)
+        if step.action == "relook":
+            # A slow charger still reads on after our pause: looked at once more.
+            self._unheld_check_relooked = True
+            self._arm_unheld_check(again=True)
             return
-        window_end = self._open_window_end()
-        if window_end == self._unheld_restart_window_end:
+        if step.action == "nothing":
+            return
+        if step.action == "once_only":
             # Once per window: a charge that keeps being stopped waits for the regulator or the next window.
             _LOGGER.debug(
                 "SpotNav charger %s: the window's start was already decided again once; not again", self.entry_id
@@ -317,13 +293,19 @@ class Retries:
         self._stop_check_cancel = None
         sent_at = self._stop_check_sent_at
         self._stop_check_sent_at = None
-        if sent_at is None or self._shut_down or not self.charging or self._stop_sent_at != sent_at:
-            return
-        started = self._start_sent_at
-        if started is not None and started >= sent_at:
+        check = decide.stop_check(
+            check_sent_at=sent_at,
+            stop_sent_at=self._stop_sent_at,
+            shut_down=self._shut_down,
+            charging=sent_at is not None and not self._shut_down and self.charging,
+            start_sent_at=self._start_sent_at,
+            tries=self._stop_check_tries,
+            max_tries=STOP_CHECK_TRIES,
+        )
+        if check == "none":
             return
         what = self._stop_check_what
-        if self._stop_check_tries >= STOP_CHECK_TRIES:
+        if check == "given_up":
             _LOGGER.warning(
                 "SpotNav charger %s: %s went out, but the charger still charges %ss later; it was decided again %s "
                 "times, and is left to the next report or plan",
@@ -390,9 +372,9 @@ class Retries:
             return
         now = dt_util.utcnow()
         self._owed_since = now
-        ended = self._owed_ended_at
-        same_outage = ended is not None and (now - ended).total_seconds() < OWED_OUTAGE_GAP_S
-        self._owed_waits = self._owed_waits + 1 if same_outage else 1
+        wait = decide.owed_wait(now=now, last_ended_at=self._owed_ended_at, gap_s=OWED_OUTAGE_GAP_S, waits=self._owed_waits)
+        same_outage = wait.same_outage
+        self._owed_waits = wait.waits
         offline = self.adapter.offline()
         why = (
             "the charger is offline (its entities are unavailable)"
@@ -401,7 +383,7 @@ class Retries:
         )
         # An integration that has not loaded (right after a restart) loads within seconds: told at info level, and
         # warned of only if it is still not ready `OWED_NOT_LOADED_WARN_S` later (`_owed_tick`).
-        level = logging.DEBUG if same_outage else logging.WARNING if offline else logging.INFO
+        level = _LEVELS[decide.owed_log_level(same_outage=same_outage, offline=offline)]
         entry_id = self.entry_id
         # Kept with this wait's watch, not on the controller: the warning still due for a wait told at info level.
         quiet: list[str] = (
@@ -454,25 +436,34 @@ class Retries:
         since = self._owed_since
         if since is None or self._shut_down or self._owed_settling:
             return
-        if not self.commands_owed:
+        ready = self.commands_owed and self._charger_ready()
+        tick = decide.owed_tick(
+            since=since,
+            shut_down=self._shut_down,
+            settling=self._owed_settling,
+            owed_command=self._owed_command,
+            owed_current=self._owed_current,
+            ready=ready,
+            current_ready=ready and self._owed_current and self.adapter.current_ready(),
+            now=dt_util.utcnow(),
+            give_up_s=OWED_GIVE_UP_S,
+            window_open=self.plan is not None and self._open_window_end() is not None,
+        )
+        if tick.action == "cancel":
             # What was owed went out meanwhile (a later start wrote the current).
             self._cancel_owed()
             return
-        ready = self._charger_ready()
-        if quiet and not ready and (dt_util.utcnow() - since).total_seconds() >= OWED_NOT_LOADED_WARN_S:
+        if quiet and decide.owed_late_warning_due(
+            ready=ready, since=since, now=dt_util.utcnow(), warn_s=OWED_NOT_LOADED_WARN_S
+        ):
             # Told at info level when it began (`_owe`); still not ready, it is warned of once.
             _LOGGER.warning("%s", quiet.pop())
-        command = self._owed_command and ready
-        current = self._owed_current and ready and self.adapter.current_ready()
-        if command or current:
-            self._owed_command = self._owed_command and not command
+        if tick.action == "settle":
+            self._owed_command = self._owed_command and not tick.command
             self._owed_settling = True
-            self._async_spawn(self._async_settle_owed(command, current), "the owed command")
+            self._async_spawn(self._async_settle_owed(tick.command, tick.current), "the owed command")
             return
-        if (dt_util.utcnow() - since).total_seconds() >= OWED_GIVE_UP_S:
-            if self._owed_command and self.plan is not None and self._open_window_end() is not None:
-                # A window of the plan is still open: its start is owed until the window ends, not given up on.
-                return
+        if tick.action == "give_up":
             self._cancel_owed()
             _LOGGER.warning(
                 "SpotNav charger %s: the charger did not become ready within %s minutes; the command it was owed "
@@ -499,16 +490,156 @@ class Retries:
                 current = current and self._owed_current
                 self._owed_current = self._owed_current and not current
                 amps = self._requested_current_a
-                if (
-                    current
-                    and amps is not None
-                    and self._owner_origin is not None
-                    and not self._balancing.paused
-                    and self.adapter.capabilities.set_current
+                if decide.owed_current_written(
+                    current=current,
+                    amps=amps,
+                    origin=self._owner_origin,
+                    balancing_paused=self._balancing.paused,
+                    can_set=current and self.adapter.capabilities.set_current,
                 ):
+                    assert amps is not None
                     await self._async_assign_current_outcome(amps, reason=WRITE_SESSION_START, capped=True)
                 self._notify()
         finally:
             self._owed_settling = False
             if not self.commands_owed:
                 self._cancel_owed()
+
+
+class _StartRetryView:
+    """The facts a window start's retry reads (`decide.StartRetryFacts`), each read from the controller only when the
+    rule asks for it."""
+
+    __slots__ = ("_allowed", "_controller")
+
+    def __init__(self, controller: ChargerHost, allowed: bool) -> None:
+        self._controller = controller
+        self._allowed = allowed
+
+    @property
+    def allowed(self) -> bool:
+        return self._allowed and self._controller._automatic_permitted(AUTOMATIC_START)
+
+    @property
+    def charging(self) -> bool:
+        return self._controller.charging
+
+    @property
+    def window_end(self) -> datetime | None:
+        return self._controller._open_window_end()
+
+    @property
+    def retry_window_end(self) -> datetime | None:
+        return self._controller._start_retry_window_end
+
+    @property
+    def top_off(self) -> bool:
+        return self._controller.top_off_until is not None
+
+    @property
+    def connected(self) -> bool | None:
+        return self._controller.adapter.vehicle_connected()
+
+    @property
+    def held_by_charger(self) -> bool:
+        return self._controller.adapter.held_by_charger()
+
+    @property
+    def charger_disabled(self) -> bool:
+        return self._controller.charger_disabled
+
+    @property
+    def finished(self) -> bool:
+        return self._controller.adapter.connection()[0] == CONNECTION_FINISHED
+
+    @property
+    def connector_status(self) -> str | None:
+        return self._controller.charge_progress_facts().connector_status
+
+    @property
+    def balancing_paused(self) -> bool:
+        return self._controller._balancing.paused
+
+    @property
+    def hold_blocked(self) -> bool:
+        return self._controller._hold_blocked()
+
+    @property
+    def car_ended_holds(self) -> bool:
+        return self._controller._car_ended_hold()[0]
+
+    @property
+    def control_on(self) -> bool:
+        return self._controller._control_on
+
+    @property
+    def ready(self) -> bool:
+        return self._controller.adapter.ready()
+
+
+class _UnheldView:
+    """The facts the look at a charge load balancing stopped reads (`decide.UnheldFacts`), each read from the
+    controller only when the rule asks for it."""
+
+    __slots__ = ("_controller",)
+
+    def __init__(self, controller: ChargerHost) -> None:
+        self._controller = controller
+
+    @property
+    def shut_down(self) -> bool:
+        return self._controller._shut_down
+
+    @property
+    def plan(self) -> bool:
+        return self._controller.plan is not None
+
+    @property
+    def top_off(self) -> bool:
+        return self._controller.top_off_until is not None
+
+    @property
+    def window_open(self) -> bool:
+        return self._controller._open_window_end() is not None
+
+    @property
+    def command_on_its_way(self) -> bool:
+        controller = self._controller
+        return bool(
+            controller._stop_in_flight
+            or controller._start_in_flight
+            or controller.start_pending
+            or controller._runner.session.pending
+        )
+
+    @property
+    def balancing_paused(self) -> bool:
+        return self._controller._runner.session.balancing_paused
+
+    @property
+    def start_retry_running(self) -> bool:
+        return self._controller._start_retry_since is not None
+
+    @property
+    def own_stop(self) -> bool:
+        return self._controller._own_stop
+
+    @property
+    def nobodys(self) -> bool:
+        return self._controller._runner.session.owner == OWNER_NONE
+
+    @property
+    def control_observation(self) -> bool | None:
+        return self._controller._control_observation
+
+    @property
+    def control_on(self) -> bool:
+        return self._controller._control_on
+
+    @property
+    def connected(self) -> bool | None:
+        return self._controller.adapter.vehicle_connected()
+
+    @property
+    def plan_expects_charge(self) -> bool:
+        return self._controller.plan_expects_charge

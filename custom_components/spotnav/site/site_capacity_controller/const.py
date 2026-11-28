@@ -6,7 +6,12 @@ from datetime import timedelta
 
 from ...const import DOMAIN
 from ..import_target import ACTION_UNHELD
-from ..regulator import MAGNITUDE_RAISE_REASON
+from .decide.reasons import (  # noqa: F401 - the regulator's reasons the decisions read live beside them
+    DIRECTION_UNKNOWN_REASONS, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_HELD_STILL_NO_RAISE,
+    REASON_IMPORT_TARGET_HELD, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE,
+    RELEASE_END_CHARGE_ENDED, RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON,
+    RELEASE_END_TARGET_REMOVED, RELEASE_END_UNPLUGGED,
+)
 
 
 # Rolling window per phase for consecutive-direction confirmation; longer than
@@ -93,13 +98,6 @@ LIMIT_CAUSE_MEASUREMENT_LOST = "measurement_lost"
 #: the next clock hour (`balancing_pause`).
 LIMIT_CAUSE_IMPORT_TARGET = "import_target"
 
-#: The import target's two decisions (`site/regulator.py`): a lowering, never an overload's.
-REASON_IMPORT_TARGET_HELD = "import_target_held"
-
-REASON_IMPORT_TARGET_PAUSED = "import_target_paused"
-
-IMPORT_TARGET_REASONS = frozenset({REASON_IMPORT_TARGET_HELD, REASON_IMPORT_TARGET_PAUSED})
-
 #: Why the import target is not applied besides the hour itself (`site/import_target.py` names the rest).
 TARGET_NOT_APPLIED_LOAD_BALANCING_OFF = "load_balancing_off"
 
@@ -159,25 +157,8 @@ TARGET_HOUSE_HOURS = 24
 #: What a charger's minute row says the import target does to it (`import_target_charger_row`).
 TARGET_ROW_ACTIONS = {ACTION_UNHELD: "exempt"}
 
-#: The regulator kept a charger where it was rather than raise it on a phase whose active power sits still
-#: (`regulator._decide_phase`'s `held_still`); no yield step, probe or resume raises it either.
-REASON_HELD_STILL_NO_RAISE = "held_still_no_raise"
-
 #: Where a release of the import target came from (`async_release_import_target`'s `source`, in the change log).
 RELEASE_SOURCE_PLAN = "plan"
-
-#: Why a release ended (`_release_end`, in the change log).
-RELEASE_END_DEPARTURE_PASSED = "departure_passed"
-
-RELEASE_END_UNPLUGGED = "unplugged"
-
-RELEASE_END_CHARGE_ENDED = "charge_ended"
-
-RELEASE_END_NOON = "noon"
-
-RELEASE_END_DEPARTURE_CHANGED = "departure_changed"
-
-RELEASE_END_TARGET_REMOVED = "target_removed"
 
 #: The import target's state as the change log tells its transitions: off (no target), applied, or why not.
 TARGET_STATE_OFF = "off"
@@ -193,23 +174,6 @@ MEASUREMENT_LOST_ABOVE_MINIMUM_A = 1.0
 #: begins its own grid charge at a quarter-hour's boundary reads a few hundred watts at first and its full power
 #: seconds later.
 BATTERY_RISE_WINDOW_S = 60.0
-
-#: The regulator decision a charger whose own reading is too old to decide on gets (`site/regulator.py`). An OCPP
-#: charger sends no meter values while no transaction runs, so a charger load balancing stopped reads its last value,
-#: unchanged and unreported, for as long as it is stopped.
-REASON_CHARGER_MEASUREMENT_UNUSABLE = "charger_measurement_unusable"
-
-REASON_MAGNITUDE_LOWERING = "lowering_overload_on_current_magnitude_direction_unknown"
-
-# The regulator's raise of a charge on a phase whose direction is not known, within the room the measured |I| leaves
-# (`regulator.magnitude_decision`): written on its own path (`_async_apply_magnitude_raise`), which needs no signed
-# power, with the step guard's margin and the damper's deadband and dwell as any raise.
-REASON_MAGNITUDE_RAISE = MAGNITUDE_RAISE_REASON
-
-# The regulator's reasons for deciding nothing on a charger because a phase's direction is not known: an overload by
-# |I| still lowers it (`magnitude_overload_lowering`), a charge below its request is raised within the room |I| leaves
-# (`magnitude_decision`), and a charge that lowering paused is still resumed.
-DIRECTION_UNKNOWN_REASONS = frozenset({"phase_direction_unknown", "phase_direction_unknown_at_charge_start"})
 
 #: The regulator writes kept per charger, newest last, to tell which of them a site reading may already show
 #: (`_written_at_reading`).

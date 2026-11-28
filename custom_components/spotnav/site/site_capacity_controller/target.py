@@ -9,16 +9,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
 from ...const import CONF_CHARGER_ENTRY_IDS, CONF_MEASURED_CURRENT_SOURCE, CONF_PHASE_WIRING
-from ..demand_tracker import HOUR_S, TargetMark
+from ..demand_tracker import TargetMark
 from ..import_target import (
-    ACTION_HELD,
-    ACTION_PAUSED,
-    ACTION_UNHELD,
     effective_target,
     held_level_kw,
     member_w,
@@ -31,16 +28,29 @@ from ...planning.auto_settings import IF_NOT_READY_ASK, IF_NOT_READY_HOLD, IF_NO
 from ...runtime import charger_data, controller_for, domain_data, preview_for
 from ..regulator import RegulatorDecision
 from ..site_capacity import ChargerRequest, PhaseName
+from .decide.target import (
+    plan_hold_kw,
+    planned_kw,
+    target_ceiling_a,
+    target_mark,
+    target_start_cap,
+    typical_house_kw,
+)
 from .const import (
     ERROR_NO_DEPARTURE, ERROR_NO_IMPORT_TARGET, ERROR_NO_LATER_DEPARTURE, ERROR_STALE_DEPARTURE, PLAN_LEVEL_HOURS,
     RELEASE_END_DEPARTURE_CHANGED, TARGET_HOUSE_HOURS,
 )
 from .helpers import _aware_instant, _log_replan_failure, _phase_count, _plan_departure
 
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
-class ImportTarget:
+class ImportTarget(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _target_mark(self) -> TargetMark | None:
@@ -49,10 +59,14 @@ class ImportTarget:
         budget = self._target_budget
         if budget is None:
             return None
-        held = bool(self._target_lowered or self._target_locked)
-        paused = any(hour == budget.hour_start for hour in self._target_paused_hour.values())
-        if not (held or paused):
+        mark = target_mark(
+            held=bool(self._target_lowered or self._target_locked),
+            paused_hours=self._target_paused_hour.values(),
+            hour_start=budget.hour_start,
+        )
+        if mark is None:
             return None
+        held, paused = mark
         return TargetMark(hour_start=budget.hour_start, held=held, paused=paused)
 
     def _import_target_kw(self) -> float | None:
@@ -92,10 +106,7 @@ class ImportTarget:
         import target, no more than the power level where it holds then; the power level alone without a target, in
         its hours; `None` where nothing holds the hour."""
         tz = self.demand.tracker.tz
-        level_kw = level.level_kw if level is not None and level.counts(start, tz) else None
-        if target_kw is None:
-            return level_kw
-        return target_kw if level_kw is None else min(target_kw, level_kw)
+        return plan_hold_kw(target_kw, level.level_kw if level is not None and level.counts(start, tz) else None)
 
     def effective_import_target_kw(self, set_kw: float | None) -> float | None:
         """The level the running hour is held under now (`ImportTargetHold._effective_import_target`): the import
@@ -168,13 +179,13 @@ class ImportTarget:
             for hour in (*tracker.previous, *tracker.hours)
             if hour.house_kw is not None and not hour.imported
         ]
-        recent = hours[-TARGET_HOUSE_HOURS:]
-        energy_kwh, span_h = sum(recent), float(len(recent))
         running = tracker.running
-        if running is not None and running.house_covered_s > 0:
-            energy_kwh += running.house_wh / 1000.0
-            span_h += running.house_covered_s / HOUR_S
-        return None if span_h <= 0 else energy_kwh / span_h
+        return typical_house_kw(
+            hours,
+            hours_kept=TARGET_HOUSE_HOURS,
+            running_wh=None if running is None else running.house_wh,
+            running_covered_s=0.0 if running is None else running.house_covered_s,
+        )
 
     def _hold_to_import_target(
         self,
@@ -383,14 +394,9 @@ class ImportTarget:
         """The most the import target leaves this charger now (`TargetShare.room_a`; `0.0` while it pauses it), `None`
         when it holds nothing back: no yield step and no probe goes above it."""
         share = self._target_shares.get(charger_entry_id)
-        if share is None or share.action == ACTION_UNHELD:
+        if share is None:
             return None
-        if share.action == ACTION_PAUSED:
-            return 0.0
-        locked = self._target_raise_lock.get(charger_entry_id)
-        if locked is None or share.room_a is None:
-            return share.room_a
-        return min(share.room_a, locked)
+        return target_ceiling_a(share.action, share.room_a, self._target_raise_lock.get(charger_entry_id))
 
     def import_target_plan_kw(self, charger_entry_id: str) -> float | None:
         """The power a plan for this charger counts on under the site's import target (kW): the target less what the
@@ -408,7 +414,7 @@ class ImportTarget:
         if level is None or house_kw is None:
             return None
         held_kw, minimum_kw = level
-        return max(minimum_kw, held_kw - house_kw)
+        return planned_kw(held_kw, minimum_kw, house_kw)
 
     def import_target_plan_kw_by_hour(self, charger_entry_id: str) -> dict[datetime, float] | None:
         """Per hour (`{hour_start (UTC): kW}`), what `import_target_plan_kw` is with the house's expected load in that
@@ -442,7 +448,7 @@ class ImportTarget:
         for start, house_kw in by_hour.items():
             hold_kw = self.plan_hold_kw_at(start, target_kw, power_level)
             if hold_kw is not None:
-                caps[start] = max(minimum_kw, held_level_kw(hold_kw) - house_kw)
+                caps[start] = planned_kw(held_level_kw(hold_kw), minimum_kw, house_kw)
         return caps or None
 
     def _target_plan_level(self, charger_entry_id: str) -> tuple[float, float] | None:
@@ -480,11 +486,5 @@ class ImportTarget:
         share = self._target_shares.get(charger_entry_id)
         if share is None:
             return None
-        if share.action == ACTION_PAUSED:
-            return 0.0
-        cap = share.cap_a if share.action == ACTION_HELD else None
         # The hour's end raises nothing the target held above where it keeps it, and a resume is a raise.
-        locked = None if share.action == ACTION_UNHELD else self._target_raise_lock.get(charger_entry_id)
-        if locked is not None and locked > 0:
-            cap = locked if cap is None else min(cap, locked)
-        return cap
+        return target_start_cap(share.action, share.cap_a, self._target_raise_lock.get(charger_entry_id))

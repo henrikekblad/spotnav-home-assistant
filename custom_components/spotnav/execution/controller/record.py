@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, replace
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -27,10 +27,15 @@ from .const import (
 )
 from .records import _earlier_keys_newer
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Record:
+class Record(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _handback_facts(self) -> tuple[Any, ...]:

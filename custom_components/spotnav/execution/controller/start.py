@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -28,10 +28,15 @@ from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_BALANCING_RESUME, START_CAUSE_TTL_S
 from .values import power_start_retry_sleep
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Start:
+class Start(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_start(

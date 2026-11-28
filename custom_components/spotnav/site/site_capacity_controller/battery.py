@@ -4,7 +4,7 @@ side for the hour tracker and the import target."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from ...const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
@@ -14,33 +14,40 @@ from ...const import (
     CONF_YIELD_STEPPING_ENABLED,
     DEFAULT_MAX_AGE_S,
     DEFAULT_YIELD_STEPPING_ENABLED,
-    MEASUREMENT_MODE_DERIVED,
     SOLAR_PRIORITY_BATTERY_FIRST,
     SOLAR_PRIORITY_CAR_FIRST,
 )
 from ..priority import solar_priority
-from ..battery_probe import car_minimum_power_w, held_band_a, PROBE_IDLE_BELOW_A, within_held_band
+from ..battery_probe import PROBE_IDLE_BELOW_A
 from ..regulator import RegulatorDecision
-from ..site_capacity import PhaseName, PHASES, SiteCapacityResult
+from ..site_capacity import PhaseName, SiteCapacityResult
+from .decide.battery import (
+    battery_covers_car,
+    battery_takes_the_fuse,
+    fresh_battery_w,
+    held_band_voltages_v,
+    held_bands_a,
+    holds_grid_at_limit,
+    lowering_held,
+    lowering_needs_judging,
+)
 from .const import BATTERY_RISE_WINDOW_S, LIMIT_BATTERY_CHARGING_W
 
 
-class BatteryRules:
+if TYPE_CHECKING:
+    from .host import SiteHost as _Host
+else:
+    _Host = object
+
+
+class BatteryRules(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _fresh_battery_w(self) -> float | None:
         """The home battery's power (W, positive while it charges) on a fresh, usable reading, else `None`."""
-        battery = self.battery_aggregate_power()
-        max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        if (
-            battery is None
-            or battery.value is None
-            or battery.problem is not None
-            or battery.age_s is None
-            or battery.age_s > max_age_s
-        ):
-            return None
-        return float(battery.value)
+        return fresh_battery_w(
+            self.battery_aggregate_power(), float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
+        )
 
     def _sample_battery(self) -> None:
         """Keep the battery's power of the last `BATTERY_RISE_WINDOW_S`, for `_battery_takes_the_fuse`."""
@@ -62,13 +69,11 @@ class BatteryRules:
         An unread battery, or none configured, changes nothing."""
         if not self._battery_rules_apply():
             return False
-        watts = self._fresh_battery_w()
-        if watts is None:
-            return False
-        if watts >= LIMIT_BATTERY_CHARGING_W:
-            return True
-        lowest = min((sample for _, sample in self._battery_samples), default=watts)
-        return watts > 0.0 and watts - lowest >= LIMIT_BATTERY_CHARGING_W
+        return battery_takes_the_fuse(
+            watts=self._fresh_battery_w(),
+            recent_w=(sample for _, sample in self._battery_samples),
+            charging_w=LIMIT_BATTERY_CHARGING_W,
+        )
 
     def _car_draws(self, charger_entry_id: str, decision: RegulatorDecision) -> bool:
         """Whether the charger's own reading shows the car drawing on a phase of `decision`'s."""
@@ -92,32 +97,12 @@ class BatteryRules:
         measures itself (derived mode, the phase's own voltage entity, never the nominal voltage that stands in for a
         missing one), on a phase whose current, derived with it, is read as it must be for headroom (fresh, or
         confirmed unchanged at a known age). `None` everywhere else, which leaves the band as it was."""
-        voltages: dict[PhaseName, float | None] = {phase: None for phase in PHASES}
-        if fresh.measurement_mode != MEASUREMENT_MODE_DERIVED:
-            return voltages
-        entities: dict[str, dict[str, str]] = self.config.get(CONF_DERIVED_ENTITIES) or {}
-        for phase in PHASES:
-            liveness = fresh.phase_liveness.get(phase)
-            if not (entities.get(phase) or {}).get("voltage") or not (
-                liveness == "fresh"
-                or (liveness == "confirmed_unchanged" and fresh.phase_age_s.get(phase) is not None)
-            ):
-                continue
-            voltages[phase] = fresh.phase_voltage_v.get(phase)
-        return voltages
+        return held_band_voltages_v(fresh, self.config.get(CONF_DERIVED_ENTITIES) or {})
 
     def _held_bands_a(self, fresh: SiteCapacityResult) -> dict[PhaseName, float]:
         """The held band per phase on this reading (`battery_probe.held_band_a`): the limit is what is measured plus
         the uncredited margin (fuse less safety margin), the voltage `_held_band_voltages_v`'s."""
-        voltages = self._held_band_voltages_v(fresh)
-        bands: dict[PhaseName, float] = {}
-        for phase in PHASES:
-            measured = fresh.measured_phase_current_a.get(phase)
-            margin = fresh.measured_margin_a.get(phase)
-            bands[phase] = held_band_a(
-                None if measured is None or margin is None else measured + margin, voltages[phase]
-            )
-        return bands
+        return held_bands_a(fresh, self._held_band_voltages_v(fresh))
 
     def _battery_covers_car(
         self,
@@ -126,21 +111,14 @@ class BatteryRules:
         min_current_a: float,
     ) -> bool:
         """Whether the battery is charging, on a fresh reading, at least as hard as the car draws at
-        its minimum current over `phases`."""
-        battery = self.battery_aggregate_power()
-        max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        if (
-            battery is None
-            or battery.value is None
-            or battery.problem is not None
-            or battery.age_s is None
-            or battery.age_s > max_age_s
-        ):
-            return False
-        needed_w = car_minimum_power_w(
-            min_current_a, [fresh.phase_voltage_v.get(phase) for phase in phases]
+        its minimum current over `phases` (`decide.battery.battery_covers_car`)."""
+        return battery_covers_car(
+            self.battery_aggregate_power(),
+            float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S)),
+            fresh,
+            phases,
+            min_current_a,
         )
-        return needed_w is not None and battery.value >= needed_w
 
     def _battery_holds_grid_at_limit(
         self,
@@ -156,23 +134,17 @@ class BatteryRules:
         within the band above the limit. Anything else (a phase above the band, a measurement
         missing, a request the person lowered) is `False`, and the reduction goes ahead as ever.
         """
-        proposed = decision.proposed_current_a
-        requested = next((basis.requested_current_a for basis in decision.basis.values()), None)
-        if (
-            not self._battery_rules_apply()
-            or proposed is None
-            or requested is None
-            or previous_setpoint is None
-            or proposed >= previous_setpoint - 1e-9
-            or proposed >= requested - 1e-9
-            or fresh.state != "observing"
-        ):
+        if not self._battery_rules_apply():
             return False
-        min_current_a = self._min_current_a(charger_entry_id)
-        phases = tuple(decision.basis.keys())
-        if not phases or not within_held_band(fresh.measured_margin_a, phases, self._held_bands_a(fresh)):
-            return False
-        return self._battery_covers_car(fresh, phases, min_current_a)
+        return holds_grid_at_limit(
+            decision=decision,
+            fresh=fresh,
+            previous_setpoint=previous_setpoint,
+            min_current_a=self._min_current_a(charger_entry_id),
+            bands_a=self._held_bands_a(fresh),
+            battery=self.battery_aggregate_power(),
+            max_age_s=float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S)),
+        )
 
     def _lowering_held_by_battery(
         self,
@@ -195,26 +167,24 @@ class BatteryRules:
         if not self._battery_rules_apply():
             return False
         min_current_a = self._min_current_a(charger_entry_id)
-        phases = tuple(decision.basis.keys())
-        requested = next((basis.requested_current_a for basis in decision.basis.values()), None)
-        if (
-            not phases
-            or previous_setpoint is None
-            or previous_setpoint < min_current_a - 1e-9
-            or target_a >= previous_setpoint
-            # A request lowered below what the car has (a person's, the plan's) is followed, never held.
-            or requested is None
-            or requested < previous_setpoint - 1e-9
-            or fresh.state != "observing"
-            or charger_controller.charging is not True
-            or not within_held_band(fresh.measured_margin_a, phases, self._held_bands_a(fresh))
+        if previous_setpoint is None or not lowering_needs_judging(
+            decision=decision,
+            fresh=fresh,
+            previous_setpoint=previous_setpoint,
+            target_a=target_a,
+            min_current_a=min_current_a,
+            charging=charger_controller.charging,
         ):
             return False
-        # What the battery must be able to give up, on a fresh reading: the cut, all of the car's minimum for a pause.
-        cut_a = previous_setpoint - (target_a if target_a >= min_current_a else 0.0)
-        battery_w = self._fresh_battery_w()
-        needed_w = car_minimum_power_w(cut_a, [fresh.phase_voltage_v.get(phase) for phase in phases])
-        return battery_w is not None and needed_w is not None and battery_w >= needed_w
+        return lowering_held(
+            decision=decision,
+            fresh=fresh,
+            previous_setpoint=previous_setpoint,
+            target_a=target_a,
+            min_current_a=min_current_a,
+            bands_a=self._held_bands_a(fresh),
+            battery_w=self._fresh_battery_w(),
+        )
 
     def _battery_live_w(self) -> tuple[bool, float | None]:
         """Whether the site reads a home battery's power, and its signed power now (W, positive while it charges),

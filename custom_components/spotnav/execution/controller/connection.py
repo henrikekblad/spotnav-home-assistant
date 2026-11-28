@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
@@ -16,10 +16,15 @@ from ..target_stop import LAPSE_UNPLUGGED
 from ...core import events as core_events
 from .const import CAR_PLUG_REFRESH_TICKS, CONNECTION_PLUGGED_IN, CONNECTION_UNPLUGGED
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Connection:
+class Connection(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     def _observe_connection(self) -> None:

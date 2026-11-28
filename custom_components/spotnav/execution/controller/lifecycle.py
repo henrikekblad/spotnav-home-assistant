@@ -5,7 +5,7 @@ reports spawn."""
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -22,10 +22,15 @@ from .plan_record import stored_plan
 from .records import _carries_ownership_keys
 from .values import _validate_stored_amps
 
+if TYPE_CHECKING:
+    from .host import ChargerHost
+else:
+    ChargerHost = object
+
 _LOGGER = logging.getLogger(__name__)
 
 
-class Lifecycle:
+class Lifecycle(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_initialize(self, *, arm: bool = True) -> None:
