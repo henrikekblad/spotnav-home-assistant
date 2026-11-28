@@ -41,6 +41,11 @@ const SOURCE_LINES: Record<string, TranslationKey> = {
   pvpc: "price.provider.pvpc",
   octopus: "price.provider.octopus",
   zonneplan: "price.provider.zonneplan",
+  omie: "price.provider.omie",
+  energyzero: "price.provider.energyzero",
+  easyenergy: "price.provider.easyenergy",
+  tibber: "price.provider.tibber",
+  price_sensor: "price.provider.price_sensor",
 };
 
 /** What a notice's button does. */
