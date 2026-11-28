@@ -66,7 +66,8 @@ shown in [Set up SpotNav](setup.md#2-add-your-home). You provide:
   all); a site measured on L2 and L3 whose voltage both
   read 0 V, with nothing drawn there, also runs on L1 once they have read so for five minutes without
   a break after a start (until then L2 and L3 count as missing). That never happens once L2 or L3 has
-  shown a live voltage, or a charger has drawn on more than one phase, since Home Assistant started:
+  shown a live voltage or a power or current drawn there (whatever its voltage reads), or a charger has drawn on
+  more than one phase, since Home Assistant started:
   a meter that reads 0 for a while is not a single-phase supply. A phase that is only unread or
   unknown on a site set up with three phases stays a missing phase: the site never stops watching it
   by itself. SpotNav never turns a site set up with three phases into a single-phase one: a site
