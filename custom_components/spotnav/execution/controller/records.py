@@ -25,7 +25,7 @@ def _record_view(record: EndedRecord | None) -> CarEndedRecord:
         soc=record.soc,
         vehicle=record.vehicle,
         wait=None if wait is None else wait.to_dict(),
-        plan_done=record.plan_done,
+        plan_done_until=record.plan_done_until,
     )
 
 
@@ -57,7 +57,7 @@ def _ended_record(view: CarEndedRecord) -> EndedRecord | None:
         wait=None
         if wait is None
         else CarEndedWait(target=float(wait["target"]), level=wait["level"], estimated=bool(wait["estimated"])),
-        plan_done=view.plan_done,
+        plan_done_until=view.plan_done_until,
     )
 
 

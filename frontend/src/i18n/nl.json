@@ -82,6 +82,7 @@
   "status.carEndedWaitingEstimate": "De auto beëindigde het laden bij ~{soc} % (geschat); wacht op het niveau van de auto",
   "status.carEndedWaiting": "De auto beëindigde het laden bij {soc} %; wacht op het niveau van de auto",
   "status.carEndedWaitingUnknown": "De auto beëindigde het laden; wacht op het niveau van de auto",
+  "status.carEndedDone": "De auto stopte zelf met laden. Het plan laadt hem weer na middernacht of zodra zijn niveau ruimte toont; tik op Starten om nu te laden.",
   "status.carStartMade": "De auto nam geen stroom af; SpotNav heeft het laden in de auto gestart",
   "status.pausedShort": "Automatisch laden is gepauzeerd.",
   "status.planEnergy": "{kwh} kWh",

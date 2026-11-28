@@ -6,7 +6,7 @@ load balancing holds back stays held."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from ....core.ownership import CarFacts, car_ended_awaits_level, car_ended_known_full
@@ -14,6 +14,7 @@ from ....core.session import CarEnded as EndedRecord
 
 if TYPE_CHECKING:
     from ...target_stop import SocReading
+    from ..plan_record import ChargingPlan
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,11 +56,13 @@ def car_ended_wait_for(
 
 
 def plan_done_for_session(
-    *, full: bool, wait: dict[str, Any] | None, reading: SocReading | None, fresh_max_age_s: float
+    *, full: bool, wait: dict[str, Any] | None, reading: SocReading | None, fresh_max_age_s: float, drew: bool
 ) -> bool:
     """Whether the plan is done for the plug-in once the car stopped taking its charge by itself
-    (`core.ownership.car_ended_done_for_session`): not full, no wait for a level, and no level read just now (not an
-    estimate, at most `fresh_max_age_s` old) that shows room."""
+    (`core.ownership.car_ended_done_for_session`): the car had drawn in the charge, or the charger says it finished
+    (`drew`; a car that refuses before any draw may run its own timer or departure schedule, and refused battery
+    probes are not this), not full, no wait for a level, and no level read just now (not an estimate, at most
+    `fresh_max_age_s` old) that shows room."""
     fresh = (
         reading is not None
         and reading.soc_percent is not None
@@ -67,7 +70,28 @@ def plan_done_for_session(
         and reading.age_s is not None
         and reading.age_s <= fresh_max_age_s
     )
-    return not full and wait is None and not fresh
+    return drew and not full and wait is None and not fresh
+
+
+def plan_need_changed(previous: ChargingPlan | None, plan: ChargingPlan) -> bool:
+    """Whether `plan` is for another need or departure than `previous` (none in force counts as another): its target,
+    departure, whether it charges to the car's own limit, and Auto's settings revision (a person's change of the
+    need), or for a plan of a person's own its energy. A replan for new prices keeps the need."""
+    if previous is None:
+        return True
+
+    def need(item: ChargingPlan) -> tuple[Any, ...]:
+        energy = item.energy_kwh if item.auto_settings_revision is None else None
+        return (item.target_soc_percent, item.departure, item.to_vehicle_limit, item.auto_settings_revision, energy)
+
+    return need(previous) != need(plan)
+
+
+def plan_done_until(local_now: datetime) -> datetime:
+    """The bound of a plan done for the plug-in at `local_now` (aware, local): the next local midnight, so a new day
+    plans and starts the car again."""
+    tomorrow = local_now.date() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(0, 0), tzinfo=local_now.tzinfo)
 
 
 def car_ended_waits_for(

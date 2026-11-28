@@ -16,8 +16,10 @@ from ..target_stop import car_ended_full, charge_ceiling_percent, SOC_FRESH_MAX_
 from .. import top_off
 from ..ownership_state import CarEndedRecord
 from ...core import events as core_events
+from ..charger_connection import FINISHED as CONNECTION_FINISHED
 from ...core.ownership import (
     car_ended_awaits_level,
+    car_ended_done_for_session,
     car_ended_waits,
     car_ended_holds_window as core_car_ended_holds_window,
     car_ended_reads_level,
@@ -47,11 +49,14 @@ class CarEnded(ChargerHost):
         """Whether the car ended a person's charge by itself in this plug-in (`async_note_car_ended`) and the
         window open now is not to start it again.
 
-        Only a car known full (`core.ownership.car_ended_known_full`) keeps every later window of the plug-in from
+        A car known full (`core.ownership.car_ended_known_full`) keeps every later window of the plug-in from
         starting it, unless its state of charge has dropped since by the hysteresis the sun's rules use
-        (`SOC_DROP_PCT`): the need grew. A car that only stopped drawing (its own timer, a preconditioning
-        pause, a fault, or a state of charge nobody can read) skips just the window already open then; a
-        later window charges it as planned."""
+        (`SOC_DROP_PCT`): the need grew. After the plan's own charge, a car that drew and then stopped with no level
+        read to show room keeps every later window from starting it until the local midnight after the end, a level
+        read since that shows room, or a plan for another need (`core.ownership.car_ended_done_for_session`). A car
+        that only refused before drawing (its own timer or departure schedule), a person's charge it stopped, or a
+        car that refused load balancing's probes skips just the window already open then; a later window charges it
+        as planned."""
         holds, facts = self._car_ended_hold()
         if facts is not None:
             self._core_car_facts = facts
@@ -205,6 +210,24 @@ class CarEnded(ChargerHost):
             level_full=level_full,
             drawing=level_full is not False and self._car_drawing_now(),
         )
+
+    def _charger_says_finished(self) -> bool:
+        """Whether the charger's own status says the car finished the charge (`charger_connection.FINISHED`)."""
+        return self.adapter.connection()[0] == CONNECTION_FINISHED
+
+    @property
+    def car_ended_done(self) -> dict[str, Any] | None:
+        """For the status: the car stopped taking the plan's charge by itself and the plan is done for the plug-in
+        (`core.ownership.car_ended_done_for_session`), and it is not drawing now. `{"until"}`: when windows charge it
+        again at the latest (the local midnight after the end); a level read that shows room, a plan for another need
+        or a person's Start does sooner. `None` otherwise."""
+        record = _ended_record(self._car_ended)
+        if record is None or record.plan_done_until is None or self.plan is None:
+            return None
+        facts = self._car_facts(record)
+        if not car_ended_done_for_session(record, facts, at=dt_util.utcnow()) or self._car_drawing_now():
+            return None
+        return {"until": record.plan_done_until}
 
     def _car_drawing_now(self) -> bool:
         """Whether the car draws current now (`_car_drawing`); what cannot be read is not drawing."""
@@ -365,11 +388,15 @@ class CarEnded(ChargerHost):
                 wait=self._car_ended_wait_for(plan, reading, full),
             )
             wait_for = ended.wait
-            # Not full, no level to wait for, and no level read fresh now that shows room: the plan is done for the
-            # plug-in until a level read later does (`core.ownership.car_ended_done_for_session`).
+            # The car had drawn (or the charger says it finished), not full, no level to wait for, and no level read
+            # fresh now that shows room: the plan is done for the plug-in until the next local midnight, a level read
+            # later that shows room, or a plan for another need (`core.ownership.car_ended_done_for_session`). A car
+            # that refused before any draw (its own timer) and refused battery probes skip only the window open now.
+            drew = not by_probe and (self._plan_watch.drawn or self._charger_says_finished())
             done = decide.plan_done_for_session(
-                full=full, wait=wait_for, reading=reading, fresh_max_age_s=SOC_FRESH_MAX_AGE_S
+                full=full, wait=wait_for, reading=reading, fresh_max_age_s=SOC_FRESH_MAX_AGE_S, drew=drew
             )
+            done_until = dt_util.as_utc(decide.plan_done_until(dt_util.as_local(ended.at))) if done else None
             self._runner.feed(
                 core_events.CarEnded(
                     plan=True,
@@ -378,7 +405,7 @@ class CarEnded(ChargerHost):
                     wait_target=None if wait_for is None else wait_for["target"],
                     wait_level=None if wait_for is None else wait_for["level"],
                     wait_estimated=False if wait_for is None else wait_for["estimated"],
-                    plan_done=done,
+                    plan_done_until=done_until,
                 ),
             )
             # Saved once decided: the core's record keeps the car's end.
@@ -411,10 +438,13 @@ class CarEnded(ChargerHost):
                     )
             if done:
                 _LOGGER.info(
-                    "SpotNav charger %s: no level read shows the car has room; no window starts it again in this "
-                    "plug-in until one does (a person's Start still charges it)",
+                    "SpotNav charger %s: no level read shows the car has room; no window starts it again until %s, a "
+                    "level read shows room or the plan's need changes (a person's Start still charges it)",
                     entry_id,
+                    None if done_until is None else done_until.isoformat(),
                 )
+                # A level read from now on can show room in an open window (`_end_car_ended_wait_locked`).
+                self._async_arm_target_listener()
             if full:
                 if plan.target_soc_percent is not None:
                     self._target_stopping = True

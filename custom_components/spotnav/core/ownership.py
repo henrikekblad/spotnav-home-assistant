@@ -371,14 +371,16 @@ def car_ended_reads_level(record: EndedRecord | None, facts: CarFacts) -> bool:
     )
 
 
-def car_ended_done_for_session(record: EndedRecord | None, facts: CarFacts) -> bool:
-    """Whether the car that stopped taking the plan's own charge by itself is done for this plug-in (`plan_done`: not
-    shown full, no wait for a level, and no fresh level read then that showed room) while no level read since the end
-    shows room (`car_level_since` and not `car_level_full`). Every later window holds then, until such a level is
-    read, the car is plugged in again or a person starts it (both drop the record): a car that took nothing in one
-    window takes nothing in the next either (27 November: five windows in two hours, each ended by the car within
-    minutes, 0 kWh, on a plan with no target and a car with no level to read)."""
-    if record is None or not record.plan_done:
+def car_ended_done_for_session(record: EndedRecord | None, facts: CarFacts, *, at: datetime) -> bool:
+    """Whether the car that stopped taking the plan's own charge by itself is done for this plug-in at `at`
+    (`plan_done_until`: it had drawn, or the charger said it finished; not shown full, no wait for a level, and no
+    fresh level read then that showed room): before the record's bound (the local midnight after the end), while no
+    level read since the end shows room (`car_level_since` and not `car_level_full`). Every later window holds then,
+    until such a level is read, the bound passes, a plan for another need or departure is installed, the car is
+    plugged in again or a person starts it (the last three drop it): a car that ended the charge in one window ends it
+    in the next too (27 November: five windows in two hours, each ended by the car within minutes, on a plan with no
+    target and a car with no level to read)."""
+    if record is None or record.plan_done_until is None or at >= record.plan_done_until:
         return False
     return not (car_level_since(record, facts) and not facts.car_level_full)
 
@@ -402,7 +404,7 @@ def car_ended_holds_window(
         return not car_ended_need_grew(record, facts)
     if car_ended_awaits_level(record, facts):
         return True
-    if car_ended_done_for_session(record, facts):
+    if car_ended_done_for_session(record, facts, at=open_window_start):
         return True
     return open_window_start <= record.at
 
@@ -980,17 +982,26 @@ def _ended_record(event: CarEnded, now: datetime) -> EndedRecord:
         if event.wait_target is None
         else CarEndedWait(target=event.wait_target, level=event.wait_level, estimated=event.wait_estimated)
     )
-    return EndedRecord(at=now, soc=event.soc, vehicle=event.vehicle, wait=wait, plan_done=event.plan and event.plan_done)
+    return EndedRecord(
+        at=now,
+        soc=event.soc,
+        vehicle=event.vehicle,
+        wait=wait,
+        plan_done_until=event.plan_done_until if event.plan else None,
+    )
 
 
 def _car_level_read(session: ChargeSession, event: CarLevelRead, now: datetime) -> Decision:
     # A level read after the end that is not full for the plan ends the wait: the windows charge the car again (the one
     # open at the end stays skipped, `car_ended_holds_window`). A full one ends the plan by the target's own event.
+    # The same level ends a plan done for the plug-in (`car_ended_done_for_session`): the car has room.
     record = session.car_ended
     facts = CarFacts(car_level=event.car_level, car_level_at=event.car_level_at, car_level_full=event.car_level_full)
-    if record is None or record.wait is None or not car_level_since(record, facts) or event.car_level_full:
+    if record is None or (record.wait is None and not record.plan_done):
         return session, ()
-    return session.with_changes(car_ended=replace(record, wait=None)), ()
+    if not car_level_since(record, facts) or event.car_level_full:
+        return session, ()
+    return session.with_changes(car_ended=replace(record, wait=None, plan_done_until=None)), ()
 
 
 def _balancing_pause(session: ChargeSession, event: BalancingPause, now: datetime) -> Decision:
@@ -1076,6 +1087,10 @@ def _top_off_end(session: ChargeSession, event: TopOffEnd, now: datetime) -> Dec
 
 def _plan_installed(session: ChargeSession, event: PlanInstalled, now: datetime) -> Decision:
     s = session.with_changes(owner=OWNER_PLAN) if session.owner == OWNER_TOP_OFF else session
+    record = s.car_ended
+    if event.need_changed and record is not None and record.plan_done:
+        # A plan for another need or departure: the car's end made the one before done, not this one.
+        s = s.with_changes(car_ended=replace(record, plan_done_until=None))
     if not event.window_open:
         # A new plan with no window open now ends the wish a balancing pause interrupted: nothing is held back, and
         # whose charge it was goes with it (`paused_origin` is set only while `balancing_paused`).

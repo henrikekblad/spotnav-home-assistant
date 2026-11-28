@@ -169,15 +169,21 @@ class CarEndedWait:
 class CarEnded:
     """The car ended a charge by itself in this plug-in (R3): when, its level then when one was read (never an
     estimate: only a read level says the car is full), which car was read (`None`: not known), what the plan
-    waits for (`None`: nothing), and whether the plan is done for the plug-in (`plan_done`: the car stopped taking the
-    plan's own charge, not shown full, with no wait for a level and no fresh level read then that showed room).
-    `plan_done` is serialised only when set, so every other record keeps the shape an earlier build reads."""
+    waits for (`None`: nothing), and until when the plan is done for the plug-in (`plan_done_until`, the local midnight
+    after the end; `None`: not done): the car stopped taking the plan's own charge after it had drawn (or the charger
+    said it finished), not shown full, with no wait for a level and no fresh level read then that showed room.
+    Serialised only when set, so every other record keeps the shape an earlier build reads."""
 
     at: datetime
     soc: float | None = None
     vehicle: str | None = None
     wait: CarEndedWait | None = None
-    plan_done: bool = False
+    plan_done_until: datetime | None = None
+
+    @property
+    def plan_done(self) -> bool:
+        """Whether the record says the plan is done for the plug-in (until `plan_done_until`)."""
+        return self.plan_done_until is not None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -186,8 +192,8 @@ class CarEnded:
             "vehicle": self.vehicle,
             "wait": None if self.wait is None else self.wait.to_dict(),
         }
-        if self.plan_done:
-            out["plan_done"] = True
+        if self.plan_done_until is not None:
+            out["plan_done_until"] = _iso(self.plan_done_until)
         return out
 
 
@@ -423,13 +429,16 @@ def upgraded(raw: Any) -> dict[str, Any]:
 
 
 _CAR_ENDED_KEYS: Final = frozenset({"at", "soc", "vehicle", "wait"})
+#: Written only when set. `plan_done` is the unbounded flag of a build before 3.0.0b9: read and dropped (a plan done
+#: with no bound holds no window).
+_CAR_ENDED_OPTIONAL_KEYS: Final = frozenset({"plan_done", "plan_done_until"})
 _WAIT_KEYS: Final = frozenset({"target", "level", "estimated"})
 
 
 def _car_ended(raw: Any) -> CarEnded | None:
     if raw is None:
         return None
-    if not isinstance(raw, dict) or set(raw) - {"plan_done"} != _CAR_ENDED_KEYS:
+    if not isinstance(raw, dict) or set(raw) - _CAR_ENDED_OPTIONAL_KEYS != _CAR_ENDED_KEYS:
         raise SessionError("car_ended is not a car-ended record")
     wait = raw["wait"]
     if wait is not None:
@@ -445,7 +454,7 @@ def _car_ended(raw: Any) -> CarEnded | None:
         soc=_optional_number(raw["soc"], "car_ended.soc"),
         vehicle=_optional_text(raw["vehicle"], "car_ended.vehicle"),
         wait=wait,
-        plan_done=_bool(raw.get("plan_done", False), "car_ended.plan_done"),
+        plan_done_until=_instant(raw.get("plan_done_until"), "car_ended.plan_done_until"),
     )
 
 

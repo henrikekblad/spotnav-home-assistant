@@ -194,6 +194,17 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         [{"code": "car_ended_waiting", "params": {"soc_percent": 43.0, "estimated": False}}],
     ),
     (
+        "the car stopped the plan's charge by itself and the plan is done until midnight: Start charges it now",
+        base(
+            installed_periods=((at(-1), at(1)), (at(2), at(3))),
+            relation_applied=True,
+            proposal=proposal(),
+            car_ended_done_until=at(10),
+        ),
+        "normal",
+        [{"code": "car_ended_done", "params": {"until": aware_iso(at(10))}}],
+    ),
+    (
         "a person's pause wins over the wait for the car's level",
         base(paused=True, car_ended_waiting=True, car_ended_soc_percent=86.2, car_ended_estimated=True),
         "normal",

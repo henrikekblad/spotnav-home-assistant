@@ -209,6 +209,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   nothing_to_charge: "status.nothingToCharge",
   waiting_for_vehicle_update: "status.waitingForVehicleUpdate",
   car_ended_waiting: "status.carEndedWaiting",
+  car_ended_done: "status.carEndedDone",
   plan_energy: "status.planEnergy",
   plan_cost: "status.planCost",
   plan_saving: "status.planSaving",
@@ -917,6 +918,10 @@ export function lineText(
       const level = formatNumber(language, soc, 0);
       return say(p["estimated"] === true ? "status.carEndedWaitingEstimate" : "status.carEndedWaiting", { soc: level });
     }
+    case "car_ended_done":
+      // The car stopped the plan's charge by itself and nothing shows it has room: the plan charges it again after
+      // midnight (`until`) or once its level shows room; Start charges it now.
+      return say("status.carEndedDone");
     case "balancing_paused": {
       // Load balancing paused the plan's charge: why (the house, or a home battery charging from the grid) and when
       // it is tried again, or that it is when there is room.

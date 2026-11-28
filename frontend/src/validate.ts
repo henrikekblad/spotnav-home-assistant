@@ -1690,6 +1690,7 @@ export const STATUS_CODE_TABLE = {
   nothing_to_charge: ["normal", {}],
   waiting_for_vehicle_update: ["normal", {}],
   car_ended_waiting: ["normal", { soc_percent: "numberOrNull", estimated: "boolean" }],
+  car_ended_done: ["normal", { until: "instant" }],
   plan_energy: ["normal", { kwh: "number" }],
   plan_cost: ["normal", { amount_minor: "int", currency: "text" }],
   plan_saving: ["normal", { amount_minor: "int", currency: "text" }],

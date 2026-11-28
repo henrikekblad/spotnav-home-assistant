@@ -486,6 +486,19 @@ describe("the status line renders the block and nothing else", () => {
     }
   });
 
+  it("says the car stopped the charge by itself, when the plan charges it again and that Start charges it now", () => {
+    const done = block(statusLine("car_ended_done", { until: "2026-11-28T23:00:00+00:00" }));
+    expect(statusText(done, format("en"), NOW)).toMatch(
+      /^The car stopped charging by itself\. The plan charges it again after midnight or once its level shows room; press Start to charge now\.$/,
+    );
+    expect(statusText(done, format("sv"), NOW)).toContain("tryck Starta");
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl"] as const) {
+      const text = statusText(done, format(language), NOW) ?? "";
+      expect(text).not.toBe(statusText(done, format("en"), NOW));
+      expect(text).not.toMatch(/\{\w+\}/u);
+    }
+  });
+
   it("says the car ended the charge at its level and the plan waits for the car's level", () => {
     const estimated = block(statusLine("car_ended_waiting", { soc_percent: 86.2, estimated: true }));
     expect(statusText(estimated, format("en"), NOW)).toMatch(

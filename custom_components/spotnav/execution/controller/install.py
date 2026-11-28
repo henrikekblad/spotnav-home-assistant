@@ -14,6 +14,7 @@ from ...const import MAX_SCHEDULE_PERIODS
 from ...core import events as core_events
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_STOP, EXECUTION_RESCHEDULE_FAILED, EXECUTION_ROLLBACK_FAILED, EXECUTION_STORAGE_FAILED
+from .decide import car_ended as car_ended_decide
 from .plan_record import ChargingPlan
 from .results import ChargingExecutionError
 
@@ -279,6 +280,8 @@ class Install(ChargerHost):
         previous_target_stop = self._target_stop
         token = self._runner.begin()
         window_open = False
+        # A plan for another need or departure is not done because the car ended the one before by itself.
+        need_changed = car_ended_decide.plan_need_changed(previous_plan, plan)
         try:
             # A new plan replaces the one a top-off finished: its windows decide from here.
             self._clear_top_off()
@@ -289,7 +292,7 @@ class Install(ChargerHost):
             # with it (the core decides it).
             window_open = self.plan_window_active_now
         finally:
-            self._runner.end(token, core_events.PlanInstalled(window_open=window_open))
+            self._runner.end(token, core_events.PlanInstalled(window_open=window_open, need_changed=need_changed))
         try:
             await self._async_save()
         except Exception as err:

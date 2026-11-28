@@ -52,6 +52,12 @@ class PlanChargeWatch:
         self._idle_since = None
         self._told = False
 
+    @property
+    def drawn(self) -> bool:
+        """Whether the car has drawn in the plan's charge since its control was last seen on: only a car that drew can
+        have ended it for the plug-in (a car that refuses at once may run its own timer)."""
+        return self._drawn
+
     def observe(
         self,
         *,

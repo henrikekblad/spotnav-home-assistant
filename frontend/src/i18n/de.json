@@ -82,6 +82,7 @@
   "status.carEndedWaitingEstimate": "Das Auto hat das Laden bei ~{soc} % (geschätzt) beendet; warten auf den Ladestand des Autos",
   "status.carEndedWaiting": "Das Auto hat das Laden bei {soc} % beendet; warten auf den Ladestand des Autos",
   "status.carEndedWaitingUnknown": "Das Auto hat das Laden beendet; warten auf den Ladestand des Autos",
+  "status.carEndedDone": "Das Auto hat das Laden von selbst beendet. Der Plan lädt es nach Mitternacht wieder oder sobald sein Ladestand Platz zeigt; tippe auf Starten, um jetzt zu laden.",
   "status.carStartMade": "Das Auto hat keinen Strom angenommen; SpotNav hat das Laden im Auto gestartet",
   "status.pausedShort": "Automatisches Laden ist pausiert.",
   "status.planEnergy": "{kwh} kWh",

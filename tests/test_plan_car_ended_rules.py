@@ -292,7 +292,7 @@ def test_the_car_ending_a_plan_charge_starts_the_car_ended_record() -> None:
         "wait_target": None,
         "wait_level": None,
         "wait_estimated": False,
-        "plan_done": False,
+        "plan_done_until": None,
     }
     # The record keeps what the shell read at the end: the level read then, the car, and what the plan waits for.
     ended = ev.CarEnded(plan=True, soc=88.0, vehicle="car", wait_target=91.0, wait_level=86.0, wait_estimated=True)
