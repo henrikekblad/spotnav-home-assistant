@@ -5,6 +5,16 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
+# Defined beside the integration's other constants, so the planning reads them without loading the controller.
+from ...const import (  # noqa: F401 - the controller's own names for them
+    CURRENT_RANGE_DEFAULT_MAX_A,
+    CURRENT_RANGE_MIN_A,
+    CURRENT_RANGE_SOURCE_CURRENT_LIMIT,
+    CURRENT_RANGE_SOURCE_DEFAULT,
+    CURRENT_RANGE_SOURCE_SESSION_LIMIT,
+    CURRENT_RANGE_SOURCE_STATION_MAXIMUM,
+)
+
 
 #: The charger record's key for the last `safety_stop: rate_limited` (`ChargingController.rate_limited_stop_at`).
 RATE_LIMITED_STOP_STORE_KEY = "rate_limited_stop_at"
@@ -145,15 +155,6 @@ TOP_OFF_FULL = "full"
 TOP_OFF_DEADLINE = "deadline"
 TOP_OFF_UNPLUGGED = "unplugged"
 TOP_OFF_OFF = "off"
-
-#: The lowest current the card offers and a charger's range starts at (the J1772 pilot
-#: floor), the fallback ceiling when the charger states none, and where a ceiling came from.
-CURRENT_RANGE_MIN_A = 6
-CURRENT_RANGE_DEFAULT_MAX_A = 32
-CURRENT_RANGE_SOURCE_CURRENT_LIMIT = "current_limit"
-CURRENT_RANGE_SOURCE_SESSION_LIMIT = "session_limit"
-CURRENT_RANGE_SOURCE_STATION_MAXIMUM = "station_maximum"
-CURRENT_RANGE_SOURCE_DEFAULT = "default"
 
 RESTORE_NOT_NEEDED = "not_needed"
 RESTORE_RESTORED = "restored"

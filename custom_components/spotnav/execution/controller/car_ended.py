@@ -26,6 +26,7 @@ from ...core.ownership import (
     NO_CAR_FACTS,
 )
 from ...core.session import CarEnded as EndedRecord, ChargeSession
+from ...site.solar_surplus import SolarConfig
 from .const import AUTOMATIC_STOP
 from .plan_record import ChargingPlan
 from .records import _ended_record
@@ -222,8 +223,6 @@ class CarEnded:
         first retry from now, at once after a new plug-in. `vehicle_id` is the car whose state of charge is
         read for it. Returns the record's facts for the core's `CarEnded` (fed by the execution boundary, whose
         feed this is): the core's record is the one it decides from them."""
-        from ...site.solar_surplus import SolarConfig
-
         async with self._lock:
             now = dt_util.utcnow()
             reading = None

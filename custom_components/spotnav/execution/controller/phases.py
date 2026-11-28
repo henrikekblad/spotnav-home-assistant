@@ -13,6 +13,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ...const import CONF_PHASE_SWITCHING, DEFAULT_MIN_CURRENT_A
+from ...planning.phases import charging_phases
 from ..chargers.base import IN_EFFECT_OUTCOMES, WRITE_SOLAR
 from ..phase_switching import CHARGER_SWITCHING_RECHECK_S, CONFIRM_S
 
@@ -71,9 +72,6 @@ class Phases:
         given up in this plug-in."""
         if not self.phase_switching_option or self._phases.given_up or self.adapter.phase_switch is None:
             return False
-        # (imported here: `planning/phases.py` reaches this module through `planning/first_run.py`)
-        from ...planning.phases import charging_phases
-
         phases = charging_phases(self.hass, self.entry_id)
         return phases.wiring == 3 and phases.vehicle != 1
 

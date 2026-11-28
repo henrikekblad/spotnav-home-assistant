@@ -131,17 +131,23 @@ class Readings:
         """Whether an accepted Start is still awaiting the charger's acknowledgement.
 
         Bounded: after `START_ACK_TIMEOUT_S` it is `False` again, since an unanswered command differs from
-        a started charge the car is not taking. Reading clears the record once the charge control reports
-        itself on.
+        a started charge the car is not taking. A pure read: the start is forgotten as answered where the charger's
+        state is observed (`_observe_start_answered`), so a start once seen answered stays answered.
         """
         sent_at = self._start_sent_at
-        if sent_at is None:
-            return False
-        if self.charging or self.adapter.held_by_charger():
-            # Answered: charging, or the charger says its own scheduler holds the charge.
-            self._start_sent_at = None
+        if sent_at is None or self._start_answered():
             return False
         return (dt_util.utcnow() - sent_at).total_seconds() < START_ACK_TIMEOUT_S
+
+    def _start_answered(self) -> bool:
+        """Whether the charger answers a start: it charges, or it says its own scheduler holds the charge."""
+        return self.charging or self.adapter.held_by_charger()
+
+    def _observe_start_answered(self) -> None:
+        """At an observation of the charger's state (`_async_progress_state_changed`, `_notify`): a start of ours the
+        charger answers is no longer on its way, even once the charge stops again before `START_ACK_TIMEOUT_S`."""
+        if self._start_sent_at is not None and self._start_answered():
+            self._start_sent_at = None
 
     @property
     def held_by_charger(self) -> bool:

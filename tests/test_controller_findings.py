@@ -12,10 +12,10 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav import runtime
 from custom_components.spotnav.execution.controller import ChargingController, stored_plan
 from custom_components.spotnav.execution.target_stop import ESTIMATE_CONFIRM_WAIT_S, EstimateCheck
 
+from tests import controller_patch
 from tests.test_auto_execution import AUTO_METADATA, stored_record
 from tests.test_plan_car_ended import _later, _plan, CONFIG, Halo
 
@@ -255,7 +255,7 @@ async def test_the_switched_currents_snapshot_survives_a_settings_store_that_fai
     the diagnostics' snapshot read it unguarded, so the whole download failed for a switch-only charger."""
     controller = await _plain_controller(hass)
     assert controller.is_switch_only
-    monkeypatch.setattr(runtime, "domain_data", lambda _hass: SimpleNamespace(auto_store=_BrokenStore()))
+    controller_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=_BrokenStore()))
 
     assert controller.switched_current_snapshot() is not None
     await controller.async_shutdown()
@@ -267,7 +267,7 @@ async def test_both_readers_of_the_charging_current_setting_follow_one_rule(
     """`_setting_amps` takes only a whole positive number; `configured_charging_current_a` took any value."""
     controller = await _plain_controller(hass)
     controller._requested_current_a = 10  # noqa: SLF001
-    monkeypatch.setattr(runtime, "domain_data", lambda _hass: SimpleNamespace(auto_store=_OddStore("16")))
+    controller_patch.patch(monkeypatch, "domain_data", lambda _hass: SimpleNamespace(auto_store=_OddStore("16")))
 
     assert controller._setting_amps() is None  # noqa: SLF001
     assert controller.configured_charging_current_a() == 10.0

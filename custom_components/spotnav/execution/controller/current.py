@@ -13,6 +13,7 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
 from ...vehicles.ocpp_identity import discover_controls, OcppCurrentControls
+from ...runtime import domain_data
 from ..chargers.base import (
     ASSIGN_RATE_LIMITED,
     IN_EFFECT_OUTCOMES,
@@ -35,8 +36,6 @@ class Current:
     def _setting_amps(self) -> int | None:
         """The charging current the person set for this charger ("Laddström", the settings' `amps`), or `None` when
         none is set or the settings cannot be read. Every start that names no current starts at it."""
-        from ...runtime import domain_data  # imported here: `runtime` reaches this module
-
         try:
             store = domain_data(self.hass).auto_store
             amps = None if store is None else store.settings(self.entry_id).amps

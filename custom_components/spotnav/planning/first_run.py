@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -32,18 +32,19 @@ from ..const import (
     CONF_ENTRY_TYPE,
     CONF_MAIN_FUSE_A,
     CONF_PHASE_WIRING,
+    CURRENT_RANGE_MIN_A,
+    CURRENT_RANGE_SOURCE_DEFAULT,
     DOMAIN,
     ENTRY_TYPE_SITE,
 )
 from ..core.electric import site_phase_count, stored_safety_margin_a
-from ..execution.controller import (
-    CURRENT_RANGE_MIN_A,
-    CURRENT_RANGE_SOURCE_DEFAULT,
-    ChargingController,
-)
 from ..pricing.relay_contract import AreaCatalogue
 from ..runtime import domain_data
 from .auto_settings import AutoSettings
+
+if TYPE_CHECKING:
+    # Named for type checking only: the controller reads the planning (`planning/phases.py` through this module).
+    from ..execution.controller import ChargingController
 
 _LOGGER = logging.getLogger(__name__)
 

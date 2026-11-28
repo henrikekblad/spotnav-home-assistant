@@ -420,15 +420,14 @@ async def test_a_failed_replan_at_the_end_of_a_later_departure_is_logged(
     ]
 
 
-# -- review before b9: the site's reuse key reads a start on its way without its side effect
+# -- review before b9: the site's reuse key reads a start on its way with a pure read
 
 
 async def test_the_site_s_reuse_key_leaves_an_answered_start_for_its_deciding_readers(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`start_pending` forgets an answered start when read; `_calculate` runs on every read of the site (status,
-    diagnostics, price queues), so its key reads the side-effect-free twin and only a deciding caller moves the
-    record."""
+    """`_calculate` runs on every read of the site (status, diagnostics, price queues): its key reads `start_pending`,
+    a pure read, so no read of the site moves the record (the charger's own observation forgets an answered start)."""
     from custom_components.spotnav.runtime import controller_for  # noqa: PLC0415
 
     halo = await _halo(hass, monkeypatch)
@@ -438,4 +437,6 @@ async def test_the_site_s_reuse_key_leaves_an_answered_start_for_its_deciding_re
     monkeypatch.setattr(charger.adapter, "held_by_charger", lambda: True)  # answered: the charger's scheduler holds it
     key = halo.controller._charger_key(halo.charger.entry_id)  # noqa: SLF001
     assert key[2] is False and charger._start_sent_at == sent  # noqa: SLF001
-    assert charger.start_pending is False and charger._start_sent_at is None  # noqa: SLF001
+    assert charger.start_pending is False and charger._start_sent_at == sent  # noqa: SLF001
+    charger._observe_start_answered()  # noqa: SLF001
+    assert charger._start_sent_at is None  # noqa: SLF001

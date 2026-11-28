@@ -24,6 +24,9 @@ from ..chargers.base import WRITE_RESEND, WRITE_SESSION_START
 from ..target_stop import LAPSE_CHARGING
 from ...core import events as core_events
 from ...core.ownership import SOC_DROP_PCT
+from ...planning.first_run import site_for_charger
+from ...planning.phases import async_record_charge_phases
+from ...runtime import site_controller_for
 from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTERVAL, STOP_SETTLE_S
 from .plan_record import _parse_datetime
 
@@ -40,6 +43,7 @@ class Observation:
         A charger that forgets its current limit on plug-in or reboot is told it again.
         """
         self._tick_charge_clock()
+        self._observe_start_answered()
         self._observe_charging_again()
         if self._start_retry_since is not None and self.charging:
             # The window's start took: nothing is sent again.
@@ -336,9 +340,6 @@ class Observation:
         own = self.adapter.measured_phase_currents_a()
         if own is not None:
             return own
-        from ...planning.first_run import site_for_charger
-        from ...runtime import site_controller_for
-
         site = site_for_charger(self.hass, self.entry_id)
         controller = None if site is None else site_controller_for(self.hass, site.entry_id)
         measured = None if controller is None else controller.charger_measured_current(self.entry_id)
@@ -351,8 +352,6 @@ class Observation:
     @callback
     def _async_sample_phases(self, _now: datetime | None = None) -> None:
         """One look at which phases carry the charge; a finished charge is taken into what is learned."""
-        from ...planning.phases import async_record_charge_phases
-
         observed = self._phase_observer.sample(
             self.charging,
             self.charge_phase_currents(),
@@ -427,6 +426,7 @@ class Observation:
         observation point instead of by a polling loop.
         """
         self._tick_charge_clock()
+        self._observe_start_answered()
         self._charge_progress.evaluate()
         self._owner_told = self._core_owner
         if (

@@ -290,7 +290,7 @@ class Balancing:
                 # A start of ours the charger has not answered is a charge on its way: the pause stops it
                 # (`_stop_locked`), and holds it back as it would a running one, so the resume gives it back.
                 pause = core_events.BalancingPause(
-                    code=code, was_on=self._control_on or self._core_start_pending()
+                    code=code, was_on=self._control_on or self.start_pending
                 )
                 token = self._runner.begin(early=pause)
                 outcome = CommandOutcome(False)

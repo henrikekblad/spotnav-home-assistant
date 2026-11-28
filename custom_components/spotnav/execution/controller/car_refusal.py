@@ -23,6 +23,8 @@ from ..car_start import (
     start_ceiling_percent,
 )
 from ..target_stop import SocReading
+from ...runtime import entry_task
+from ...vehicles import vehicle_charge_start as _charge_start
 from .. import top_off
 from .values import _optional_percent
 
@@ -354,8 +356,3 @@ class CarRefusal:
             memory.since = stored["at"]
         self._notify()
 
-
-# The start of the charge in the car (`vehicles/vehicle_charge_start.py`) and the entry's background tasks, loaded with
-# this module for the same reason (they reach `runtime`, which imports this module).
-from ...runtime import entry_task  # noqa: E402
-from ...vehicles import vehicle_charge_start as _charge_start  # noqa: E402

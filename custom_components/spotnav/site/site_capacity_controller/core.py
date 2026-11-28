@@ -192,11 +192,13 @@ class SiteCapacityController(
         # A site set up as single-phase whose charger draws on more than one phase (`_single_phase_conflict`): since
         # when (`_yield_now`) one has read so without a break, the charger it stands for once it has for
         # `PHASE_CONFLICT_HOLD_S` (it then stands until the site's settings change), the settings it was judged on,
-        # and whether its Repairs issue is raised.
+        # whether its Repairs issue is raised, and the settings the issue was raised on (by this run or, taken over at
+        # a reload, the run before it: `_adopt_phase_conflict_issue`).
         self._phase_conflict_since: float | None = None
         self._phase_conflict_charger: str | None = None
         self._phase_conflict_config: str | None = None
         self._phase_conflict_issue_raised = False
+        self._phase_conflict_issue_settings: str | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until

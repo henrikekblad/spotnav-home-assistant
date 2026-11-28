@@ -24,6 +24,7 @@ from ...const import (
     MODE_OCPP,
 )
 from ...vehicles.ocpp_identity import OcppConnectorTarget, OcppCurrentControls, resolve_target
+from ..chargers.sigenergy import PowerCurrent
 from .const import (
     ABSOLUTE_MAX_AMPS,
     ABSOLUTE_MIN_AMPS,
@@ -136,8 +137,6 @@ def power_range(current: Any) -> dict[str, Any] | None:
     400 V, so 3 A, 2.08 kW), not the 6 A pilot floor of an AC charger: the charging current a person sets is whole
     amperes in every transport, and every current at or above that one is a current the charger is written at. The
     top is never below the bottom."""
-    from ..chargers.sigenergy import PowerCurrent  # noqa: PLC0415 - kept beside its only use
-
     if not isinstance(current, PowerCurrent):
         return None
     min_a = max(ABSOLUTE_MIN_AMPS, min(CURRENT_RANGE_MIN_A, math.ceil(current.min_a() - 1e-9)))

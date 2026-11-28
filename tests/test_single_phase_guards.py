@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
@@ -247,6 +248,54 @@ async def test_the_conflict_stands_until_a_setting_it_was_judged_on_changes(hass
     clock["now"] += 1
     site._recompute(schedule_apply=False)  # noqa: SLF001
     assert site.result.reason != REASON_PHASE_CONFLICT and _issue(hass) is None
+
+
+async def _a_standing_conflict(hass: HomeAssistant):
+    entry, site, clock = await _single_phase_site(hass)
+    _car(hass, 10, 10, 10)
+    site._recompute(schedule_apply=False)  # noqa: SLF001
+    clock["now"] += PHASE_CONFLICT_HOLD_S + 1
+    site._recompute(schedule_apply=False)  # noqa: SLF001
+    assert site.result.reason == REASON_PHASE_CONFLICT and _issue(hass) is not None
+    return entry, site
+
+
+async def test_the_conflict_issue_stays_through_a_reload_that_changes_nothing_it_was_judged_on(
+    hass: HomeAssistant,
+) -> None:
+    """A reload (an option saved that the conflict is not judged on, the integration reloaded) leaves the issue
+    standing: the shutdown keeps it and the next run takes it over before its first recompute, so it does not go away
+    and come back once that run has judged the conflict again (`PHASE_CONFLICT_HOLD_S`)."""
+    entry, site = await _a_standing_conflict(hass)
+    await site.async_shutdown()
+    assert _issue(hass) is not None, "the shutdown alone keeps the issue"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    again = controller_of(hass, entry.entry_id)
+    assert again is not site
+    again._yield_now = lambda: 5000.0  # noqa: SLF001
+    _car(hass, 0, 0, 0)
+    again._recompute(schedule_apply=False)  # noqa: SLF001
+    issue = _issue(hass)
+    assert issue is not None and issue.translation_placeholders == {"site": "Home", "charger": "car"}
+    # A setting it was judged on changes (the charger's wiring corrected): it goes, as within one run.
+    again.config["phase_wiring"] = {"car": {"phases": 1, "phase": "L1", "measured_current_source": None}}
+    again._recompute(schedule_apply=False)  # noqa: SLF001
+    assert _issue(hass) is None
+
+
+async def test_the_conflict_issue_goes_with_the_site_removed(hass: HomeAssistant) -> None:
+    entry, _site = await _a_standing_conflict(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issue(hass) is None
+
+
+async def test_the_conflict_issue_goes_with_the_site_disabled(hass: HomeAssistant) -> None:
+    entry, _site = await _a_standing_conflict(hass)
+    assert await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _issue(hass) is None
 
 
 async def test_a_short_reading_on_several_phases_is_no_conflict(hass: HomeAssistant) -> None:

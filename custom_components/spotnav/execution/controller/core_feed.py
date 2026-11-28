@@ -10,7 +10,6 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from ..charge_progress import START_ACK_TIMEOUT_S
 from ...core import events as core_events
 from ...core.ownership import NO_CAR_FACTS
 from ..session_runner import CommandOutcome, SessionRunner, FeedToken
@@ -29,15 +28,8 @@ class CoreFeed:
         it."""
         return self._runner
 
-    def _core_start_pending(self) -> bool:
-        """`start_pending` without its side effect (it forgets an answered start)."""
-        sent_at = self._start_sent_at
-        if sent_at is None or self.charging or self.adapter.held_by_charger():
-            return False
-        return (dt_util.utcnow() - sent_at).total_seconds() < START_ACK_TIMEOUT_S
-
     def _core_stop_recent(self) -> bool:
-        """A stop of ours the charger has not answered yet (`self_started_charge`), read without its side effect."""
+        """A stop of ours sent less than `STOP_ACK_S` ago that is not forgotten as answered (`forget_answered_stop`)."""
         sent_at = self._stop_sent_at
         return sent_at is not None and (dt_util.utcnow() - sent_at).total_seconds() < STOP_ACK_S
 
@@ -78,7 +70,7 @@ class CoreFeed:
             "connected": self.adapter.vehicle_connected(),
             # A charger that says the car finished, with no stop of SpotNav's behind it: the car ended the charge.
             "finished": self._finished_repeat(),
-            "start_pending": self._core_start_pending(),
+            "start_pending": self.start_pending,
             **self._core_hold_facts(),
         }
 
@@ -175,7 +167,7 @@ class CoreFeed:
             **car_facts,
             "handed_off": self._core_handed_off(),
             "top_off": self.top_off_until is not None,
-            "start_pending": self._core_start_pending(),
+            "start_pending": self.start_pending,
             "owned": self._hold_state.owned,
             **self._core_hold_facts(),
         }
@@ -200,7 +192,7 @@ class CoreFeed:
             connected = self.adapter.vehicle_connected()
             if observed is False:
                 event = core_events.ChargerReportedOff(
-                    start_pending=self._core_start_pending(), connected=connected
+                    start_pending=self.start_pending, connected=connected
                 )
             elif observed is True:
                 open_start, ahead = self._core_windows()
@@ -216,7 +208,7 @@ class CoreFeed:
                     plan_present=self.plan is not None,
                     open_window_start=open_start,
                     handed_off=self._core_handed_off(),
-                    start_pending=self._core_start_pending(),
+                    start_pending=self.start_pending,
                     stop_recent=self._core_stop_recent(),
                     owned=self._hold_state.owned,
                     hold_stop_overdue=self._hold_stop_overdue(),

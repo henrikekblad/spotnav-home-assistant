@@ -19,7 +19,7 @@ hold keeps every charger of the site stopped, and the cap may then count a charg
   battery probe do not even try meanwhile (`SiteCapacityController`).
 * A charge the charger begins by itself (a free-charging OCPP charger at plug-in, a person in the charger's own
   app) is stopped (`observe`, at each of the test's polls), as the person hold stops one under a person's Stop
-  (`execution/person_hold.py`): at most one stop per `STOP_GAP_S` and `MAX_STOPS` in all per charger; one that
+  (`execution/controller/person_hold.py`): at most one stop per `STOP_GAP_S` and `MAX_STOPS` in all per charger; one that
   begins again after that is left alone, and stays counted at its current in the cap. A charger stopped so has its
   plan armed again at the release, as one whose start was refused; a charge a person started has to be started
   again (the card says so).

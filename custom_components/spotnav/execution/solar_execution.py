@@ -1678,7 +1678,10 @@ class SolarExecutionCoordinator:
         Returns whether it decided this tick.
         """
         solar = self._solar
-        if solar is None or solar.running or not self._controller.self_started_charge():
+        if solar is None or solar.running:
+            return False
+        self._controller.forget_answered_stop()
+        if not self._controller.self_started_charge():
             return False
         now = self._now()
         started_at = self._first_evaluated_at

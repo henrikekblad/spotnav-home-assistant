@@ -36,6 +36,7 @@ from .const import (
     DOMAIN,
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
     PRICE_SOURCE_MISSING_ISSUE,
+    SINGLE_PHASE_SITE_CONFLICT_ISSUE,
 )
 from .vehicles.duplicate_chargers import duplicate_pairs
 from .vehicles.choices import (
@@ -160,6 +161,10 @@ async def async_sync_resolution_repairs(
             continue
         if issue_id.startswith(f"{HARDWARE_TEST_OUT_OF_SERVICE_ISSUE}_"):
             # A hardware test's own (`site/charger_test_hold.py`): raised and deleted by the site's hold.
+            continue
+        if issue_id.startswith(f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_"):
+            # A single-phase site's conflict (`site/site_capacity_controller/phases.py`): raised and deleted by the
+            # site, kept through a reload.
             continue
         if issue_id not in wanted:
             ir.async_delete_issue(hass, DOMAIN, issue_id)

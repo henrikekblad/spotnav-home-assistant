@@ -19,7 +19,7 @@ PACKAGE = Path(__file__).resolve().parent.parent / "custom_components" / "spotna
 CONTROLLER = PACKAGE / "execution" / "controller"
 #: The controller's own parts (`PersonHold` keeps its state on the controller): they read the accessors as the
 #: controller does, and keep no ownership of their own either.
-CONTROLLER_PARTS = (*sorted(CONTROLLER.glob("*.py")), PACKAGE / "execution" / "person_hold.py")
+CONTROLLER_PARTS = tuple(sorted(CONTROLLER.glob("*.py")))
 
 #: The controller's fields that mirrored the session before it was the truth: none may come back.
 GONE: frozenset[str] = frozenset(

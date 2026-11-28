@@ -276,3 +276,13 @@ GUEST_VEHICLE_ID = "guest"
 def yield_ceiling_a(main_fuse_a: float) -> float:
     """Yield stepping's hard ceiling for a site with this main fuse (`YIELD_CEILING_FUSE_FACTOR`)."""
     return main_fuse_a * YIELD_CEILING_FUSE_FACTOR
+
+
+#: The lowest current the card offers and a charger's range starts at (the J1772 pilot
+#: floor), the fallback ceiling when the charger states none, and where a ceiling came from.
+CURRENT_RANGE_MIN_A = 6
+CURRENT_RANGE_DEFAULT_MAX_A = 32
+CURRENT_RANGE_SOURCE_CURRENT_LIMIT = "current_limit"
+CURRENT_RANGE_SOURCE_SESSION_LIMIT = "session_limit"
+CURRENT_RANGE_SOURCE_STATION_MAXIMUM = "station_maximum"
+CURRENT_RANGE_SOURCE_DEFAULT = "default"
