@@ -1001,14 +1001,16 @@ class SiteDemand:
     def house_hour_peak_kw(self, min_hours: int) -> float | None:
         """The house's highest hourly mean (kW) over the hours the tracker keeps, for the battery's HA-down rule before
         the phases' peaks are learned (`battery/gate.house_peak_default_kw`); `None` with fewer than `min_hours`
-        complete hours. An hour counts at the larger of its load less the battery (`ex_battery_kw`: a battery's
-        discharge counted back in) and its import less the chargers (`house_kw`); an hour with neither (one read
-        from Home Assistant's statistics) at its whole import, the chargers in it: never less than the house drew
-        from the grid. An incomplete hour does not count."""
+        complete hours SpotNav measured itself. An hour counts at the larger of its load less the battery
+        (`ex_battery_kw`: a battery's discharge counted back in) and its import less the chargers (`house_kw`); a
+        measured hour with neither (its chargers not read) at its whole import, the chargers in it: never less than
+        the house drew from the grid. An incomplete hour does not count, nor one read from Home Assistant's
+        statistics (`imported`, the back-fill): only its import is known, which understates the house where a
+        battery or the sun covered it, and a week of them would be there on the first day."""
         peak: float | None = None
         count = 0
         for hour in (*self.tracker.previous, *self.tracker.hours):
-            if hour.incomplete:
+            if hour.incomplete or hour.imported:
                 continue
             parts = [v for v in (hour.ex_battery_kw, hour.house_kw) if v is not None and math.isfinite(v)]
             value = max(parts) if parts else hour.kw

@@ -1891,12 +1891,12 @@ async def test_every_ha_down_rule_takes_the_same_measured_house_hour(
         monkeypatch.setattr(gate, name, spy)
     # Fewer than a week of hours: nothing measured, the fuse's 4 kW on 25 A.
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(days=8)
-    hours = [HourMean(start=start + timedelta(hours=i), kw=1.5, house_kw=1.5) for i in range(gate.HOUSE_PEAK_MIN_HOURS)]
-    hours[50] = HourMean(start=hours[50].start, kw=2.0, house_kw=2.0)
+    hours = [HourMean(start=start + timedelta(hours=i), kw=1.0, house_kw=1.0) for i in range(gate.HOUSE_PEAK_MIN_HOURS)]
+    hours[50] = HourMean(start=hours[50].start, kw=1.5, house_kw=1.5)
     controller.demand.tracker.hours = hours[:-1]
     four = control._grid_charge_cap_kw(now, control.options())
     assert four == pytest.approx((25.0 - 2.0 - 4000.0 / volts) * 3 * volts / 1000)
-    # A week of them, the highest 2 kW: 3 kW on one phase (read again in the next hour).
+    # A week of them, the highest 1.5 kW: 3 kW on one phase (read again in the next hour).
     controller.demand.tracker.hours = hours
     later = now + timedelta(hours=1)
     seen.clear()
@@ -1909,7 +1909,7 @@ async def test_every_ha_down_rule_takes_the_same_measured_house_hour(
     assert {name for name, _value in seen} == {
         "grid_charge_cap_kw", "grid_charge_phase_caps_kw", "import_limit_max_kw", "import_limit_holds",
     }
-    assert {value for _name, value in seen} == {2.0}, seen
+    assert {value for _name, value in seen} == {1.5}, seen
     status = control.status()["grid_charge_cap"]
     assert status["import_limit"]["max_kw"] == round((3 * 23.0 - 2 * 3000.0 / volts) * volts / 1000, 2)
 
