@@ -465,8 +465,9 @@ def safety_resume_gap_s(session: ChargeSession) -> float:
 
 def clock_rebased(session: ChargeSession, now: datetime) -> ChargeSession:
     """The session with each stamp that starts a gap and lies further in the future than that gap taken as stamped
-    `now` (the clock stepped back: `core/clock.stamp_after_step_back`): the safety stop's, and the person hold's last
-    try and its stops. The gap then runs once from the step, never as long as the step. Every decision reads its session
+    `now` once the step has settled (the clock stepped back: `core/clock.stamp_after_step_back`): the safety stop's,
+    and the person hold's last try and its stops. The gap then runs once from the settled step, never as long as the
+    step. Every decision reads its session
     through it, and the runner keeps it when the controller reads the safety gap (`SessionRunner.observe_clock`)."""
     safety = stamp_after_step_back(session.safety_stopped_at, now, safety_resume_gap_s(session))
     tried = stamp_after_step_back(session.hold_tried_at, now, PERSON_HOLD_STOP_GAP_S)

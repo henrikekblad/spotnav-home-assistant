@@ -154,8 +154,8 @@ def safety_gap_running(
     """Whether the charge balancing holds back was stopped for safety less than `gap_s` ago: its resume is refused
     until then. A stop stamped after now (the system clock stepped back) has not served its gap: the charge stays held
     until the clock reaches the stamp and the gap after it (the core's rule, `core/ownership._balancing_resume`), and
-    one stamped further ahead than the gap counts as stamped now (`core/clock.stamp_after_step_back`, kept by the
-    runner: the hold lasts one gap from the step)."""
+    one stamped further ahead than the gap counts as stamped now once seen so for a minute
+    (`core/clock.stamp_after_step_back`, kept by the runner: the hold lasts one gap from the settled step)."""
     if not held_for_safety or safety_stopped_at is None:
         return False
     since = (now - (stamp_after_step_back(safety_stopped_at, now, gap_s) or safety_stopped_at)).total_seconds()

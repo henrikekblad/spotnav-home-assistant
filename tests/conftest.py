@@ -58,6 +58,17 @@ RESOLVED_ZONES = (
 
 
 @pytest.fixture(autouse=True)
+def fresh_clock_steps():
+    """Every test starts with no stamp seen ahead of the clock (`core/clock.py` keeps that in memory, by the stamp,
+    and tests share stamps such as their `T0`)."""
+    from custom_components.spotnav.core.clock import forget_step_backs
+
+    forget_step_backs()
+    yield
+    forget_step_backs()
+
+
+@pytest.fixture(autouse=True)
 def no_start_wait(request, monkeypatch):
     """No start-up wait for the battery (`battery/runtime.START_GRACE`): a test's site writes from its first look.
     `tests/test_battery_start_wait.py` opts back in with its marker."""
