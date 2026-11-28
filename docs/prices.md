@@ -141,7 +141,8 @@ percentage.
 - **Each addition is off, the suggestion, or your own value.** All three are off on a new area, so
   the plan starts on the bare spot price. Switch on the ones that apply to you.
 - **Suggestions are per area and editable.** SpotNav suggests a VAT rate and an electricity tax
-  where they are known, and a grid fee for a few areas (the Swedish ones). An area without a suggestion leaves the
+  where they are known, and a grid fee for a few areas (the Swedish ones). The household figures and their
+  sources are in [Country notes](#country-notes). An area without a suggestion leaves the
   field for you to fill in. A suggested zero is a real value: northern Norway (NO4) has no VAT.
 - **Grid fees are yours to check.** They depend on your network operator and your agreement, and a
   suggestion is only a typical figure.
@@ -217,6 +218,51 @@ area switches the high-load fee off (its figure is in the old area's unit) but k
 again is one step; the percentage and the window stay as they are. Check the values against your contract. The cost of past charges in the charge history is recalculated with your
 current values every time it is shown (see [Charge history](card.md#charge-history)).
 
+### A grid fee by time band
+
+Many grid operators in Europe charge their energy fee in fixed time bands: Germany's §14a Module 3 (a high, a
+standard and a low band, set per grid operator and per quarter), Spain's 2.0TD periods (P1, P2, P3), Italy's F1-F3,
+Austria's cheaper summer midday (SNAP) and, from October 2027, winter night (WiNAP), Denmark's winter evening peak,
+Poland's G12/G13 and the Swiss HT/NT. An electricity price can hold such a schedule, **fee bands**, beside the grid
+fee. Each band has:
+
+- **Days**: every day, weekdays, Monday to Saturday, weekends, Saturdays or Sundays. A public holiday (found as
+  [below](#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)) counts as a Sunday, as Spain's P3
+  and Italy's F3 bill it.
+- **Months**: a first and a last month, both included, running over the new year if needed (10 to 3 is October to
+  March; a calendar quarter is three months).
+- **Start and end**: quarter hours of the area's own clock (`17:00`, `20:45`, `24:00` for midnight). An end before
+  the start runs over midnight, and those hours belong to the day the band starts on.
+- **Fee**: the grid fee in the band, in the area's smallest unit per kWh **without VAT**, in place of the ordinary
+  grid fee (and of the high-load fee).
+
+The first band that holds an interval sets its fee; an interval in no band pays the ordinary grid fee. The bands are
+tried before the high-load hours, which SpotNav prices as one more band. They are part of every price with fees:
+plans, the battery plan, the house card and the day's review. On the clock-change days the band is read on the local
+clock: the repeated October hour is in the same band twice, the missing March hour in none.
+
+The card shows the bands read-only, under the grid fee, one row each (*Grid fee band HT · Every day 17:00–20:45,
+Oct–Mar: 14 cent/kWh*). They are set with `spotnav/update_grid_tariff` (`fee_bands`, see [the API](api.md)); a band
+editor in the card is not there yet. Moving the electricity price to another area removes them (their fees and hours
+belong to the old area's operator). They are locked, like the other grid fees, where the area's price already
+includes the grid fee.
+
+A German §14a Module 3 shape, as an example (the hours and fees are your operator's; these are made up):
+
+```json
+[
+  {"name": "NT", "days": "all", "from_month": 1, "to_month": 3, "start": "00:00", "end": "06:00", "fee": 2.0},
+  {"name": "HT", "days": "all", "from_month": 1, "to_month": 3, "start": "17:00", "end": "21:00", "fee": 14.0},
+  {"name": "NT", "days": "all", "from_month": 10, "to_month": 12, "start": "00:00", "end": "06:00", "fee": 2.0},
+  {"name": "HT", "days": "all", "from_month": 10, "to_month": 12, "start": "17:00", "end": "21:00", "fee": 14.0}
+]
+```
+
+with the ordinary grid fee (the ST band) as the *Grid fee*. Spain's 2.0TD periods on the peninsula are P3 all day on
+weekends and national holidays and 00:00-08:00 on weekdays, P1 10:00-14:00 and 18:00-22:00 on weekdays, and P2 the
+rest; list the weekend P3 band first, then the night P3, then P1, then P2 for 08:00-24:00 on weekdays (the first that
+holds wins).
+
 ### The supplier's markup, and what a sold kWh earns
 
 Two more figures make SpotNav's costs match your invoice. Both belong to the electricity price, both are in the
@@ -238,8 +284,17 @@ Settings, below the grid fees. Neither has a suggestion: take them from your con
 
 For example, with a markup of 4 öre, 36 öre of tax, a grid fee of 16 öre and 25 % VAT, a spot price of 80 öre costs
 (80 + 4 + 36 + 16) × 1.25 = 170 öre; with a sale figure of 5 öre a sold kWh at the same spot price earns 85 öre.
-Moving the electricity price to another area switches both off and keeps the figures, as for the high-load fee. The
-sold-kWh row shows in the card only on a price used by a site with a home battery, solar production, a solar forecast or a
+**Fixed price for sold power** (a feed-in tariff). Where a sold kWh earns a fixed price whatever the spot price (the
+German EEG feed-in tariff, a French or Swiss purchase tariff, a Dutch contract after net metering ends on 1 January
+2027), set it here, in the area's smallest unit per kWh as it is paid out, without VAT. While it is on, every sold kWh
+earns it, in place of the spot price and the *Extra for sold power*; the battery plan, the house card, the day's review
+and the rule that stops exporting at a negative sell price all use it (with a fixed price above zero, that rule never
+stops the export). A supplier's own export rates, where they are read, still win. Some German systems built since
+February 2025 are paid nothing in hours with a negative spot price; SpotNav does not model that yet (unverified rule,
+Solarspitzengesetz).
+
+Moving the electricity price to another area switches the three off and keeps the figures, as for the high-load fee. The
+sold-kWh rows show in the card only on a price used by a site with a home battery, solar production, a solar forecast or a
 separate export meter, or where it already has a figure.
 
 ### A demand charge
@@ -297,11 +352,53 @@ SpotNav works out what it would do and logs it, and holds nothing back for it.
   plans are costed against the ceiling, and the shadow plan is kept in the diagnostics' plan watch and the site's
   change log. It is made again only when the plan or its ceiling moved.
 
+**Belgium (Flanders) and Austria.** A part added in the Belgian area takes Flanders' capacity tariff rules by
+itself: the month's highest **quarter-hour** peak, at least **2.5 kW** billed (VREG). Add one part, all hours, the
+highest peak, and enter your network area's yearly price per kW divided by 12, with VAT, as the price for both seasons.
+VREG's 2026 prices for a digital meter, in €/kW per year (without VAT / with 6 % VAT): Antwerpen 49.40 / 52.37,
+Halle-Vilvoorde 56.04 / 59.41, Imewo 54.20 / 57.45, Kempen 56.21 / 59.58, Limburg 49.05 / 51.99, Midden-Vlaanderen
+50.12 / 53.13, West 57.10 / 60.53, Zenne-Dijle 56.12 / 59.49 (2027 without VAT: 53.87, 59.77, 57.56, 61.24, 54.21,
+55.68, 62.45, 58.86). The bill charges the mean of the last twelve monthly peaks; a kW more in one month's peak costs a
+twelfth of the yearly price for twelve months, which is what one part at the yearly price ÷ 12 prices. A part in the
+Austrian area takes the new household *Leistungspreis* rules from 1 January 2027: the month's highest quarter hour.
+Until 30 November 2027 (each network area may move this to 30 June 2028 at the latest) it is one price per kW for the
+whole peak; after that the part up to 10 kW and the part above it have two prices, with at least 2 kW billed. E-Control's
+draft tariff regulation has the upper price at 1.5 times the lower in every network area (press reports of "double"
+do not match it); SpotNav keeps 1.5 until the regulation is final. The prices per network area are still a draft, so
+enter yours from your bill.
+
+These rules are why the demand charge of these two countries is the clearest case for pricing it in the plans. The
+plans still do so only in shadow: the shadow is held back for the planning itself (a backtest and two weeks of shadow
+on the testers' sites), not for the rules of any country.
+
 The shadow ceiling is never a "does not fit" and is never shed for: only an import target or a power level does
 that. A part can also carry its grid company's peak rules as data (a quarter-hour peak period, a least billed kW, a
 price step above a kW, and a power level counted on quarter hours): where a tariff counts quarter hours, the import
 target holds the running quarter hour instead of the hour. The card does not edit these rules; it keeps them as
 they are stored.
+
+## Country notes
+
+The VAT and tax suggestions, without VAT, per kWh, for a household (checked 2026-11-28):
+
+| Area | VAT | Electricity tax | Source and notes |
+|---|---|---|---|
+| DE-LU | 19 % | 2.05 cent | UStG §12, StromStG §3 (20.50 €/MWh). The Bundestag voted on 27 Nov 2026 to cut it to 0.1 cent for 2027 only; the Bundesrat has not voted yet, so 2.05 stays until the law is final. Luxembourg's VAT is 8 %: override it there. Grid fees are your operator's (*Netzentgelt*); §14a Module 3 bands go in [fee bands](#a-grid-fee-by-time-band). |
+| NL | 21 % | 9.161 cent | Energy tax 2026, first bracket. The 2027 figure (8.80 cent in the Finance Ministry's key-figure table) is not final until the Eerste Kamer passes the 2027 tax plan in December; the suggestion changes once it is. After 1 January 2027 net metering ends: see [the fixed price for sold power](#the-suppliers-markup-and-what-a-sold-kwh-earns) or a negative *Extra for sold power* for feed-in costs. |
+| BE | 6 % | none | Flanders' capacity tariff: see [A demand charge](#a-demand-charge). |
+| AT | 20 % | 0.1 cent | Elektrizitätsabgabe cut for 2026; recheck for 2027. The 2027 *Leistungspreis*: see [A demand charge](#a-demand-charge). |
+| PL | 23 % | 0.5 grosz | Excise 5 zł/MWh, on the sale to the household. |
+| EE | 24 % | 0.21 cent | Excise 2.10 €/MWh; a rise is still scheduled for May 2027. |
+| LV | 21 % | 0 | Households are exempt from the electricity tax. |
+| LT | none | 0 | Households are exempt from the excise. VAT is left for you: 21 % is the standard rate, and a reduced rate for household electricity from 2026 is reported but not confirmed. |
+| SK | 19 % | 0 | The reduced VAT rate covers electricity; households are exempt from the excise. |
+
+A suggestion is a figure per area: a change on 1 January needs a new release, and until then enter the new figure as
+your own value.
+
+**Grid operator throttling** (Germany's §14a control box, Austria's flexible tariff): SpotNav does not read a
+throttling signal yet. When the grid operator limits the chargers or the heat pump, the operator wins; SpotNav sees
+the lower power and plans around it.
 
 ## How the integration uses the prices
 
