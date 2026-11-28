@@ -56,6 +56,7 @@ from .current import Current
 from .diagnostics import Diagnostics
 from .holds import Holds
 from .install import Install
+from ...planning.phases import PhaseObserver
 from .lifecycle import Lifecycle
 from .observation import Observation
 from .phases import Phases
@@ -399,9 +400,6 @@ class ChargingController(
         # life (see `_async_arm_progress_listener`).
         self._progress_listener_cancel: Callable[[], None] | None = None
         # What a running charge shows about the phases it uses (`planning/phases.py`), sampled on a timer.
-        # (imported here: `planning/phases.py` reaches this module through `planning/first_run.py`)
-        from ...planning.phases import PhaseObserver
-
         self._phase_observer = PhaseObserver()
         self._phase_timer_cancel: Callable[[], None] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, store_key(entry_id))
