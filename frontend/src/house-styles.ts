@@ -21,6 +21,8 @@ export const HOUSE_CLASSES = {
   bar: "spotnav-house-bar",
   barForecast: "spotnav-house-bar-forecast",
   forecastTick: "spotnav-house-forecast-tick",
+  forecastBands: "spotnav-house-forecast-bands",
+  forecastBand: "spotnav-house-forecast-band",
   carBar: "spotnav-house-car-bar",
   heatBar: "spotnav-house-heat-bar",
   heatForecast: "spotnav-house-heat-forecast",
@@ -296,6 +298,14 @@ export const HOUSE_STYLES = `
     stroke-linecap: round;
     opacity: 0.75;
   }
+  /* The forecast's learnt band (p10 to p90) behind the bars: a light tint of the part's own colour. */
+  .${H.forecastBand} {
+    fill: var(--spotnav-house-colour);
+    opacity: 0.2;
+  }
+  .${H.forecastBand}[data-part="heat"] {
+    fill: var(--spotnav-heat-colour);
+  }
   .${H.sunArea} {
     fill: var(--spotnav-sun-colour);
     opacity: 0.6;
@@ -369,6 +379,21 @@ export const HOUSE_STYLES = `
     border-top: 2px solid var(--primary-text-color, #212121);
     border-radius: 0;
     opacity: 0.75;
+  }
+  /* With the band: the line across a light tint of the band's colour. */
+  .${H.swatch}[data-series="forecast"][data-band] {
+    height: 10px;
+    border-top: 0;
+    border-radius: 2px;
+    opacity: 1;
+    background:
+      linear-gradient(to bottom, transparent 4px, var(--primary-text-color, #212121) 4px, var(--primary-text-color, #212121) 6px, transparent 6px),
+      color-mix(in srgb, var(--spotnav-house-colour) 28%, transparent);
+  }
+  .${H.swatch}[data-series="forecast"][data-band="heat"] {
+    background:
+      linear-gradient(to bottom, transparent 4px, var(--primary-text-color, #212121) 4px, var(--primary-text-color, #212121) 6px, transparent 6px),
+      color-mix(in srgb, var(--spotnav-heat-colour) 28%, transparent);
   }
   .${H.swatch}[data-series="heat"] {
     background: var(--spotnav-heat-colour);
@@ -529,7 +554,8 @@ export const HOUSE_STYLES = `
     .${H.heatBar},
     .${H.carBar},
     .${H.sunArea},
-    .${H.band} {
+    .${H.band},
+    .${H.forecastBand} {
       fill: CanvasText;
     }
     .${H.soc},
