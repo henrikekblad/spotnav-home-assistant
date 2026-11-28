@@ -4682,5 +4682,107 @@
    "hold_unset": null,
    "grid_charge_usable": null
   }
+ },
+ "zonneplan": {
+  "_source": "home-assistant/core 4c39d6e (zonneplan, pyzonneplan 0.3.2): unique ids `<contract uuid>_<key>` on the battery's device, manufacturer \"Zonneplan\" (`entity.py`); the account's entities `<user uuid>_<key>`. Not a real registry; built from the source.",
+  "platform": "zonneplan",
+  "manufacturer": "Zonneplan",
+  "battery": "sensor.nexus_power",
+  "entities": [
+   {
+    "entity_id": "sensor.nexus_power",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_power",
+    "device": "nx",
+    "state": "-2500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_state_of_charge",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_state_of_charge",
+    "device": "nx",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_battery_state",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_battery_state",
+    "device": "nx",
+    "state": "charging",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_energy_charged_today",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_energy_charged_today",
+    "device": "nx",
+    "state": "4.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_energy_discharged_today",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_energy_discharged_today",
+    "device": "nx",
+    "state": "3.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_backup_power_capacity",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_backup_power_capacity",
+    "device": "nx",
+    "state": "8000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.nexus_control_mode",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_control_mode",
+    "device": "nx",
+    "state": "dynamic_charging",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.nexus_max_charge_power",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_max_charge_power",
+    "device": "nx",
+    "state": "10000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.zonneplan_current_electricity_price",
+    "unique_id": "0a9e7d4c-1b2f-4e3a-8c5d-6f7a8b9c0d1e_current_electricity_price",
+    "device": "acct",
+    "state": "0.21",
+    "unit": "EUR/kWh",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "zonneplan",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
  }
 }

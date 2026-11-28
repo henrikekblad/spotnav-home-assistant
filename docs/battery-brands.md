@@ -259,6 +259,11 @@ Each is read from its integration's source and not yet tested on a battery: [tel
   energy into and out of the battery and the on-grid cut-off; the size is the battery's amp-hours times its voltage and
   the ratings are the BMS's present current limits, both estimates. While *AC Charging* or *Forced Discharge* is on
   (set by the Lux app, Predbat or an automation) SpotNav shows the battery as run by someone else.
+- **Zonneplan Nexus** (the Netherlands), with Home Assistant's own Zonneplan integration (2026.11 or later) and your
+  Zonneplan login, through Zonneplan's cloud. SpotNav reads the level and the battery power; the size and the ratings
+  are learnt, as the integration's energy counters start again every day. Zonneplan runs the battery in every control
+  mode (dynamic charging, self-consumption, home optimisation, day-ahead arbitrage), so SpotNav shows it as run by
+  Zonneplan.
 
 ## FoxESS
 

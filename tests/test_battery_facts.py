@@ -496,6 +496,8 @@ PLAN_REASON = {
     # LuxPower states the size (Ah times the voltage) and the BMS's present limits as the ratings: the plan has all it
     # needs.
     "luxpower": None,
+    # Zonneplan states neither the battery's size nor a rating: learnt.
+    "zonneplan": "no_capacity",
 }
 
 

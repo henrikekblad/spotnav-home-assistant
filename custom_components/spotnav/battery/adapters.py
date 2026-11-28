@@ -553,6 +553,18 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   grid charging in its time windows, which the Lux app, Predbat or an automation sets) and `21_forced_discharge` (bit
   10), each free when off; Predbat itself is found by its own states (`runtime.external_planner`). Parallel slaves have
   their master-only entities disabled, so their level reads disabled.
+* Zonneplan Nexus (Zonneplan's home battery, the Netherlands), core `zonneplan` (home-assistant/core `4c39d6e`, pyzonneplan
+  0.3.2; the battery sensors and the control mode select are in Home Assistant 2026.11, read 2026-11-28): read only,
+  through Zonneplan's cloud. Unique id `<contract uuid>_<key>` on the battery's own device (manufacturer "Zonneplan",
+  `entity.py` `ZonneplanContractEntity`); the account's price entities are `<user uuid>_<key>` on a service device. The
+  level is `state_of_charge` (%). The battery's power is `power` (W), the API's `power_ac` negated by the integration
+  ("The API reports positive while charging; HA uses positive while discharging", `sensor.py`), so discharge-positive and
+  negated again here; on the AC side, unverified on a unit. No size, rating or floor is read: `backup_power_capacity` (Wh)
+  is the capacity usable for backup power, the numbers `max_charge_power` and `max_discharge_power` (Home Assistant 2026.12)
+  are home optimisation's settings and `backup_reserve` is in Wh; the day's `energy_charged_today` and
+  `energy_discharged_today` start again every day. The mode is the select `control_mode` (`self_consumption`,
+  `home_optimization`, `dynamic_charging`, `day_ahead_arbitrage`): every one is Zonneplan's own control from its cloud,
+  so no mode is free.
 
 Beside the facts, an adapter may know two limits (read 2026-11-13; the Sigenergy keys on the owner's plant's registry):
 
@@ -1871,10 +1883,28 @@ LUXPOWER: Final = Adapter(
 )
 
 
+def _zonneplan(key: str, *domains: str) -> Match:
+    """`<contract uuid>_<key>`: the uuid has hyphens and no underscore."""
+    return Match(domains or ("sensor",), re.compile(rf"^[^_]+_{re.escape(key)}$"))
+
+
+#: Zonneplan Nexus through core `zonneplan` (see the module): read only. Zonneplan runs the battery in every mode.
+ZONNEPLAN: Final = Adapter(
+    brand="zonneplan",
+    label="Zonneplan",
+    platforms=("zonneplan",),
+    facts={"soc": _zonneplan("state_of_charge")},
+    modes=(
+        # Self-consumption, home optimisation, dynamic charging and day-ahead arbitrage: all Zonneplan's, from its cloud.
+        ModeRule(_zonneplan("control_mode", "select"), frozenset(), "control mode"),
+    ),
+)
+
+
 ADAPTERS: Final[tuple[Adapter, ...]] = (
     SIGENERGY, HUAWEI, SOLAREDGE, SOLAREDGE_MODBUS, SOLAX, SOFAR, GROWATT, SOLINTEG, VICTRON, VICTRON_MODBUS, GOODWE, TESLA, ENPHASE,
     FERROAMP, FOXESS, SOLIS, MARSTEK, ECOFLOW, KOSTAL, FRONIUS, HOMEVOLT, DEYE, ANKER, ZENDURE, SUNGROW, OMNIBATTERY,
-    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER, VARTA, LUXPOWER,
+    SONNEN, ALPHAESS, E3DC, EMALDO, EMALDO_LOCAL, GROWATT_MODBUS, SENEC, SAJ, SMA, GIVENERGY, SESSY, RCT_POWER, VARTA, LUXPOWER, ZONNEPLAN,
 )
 
 

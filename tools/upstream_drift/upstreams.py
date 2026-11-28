@@ -100,6 +100,7 @@ UPSTREAMS: dict[str, Source] = {
     "rct_power": _hacs("weltenwort/home-assistant-rct-power-integration", "svalouch/python-rctclient"),
     "varta_storage": _hacs("Vip0r/varta_storage", "Vip0r/vartastorage"),
     "lxp_modbus": _hacs("ant0nkr/luxpower-ha-integration"),
+    "zonneplan": CORE,
     "alphaess_modbus": _hacs("senalse/ha-alphaess-modbus"),
     "alphaess": _hacs("CharlesGillanders/homeassistant-alphaESS"),
     "e3dc_rscp": _hacs("torbennehmer/hacs-e3dc"),

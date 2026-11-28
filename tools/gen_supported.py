@@ -207,6 +207,7 @@ NAMES: dict[str, str] = {
     "rct_power": "RCT Power",
     "varta_storage": "VARTA Storage",
     "lxp_modbus": "LuxPower (Modbus)",
+    "zonneplan": "Zonneplan",
     "alphaess_modbus": "Alpha ESS (Modbus)",
     "e3dc_rscp": "E3/DC",
     "growatt_modbus": "Growatt (Modbus)",
@@ -1079,6 +1080,16 @@ OVERVIEW: tuple[Overview, ...] = (
         note="The size is the battery's amp-hours times its voltage and the ratings are the BMS's present current limits, "
         "estimates. AC charging or a forced discharge switched on, by the Lux app, Predbat or an automation, makes the "
         "battery someone else's.",
+    ),
+    Overview(
+        "Zonneplan Nexus",
+        "`zonneplan`, Home Assistant core (2026.11 or later), cloud: with your Zonneplan login",
+        keys=("zonneplan",),
+        adapter="zonneplan",
+        control="Not mapped: read only. The integration switches Zonneplan's control mode and, from 2026.12, its power "
+        "limits and reserve, all through Zonneplan's cloud",
+        note="Zonneplan runs the battery in every control mode, so SpotNav only watches it. The size and the ratings "
+        "are learnt: the integration's energy counters start again every day.",
     ),
     Overview(
         "Emaldo (cloud)",

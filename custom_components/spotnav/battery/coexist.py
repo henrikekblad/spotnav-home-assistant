@@ -75,6 +75,9 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
 * Sessy's own control is its power strategy: Dynamic (`roi`, the unit's own price schedule from the day-ahead prices),
   Eco charging, Sessy Connect (Sessy's cloud) and an outside setpoint over its local API (`api`), beside null on the
   meter, its self-consumption (PimDoos/ha-sessy `d9d908d`, `select.py`, sessypy 0.2.6 `SessyPowerStrategy`).
+* Zonneplan's own control is its cloud's: the Nexus trades on prices (dynamic charging) unless self-consumption, home
+  optimisation or day-ahead arbitrage is chosen in its app, and Zonneplan pools the batteries in its Powerplay
+  (home-assistant/core `4c39d6e`, `zonneplan/select.py`, pyzonneplan 0.3.2 `BatteryMode`).
 * E3/DC's own control is the portal's AI360 and Smart-Charge (price-driven charging that "overrides external charge
   commands", the E3DC Maestro README and evcc's template note), the idle periods and the weather-regulated charge;
   none of them is readable from Home Assistant. `e3dc_maestro` (TommiG1 `72c9754`) is a controller that calls
@@ -164,6 +167,9 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     # (`runtime.external_planner`), as for GivEnergy.
     Coexistence("luxpower", "LuxPower", ("lxp_modbus",),
                 "LuxPower app and portal: AC charge and forced discharge time windows"),
+    Coexistence("zonneplan", "Zonneplan", ("zonneplan",),
+                "Zonneplan app: dynamic charging, self-consumption, home optimisation and day-ahead arbitrage, run from "
+                "Zonneplan's cloud"),
     Coexistence("ferroamp", "Ferroamp", ("ferroamp",), "EnergyHub", ("Ntricity / Varberg Energi, FCR-D [V]",)),
     Coexistence("homevolt", "Homevolt", ("homevolt",), "Tibber app: Smart Control", ("Tibber Grid Rewards [V]",)),
     Coexistence("sonnen", "sonnen", ("sonnenbatterie",), "sonnen app: time-of-use and its own optimization mode", ("Tibber VPP [V]",)),

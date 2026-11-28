@@ -962,6 +962,10 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # LuxPower (`lxp_modbus`, ant0nkr `66d1315`): the calculated `<prefix>_10_11_battery_flow`, discharge power (input 11)
     # less charge power (input 10) (`sensor_types.py`): negated. Sign unverified on hardware.
     BatteryRow(("lxp_modbus",), _re(r"(?:^|_)10_11_battery_flow$"), inverted=True, label="LuxPower"),
+    # Zonneplan Nexus (core `zonneplan`, `4c39d6e`): `<contract uuid>_power`, the API's charge-positive `power_ac` negated
+    # by the integration into discharge-positive (`sensor.py`): negated again. Read from Zonneplan's cloud; sign
+    # unverified on hardware.
+    BatteryRow(("zonneplan",), _re(r"^[^_]+_power$"), inverted=True, label="Zonneplan Nexus"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery
