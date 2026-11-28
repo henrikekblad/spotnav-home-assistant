@@ -144,7 +144,7 @@ class Lifecycle:
                     origin=None,
                     top_off=False,
                     charging=self.charging,
-                    start_pending=self._core_start_pending(),
+                    start_pending=self.start_pending,
                     stop_recent=self._core_stop_recent(),
                 )
             )

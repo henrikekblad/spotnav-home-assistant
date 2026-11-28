@@ -105,7 +105,7 @@ class Stop:
         # ours is unanswered: the control still reads off, and the start would land after a stop that sent nothing
         # (05:15 on 2026-11-01: a pause five seconds after the window's start, the car then charging against it).
         # Sent, it answers that start: nothing awaits the start's answer any more.
-        start_on_its_way = (urgent or balancing) and not self._stop_needed and self._core_start_pending()
+        start_on_its_way = (urgent or balancing) and not self._stop_needed and self.start_pending
         needed = self._stop_needed or start_on_its_way
         # For the core: a stop that sends nothing because the control says nothing keeps the owner.
         self._core_unobserved = not needed and self._control_observation is None

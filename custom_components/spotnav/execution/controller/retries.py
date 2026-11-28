@@ -218,7 +218,7 @@ class Retries:
         if self._shut_down or self.plan is None or self.top_off_until is not None or self._open_window_end() is None:
             return False
         session = self._runner.session
-        if self._stop_in_flight or self._start_in_flight or self._core_start_pending() or session.pending:
+        if self._stop_in_flight or self._start_in_flight or self.start_pending or session.pending:
             return None
         return (
             not session.balancing_paused

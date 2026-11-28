@@ -189,9 +189,9 @@ class Holds:
     def self_started_charge(self) -> bool:
         """Whether a charge runs that the charger began by itself (at plug-in, say): nobody here started
         it, it is no plan window's, no Start is on its way, and it is not a person's (one started again
-        after a hold). A person's Stop pauses Auto, and nothing automatic decides a charge then."""
+        after a hold). A person's Stop pauses Auto, and nothing automatic decides a charge then. A pure read: a stop of
+        ours the charger answered is forgotten by `forget_answered_stop`, where solar execution looks at the charger."""
         if not self.charging:
-            self._stop_sent_at = None
             return False
         stop_sent_at = self._stop_sent_at
         if stop_sent_at is not None and (dt_util.utcnow() - stop_sent_at).total_seconds() < STOP_ACK_S:
@@ -206,6 +206,14 @@ class Holds:
             and not self._start_in_flight
             and not self._hold_state.overridden
         )
+
+    def forget_answered_stop(self) -> None:
+        """Solar execution looks at the charger for a charge it began by itself (`SolarExecutor._take_over`): a stop of
+        ours the charger answered (it does not charge) is no longer on its way, so a charge seen after it is the
+        charger's own (`self_started_charge`) and no stop of ours is recent (`_core_stop_recent`). Elsewhere the stop
+        is kept for `STOP_ACK_S`."""
+        if not self.charging:
+            self._stop_sent_at = None
 
     @property
     def hold_overridden(self) -> bool:

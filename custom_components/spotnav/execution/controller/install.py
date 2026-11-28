@@ -187,7 +187,7 @@ class Install:
                 lambda: {
                     "met": met,
                     "control_on": self._control_on,
-                    "start_pending": self._core_start_pending(),
+                    "start_pending": self.start_pending,
                     "stop_recent": self._core_stop_recent(),
                 },
                 core_events.GuestMet.kind,
@@ -406,7 +406,7 @@ class Install:
             if self.plan is None:
                 return True
             if self._owner_origin == "plan_window" and not self._control_on:
-                if self._control_observation is None or self._core_start_pending():
+                if self._control_observation is None or self.start_pending:
                     _LOGGER.debug(
                         "SpotNav charger %s: the earlier plan's charge cannot be seen yet; the plan is kept until it can",
                         self.entry_id,

@@ -143,7 +143,7 @@ class PersonHold:
         facts = self._controller._core_facts(
             lambda: {
                 "control_on": self._controller._control_observation is True,
-                "start_pending": self._controller._core_start_pending(),
+                "start_pending": self._controller.start_pending,
                 "hold_stop_overdue": self.hold_stop_overdue(),
             },
             core_events.Timer.kind,

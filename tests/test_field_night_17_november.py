@@ -238,7 +238,7 @@ async def test_a_stopped_charge_is_not_started_again_against_what_holds_it(
     elif case == "window_over":
         monkeypatch.setattr(type(cc), "_open_window_end", lambda self: None)
     elif case == "command_on_its_way":
-        monkeypatch.setattr(type(cc), "_core_start_pending", lambda self: True)
+        monkeypatch.setattr(type(cc), "start_pending", property(lambda self: True))
     turned_on = len(night.halo.turn_on)
     await _after(hass, freezer, UNHELD_CHECK_S + 5.0)
     for _ in range(4):

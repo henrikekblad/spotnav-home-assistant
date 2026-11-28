@@ -40,6 +40,7 @@ class Observation:
         A charger that forgets its current limit on plug-in or reboot is told it again.
         """
         self._tick_charge_clock()
+        self._observe_start_answered()
         self._observe_charging_again()
         if self._start_retry_since is not None and self.charging:
             # The window's start took: nothing is sent again.
@@ -427,6 +428,7 @@ class Observation:
         observation point instead of by a polling loop.
         """
         self._tick_charge_clock()
+        self._observe_start_answered()
         self._charge_progress.evaluate()
         self._owner_told = self._core_owner
         if (

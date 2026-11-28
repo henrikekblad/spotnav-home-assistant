@@ -2391,7 +2391,7 @@ class AutoExecutor:
                 or (settings.strategy == STRATEGY_HYBRID and controller.plan_window_active_now),
                 "charging": controller.charging,
                 # A start of ours still on its way counts, also once the charger reports charging before it returns.
-                "start_pending": controller._core_start_pending()  # noqa: SLF001 - read without its side effect
+                "start_pending": controller.start_pending
                 or controller._start_in_flight,  # noqa: SLF001
                 "stop_recent": controller._core_stop_recent(),  # noqa: SLF001
             }
