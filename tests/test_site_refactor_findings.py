@@ -193,3 +193,40 @@ async def test_a_failing_hour_feed_warns_once_clears_itself_and_the_target_says_
         assert [r for r in _ours(caplog) if r.levelno == logging.INFO and "measured again" in r.getMessage()]
         assert not [r for r in _ours(caplog) if r.levelno >= logging.WARNING]
         assert controller.import_target_snapshot()["not_applied"] != TARGET_NOT_APPLIED_TRACKER_STALLED
+
+
+# -- 5. the grid-sign step test counts a single-phase charger read on its own phase only
+
+
+async def test_a_single_phase_charger_read_on_l1_only_is_measured_for_the_grid_sign_test(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.spotnav.const import CONF_MEASURED_CURRENT_SOURCE, CONF_PHASE_WIRING  # noqa: PLC0415
+    from custom_components.spotnav.site.measurement_source import (  # noqa: PLC0415
+        PhaseMeasurementSource,
+        source_from_dict,
+        source_to_dict,
+    )
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+    stored = source_to_dict(
+        PhaseMeasurementSource(kind="separate_entities", entity_ids={"L1": f"sensor.{halo.prefix}_l1"})
+    )
+    assert source_from_dict(stored) is not None, "an L1-only source is a valid one"
+    controller.config[CONF_PHASE_WIRING][charger] = {
+        "phases": 1,
+        "phase": "L1",
+        "min_current_a": 6.0,
+        CONF_MEASURED_CURRENT_SOURCE: stored,
+    }
+    await halo.start()
+    halo.switch("on")
+    hass.states.async_set(f"sensor.{halo.prefix}_l1", "10.0", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+
+    reading = controller._grid_sign_charger(charger, dt_util.utcnow().timestamp(), 60.0)  # noqa: SLF001
+
+    assert reading is not None
+    assert reading.value == pytest.approx(10.0 * 230.0)

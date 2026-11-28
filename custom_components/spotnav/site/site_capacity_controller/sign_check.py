@@ -14,6 +14,7 @@ from ...const import (
     CONF_GRID_POWER_INVERTED,
     CONF_GRID_POWER_SOURCE,
     CONF_MAX_AGE_S,
+    CONF_MEASURED_CURRENT_SOURCE,
     CONF_MEASUREMENT_MODE,
     CONF_PHASE_WIRING,
     CONF_SITE_CURRENT_SIGNED,
@@ -23,7 +24,7 @@ from ...const import (
 )
 from ...core.electric import PHASE_V
 from ...runtime import controller_for
-from ..measurement_source import grid_power_source_from_dict
+from ..measurement_source import grid_power_source_from_dict, source_from_dict
 from ..grid_sign import (
     Change as GridSignChange,
     KIND_CURRENT as GRID_SIGN_CURRENT,
@@ -31,7 +32,7 @@ from ..grid_sign import (
     Reading as GridSignReading,
     Sample as GridSignSample,
 )
-from ..site_capacity import PHASES, PhaseValue
+from ..site_capacity import PHASES, PhaseName, PhaseValue
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
@@ -130,7 +131,10 @@ class GridSign:
         wiring = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
         delivered = self._read_charger_measured_current(wiring)
         if delivered is not None:
-            readings = [self._fresh_reading(delivered.get(phase), now, max_age_s) for phase in PHASES]
+            readings = [
+                self._fresh_reading(delivered.get(phase), now, max_age_s)
+                for phase in self._grid_sign_charger_phases(charger_entry_id, wiring)
+            ]
             if any(reading is None for reading in readings):
                 return None
             found = [cast(GridSignReading, reading) for reading in readings]
@@ -143,6 +147,22 @@ class GridSign:
         if own is None or own[1] > max_age_s:
             return None
         return GridSignReading(own[0] * phases * PHASE_V, now - own[1])
+
+    def _grid_sign_charger_phases(self, charger_entry_id: str, wiring: dict[str, Any]) -> tuple[PhaseName, ...]:
+        """The phases a charger's measured current is read on for the step test: every phase, except for a
+        single-phase charger, whose own phase alone is read where it is chosen, and otherwise ("Automatic") the
+        phases its source has an entity for. A source wired on its one phase reads the others as missing."""
+        phases, phase = self.reckoned_phases(charger_entry_id)
+        if phases != 1:
+            return PHASES
+        if phase is not None:
+            return (phase,)
+        source = source_from_dict(wiring.get(CONF_MEASURED_CURRENT_SOURCE))
+        if source is not None and source.kind == "separate_entities" and source.entity_ids:
+            wired = tuple(p for p in PHASES if source.entity_ids.get(p))
+            if wired:
+                return wired
+        return PHASES
 
     def _observe_grid_sign(self) -> None:
         """Give the step test this recompute's readings."""
