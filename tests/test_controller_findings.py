@@ -201,3 +201,18 @@ async def test_a_failed_save_is_logged_with_its_reason(hass: HomeAssistant, capl
 
     assert any("disk full" in record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
     await controller.async_shutdown()
+
+
+async def test_a_plan_whose_instants_cannot_be_read_arms_no_window_instead_of_raising(hass: HomeAssistant) -> None:
+    """Every other reader of the plan's windows takes instants that cannot be parsed for no window; the re-arm raised."""
+    controller = await _plain_controller(hass)
+    plan = _plan(target=None)
+    plan.periods = [{"start": "not an instant", "end": "nor this"}]
+    controller.plan = plan
+
+    async with controller._lock:  # noqa: SLF001
+        await controller._reschedule_locked()  # noqa: SLF001
+
+    assert controller._timer_cancels == []  # noqa: SLF001
+    controller.plan = None
+    await controller.async_shutdown()
