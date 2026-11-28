@@ -272,3 +272,24 @@ async def test_both_readers_of_the_charging_current_setting_follow_one_rule(
     assert controller._setting_amps() is None  # noqa: SLF001
     assert controller.configured_charging_current_a() == 10.0
     await controller.async_shutdown()
+
+
+async def test_a_boundary_whose_pause_cannot_be_read_is_told_not_hidden(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unreadable pause is read as none, which drops a person's Stop from the restored session: said at warning,
+    not only in a debug line."""
+
+    class _Boundary:
+        @property
+        def pause_intent(self) -> Any:
+            raise RuntimeError("the settings store is not loaded")
+
+    controller = await _plain_controller(hass)
+    controller._automatic_gate = _Boundary()  # noqa: SLF001
+
+    controller._boundary_intent()  # noqa: SLF001
+
+    assert any(record.levelno == logging.WARNING and "halo" in record.getMessage() for record in caplog.records)
+    controller._automatic_gate = None  # noqa: SLF001
+    await controller.async_shutdown()
