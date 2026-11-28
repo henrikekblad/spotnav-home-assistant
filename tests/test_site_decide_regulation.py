@@ -23,6 +23,12 @@ _CAUSES = ("import_target", "battery_shares_fuse", "house_consumption")
         (None, 0.0, 6.0),
         (None, -1.0, 6.0),
         ("4", None, 6.0),
+        # A running minimum at or above 6 A does not shadow a DC charger's start floor below it (refactor finding,
+        # step 3: `charger_floor_a`).
+        (8.0, 3.77, 3.77),
+        (6.0, 3.77, 3.77),
+        (8.0, None, 6.0),
+        (0.0, 3.77, 3.77),
     ],
 )
 def test_a_chargers_floor(running, start, floor) -> None:

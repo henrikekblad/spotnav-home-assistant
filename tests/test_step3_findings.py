@@ -4,6 +4,7 @@ and `plans/refactor_findings_site.md`), each pinned at the shell by a test that 
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from custom_components.spotnav.execution.controller import (
     ChargingPlan,
 )
 
+from tests import site_patch
 from tests.test_lb_start_credit import _halo
 from tests.test_plan_car_ended import CONFIG, CURRENT, SWITCH, _later
 
@@ -25,7 +27,7 @@ from tests.test_plan_car_ended import CONFIG, CURRENT, SWITCH, _later
 
 
 class _SlowHalo:
-    """A switch charger that answers a start late: its control reads off until told (`land`), a stop at once."""
+    """A switch charger that has not answered a start yet (its control still reads off); a stop it answers at once."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -125,3 +127,16 @@ async def test_an_ocpp_restore_whose_write_answers_unchanged_is_restored(
 
     assert outcomes == [16]
     assert (restore.outcome, restore.code, restore.to_a) == (RESTORE_RESTORED, None, 16)
+
+
+# -- site: a numeric running minimum at or above 6 A does not shadow a DC charger's start floor below it
+
+
+async def test_a_running_minimum_above_six_amps_leaves_a_dc_chargers_start_floor(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    halo = await _halo(hass, monkeypatch)
+    dc = SimpleNamespace(running_min_current_a=8.0, min_current_a=3.77)
+    site_patch.patch(monkeypatch, "controller_for", lambda _hass, _entry_id: dc)
+
+    assert halo.controller._charger_floor_a("dc") == 3.77  # noqa: SLF001
