@@ -9,8 +9,8 @@ every look and beat every plan and cap (`Rules.want`):
 
 * **H1, full heat every day.** *Metered* (a power sensor on the switch's device): full heat is the element drawing at
   least `FULL_DRAW_W` while on and then under `FULL_IDLE_W` for `FULL_IDLE_FOR` in a row (its thermostat satisfied,
-  `Rules.observe`). From `FULL_EVERY` after the last full heat (or with none known) the switch is held on, whatever the
-  price, until full heat is seen again. *With a tank sensor*: full heat is the tank at `TANK_FULL_C` or more for
+  `Rules.observe`), with no loss of the meter between the draw and the idle. From `FULL_EVERY` after the last full
+  heat (or with none known) the switch is held on, whatever the price, until full heat is seen again. *With a tank sensor*: full heat is the tank at `TANK_FULL_C` or more for
   `TANK_FULL_FOR`; under `TANK_LOW_C` the switch is on until it reads `TANK_BACK_C`. *Unmetered*: one contiguous
   `NIGHT_HOURS` window every night (the cheapest between 22:00 and 07:00; without prices 01:00-06:00), never shortened.
 * **H2, never off long.** An off stretch of SpotNav's reaching `MAX_OFF` less `MAX_OFF_MARGIN` turns the switch on
@@ -433,7 +433,10 @@ class Rules:
         elif metered:
             if on is not True or power_w is None:
                 self.idle_since = None
-                if on is False:
+                if on is False or power_w is None:
+                    # A draw before the meter was lost proves no full heat after it: the thermostat may have been
+                    # satisfied anywhere in the outage, so the idle after it is the last full heat only once a draw is
+                    # seen again (otherwise the last full heat is stamped hours late and the next one comes too late).
                     self.drew = False
             elif power_w >= FULL_DRAW_W:
                 self.drew, self.idle_since = True, None
