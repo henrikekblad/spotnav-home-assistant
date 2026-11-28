@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -20,7 +21,7 @@ from .const import (
     RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON, RELEASE_END_UNPLUGGED,
 )
 from .helpers import (
-    _aware_instant, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
+    _aware_instant, _log_replan_failure, _plan_departure, _unplug_release_since, unplug_release_latest, unplug_release_value,
 )
 
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
@@ -160,7 +161,8 @@ class TargetRelease:
                     # The plan may still be for the later departure: made again for the departure as set.
                     preview = preview_for(self.hass, charger_entry_id)
                     if preview is not None:
-                        self.hass.async_create_task(preview.async_recalculate(), eager_start=False)
+                        task = self.hass.async_create_task(preview.async_recalculate(), eager_start=False)
+                        task.add_done_callback(partial(_log_replan_failure, self.entry_id, charger_entry_id))
         if changed:
             self._save_released()
         kept_auto: dict[str, str] = {}

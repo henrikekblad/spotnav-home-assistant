@@ -384,3 +384,37 @@ async def test_a_learning_that_fails_on_every_recompute_logs_its_traceback_once(
     monkeypatch.setattr(controller, "_learn_switched_currents", broken)
     controller._recompute(schedule_apply=False)  # noqa: SLF001
     assert len(errors()) == 2, "a new episode is told again"
+
+
+# -- 15. the plan made again when a "Later departure" ends is logged if it fails
+
+
+async def test_a_failed_replan_at_the_end_of_a_later_departure_is_logged(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from . import site_patch  # noqa: PLC0415
+
+    halo = await _halo(hass, monkeypatch)
+    controller = halo.controller
+    charger = halo.charger.entry_id
+
+    async def broken() -> None:
+        raise RuntimeError("the plan broke")
+
+    site_patch.patch(monkeypatch, "preview_for", lambda _hass, _entry_id: SimpleNamespace(async_recalculate=broken))
+    now = dt_util.utcnow()
+    # The later departure passed: it ends, and the plan is made again for the departure as set.
+    controller._target_later[charger] = (now - timedelta(hours=2), now - timedelta(hours=1))  # noqa: SLF001
+    caplog.clear()
+
+    controller._prune_released(now)  # noqa: SLF001
+    await hass.async_block_till_done()
+
+    assert charger not in controller._target_later  # noqa: SLF001
+    assert [
+        record
+        for record in caplog.records
+        if record.levelno == logging.WARNING and "could not be made again" in record.getMessage()
+    ]
