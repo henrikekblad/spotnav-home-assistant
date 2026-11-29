@@ -379,20 +379,20 @@
   "recipe_rev": 2
  },
  "solax": {
-  "fingerprint": "58170560c96aa4d1",
+  "fingerprint": "936f0c20c4874750",
   "parts": {
    "expiry/solax/-/balanced": "11095cfbc5ab0b50",
    "golden/solax/day_cap": "eea81ac39079ade8",
    "golden/solax/expiry": "9935638d0a678e6b",
    "golden/solax/foreign": "b1f42d57fbab1846",
-   "golden/solax/fuse_charge": "c1ed8d735a86a5c6",
+   "golden/solax/fuse_charge": "ca295a2ec0ef809d",
    "golden/solax/fuse_hold": "2b367bfb5053986a",
    "golden/solax/mode_change": "3ae576d66cc8bb19",
    "golden/solax/renewal": "319ac3f000ea6f65",
    "golden/solax/restart": "eea81ac39079ade8",
    "golden/solax/restart_in_flight": "8aa35b1d6e382274",
-   "golden/solax/restart_not_taken": "8d70dd5eb5da5adf",
-   "golden/solax/restart_unread": "eea81ac39079ade8",
+   "golden/solax/restart_not_taken": "3567bbb60b7c8d00",
+   "golden/solax/restart_unread": "ccb553d6fdc6dd54",
    "golden/solax/start_discharge_house": "4fcc9f2cdd8aa324",
    "golden/solax/start_export_discharge": "fc03a896069e4c50",
    "golden/solax/start_grid_charge": "eea81ac39079ade8",
@@ -400,7 +400,7 @@
    "golden/solax/write_drops": "5f6065a01a3ab21c",
    "recipe": "799b6f1b67feea30"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "solinteg": {
   "fingerprint": "01f44072121a172e",
