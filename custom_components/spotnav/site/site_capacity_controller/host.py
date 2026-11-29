@@ -201,8 +201,10 @@ class SiteHost(Protocol):
     _target_shares: dict[str, TargetShare]
     _target_write_wait: dict[str, float]
     _timer_cancel: Callable[[], None] | None
+    _unread_held: set[str]
     _unread_issues: set[str]
     _unread_lowered_at: dict[str, float]
+    _unread_over_seen_at: dict[str, float]
     _unread_since: dict[str, float]
     _unread_told: set[str]
     _written_at: dict[str, float]
@@ -575,6 +577,9 @@ class SiteHost(Protocol):
         ...
 
     def _hold_to_import_target(self, decisions: dict[str, RegulatorDecision], requests: Sequence[ChargerRequest], voltage_by_phase: Mapping[PhaseName, float | None], max_age_s: float) -> dict[str, RegulatorDecision]:
+        ...
+
+    def _hold_unread(self, charger_entry_id: str) -> None:
         ...
 
     def _hour_feed_part(self, part: str, run: Callable[[], object]) -> None:

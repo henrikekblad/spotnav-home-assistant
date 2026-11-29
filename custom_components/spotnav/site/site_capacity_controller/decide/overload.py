@@ -62,6 +62,40 @@ def unread_still_over(*, lowered_at: float | None, site_read_at: float | None, s
     return lowered_at is not None and site_read_at is not None and site_read_at >= lowered_at + still_over_s
 
 
+def unread_over_phases(
+    decision: RegulatorDecision,
+    measured_margin_a: Mapping[PhaseName, float | None],
+    direction_source: Mapping[PhaseName, object],
+    signed_active_power_w: Mapping[PhaseName, float | None],
+) -> list[PhaseName]:
+    """The phases of an unread lowering's basis still over the limit on the fresh reading, counted as the decision
+    counted them (`regulator.unread_lowering`): where the direction is not known (`decision.overload` false), never a
+    phase known now to export."""
+    over: list[PhaseName] = []
+    for phase in decision.basis:
+        margin = measured_margin_a.get(phase)
+        if margin is None or margin >= 0.0:
+            continue
+        exporting = bool(direction_source.get(phase)) and (signed_active_power_w.get(phase) or 0.0) < 0.0
+        if decision.overload or not exporting:
+            over.append(phase)
+    return over
+
+
+def unread_stop_fits(decision: RegulatorDecision, measured_margin_a: Mapping[PhaseName, float | None]) -> bool:
+    """Whether stopping a charger whose own reading cannot be used overloads no phase that nets to export: each such
+    phase of the decision's basis has room for all the charger asks for (nothing says how much of it the stop takes
+    off). The step to the minimum was judged on what that step can add (`regulator.unread_lowering`); the stop is
+    judged on the whole request, apart from it."""
+    for phase, basis in decision.basis.items():
+        if basis.direction != "net_export":
+            continue
+        margin = measured_margin_a.get(phase)
+        if margin is None or basis.requested_current_a is None or margin < basis.requested_current_a:
+            return False
+    return True
+
+
 @dataclass(frozen=True, slots=True)
 class DrawnAbove:
     """A charger seen drawing a step or more above what was written to it, in an overload: since when it has been
@@ -91,8 +125,8 @@ def drawn_above_written(
     a limit without applying it, a car that ignores the pilot): what to remember, and whether the lowering counts as
     refused (the charge is then stopped).
 
-    `measured_a` is the charger's highest own reading and `charger_read_at` when it was read; `written_a` what was
-    last written. Reading less than `step_a` above that, the charger follows: nothing is remembered. Otherwise the
+    `measured_a` is the charger's highest own reading and `charger_read_at` when its value last changed (a value
+    only reported again says nothing new of the car); `written_a` what was last written. Reading less than `step_a` above that, the charger follows: nothing is remembered. Otherwise the
     wait runs from the pass that first saw it so (the lowering is written again there, `step_start`), and it is refused
     once a reading of the charger taken `catch_up_s` or more after that still shows it, on a site reading taken
     `still_over_s` or more after it that is still over. A reading `falling_a` or more below the one the wait began

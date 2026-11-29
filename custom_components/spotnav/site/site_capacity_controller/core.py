@@ -411,6 +411,11 @@ class SiteCapacityController(
         self._unread_told: set[str] = set()
         self._unread_issues: set[str] = set()
         self._unread_lowered_at: dict[str, float] = {}
+        # When an overload's pass last looked at such a charger at its minimum, and the chargers this rule has lowered
+        # or stopped whose reading has not come back since (held: resumed only with room for all they ask for, their
+        # notice kept).
+        self._unread_over_seen_at: dict[str, float] = {}
+        self._unread_held: set[str] = set()
         # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
         self._drawn_above: dict[str, DrawnAbove] = {}
         self._measurement_lost_last_step_at: datetime | None = None

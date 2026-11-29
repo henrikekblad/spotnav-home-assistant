@@ -143,6 +143,8 @@ class Resume(_Host):
         vehicle plugged in, the request on record at least the minimum, the car not drawing, every
         phase measured, and a margin of one amp above the minimum (so it does not flap) that has
         lasted for the dwell. It restarts at `min(request, allowance)`. `True` when it started.
+        A charge stopped because the charger's own reading cannot be used needs no reading of the car, and room for
+        all it asks for instead of its minimum (`_unread_held`).
         Never a plan's charge the car ended by itself (`car_ended_holds_charge`): no window starts that car
         again either, until its level is read or the wait ends otherwise.
         """
@@ -190,13 +192,19 @@ class Resume(_Host):
         if delivered is None and switch_only:
             phase_count, chosen = self.reckoned_phases(charger_entry_id)
             delivered = self._switched_measurement(charger_controller, phase_count, chosen, min_current_a)
+        # A charge stopped because the charger's own reading cannot be used (`_unread_held`): no reading says that the
+        # car draws nothing, and none will while the sensor is away. It is resumed on the site's own readings alone,
+        # once every phase has room for all it asks for: what it will draw is not known, so it counts as all of it.
+        unread = charger_entry_id in self._unread_held
         if delivered is None or any(
-            delivered.get(phase).value is None or delivered.get(phase).value >= PROBE_IDLE_BELOW_A
+            (delivered.get(phase).value is None and not unread)
+            or (delivered.get(phase).value or 0.0) >= PROBE_IDLE_BELOW_A
             for phase in phases
         ):
             return False
         margins = [fresh.measured_margin_a.get(phase) for phase in phases]
-        if any(margin is None for margin in margins) or min(margins) < min_current_a + 1.0:
+        needed_a = float(requested) if unread else min_current_a
+        if any(margin is None for margin in margins) or min(margins) < needed_a + 1.0:
             self._resume_ready_since.pop(charger_entry_id, None)
             return False
         since = self._resume_ready_since.setdefault(charger_entry_id, now)
@@ -219,6 +227,12 @@ class Resume(_Host):
         )
         started = await charger_controller.async_battery_probe_start(amps, capped=True)
         if not started:
+            if getattr(charger_controller, "start_held_unwritten", False) is True:
+                # Held back again because its current could not be written (`ChargingController._hold_start_unlimited`):
+                # a try like any resume, so the dwell runs anew and the resumes' own limit and back-off bound them,
+                # instead of a write, a read and a save at every pass.
+                self._resume_ready_since.pop(charger_entry_id, None)
+                self._resume_times.setdefault(charger_entry_id, deque()).append(now)
             return False
         self._resume_ready_since.pop(charger_entry_id, None)
         self._resume_times.setdefault(charger_entry_id, deque()).append(now)

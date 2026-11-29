@@ -36,7 +36,6 @@ from .decide.overload import (
     forgets_pause,
     highest_basis_current,
     is_a_raise,
-    is_must_lower,
     magnitude_lowering,
     magnitude_raise,
     must_lower_cut,
@@ -44,7 +43,7 @@ from .decide.overload import (
     reads_from_charger,
     write_must_lower,
 )
-from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE, REASON_UNREAD_LOWERING
+from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
 if TYPE_CHECKING:
     from .host import SiteHost as _Host
@@ -181,6 +180,9 @@ class Lowering(_Host):
             self._failed_switched_pauses.append((charger_entry_id, frozenset(decision.basis)))
         else:
             self._switch_paused_at[charger_entry_id] = self._yield_now()
+            if any(basis.measured_current_a is None for basis in decision.basis.values()):
+                # Paused with its own reading unusable (`regulator.unread_lowering`): held as such, its notice raised.
+                self._hold_unread(charger_entry_id)
 
     async def _async_apply_must_lower(
         self,
@@ -282,10 +284,12 @@ class Lowering(_Host):
         that lasted: a charge point that stores a limit without applying it, a car that ignores the pilot.
 
         Judged on the charger's own reading as it is now, never a start's or a raise's credit, each phase read when its
-        entity last reported it (a steady value sent again still holds). Asked on every pass of an overload, which is
-        what moves the wait on; nothing is remembered where nothing was written, a pause was (the stop is on its
-        way), or the charger reads within a step of what was written, and the wait is dropped by the first recompute
-        that asks for no lowering (`_forget_ended_waits`).
+        value last changed (`_own_highest_reading`): a steady value only sent again is no new reading, and a charger
+        that reads the very same for longer than the maximum age falls to the rule for a reading that cannot be used.
+        Asked on every pass of an overload, which is what moves the wait on; nothing is remembered where nothing was
+        written, a pause was (the stop is on its way), or the charger reads within a step of what was written. A
+        recompute that finds it following drops the wait, and so does `IN_FLIGHT_S` without an overload's pass
+        (`_forget_ended_waits`): a reading or two within the limit in between does not.
 
         Only where the charger itself shows the lowering as taken (`ChargingController.reports_lowering`: OCPP's
         read-back, a limit it reports at or below what was written). A charger that cannot show it has its own rule,
@@ -315,22 +319,35 @@ class Lowering(_Host):
         return refused and written_a is not None and charger_controller.reports_lowering(written_a)
 
     def _forget_ended_waits(self) -> None:
-        """Once a recompute has decided: drop the wait of a charger it asks no overload's lowering of (`_drawn_above`,
-        and `_unread_lowered_at` for one whose reading cannot be used). The overload ended, so the next one gives the
-        car its whole time again."""
-        decisions = self.regulator_decisions
-        for charger_entry_id in list(self._drawn_above):
-            decision = decisions.get(charger_entry_id)
-            if decision is None or not is_must_lower(decision):
+        """Once a recompute has decided: drop a wait that is over. A charger seen drawing above what was written
+        (`_drawn_above`) that now reads within a step of it follows, and one whose reading cannot be used
+        (`_unread_lowered_at`) that is no longer at its minimum was written anew. Either is also dropped once no
+        overload's pass has looked at it for `IN_FLIGHT_S`: that overload is over, and the next gives the car its whole
+        time again. A single recompute within the limit drops nothing, or a dip in the load more often than the wait
+        is long would keep the stop away for good."""
+        now = dt_util.utcnow().timestamp()
+        for charger_entry_id, seen in list(self._drawn_above.items()):
+            written_a = self._last_written_a(charger_entry_id)
+            reading = self._own_highest_reading(charger_entry_id)
+            follows = written_a is not None and reading is not None and reading[0] < written_a + UP_MARGIN_A
+            if follows or now - seen.seen_at > IN_FLIGHT_S:
                 del self._drawn_above[charger_entry_id]
         for charger_entry_id in list(self._unread_lowered_at):
-            decision = decisions.get(charger_entry_id)
-            if decision is None or decision.reason != REASON_UNREAD_LOWERING:
+            written_a = self._last_written_a(charger_entry_id)
+            seen_at = self._unread_over_seen_at.get(charger_entry_id)
+            if (
+                written_a is None
+                or written_a > self._minimum_setpoint(charger_entry_id)
+                or seen_at is None
+                or now - seen_at > IN_FLIGHT_S
+            ):
                 del self._unread_lowered_at[charger_entry_id]
+                self._unread_over_seen_at.pop(charger_entry_id, None)
 
     def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
-        """The highest of the charger's own usable phase readings now and when its entity last reported it (epoch
-        seconds); `None` with none usable."""
+        """The highest of the charger's own usable phase readings now and when its value last changed (epoch seconds);
+        `None` with none usable. Never when its entity last reported it: a cloud that sends an old value again has
+        read nothing new of the car, and such a reading must not count as taken after a lowering."""
         wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
         delivered = self._read_charger_measured_current(wiring)
         if delivered is None:
@@ -338,7 +355,7 @@ class Lowering(_Host):
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
         now = dt_util.utcnow().timestamp()
         readings = [
-            (value.value, now - (value.age_s if value.report_age_s is None else min(value.age_s, value.report_age_s)))
+            (value.value, now - value.age_s)
             for value in (delivered.get(phase) for phase in PHASES)
             if value.value is not None and value.age_s is not None and not reading_unusable(value, max_age_s)
         ]

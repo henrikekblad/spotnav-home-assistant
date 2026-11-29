@@ -183,10 +183,8 @@ async def test_the_sensor_is_named_once_per_charge_after_five_minutes_and_the_no
         await _look(hass, freezer, halo, look, form="one_of_three_unavailable", car=16.0, house=3.0)
     notice = _notice(hass, halo)
     assert notice is not None and notice.translation_key == CHARGER_CURRENT_UNREAD_ISSUE
-    assert notice.translation_placeholders == {
-        "charger": "HALO",
-        "sensor": ", ".join(f"sensor.{halo.prefix}_{suffix}" for suffix in SENSORS),
-    }
+    # The one sensor that is away, not every sensor of the charger.
+    assert notice.translation_placeholders == {"charger": "HALO", "sensor": f"sensor.{halo.prefix}_l2"}
     assert notice.is_fixable is False and notice.severity is ir.IssueSeverity.WARNING
 
     await _look(hass, freezer, halo, 0, form=None, car=16.0, house=3.0)
@@ -315,3 +313,138 @@ async def test_a_lost_site_measurement_keeps_its_own_rule(
     assert {entry["reason"] for entry in halo.log()[since:] if entry["outcome"] == "wrote"} <= {
         "site_measurement_lost_held_at_minimum"
     }
+
+
+# -- a charge this rule stopped: resumed on the site's readings alone, its notice kept
+
+
+async def _stopped_by_the_rule(hass: HomeAssistant, monkeypatch: Any, freezer: Any, name: str, form: str) -> _Halo:
+    """The car keeps drawing 16 A on a reading that is away: lowered to 6 A, then stopped, the switch seen off."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, name)
+    for look in range(10):  # two and a half minutes within the fuse: too short for a notice
+        await _look(hass, freezer, halo, look, form=form, car=16.0, house=3.0)
+    assert _notice(hass, halo) is None
+    for look in range(8):
+        await _look(hass, freezer, halo, look, form=form, car=16.0, house=12.0)
+        if look == 0:
+            assert _notice(hass, halo) is not None, "told at once when the rule lowers, also in the first five minutes"
+        if halo.turn_off:
+            halo.switch("off")
+            await hass.async_block_till_done()
+            break
+    assert len(halo.turn_off) == 1 and halo.cc.paused_by_balancing
+    return halo
+
+
+@pytest.mark.parametrize("form", ["unavailable", "unchanged_silent"])
+async def test_a_charge_the_rule_stopped_is_resumed_with_room_for_its_whole_request_and_stopped_again_if_it_overloads(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, form: str
+) -> None:
+    """Stopped with its sensor away. No reading will ever say that the car draws nothing, and its window does not
+    start a safety stop again: the regulator's resume gives it back on the site's own readings, once every phase
+    has room for all 16 A it asks for (nothing says what it will draw). Room for its minimum is not enough. Resumed,
+    it is still unread: the next overload lowers it and stops it again. The notice stands all the while."""
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, f"resume_{form}", form)
+    starts = len(halo.turn_on)
+
+    for look in range(60):  # 15 minutes with room for 8 A but not for 16 A: 12 A of house on a 20 A fuse
+        await _look(hass, freezer, halo, look, form=form, car=0.0, house=12.0, reads=16.0)
+    assert len(halo.turn_on) == starts, "resumed without room for all it asks for"
+    assert _notice(hass, halo) is not None, "the notice is kept while the rule holds the charge"
+
+    halo.configure.clear()
+    for look in range(80):  # the house load is off: 19 A of room on L3
+        await _look(hass, freezer, halo, look, form=form, car=0.0, house=1.0, reads=16.0)
+        if len(halo.turn_on) > starts:
+            break
+    assert len(halo.turn_on) == starts + 1, "never resumed: the charge is lost until the sensor reads again"
+    assert halo.written() == ["1.16,2.10"]
+    halo.switch("on")
+    await hass.async_block_till_done()
+    assert _notice(hass, halo) is not None
+
+    halo.configure.clear()
+    for look in range(6):  # it charges at 16 A within the fuse: left alone
+        await _look(hass, freezer, halo, look, form=form, car=16.0, house=1.0)
+    assert halo.written() == [] and len(halo.turn_off) == 1
+    for look in range(8):  # the house load comes back: lowered, and stopped again
+        await _look(hass, freezer, halo, look, form=form, car=16.0, house=12.0)
+        if len(halo.turn_off) == 2:
+            break
+    assert halo.written() == ["1.6,2.10"] and len(halo.turn_off) == 2
+    halo.switch("off")
+    await hass.async_block_till_done()
+
+    await _look(hass, freezer, halo, 0, form=None, car=0.0, house=12.0)
+    assert _notice(hass, halo) is None, "the sensor reads again: the notice is gone"
+    assert halo.controller._unread_held == set()  # noqa: SLF001
+
+
+async def test_the_notice_of_a_stopped_charge_goes_when_the_car_is_unplugged(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    from custom_components.spotnav.execution.chargers.adapter import ChargerAdapter
+
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, "unplug", "unavailable")
+    for look in range(4):
+        await _look(hass, freezer, halo, look, form="unavailable", car=0.0, house=12.0)
+    assert _notice(hass, halo) is not None
+    monkeypatch.setattr(ChargerAdapter, "vehicle_connected", lambda self: False)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=0.0, house=12.0)
+    assert _notice(hass, halo) is None
+
+
+async def test_a_pause_by_load_balancing_does_not_take_a_standing_notice_away(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """Told after five minutes within the fuse; then the charge is paused (a pause is not the charge's end, and a
+    paused charge point sends no meter values): the notice stays, and no second one is counted up meanwhile."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "paused")
+    for look in range(22):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
+    assert _notice(hass, halo) is not None
+    await halo.cc.async_apply_regulated_current(0, must_lower=True)
+    halo.switch("off")
+    await hass.async_block_till_done()
+    assert halo.cc.paused_by_balancing
+    for look in range(4):
+        await _look(hass, freezer, halo, look, form="unavailable", car=0.0, house=18.0)
+    assert _notice(hass, halo) is not None
+
+
+async def test_a_reading_or_two_within_the_limit_do_not_start_the_wait_at_the_minimum_anew(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """At its minimum and still over; one look in three the load dips under the fuse. The wait runs on: stopped at
+    the first look that shows the overload 30 s or more after the lowering."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "dips")
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0)
+    assert halo.written() == ["1.6,2.10"]
+    await _look(hass, freezer, halo, 1, form="unavailable", car=16.0, house=3.0)
+    assert halo.turn_off == []
+    await _look(hass, freezer, halo, 2, form="unavailable", car=16.0, house=12.0)
+    assert len(halo.turn_off) == 1, "a dip every half minute would keep the stop away for good"
+
+
+def test_the_fresh_reading_is_judged_as_the_decision_was() -> None:
+    """Where the direction is not known, a phase over by |I| that is known now to export never counts; and a stop is
+    held while a phase that nets to export has no room for all the charger asks for."""
+    from custom_components.spotnav.site.regulator import PhaseDecisionBasis, RegulatorDecision
+    from custom_components.spotnav.site.site_capacity_controller.decide.overload import (
+        unread_over_phases,
+        unread_stop_fits,
+    )
+
+    def basis(direction: str | None) -> PhaseDecisionBasis:
+        return PhaseDecisionBasis(None, None, None, None, 16.0, direction, None)  # type: ignore[arg-type]
+
+    magnitude = RegulatorDecision(6.0, UNREAD, "L3", {"L1": basis(None), "L3": basis(None)})  # type: ignore[arg-type]
+    margins = {"L1": -2.0, "L2": 5.0, "L3": -4.0}
+    assert unread_over_phases(magnitude, margins, {"L1": "signed_current"}, {"L1": -4000.0}) == ["L3"]  # type: ignore[arg-type]
+    assert unread_over_phases(magnitude, margins, {}, {}) == ["L1", "L3"]  # type: ignore[arg-type]
+    known = RegulatorDecision(  # type: ignore[arg-type]
+        6.0, UNREAD, "L3", {"L1": basis("net_export"), "L3": basis("net_import")}, overload=True
+    )
+    assert unread_stop_fits(known, {"L1": 16.0, "L3": -4.0}) is True  # type: ignore[arg-type]
+    assert unread_stop_fits(known, {"L1": 15.9, "L3": -4.0}) is False  # type: ignore[arg-type]
+    assert unread_stop_fits(known, {"L3": -4.0}) is False  # type: ignore[arg-type]

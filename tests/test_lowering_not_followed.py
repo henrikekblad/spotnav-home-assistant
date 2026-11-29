@@ -202,17 +202,51 @@ async def test_a_reloaded_site_gives_the_car_its_time_again(hass: HomeAssistant,
     assert len(halo.turn_off) == 1
 
 
-async def test_an_overload_that_ended_gives_the_car_its_whole_time_at_the_next_one(
+async def test_a_look_within_the_limit_does_not_start_the_wait_anew(
     hass: HomeAssistant, monkeypatch: Any, freezer: Any
 ) -> None:
-    """Seen above what was written in an overload that then ends (the house load goes off). The next overload, half
-    a minute later, is not the same wait going on: the lowering is written again and the car has its time again."""
+    """Seen above what was written; at the next look the load dips under the fuse, then it is over again. The car
+    has ignored its limit for 30 s by then: stopped. One recompute without an overload does not give it its time
+    again, or a load that dips more often than that would never be stopped."""
+    halo = await _at_ten(hass, monkeypatch, freezer, "dip")
+    await _look(hass, freezer, halo, 0, car=16.0)
+    await _look(hass, freezer, halo, 1, car=16.0, house=3.9)
+    assert halo.turn_off == [] and halo.controller._drawn_above != {}  # noqa: SLF001
+    await _look(hass, freezer, halo, 2, car=16.0)
+    assert len(halo.turn_off) == 1
+
+
+async def test_an_overload_long_over_gives_the_car_its_whole_time_at_the_next_one(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """Seen above what was written in an overload that then ends for two minutes (longer than `IN_FLIGHT_S`). The
+    next overload is another: the lowering is written again and the car has its time again."""
     halo = await _at_ten(hass, monkeypatch, freezer, "ended")
     await _look(hass, freezer, halo, 0, car=16.0)
-    await _look(hass, freezer, halo, 1, car=16.0, house=1.0)
+    for look in range(1, 9):
+        await _look(hass, freezer, halo, look, car=16.0, house=3.9)
     assert halo.controller._drawn_above == {}  # noqa: SLF001
-    await _look(hass, freezer, halo, 2, car=16.0)
-    await _look(hass, freezer, halo, 3, car=16.0)
+    await _look(hass, freezer, halo, 9, car=16.0)
+    await _look(hass, freezer, halo, 10, car=16.0)
     assert halo.turn_off == [], "30 s have not passed since this overload began"
-    await _look(hass, freezer, halo, 4, car=16.0)
+    await _look(hass, freezer, halo, 11, car=16.0)
     assert len(halo.turn_off) == 1
+
+
+async def test_a_value_only_reported_again_is_no_new_reading_of_the_car(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """The charger's integration sends the very same 16.0 A again at every look (a cloud's cached value: only
+    `last_reported` moves). That says nothing of the car since the lowering, so nothing is stopped on it."""
+    halo = await _at_ten(hass, monkeypatch, freezer, "cached")
+    halo.reads(16.0)
+    for look in range(6):
+        freezer.tick(timedelta(seconds=LOOK_S))
+        halo.advance(LOOK_S)
+        halo.reads(16.0)
+        _site_a(hass, halo.site, 17.6, 16.9, 28.0 + 0.05 * (look % 2))
+        for state in hass.states.async_all("sensor"):
+            if halo.site in state.entity_id:
+                hass.states.async_set(state.entity_id, state.state, dict(state.attributes), force_update=True)
+        await halo.tick()
+        assert halo.turn_off == [], look
