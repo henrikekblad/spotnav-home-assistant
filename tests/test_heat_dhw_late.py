@@ -421,16 +421,17 @@ async def test_one_stuck_pulse_switch_does_not_hold_up_another(hass: HomeAssista
 
 
 async def test_a_boost_the_household_starts_right_after_spotnav_s_run_is_over_is_theirs(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
-    """SpotNav's boost ends by itself after its run; one look reads off and a person starts one within two minutes."""
+    """SpotNav's boost ends by itself after its run of 30 minutes and the backstop's wait; one look reads off and a
+    person starts one within two minutes."""
     hot_water, pump, at, _controller = await _planned(hass, freezer, monkeypatch, [])
     hot_water.run_len = timedelta(minutes=30)
-    await _look(hass, freezer, hot_water, at + 39 * MIN)
+    await _look(hass, freezer, hot_water, at + 49 * MIN)
     pump.show(LUX, "Off")
-    await _look(hass, freezer, hot_water, at + 40 * MIN)
+    await _look(hass, freezer, hot_water, at + 50 * MIN)
     pump.show(LUX, "3 hrs")
-    await _look(hass, freezer, hot_water, at + 41 * MIN)
-    assert hot_water.ledger.owner(LUX, at + 41 * MIN) is None and hot_water.boost()["source"] == "user"
-    await _over_the_fuse(hass, freezer, monkeypatch, hot_water, at + 42 * MIN)
+    await _look(hass, freezer, hot_water, at + 51 * MIN)
+    assert hot_water.ledger.owner(LUX, at + 51 * MIN) is None and hot_water.boost()["source"] == "user"
+    await _over_the_fuse(hass, freezer, monkeypatch, hot_water, at + 52 * MIN)
     assert pump.real[LUX] == "3 hrs"
 
 
@@ -560,3 +561,72 @@ async def test_the_pulse_never_seen_is_kept_over_a_restart(hass: HomeAssistant, 
     hot_water.shadow.hot_water = again
     await _on_at(hass, freezer, again, now, 12)
     assert hass.states.get(PULSE_SWITCH).state == "off"
+
+
+# ---- review of 23aca8f6
+
+
+async def test_an_odd_off_reading_between_the_run_s_end_and_the_backstop_does_not_lose_the_backstop(
+    hass: HomeAssistant, freezer: Any, monkeypatch: Any
+) -> None:
+    """HeishaMon's Force DHW from the button, a run of 30 minutes: one look reads off at minute 35, before the
+    backstop's stop at 45."""
+    _controller, hot_water, _at = await _live(hass, freezer, monkeypatch, _pump(HEISHAMON, HEISHA))
+    hass.states.async_set(HEISHA, "off")
+    pump = Pump(hass)
+    site_id = next(entry.entry_id for entry in hass.config_entries.async_entries("spotnav") if entry.data.get("heat") is not None)
+    assert (await press(hass, "start", site_id=site_id))["result"]["ok"] is True
+    started = hot_water.ledger.last().at
+    hot_water.run_len = timedelta(minutes=30)
+    for minute in range(1, 120):
+        if minute in (35, 36):
+            hass.states.async_set(HEISHA, "off" if minute == 35 else "on")
+        await _look(hass, freezer, hot_water, started + minute * MIN)
+    assert pump.real[HEISHA] == "off" and pump.values(HEISHA) == ["on", "off"]
+
+
+async def test_a_pulse_whose_on_and_off_show_after_the_call_returned_was_seen(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    """A relay that reports its state a moment after the call answers: on, then off, both after the write. An on by
+    hand 12 minutes later is the person's."""
+    site, controller = await _site(hass, freezer, monkeypatch, hot_water_entity=PULSE_SWITCH)
+    hot_water = controller.heat_shadow.hot_water
+    hass.states.async_set(PULSE_SWITCH, "off")
+    pump = Pump(hass)
+    pump.how = ["late", "lost"]
+    freezer.tick(timedelta(seconds=5))
+    assert (await press(hass, "start", site_id=site.entry_id))["result"]["ok"] is True
+    now = hot_water.ledger.last().at
+    assert hot_water.pulse_unseen == {PULSE_SWITCH: now}
+    freezer.tick(timedelta(seconds=1))
+    pump.land()
+    freezer.tick(timedelta(seconds=2))
+    pump.show(PULSE_SWITCH, "off")
+    await _look(hass, freezer, hot_water, now + MIN)
+    assert hot_water.pulse_unseen == {} and hot_water.pulse_owed == {}
+    await _on_at(hass, freezer, hot_water, now, 12)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off"]
+
+
+async def test_a_stop_of_spotnav_s_own_that_never_took_does_not_make_its_boost_the_household_s(
+    hass: HomeAssistant, freezer: Any, monkeypatch: Any
+) -> None:
+    """The fuse shed's stop is answered and dropped. Ten minutes later one look reads off: still SpotNav's boost."""
+    hot_water, pump, at, _controller = await _planned(hass, freezer, monkeypatch, [])
+    hot_water.run_len = timedelta(minutes=60)
+    pump.how = ["lost"]
+    _fuse(monkeypatch, hot_water, "observing", {"l1": -2.0, "l2": 10.0, "l3": 10.0})
+    minute = 1
+    while len(pump.calls) == 1:
+        await _look(hass, freezer, hot_water, at + minute * MIN)
+        minute += 1
+    _fuse(monkeypatch, hot_water, "observing", {"l1": 20.0, "l2": 20.0, "l3": 20.0})
+    started = pump.real[LUX]
+    for later in range(minute, minute + 10):
+        await _look(hass, freezer, hot_water, at + later * MIN)
+    hass.states.async_set(LUX, "Off", {"options": LUX_OPTIONS})
+    await _look(hass, freezer, hot_water, at + (minute + 10) * MIN)
+    hass.states.async_set(LUX, started, {"options": LUX_OPTIONS})
+    await _look(hass, freezer, hot_water, at + (minute + 11) * MIN)
+    assert hot_water.ledger.owner(LUX, at + (minute + 11) * MIN) == SOURCE_PLAN
+    await _over_the_fuse(hass, freezer, monkeypatch, hot_water, at + (minute + 12) * MIN)
+    assert pump.real[LUX] == "Off"

@@ -128,6 +128,8 @@ PULSE_RETRY: Final = timedelta(minutes=10)
 #: A boost that reads on again this soon after the look that read it off (the next look), within its run's length,
 #: is the same boost (one odd reading), unless SpotNav sent a stop of its own since it was started.
 OFF_BLIP: Final = timedelta(seconds=90)
+#: How long a stop of SpotNav's own may take to show: an off within it is that stop's, not an odd reading.
+STOP_SHOWS: Final = timedelta(minutes=5)
 #: The ledger's value for a pulse SpotNav did not send: its switch did not read off before it.
 NOT_WRITTEN: Final = "not_written"
 
@@ -243,9 +245,10 @@ class HotWater:
         self._pulse_off_at: dict[str, datetime] = {}
         self._pulse_tasks: dict[str, asyncio.Task[bool]] = {}
         #: The boost entity whose writes a look ended on an off reading, and when (`OFF_BLIP`); and whether SpotNav
-        #: sent a stop of its own that has not read off yet (the off is then no odd reading, however slowly it shows).
+        #: sent a stop of its own that has not read off yet, and when (the off is then no odd reading, also where it
+        #: shows slowly; for `STOP_SHOWS`, so a stop that never took marks nothing for good).
         self._closed: tuple[str, datetime] | None = None
-        self._stopped = False
+        self._stopped_at: datetime | None = None
         #: The tank rule (level A): stepped at each of the heat control's looks.
         self.tank = TankGuard()
         #: Level A's gate, as the boost's: its shadow days count after `a_since`, it stays open from `a_opened` until
@@ -891,10 +894,11 @@ class HotWater:
                     self.ledger.reopen(route.entity_id, closed[1])
                 self._late_boost(now, route, state.last_changed)
             else:
-                if self.ledger.owner(route.entity_id, now) is not None and not self._stopped:
+                stopped = self._stopped_at is not None and timedelta(0) <= now - self._stopped_at <= STOP_SHOWS
+                if self.ledger.owner(route.entity_id, now) is not None and not stopped:
                     self._closed = (route.entity_id, now)
                 self.ledger.close(route.entity_id, now)
-                self._stopped = False
+                self._stopped_at = None
             return
         self._confirm_pulse(now, route)
         entry = self._pulse_entry(route, now)
@@ -909,10 +913,11 @@ class HotWater:
             self._pulse_ran = False
 
     def _still_running(self, route: Route, ended: datetime, now: datetime) -> bool:
-        """Whether the boost whose writes a look ended at `ended` may still be running: within its run's length of
-        its write. After that an off was its own end, and an on that follows is a new boost."""
+        """Whether the boost whose writes a look ended at `ended` may still be running: within its run's length, the
+        backstop's wait and a look of its write, so the backstop and the fuse shed are never lost to one odd reading.
+        After that an off was its own end, and an on that follows is a new boost."""
         entry = next((item for item in reversed(self.ledger.entries) if item.entity_id == route.entity_id and item.ended == ended), None)
-        return entry is not None and now - entry.at <= (route.duration or self.run_len)
+        return entry is not None and now - entry.at <= (route.duration or self.run_len) + BACKSTOP + OFF_BLIP
 
     def _late_boost(self, now: datetime, route: Route, on_since: datetime) -> None:
         """A boost that reads on after its write was given up as not read back (`Entry.late`), or was on its way when
@@ -1008,7 +1013,7 @@ class HotWater:
         _LOGGER.info("SpotNav hot water: %s still on after its run; stopping it", route.entity_id)
 
         async def stop() -> None:
-            self._stopped = True
+            self._stopped_at = now
             if await self._async_call_quietly(call):
                 self.ledger.close(route.entity_id, now)
 
@@ -1020,8 +1025,9 @@ class HotWater:
         hot-water input is never held (`async_start` does the same at the start). A switch is owed an off from when
         SpotNav's own pulse turns it on from off (`Entry.found_off`) until a look reads it off: an off that was
         lost, a switch that was away meanwhile (however long) and an input no longer chosen are all opened. After
-        that an "on" is the pulse's own, and owed an off again, only where the pulse's on never showed when it was
-        sent (`pulse_unseen`: a turn-on that lands late), within `LATE` of the pulse, once per pulse, and not
+        that an "on" is the pulse's own, and owed an off again, only where the pulse's on never showed (`pulse_unseen`:
+        neither as its call answered nor as a change of the state since the write; a turn-on that lands late), within
+        `LATE` of the pulse, once per pulse, and not
         where its run was read back or a user of Home Assistant made the on. A pulse seen on and off is over: a
         switch turned on by hand after it, or found on before it, may power a load (a water heater picked here by
         mistake) and is never turned off."""
@@ -1029,8 +1035,11 @@ class HotWater:
             state = self.hass.states.get(entity_id)
             sent = next((entry for entry in reversed(self.ledger.entries) if entry.entity_id == entity_id and entry.value != NOT_WRITTEN), None)
             on = state is not None and state.state == "on"
-            if on or now - at > LATE or (sent is not None and sent.read_back is True):
-                # Once per pulse: its on shows now, its run was read back, or its time is over.
+            writing = self._pending is not None and not self._pending.done()
+            # The switch was off before the pulse: off again with a change since the write, it went on and off.
+            over = state is not None and state.state == "off" and state.last_changed > at and not writing
+            if on or over or now - at > LATE or (sent is not None and sent.read_back is True):
+                # Once per pulse: its on shows now, it was seen on and off, its run was read back, or its time is over.
                 del self.pulse_unseen[entity_id]
                 if on and now - at <= LATE and (sent is None or sent.read_back is not True) and state is not None and state.context.user_id is None:
                     self.pulse_owed.setdefault(entity_id, at)
@@ -1121,7 +1130,7 @@ class HotWater:
         day = now.astimezone(self.zone).date().isoformat()
 
         async def shed() -> None:
-            self._stopped = True
+            self._stopped_at = now
             if await self._async_call_quietly(call):
                 self.shed_day = day
                 _LOGGER.info("SpotNav hot water: its own boost ended for the fuse; not started again today")
@@ -1402,7 +1411,7 @@ class HotWater:
         if call is None:
             self.ledger.update(entry, read_back=False)
             return False
-        self._stopped = False
+        self._stopped_at = None
         owed_before = self.pulse_owed.get(route.entity_id)
         unseen_before = self.pulse_unseen.get(route.entity_id)
         if pulse:
@@ -1507,7 +1516,7 @@ class HotWater:
             call = stop_call(route, self._options(route))
             if call is None:
                 return "spotnav_not_supported", state
-            self._stopped = True
+            self._stopped_at = now
             try:
                 await _async_service(self.hass, call[0], call[1], call[2])
             except Exception:  # noqa: BLE001 - the answer says so (a call given up on too)
