@@ -191,7 +191,7 @@ class ZoneState:
         # Kept.
         #: The thermostat's registry id (see the module), `None` for one without a registry entry.
         self.registry_id: str | None = None
-        #: Since when it has been gone from the registry; not stored.
+        #: Since when it has been gone from the registry.
         self.gone_since: datetime | None = None
         self.home_c: float | None = None
         #: The value SpotNav holds on the thermostat (`None`: nothing), and the one it held before (a write that may
@@ -235,6 +235,7 @@ class ZoneState:
     def stored(self) -> dict[str, Any]:
         return {
             "registry_id": self.registry_id,
+            "gone_since": _iso(self.gone_since),
             "home_c": self.home_c,
             "written_c": self.written_c,
             "prior_c": self.prior_c,
@@ -258,6 +259,7 @@ class ZoneState:
         if not isinstance(raw, dict):
             return zone
         zone.registry_id = raw.get("registry_id") if isinstance(raw.get("registry_id"), str) else None
+        zone.gone_since = aware_instant(raw.get("gone_since"))
         zone.home_c = finite_number(raw.get("home_c"))
         zone.written_c = finite_number(raw.get("written_c"))
         zone.prior_c = finite_number(raw.get("prior_c"))
@@ -476,7 +478,7 @@ class ZonesControl:
             else:
                 new = old
                 gone = chosen is not None and old not in chosen and self.hass.states.get(old) is None and registry.async_get(old) is None
-            zone.gone_since = (zone.gone_since or now) if gone else None
+            zone.gone_since = (min(zone.gone_since, now) if zone.gone_since is not None else now) if gone else None
             if gone and zone.gone_since is not None and now - zone.gone_since >= LATE_UNREAD:
                 if zone.holds():
                     _LOGGER.warning(
