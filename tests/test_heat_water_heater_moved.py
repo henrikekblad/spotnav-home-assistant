@@ -252,7 +252,7 @@ async def test_a_switch_gone_from_home_assistant_is_turned_on_when_it_comes_back
     assert len(devices.calls) == 1
 
 
-async def test_a_person_s_on_ends_what_is_owed_to_the_old_switch(hass: HomeAssistant, freezer: Any) -> None:
+async def test_an_on_read_after_a_time_away_gets_one_on_and_stays_owed_while_an_off_may_show(hass: HomeAssistant, freezer: Any) -> None:
     site, heater, devices, at = await _held_off(hass, freezer)
     devices.set(HEATER, "unavailable")
     devices.add(NEW, "off")
@@ -261,9 +261,16 @@ async def test_a_person_s_on_ends_what_is_owed_to_the_old_switch(hass: HomeAssis
     assert heater.entity == NEW
     devices.set(HEATER, "on")
     await heater.async_look(at + 2 * MIN)
+    # Its first reading after the time away may be an old one: one on, and an off may still show for `LATE`.
+    assert devices.calls == [("switch.turn_on", HEATER, "on")] and len(heater.stored()["owed"]) == 1
+    moment = at + 2 * MIN
+    while moment < at + LATE + 10 * MIN:
+        moment += 5 * MIN
+        await heater.async_look(moment)
+    assert heater.stored()["owed"] == []
     devices.set(HEATER, "off")
-    await heater.async_look(at + 10 * MIN)
-    assert devices.calls == [] and heater.stored()["owed"] == []
+    await heater.async_look(moment + 10 * MIN)
+    assert len(devices.calls) == 1
 
 
 async def test_an_old_switch_that_never_takes_its_on_does_not_hold_the_new_one_up(

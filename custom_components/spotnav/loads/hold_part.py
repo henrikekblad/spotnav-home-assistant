@@ -50,6 +50,8 @@ _LOGGER = logging.getLogger(__name__)
 CALL_TIMEOUT_S: Final = 10.0
 #: A write of the person's value that did not show is tried again this often while the entity reads SpotNav's value.
 HOME_RETRY: Final = timedelta(minutes=10)
+#: A hard rule's write that does not show is made again at once this many times, then every `HOME_RETRY`.
+HARD_TRIES: Final = 3
 
 STATE_OFF: Final = "off"
 STATE_CONTROLLED: Final = "controlled"
@@ -103,6 +105,9 @@ class HoldPart:
         self.automation: Any = None
         #: Held at the last stop (or a crash): the person's values are written back before anything else.
         self.restart_restore = False
+        #: A hard rule's writes to a setting that have not shown: how many in a row, the last one and its value
+        #: (memory only).
+        self._hard: dict[str, tuple[int, datetime, Value]] = {}
 
     # ---- kept
 
@@ -192,6 +197,18 @@ class HoldPart:
             self.paused_until = self.paused_reason = None
         return self.paused_until is not None
 
+    def hard_due(self, key: str, value: Value, now: datetime) -> bool:
+        """Whether a hard rule may write `value` to `key` now, counted as made: one that does not show is made again
+        until it does, the first `HARD_TRIES` at once and then every `HOME_RETRY`. The count starts over once the
+        setting reads that value, whoever set it (`observe`), and for another value."""
+        tries, last, wanted = self._hard.get(key, (0, now, value))
+        if not same(wanted, value) or not timedelta(0) <= now - last < 2 * HOME_RETRY:
+            tries = 0
+        if tries >= HARD_TRIES and now - last < HOME_RETRY:
+            return False
+        self._hard[key] = (tries + 1, now, value)
+        return True
+
     def count_failure(self, now: datetime) -> None:
         self.failures += 1
         day = self.day(now)
@@ -211,6 +228,8 @@ class HoldPart:
         (`restart_restore`)."""
         held = self.held(key)
         found = held.observe(read, now, read_back)
+        if key in self._hard and same(read, self._hard[key][2]):
+            self._hard.pop(key)
         if found == OBSERVED_FAILED:
             self.count_failure(now)
             self._log(now, self.name, "not_read_back", key=key)
@@ -273,7 +292,7 @@ class HoldPart:
             _LOGGER.warning("SpotNav %s: %s.%s on %s failed: %s", self.name, domain, service, data.get("entity_id"), error_text(err))
             held.pending = None
             if not home:
-                held.prior, held.written = held.written, value
+                held.not_seen(value)
                 if not isinstance(err, ServiceValidationError):
                     # Refused before it was sent it cannot show; any other failure (a timeout) may have gone out.
                     held.await_late(value, now)
@@ -283,9 +302,13 @@ class HoldPart:
             self.pause(now, REASON_NO_READ_BACK)
         return True
 
-    async def async_give_back(self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime) -> bool:
+    async def async_give_back(
+        self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime, *, hard: bool = False
+    ) -> bool:
         """Write the person's value back where the entity still reads SpotNav's; someone else's value is left and
-        becomes the person's. `True` when nothing of SpotNav's is left on the setting."""
+        becomes the person's. `True` when nothing of SpotNav's is left on the setting. One that does not show is
+        written again every `HOME_RETRY`; [hard] (a write back that a hard rule needs too: a sauna's off) as a hard
+        rule's own (`hard_due`)."""
         held = self.helds.get(key)
         if held is None or not held.holds():
             return True
@@ -297,13 +320,15 @@ class HoldPart:
         if not held.ours(read) or held.person is None or same(read, held.person):
             held.drop(read if not held.ours(read) else held.person)
             return True
-        if held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
+        if not hard and held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
             return False
         made = call(held.person)
         if made is None:
             # Never written back (a value SpotNav never writes): left as SpotNav's last write.
             held.drop(read)
             return True
+        if hard and not self.hard_due(key, held.person, now):
+            return False
         await self.async_write(key, made, held.person, now, kind="home", limit=None, home=True)
         return False
 

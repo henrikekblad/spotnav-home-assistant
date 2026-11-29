@@ -121,7 +121,6 @@
   "custom_components/spotnav/flows/site_form.py": 2,
   "custom_components/spotnav/flows/unit_check.py": 1,
   "custom_components/spotnav/heat/config.py": 4,
-  "custom_components/spotnav/heat/dhw_runtime.py": 1,
   "custom_components/spotnav/heat/history.py": 4,
   "custom_components/spotnav/heat/paths.py": 1,
   "custom_components/spotnav/heat/rooms.py": 1,

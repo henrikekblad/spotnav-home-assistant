@@ -13,6 +13,8 @@ administrator, one tap): without it nothing is written and the card says what Sp
    circulation goes off only once the heat pump has read off for `RUN_ON_MIN`. The circulation reading off (or no
    flow, or the pump's problem sensor on) while SpotNav runs the heat pump turns the heat pump off at once; a fault
    keeps it off for `FAULT_HOLD`. With only the heat pump's opt-in, the person's circulation decides when it may run.
+   That off is written again until the pump reads off, also while a write that did not show has paused the plan
+   (`_async_interlock`): three times at once, then every ten minutes.
 2. **Season closed: handed back, then no writes at all.** What SpotNav still holds is handed back first, as at an
    opt-out (the heat pump before the circulation, the run-on respected, only where the device still reads SpotNav's
    value); a heat that would wait for the water to move is left off. After that nothing is written, and the person
@@ -83,6 +85,7 @@ from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, Held, Laps
 from ..loads.hold_part import (
     HOME_RETRY,
     REASON_AUTOMATION,
+    REASON_NO_READ_BACK,
     REASON_CLOUD,
     REASON_FAULT,
     REASON_FOREIGN_CHANGE,
@@ -622,7 +625,11 @@ class PoolPart:
             await self._async_exit_hp(now, pool)
             return
         if self._blocked(part, [pump.entity_id, pump.switch_id, pump.number_id], now):
-            await self._async_exit_hp(now, pool)
+            # A write that did not show pauses the plan, never the interlock: the pump is turned off before anything
+            # is handed back. An automation's or a person's pump is theirs.
+            own_pause = part.automation is None and part.paused_reason == REASON_NO_READ_BACK
+            if not (own_pause and self.hp_read is not None and await self._async_interlock(now, pool)):
+                await self._async_exit_hp(now, pool)
             return
         if self.hp_read is None:
             part.state, part.reason = STATE_PAUSED, REASON_UNAVAILABLE
@@ -640,17 +647,12 @@ class PoolPart:
             part.state, part.reason = STATE_PAUSED, REASON_FOREIGN_MODE
             return
         part.state, part.reason = STATE_CONTROLLED, REASON_CLOUD if self.hp_cloud(pool) else None
+        if await self._async_interlock(now, pool):
+            return
         held = part.held(KEY_HP)
         heading_on = held.target(self.hp_read) == on_value
         faulted = self._faulted(pool, now)
-        circulating = self.circ_read == "on"
         flow = self._flow_ok(pool)
-        if heading_on and (faulted or not circulating or not flow):
-            # The interlock (or a fault): off at once, whatever the budget or the minimum on time.
-            if held.pending is None or held.pending.value != "off":
-                await part.async_write(KEY_HP, self._hp_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
-            part.reason = REASON_FAULT if faulted else REASON_INTERLOCK
-            return
         if want and not heading_on:
             if faulted:
                 part.reason = REASON_FAULT
@@ -680,6 +682,23 @@ class PoolPart:
                 # Off is never held back by the budget: the start counted the cycle.
                 await part.async_write(KEY_HP, self._hp_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
         await self._async_dial(now, pool, set_read)
+
+    async def _async_interlock(self, now: datetime, pool: PoolConfig) -> bool:
+        """The interlock (or a fault): a heat pump that is on or heading there without the water moving is turned off
+        at once, whoever started it and whatever the budget, the minimum on time or a pause of SpotNav's own say. An
+        off that does not show is written again until the pump reads off (`HoldPart.hard_due`). `True` while it
+        applies."""
+        part = self.hp
+        held = part.held(KEY_HP)
+        if held.target(self.hp_read) != self._on_value(pool):
+            return False
+        faulted = self._faulted(pool, now)
+        if not faulted and self.circ_read == "on" and self._flow_ok(pool):
+            return False
+        if (held.pending is None or held.pending.value != "off") and part.hard_due(KEY_HP, "off", now):
+            await part.async_write(KEY_HP, self._hp_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
+        part.reason = REASON_FAULT if faulted else REASON_INTERLOCK
+        return True
 
     async def _async_dial(self, now: datetime, pool: PoolConfig, set_read: float | None) -> None:
         """The dial's water temperature written to the pump once per change, within its range."""
