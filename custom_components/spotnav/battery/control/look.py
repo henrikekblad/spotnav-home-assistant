@@ -207,16 +207,17 @@ class Look:
             self.took_from_ai = False
 
     async def _async_release(self, now: datetime, reason: str) -> None:
-        """Hand back whatever the battery's executor holds (only restores are written)."""
+        """Hand back whatever the battery's executor holds, or a write of its that landed late (`ExecState.late`); only
+        restores are written."""
         executor = self.executor
         self._plan_wrote = None
-        if executor is None or (executor.state.phase in ("idle", "blocked") and not executor.state.holds_snapshot):
+        if executor is None or not (self._holding(executor) or executor.state.late):
             return
         await self._async_step(executor, self._hand_back_inputs(now, executor, reason), allowed=False)
 
     async def _async_export_release(self, now: datetime, reason: str) -> None:
         executor = self.export_executor
-        if executor is None or (executor.state.phase in ("idle", "blocked") and not executor.state.holds_snapshot):
+        if executor is None or not (self._holding(executor) or executor.state.late):
             return
         await self._async_export_raw(now, executor, None, stopping=reason, allowed=False)
 

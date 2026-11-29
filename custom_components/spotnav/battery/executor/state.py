@@ -238,6 +238,12 @@ class ExecState:
     settle: dict[str, tuple[str, Native, Native, str]] = field(default_factory=dict)
     settle_until: datetime | None = None
     settle_misses: int = 0
+    #: Roles whose last write for an action never read back, stored: it may still land.
+    unshown: tuple[str, ...] = ()
+    #: After a hand-back, those roles (as `settle`'s rows), until when, kept through the next actions: a role that
+    #: reads SpotNav's value is written back first, so that value is never taken for the plant's own (`_late`).
+    late: dict[str, tuple[str, Native, Native, str]] = field(default_factory=dict)
+    late_until: datetime | None = None
     #: The house's net load the running action's values were written for (`BrandControl.house_states`); the load
     #: behind each phase's point in the targets written (a `grid` target per phase) and the one before the last
     #: change. Not stored: a restart hands back.
@@ -289,7 +295,7 @@ class ExecState:
             "phased": self.phased,
             "phase_kw": None if self.phase_kw is None else list(self.phase_kw),
             "setpoint_writes_today": self.setpoint_writes_today,
-        } | self._settle_dict() | self._renewal_dict()
+        } | self._settle_dict() | self._renewal_dict() | self._late_dict()
 
     def _renewal_dict(self) -> dict[str, Any]:
         """The day's renewal rounds and lapses, stored only when there are any: a recipe without them stores what it
@@ -299,6 +305,16 @@ class ExecState:
             out["renewals_today"] = self.renewals_today
         if self.lapses_today:
             out["lapses_today"] = self.lapses_today
+        return out
+
+    def _late_dict(self) -> dict[str, Any]:
+        """The writes that never read back, stored only when there are any."""
+        out: dict[str, Any] = {}
+        if self.unshown:
+            out["unshown"] = list(self.unshown)
+        if self.late and self.late_until is not None:
+            out["late"] = {name: list(row) for name, row in self.late.items()}
+            out["late_until"] = self.late_until.isoformat()
         return out
 
     def _settle_dict(self) -> dict[str, Any]:
@@ -358,15 +374,20 @@ class ExecState:
         def count(key: str) -> int:
             value = data.get(key)
             return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
-        settle: dict[str, tuple[str, Native, Native, str]] = {}
-        raw_settle = data.get("settle")
-        if isinstance(raw_settle, Mapping):
-            for name, row in raw_settle.items():
-                if (
-                    isinstance(row, list) and len(row) == 4 and isinstance(row[0], str) and isinstance(row[3], str)
-                    and all(isinstance(value, (str, bool, int, float)) for value in row[1:3])
-                ):
-                    settle[str(name)] = (row[0], row[1], row[2], row[3])
+
+        def watched(key: str) -> dict[str, tuple[str, Native, Native, str]]:
+            rows: dict[str, tuple[str, Native, Native, str]] = {}
+            raw = data.get(key)
+            if isinstance(raw, Mapping):
+                for name, row in raw.items():
+                    if (
+                        isinstance(row, list) and len(row) == 4 and isinstance(row[0], str) and isinstance(row[3], str)
+                        and all(isinstance(value, (str, bool, int, float)) for value in row[1:3])
+                    ):
+                        rows[str(name)] = (row[0], row[1], row[2], row[3])
+            return rows
+
+        late_until = parse_aware_datetime(data.get("late_until"))
         retries: dict[str, tuple[int, datetime]] = {}
         raw_retries = data.get("retries")
         if isinstance(raw_retries, Mapping):
@@ -414,8 +435,11 @@ class ExecState:
                 setpoints if isinstance(setpoints, int) and not isinstance(setpoints, bool) and setpoints >= 0 else 0
             ),
             wrote=natives("wrote"),
-            settle=settle,
+            settle=watched("settle"),
             settle_until=parse_aware_datetime(data.get("settle_until")),
+            unshown=names("unshown"),
+            late={} if late_until is None else watched("late"),
+            late_until=late_until,
             settle_misses=misses if isinstance(misses, int) and not isinstance(misses, bool) and misses >= 0 else 0,
             renewals_today=count("renewals_today"),
             lapses_today=count("lapses_today"),

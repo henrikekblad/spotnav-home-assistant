@@ -41,7 +41,11 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   hand-back ends. Where the read-back is only Home Assistant's own echo, a recipe may watch the hand-back's writes
   a while after it ends (`BrandControl.settle_s`): a role that reads SpotNav's value again kept no restore (a cloud
   refused it) and is written again `SETTLE_ATTEMPTS` times, then the control blocks (`restore_not_held`) until the
-  role reads the value found or someone else's; meanwhile the facts still read the value found (`found_states`). A
+  role reads the value found or someone else's; meanwhile the facts still read the value found (`found_states`). On
+  every brand, a write for an action that never read back (too slow, its call given up on, a restart before it did) is
+  watched for `LATE_S` after the hand-back, through the next actions and with control off: if it lands, the value found
+  is written back, once, before anything new is taken over, so SpotNav's value never becomes the one found
+  (`ExecState.late`). A
   restore given up is tried again every `BLOCKED_RESTORE_S`, or the recipe's longer `restore_retry_s` where each
   write is a billed cloud command.
 * **Fuse safety.** A grid charge is clamped by the site's live headroom: what the battery already draws from the

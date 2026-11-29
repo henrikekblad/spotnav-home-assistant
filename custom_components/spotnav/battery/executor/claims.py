@@ -109,6 +109,8 @@ class Claims:
                 self.expired = (*self.expired, role.name)
                 events.append(_event(now, "expired", role.name, entity_id=entity_id, read=event.read))
             elif event.kind == "confirmed":
+                if role.name in self.state.unshown and event.intended == self.state.wrote.get(role.name):
+                    self.state = replace(self.state, unshown=_without(self.state.unshown, role.name))
                 if self.state.pending == role.name or role.name in self.state.in_flight:
                     retries = {name: row for name, row in self.state.retries.items() if name != role.name}
                     self.state = replace(

@@ -79,6 +79,8 @@ class Writer:
         written = state.written if name in state.written else (*state.written, name)
         if not restoring and not renewing:
             state = replace(state, wrote=state.wrote | {name: value})
+            if role.method != "button" and name not in state.unshown:
+                state = replace(state, unshown=(*state.unshown, name))
         if role.method == "button":
             # A button has no read-back: pressed once per target; the monitor judges what it did.
             self.state = replace(state, sent=sent, renew=renew, writes_today=writes, written=written,
