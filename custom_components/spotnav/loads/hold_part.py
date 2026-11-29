@@ -78,6 +78,8 @@ class HoldPart:
         keep: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._keep = keep
+        #: Settings whose late write was one before the restart: what it started is handed back, as what was held is.
+        self._late_restored: set[str] = set()
         self.hass = hass
         self.name = name
         self._tz = tz
@@ -122,6 +124,7 @@ class HoldPart:
         days = raw.get("failures_day")
         if isinstance(days, Mapping):
             self.failures_day = {d: n for d, n in days.items() if isinstance(d, str) and isinstance(n, int)}
+        self._late_restored = {key for key, held in self.helds.items() if held.late is not None}
         self.restart_restore = self.holds()
         if self.restart_restore:
             _LOGGER.info("SpotNav %s: held at the last stop; the person's values are written back first", self.name)
@@ -173,7 +176,8 @@ class HoldPart:
     def observe(self, key: str, read: Value | None, now: datetime, read_back: timedelta) -> str | None:
         """Judge one setting's reading; a failure is counted and pauses the load, a foreign change hands it back. A
         write that shows late after a failure took after all: the failure's pause ends, so the load's rules apply to
-        what it started; under any other pause the person's value is written back first (`restart_restore`)."""
+        what it started; under any other pause, or after a restart, the person's value is written back first
+        (`restart_restore`)."""
         held = self.held(key)
         found = held.observe(read, now, read_back)
         if found == OBSERVED_FAILED:
@@ -184,11 +188,13 @@ class HoldPart:
         elif found == OBSERVED_LATE:
             self._log(now, self.name, "late", key=key, read=read)
             _LOGGER.info("SpotNav %s: a write to %s showed late; it is SpotNav's", self.name, key)
-            if self.paused(now):
-                if self.paused_reason == REASON_NO_READ_BACK:
-                    self.paused_until = self.paused_reason = None
-                else:
-                    self.restart_restore = True
+            if key in self._late_restored or (self.paused(now) and self.paused_reason != REASON_NO_READ_BACK):
+                # From before a restart nothing is known of its run (the longest run counts what was seen), and under
+                # any other pause nothing would look after it: the person's value first.
+                self._late_restored.discard(key)
+                self.restart_restore = True
+            elif self.paused(now):
+                self.paused_until = self.paused_reason = None
         elif found == OBSERVED_FOREIGN:
             self._log(now, self.name, "handed_back", key=key, read=read)
             _LOGGER.info("SpotNav %s: %s was changed by someone else; handed back to the next day", self.name, key)
@@ -208,15 +214,17 @@ class HoldPart:
         home: bool = False,
     ) -> bool:
         """Write one setting: within the day's budget (`limit`, `None`: exempt, a hard rule's or an exit's write, which
-        is not counted either), noted as pending, kept, then called. `False` when the budget refused it, or when it
-        could not be kept (a crash before it reads back would make it the person's). An exempt write goes out all the
-        same: a hard rule never waits for the disk."""
+        is not counted either), noted as pending, kept, then called. `False` when the budget refused it, or when
+        storing it failed or took too long (a crash before it reads back would make it the person's; a full disk is
+        only logged by Home Assistant, and looks kept here). An exempt write is sent at once and kept
+        within a minute: a hard rule never waits for the disk."""
         day = self.day(now)
         if limit is not None and not self.budget.may_write(day, key, kind, limit):
             return False
         held = self.held(key)
         held.wrote(value, now, home=home)
-        if not home and self._keep is not None and not await self._keep() and limit is not None:
+        self._late_restored.discard(key)
+        if limit is not None and self._keep is not None and not await self._keep():
             held.pending = None
             self._log(now, self.name, "not_kept", key=key, value=value)
             return False

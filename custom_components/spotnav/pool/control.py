@@ -102,7 +102,7 @@ STORE_VERSION: Final = 1
 _SAVE_DELAY_S: Final = 60.0
 SHUTDOWN_WAIT_S: Final = 5.0
 #: The longest a write waits for its record to be stored.
-KEEP_TIMEOUT_S: Final = 5.0
+KEEP_TIMEOUT_S: Final = 2.0
 LOG_SIZE: Final = 100
 #: A fault on the heat pump's device keeps it off this long.
 FAULT_HOLD: Final = timedelta(hours=1)
@@ -794,8 +794,8 @@ class PoolSpaControl:
             self._saved = kept
 
     async def async_keep(self) -> bool:
-        """Store everything now (before a write). `False` when it could not be. Never takes long: a
-        hard rule's write waits for it."""
+        """Store everything now (before a write that is no hard rule's). `False` when it failed or took too long; a
+        disk Home Assistant could not write to is only logged by its store."""
         try:
             async with asyncio.timeout(KEEP_TIMEOUT_S):
                 await self.async_save()
@@ -869,10 +869,11 @@ class PoolSpaControl:
         jobs = []
         if config is not None:
             if (self.pool.hp.holds() or self.pool.circ.holds()) and config.pool is not None:
-                jobs.append(self._async_settle(lambda: self.pool._async_exit(now, config.pool)))
+                parts = (self.pool.hp, self.pool.circ)
+                jobs.append(self._async_settle(lambda: self.pool._async_exit(now, config.pool), parts))
             for part, block in ((self.spa, config.spa), (self.sauna, config.sauna)):
                 if part.part.holds():
-                    jobs.append(self._async_settle(lambda part=part, block=block: part.async_exit(now, block)))
+                    jobs.append(self._async_settle(lambda part=part, block=block: part.async_exit(now, block), (part.part,)))
         if jobs:
             await asyncio.gather(*jobs, return_exceptions=True)
         try:
@@ -880,7 +881,7 @@ class PoolSpaControl:
         except Exception:  # noqa: BLE001 - what was stored before stands
             _LOGGER.warning("SpotNav pool and spa control: its record could not be saved", exc_info=True)
 
-    async def _async_settle(self, exit_once: Callable[[], Any]) -> None:
+    async def _async_settle(self, exit_once: Callable[[], Any], parts: tuple[HoldPart, ...]) -> None:
         """One exit at the stop, then its writes read back for up to `SHUTDOWN_WAIT_S`; what does not show stays kept
         and is handed back at the next start."""
         try:
@@ -888,19 +889,20 @@ class PoolSpaControl:
                 await exit_once()
                 for _try in range(int(SHUTDOWN_WAIT_S / 0.2)):
                     await asyncio.sleep(0.2)
-                    if not await self._async_confirm_all(dt_util.utcnow()):
-                        continue
+                    self._confirm_all(dt_util.utcnow())
+                    if self._pending(parts):
+                        continue  # its own writes only: another load's slow device never holds this one's hand-back
                     # A start on its way at the stop has read back now: it is handed back too. What wrote nothing
                     # more waits for something else (the run-on) or is done.
-                    if await exit_once() or not self._pending():
+                    if await exit_once() or not self._pending(parts):
                         break
         except TimeoutError:
             _LOGGER.warning("SpotNav pool and spa control: a hand-back did not show by the stop")
         except Exception:  # noqa: BLE001 - kept for the next start
             _LOGGER.warning("SpotNav pool and spa control: a hand-back at the stop failed", exc_info=True)
 
-    async def _async_confirm_all(self, now: datetime) -> bool:
-        """Every pending write of the person's values read; `True` once none is left."""
+    def _confirm_all(self, now: datetime) -> None:
+        """Read every write still awaited."""
         config = self.config()
         if config.pool is not None:
             self.pool._see(config.pool, now)
@@ -910,14 +912,10 @@ class PoolSpaControl:
         for part, block in ((self.spa, config.spa), (self.sauna, config.sauna)):
             if block is not None:
                 part.observe(now, block)
-        return not self._pending()
 
-    def _pending(self) -> bool:
-        return any(
-            held.pending is not None
-            for part in (self.pool.hp, self.pool.circ, self.spa.part, self.sauna.part)
-            for held in part.helds.values()
-        )
+    @staticmethod
+    def _pending(parts: tuple[HoldPart, ...]) -> bool:
+        return any(held.pending is not None for part in parts for held in part.helds.values())
 
     # ---- looks
 
@@ -957,10 +955,11 @@ class PoolSpaControl:
         would_at = getattr(shadow, "would_at", None)
         stale = would_at is not None and now - would_at > STALE_PLAN
         action = None if would is None or stale else would.get("action")
+        # The sauna first: its lock's off never waits for another load's slow device.
         looks = (
+            ("sauna", lambda: self.sauna.async_look(now, config.sauna)),
             ("pool", lambda: self.pool.async_look(now, config.pool, action)),
             ("spa", lambda: self.spa.async_look(now, config.spa)),
-            ("sauna", lambda: self.sauna.async_look(now, config.sauna)),
         )
         for name, look in looks:
             try:

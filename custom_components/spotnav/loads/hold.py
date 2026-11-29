@@ -10,8 +10,9 @@ Balboa's preset). The owner's hard rules that live here:
 * **Read back.** Every write is pending until it reads back; not read within `read_back` (90 s local, 300 s cloud) it
   is a failure (`observe` says `failed`), counted by the caller, which pauses the load to the next local day.
 * **A write that shows late** (a slow cloud, a device that was away) is still SpotNav's, never the person's: a write
-  that did not read back, or was on its way at a restart or a crash, may show for `LATE` (counted again from when the
-  entity reads, if it did not). If it does, SpotNav holds it again (`observe` says `late`) and every rule of the load
+  that did not read back, or was on its way at a restart or a crash, may show for `LATE` (counted from when the entity
+  reads: again if it did not, and after a restart). Once it has shown the wait is over, also where it showed as a value
+  SpotNav still holds. If it does, SpotNav holds it again (`observe` says `late`) and every rule of the load
   applies to it. A person who chooses the same value in that time cannot be told from it: it counts as SpotNav's, so
   the load's safety rules apply (the sauna's lock and longest run, the pool's interlock). Another value read meanwhile
   is the person's and ends the wait.
@@ -84,7 +85,7 @@ class Held:
         self.written: Value | None = None
         self.prior: Value | None = None
         self.pending: Pending | None = None
-        #: A write that did not read back, and until when it may show late (`LATE`).
+        #: A write that did not read back, and until when it may show late (`LATE`; `None`: not read since a restart).
         self.late: Value | None = None
         self.late_until: datetime | None = None
         self.foreign_since: datetime | None = None
@@ -92,16 +93,13 @@ class Held:
         self.home_failed_at: datetime | None = None
 
     def stored(self) -> dict[str, Any]:
-        late, until = self.late, self.late_until
-        if self.pending is not None and not self.pending.home:
-            # On its way: after a restart it may show at any time, as a late one.
-            late, until = self.pending.value, self.pending.at + LATE
+        # A write on its way may show at any time after a restart, as a late one.
+        on_its_way = self.pending is not None and not self.pending.home
         return {
             "person": self.person,
             "written": self.written,
             "prior": self.prior,
-            "late": late,
-            "late_until": None if until is None else until.isoformat(),
+            "late": self.pending.value if on_its_way and self.pending is not None else self.late,
         }
 
     @classmethod
@@ -111,9 +109,8 @@ class Held:
             held.person = _value(raw.get("person"))
             held.written = _value(raw.get("written"))
             held.prior = _value(raw.get("prior"))
-            late, until = _value(raw.get("late")), aware_instant(raw.get("late_until"))
-            if late is not None and until is not None:
-                held.late, held.late_until = late, until
+            # Its time counts from the first reading (`_shows_late`), however long Home Assistant was down.
+            held.late = _value(raw.get("late"))
         return held
 
     def holds(self) -> bool:
@@ -141,15 +138,18 @@ class Held:
     def _shows_late(self, read: Value | None, now: datetime) -> bool:
         """Whether the value read is the late write's, which is then held. Ends the wait where it is over: its time,
         or a value neither SpotNav's nor the person's."""
-        if self.late is None or self.late_until is None:
+        if self.late is None:
             return False
         if read is None:
-            self.late_until = max(self.late_until, now + LATE)
+            self.late_until = None
             return False
-        if now >= self.late_until:
+        if self.late_until is None:
+            self.late_until = now + LATE
+        if now >= self.late_until or (same(read, self.late) and self.ours(read)):
+            # Over, or it has shown already: what reads its value after this is not it.
             self.forget_late()
             return False
-        if same(read, self.late) and not same(read, self.person) and not self.ours(read):
+        if same(read, self.late) and not same(read, self.person):
             self.written, self.prior = self.late, None
             self.foreign_since = None
             self.forget_late()

@@ -5,7 +5,6 @@ and every hand-back apply to it. Every write goes to a fake service; nothing rea
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -127,12 +126,12 @@ async def test_a_start_is_kept_before_it_is_sent_and_a_crash_does_not_make_it_th
     assert devices.writes() == [OFF]
 
 
-async def test_what_cannot_be_kept_is_not_started_but_a_hard_rule_s_off_goes_out(hass: HomeAssistant, monkeypatch) -> None:
+async def test_a_start_whose_store_fails_is_not_sent_but_a_hard_rule_s_off_is(hass: HomeAssistant, monkeypatch) -> None:
     devices = _bastu(hass)
     control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
 
     async def broken(_data: Any) -> None:
-        raise OSError("disk full")
+        raise TimeoutError  # slow or failing; a full disk is only logged by Home Assistant's store
 
     shadow.sauna.set("hold", current=22.0, session=NOW + 5 * H)
     with monkeypatch.context() as patch:
@@ -177,6 +176,77 @@ async def test_a_start_that_reads_back_during_the_stop_is_handed_back(hass: Home
     await control.async_shutdown()
     await task
     assert devices.state(SAUNA) == "off" and devices.writes() == [HEAT, OFF] and not control.holds_any()
+
+
+async def test_a_sauna_found_on_after_a_crash_is_turned_off_however_long_it_took(hass: HomeAssistant) -> None:
+    """Reviews 2 and 8: its run is not known, so it is handed back as one held at the stop is."""
+    devices = _bastu(hass)
+    devices.ignore.add(SAUNA)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=22.0, session=NOW + 20 * H)
+    await control.async_look(NOW)
+    stored = control.sauna.stored()
+    devices = _bastu(hass, "heat")
+    again, shadow2, _order = make_control(hass, _sauna("tylo_sauna"))
+    again.sauna.restore(stored)
+    shadow2.sauna.set("hold", current=70.0, session=NOW + 20 * H)
+    await again.async_look(NOW + 10 * H)
+    assert devices.writes() == [OFF] and devices.state(SAUNA) == "off"
+
+
+async def test_another_load_s_slow_device_does_not_hold_the_sauna_s_hand_back_at_the_stop(hass: HomeAssistant) -> None:
+    """Review 4: the spa's write never reads back; the sauna's start does, during the stop."""
+    devices = _balboa(hass)
+    devices.add(SAUNA, "off", temperature=80, current_temperature=22, min_temp=40, max_temp=110, hvac_modes=["off", "heat"])
+    devices.ignore |= {SPA, SAUNA}
+    control, shadow, _order = make_control(hass, {**_spa(), **_sauna("tylo_sauna")})
+    now = dt_util.utcnow()
+    shadow.sauna.set("hold", current=22.0, session=now + 5 * H)
+    shadow.spa.set("heat", current=33.0)
+    await control.async_look(now)
+    assert any(held.pending for held in control.spa.part.helds.values())
+
+    async def lands() -> None:
+        await asyncio.sleep(0.3)
+        devices.ignore.discard(SAUNA)
+        devices.set(SAUNA, "heat")
+
+    task = hass.async_create_task(lands())
+    await control.async_shutdown()
+    await task
+    assert devices.state(SAUNA) == "off" and devices.writes(SAUNA)[-1] == OFF
+
+
+# ---------------------------------------------------------------------------------------------- the panel
+
+
+@pytest.mark.parametrize("ends", ["lock", "max_on", "session"])
+async def test_a_sauna_whose_temperature_is_changed_at_the_panel_keeps_its_lock_and_longest_run(
+    hass: HomeAssistant, ends: str
+) -> None:
+    """Review 5: the load is handed back, and what SpotNav started still ends; nothing is started or set any more."""
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    session = NOW + 5 * H
+    shadow.sauna.set("hold", current=22.0, session=session, max_on=90 * MIN)
+    await looks(control, NOW, NOW + 2 * MIN)
+    control.sauna.part.held("setpoint").written = 80.0  # the dial's value is SpotNav's
+    devices.set(SAUNA, temperature=90)
+    await looks(control, NOW + 3 * MIN, NOW + 6 * MIN)
+    assert control.sauna.part.state == "handed_back" and devices.state(SAUNA) == "heat", "it goes on: they are there"
+    if ends == "lock":
+        shadow.sauna.set("hold", current=60.0, session=session, max_on=90 * MIN, locked=True)
+        await control.async_look(NOW + 7 * MIN)
+    elif ends == "session":
+        shadow.sauna.set("off", current=80.0, session=None)
+        await control.async_look(NOW + 7 * MIN)
+    else:
+        await looks(control, NOW + 7 * MIN, NOW + 95 * MIN, MIN)
+    assert devices.state(SAUNA) == "off" and control.sauna.part.state == "handed_back"
+    shadow.sauna.set("hold", current=60.0, session=session, max_on=90 * MIN)
+    await looks(control, NOW + 100 * MIN, NOW + 130 * MIN, MIN)
+    assert [call for call in devices.writes() if call[0] == "climate.set_hvac_mode"] == [HEAT, OFF]
+    assert devices.attr(SAUNA, "temperature") == 90, "their temperature stands"
 
 
 # ---------------------------------------------------------------------------------------------- calls that fail
@@ -290,5 +360,27 @@ def test_a_late_value_over_one_still_held_is_spotnav_s_after_a_restart() -> None
     assert again.late == 60.0 and again.written == 70.0
     assert again.observe(60.0, NOW + 2 * MIN, READ_BACK_LOCAL) == OBSERVED_LATE
     assert (again.person, again.written) == (80.0, 60.0)
-    assert Held.from_stored("x", {"late": "on", "late_until": "never"}).late is None
-    assert Held.from_stored("x", {"late_until": (NOW + timedelta(hours=1)).isoformat()}).late_until is None
+    assert Held.from_stored("x", {"late": ["on"]}).late is None and Held.from_stored("x", {}).late is None
+
+
+def test_a_late_value_seen_while_spotnav_still_holds_it_ends_the_wait() -> None:
+    """Review 1: a timed-out call lands before the next look and is handed back; the same value 40 minutes later is
+    the person's."""
+    held = Held("heat")
+    held.observe("off", NOW, READ_BACK_LOCAL)
+    held.written = "on"  # what a failed call leaves
+    held.await_late("on", NOW)
+    assert held.observe("on", NOW + S, READ_BACK_LOCAL) is None and held.late is None
+    held.wrote("off", NOW + S, home=True)
+    assert held.observe("off", NOW + 2 * S, READ_BACK_LOCAL) == "confirmed"
+    assert held.observe("on", NOW + 40 * MIN, READ_BACK_LOCAL) is None and held.person == "on"
+
+
+def test_the_time_counts_from_the_first_reading_after_a_restart() -> None:
+    """Review 2: however long Home Assistant was down."""
+    again = Held.from_stored("heat", _given_up().stored())
+    assert again.observe("on", NOW + 30 * H, READ_BACK_LOCAL) == OBSERVED_LATE and again.person == "off"
+    again = Held.from_stored("heat", _given_up().stored())
+    again.observe("off", NOW + 30 * H, READ_BACK_LOCAL)
+    again.observe("off", NOW + 30 * H + LATE, READ_BACK_LOCAL)
+    assert again.late is None
