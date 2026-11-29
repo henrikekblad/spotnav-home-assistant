@@ -53,6 +53,8 @@ SpotNav did not make), never raises:
    command) is SpotNav's own too (the owner's choice of 2026-11-29): for `REOPEN_WITHIN` after an opening of SpotNav's
    read back, a closed reading is opened again, at most `REOPEN_TRIES` times in a row. After that time or those
    tries a closing is someone else's. A person who closes the contact by hand within those minutes has it opened.
+   Both are kept per contact: another contact chosen meanwhile inherits nothing, and the one no longer chosen is
+   still opened where its closing lands (`_async_old_contacts`).
 5. **The check** before control runs, at the first start and after the relay entity changes (kept per entity): the
    meter's power now and its levels (read again every hour from its 5-minute rows) or the pump's calculated supply
    (`heat/facts.py`); without either nothing can be judged (`no_signal`). A failed check stops control
@@ -316,6 +318,8 @@ class HeatControl:
         # Seen.
         #: Per contact: the openings in a row of a closed reading after SpotNav's own opening (`REOPEN_TRIES`).
         self._reopens: dict[str, int] = {}
+        #: Per contact no longer chosen: when its late closing was last opened (`_async_old_contacts`).
+        self._old_tried: dict[str, datetime] = {}
         #: Per contact with a closing that may still land: since when it has not read.
         self._late_unread: dict[str, datetime] = {}
         #: A stored offset's value as last read while SpotNav held nothing on it, since this start: a change between
@@ -693,7 +697,7 @@ class HeatControl:
         """Watch the contacts SpotNav may write (the chosen ones, and those it still holds): a change it did not make
         is looked at within `CONTACT_DEBOUNCE_S`, not at the next look."""
         config = self.shadow.config()
-        keys = (lower_entity(config), raise_entity(config), self.relay, self.raise_entity)
+        keys = (lower_entity(config), raise_entity(config), self.relay, self.raise_entity, *self.late, *self.opened)
         switches = (paths.activation_switch(config), None if self.activation is None else self.activation["entity"])
         wanted = tuple(sorted({paths.entity_of(key) for key in keys if key} | {entity for entity in switches if entity}))
         if wanted == self._watched and (self._watch_cancel is not None or not wanted):
@@ -791,6 +795,7 @@ class HeatControl:
                 # Openings that keep failing: on the SG Ready API the switch ends the block or the raise by itself.
                 await self._async_fallback_off(now, "open_failed")
             await self._async_deactivate(now)
+            await self._async_old_contacts(now)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - the next look tries again
@@ -1244,6 +1249,27 @@ class HeatControl:
             self._reopens[key] = self._reopens.get(key, 0) + 1
             return "own_open_lost"
         return None
+
+    async def _async_old_contacts(self, now: datetime) -> None:
+        """The contacts no longer chosen on which a closing of SpotNav's may still land (`late`): one that reads
+        closed is opened, as the chosen ones are in their own looks, and again after `READ_BACK` while it still reads
+        closed (`opened`, here from when the opening was sent: `REOPEN_TRIES` more at most)."""
+        old = sorted({*self.late, *self.opened} - {self.relay, self.raise_entity})
+        self._old_tried = {key: at for key, at in self._old_tried.items() if key in old}
+        for key in old:
+            tried = self._old_tried.get(key)
+            if self._read(key) is not True or (tried is not None and now - tried <= READ_BACK):
+                continue
+            own = self._own_closing(key)
+            if own is None:
+                continue
+            self._old_tried[key] = now
+            self.opened[key] = self._lapse(now)
+            self._log(now, own, relay=key)
+            _LOGGER.info("SpotNav heat control: %s, no longer chosen, reads closed by SpotNav's own closing; opening it", key)
+            day = self._day(now)
+            self.writes[day] = self.writes.get(day, 0) + 1
+            await self._async_call(key, False)
 
     def _forget(self, now: datetime) -> None:
         """Drop a kept offset move once it is over: nothing held or on its way on its contact, its closing can no

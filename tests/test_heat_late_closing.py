@@ -392,3 +392,58 @@ async def test_an_opening_lost_when_control_is_turned_off_is_opened_again(hass: 
     await looks.go(2 * MIN)
     assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
     assert control.status()["state"] == "off"
+
+
+# ------------------------------------------------------------------------------------------------ another contact chosen
+
+
+def _choose(hass: HomeAssistant, site: Any, **heat: Any) -> None:
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {**site.data[CONF_HEAT], **heat}})
+
+
+async def test_another_relay_chosen_after_an_unseen_closing_inherits_nothing(hass: HomeAssistant, freezer) -> None:
+    site, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    # The person chooses another switch as the relay, which something else holds closed.
+    hass.states.async_set(B, "on")
+    _choose(hass, site, control_path="relay", control_entity=B, control_entity_b=None)
+    await looks.go(10 * MIN)
+    assert looks.control.relay == B and contacts.calls == [(A, "on"), (A, "off")] and contacts.state(B) == "on"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_the_late_closing_of_a_relay_no_longer_chosen_is_opened(hass: HomeAssistant, freezer, enabled: bool) -> None:
+    site, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    _choose(hass, site, control_path="relay", control_entity=B, control_entity_b=None, control_enabled=enabled)
+    await looks.go(3 * MIN)
+    assert looks.control.relay == B
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
+    # Once: closed again after the minutes of a lost opening, it is someone else's.
+    await looks.go(REOPEN_WITHIN + MIN)
+    hass.states.async_set(A, "on")
+    await looks.go(5 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")]
+
+
+async def test_the_late_closing_of_a_relay_no_longer_chosen_is_opened_after_a_restart(hass: HomeAssistant, freezer) -> None:
+    site, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    _choose(hass, site, control_path="relay", control_entity=B, control_entity_b=None)
+    await looks.go(MIN)
+    looks.restart(looks.control._data())  # noqa: SLF001
+    await looks.go(MIN)
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
+    looks.control.halt()
+
+
+async def test_an_old_relay_held_closed_by_someone_is_opened_a_few_times_only(hass: HomeAssistant, freezer) -> None:
+    site, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    _choose(hass, site, control_path="relay", control_entity=B, control_entity_b=None)
+    await looks.go(MIN)
+    contacts.ignore.add(A)
+    hass.states.async_set(A, "on")
+    await looks.go(30 * MIN)
+    assert contacts.calls.count((A, "off")) == 2 + REOPEN_TRIES and contacts.state(A) == "on"
+    assert (B, "off") not in contacts.calls

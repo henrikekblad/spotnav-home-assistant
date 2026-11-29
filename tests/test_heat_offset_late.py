@@ -239,3 +239,25 @@ async def test_a_restore_that_never_reads_back_is_tried_ever_more_seldom_within_
     pump.calls.clear()
     await looks.go(5 * H, MIN)
     assert len(pump.calls) <= 1
+
+
+# ------------------------------------------------------------------------------------------------ another path chosen
+
+
+async def test_a_lowering_that_lands_after_another_path_was_chosen_is_put_back(hass: HomeAssistant, freezer) -> None:
+    site, looks, pump = await _start(hass, freezer)
+    pump.ignore.add(NIBE)
+    await looks.look()
+    await looks.go(READ_BACK + MIN)
+    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0)]
+    looks.planned = False
+    pump.ignore.clear()
+    hass.states.async_set("switch.vp_rele", "off")
+    heat = {**site.data[CONF_HEAT], "control_path": "relay", "control_entity": "switch.vp_rele"}
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: heat})
+    await looks.go(3 * MIN)
+    assert looks.control.relay == "switch.vp_rele" and NIBE_A in looks.control.snapshots
+    _show(hass, -2.0)
+    await looks.go(2 * MIN)
+    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0), (NIBE, 0.0)] and pump.value(NIBE) == "0.0"
+    assert ("switch.vp_rele", "off") not in pump.calls
