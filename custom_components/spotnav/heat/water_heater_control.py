@@ -953,6 +953,9 @@ class WaterHeaterControl:
         if read is True:
             self.held_off = False
             return
+        if self._retry_on_at is not None and now < self._retry_on_at:
+            # An on not seen: written again every `RETRY_ON`, here as at the look's own retry.
+            return
         self._log(now, "exit", why=why)
         await self._async_write(True, now, planned=False, why=why)
 

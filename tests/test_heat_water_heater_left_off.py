@@ -13,7 +13,7 @@ import pytest
 from homeassistant.core import Context, HomeAssistant, ServiceCall
 
 from custom_components.spotnav.const import CONF_HEAT
-from custom_components.spotnav.heat.water_heater_control import WaterHeaterControl
+from custom_components.spotnav.heat.water_heater_control import RETRY_ON, WaterHeaterControl
 from custom_components.spotnav.loads.hold import LATE
 
 from .test_heat_water_heater_control import H, HEATER, MIN, _outside_windows, _site
@@ -262,3 +262,33 @@ async def test_a_switch_removed_while_held_off_and_unreadable_is_turned_on_when_
     plug.report()
     await run.go(5 * MIN)
     assert plug.real == "on"
+
+
+# ---- an on that is never seen
+
+
+async def test_an_on_that_is_never_seen_is_written_again_every_five_minutes(hass: HomeAssistant, freezer: Any) -> None:
+    """The longest off stretch's on is dropped every time: written again every `RETRY_ON`, also while paused."""
+    _site_entry, run = await _start(hass, freezer)
+    plug = run.plug
+    await run.until_written()
+    await run.go(5 * MIN)
+    run.heater.rules.kept.off_since = run.at - 8 * H
+    plug.lost = True
+    await run.go(H)
+    ons = plug.calls.count("on")
+    assert 8 <= ons <= H // RETRY_ON, f"{ons} ons in an hour"
+    plug.lost = False
+    await run.go(RETRY_ON + MIN)
+    assert plug.real == "on" and not run.heater.held_off
+
+
+async def test_the_first_on_after_an_off_never_waits_for_the_retry(hass: HomeAssistant, freezer: Any) -> None:
+    """An on dropped once, then control is turned off: the next on is the retry's, within `RETRY_ON`."""
+    site, run = await _start(hass, freezer)
+    plug = run.plug
+    await run.until_written()
+    await run.go(5 * MIN)
+    _control_off(hass, site)
+    await run.go(30 * S)
+    assert plug.calls == ["off", "on"] and plug.real == "on"
