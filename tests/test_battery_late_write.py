@@ -328,7 +328,7 @@ async def test_a_write_with_no_call_for_it_is_not_taken_and_the_look_goes_on(
     def none(*_args: Any, **_kwargs: Any) -> Any:
         raise ValueError("no service call")
 
-    monkeypatch.setattr("custom_components.spotnav.battery.control.write_path.service_call", none)
+    battery_patch.patch(monkeypatch, "service_call", none)
     now = dt_util.now()
     for index in range(3):
         await control.async_look(now + timedelta(seconds=10 * index))
