@@ -31,6 +31,7 @@ from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_CHARGER, ENTRY_TYPE_PRICE
 if TYPE_CHECKING:
     from .beta import Beta
     from .debug_day import ChargerDay
+    from .execution.promises_runtime import ChargerPromises
     from .log_buffer import SpotNavLogBuffer
     from .planning.auto_controller import AutoPlannerController
     from .execution.auto_execution import AutoExecutor
@@ -88,6 +89,8 @@ class ChargerData:
     min_soc: MinSocFloor | None = None
     #: The debug bundle's last plug-ins and, in no site, minute rows, kept across restarts (`debug_day.py`).
     debug_day: ChargerDay | None = None
+    #: What must not happen at the charger, counted for the diagnostics (`execution/promises_runtime.py`).
+    promises: ChargerPromises | None = None
 
 
 @dataclass

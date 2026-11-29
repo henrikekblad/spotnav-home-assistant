@@ -124,6 +124,11 @@ downloaded in the evening still shows the afternoon. Nothing is read from the re
   kind, zero until seen), how many events it decided and failed on, and when it first and last saw one. Unlike the
   rest of `ownership` it is kept across restarts, from `since` (under the integration's `version` then) until the
   charger is removed.
+- `promises` in each charger's diagnostics: things that should not happen, checked afterwards once a minute and only
+  counted (nothing is changed or told; a hit is one info line in the log). `days` has the counts per local day
+  (30 days), `recent` the last ten: `met_but_planned` (the target has been met for ten minutes or more while a plan
+  still waits; once per plan) and `many_pauses` (three pauses of two minutes or more within eight hours, each inside
+  one window of the plan; another system's pauses count too). A hit is a clue, not proof of a fault.
 - `auto_price.plan_watch` in each charger's diagnostics: `behind_check`, the last look at a running
   period (when, the period, the energy the plan expected by then and the energy delivered, the decision:
   `on_plan`, `behind_unconfirmed`, `replan`, `replanned_recently`, `held_by_spotnav` with what held it,
