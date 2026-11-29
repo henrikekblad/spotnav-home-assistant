@@ -183,15 +183,18 @@ async def test_another_switch_chosen_while_held_off_turns_the_old_one_on_until_i
     # The first on is lost: the old switch stays SpotNav's to turn on, and the on is written again.
     switch.ignore = True
     await heater.async_look(moment + MIN)
-    assert switch.calls == ["off", "on"] and heater.entity == HEATER and heater.held_off
+    assert switch.calls == ["off", "on"] and [item.ref.entity_id for item in heater.owed] == [HEATER]
+    # The new switch is the one looked at from here on.
+    assert heater.entity == "switch.annan" and not heater.held_off
     await heater.async_look(moment + 2 * MIN)
-    assert switch.calls == ["off", "on"]
+    assert switch.calls == ["off", "on"] and switch.state == "off"
+    assert [item["entity"] for item in heater.stored()["owed"]] == [HEATER], "still SpotNav's to turn on, also after a restart"
     switch.ignore = False
     await heater.async_look(moment + 3 * MIN)
     assert switch.calls == ["off", "on", "on"] and switch.state == "on"
-    # Read on: let go, and the new switch is the one looked at.
+    # Read on: let go.
     await heater.async_look(moment + 4 * MIN)
-    assert heater.entity == "switch.annan" and not heater.held_off
+    assert heater.owed == []
     assert switch.calls == ["off", "on", "on"]
 
 

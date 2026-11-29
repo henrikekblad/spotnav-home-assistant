@@ -36,6 +36,8 @@ READ_BACK_CLOUD: Final = timedelta(seconds=300)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
 #: How long a write that did not read back may still show (see the module).
 LATE: Final = timedelta(hours=1)
+#: Looks of a `Lapse` further apart than this are a step of the clock, or time not running.
+LAPSE_GAP: Final = timedelta(hours=1)
 #: Two setpoints closer than this are the same (a half-degree step, a °F round trip).
 SAME_C: Final = 0.3
 
@@ -64,6 +66,25 @@ def _value(raw: Any) -> Value | None:
     if isinstance(raw, str):
         return raw
     return finite_number(raw)
+
+
+@dataclass(slots=True)
+class Lapse:
+    """How long something has lasted, from `since` (kept), told at every look. A step of the clock or time not running
+    is no reason to end it: it is over only after `grace` of looks without one, and a step back starts it again."""
+
+    since: datetime
+    _steady: datetime | None = None
+    _last: datetime | None = None
+
+    def look(self, now: datetime) -> None:
+        if self._last is None or not timedelta(0) <= now - self._last <= LAPSE_GAP:
+            self._steady = now
+        self.since = min(self.since, now)
+        self._last = now
+
+    def over(self, now: datetime, limit: timedelta, grace: timedelta) -> bool:
+        return now - self.since >= limit and self._steady is not None and now - self._steady >= grace
 
 
 @dataclass(slots=True)

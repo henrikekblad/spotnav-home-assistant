@@ -13,6 +13,11 @@ A part is in one of these states (the card's line under the load):
 * `handed_back`: a change SpotNav did not make was kept: the load is the person's to the next local day
   (`foreign_change`).
 * `season_closed`: the pool's season is closed: what SpotNav held is handed back, then nothing is written at all.
+
+The settings a part holds are kept by role, and with them the device they are on (`device`, `loads/entity_ref.py`).
+Where the settings name another device or none (`moved`), what was held and known goes with the old device to a part
+of its own (`leave`), which is handed back there; this part goes on with the new one and holds nothing. A renamed
+entity is the same device. Holds stored without a device (3.0.0b10 and older) are the chosen device's at the first look.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from homeassistant.exceptions import ServiceValidationError
 from ..util import error_text
 from .. import time_zones
 from ..core.parse import aware_instant
+from .entity_ref import Device
 from .hold import (
     OBSERVED_FAILED,
     OBSERVED_FOREIGN,
@@ -84,6 +90,7 @@ class HoldPart:
         self.name = name
         self._tz = tz
         self._log = log
+        self.device: Device | None = None
         self.helds: dict[str, Held] = {}
         self.budget = Budget()
         self.paused_until: datetime | None = None
@@ -101,6 +108,7 @@ class HoldPart:
 
     def stored(self) -> dict[str, Any]:
         return {
+            "device": None if self.device is None else self.device.stored(),
             "helds": {key: held.stored() for key, held in self.helds.items()},
             "budget": self.budget.stored(),
             "paused_until": None if self.paused_until is None else self.paused_until.isoformat(),
@@ -112,6 +120,7 @@ class HoldPart:
     def restore(self, raw: Any) -> None:
         if not isinstance(raw, Mapping):
             return
+        self.device = Device.from_stored(raw.get("device"))
         helds = raw.get("helds")
         if isinstance(helds, Mapping):
             self.helds = {key: Held.from_stored(key, item) for key, item in helds.items() if isinstance(key, str)}
@@ -139,6 +148,28 @@ class HoldPart:
 
     def holds(self) -> bool:
         return any(held.holds() for held in self.helds.values())
+
+    def owes(self) -> bool:
+        """Whether something of SpotNav's is on the device, or may still show there (`Held.late`)."""
+        return any(held.holds() or held.late is not None for held in self.helds.values())
+
+    def moved(self, device: Device | None) -> bool:
+        """Whether the settings name another device than the one the values here are on, or none. The same one is kept
+        with its entities' ids as they are now."""
+        if self.device is None:
+            self.device = device
+            return False
+        same_one = None if device is None else self.device.follow(self.hass, device)
+        if same_one is not None:
+            self.device = same_one
+        return same_one is None
+
+    def leave(self, device: Device | None) -> HoldPart:
+        """Go on with `device`, holding nothing: the old device's part, with what was held and known of it."""
+        old = HoldPart(self.hass, self.name, self._tz, self._log, self._keep)
+        old.device, old.helds, old._late_restored = self.device, self.helds, self._late_restored
+        self.device, self.helds, self._late_restored, self.restart_restore = device, {}, set(), False
+        return old
 
     def day(self, now: datetime) -> str:
         return now.astimezone(time_zones.require_zone(self._tz())).date().isoformat()
