@@ -316,12 +316,15 @@ def unread_lowering(
     Left alone: a charger that asks for nothing (off, with no start on its way), one known to be idle
     (`ChargerRequest.known_idle`), a site reading that cannot be used on a phase it draws on, and no phase over the
     limit. Where the direction is known (`direction_known`) the overload must be a net import, as for any charger, and
-    a phase that nets to export must have room for all the charger asks for (taking the car off it adds that much
-    there at most). Where it is not known, a phase over by |I| counts unless it is known now to export, as for any
+    a phase that nets to export must have room for what the step can add there: all the charger asks for less its
+    minimum, or all of it for a charger paused whole (the controller asks the same of the later stop,
+    `decide.overload.unread_stop_fits`). Where it is not known, a phase over by |I| counts unless it is known now to export, as for any
     charge decided on the magnitude (`magnitude_overload_lowering`)."""
     requested = request.requested_current_a
     if request.known_idle or requested is None or requested <= 0.0:
         return None
+    # The most the step to the minimum can take off a phase: all it asks for, less the minimum it keeps.
+    lowered_by = max(0.0, requested - request.min_current_a)
     over: dict[PhaseName, float] = {}
     basis: dict[PhaseName, PhaseDecisionBasis] = {}
     for phase in phases:
@@ -342,7 +345,7 @@ def unread_lowering(
             direction = classify_direction(signed_w, zero_margin_w)
             if margin < 0.0 and direction != "net_import":
                 return None
-            if direction == "net_export" and margin < requested:
+            if direction == "net_export" and margin < (requested if request.switch_only else lowered_by):
                 return None
             if margin < 0.0:
                 over[phase] = margin
@@ -1327,7 +1330,10 @@ class _Allocator:
             if decision.reason in DIRECTION_UNKNOWN_REASONS and self._on_magnitude(request):
                 # Held on the magnitude: the charger keeps what it draws, which the site reading carries already.
                 return decision
-            if request.switch_only and self._staging:
+            if (request.switch_only and self._staging) or decision.reason == "charger_measurement_unusable":
+                # A charger left alone because its own reading cannot be used (idle, off, or with no reliable
+                # action) takes no raise on its phases, but never holds back another charger's lowering: in an
+                # overload the readable ones are still cut.
                 self.no_raise_phases.update(phases_used)
             else:
                 self.blocked_phases.update(phases_used)

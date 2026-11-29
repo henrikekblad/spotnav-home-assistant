@@ -352,6 +352,24 @@ def test_a_charger_whose_reading_cannot_be_used_is_left_alone_when_idle_off_or_o
         assert decision.reason == "charger_measurement_unusable"
 
 
+def test_a_phase_that_nets_to_export_needs_room_for_the_step_only_not_for_the_whole_request() -> None:
+    """L1 and L3 over on import, L2 exporting (single-phase solar). The step from 16 A to the 6 A minimum adds 10 A
+    to L2 at most: with 11 A of room there it goes ahead, with 7 A it does not. A charger paused whole takes all 16 A
+    off, so it needs room for that."""
+    stale = _charger(requested_current_a=16.0, measured_current_a=16.0, measured_age=MAX_AGE + 30.0)
+    switched = replace(stale, switch_only=True, min_current_a=16.0)
+
+    room_for_the_step = _site_result(28.0 * VOLTAGE, p_l2=-8.0 * VOLTAGE)  # 11 A of room on L2
+    decision = _decide(room_for_the_step, stale)
+    assert decision.proposed_current_a == 6.0
+    assert decision.reason == "charger_unread_lowered_to_minimum_for_overload"
+    assert decision.basis["L2"].direction == "net_export"
+    assert _decide(room_for_the_step, switched).proposed_current_a is None
+
+    assert _decide(_site_result(28.0 * VOLTAGE, p_l2=-12.0 * VOLTAGE), stale).proposed_current_a is None
+    assert _decide(_site_result(28.0 * VOLTAGE, p_l2=-2.5 * VOLTAGE), switched).proposed_current_a == 0.0
+
+
 def test_a_switch_only_charger_whose_reading_cannot_be_used_is_paused_in_an_import_overload() -> None:
     """It can only be paused: whole, under its overload pause's own reason; left alone when idle or within the limit."""
     stale = replace(
@@ -760,6 +778,26 @@ def test_only_the_charger_whose_reading_cannot_be_used_goes_to_its_minimum_and_f
         assert decisions["read"].proposed_current_a == 7.0  # 16 - 9
         assert decisions["read"].reason == "reducing_current_due_to_active_import_overload"
         assert not decisions["wants_more"].proposed_current_a
+
+
+def test_a_charger_left_alone_for_its_reading_never_holds_back_a_siblings_lowering() -> None:
+    """9 A over the limit. One charger cannot be read and is left alone (known to be idle, or off); it shares its
+    phases with one that reads 16 A. That one is still cut by the whole overload, whichever is decided first, and a
+    third that asks for more is still given nothing on those phases."""
+    site_result = _site_result(28.0 * VOLTAGE)
+    read = _named_charger("read", 16.0, 16.0)
+    wants_more = _named_charger("wants_more", 16.0, 0.0)
+    stale = _named_charger("unread", 16.0, 0.0, measured_age=MAX_AGE + 30.0)
+    for unread in (replace(stale, known_idle=True), replace(stale, requested_current_a=0.0)):
+        # The site's own order of its chargers settles who is decided first: both ways round.
+        for names in (("unread", "read", "wants_more"), ("wants_more", "read", "unread")):
+            by_name = {"unread": unread, "read": read, "wants_more": wants_more}
+            decisions = _allocate(site_result, [replace(by_name[name], order=place) for place, name in enumerate(names)])
+
+            assert decisions["unread"].proposed_current_a is None
+            assert decisions["unread"].reason == "charger_measurement_unusable"
+            assert decisions["read"].proposed_current_a == 7.0, decisions["read"].reason
+            assert not decisions["wants_more"].proposed_current_a
 
 
 def test_two_chargers_whose_readings_cannot_be_used_both_go_to_their_minimum() -> None:
