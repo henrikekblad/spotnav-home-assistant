@@ -202,8 +202,15 @@ to stop, and small enough that the thermostat keeps the room within a degree if 
   power sensor draws, or it says it is heating) the heating must stop within 10 minutes of the first lowering, seen
   on two readings in a row. A meter that falls while the thermostat still says it is heating is not taken as proof. A
   failed check says so under the zone's switch; turn it off and on to try again.
+* **A slow thermostat** (a cloud one can show a write minutes later): SpotNav waits 90 seconds, then leaves the zone
+  (until tomorrow, or after a failed check until the switch is turned off and on). If the thermostat shows SpotNav's
+  value within the next hour (counted again when it has been unavailable), your value is written back: SpotNav's
+  value never becomes yours. This happens once per write, so a value you choose again after that stands. Choosing that
+  very value at the thermostat before it shows looks the same to SpotNav and is set back once; a change Home Assistant
+  says a user made stands at once.
 * **Someone else's change wins.** A setpoint changed by hand (or the mode changed) while SpotNav holds one: SpotNav
-  writes nothing back, takes the new value as yours and leaves the zone until tomorrow.
+  writes nothing back, takes the new value as yours and leaves the zone until tomorrow. A difference of 0.15 °C or less (or under half
+  the thermostat's step) is its own rounding, not a change.
 * **An automation that sets the thermostat blocks it** (one note on the card). A price automation that rewrites the
   setpoint on every run would fight SpotNav: turn it off first. SpotNav never turns an automation off. An alarm that
   set the house to away can drive the **Heat away** switch instead.
