@@ -444,8 +444,12 @@ async def test_b_that_closes_after_each_opening_is_opened_a_few_times_only(hass:
     assert contacts.calls == [(B, "on"), (B, "off")] + [(B, "off")] * REOPEN_TRIES and contacts.state(B) == "on"
 
 
-@pytest.mark.parametrize("down", [2 * MIN, 30 * MIN], ids=["down_two_minutes", "down_half_an_hour"])
+@pytest.mark.parametrize("down", [2 * MIN, 30 * MIN, 6 * H], ids=["down_two_minutes", "down_half_an_hour", "down_six_hours"])
 async def test_an_opening_lost_at_the_stop_is_opened_after_a_short_time_down_only(hass: HomeAssistant, freezer, down: timedelta) -> None:
+    # Changed 2026-11-30 (the name is the old one): the stop's opening could not be watched, so its five minutes
+    # count from the first look at which the relay reads after the next start, however long Home Assistant was down.
+    # A relay that reads closed then is that opening, lost, and is opened. Before, half an hour down made it someone
+    # else's.
     _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
     looks = Looks(control, now, "lower", freezer)
     await looks.look()
@@ -453,17 +457,50 @@ async def test_an_opening_lost_at_the_stop_is_opened_after_a_short_time_down_onl
     await control.async_shutdown()
     kept = control._data()  # noqa: SLF001
     assert contacts.calls == [(A, "on"), (A, "off")] and kept["held"] is False
-    # The relay is closed when Home Assistant is up again: the stop's opening shown and dropped where that is
-    # minutes later; someone's own closing during a long time down, which a start must never open.
     hass.states.async_set(A, "on")
     looks.restart(kept)
     looks.planned = False
     looks.at += down
     await looks.go(2 * MIN)
-    if down <= REOPEN_WITHIN - 2 * MIN:
-        assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
-    else:
-        assert contacts.calls == [(A, "on"), (A, "off")] and contacts.state(A) == "on"
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
+    # From then on the five minutes run as after any opening: closed by hand later, it is theirs.
+    await looks.go(REOPEN_WITHIN + MIN)
+    hass.states.async_set(A, "on")
+    await looks.go(5 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.state(A) == "on"
+    looks.control.halt()
+
+
+async def test_a_relay_held_closed_by_someone_after_the_stop_is_opened_a_few_times_only(hass: HomeAssistant, freezer) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower", freezer)
+    await looks.look()
+    await looks.go(5 * MIN)
+    await control.async_shutdown()
+    hass.states.async_set(A, "on")
+    contacts.ignore.add(A)
+    looks.restart(control._data())  # noqa: SLF001
+    looks.planned = False
+    looks.at += H
+    await looks.go(H)
+    assert contacts.calls.count((A, "off")) <= 1 + REOPEN_TRIES + OPEN_TRIES and contacts.state(A) == "on"
+    calls = len(contacts.calls)
+    await looks.go(H)
+    assert len(contacts.calls) == calls
+    looks.control.halt()
+
+
+async def test_an_opening_that_read_back_long_before_a_crash_is_not_taken_up_again_at_the_start(hass: HomeAssistant, freezer) -> None:
+    # Not the stop's opening: this one read back while Home Assistant ran. Closed when it starts again half an hour
+    # later, the relay is someone else's.
+    _site_, looks, contacts = await _echoed_opening(hass, freezer, A, "lower")
+    await looks.go(MIN)
+    kept = looks.control._data()  # noqa: SLF001
+    hass.states.async_set(A, "on")
+    looks.restart(kept)
+    looks.at += 30 * MIN
+    await looks.go(5 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off")] and contacts.state(A) == "on"
     looks.control.halt()
 
 
@@ -610,6 +647,130 @@ async def test_a_follow_that_fails_writes_nothing_and_never_raises(hass: HomeAss
     await looks.go(2 * MIN)
     # Which entity is held is not known for sure: nothing is written under an id that may be another device's.
     assert contacts.calls == [(A, "on")] and control.held and control.status()["reason"] == "error"
+    # At the stop the contact is opened all the same where its id still names the entity kept (here: one without a
+    # registry entry, which nothing can have taken over).
+    await control.async_shutdown()
+    assert contacts.calls == [(A, "on"), (A, "off")] and control._data()["held"] is False  # noqa: SLF001
+    del control._follow  # noqa: SLF001
+
+
+async def test_a_follow_that_fails_at_the_stop_leaves_a_contact_whose_id_is_another_entity_s(hass: HomeAssistant, freezer) -> None:
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower")
+    await looks.look()
+    assert contacts.calls == [(A, "on")]
+    # The id now has a registry entry that is not the one kept: another entity's.
+    hass.states.async_remove(A)
+    assert er.async_get(hass).async_get_or_create("switch", "demo", "another", suggested_object_id="sg_a").entity_id == A
+    hass.states.async_set(A, "on")
+    control.refs = {A: "the-one-kept"}
+
+    def fails(_now: datetime) -> None:
+        raise RuntimeError("the registry cannot be read")
+
+    control._follow = fails  # type: ignore[method-assign]  # noqa: SLF001
     await control.async_shutdown()
     assert contacts.calls == [(A, "on")] and control._data()["held"] is True  # noqa: SLF001
     del control._follow  # noqa: SLF001
+
+
+@pytest.mark.parametrize("step", ["_late_look", "_forget"])
+async def test_a_failing_count_of_the_late_closings_does_not_keep_the_relay_closed(hass: HomeAssistant, freezer, step: str) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower")
+    await looks.look()
+    await looks.go(50 * MIN, 5 * MIN)
+
+    def fails(_now: datetime) -> None:
+        raise RuntimeError("a fault of SpotNav's own")
+
+    setattr(control, step, fails)
+    looks.planned = False
+    await looks.go(MIN)
+    assert contacts.calls == [(A, "on"), (A, "off")] and contacts.pair == (0, 0) and not control.held
+    delattr(control, step)
+
+
+async def test_a_restart_s_opening_that_fails_on_an_open_contact_pauses_nothing(hass: HomeAssistant, freezer) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower")
+    await looks.look()
+    kept = control._data()  # noqa: SLF001
+    # Killed while held; at the start the relay reads open and takes no call for a moment.
+    hass.states.async_set(A, "off")
+    contacts.fail.add(A)
+    looks.restart(kept)
+    looks.at += 2 * MIN
+    await looks.look()
+    contacts.fail.clear()
+    fresh = looks.control
+    assert contacts.calls == [(A, "on"), (A, "off")] and not fresh.held and fresh.paused_until is None
+    # Control goes on: the plan's lowering is taken up again after the minutes of that opening.
+    await looks.go(REOPEN_WITHIN + 2 * MIN)
+    assert fresh.status()["state"] == "running"
+    fresh.halt()
+
+
+# ------------------------------------------------------------------------------------------------ B's opening, again
+
+
+async def test_bs_opening_is_tried_ever_more_seldom_while_a_lowering_is_due(hass: HomeAssistant, freezer) -> None:
+    # B is raised and something holds it closed; the plan turns to lowering, so A's look asks B to open at every
+    # look. Not every two minutes all the same, and A never closes beside it.
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "preheat", 1: "preheat"})
+    looks = Looks(control, now, "preheat")
+    await looks.look()
+    assert contacts.pair == (0, 1)
+    contacts.ignore.add(B)
+    looks.action = "lower"
+    await looks.go(5 * H, MIN)
+    offs = contacts.calls.count((B, "off"))
+    assert 4 <= offs <= 8, offs
+    assert (A, "on") not in contacts.calls and sum(control.writes.values()) == 2
+
+
+async def test_bs_opening_is_tried_at_once_when_b_reads_again(hass: HomeAssistant, freezer) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "preheat", 1: "preheat"})
+    looks = Looks(control, now, "preheat")
+    await looks.look()
+    contacts.ignore.add(B)
+    looks.planned = False
+    # Its link is poor for an hour: the tries grow far apart.
+    await looks.go(H, MIN)
+    tries = contacts.calls.count((B, "off"))
+    hass.states.async_set(B, "unavailable")
+    await looks.go(2 * MIN)
+    # It is back: opened at once, not hours later.
+    contacts.ignore.clear()
+    hass.states.async_set(B, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls.count((B, "off")) == tries + 1 and contacts.pair == (0, 0) and not control.raised
+
+
+# ------------------------------------------------------------------------------------------------ an old contact that is away
+
+
+async def test_an_old_contact_that_cannot_be_read_holds_the_others_back_for_an_hour_and_says_so(hass: HomeAssistant, freezer) -> None:
+    site, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower")
+    contacts.ignore.add(A)
+    await looks.look()
+    # Another switch is chosen as A half a minute after A's closing went out, unseen; the old A is then taken away.
+    hass.states.async_set("switch.sg_c", "off")
+    control.checks["switch.sg_c"] = control.checks[A]
+    _choose(hass, site, control_entity="switch.sg_c")
+    await looks.go(3 * MIN)
+    assert control.relay == "switch.sg_c" and control.paused_until is None
+    hass.states.async_remove(A)
+    await looks.go(40 * MIN, MIN)
+    status = control.status()
+    assert (status["state"], status["reason"]) == ("waiting", "relay_unavailable") and not control.held
+    closings = [item["at"] for item in control.log if item["what"] == "close"]
+    assert len(closings) == 1
+    # An hour after that closing went out it is waited for no more: the plan's lowering is written to the chosen
+    # relay.
+    await looks.go(25 * MIN, MIN)
+    closings = [item["at"] for item in control.log if item["what"] == "close"]
+    assert len(closings) == 2 and closings[1] >= (now + H).isoformat()

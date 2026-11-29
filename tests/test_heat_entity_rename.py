@@ -492,3 +492,27 @@ async def test_a_zone_kept_under_a_made_up_id_without_its_registry_id_is_forgott
     await site.go(2 * H, 30 * MIN)
     assert made_up not in fresh.zones and site.devices.calls == []
     fresh.halt()
+
+
+async def test_the_day_a_replaced_thermostat_has_been_gone_is_kept_over_a_restart(
+    hass: HomeAssistant, freezer, expected_lingering_timers: bool
+) -> None:
+    site = await _site(hass, freezer, ZONE)
+    await site.hold("lower", _zone_held(site))
+    registry_id = er.async_get(hass).async_get(FLOOR).id  # type: ignore[union-attr]
+    site.remove(FLOOR)
+    _register(hass, FLOOR, "another")
+    site.devices.add(FLOOR, "heat", **{**THERMOSTAT, "temperature": 21.0})
+    site.until = site.at
+    await site.go(20 * H, 30 * MIN)
+    made_up = f"climate.{registry_id}"
+    assert made_up in site.zones.zones
+    kept = json.loads(json.dumps(site.zones.stored()))
+    site.zones.halt()
+    fresh = ZonesControl(hass, site.heat.shadow, site.heat)
+    fresh.restore(kept)
+    fresh._started = True  # noqa: SLF001
+    site.own_zones = fresh
+    await site.go(5 * H, 30 * MIN)
+    assert made_up not in fresh.zones
+    fresh.halt()
