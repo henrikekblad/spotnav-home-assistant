@@ -185,13 +185,14 @@ class WritePath:
             _LOGGER.warning("Battery control: %s shows no maximum to follow; it was not written", op.role)
             return "service_failed"
         op = resolved
-        domain, service, data = service_call(
-            op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
-            services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
-            duration=role.lease, power_field=role.power_field,
-            duration_field=role.duration_field,
-        )
+        domain, service = op.method, "no call"
         try:
+            domain, service, data = service_call(
+                op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
+                services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
+                duration=role.lease, power_field=role.power_field,
+                duration_field=role.duration_field,
+            )
             await _async_service(self.hass, domain, service, data)
         except Exception as err:  # noqa: BLE001 - any error (a Modbus library's too, a call given up on) is a write
             # not taken; the state must still be stored and a stop or unload must still hand back.

@@ -140,6 +140,41 @@ class Op:
 
 
 @dataclass(frozen=True, slots=True)
+class LateRow:
+    """A role's write for an action that never read back, watched after the hand-back (`ExecState.late`)."""
+
+    #: The state found, the value a restore writes, the value SpotNav wrote, and the entity written.
+    found: str
+    restore: Native
+    wrote: Native
+    entity_id: str
+    #: Since when it is watched and until when it may land.
+    since: datetime
+    until: datetime
+    #: It landed in that time, while an action ran: written back once that ends, whenever that is.
+    seen: bool = False
+    #: Since when it reads a value that is neither (someone else's once it lasts `MIN_DIVERGENCE_S`); not stored.
+    other_since: datetime | None = None
+
+    def as_list(self) -> list[Any]:
+        return [
+            self.found, self.restore, self.wrote, self.entity_id, self.since.isoformat(), self.until.isoformat(), self.seen,
+        ]
+
+    @classmethod
+    def from_list(cls, raw: Any) -> LateRow | None:
+        if not isinstance(raw, list) or len(raw) != 7 or not isinstance(raw[0], str) or not isinstance(raw[3], str):
+            return None
+        since, until = parse_aware_datetime(raw[4]), parse_aware_datetime(raw[5])
+        if since is None or until is None or any(
+            not isinstance(value, (str, bool, int, float)) or (isinstance(value, float) and not math.isfinite(value))
+            for value in raw[1:3]
+        ):
+            return None
+        return cls(raw[0], raw[1], raw[2], raw[3], since, until, raw[6] is True)
+
+
+@dataclass(frozen=True, slots=True)
 class ExecState:
     """What the executor remembers; persisted (the snapshot first of all)."""
 
@@ -240,10 +275,9 @@ class ExecState:
     settle_misses: int = 0
     #: Roles whose last write for an action never read back, stored: it may still land.
     unshown: tuple[str, ...] = ()
-    #: After a hand-back, those roles (as `settle`'s rows), until when, kept through the next actions: a role that
-    #: reads SpotNav's value is written back first, so that value is never taken for the plant's own (`_late`).
-    late: dict[str, tuple[str, Native, Native, str]] = field(default_factory=dict)
-    late_until: datetime | None = None
+    #: After a hand-back, those roles, kept through the next actions: a role that reads SpotNav's value is written
+    #: back first, so that value is never taken for the plant's own (`_late`).
+    late: dict[str, LateRow] = field(default_factory=dict)
     #: The house's net load the running action's values were written for (`BrandControl.house_states`); the load
     #: behind each phase's point in the targets written (a `grid` target per phase) and the one before the last
     #: change. Not stored: a restart hands back.
@@ -312,9 +346,8 @@ class ExecState:
         out: dict[str, Any] = {}
         if self.unshown:
             out["unshown"] = list(self.unshown)
-        if self.late and self.late_until is not None:
-            out["late"] = {name: list(row) for name, row in self.late.items()}
-            out["late_until"] = self.late_until.isoformat()
+        if self.late:
+            out["late"] = {name: row.as_list() for name, row in self.late.items()}
         return out
 
     def _settle_dict(self) -> dict[str, Any]:
@@ -375,19 +408,20 @@ class ExecState:
             value = data.get(key)
             return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
-        def watched(key: str) -> dict[str, tuple[str, Native, Native, str]]:
-            rows: dict[str, tuple[str, Native, Native, str]] = {}
-            raw = data.get(key)
-            if isinstance(raw, Mapping):
-                for name, row in raw.items():
-                    if (
-                        isinstance(row, list) and len(row) == 4 and isinstance(row[0], str) and isinstance(row[3], str)
-                        and all(isinstance(value, (str, bool, int, float)) for value in row[1:3])
-                    ):
-                        rows[str(name)] = (row[0], row[1], row[2], row[3])
-            return rows
-
-        late_until = parse_aware_datetime(data.get("late_until"))
+        settle: dict[str, tuple[str, Native, Native, str]] = {}
+        raw_settle = data.get("settle")
+        if isinstance(raw_settle, Mapping):
+            for name, row in raw_settle.items():
+                if (
+                    isinstance(row, list) and len(row) == 4 and isinstance(row[0], str) and isinstance(row[3], str)
+                    and all(isinstance(value, (str, bool, int, float)) for value in row[1:3])
+                ):
+                    settle[str(name)] = (row[0], row[1], row[2], row[3])
+        raw_late = data.get("late")
+        late = {
+            str(name): late_row for name, raw in (raw_late.items() if isinstance(raw_late, Mapping) else ())
+            if (late_row := LateRow.from_list(raw)) is not None
+        }
         retries: dict[str, tuple[int, datetime]] = {}
         raw_retries = data.get("retries")
         if isinstance(raw_retries, Mapping):
@@ -435,11 +469,10 @@ class ExecState:
                 setpoints if isinstance(setpoints, int) and not isinstance(setpoints, bool) and setpoints >= 0 else 0
             ),
             wrote=natives("wrote"),
-            settle=watched("settle"),
+            settle=settle,
             settle_until=parse_aware_datetime(data.get("settle_until")),
             unshown=names("unshown"),
-            late={} if late_until is None else watched("late"),
-            late_until=late_until,
+            late=late,
             settle_misses=misses if isinstance(misses, int) and not isinstance(misses, bool) and misses >= 0 else 0,
             renewals_today=count("renewals_today"),
             lapses_today=count("lapses_today"),

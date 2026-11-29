@@ -8,18 +8,30 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from ..commands import NORMAL, Native, reading
-from ..ledger import same
-from .const import LATE_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
+from ..commands import NORMAL, BrandControl, Native, reading
+from ..ledger import Ledger, same
+from ..shadow import MIN_DIVERGENCE_S
+from .const import LATE_S, LATE_UNREAD_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
 from .helpers import _blocking, _event, _without
-from .state import ExecInputs, ExecState
+from .state import ExecInputs, ExecState, LateRow
 
 
 class HandBack:
     """The hand-back and the restore's retries. A mixin of `Executor`, on its state, control, ledger and monitor."""
 
+    # `Executor`'s own, which this mixin works on.
+    state: ExecState
+    control: BrandControl
+    ledger: Ledger
+
     def restart(self, now: datetime) -> list[dict[str, Any]]:
-        """After a restart: a stored snapshot is restored before anything else."""
+        """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
+        time counted again: it may have landed while Home Assistant was down."""
+        if self.state.late:
+            until = now + timedelta(seconds=LATE_S)
+            self.state = replace(
+                self.state, late={name: replace(row, since=now, until=until) for name, row in self.state.late.items()}
+            )
         state = self.state
         if not state.holds_snapshot:
             if state.phase in ("active", "restoring"):
@@ -184,15 +196,17 @@ class HandBack:
         )
         # Whether this hand-back shows the plant restored (`gate.plan_proved`'s `normal`): something was written, every
         # role was written back or read as found (`_next_role` left none, none was given up to another writer or
-        # could not be restored), nothing blocks, and no restore is still watched for holding (`settle`).
-        clean = bool(state.written) and not blocked and not state.given_up and not settle
+        # could not be restored), nothing blocks, no restore is still watched for holding (`settle`) and no write may
+        # still land (`late`).
+        clean = bool(state.written) and not blocked and not state.given_up and not settle and not state.late
         return [_event(now, "handed_back", state.reason or "", written=list(state.written), clean=clean)]
 
     def _await_late(self, state: ExecState, now: datetime) -> ExecState:
         """At a hand-back's end: the roles whose write for an action never read back are watched for `LATE_S`
         (`ExecState.late`), beside those still watched from before. One given up is someone else's; one whose
         restore failed keeps its snapshot, and is watched once that restore is done."""
-        rows: dict[str, tuple[str, Native, Native, str]] = {}
+        until = now + timedelta(seconds=LATE_S)
+        rows: dict[str, LateRow] = {}
         left: list[str] = []
         for name in state.unshown:
             if name in state.unrestored:
@@ -201,67 +215,84 @@ class HandBack:
             restore, wrote, entity_id = state.target.get(name), state.wrote.get(name), state.entities.get(name)
             if restore is None or wrote is None or entity_id is None or name in state.given_up or restore == wrote:
                 continue
-            rows[name] = (state.snapshot.get(name, ""), restore, wrote, entity_id)
-        if not rows:
-            return replace(state, unshown=tuple(left))
-        return replace(
-            state, unshown=tuple(left), late=state.late | rows, late_until=now + timedelta(seconds=LATE_S)
-        )
+            rows[name] = LateRow(state.snapshot.get(name, ""), restore, wrote, entity_id, now, until)
+        return replace(state, unshown=tuple(left), late=state.late | rows)
 
     def _late(self, inputs: ExecInputs) -> list[dict[str, Any]]:
-        """After a hand-back (`ExecState.late`): a role that reads the value SpotNav wrote and never saw read back took
-        it after all (a slow link, a call given up on). It is handed back, once, before anything new is taken over
-        (and with control off: `BatteryControl._async_release`), so it never becomes the value found. A role that
-        reads anything else but the value handed back is someone else's and no longer watched. The watch ends
-        `LATE_S` after the hand-back, counted again from the last look a role could not be read (a role that is
-        idle, as its switch is off, counts as read); a value that landed while Home Assistant was down is judged at
-        the first look."""
+        """After a hand-back (`ExecState.late`): a role that reads the value SpotNav wrote and never saw read back, in
+        the time it may (`LateRow.until`), took it after all (a slow link, a call given up on). It is handed back,
+        once, before anything new is taken over (and with control off: `BatteryControl._async_release`), so it never
+        becomes the value found. While an action or a hand-back runs it is only noted (`LateRow.seen`), and handed
+        back once that ends. After its time the same value is someone's choice. A block for a change made outside
+        stands: which of the two it was cannot be told.
+
+        Any other value than the one handed back is someone else's once it lasts `MIN_DIVERGENCE_S` (one reading may be
+        a glitch). A role that cannot be read has its time counted again, for `LATE_UNREAD_S` at most (one idle as its
+        switch is off counts as read, another entity than the one written as neither); one whose restore is watched
+        itself (`settle`) is left to that."""
         state = self.state
-        now = inputs.now
-        if not state.late or state.phase not in ("idle", "blocked") or state.holds_snapshot:
+        if not state.late:
             return []
-        keep: dict[str, tuple[str, Native, Native, str]] = {}
-        landed: dict[str, tuple[str, Native, Native, str]] = {}
-        unread = False
+        now = inputs.now
+        free = state.phase in ("idle", "blocked") and not state.holds_snapshot
+        keep: dict[str, LateRow] = {}
+        landed: dict[str, LateRow] = {}
         for name, row in state.late.items():
-            _found, restore, wrote, _entity = row
+            over = now >= row.until and not row.seen
             try:
                 role = self.control.role(name)
             except KeyError:
-                keep[name] = row  # another variant's role (`use_variant`): judged when that one runs again
-                continue
+                role = None  # another variant's role (`use_variant`): not read while this one runs
             read = inputs.reads.get(name)
+            if role is None or (read is not None and read.entity_id is not None and read.entity_id != row.entity_id):
+                if not over:
+                    keep[name] = row
+                continue
             shown = None if read is None else read.state
             now_read = reading(role, shown)
             step = None if read is None else (read.step or role.step)
             if now_read is None:
-                unread = unread or not (role.idle_when and shown in role.idle_when)
+                unread = not (role.idle_when and shown in role.idle_when)
+                again = unread and (now - row.since).total_seconds() < LATE_UNREAD_S
+                if again and (row.until - now).total_seconds() < LATE_S / 2:
+                    # Not at every look: each change is stored.
+                    keep[name] = replace(row, until=now + timedelta(seconds=LATE_S))
+                elif again or not over:
+                    keep[name] = row
+            elif over:
+                continue
+            elif name in state.settle:
                 keep[name] = row
-            elif same(wrote, now_read, step):
-                landed[name] = row
-            elif same(restore, now_read, step):
+            elif same(row.wrote, now_read, step):
+                if free:
+                    landed[name] = row
+                else:
+                    # Not one this action wrote itself: that is its own until it ends.
+                    keep[name] = row if row.seen or name in state.written else replace(row, seen=True, other_since=None)
+            elif same(row.restore, now_read, step):
+                if not (row.seen and free):  # seen, and set back since: over
+                    keep[name] = replace(row, other_since=None) if row.other_since is not None else row
+            elif not free and name in state.written:
+                keep[name] = row  # this action's own value
+            elif row.other_since is None:
+                keep[name] = replace(row, other_since=now)
+            elif (now - row.other_since).total_seconds() < MIN_DIVERGENCE_S:
                 keep[name] = row
-        until = state.late_until
-        if unread or until is None:
-            until = now + timedelta(seconds=LATE_S)
-        elif now >= until:
-            keep = {}
-        if not keep:
-            until = None
         if not landed:
-            if keep != state.late or until != state.late_until:
-                self.state = replace(state, late=keep, late_until=until)
+            if keep != state.late:
+                self.state = replace(state, late=keep)
             return []
+        device_id = next(
+            (read.device_id for name in landed if (read := inputs.reads.get(name)) is not None and read.device_id), None
+        )
         self.state = replace(
-            state, action=None, snapshot={name: row[0] for name, row in landed.items()},
-            restore_values={name: row[1] for name, row in landed.items()},
-            entities={name: row[3] for name, row in landed.items()},
-            wrote={name: row[2] for name, row in landed.items()}, written=tuple(landed), unshown=(),
-            settle={name: row for name, row in state.settle.items() if name not in landed},
-            late=keep, late_until=until, released_at=now,
-            # Landing during a later action it read as someone else's change: it was SpotNav's own.
+            state, action=None, snapshot={name: row.found for name, row in landed.items()},
+            restore_values={name: row.restore for name, row in landed.items()},
+            entities={name: row.entity_id for name, row in landed.items()}, device_id=device_id,
+            wrote={name: row.wrote for name, row in landed.items()}, written=tuple(landed), unshown=(),
+            settle={name: row for name, row in state.settle.items() if name not in landed}, late=keep, released_at=now,
+            # Landing during a later action it read as someone else's change, and the role was given up.
             given_up=tuple(name for name in state.given_up if name not in landed),
-            blocked=None if state.blocked in {f"changed_outside_spotnav:{name}" for name in landed} else state.blocked,
         )
         return [_event(now, "late_write", ",".join(landed))] + self._begin_restore(now, "late_write")
 

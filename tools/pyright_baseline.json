@@ -66,7 +66,7 @@
   "custom_components/spotnav/battery/executor/claims.py": 46,
   "custom_components/spotnav/battery/executor/expiry_probe.py": 14,
   "custom_components/spotnav/battery/executor/fuse.py": 2,
-  "custom_components/spotnav/battery/executor/handback.py": 22,
+  "custom_components/spotnav/battery/executor/handback.py": 7,
   "custom_components/spotnav/battery/executor/judge.py": 18,
   "custom_components/spotnav/battery/executor/ordering.py": 23,
   "custom_components/spotnav/battery/executor/peak_cover.py": 8,

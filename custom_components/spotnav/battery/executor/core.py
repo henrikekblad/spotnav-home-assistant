@@ -109,7 +109,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         never taken for the battery's own and the plan does not see an empty battery."""
         state = self.state
         found = {
-            entity_id: row[0] for row in (*state.late.values(), *state.settle.values())
+            row.entity_id: row.found for row in state.late.values() if row.found.strip().lower() not in _NO_VALUE
+        } | {
+            entity_id: row[0] for row in state.settle.values()
             if (entity_id := row[3]) and row[0].strip().lower() not in _NO_VALUE
         }
         return found | {

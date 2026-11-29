@@ -4,6 +4,7 @@ write goes to a fake plant; nothing reaches a device."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -11,12 +12,18 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav.battery.commands import ACTION_CURTAIL_EXPORT, SIGENERGY_EXPORT_CONTROL
+from custom_components.spotnav.battery.commands import (
+    ACTION_CURTAIL_EXPORT,
+    HUAWEI_CONTROL,
+    SIGENERGY_EXPORT_CONTROL,
+    service_call,
+)
 from custom_components.spotnav.battery.executor import CALL_TIMEOUT_BLOCK_S, ExecState, Executor
-from custom_components.spotnav.battery.executor.const import LATE_S
+from custom_components.spotnav.battery.executor.const import LATE_S, LATE_UNREAD_S
 from custom_components.spotnav.battery.ledger import READBACK_DEADLINE_S
+from custom_components.spotnav.battery.shadow import MIN_DIVERGENCE_S
 from tests import battery_patch
-from tests.battery_control_fakes import SIGENERGY_STATES, T0, TICK, FakeBattery, events, inputs, run, written
+from tests.battery_control_fakes import HUAWEI_STATES, SIGENERGY_STATES, T0, TICK, FakeBattery, events, inputs, run, written
 from tests.test_battery_control import CHARGE, _hold, _options, _site, _started
 from tests.test_battery_executor import _sigenergy
 
@@ -34,10 +41,10 @@ def _given_up() -> tuple[Executor, FakeBattery, Any]:
     return executor, battery, now
 
 
-def _again(executor: Executor) -> Executor:
-    """The executor after a restart, from what was stored."""
+def _again(executor: Executor, now: Any) -> Executor:
+    """The executor after a restart at [now], from what was stored."""
     again = Executor(executor.control, state=ExecState.from_dict(executor.state.as_dict()))
-    again.restart(T0)
+    again.restart(now)
     return again
 
 
@@ -90,7 +97,7 @@ def test_a_write_that_lands_during_or_after_the_next_action_is_set_back(when: st
         assert executor.state.phase == "idle" and LIMIT in executor.state.late, "watched through the action"
         battery.states[LIMIT] = "0"
         now, _results = run(executor, battery, now, 10, None)
-    assert battery.states[LIMIT] == "23.04" and executor.state.phase == "idle" and executor.state.given_up == ()
+    assert battery.states[LIMIT] == "23.04" and LIMIT not in executor.state.late
 
 
 @pytest.mark.parametrize("at", ["pending", "given_up"])
@@ -102,7 +109,7 @@ def test_a_restart_remembers_what_may_land(at: str) -> None:
         now = T0 + TICK
     else:
         executor, battery, now = _given_up()
-    again = _again(executor)
+    again = _again(executor, now)
     now, results = run(again, battery, now, 6, None)
     assert LIMIT in again.state.late
     battery.drops = set()
@@ -113,9 +120,10 @@ def test_a_restart_remembers_what_may_land(at: str) -> None:
 
 def test_what_landed_while_home_assistant_was_down_is_judged_at_the_first_look() -> None:
     executor, battery, now = _given_up()
-    again = _again(executor)
+    later = now + timedelta(seconds=LATE_S * 5)
+    again = _again(executor, later)
     battery.states[LIMIT] = "0"
-    run(again, battery, now + timedelta(seconds=LATE_S * 5), 10, None)
+    run(again, battery, later, 10, None)
     assert battery.states[LIMIT] == "23.04"
 
 
@@ -128,25 +136,110 @@ def test_set_back_once_and_never_over_someone_elses_value() -> None:
     assert written(results) == [] and battery.states[LIMIT] == "0"
     executor, battery, now = _given_up()
     battery.states[LIMIT] = "5"
-    now, _results = run(executor, battery, now, 2, None)
+    now, _results = run(executor, battery, now, int(MIN_DIVERGENCE_S / TICK.total_seconds()) + 3, None)
     assert executor.state.late == {}
     battery.states[LIMIT] = "0"
     _now, results = run(executor, battery, now, 20, None)
     assert written(results) == []
 
 
-def test_the_watch_ends_after_its_time_but_not_while_the_role_cannot_be_read() -> None:
+def test_one_odd_reading_does_not_end_the_watch() -> None:
     executor, battery, now = _given_up()
-    ended = now + timedelta(seconds=LATE_S + 60)
-    now, _results = run(executor, battery, ended, 2, None)
-    assert executor.state.late == {} and executor.state.late_until is None
-    executor, battery, now = _given_up()
-    battery.states[LIMIT] = "unavailable"
-    now, _results = run(executor, battery, now + timedelta(seconds=LATE_S + 60), 2, None)
-    assert LIMIT in executor.state.late
+    battery.states[LIMIT] = "5"
+    now, _results = run(executor, battery, now, 1, None)
+    battery.states[LIMIT] = "23.04"
+    now, _results = run(executor, battery, now, 60, None)
     battery.states[LIMIT] = "0"
     run(executor, battery, now, 10, None)
     assert battery.states[LIMIT] == "23.04"
+
+
+def test_after_its_time_the_same_value_is_someones_choice_also_under_an_action() -> None:
+    executor, battery, now = _given_up()
+    later = now + timedelta(seconds=LATE_S + 60)
+    battery.states[LIMIT] = "0"
+    _now, results = run(executor, battery, later, 20, None)
+    assert written(results) == [] and executor.state.late == {}
+    executor, battery, now = _given_up()
+    executor.reset()
+    now, _results = run(executor, battery, now, 40, "grid_charge", 2.0)
+    now, _results = run(executor, battery, now + timedelta(seconds=LATE_S), 2, "grid_charge", 2.0)
+    battery.states[LIMIT] = "0"  # set by someone in the third hour
+    now, _results = run(executor, battery, now, 3, "grid_charge", 2.0)
+    run(executor, battery, now, 40, None)
+    assert battery.states[LIMIT] == "0"
+
+
+def test_what_landed_in_time_under_an_action_is_set_back_however_long_that_runs() -> None:
+    executor, battery, now = _given_up()
+    executor.reset()
+    now, _results = run(executor, battery, now, 40, "grid_charge", 2.0)
+    battery.states[LIMIT] = "0"
+    now, _results = run(executor, battery, now, 1, "grid_charge", 2.0)
+    assert executor.state.late[LIMIT].seen and ExecState.from_dict(executor.state.as_dict()).late[LIMIT].seen
+    run(executor, battery, now + timedelta(seconds=3 * LATE_S), 40, None)
+    assert battery.states[LIMIT] == "23.04"
+
+
+def test_a_role_that_cannot_be_read_is_watched_a_day_at_most_and_not_stored_at_every_look() -> None:
+    executor, battery, now = _given_up()
+    battery.states[LIMIT] = "unavailable"
+    stored = set()
+    for _look in range(30):
+        now, _results = run(executor, battery, now, 1, None)
+        stored.add(str(executor.state.as_dict()["late"]))
+    assert len(stored) == 1
+    start = executor.state.late[LIMIT].since
+    while now - start < timedelta(seconds=LATE_UNREAD_S - 600):
+        now, _results = run(executor, battery, now + timedelta(minutes=20), 1, None)
+    assert LIMIT in executor.state.late
+    battery.states[LIMIT] = "0"
+    again = _again(executor, now)
+    run(again, battery, now, 10, None)
+    assert battery.states[LIMIT] == "23.04", "it reads again with the write landed"
+    battery.states[LIMIT] = "unavailable"
+    run(executor, battery, start + timedelta(seconds=LATE_UNREAD_S + 2 * LATE_S), 1, None)
+    assert executor.state.late == {}
+
+
+def test_a_newer_write_that_reads_back_ends_the_watch_of_the_older() -> None:
+    executor, battery, now = _given_up()
+    executor.reset()
+    now, _results = run(executor, battery, now, 40, "hold")
+    assert executor.state.phase == "active" and executor.state.late == {} and executor.state.unshown == ()
+
+
+def test_a_block_for_a_change_outside_stays_for_the_person() -> None:
+    executor, battery, now = _given_up()
+    executor.state = replace(executor.state, blocked=f"changed_outside_spotnav:{LIMIT}", given_up=(LIMIT,))
+    battery.states[LIMIT] = "0"
+    run(executor, battery, now, 10, "hold")
+    assert battery.states[LIMIT] == "23.04"
+    assert executor.state.phase == "blocked" and executor.state.blocked == f"changed_outside_spotnav:{LIMIT}"
+
+
+def test_a_hand_back_with_a_write_that_may_still_land_is_not_clean() -> None:
+    executor, battery = _sigenergy(drops={LIMIT})
+    now, _results = run(executor, battery, T0, 2, "hold")
+    _now, results = run(executor, battery, now, GIVE_UP, None)
+    assert LIMIT in executor.state.late and [event["clean"] for event in events(results, "handed_back")] == [False]
+
+
+def test_a_forced_charge_through_a_device_service_that_starts_late_is_stopped() -> None:
+    """Huawei: the stop is a service call for the battery's device, which the watch must know too."""
+    battery = FakeBattery(HUAWEI_CONTROL, dict(HUAWEI_STATES), times_out={"forcible"})
+    executor = Executor(HUAWEI_CONTROL)
+    now, results = run(executor, battery, T0, 12, "grid_charge", 3.0)
+    charge = next(op for result in results for op in result.ops if op.role == "forcible" and not op.restore)
+    assert charge.device_id == "DEVICE" and "forcible" in executor.state.late
+    battery.times_out = set()
+    battery.apply(charge)  # the call given up on takes effect
+    assert battery.states["forcible"].startswith("Charging")
+    _now, results = run(executor, battery, now, 10, None)
+    stop = next(op for result in results for op in result.ops if op.role == "forcible")
+    assert stop.restore and stop.device_id == "DEVICE" and battery.states["forcible"] == "Stopped"
+    role = HUAWEI_CONTROL.role("forcible")
+    assert service_call(stop.method, stop.entity_id, stop.value, device_id=stop.device_id, services=role.services)
 
 
 def test_remote_ems_that_turns_on_late_is_turned_off() -> None:
@@ -163,7 +256,7 @@ def test_remote_ems_that_turns_on_late_is_turned_off() -> None:
 
 def test_the_facts_read_the_value_found_while_a_late_write_stands() -> None:
     executor, battery, _now = _given_up()
-    assert executor.found_states()[executor.state.late[LIMIT][3]] == "23.04"
+    assert executor.found_states()[executor.state.late[LIMIT].entity_id] == "23.04"
 
 
 def test_writes_that_read_back_leave_nothing_to_watch_nor_anything_new_in_the_store() -> None:
@@ -172,13 +265,13 @@ def test_writes_that_read_back_leave_nothing_to_watch_nor_anything_new_in_the_st
     assert executor.state.phase == "active" and executor.state.unshown == ()
     run(executor, battery, now, 20, None)
     assert executor.state.phase == "idle" and executor.state.late == {}
-    assert not {"unshown", "late", "late_until"} & set(executor.state.as_dict())
+    assert not {"unshown", "late"} & set(executor.state.as_dict())
 
 
-@pytest.mark.parametrize("stored", [{"late": {LIMIT: ["23.04", 23.04, 0.0, "number.x"]}}, {"late": [], "late_until": "never"}, {"unshown": 3}])
+@pytest.mark.parametrize("stored", [{"late": {LIMIT: ["23.04", 23.04, 0.0, "number.x"]}}, {"late": {LIMIT: ["23.04", 23.04, 0.0, "number.x", "never", "never", False]}}, {"unshown": 3}])
 def test_a_broken_record_is_left_out(stored: dict[str, Any]) -> None:
     state = ExecState.from_dict({"phase": "idle", **stored})
-    assert state.late == {} and state.late_until is None and state.unshown == ()
+    assert state.late == {} and state.unshown == ()
 
 
 def test_an_export_limit_of_0_that_lands_late_is_set_back() -> None:
@@ -224,3 +317,20 @@ async def test_a_call_given_up_on_that_lands_with_control_turned_off_is_set_back
     assert any(row["kind"] == "late_write" for row in control.log)
 
 
+
+
+async def test_a_write_with_no_call_for_it_is_not_taken_and_the_look_goes_on(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=_hold)
+
+    def none(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("no service call")
+
+    monkeypatch.setattr("custom_components.spotnav.battery.control.write_path.service_call", none)
+    now = dt_util.now()
+    for index in range(3):
+        await control.async_look(now + timedelta(seconds=10 * index))
+    assert plant.calls == [] and any(row["kind"] == "service_failed" for row in control.log)
+    assert control._failed_looks == 0
