@@ -20,7 +20,8 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
 * started only for a session the person booked or a "now" press (the plan heats only then), never while its lock
   reads locked (a door open, Tylö's door fault: an on is turned off), never past the device's own longest run
   (Harvia's on time, Saunum's session length, else `SAUNA_MAX_ON`), and never turned on by a restore: an exit only ever
-  turns a sauna off.
+  turns a sauna off. Time the sauna cannot be read counts towards the longest run where it read on before and
+  after; past it, the sauna is turned off at the first look that reads it.
 
 **Another device, or none, in the settings** (`follow`): the old one is handed back by a part of its own with its own
 family's calls (`async_leave`, run by `pool/control.py`); nothing held, learnt of the floor or written to its dial
@@ -87,8 +88,6 @@ SAUNA_MAX_ON: Final = timedelta(hours=3)
 RUN_RESET: Final = timedelta(minutes=10)
 #: A spa's or a sauna's plan older than this is not followed: the spa is left as it is, the sauna turned off.
 STALE_PLAN: Final = timedelta(minutes=5)
-#: A gap between two looks counted as on time at most this long (a restart's gap is not counted).
-LOOK_GAP: Final = timedelta(minutes=2)
 LOAD_SPA_IDLE: Final = "spa_idle"
 
 REASON_OWN_SCHEDULER: Final = "own_scheduler"
@@ -276,6 +275,9 @@ class DeadlinePart:
                 held.drop(None)
             return
         self.observe(now, config)
+        if self.route is not None and self.heat_read is not None and self.heat_read != self.route.on:
+            # Read, and not on: the time since the last look that read it on is no on time.
+            self.last_on_look = None
         part.trim(now)
         if part.restart_restore:
             await self.async_exit(now, config)
@@ -421,7 +423,10 @@ class DeadlinePart:
         if on and held.ours(self.heat_read):
             self.on_since = self.on_since or now
             self.off_since = None
-            if self.last_on_look is not None and timedelta(0) < now - self.last_on_look <= LOOK_GAP:
+            if self.last_on_look is not None and now > self.last_on_look:
+                # On at the last look that read it and on now: on in between too, however long it could not be read
+                # (a look that reads it off, or another mode, starts the count over: `async_look`). What it did
+                # before a restart is not known: a sauna found on then is turned off.
                 self.on_seconds += (now - self.last_on_look).total_seconds()
             self.last_on_look = now
         else:
