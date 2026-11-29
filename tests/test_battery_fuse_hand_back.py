@@ -458,6 +458,24 @@ def test_sigenergys_mode_is_sent_over_the_awaited_one_and_once_idle_is_not_sent_
     assert executor.state.phase == "idle" and not executor.state.holds_snapshot and not events(results, "fuse_near")
 
 
+def test_an_awaited_write_the_hand_back_no_longer_waits_for_cannot_read_back_as_the_restores_own() -> None:
+    """Sigenergy raises a charge's limit; the write shows a look late. A fuse hand-back begins meanwhile: the limit
+    waits for the mode, and what then shows is the charge's value, not a restore read back."""
+    battery = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES), shows_late={"charge_limit"})
+    executor = Executor(SIGENERGY_CONTROL)
+    now, _results = run(executor, battery, T0, 20, "grid_charge", 2.0)
+    now, results = run(executor, battery, now, 1, "grid_charge", 3.0)
+    assert written(results) == [("charge_limit", 3.0)] and executor.state.pending == "charge_limit"
+    now, results = run(executor, battery, now, 1, "grid_charge", 3.0, **NEAR)
+    assert [role for role, _value in written(results)] == ["control_mode", "remote_ems"]
+    now, results = run(executor, battery, now, 1, "grid_charge", 3.0, **NEAR)
+    assert battery.states["charge_limit"] == "3" or "charge_limit" in [role for role, _value in written(results)]
+    assert not [event for event in events(results, "confirmed") if event["reason"] == "charge_limit"]
+    assert "charge_limit" not in executor.state.confirmed
+    _now, results = run(executor, battery, now, 6, "self_consume")
+    assert battery.states["charge_limit"] == "10" and executor.state.phase == "idle"
+
+
 def test_ferroamp_sends_auto_though_the_charge_request_is_still_awaited() -> None:
     executor, battery, now = _awaiting(FERROAMP_CONTROL, FERROAMP_STATES, "command", drops={"command"})
     _now, results = run(executor, battery, now, 1, "grid_charge", 2.0, takeover=True, **NEAR)

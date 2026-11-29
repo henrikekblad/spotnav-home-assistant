@@ -140,6 +140,10 @@ class HandBack:
             claim = None if entity_id is None else self.ledger.claim(entity_id)
             if claim is not None and claim.owned is None and name in target and claim.intended == target[name]:
                 own.append(name)
+            elif claim is not None and claim.owned is None and entity_id is not None:
+                # No longer awaited, so its claim ends too: were it to read back later (while the role's restore
+                # waits its turn) it would count as a write of this hand-back read back.
+                self.ledger.release(entity_id)
         return replace(state, pending=None, in_flight=tuple(own))
 
     def _near_fuse(self, inputs: ExecInputs) -> bool:
