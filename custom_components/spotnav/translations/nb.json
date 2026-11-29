@@ -529,7 +529,7 @@
       "fee_value_required": "Skriv inn ditt eget tall, eller velg forslaget.",
       "fee_no_suggestion": "Prisområdet har ikke noe forslag for den: skriv inn ditt eget tall eller velg ingenting.",
       "entsoe_key_rejected": "ENTSO-E godtok ikke nøkkelen. Sjekk den, eller lag en ny på transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav kan ikke lese priser fra denne sensoren: attributtene må ha én liste med tider og priser (eller lister for i dag og i morgen), og enheten må være områdets valuta per kWh eller MWh.",
+      "price_sensor_unreadable": "SpotNav kan ikke lese priser fra denne sensoren. Attributtene må ha én liste med tider og priser (eller lister for i dag og i morgen) med hele dagens priser, og enheten må være områdets valuta per kWh eller MWh. SpotNavs egne sensorer kan ikke brukes.",
       "switch_load_incomplete": "Oppgi lastens merkeeffekt og driftstid.",
       "switch_load_floor_pair": "Temperaturføleren og den laveste temperaturen hører sammen: oppgi begge eller ingen.",
       "dc_charger_three_phase": "En DC-lader styres bare på tre faser: SpotNav skriver effekten for tre faser, som på én fase ville trekke tre ganger strømmen som regnes med. Velg 3.",

@@ -529,7 +529,7 @@
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
       "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav ei voi lukea hintoja tästä sensorista: attribuuteissa pitää olla yksi lista aikoja ja hintoja (tai tämän päivän ja huomisen listat), ja yksikön pitää olla alueen valuutta per kWh tai MWh.",
+      "price_sensor_unreadable": "SpotNav ei voi lukea hintoja tästä sensorista. Attribuuteissa pitää olla yksi lista aikoja ja hintoja (tai tämän päivän ja huomisen listat), jossa on koko tämän päivän hinnat, ja yksikön pitää olla alueen valuutta per kWh tai MWh. SpotNavin omia sensoreita ei voi käyttää.",
       "switch_load_incomplete": "Anna kuorman nimellisteho ja käyntiaika.",
       "switch_load_floor_pair": "Lämpötila-anturi ja alin lämpötila kuuluvat yhteen: anna molemmat tai ei kumpaakaan.",
       "dc_charger_three_phase": "DC-laturia ohjataan vain kolmella vaiheella: SpotNav kirjoittaa sille kolmen vaiheen tehon, joka yhdellä vaiheella ottaisi kolminkertaisen virran laskettuun nähden. Valitse 3.",

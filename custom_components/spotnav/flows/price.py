@@ -21,6 +21,7 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 from ..const import CONF_ENTRY_TYPE, CONF_PRICE_AREA, DOMAIN, ENTRY_TYPE_PRICE
 from ..planning.auto_settings import AutoSettingsError, FiscalOverride
@@ -325,7 +326,7 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
         if not isinstance(entity_id, str) or not entity_id:
             await store.async_set_price_sensor(area.id, None)
             return {}
-        if not readable(self.hass.states.get(entity_id), area):
+        if not readable(self.hass, entity_id, area, dt_util.utcnow()):
             return {CONF_PRICE_SENSOR: ERROR_PRICE_SENSOR_UNREADABLE}
         await store.async_set_price_sensor(area.id, entity_id)
         return {}

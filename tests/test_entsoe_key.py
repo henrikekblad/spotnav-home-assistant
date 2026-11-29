@@ -368,7 +368,7 @@ async def test_configure_picks_a_readable_price_sensor_and_refuses_one_it_cannot
         "1.2",
         {
             "unit_of_measurement": "SEK/kWh",
-            "prices": [{"start": "2026-09-22T00:00:00+02:00", "end": "2026-09-22T01:00:00+02:00", "price": 1.2}],
+            "today": [1.2] * 24,
         },
     )
 

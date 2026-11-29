@@ -7,22 +7,30 @@ Their attribute shapes differ, so SpotNav reads only the shapes it can read with
 * **a list of slots**: one attribute (any name) whose value is a list of mappings, each with a start
   (`start`, `start_time`, `startsAt`, `from`, `time`), optionally an end (`end`, `end_time`, `till`, `until`) and a
   number (`value`, `price`, `price_per_kwh`, `total`); a `…today` and `…tomorrow` pair (`raw_today` and
-  `raw_tomorrow`, `prices_today` and `prices_tomorrow`) counts as one list. Starts are aware ISO strings or
-  datetimes;
+  `raw_tomorrow`, `prices_today` and `prices_tomorrow`) counts as one list, and `prices` beside the latter pair (the
+  ENTSO-E integration from HACS holds all three) is the same list when they share slots and agree on each of them
+  ([_same_prices]). Starts are aware ISO strings or datetimes;
 * **a pair of plain number lists** `today` and `tomorrow` (the Nord Pool integration from HACS): positions from the
   area's local midnight, the step being the day's length over their count, read only when that is 15 or 60 minutes
   exactly.
 
 Two different lists of slots, or none, is no shape: the sensor is refused when it is picked (the flow says so),
 never read halfway. The unit is the sensor's `unit_of_measurement` ([unit_scale]): the area's currency (`EUR`, `€`,
-`SEK`, or `kr` for a krona area) or its minor unit (`ct`, `cent`, `c`, `öre`, `øre`, `p`) per kWh or MWh; a list whose
+`SEK`, or `kr` for a krona area) or its own minor unit (`ct`, `cent`, `c` for the euro, `öre` for the Swedish krona,
+`øre` for the Norwegian and the Danish one, `p` for the pound) per kWh or MWh; a list whose
 number is named `price_per_kwh` is per kWh whatever the state's unit. Anything else is refused. A non-euro day is
 converted to EUR with the day's ECB rate, as Nord Pool's are.
 
 The price is taken as the area's own price before its fees: for a spot sensor, the area's fees are added as for any
 spot area. A sensor whose price is already all-in (a supplier's) needs the area's fees turned off; SpotNav cannot
-tell the two apart from the attributes. The sensor is chosen per area in the electricity price's settings and kept in
-the installation's price store; it comes before every other source for that area (it is the person's own choice).
+tell the two apart from the attributes, and takes a price with no VAT on top as all-in: it says nothing of what a
+sold kWh earns (`pricing/price_source.py:PriceSource.fiscal`). The sensor is chosen per area in the electricity price's settings and kept in
+the installation's price store; it comes before every other source for that area (it is the person's own choice),
+also while it is not there: the area then waits for it, and the files of another source or another sensor never count
+(`pricing/price_repository.py`). A sensor that is not there, or holds today only from now on, gives no day and is no
+failure: nothing was asked over the network, so nothing backs off (`price_sensor_unavailable`,
+`price_sensor_partial_day`, as `zonneplan_partial_day`). A sensor is picked only if it holds the whole of today, and
+never one of SpotNav's own ([readable]).
 `src` is `sensor`. Nothing about the prices or the entity is logged.
 """
 
@@ -35,10 +43,13 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any, Final, Protocol
 
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ... import time_zones
+from ...const import DOMAIN
 from ..area_catalogue import BundledCatalogue
 from ..day_document import build_day_document
 from ..relay_contract import AreaEntry, AreaPublication, PriceDocument
@@ -54,11 +65,23 @@ END_KEYS: Final = ("end", "end_time", "till", "until")
 VALUE_KEYS: Final = ("value", "price", "price_per_kwh", "total")
 #: The `…today`/`…tomorrow` attribute pairs read as one list.
 DAY_PAIRS: Final = (("raw_today", "raw_tomorrow"), ("prices_today", "prices_tomorrow"))
+#: The one list that may stand beside a pair (named by its today) without being another shape: the pair's own slots.
+WHOLE_LIST: Final = "prices"
+WHOLE_LIST_PAIR: Final = "prices_today"
 
 #: Currency signs as a sensor's unit may write them.
 _SIGNS: Final = {"€": "EUR", "£": "GBP"}
-#: Minor units, a hundredth of the major one.
-_MINOR: Final = frozenset({"ct", "cent", "cents", "c", "öre", "øre", "ore", "p"})
+#: Minor units, a hundredth of the major one, and the currencies each belongs to. A spelling that could be more than
+#: one country's (`ore`) is not listed: it is refused, as any other unit.
+_MINOR: Final[Mapping[str, frozenset[str]]] = {
+    "ct": frozenset({"EUR"}),
+    "cent": frozenset({"EUR"}),
+    "cents": frozenset({"EUR"}),
+    "c": frozenset({"EUR"}),
+    "öre": frozenset({"SEK"}),
+    "øre": frozenset({"NOK", "DKK"}),
+    "p": frozenset({"GBP"}),
+}
 
 #: When a sensor's tomorrow is expected: the day-ahead auction (13:00 Brussels).
 PUBLICATION: Final = AreaPublication(local_time=time(13, 0), tz="Europe/Brussels")
@@ -110,6 +133,16 @@ def _per_kwh_named(raw: Any) -> bool:
     return isinstance(raw, list) and bool(raw) and all(isinstance(item, Mapping) and "price_per_kwh" in item for item in raw)
 
 
+def _same_prices(one: list[Slot], other: list[Slot]) -> bool:
+    """Whether two lists share slots and say the same price (and end) for every slot they share."""
+    held = {slot.start: slot for slot in one}
+    shared = [(held[slot.start], slot) for slot in other if slot.start in held]
+    return bool(shared) and all(
+        mine.price == theirs.price and (mine.end is None or theirs.end is None or mine.end == theirs.end)
+        for mine, theirs in shared
+    )
+
+
 def read_curve(attributes: Mapping[str, Any]) -> tuple[Curve, bool] | None:
     """The one shape the attributes hold, and whether its numbers are named per kWh; `None` when there is no shape
     or more than one."""
@@ -119,8 +152,12 @@ def read_curve(attributes: Mapping[str, Any]) -> tuple[Curve, bool] | None:
         first = _slot_list(attributes.get(today))
         if first is None:
             continue
-        second = _slot_list(attributes.get(tomorrow)) or []
-        families.append((first + second, _per_kwh_named(attributes.get(today))))
+        slots = first + (_slot_list(attributes.get(tomorrow)) or [])
+        per_kwh = _per_kwh_named(attributes.get(today))
+        whole = _slot_list(attributes.get(WHOLE_LIST)) if today == WHOLE_LIST_PAIR else None
+        if whole is not None and per_kwh == _per_kwh_named(attributes.get(WHOLE_LIST)) and _same_prices(slots, whole):
+            slots, paired = slots + whole, paired | {WHOLE_LIST}
+        families.append((slots, per_kwh))
     for name, raw in attributes.items():
         if name in paired:
             continue
@@ -161,23 +198,65 @@ def unit_scale(unit: Any, area: AreaEntry, *, per_kwh: bool) -> float | None:
     money = _SIGNS.get(money, money)
     if money == area.currency or (money == "kr" and area.currency in ("SEK", "NOK", "DKK")):
         return per
-    if money.lower() in _MINOR or money == area.minor_unit:
+    if area.currency in _MINOR.get(money.lower(), ()) or money == area.minor_unit:
         return per / 100
     return None
 
 
-def readable(state: State | None, area: AreaEntry) -> bool:
-    """Whether a sensor's state is a shape and a unit SpotNav reads for the area (the flow's check)."""
+def day_bounds(area: AreaEntry, day: date) -> tuple[datetime, datetime]:
+    """The area's local day, in UTC."""
+    zone = time_zones.require_zone(area.tz)
+    start = datetime.combine(day, time(0), tzinfo=zone)
+    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=zone)
+    return start.astimezone(dt_util.UTC), end.astimezone(dt_util.UTC)
+
+
+def day_prices(state: State | None, area: AreaEntry, day: date, today: date) -> tuple[int, list[float]]:
+    """The day's step in minutes and its prices in the area's currency per kWh, from a sensor's state. A sensor that
+    is not there is `price_sensor_unavailable`, a today it does not hold whole is `price_sensor_partial_day`, a later
+    day like that `not_published`; another shape or unit refuses it (`provider_refused`)."""
     if state is None:
-        return False
+        raise Refusal("price_sensor_unavailable")
     found = read_curve(state.attributes)
-    return found is not None and unit_scale(state.attributes.get("unit_of_measurement"), area, per_kwh=found[1]) is not None
+    if found is None:
+        # A sensor that is down has lost its attributes: not another shape, nothing to read yet.
+        down = state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        raise Refusal("price_sensor_unavailable" if down else "provider_refused")
+    scale = unit_scale(state.attributes.get("unit_of_measurement"), area, per_kwh=found[1])
+    if scale is None:
+        raise Refusal("provider_refused")
+    start, end = day_bounds(area, day)
+    res, prices = whole_day(
+        _slots(found[0], day, today, start, end),
+        start,
+        end,
+        future=day > today,
+        missing="price_sensor_partial_day",
+    )
+    return res, [value * scale for value in prices]
+
+
+def readable(hass: HomeAssistant, entity_id: str, area: AreaEntry, now: datetime) -> bool:
+    """Whether a sensor can be the area's price source (the flow's check): a shape and a unit SpotNav reads, holding
+    the whole of the area's today, and not one of SpotNav's own sensors, which show the prices SpotNav holds and
+    would wait for themselves."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.platform == DOMAIN:
+        return False
+    today = market_today(now, area.tz)
+    try:
+        day_prices(hass.states.get(entity_id), area, today, today)
+    except Refusal:
+        return False
+    return True
 
 
 class SensorChoices(Protocol):
     """Which sensor the person picked for an area (the price store)."""
 
     def price_sensor(self, area_id: str) -> str | None: ...
+
+    def price_sensors(self) -> Mapping[str, str]: ...
 
     def add_price_sensor_listener(self, listener: Callable[[], None]) -> Callable[[], None]: ...
 
@@ -212,14 +291,14 @@ class PriceSensorProvider:
     def entity_for(self, area_id: str) -> str | None:
         return self._choices.price_sensor(area_id)
 
+    def picked(self) -> Mapping[str, str]:
+        """The sensor picked per area."""
+        return self._choices.price_sensors()
+
     def serves(self, area_id: str) -> bool:
-        """Whether a sensor is picked for the area and is there (its shape is read when a day is asked for)."""
-        entity_id = self.entity_for(area_id)
-        return (
-            entity_id is not None
-            and self._bundled.catalogue.area(area_id) is not None
-            and self._hass.states.get(entity_id) is not None
-        )
+        """Whether a sensor is picked for the area. While it is not there (a template sensor still starting, an
+        integration down) the area waits for it: no other source steps in, whose prices would mean something else."""
+        return self.entity_for(area_id) is not None and self._bundled.catalogue.area(area_id) is not None
 
     def market_calendar(self, area_id: str) -> str | None:
         entry = self._bundled.catalogue.area(area_id)
@@ -233,31 +312,16 @@ class PriceSensorProvider:
         entity_id = self.entity_for(area_id)
         if entry is None or entity_id is None:
             return DayFetch("failed", code="source_missing")
-        state = self._hass.states.get(entity_id)
-        if state is None:
-            return DayFetch("failed", code="price_sensor_unavailable")
-        zone = time_zones.require_zone(entry.tz)
-        start = datetime.combine(market_day, time(0), tzinfo=zone).astimezone(dt_util.UTC)
-        end = datetime.combine(market_day + timedelta(days=1), time(0), tzinfo=zone).astimezone(dt_util.UTC)
         now = self._now()
-        today = market_today(now, entry.tz)
-        found = read_curve(state.attributes)
-        scale = None if found is None else unit_scale(state.attributes.get("unit_of_measurement"), entry, per_kwh=found[1])
-        if found is None or scale is None:
-            return DayFetch("failed", code="provider_refused")
         try:
-            res, prices = whole_day(
-                _slots(found[0], market_day, today, start, end),
-                start,
-                end,
-                future=market_day > today,
-                missing="price_sensor_unavailable",
-            )
+            res, prices = day_prices(self._hass.states.get(entity_id), entry, market_day, market_today(now, entry.tz))
         except Refusal as err:
             _LOGGER.debug("Price sensor %s %s: %s", area_id, market_day, err.code)
-            if err.code == "not_published":
-                return DayFetch("not_published", code="not_published")
+            if err.code in ("not_published", "price_sensor_unavailable", "price_sensor_partial_day"):
+                # Nothing to read yet, and no request failed: no reason for the installation to back off.
+                return DayFetch("not_published", code=err.code)
             return DayFetch("failed", code=err.code)
+        start, _end = day_bounds(entry, market_day)
         fx, fx_date = await self._rate.async_rate(entry.currency, market_day)
         rate = None if not fx else fx.get(entry.currency)
         if entry.currency != "EUR" and not rate:
@@ -269,7 +333,7 @@ class PriceSensorProvider:
             market_tz=entry.tz,
             start=start,
             res=res,
-            prices_eur_kwh=[value * scale / rate if rate else value * scale for value in prices],
+            prices_eur_kwh=[value / rate if rate else value for value in prices],
             fx=fx,
             fx_date=fx_date,
             fx_src=FX_SRC if fx else None,
