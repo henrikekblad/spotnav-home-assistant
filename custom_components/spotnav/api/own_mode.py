@@ -17,6 +17,7 @@ an administrator: `{"entity_id", "value"}` for the webhook's own charger, judged
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Final
 
@@ -27,6 +28,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback, HomeAssistant
 
 from ..execution.charger_entities import charger_conflicts, FixableConflict
+from ..execution.chargers.base import DEFAULT_CALL_TIMEOUT_S
 from ..runtime import controller_for
 from .common import ERROR_NOT_ADMIN, ERROR_UNSUPPORTED_VERSION, is_admin, lookup_charger, send_unsupported_version
 
@@ -35,6 +37,8 @@ _LOGGER = logging.getLogger(__name__)
 OWN_MODE_API_VERSION: Final = 1
 ERROR_NO_CONFLICT: Final = "spotnav_no_conflict"
 ERROR_FAILED: Final = "spotnav_own_mode_failed"
+#: How long the fix's service call may take (s): as long as a charger command's.
+CALL_TIMEOUT_S: Final = DEFAULT_CALL_TIMEOUT_S
 #: The charger webhook's action for the same write.
 WEBHOOK_ACTION: Final = "fix_own_mode"
 
@@ -87,7 +91,9 @@ async def async_fix_own_mode(
         source,
     )
     try:
-        await hass.services.async_call(domain, service, data, blocking=True)
+        # A call that never answers is given up on, so the card's or the app's request is answered.
+        async with asyncio.timeout(CALL_TIMEOUT_S):
+            await hass.services.async_call(domain, service, data, blocking=True)
     except Exception as err:  # noqa: BLE001 - logged by type, answered by a stable code
         _LOGGER.warning("Setting %s to %s failed (%s)", conflict.entity_id, conflict.value, type(err).__name__)
         return ERROR_FAILED

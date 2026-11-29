@@ -2773,6 +2773,45 @@ async def test_the_tap_says_it_acts_only_once_the_value_reads_back(
     assert control.options().import_limit_acts is False
 
 
+async def test_the_tap_answers_when_the_integrations_call_never_does(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # A call that hangs is given up on as every other battery write is: the card's request gets its answer.
+    site, control = await _tap_site(hass, monkeypatch, hass_storage, 1.0)
+    _import_limit(hass, "13.8")
+    battery_patch.patch(monkeypatch, "CALL_TIMEOUT_S", 0.05)
+
+    async def hang(_call: ServiceCall) -> None:
+        await asyncio.Event().wait()
+
+    hass.services.async_register("number", "set_value", hang)
+    async with asyncio.timeout(5):
+        assert await control.async_set_import_limit() == "write_failed"
+    assert control.options().import_limit_acts is False
+    assert [row["kind"] for row in control.log][-1] == "import_limit_write_failed"
+
+
+async def test_the_tap_does_not_say_the_limit_acts_once_control_was_turned_off_while_it_waited(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, control = await _tap_site(hass, monkeypatch, hass_storage, 1.0)
+    _import_limit(hass, "13.8")
+    _options(hass, site, import_limit_acts=False)
+
+    async def set_value(call: ServiceCall) -> None:
+        if call.data["entity_id"] != IMPORT_LIMIT:
+            return
+        _options(hass, site, enabled=False)  # turned off while the tap's write is under way
+        state = hass.states.get(IMPORT_LIMIT)
+        hass.states.async_set(IMPORT_LIMIT, str(call.data["value"]), state.attributes)
+
+    hass.services.async_register("number", "set_value", set_value)
+    assert await control.async_set_import_limit() == "not_enabled"
+    assert control.options().import_limit_acts is False
+    # The lower limit stays, as any limit the tap wrote: it is never raised again.
+    assert hass.states.get(IMPORT_LIMIT).state == "13.1"
+
+
 async def test_the_tap_refuses_where_the_per_phase_hold_is_no_way(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
