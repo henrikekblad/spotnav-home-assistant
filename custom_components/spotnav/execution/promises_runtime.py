@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -56,10 +57,7 @@ class ChargerPromises:
         self._cancel: Callable[[], None] | None = None
 
     async def async_start(self) -> None:
-        try:
-            self.promises.restore(await self._store.async_load())
-        except Exception:  # noqa: BLE001 - counted anew: a setup never fails on it
-            _LOGGER.debug("SpotNav promises: what %s kept could not be read", self._entry_id, exc_info=True)
+        self.promises.restore(await self._store.async_load())
         self._cancel = async_track_time_interval(self._hass, self._async_look, LOOK)
 
     async def async_shutdown(self) -> None:
@@ -77,7 +75,7 @@ class ChargerPromises:
         self.look(dt_util.utcnow())
 
     def look(self, now: datetime) -> None:
-        """One look. Never raises."""
+        """One look; a charger or a plan that cannot be read loses it."""
         try:
             pauses = len(self.promises.pauses)
             hits = self.promises.look(self._facts(now), now, dt_util.as_local(now).date())
@@ -85,7 +83,8 @@ class ChargerPromises:
                 _LOGGER.info("SpotNav promise missed (counted only): %s", _line(hit))
             if hits or len(self.promises.pauses) != pauses:
                 self._store.changed()
-        except Exception:  # noqa: BLE001 - a diagnostic must never disturb the charger
+        except (AttributeError, KeyError, TypeError, ValueError, HomeAssistantError):
+            # A diagnostic must never disturb the charger: this look is lost.
             _LOGGER.debug("SpotNav promises: a look at %s failed", self._entry_id, exc_info=True)
 
     def diagnostics(self) -> dict[str, Any]:

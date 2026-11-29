@@ -109,6 +109,8 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         never taken for the battery's own and the plan does not see an empty battery."""
         state = self.state
         found = {
+            row.entity_id: row.found for row in state.late.values() if row.found.strip().lower() not in _NO_VALUE
+        } | {
             entity_id: row[0] for row in state.settle.values()
             if (entity_id := row[3]) and row[0].strip().lower() not in _NO_VALUE
         }
@@ -205,6 +207,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         ):
             events += self._begin_restore(now, "restore_again")
         events += self._settle(inputs)
+        events += self._late(inputs)
         self._retaken(inputs)
 
         events += self._observe(inputs)
@@ -217,6 +220,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # the test's to judge, never a lasting block of the control (the hand-back itself goes on).
             self.state = replace(self.state, blocked=None)
         persist_first = False
+        written = set(self.state.written)
         if self.state.phase == "idle" and inputs.stopping is None:
             started, start_events = self._try_start(inputs)
             events += start_events
@@ -236,6 +240,10 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 break
         events += [_event(now, "write", op.role, entity_id=op.entity_id, value=op.value, restore=op.restore)
                    for op in ops]
+        if set(self.state.unshown) & (set(self.state.written) - written):
+            # Before a role's first write for the holding (a crash before it reads back must know it may land), never
+            # before a later one: a charge lowered for the fuse does not wait for the disk.
+            persist_first = True
         if not ops:
             events += self._finish(inputs)
         return StepResult(self.state, tuple(ops), tuple(events), persist_first)
@@ -285,7 +293,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         assert action is not None
         house, behind = self._grid_terms(inputs, action, phases)
         self.state = replace(
-            self.state, priming=bool(self.state.unsure and self.control.prime), wrote={}, settle={},
+            self.state, priming=bool(self.state.unsure and self.control.prime), wrote={}, unshown=(), settle={},
             settle_until=None, settle_misses=0,
         )
         self.state = replace(

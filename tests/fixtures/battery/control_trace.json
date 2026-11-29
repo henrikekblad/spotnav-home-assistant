@@ -37,6 +37,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -65,6 +66,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -73,19 +86,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -97,17 +111,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -115,7 +118,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -244,6 +248,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -410,6 +415,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -438,6 +444,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -446,19 +464,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -470,17 +489,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -488,7 +496,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [

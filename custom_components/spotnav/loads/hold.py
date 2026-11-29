@@ -8,8 +8,14 @@ Balboa's preset). The owner's hard rules that live here:
   snapshot taken when the opt-in starts acting. An exit writes it back only where the entity still reads SpotNav's
   last write (`ours`); a value someone else set is left and becomes the person's.
 * **Read back.** Every write is pending until it reads back; not read within `read_back` (90 s local, 300 s cloud) it
-  is a failure (`observe` says `failed`), counted by the caller, which pauses the load to the next local day. A write
-  that shows late is still SpotNav's (`written` keeps it), so the exit after a failure writes the person's value back.
+  is a failure (`observe` says `failed`), counted by the caller, which pauses the load to the next local day.
+* **A write that shows late** (a slow cloud, a device that was away) is still SpotNav's, never the person's: a write
+  that did not read back, or was on its way at a restart or a crash, may show for `LATE` (counted from when the entity
+  reads: again if it did not, and after a restart). Once it has shown the wait is over, also where it showed as a value
+  SpotNav still holds. If it does, SpotNav holds it again (`observe` says `late`) and every rule of the load
+  applies to it. A person who chooses the same value in that time cannot be told from it: it counts as SpotNav's, so
+  the load's safety rules apply (the sauna's lock and longest run, the pool's interlock). Another value read meanwhile
+  is the person's and ends the wait.
 * **Hand back.** A value SpotNav did not write, read for `FOREIGN_CONFIRM`, is the person's (`observe` says
   `foreign`): nothing is written back, SpotNav holds nothing and the caller watches the load to the next local day.
 * **Budgets** (`Budget`): writes per entity per local day of a stored setting and of on/off, and starts per day and per
@@ -28,6 +34,8 @@ from ..core.parse import aware_instant, finite_number
 READ_BACK_LOCAL: Final = timedelta(seconds=90)
 READ_BACK_CLOUD: Final = timedelta(seconds=300)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
+#: How long a write that did not read back may still show (see the module).
+LATE: Final = timedelta(hours=1)
 #: Two setpoints closer than this are the same (a half-degree step, a °F round trip).
 SAME_C: Final = 0.3
 
@@ -38,6 +46,7 @@ KIND_SWITCH: Final = "switch"
 OBSERVED_CONFIRMED: Final = "confirmed"
 OBSERVED_FAILED: Final = "failed"
 OBSERVED_FOREIGN: Final = "foreign"
+OBSERVED_LATE: Final = "late"
 
 Value = str | float
 
@@ -76,12 +85,22 @@ class Held:
         self.written: Value | None = None
         self.prior: Value | None = None
         self.pending: Pending | None = None
+        #: A write that did not read back, and until when it may show late (`LATE`; `None`: not read since a restart).
+        self.late: Value | None = None
+        self.late_until: datetime | None = None
         self.foreign_since: datetime | None = None
         #: When a write of the person's value last failed (retried at most every `home_retry`).
         self.home_failed_at: datetime | None = None
 
     def stored(self) -> dict[str, Any]:
-        return {"person": self.person, "written": self.written, "prior": self.prior}
+        # A write on its way may show at any time after a restart, as a late one.
+        on_its_way = self.pending is not None and not self.pending.home
+        return {
+            "person": self.person,
+            "written": self.written,
+            "prior": self.prior,
+            "late": self.pending.value if on_its_way and self.pending is not None else self.late,
+        }
 
     @classmethod
     def from_stored(cls, key: str, raw: Any) -> Held:
@@ -90,6 +109,8 @@ class Held:
             held.person = _value(raw.get("person"))
             held.written = _value(raw.get("written"))
             held.prior = _value(raw.get("prior"))
+            # Its time counts from the first reading (`_shows_late`), however long Home Assistant was down.
+            held.late = _value(raw.get("late"))
         return held
 
     def holds(self) -> bool:
@@ -107,6 +128,36 @@ class Held:
             return self.written
         return read
 
+    def await_late(self, value: Value, now: datetime) -> None:
+        """A write of [value] did not read back: it may still show."""
+        self.late, self.late_until = value, now + LATE
+
+    def forget_late(self) -> None:
+        self.late = self.late_until = None
+
+    def _shows_late(self, read: Value | None, now: datetime) -> bool:
+        """Whether the value read is the late write's, which is then held. Ends the wait where it is over: its time,
+        or a value neither SpotNav's nor the person's."""
+        if self.late is None:
+            return False
+        if read is None:
+            self.late_until = None
+            return False
+        if self.late_until is None:
+            self.late_until = now + LATE
+        if now >= self.late_until or (same(read, self.late) and self.ours(read)):
+            # Over, or it has shown already: what reads its value after this is not it.
+            self.forget_late()
+            return False
+        if same(read, self.late) and not same(read, self.person):
+            self.written, self.prior = self.late, None
+            self.foreign_since = None
+            self.forget_late()
+            return True
+        if not (same(read, self.late) or same(read, self.person) or self.ours(read)):
+            self.forget_late()
+        return False
+
     def observe(self, read: Value | None, now: datetime, read_back: timedelta) -> str | None:
         """Judge the value read against what SpotNav wrote (see the module). `None` while nothing changed."""
         pending = self.pending
@@ -119,16 +170,21 @@ class Held:
                     self.home_failed_at = None
                 else:
                     self.written, self.prior = pending.value, None
+                    self.forget_late()
                 return OBSERVED_CONFIRMED
             if now - pending.at >= read_back:
                 self.pending = None
                 if pending.home:
                     self.home_failed_at = now
                 else:
-                    # Maybe SpotNav's after all (a late read-back): the exit writes the person's value back over it.
+                    # Maybe SpotNav's after all: the exit writes the person's value back where SpotNav's reads now,
+                    # and where it does not the write may still show (`late`).
                     self.prior, self.written = self.written, pending.value
+                    self.await_late(pending.value, now)
                 return OBSERVED_FAILED
             return None
+        if self._shows_late(read, now):
+            return OBSERVED_LATE
         if read is None:
             return None
         if self.written is not None or self.prior is not None:
@@ -140,6 +196,9 @@ class Held:
                 return None
             self.foreign_since = self.foreign_since or now
             if now - self.foreign_since >= FOREIGN_CONFIRM:
+                if not same(read, self.person):
+                    # Someone else's: a late write is not waited for any more.
+                    self.forget_late()
                 self.person = read
                 self.written = self.prior = None
                 self.foreign_since = None
@@ -154,7 +213,10 @@ class Held:
 
     def drop(self, read: Value | None) -> None:
         """Hold nothing, without a write: the value read is the person's (the season closed, an exit where someone
-        else's value reads)."""
+        else's value reads). Where the person's value reads, a write may still show late; a value that is neither, or
+        none (the load is gone), ends that wait."""
+        if read is None or not same(read, self.person):
+            self.forget_late()
         self.written = self.prior = None
         self.pending = None
         self.foreign_since = None

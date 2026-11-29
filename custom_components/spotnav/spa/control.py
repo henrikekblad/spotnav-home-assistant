@@ -106,7 +106,7 @@ class DeadlinePart:
         self.control = control
         self.hass = control.hass
         self.kind = kind
-        self.part = HoldPart(control.hass, kind, control.tz, control.log)
+        self.part = HoldPart(control.hass, kind, control.tz, control.log, control.async_keep)
         self.route: Route | None = None
         self.heat_read: str | None = None
         self.set_read: float | None = None
@@ -263,6 +263,10 @@ class DeadlinePart:
         handed = part.paused(now) and part.paused_reason == REASON_FOREIGN_CHANGE
         if handed:
             part.state, part.reason = STATE_HANDED_BACK, REASON_FOREIGN_CHANGE
+            if isinstance(config, SaunaConfig) and route is not None and part.held(KEY_HEAT).holds() and self.heat_read == route.on:
+                # Another setting was changed (the temperature at the panel): what SpotNav started still ends with its
+                # session, its lock and its longest run; nothing is started or set any more.
+                await self._async_sauna(now, config, route, ending=True)
             return
         if not self.readable or (self.heat_read is None and route.heat is not None):
             part.state, part.reason = STATE_PAUSED, REASON_UNAVAILABLE
@@ -342,13 +346,15 @@ class DeadlinePart:
         elif route.setpoint == SETPOINT_DIAL:
             await self._async_dial(now, config, route, config.bath_c)
 
-    async def _async_sauna(self, now: datetime, config: SaunaConfig, route: Route) -> None:
+    async def _async_sauna(self, now: datetime, config: SaunaConfig, route: Route, *, ending: bool = False) -> None:
+        """One look at the sauna. [ending]: handed back while SpotNav's start runs, which is only ever turned off."""
         part = self.part
-        if part.paused(now):
+        if not ending and part.paused(now):
             part.state, part.reason = STATE_PAUSED, part.paused_reason
             await self.async_exit(now, config)
             return
-        part.state, part.reason = STATE_CONTROLLED, REASON_CLOUD if route.cloud else None
+        if not ending:
+            part.state, part.reason = STATE_CONTROLLED, REASON_CLOUD if route.cloud else None
         shadow = self.shadow
         if self._stale(now):
             # The shadow's plan stopped: SpotNav's own start is turned off, a person's is left (review, should-fix).
@@ -403,6 +409,8 @@ class DeadlinePart:
             want = False
         if not want and not held.holds():
             # Only what SpotNav turned on is turned off: a session the person started by hand is theirs.
+            return
+        if want and ending:
             return
         # A "now" press is the person's own start: never held back by the short-cycle guard.
         pressed_now = nxt is not None and nxt[1] == SOURCE_NOW

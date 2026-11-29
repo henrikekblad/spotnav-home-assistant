@@ -89,6 +89,10 @@ MANAGEMENT_BLOCK_S: Final = 6 * 3600.0
 #: A block for a write whose service call the shell gave up on (`call_timeout`: a slow integration, no finding about
 #: the plant) clears by itself this long after the hand-back (s).
 CALL_TIMEOUT_BLOCK_S: Final = 900.0
+#: How long after a hand-back (or a restart) a write that never read back may still land (`ExecState.late`, s), and
+#: how long at most for a role that cannot be read, whose time counts again from each reading missed.
+LATE_S: Final = 3600.0
+LATE_UNREAD_S: Final = 86400.0
 #: Writes a day outside restores and watchdog renewals (flash wear is unknown for most brands). A renewal is bounded
 #: by its timer: `WATCHDOG_RENEW_S` per role (SolarEdge renews two roles: 192 a day).
 DAILY_WRITE_CAP: Final = 96

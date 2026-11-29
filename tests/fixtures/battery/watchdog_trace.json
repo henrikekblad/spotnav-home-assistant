@@ -354,7 +354,7 @@
       false
      ]
     ],
-    "persist_first": false
+    "persist_first": true
    },
    {
     "events": [
@@ -642,7 +642,7 @@
       false
      ]
     ],
-    "persist_first": false
+    "persist_first": true
    },
    {
     "events": [
@@ -670,7 +670,7 @@
       false
      ]
     ],
-    "persist_first": false
+    "persist_first": true
    },
    {
     "events": [
@@ -1387,7 +1387,7 @@
       false
      ]
     ],
-    "persist_first": false
+    "persist_first": true
    },
    {
     "events": [
@@ -1415,7 +1415,7 @@
       false
      ]
     ],
-    "persist_first": false
+    "persist_first": true
    },
    {
     "events": [
