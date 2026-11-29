@@ -117,12 +117,19 @@ says:
   tab says it waits.
 * **A change SpotNav did not make is yours.** If you (or the app, an automation, MSpa's scheduler) change the setting,
   SpotNav writes nothing back and leaves the load to you until the next day. A temperature set at the panel stays
-  yours after that too: SpotNav writes the temperature again only when you change its dial.
+  yours after that too: SpotNav writes the temperature again only when you change its dial. A sauna SpotNav started
+  still ends with its session, its lock and its longest run when you change only its temperature; SpotNav starts and
+  sets nothing more that day.
 * **No plan is not "off".** Without prices the day's filtering still runs; if the plan stops being made, SpotNav keeps
   the pool and the spa as they are rather than turning them off, and turns off a sauna it started. An enabled automation that steers the load
   keeps SpotNav off it.
 * **Every write is read back** within 90 seconds (5 minutes through a cloud). A write that does not show is counted,
   shown under the load, and pauses SpotNav's control of it until the next day.
+* **A write that shows late** (a slow cloud, a device that was away) is still SpotNav's. If it shows within the next
+  hour of readings, the pause ends and every rule above applies to what it started: a sauna that starts late still
+  ends with its lock, its longest run and its session. After a restart the hour starts again, and what shows is
+  handed back instead. If you choose the same setting yourself in that time, SpotNav cannot tell it from its own and
+  may turn it off; after that it is yours.
 * **Budgets** per day: at most 6 setpoint or preset writes and 12 on/off writes per entity, at most 6 starts of the
   heat pump and 8 of the circulation (2 an hour). Only the writes the budget limits count against it; the day's last
   write is never spent on turning the spa's heat off, so a spent budget leaves it heating, never parked in Rest. A shed
