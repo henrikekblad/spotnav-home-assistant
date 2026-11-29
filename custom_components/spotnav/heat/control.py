@@ -92,6 +92,15 @@ once (behind the opt-in). Kept in `spotnav.heat_control.<entry>`: whether SpotNa
 holds the relay closed, the lowerings and writes of the last days, the checks per relay, the pause, the closings that
 may still land.
 
+**Which entity is held** is known by its registry id (`loads/entity_ref.py`, kept in `refs` for every entity that
+something is kept by: the contacts, the checks, the offsets moved, the SG Ready API's switch and mode, the
+household's own offset value in the site's entry). A renamed entity is the same one: everything kept by its id moves
+to the new id at the next look and at the stop, so it is opened or put back under its new name. One gone from the
+registry (removed, or another device now has its id) is kept under an id nothing has: it reads as a contact that is
+gone, is let go as one, and is never written as if it were the new one, which is checked anew. A closing let go on a
+contact that is gone stays SpotNav's own (`late`): opened if that contact comes back closed. An entity that has no
+registry entry cannot be renamed: its id is all there is to know it by.
+
 **A person's hardware test** (`async_test_start`, `hardware_test.py`): with control running (the opt-in on, the
 check passed, nothing paused or blocked, no safety reason, nothing held), the path is engaged (`_async_write`,
 read back as every write), held `TEST_HOLD` and released, read back again. Every rule above still applies: a
@@ -111,6 +120,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -119,6 +130,7 @@ from ..util import error_text
 from ..core.parse import aware_instant
 from .. import time_zones
 from ..const import CONF_HEAT_OFFSET_HOME, DOMAIN
+from ..loads.entity_ref import EntityRef
 from ..loads.hold import LATE, Lapse
 from . import optin, paths
 from ..site.shed_order import LOAD_HEAT, REASON_CEILING, Offer
@@ -263,6 +275,13 @@ def store_key(entry_id: str) -> str:
     return f"{DOMAIN}.heat_control.{entry_id}"
 
 
+def id_now(hass: HomeAssistant, entity_id: str, registry_id: str) -> str:
+    """The id now of the entity kept as `entity_id` with `registry_id` (`loads/entity_ref.py`). One gone from the
+    registry gets an id that nothing has (its registry id), so it reads as one that cannot be reached and never as
+    another entity under its old id; it gets its own id again if it comes back."""
+    return EntityRef(entity_id, registry_id).where(hass) or f"{entity_id.split('.', 1)[0]}.{registry_id}"
+
+
 @dataclass(frozen=True, slots=True)
 class Pending:
     closed: bool
@@ -315,6 +334,8 @@ class HeatControl:
         self.late: dict[str, Lapse] = {}
         #: Per contact: an opening of SpotNav's that read back, from when (see the module, 4), for `REOPEN_WITHIN`.
         self.opened: dict[str, Lapse] = {}
+        #: The registry id of each entity something is kept by (see the module): `{entity id: registry id}`.
+        self.refs: dict[str, str] = {}
         # Seen.
         #: Per contact: the openings in a row of a closed reading after SpotNav's own opening (`REOPEN_TRIES`).
         self._reopens: dict[str, int] = {}
@@ -489,6 +510,9 @@ class HeatControl:
         for item in raw.get("offset_moves") or []:
             if isinstance(item, list) and len(item) == 2 and (at := aware_instant(item[0])) is not None and item[1] in (-1, 1):
                 self.offset_moves.append((at, item[1]))
+        refs = raw.get("refs")
+        if isinstance(refs, dict):
+            self.refs = {key: value for key, value in refs.items() if isinstance(key, str) and isinstance(value, str)}
         for name in ("late", "opened"):
             kept = raw.get(name)
             for key, since in kept.items() if isinstance(kept, dict) else ():
@@ -523,6 +547,7 @@ class HeatControl:
             "offset_moves": [[at.isoformat(), direction] for at, direction in self.offset_moves],
             "late": {key: lapse.since.isoformat() for key, lapse in self.late.items()},
             "opened": {key: lapse.since.isoformat() for key, lapse in self.opened.items()},
+            "refs": dict(self.refs),
             **{name: part.stored() for name, part in self.parts.items()},
         }
 
@@ -590,6 +615,8 @@ class HeatControl:
                 _LOGGER.warning("SpotNav heat control: a look did not end at the stop")
         if not self._loaded:
             return
+        # A contact renamed since the last look is opened under its new id.
+        self._safe_follow(dt_util.utcnow())
         if self.raised and self.raise_entity is not None and self._theirs(self.raise_entity):
             self._end_raise(dt_util.utcnow())
         if self.held and self.relay is not None and self._theirs(self.relay):
@@ -759,6 +786,7 @@ class HeatControl:
 
     async def async_look(self, now: datetime) -> None:
         """One look (see the module). Never raises."""
+        self._safe_follow(now)
         self._late_look(now)
         self._forget(now)
         self._safe_track_home(now)
@@ -808,6 +836,7 @@ class HeatControl:
             self.offer = None
         # Again after the writes, so the line says what holds now.
         self._safe_track_home(now)
+        self._note_refs()
         self._save()
         if not self._closed:
             self._watch_contacts()
@@ -832,6 +861,9 @@ class HeatControl:
                 self._log(now, "relay_let_go", relay=self.relay)
                 self.pending = None
                 await self._async_fallback_off(now, "let_go")
+                if gone:
+                    # Still SpotNav's own closing: opened if the contact comes back closed (`_async_old_contacts`).
+                    self.late[self.relay] = Lapse(now)
                 self._end_lowering(now)
             if self.held:
                 if self.pending is None or now - self.pending.at > READ_BACK:
@@ -1123,6 +1155,67 @@ class HeatControl:
         self._log(now, "hardware_test_done", outcome=outcome)
         if engaged and (self.held or self.pending is not None):
             await self._async_exit(now, REASON_HARDWARE_TEST)
+
+    # ---- which entity (`loads/entity_ref.py`)
+
+    def _safe_follow(self, now: datetime) -> None:
+        try:
+            self._follow(now)
+        except HomeAssistantError:
+            # The site's entry could not take the offset's own value under its new id: followed at the next look.
+            _LOGGER.warning("SpotNav heat control: a renamed entity could not be followed", exc_info=True)
+
+    def _follow(self, now: datetime) -> None:
+        """Follow every entity something is kept by to the id it has now (see the module)."""
+        for old, registry_id in list(self.refs.items()):
+            new = id_now(self.hass, old, registry_id)
+            if new != old:
+                self._rename(old, new, gone=EntityRef(old, registry_id).where(self.hass) is None, now=now)
+
+    def _rename(self, old: str, new: str, *, gone: bool, now: datetime) -> None:
+        """Move everything kept by the entity id `old` to `new`. `gone`: `new` is the id nothing has, of an entity no
+        longer in the registry; its check is dropped (one that comes back is checked again)."""
+
+        def moved(key: str) -> str:
+            return new + key[len(old) :] if paths.entity_of(key) == old else key
+
+        # First, so that nothing has moved if it cannot be kept: the household's own offset value, kept by the entity's
+        # id in the site's entry.
+        entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
+        homes = None if entry is None else entry.data.get(CONF_HEAT_OFFSET_HOME)
+        if entry is not None and isinstance(homes, dict) and old in homes:
+            kept = {new if entity_id == old else entity_id: value for entity_id, value in homes.items()}
+            self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HEAT_OFFSET_HOME: kept})
+        _LOGGER.info("SpotNav heat control: %s is %s", old, "gone from the registry; nothing more is written to it" if gone else f"now {new}")
+        self._log(now, "entity_gone" if gone else "entity_renamed", old=old, new=new)
+        self.relay = None if self.relay is None else moved(self.relay)
+        self.raise_entity = None if self.raise_entity is None else moved(self.raise_entity)
+        if gone:
+            self.checks = {key: value for key, value in self.checks.items() if paths.entity_of(key) != old}
+        for name in ("checks", "snapshots", "late", "opened", "_open_since", "_renewed_at", "_renew_ok", "_late_unread", "_reopens", "_old_tried"):
+            setattr(self, name, {moved(key): value for key, value in getattr(self, name).items()})
+        self._offset_seen.pop(old, None)
+        self.offset_home = self._offset_new = None
+        if self.activation is not None:
+            self.activation = {name: new if entity_id == old else entity_id for name, entity_id in self.activation.items()}
+        if self.test is not None and isinstance(self.test.get("path"), str):
+            self.test["path"] = moved(self.test["path"])
+        self.refs[new] = self.refs.pop(old)
+
+    def _note_refs(self) -> None:
+        """Keep the registry id of every entity something is kept by, taken when it is first held (one held before
+        its registry id was kept is the entity of its id), and forget the others."""
+        keys = (self.relay, self.raise_entity, *self.snapshots, *self.checks, *self.late, *self.opened)
+        held = {paths.entity_of(key) for key in keys if key} | set((self.activation or {}).values())
+        registry = er.async_get(self.hass)
+        refs: dict[str, str] = {}
+        for entity_id in held:
+            known = self.refs.get(entity_id)
+            if known is None and (entry := registry.async_get(entity_id)) is not None:
+                known = entry.id
+            if known is not None:
+                refs[entity_id] = known
+        self.refs = refs
 
     # ---- reads
 
@@ -2101,6 +2194,8 @@ class HeatControl:
                 self._log(now, "raise_let_go", relay=old)
                 self.pending_b = None
                 await self._async_fallback_off(now, "let_go")
+                if self._gone(old):
+                    self.late[old] = Lapse(now)
                 self._end_raise(now)
             if self.raised:
                 if self.pending_b is None or now - self.pending_b.at > READ_BACK or self.pending_b.closed:
