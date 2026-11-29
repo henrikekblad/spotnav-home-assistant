@@ -862,8 +862,11 @@ def test_a_hand_back_whose_mode_write_is_given_up_ends_with_the_limit_left_low_a
     executor, battery = _pv_first()
     now = _held(executor, battery)
     battery.raises |= {"control_mode", "remote_ems"}
-    # Every retry spent (`RESTORE_RETRY_S`, about 19 minutes).
-    _now, results = run(executor, battery, now, _looks(1300), "hold", headroom_a=0.5)
+    # Every retry spent (`RESTORE_RETRY_S`, about 19 minutes), the fuse with room again after the hand-back began
+    # (while it stays near, the stop is sent again at the fuse's own pace: `test_battery_fuse_pace.py`).
+    now, first = run(executor, battery, now, 1, "hold", headroom_a=0.5)
+    _now, results = run(executor, battery, now, _looks(1300), "hold", failed=battery.failed)
+    results = [*first, *results]
     # Never written while the mode stays in Command Charging (PV First); the hand-back ends rather than waits for ever.
     assert "charge_limit" not in [role for role, _value in written(results)] and battery.states["charge_limit"] == "0"
     state = executor.state
