@@ -79,7 +79,8 @@ known and plan nothing in the hour. The running hour has no measured `car_kw` (o
 there is nothing to count twice: its `car_planned_kw` is the whole hour's mean of the windows, as the Plan tab's first
 hour, and the card stacks it on the house forecast. Were the running hour ever measured in part, the planned figure
 would have to be only the windows' remainder from now, as a mean over the whole hour. The house figure in a row is the
-house without the cars, so the sum of the two is what the grid is planned to carry from them.
+house without the cars, so the sum of the two is the planned load, whichever of the sun, the battery and the
+grid carries it.
 
 Money is in the area's minor unit (öre), as the battery plan reckons it; `money` names the units.
 Everything here is shadow: nothing in it controls a charger or a battery.
