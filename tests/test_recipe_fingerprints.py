@@ -164,12 +164,14 @@ def test_since_reports_nothing_for_a_checkout_that_differs_only_in_scenarios_of_
 def test_since_still_reports_a_changed_write_in_a_kept_scenario_and_a_changed_recipe_field() -> None:
     old, new = _with_failed_calls(_computed()), _computed()
     new["solax"]["parts"] = _changed(new["solax"]["parts"], "golden/solax/fuse_charge")
-    assert tool.differences(old, new) == ["solax (recipe_rev 2 -> 2):", "  golden/solax/fuse_charge changed"]
+    rev = commands.SOLAX_CONTROL.recipe_rev
+    assert tool.differences(old, new) == [f"solax (recipe_rev {rev} -> {rev}):", "  golden/solax/fuse_charge changed"]
     new = _computed()
     new["deye"]["parts"] = _changed(new["deye"]["parts"], "recipe")
     new["deye"]["data"] = {"recipe": {"enter_order": ["b", "a"]}}
     old["deye"]["data"] = {"recipe": {"enter_order": ["a", "b"]}}
-    assert tool.differences(old, new) == ["deye (recipe_rev 1 -> 1):", "  recipe changed: enter_order"]
+    rev = commands.DEYE_CONTROL.recipe_rev
+    assert tool.differences(old, new) == [f"deye (recipe_rev {rev} -> {rev}):", "  recipe changed: enter_order"]
 
 
 def test_a_changed_recipe_field_without_a_new_revision_fails() -> None:
