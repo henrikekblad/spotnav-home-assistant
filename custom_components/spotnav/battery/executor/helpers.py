@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from .const import _BLOCKING_PREFIXES
+from .const import _BLOCKING_PREFIXES, _FUSE_REASONS
 from .state import ExecInputs, ExecState
 
 
@@ -16,6 +16,11 @@ def _event(now: datetime, kind: str, reason: str, **detail: Any) -> dict[str, An
 
 def _blocking(reason: str) -> bool:
     return reason.startswith(_BLOCKING_PREFIXES)
+
+
+def _for_fuse(state: ExecState) -> bool:
+    """Whether a hand-back is one for the fuse (`_FUSE_REASONS`): its roles are written at once."""
+    return state.reason in _FUSE_REASONS
 
 
 def _without(names: tuple[str, ...], name: str) -> tuple[str, ...]:

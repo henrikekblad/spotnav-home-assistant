@@ -4,6 +4,7 @@ snapshot back first."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -87,9 +88,8 @@ class HandBack:
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
         blocked = reason if _blocking(reason) else state.blocked
-        if reason in _FUSE_REASONS and state.pending is not None:
-            # A write still awaiting its read-back (the peak cover's lift) does not hold the rest back.
-            state = replace(state, pending=None, in_flight=(*_without(state.in_flight, state.pending), state.pending))
+        if reason in _FUSE_REASONS:
+            state = self._await_own(state, target)
         self.state = replace(
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
@@ -100,6 +100,22 @@ class HandBack:
         self.restore_wait_since = {}
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
+
+    def _await_own(self, state: ExecState, target: Mapping[str, Native]) -> ExecState:
+        """For a hand-back for the fuse: no write still awaited holds the rest back. One awaited with the value the
+        hand-back itself would write (the peak cover's lift) is read back while the rest is written. One awaited with
+        any other value (the action's own write, a renewal, not shown yet) is no longer waited for: the hand-back
+        writes over it in its own order, so the write that stops a charge goes out first and never waits for the
+        charge's own write to show. That older write may still land: it stays in `ExecState.unshown` and is watched
+        after the hand-back (`_await_late`)."""
+        awaited = tuple(dict.fromkeys(name for name in (*state.in_flight, state.pending) if name is not None))
+        own: list[str] = []
+        for name in awaited:
+            entity_id = state.entities.get(name)
+            claim = None if entity_id is None else self.ledger.claim(entity_id)
+            if claim is not None and claim.owned is None and name in target and claim.intended == target[name]:
+                own.append(name)
+        return replace(state, pending=None, in_flight=tuple(own))
 
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""

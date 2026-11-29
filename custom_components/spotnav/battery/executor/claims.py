@@ -101,6 +101,22 @@ class Claims:
                 # The command's own call set this limit to the value the action wants (Solis's force carries its
                 # power and timeout): SpotNav's own write, owned again.
                 self.ledger.intend(entity_id, self.state.target[role.name], now, step=claim.step)
+            wrote = self.state.wrote.get(role.name)
+            near = None if read is None else _tolerance(role, read)
+            if (
+                self.state.phase == "restoring" and claim.owned is not None and role.name in self.state.unshown
+                and role.name not in self.state.given_up and wrote is not None and claim.intended != wrote
+                and same(wrote, now_read, near) and same(claim.owned, now_read, near) is False
+            ):
+                # The write for the action, never read back, landed after the restore sent over it had read back:
+                # SpotNav's own value, never someone else's change. Written back again, once: it has landed now.
+                self.ledger.release(entity_id)
+                self.state = replace(
+                    self.state, unshown=_without(self.state.unshown, role.name),
+                    confirmed=_without(self.state.confirmed, role.name),
+                )
+                events.append(_event(now, "late_write", role.name))
+                continue
             event = self.ledger.observe(entity_id, now_read, now, expiring=expiring)
             if event is None:
                 continue
