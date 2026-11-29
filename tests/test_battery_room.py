@@ -7,6 +7,7 @@ The field case: an EV6 at 96 % with its own limit at 100 %, 77.4 kWh, efficiency
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -25,7 +26,7 @@ from custom_components.spotnav.execution.target_stop import (
     SocReading,
 )
 from custom_components.spotnav.planning.auto_controller import _EnergyResolution, LiveVehicleFacts
-from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, TargetSocIntent
+from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, DRIVER_TARGET_SOC, TargetSocIntent
 from custom_components.spotnav.runtime import charger_data, preview_for
 from custom_components.spotnav.vehicles.soc_estimate import battery_room_kwh
 from tests.relay import serve as serve_prices
@@ -185,6 +186,62 @@ async def test_the_field_case_plans_the_room_and_the_car_ends_the_charge(
         # Nor does the energy stop (the register watcher's way of ending a delivered need).
         assert await charger_data(hass, charger.entry_id).executor.async_end_plan_need_met() is False
         assert controller.plan is not None and ("turn_off", "switch.wallbox") not in calls
+
+
+async def _planned_ahead(hass: HomeAssistant, transport: Any, **settings: Any) -> tuple[Any, str, str]:
+    """A car at 92 % with a plan ahead (the cheap hours come last, nothing charges yet)."""
+    serve_prices(transport, rising=False)
+    charger, car_id, soc_entity = await charger_and_car(
+        hass, capacity=FIELD_CAPACITY, soc_percent="92", amps=14, phases=3, **settings
+    )
+    await hass.async_block_till_done()
+    return charger, car_id, soc_entity
+
+
+async def _change(hass: HomeAssistant, charger: Any, **changes: Any) -> Any:
+    preview = preview_for(hass, charger.entry_id)
+    await preview.async_apply_settings(mutate=lambda settings: replace(settings, **changes))
+    await hass.async_block_till_done()
+    return preview.snapshot()
+
+
+@freeze_time(NOW)
+async def test_a_manual_plan_to_the_cars_limit_goes_when_the_target_chosen_instead_is_met(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    # The field case: 41 kWh by hand, capped to the 6.88 kWh of room (the car would end it), then a target of 91 %.
+    charger, car_id, _ = await _planned_ahead(
+        hass, transport, driver=DRIVER_MANUAL_KWH, requested_kwh=41.0, target=TargetSocIntent()
+    )
+    calls = _record_charger_commands(hass)
+    controller = controller_of(hass, charger.entry_id)
+    assert controller.plan is not None and controller.plan.to_vehicle_limit
+
+    snapshot = await _change(
+        hass, charger, driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id=car_id, target_percent=91.0)
+    )
+    assert (snapshot.state, snapshot.reason) == ("nothing_to_charge", "already_at_target")
+    assert controller.plan is None, "the plan for the old need is gone"
+    assert ("turn_on", "switch.wallbox") not in calls
+    payload = dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(hass, charger), can_act=True)
+    assert "held_until_window" not in [line["code"] for line in payload["status"]["lines"]]
+
+
+@freeze_time(NOW)
+@pytest.mark.parametrize("old_target", [97.0, 100.0])
+async def test_a_plan_goes_when_its_target_is_lowered_below_the_cars_level(
+    hass: HomeAssistant, transport: Any, old_target: float
+) -> None:
+    charger, car_id, _ = await _planned_ahead(hass, transport)
+    controller = controller_of(hass, charger.entry_id)
+    await _change(
+        hass, charger, driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id=car_id, target_percent=old_target)
+    )
+    assert controller.plan is not None and controller.plan.target_soc_percent == old_target
+
+    snapshot = await _change(hass, charger, target=TargetSocIntent(vehicle_id=car_id, target_percent=91.0))
+    assert snapshot.reason == "already_at_target"
+    assert controller.plan is None
 
 
 @freeze_time(NOW)
