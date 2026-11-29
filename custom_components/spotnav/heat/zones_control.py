@@ -50,7 +50,8 @@ zone). A renamed thermostat is the same one: its state (and its measured power) 
 and at the stop, so the person's value is written back under the new name and SpotNav's value is never read as the
 person's there. One gone from the registry (removed, or another thermostat now has its id) is kept under an id
 nothing has (`control.id_now`): never written, never taken for the new one, set back if it comes back, and forgotten
-after `LATE_UNREAD` on end (logged, with the value to set back by hand).
+after `LATE_UNREAD` on end (logged, with the value to set back by hand); so is one kept under such an id without its
+registry id (an older version has no place for it).
 
 **Forecast**: a lowered metered zone takes its last day's mean power off the house forecast over its lowerings (the one
 running and those the plan has ahead) and gives the same energy back over the two hours after (`forecast_delta`).
@@ -429,7 +430,7 @@ class ZonesControl:
             return
         chosen = {zone.entity_id: zone for zone in config.zones}
         safety = self._safety(config, now)
-        self._follow(now)
+        self._follow(now, chosen)
         for entity_id in list(dict.fromkeys([*chosen, *self.zones])):
             zone = self.zones.get(entity_id)
             enabled = entity_id in chosen and chosen[entity_id].control
@@ -463,13 +464,18 @@ class ZonesControl:
             self.offers = {}
         self.control.keep_soon()
 
-    def _follow(self, now: datetime) -> None:
-        """Move each zone's kept state to the id its thermostat has now (see the module)."""
+    def _follow(self, now: datetime, chosen: Any = None) -> None:
+        """Move each zone's kept state to the id its thermostat has now (see the module). A zone kept without a
+        registry id (by a version before they were kept) counts as gone where it is no zone any more (`chosen`) and
+        nothing has its id."""
+        registry = er.async_get(self.hass)
         for old, zone in list(self.zones.items()):
-            if zone.registry_id is None:
-                continue
-            new = id_now(self.hass, old, zone.registry_id)
-            gone = er.async_get(self.hass).entities.get_entry(zone.registry_id) is None
+            if zone.registry_id is not None:
+                new = id_now(self.hass, old, zone.registry_id)
+                gone = registry.entities.get_entry(zone.registry_id) is None
+            else:
+                new = old
+                gone = chosen is not None and old not in chosen and self.hass.states.get(old) is None and registry.async_get(old) is None
             zone.gone_since = (zone.gone_since or now) if gone else None
             if gone and zone.gone_since is not None and now - zone.gone_since >= LATE_UNREAD:
                 if zone.holds():
