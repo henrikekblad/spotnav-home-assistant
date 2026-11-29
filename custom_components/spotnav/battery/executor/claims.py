@@ -8,8 +8,8 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ..commands import Role, reading
-from ..ledger import same
+from ..commands import BrandControl, Role, reading
+from ..ledger import Ledger, same
 from .const import LAPSES_A_DAY, _FUSE_REASONS
 from .helpers import _event, _without
 from .state import ExecInputs
@@ -18,6 +18,10 @@ from .values import _tolerance
 
 class Claims:
     """What SpotNav owns and what is someone else's. A mixin of `Executor`, on its state, control and ledger."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
+    ledger: Ledger
 
     def _observe_failed_calls(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """The last look's writes whose service call failed or was given up on: not taken."""
