@@ -5,7 +5,7 @@ damper, the step guard and the record of writes."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 
 import logging
 from collections import deque
@@ -14,26 +14,29 @@ from dataclasses import replace
 
 from homeassistant.util import dt as dt_util
 
-from ...const import DEFAULT_MIN_CURRENT_A
+from ...const import CONF_MAX_AGE_S, CONF_PHASE_WIRING, DEFAULT_MAX_AGE_S, DEFAULT_MIN_CURRENT_A
 from ...execution.controller import ChargingController, REGULATED_FLOORED, REGULATED_STOPPED, RegulatedWrite
 from ...execution.yield_stepping import YieldVerdict
 from ...util import amps_at_floor
 from ..regulator_damping import DampingDecision, RegulatorDamper
-from ..step_guard import charger_above_written
+from ..step_guard import CATCH_UP_S, charger_above_written, IN_FLIGHT_S, STILL_OVER_S, UP_MARGIN_A
 from ..regulator import (
     applyability_failure,
     DEFAULT_ZERO_MARGIN_W,
     magnitude_decision,
     magnitude_overload_lowering,
     is_import_overload,
+    reading_unusable,
     RegulatorDecision,
 )
-from ..site_capacity import PhaseName, SiteCapacityResult
+from ..site_capacity import PhaseName, PHASES, SiteCapacityResult
 from .decide.overload import (
     basis_readings,
+    drawn_above_written,
     forgets_pause,
     highest_basis_current,
     is_a_raise,
+    is_must_lower,
     magnitude_lowering,
     magnitude_raise,
     must_lower_cut,
@@ -41,7 +44,7 @@ from .decide.overload import (
     reads_from_charger,
     write_must_lower,
 )
-from .const import _WRITES_KEPT, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
+from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE, REASON_UNREAD_LOWERING
 
 if TYPE_CHECKING:
     from .host import SiteHost as _Host
@@ -209,7 +212,15 @@ class Lowering(_Host):
         night of 2026-11-11). Held, `held_same_reading`, until the next reading of the phase, which decides as ever;
         a charger still reading above what was written is cut again at once, and so is a cut asked for while another
         phase over the limit has reported since the cut (`_cut_took_on_reading`). `phases_read_at` is when each
-        phase's reading was taken, as this pass found them before anything was written."""
+        phase's reading was taken, as this pass found them before anything was written.
+
+        Before any of that: a charger that has gone on drawing above what was written for longer than a car needs to
+        follow, the site still over, is stopped as a refused lowering is (`_lowering_not_followed`)."""
+        if self._lowering_not_followed(charger_entry_id, charger_controller, written_a, site_read_at):
+            return await self._async_stop_not_followed(
+                charger_entry_id, charger_controller, decision, damper, previous_setpoint, yield_verdict,
+                site_read_at, phases_read_at,
+            )
         cut = must_lower_cut(target_a, previous_setpoint)
         setpoint = cut.setpoint
         if cut.already_lowered:
@@ -254,6 +265,114 @@ class Lowering(_Host):
         if write.written or write.outcome == REGULATED_STOPPED:
             # A cut, a pause included, whatever was on the charger before (a first write knows no previous value):
             # this reading made it.
+            self._step_guard_for(charger_entry_id).note_cut_reading(site_read_at, phases_read_at)
+        return True
+
+    def _lowering_not_followed(
+        self,
+        charger_entry_id: str,
+        charger_controller: ChargingController,
+        written_a: float | None,
+        site_read_at: float | None,
+    ) -> bool:
+        """Whether an overload's lowering counts as refused although the charger reports it as taken: its own reading
+        has stayed a step or more above `written_a`, what was last written, for longer than a car needs to follow
+        (`decide.overload.drawn_above_written`, on the step guard's own times), on a site reading (`site_read_at`) that
+        is still over the limit. Today's lowering was held as already made (`overload_already_lowered`) for as long as
+        that lasted: a charge point that stores a limit without applying it, a car that ignores the pilot.
+
+        Judged on the charger's own reading as it is now, never a start's or a raise's credit, each phase read when its
+        entity last reported it (a steady value sent again still holds). Asked on every pass of an overload, which is
+        what moves the wait on; nothing is remembered where nothing was written, a pause was (the stop is on its
+        way), or the charger reads within a step of what was written, and the wait is dropped by the first recompute
+        that asks for no lowering (`_forget_ended_waits`).
+
+        Only where the charger itself shows the lowering as taken (`ChargingController.reports_lowering`: OCPP's
+        read-back, a limit it reports at or below what was written). A charger that cannot show it has its own rule,
+        which sends the lowering again before it stops the charge (`CurrentPath.lowering_doubt`)."""
+        minimum = self._min_current_a(charger_entry_id)
+        reading = None
+        if written_a is not None and written_a >= minimum and not charger_controller.stop_settling:
+            reading = self._own_highest_reading(charger_entry_id)
+        seen, refused = drawn_above_written(
+            seen=self._drawn_above.get(charger_entry_id),
+            now=dt_util.utcnow().timestamp(),
+            written_a=written_a,
+            measured_a=None if reading is None else reading[0],
+            charger_read_at=None if reading is None else reading[1],
+            site_read_at=site_read_at,
+            step_a=UP_MARGIN_A,
+            falling_a=DRAWN_ABOVE_FALLING_A,
+            catch_up_s=CATCH_UP_S,
+            still_over_s=STILL_OVER_S,
+            forget_s=IN_FLIGHT_S,
+        )
+        if seen is None:
+            self._drawn_above.pop(charger_entry_id, None)
+        else:
+            self._drawn_above[charger_entry_id] = seen
+        # Asked last, and only of a charger the wait has run out for.
+        return refused and written_a is not None and charger_controller.reports_lowering(written_a)
+
+    def _forget_ended_waits(self) -> None:
+        """Once a recompute has decided: drop the wait of a charger it asks no overload's lowering of (`_drawn_above`,
+        and `_unread_lowered_at` for one whose reading cannot be used). The overload ended, so the next one gives the
+        car its whole time again."""
+        decisions = self.regulator_decisions
+        for charger_entry_id in list(self._drawn_above):
+            decision = decisions.get(charger_entry_id)
+            if decision is None or not is_must_lower(decision):
+                del self._drawn_above[charger_entry_id]
+        for charger_entry_id in list(self._unread_lowered_at):
+            decision = decisions.get(charger_entry_id)
+            if decision is None or decision.reason != REASON_UNREAD_LOWERING:
+                del self._unread_lowered_at[charger_entry_id]
+
+    def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
+        """The highest of the charger's own usable phase readings now and when its entity last reported it (epoch
+        seconds); `None` with none usable."""
+        wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
+        delivered = self._read_charger_measured_current(wiring)
+        if delivered is None:
+            return None
+        max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
+        now = dt_util.utcnow().timestamp()
+        readings = [
+            (value.value, now - (value.age_s if value.report_age_s is None else min(value.age_s, value.report_age_s)))
+            for value in (delivered.get(phase) for phase in PHASES)
+            if value.value is not None and value.age_s is not None and not reading_unusable(value, max_age_s)
+        ]
+        return max(readings, key=lambda one: one[0]) if readings else None
+
+    async def _async_stop_not_followed(
+        self,
+        charger_entry_id: str,
+        charger_controller: ChargingController,
+        decision: RegulatorDecision,
+        damper: RegulatorDamper,
+        previous_setpoint: float | None,
+        yield_verdict: YieldVerdict | None,
+        site_read_at: float | None,
+        phases_read_at: Mapping[PhaseName, float | None],
+    ) -> bool:
+        """Stop a charge whose lowering was not followed (`_lowering_not_followed`), as a refused lowering is stopped.
+        `False` when active control was turned off meanwhile."""
+        if not self._active_control_allowed() or self._closed:
+            return False
+        write = await self._async_write_regulated(
+            charger_entry_id,
+            charger_controller,
+            decision,
+            damper,
+            DampingDecision(True, 0.0, "urgent"),
+            0,
+            previous_setpoint,
+            yield_verdict,
+            site_read_at=site_read_at,
+            refused=DRAWN_ABOVE_STOP_CAUSE,
+        )
+        if write.outcome == REGULATED_STOPPED:
+            self._drawn_above.pop(charger_entry_id, None)
             self._step_guard_for(charger_entry_id).note_cut_reading(site_read_at, phases_read_at)
         return True
 
@@ -415,6 +534,13 @@ class Lowering(_Host):
             on_charger=on_charger,
         )
         setpoint, previous_setpoint = lowering.setpoint, lowering.previous_setpoint
+        if self._lowering_not_followed(charger_entry_id, charger_controller, written_a, site_read_at):
+            # Drawn above what was written for longer than a car needs to follow, the site still over: stopped.
+            await self._async_stop_not_followed(
+                charger_entry_id, charger_controller, decision, damper, previous_setpoint, None, site_read_at,
+                phases_read_at,
+            )
+            return
         if not lowering.lowers:
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="not_a_lowering")
             return

@@ -553,6 +553,7 @@ class SiteCapacityController(
         self._sync_phase_conflict_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
+        self._forget_ended_waits()
         _log_transitions(self.entry_id, previous, self.result)
         _log_membership_conflicts(self.entry_id, previous_conflicts, current_conflicts)
         _log_regulator_decisions(

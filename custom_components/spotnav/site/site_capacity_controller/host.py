@@ -344,6 +344,9 @@ class SiteHost(Protocol):
     async def _async_step_to_minimum(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, lost: ApplyabilityFailure) -> None:
         ...
 
+    async def _async_stop_not_followed(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, previous_setpoint: float | None, yield_verdict: YieldVerdict | None, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]) -> bool:
+        ...
+
     async def _async_take_regulated_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, step: RegulatedStep, fresh: SiteCapacityResult, margin_by_charger: dict[str, float | None]) -> bool:
         ...
 
@@ -503,6 +506,9 @@ class SiteHost(Protocol):
     def _followed_phase(self, charger_entry_id: str, measured: DirectPhaseMeasurement | None) -> PhaseName | None:
         ...
 
+    def _forget_ended_waits(self) -> None:
+        ...
+
     @staticmethod
     def _forget_pause_when_charging(damper: RegulatorDamper, charger_controller: ChargingController, previous_setpoint: float | None, min_current_a: float, proposed: float) -> float | None:
         ...
@@ -636,6 +642,9 @@ class SiteHost(Protocol):
     def _lowering_held_by_battery(self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision, fresh: SiteCapacityResult, previous_setpoint: float | None, target_a: float) -> bool:
         ...
 
+    def _lowering_not_followed(self, charger_entry_id: str, charger_controller: ChargingController, written_a: float | None, site_read_at: float | None) -> bool:
+        ...
+
     def _main_fuse_kw(self) -> float | None:
         ...
 
@@ -694,6 +703,9 @@ class SiteHost(Protocol):
         ...
 
     def _overload_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, decision: RegulatorDecision, proposed: float, yield_verdict: YieldVerdict | None, fresh: SiteCapacityResult, site_read_at: float | None, phases_read_at: dict[PhaseName, float | None]) -> RegulatedStep:
+        ...
+
+    def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
         ...
 
     def _persons_start(self, charger_entry_id: str, charger_controller: Any) -> bool:

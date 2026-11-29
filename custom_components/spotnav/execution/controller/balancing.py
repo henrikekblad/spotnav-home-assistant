@@ -5,6 +5,7 @@ off."""
 from __future__ import annotations
 
 import asyncio
+import math
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -228,6 +229,10 @@ class Balancing(ChargerHost):
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
         return await self._regulated_stop("safety_stop", cause=outcome)
+
+    def reports_lowering(self, amps: float) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken (`CurrentPath.reports_lowering`)."""
+        return self.adapter.current.reports_lowering(int(math.floor(amps + 1e-9)))
 
     async def async_stop_refused_lowering(self, cause: str) -> RegulatedWrite:
         """Stop the charge as a refused lowering the fuse needs is stopped (`safety_stop`), on the site's word: it

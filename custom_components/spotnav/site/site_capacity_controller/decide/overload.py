@@ -114,12 +114,6 @@ def drawn_above_written(
     return replace(seen, seen_at=now), refused
 
 
-def highest_basis_reading(decision: RegulatorDecision, now: float) -> tuple[float, float | None] | None:
-    """The highest of the charger's own phase readings the decision used and when it was read, `None` with none."""
-    readings = [(value, read_at) for value, read_at in basis_readings(decision, now) if value is not None]
-    return max(readings, key=lambda reading: reading[0]) if readings else None
-
-
 def forgets_pause(
     *,
     previous_setpoint: float | None,

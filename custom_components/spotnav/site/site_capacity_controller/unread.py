@@ -45,7 +45,7 @@ from ..regulator import (
 from ..regulator_damping import DampingDecision
 from ..site_capacity import DirectPhaseMeasurement, PHASES, SiteCapacityResult
 from ..step_guard import STILL_OVER_S
-from .const import REASON_UNREAD_LOWERING, START_CREDIT_S, UNREAD_STOP_CAUSE, UNREAD_TOLD_AFTER_S
+from .const import START_CREDIT_S, UNREAD_STOP_CAUSE, UNREAD_TOLD_AFTER_S
 from .decide.overload import known_idle, unread_still_over
 from .helpers import _source_entity_ids
 
@@ -105,10 +105,6 @@ class Unread(_Host):
                 self._charge_since.setdefault(charger_entry_id, now)
             else:
                 self._charge_since.pop(charger_entry_id, None)
-            previous = self.regulator_decisions.get(charger_entry_id)
-            if not drawing or previous is None or previous.reason != REASON_UNREAD_LOWERING:
-                # The overload ended with the minimum (the last recompute asked for no lowering): a later one is new.
-                self._unread_lowered_at.pop(charger_entry_id, None)
             if not self._in_charge(charger_entry_id):
                 # The charge is over (not only paused by load balancing): the next one may be told of again.
                 self._unread_told.discard(charger_entry_id)
@@ -204,7 +200,8 @@ class Unread(_Host):
         fuse needs: a charger that will not take it is stopped (`ChargingController.async_apply_regulated_current`).
         At its minimum, the site's reading is given `STILL_OVER_S` to show the overload gone; one taken later that
         still shows it stops the charge as a refused lowering is stopped (`UNREAD_STOP_CAUSE`), and the regulator's
-        resume gives it back under its own rules. Nothing is read from the charger, and neither the step guard nor
+        resume gives it back under its own rules. The wait is dropped by the first recompute that asks for no such
+        lowering (`_forget_ended_waits`): a later overload has its own. Nothing is read from the charger, and neither the step guard nor
         yield stepping holds it: both reckon with what the charger draws."""
         over = [
             phase for phase in decision.basis if (margin := fresh.measured_margin_a.get(phase)) is not None and margin < 0.0

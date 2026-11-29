@@ -394,6 +394,15 @@ class CurrentPath(ABC):
         """The limit the charger itself reports, `None` when it reports none."""
         return self.read_back_a()
 
+    def reports_lowering(self, amps: int) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken: a path that reads its must-lower writes back
+        (`confirms_must_lower`), or a limit the charger reports at or below `amps`. Where it does and the car still
+        draws more, sending the lowering again cannot help (`lowering_doubt` trusts it): the site stops the charge."""
+        if self.confirms_must_lower:
+            return True
+        read = self._reported_a()
+        return read is not None and read <= amps + 1e-9
+
     def lowering_doubt(self, amps: int) -> LoweringDoubt:
         """Asked before a lowering to `amps` the fuse needs is written: whether an earlier one can be trusted to have
         been taken. A path whose call can fail unseen answers with `_doubt`; one that reads its writes back itself
