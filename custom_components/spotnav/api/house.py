@@ -940,11 +940,7 @@ def _car_windows(hass: HomeAssistant, controller: Any) -> tuple[tuple[datetime, 
     ids = controller.config.get(CONF_CHARGER_ENTRY_IDS) or []
     if not any(controller_for(hass, charger_id) is not None for charger_id in ids):
         return None
-    try:
-        return tuple(site_car_windows(hass, controller))
-    except Exception:  # noqa: BLE001 - the planned charge is left out, never the whole view
-        _LOGGER.debug("house_answer: the cars' plans could not be read", exc_info=True)
-        return None
+    return tuple(site_car_windows(hass, controller))
 
 
 def _demand_ceiling(controller: Any) -> dict[str, Any] | None:
