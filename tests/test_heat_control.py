@@ -14,7 +14,7 @@ from homeassistant.core import CoreState, HomeAssistant, ServiceCall
 from homeassistant.setup import async_setup_component
 
 from custom_components.spotnav.const import CONF_HEAT
-from custom_components.spotnav.heat.control import READ_BACK, HeatControl
+from custom_components.spotnav.heat.control import READ_BACK, REOPEN_TRIES, REOPEN_WITHIN, HeatControl
 from custom_components.spotnav.heat.relay_control import Sample
 from custom_components.spotnav.heat.runtime import SOURCE_SPOTNAV
 from custom_components.spotnav.heat.shadow_rule import BandHour
@@ -527,18 +527,46 @@ async def test_one_open_reading_while_held_is_no_foreign_change(hass: HomeAssist
     assert relay.calls == ["on"] and control.held and control.paused_until is None
 
 
-async def test_a_closed_reading_after_spotnavs_confirmed_opening_is_someone_elses(hass: HomeAssistant, freezer) -> None:
-    # Only a closing of SpotNav's that was never read closed can land late; once its opening read back, a closed
-    # relay is the household's (by hand, a script), never opened by SpotNav.
+@pytest.mark.parametrize("after", [MIN, REOPEN_WITHIN + MIN], ids=["within_the_minutes", "after_them"])
+async def test_a_closed_reading_after_spotnavs_confirmed_opening_is_someone_elses(hass: HomeAssistant, freezer, after: timedelta) -> None:
+    # Changed 2026-11-29 (the owner's choice for a relay that shows an opening and drops the command): for
+    # `REOPEN_WITHIN` after SpotNav's own opening read back, a closed reading is that opening, lost, and is opened
+    # again. Before, any closed reading after a confirmed opening was the household's. It still is after those
+    # minutes (by hand, a script): never opened by SpotNav.
     _site_, control, relay, now = await _running(hass, freezer, 0)
     await control.async_look(now)
     _plan(control, now + 50 * MIN)
     await control.async_look(now + 50 * MIN)
     assert relay.calls == ["on", "off"] and not control.held
+    at = now + 50 * MIN
+    while at < now + 50 * MIN + after - MIN:
+        at += MIN
+        await control.async_look(at)
     hass.states.async_set(RELAY, "on")
-    await control.async_look(now + 51 * MIN)
-    await control.async_look(now + 52 * MIN)
-    assert relay.calls == ["on", "off"] and not control.held and control.status()["reason"] == "foreign_change"
+    await control.async_look(at + MIN)
+    await control.async_look(at + 2 * MIN)
+    if after <= REOPEN_WITHIN:
+        assert relay.calls == ["on", "off", "off"] and relay.state == "off" and not control.held
+        assert "own_open_lost" in [item["what"] for item in control.log]
+    else:
+        assert relay.calls == ["on", "off"] and not control.held and control.status()["reason"] == "foreign_change"
+
+
+async def test_a_relay_that_closes_after_each_of_spotnavs_openings_is_someone_elses_after_a_few(hass: HomeAssistant, freezer) -> None:
+    # Something closes the relay again right after every opening (an automation, a timer in the relay): opened
+    # `REOPEN_TRIES` times, then it is theirs and SpotNav writes no more.
+    _site_, control, relay, now = await _running(hass, freezer, 0)
+    await control.async_look(now)
+    _plan(control, now + 50 * MIN)
+    at = now + 50 * MIN
+    await control.async_look(at)
+    for _ in range(40):
+        if relay.state == "off":
+            hass.states.async_set(RELAY, "on")
+        at += 30 * timedelta(seconds=1)
+        await control.async_look(at)
+    assert relay.calls == ["on", "off"] + ["off"] * REOPEN_TRIES and relay.state == "on" and not control.held
+    assert control.status()["reason"] == "foreign_change"
 
 
 async def test_a_closing_that_takes_after_it_timed_out_is_opened(hass: HomeAssistant, freezer) -> None:

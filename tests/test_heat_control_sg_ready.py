@@ -411,9 +411,12 @@ async def test_a_store_that_cannot_be_read_opens_both_contacts_once(hass: HomeAs
         if enabled:
             assert contacts.pair == (0, 0) and contacts.calls == [(closed, "off")]
             assert not fresh.held and not fresh.raised
-            # Once: closed again by the household, it is theirs.
+            # Once: closed again by the household (after the minutes in which a closed reading is SpotNav's lost
+            # opening), it is theirs.
+            for step in range(2, 14):
+                await _look(fresh, now + step * 30 * SEC)
             hass.states.async_set(closed, "on")
-            for step in range(2, 6):
+            for step in range(14, 18):
                 await _look(fresh, now + step * 30 * SEC)
             assert contacts.calls == [(closed, "off")]
         else:
@@ -464,8 +467,25 @@ async def test_a_wait_for_b_is_logged_once(hass: HomeAssistant, freezer) -> None
 
 
 async def test_a_closed_by_hand_after_spotnavs_confirmed_opening_is_not_taken_as_its_own(hass: HomeAssistant, freezer) -> None:
-    # A lowering ends into a raise (A's opening read back); two minutes later the household closes A: B opens at
-    # once, and A is theirs (never opened by SpotNav).
+    # A lowering ends into a raise (A's opening read back); the household closes A once the minutes in which a
+    # closed reading is SpotNav's lost opening are over (`REOPEN_WITHIN`, changed 2026-11-29; it was two minutes
+    # later): B opens at once, and A is theirs (never opened by SpotNav).
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "preheat"})
+    await _look(control, now)
+    await _look(control, now + H, {0: "preheat"})
+    await _look(control, now + H + 30 * SEC, {0: "preheat"})
+    assert contacts.pair == (0, 1)
+    for step in range(2, 13):
+        await _look(control, now + H + step * 30 * SEC, {0: "preheat"})
+    hass.states.async_set(A, "on")
+    for step in range(0, 6):
+        await _look(control, now + H + 7 * MIN + step * 30 * SEC, {0: "preheat"})
+    assert contacts.pair == (1, 0) and contacts.calls == [(A, "on"), (A, "off"), (B, "on"), (B, "off")]
+    assert control.paused_reason == "foreign_change"
+
+
+async def test_a_closed_within_minutes_of_its_opening_under_a_raise_is_opened_again(hass: HomeAssistant, freezer) -> None:
+    # The same two minutes after A's opening read back: taken as that opening, lost, and opened again.
     _site_, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "preheat"})
     await _look(control, now)
     await _look(control, now + H, {0: "preheat"})
@@ -474,8 +494,8 @@ async def test_a_closed_by_hand_after_spotnavs_confirmed_opening_is_not_taken_as
     hass.states.async_set(A, "on")
     for step in range(0, 6):
         await _look(control, now + H + 2 * MIN + step * 30 * SEC, {0: "preheat"})
-    assert contacts.pair == (1, 0) and contacts.calls == [(A, "on"), (A, "off"), (B, "on"), (B, "off")]
-    assert control.paused_reason == "foreign_change"
+    assert contacts.state(A) == "off" and contacts.calls[:4] == [(A, "on"), (A, "off"), (B, "on"), (A, "off")]
+    assert "own_open_lost" in [item["what"] for item in control.log]
 
 
 async def test_b_waits_while_a_closing_that_was_not_seen_could_still_land(hass: HomeAssistant, freezer) -> None:

@@ -529,7 +529,7 @@ async def test_ctcs_offset_is_lowered_renewed_and_released(hass: HomeAssistant, 
     # The hand-back is the release: the entity holds nothing again.
     await _look(control, now + 2 * H, {})
     assert pump.calls[-1] == (CTC, 0.0) and pump.value(CTC) == "unknown" and not control.held
-    await _look(control, now + 2 * H + 3 * MIN, {})
+    await _look(control, now + 2 * H + 6 * MIN, {})
     assert pump.calls[-1] == (CTC, 0.0) and CTC_A not in control.snapshots
     assert control.diagnostics()["writes"]["class"] == "setpoint"
 
