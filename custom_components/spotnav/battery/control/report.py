@@ -24,6 +24,9 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 class Report:
     """The options, the key, the report and the state. A mixin of `BatteryControl`, on its state."""
 
+    # `BatteryControl`'s own, which this mixin works on.
+    _hw_run: bool
+
     # ---- the gate
 
     def options(self) -> gate.Options:

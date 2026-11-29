@@ -274,9 +274,10 @@ class ImportLimit:
                                 read, target, current)
             if read is None or read > target + 1e-6:
                 return "not_read_back"
-        if not self.options().enabled:
+        options = self.options()
+        if not options.enabled:
             return "not_enabled"  # turned off while the write was under way: nothing is said to act
-        if not self.options().import_limit_acts:
+        if not options.import_limit_acts:
             await self.async_update_options({gate.CONF_IMPORT_LIMIT_ACTS: True})
         return None
 
