@@ -11,7 +11,6 @@ from typing import Any
 from ..commands import BrandControl, Native, reading
 from ..plan_model import ACTION_GRID_CHARGE
 from .helpers import _event, _for_fuse, _owed
-from .const import _FUSE_REASONS
 from .state import ExecInputs, ExecState
 from .values import _rises, raises, restore_order
 
@@ -126,10 +125,8 @@ class Ordering:
         (`BrandControl.peak_first`) never wait, nor does a write that lowers or stops; a role ahead that waits
         itself, or is someone else's, is not waited for.
 
-        One form goes out as before, since every recipe's writes are recorded look by look: in a hand-back begun
-        for the fuse, a role ahead that is written in this same look over a value SpotNav had read back
-        (`ExecState.fresh`) is not waited for. A stop sent again, one sent over a write still awaited (`_owed`) and
-        every hand-back a near fuse only hurries are waited for."""
+        A stop written in this same look is waited for as well: the shell makes every write of a look, also after
+        one whose call failed, so the raise goes out in the next look at the soonest."""
         if not _for_fuse(state):
             return False
         ran = state.leaving or state.action
@@ -137,11 +134,10 @@ class Ordering:
             return False
         if not raises(self.control.role(name), state.target[name], inputs.reads.get(name)):
             return False
-        recorded = state.reason in _FUSE_REASONS
         for before in restore_order(self.control, ran):
             if before == name:
                 return False
-            if before not in state.target or before in state.given_up or (recorded and before in state.fresh):
+            if before not in state.target or before in state.given_up:
                 continue
             role, read = self.control.role(before), inputs.reads.get(before)
             if raises(role, state.target[before], read):

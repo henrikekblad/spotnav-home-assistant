@@ -96,8 +96,6 @@ class Writer:
                     pass  # a write over one still awaited keeps the value owned before it
                 else:
                     self.renewal_owned.pop(name, None)
-                if restoring and claim is not None and claim.owned is not None:
-                    state = replace(state, fresh=(*state.fresh, name))
                 wait = self._readback_s(state, name)
                 if restoring and claim is not None and claim.owned is None and claim.intended == value:
                     # The same restore sent again while it is awaited (a near fuse): its read-back time stays the

@@ -178,8 +178,6 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # block that clears by itself waits for the clock to come back (`core/clock.py`). Kept with the state.
             self.state = replace(self.state, released_at=released)
         self._sense(inputs)
-        if self.state.fresh:
-            self.state = replace(self.state, fresh=())
         probing = self._probing(inputs)
         if not probing:
             self.expired = self.diverged = ()

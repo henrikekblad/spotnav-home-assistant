@@ -1,11 +1,7 @@
 """In a hand-back for the fuse, or one a near fuse hurries, a write that can raise the power (a number set to more
 than it reads, or to follow its maximum) waits until every stop ahead of it in the hand-back's order has read back:
 were the stop lost while the raise landed, the plant would charge at more than it did. A write that lowers or stops
-is never held up. Every write goes to a fake plant; nothing reaches a device.
-
-One form is left as it was, because its writes are recorded look by look (`fixtures/battery/golden/*`,
-`fuse_charge`): a hand-back begun for the fuse whose stop is written, in that same look, over a value SpotNav had
-read back. Its raise still goes out with the stop (`test_a_raise_in_the_batch_of_a_stop_whose_call_fails...`)."""
+is never held up. Every write goes to a fake plant; nothing reaches a device."""
 
 from __future__ import annotations
 
@@ -55,15 +51,17 @@ def test_a_hurried_hand_back_raises_solaredges_charge_limit_only_after_the_mode_
     assert battery.states["charge_limit"] == "5000" and executor.state.phase == "idle"
 
 
-@pytest.mark.xfail(strict=True, reason="recorded look by look (golden fuse_charge): the owner decides on the recordings")
 def test_a_raise_in_the_batch_of_a_stop_whose_call_fails_is_not_sent() -> None:
-    """A hand-back begun for the fuse, every value read back before: the mode's call fails in the batch that also
-    raises the limit. Holding the raise back moves recorded writes to the next look (SolarEdge, Kostal, Fronius)."""
+    """A hand-back begun for the fuse, every value read back before: the mode's call fails. The shell makes every
+    write of a look, so the limit must not be in that look at all."""
     executor, battery, now = _solaredge_charging()
     battery.raises = {"command_mode"}
-    _now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
+    now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
     assert events(results, "hand_back")[0]["reason"] == "fuse_headroom"
-    assert battery.states["charge_limit"] == "2000"
+    assert written(results) == [("command_mode", SELF_USE)] and battery.states["charge_limit"] == "2000"
+    battery.raises = set()
+    _now, results = run(executor, battery, now, 3, "self_consume", failed=battery.failed, **NEAR)
+    assert written(results) == [("command_mode", SELF_USE), *RAISES] and battery.states["charge_limit"] == "5000"
 
 
 def test_a_write_that_lowers_or_stops_goes_out_with_the_stop() -> None:
