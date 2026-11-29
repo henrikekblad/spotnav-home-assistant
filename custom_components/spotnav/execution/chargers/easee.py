@@ -55,6 +55,8 @@ from .base import (
     PHASES_WHILE_CHARGING,
     StartStopPath,
     MODULATION_WRITES,
+    WRITE_LOWER_AGAIN,
+    LoweringDoubt,
     WRITE_RESEND,
     WRITE_SESSION_START,
     WriteRateLimiter,
@@ -535,7 +537,12 @@ class EaseeDynamicLimit(CurrentPath):
             # Only what the charger itself reports counts: a remembered write may have been cleared
             # by a plug-in or a reboot since.
             return ASSIGN_UNCHANGED
-        if read is None and reason in MODULATION_WRITES and self.last_written_a == amps:
+        if (
+            read is None
+            and reason in MODULATION_WRITES
+            and reason != WRITE_LOWER_AGAIN
+            and self.last_written_a == amps
+        ):
             # Nothing can be read back, so the regulator loop must not spend the write budget on
             # the same value every pass; a start, a restore or a plug-in resend still sends it.
             return ASSIGN_UNCHANGED
@@ -543,7 +550,7 @@ class EaseeDynamicLimit(CurrentPath):
         # lower is never below the start minimum: a 6 A write first would bring the delay back.
         needed = (
             2
-            if (self._suspect or reason == WRITE_RESEND) and amps - 1 >= max(DEFAULT_MIN_CURRENT_A, floor)
+            if (self._suspect or reason in (WRITE_RESEND, WRITE_LOWER_AGAIN)) and amps - 1 >= max(DEFAULT_MIN_CURRENT_A, floor)
             else 1
         )
         if self._limiter.wait_s() > 0 or not self._budget_allows(needed):
@@ -561,6 +568,7 @@ class EaseeDynamicLimit(CurrentPath):
             return ASSIGN_WRITE_FAILED
         self.last_written_a = amps
         self._written_at = self._now()
+        self._note_sent(self._written_at, reason)
         self._suspect = False
         if reason in (WRITE_SESSION_START, WRITE_RESEND) and amps <= floor:
             self._floor_written_at = self._written_at
@@ -571,6 +579,9 @@ class EaseeDynamicLimit(CurrentPath):
             if read is not None and read != amps:
                 return ASSIGN_UNCONFIRMED
         return ASSIGN_ASSIGNED
+
+    def lowering_doubt(self) -> LoweringDoubt:
+        return "trust" if self.read_back_a() is not None else self._remembered_doubt(self._now())
 
     def _holding_start_floor(self) -> bool:
         written = self._floor_written_at

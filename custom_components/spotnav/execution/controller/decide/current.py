@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal
 
-from ...charger_outcomes import IN_EFFECT_OUTCOMES, MODULATION_WRITES, WRITE_REGULATOR, WRITE_RESEND, WRITE_SESSION_START
+from ...charger_outcomes import IN_EFFECT_OUTCOMES, MODULATION_WRITES, WRITE_LOWER_AGAIN, WRITE_REGULATOR, WRITE_RESEND, WRITE_SESSION_START
 from ..const import ABSOLUTE_MAX_AMPS, ABSOLUTE_MIN_AMPS, REGULATED_SHUT_DOWN, REGULATED_STOPPING
 
 
@@ -46,7 +46,7 @@ def start_write_owed(
 
 def tells_site(reason: str, outcome: str) -> bool:
     """Whether a write in effect is told to the site: every one but the regulator's own, which it knows."""
-    return reason != WRITE_REGULATOR and outcome in IN_EFFECT_OUTCOMES
+    return reason not in (WRITE_REGULATOR, WRITE_LOWER_AGAIN) and outcome in IN_EFFECT_OUTCOMES
 
 
 def setting_amps(value: object) -> int | None:

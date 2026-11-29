@@ -15,8 +15,11 @@ from ...const import CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
 from ...util import amps_at_floor
 from ..chargers.base import (
     ASSIGN_NO_TARGET,
+    ASSIGN_UNCHANGED,
+    ASSIGN_UNCONFIRMED,
     ASSIGN_UNSUPPORTED,
     STOP_HELD_AT_FLOOR,
+    WRITE_LOWER_AGAIN,
     WRITE_REGULATOR,
     WRITE_RESTORE,
 )
@@ -177,6 +180,8 @@ class Balancing(ChargerHost):
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
+        * a `must_lower` write that was `unchanged` only by what was sent before (the charger does not report its
+          limit) is sent again, and counts as a refusal when that does not help (`CurrentPath.lowering_doubt`);
         * any other refusal just holds; the damper's state is kept at what is really on the
           charger and the next pass tries again.
 
@@ -196,6 +201,13 @@ class Balancing(ChargerHost):
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
         confirm = must_lower and self.adapter.current.confirms_must_lower
         outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
+        if must_lower and outcome == ASSIGN_UNCHANGED:
+            doubt = self.adapter.current.lowering_doubt()
+            if doubt == "again":
+                outcome = await self._async_assign_current_outcome(amps, reason=WRITE_LOWER_AGAIN, verify=confirm)
+            elif doubt == "refused":
+                # Sent twice, and still asked for: not confirmed, judged as a refusal.
+                outcome, confirm = ASSIGN_UNCONFIRMED, True
         judged = decide.judge_regulated_write(outcome, must_lower=must_lower, confirm=confirm)
         if judged.answer is not None:
             return judged.answer

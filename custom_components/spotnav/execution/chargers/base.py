@@ -51,11 +51,19 @@ from ..charger_outcomes import (  # noqa: F401 - the adapters' names for them
     WRITE_SOLAR,
     WRITE_SETTING,
     WRITE_HANDBACK,
+    WRITE_LOWER_AGAIN,
     MODULATION_WRITES,
 )
 from ..charger_profiles import entity_matches_keys, WritePolicy
 
 _ADAPTER_LOGGER = logging.getLogger(__name__)
+
+#: A lowering the fuse needs, asked for again on a charger whose limit cannot be read back (`lowering_doubt`): how long
+#: the last send has to take (a cloud's own time), and how long after it a send already repeated counts as refused;
+#: later it is a new overload.
+LOWERING_TAKES_S: Final = 20.0
+LOWERING_REPEAT_FOR_S: Final = 300.0
+LoweringDoubt = Literal["trust", "again", "refused"]
 
 _AMPERE_UNITS: Final = {"a": 1.0, "amp": 1.0, "amps": 1.0, "ampere": 1.0, "amperes": 1.0, "ma": 1000.0}
 
@@ -358,6 +366,29 @@ class CurrentPath(ABC):
     def __init__(self, policy: WritePolicy) -> None:
         self.policy = policy
         self.last_written_a: int | None = None
+        # When a current was last sent, and whether that was a lowering sent again (`lowering_doubt`).
+        self._sent_at: datetime | None = None
+        self._sent_again = False
+
+    def _note_sent(self, now: datetime, reason: str) -> None:
+        self._sent_at, self._sent_again = now, reason == WRITE_LOWER_AGAIN
+
+    def lowering_doubt(self) -> LoweringDoubt:
+        """Asked when a lowering the fuse needs was `unchanged`: whether that can be trusted. It can where the charger
+        itself reports the limit. Where it is only what was sent before, a path answers with `_remembered_doubt`."""
+        return "trust"
+
+    def _remembered_doubt(self, now: datetime) -> LoweringDoubt:
+        """What was sent is no evidence that it was taken (a refused call can return as if it had worked), and the site
+        asks for the same lowering again only when the charger reads above it. Within `LOWERING_TAKES_S` it is
+        trusted, as it may be on its way; then it is sent `again`, and asked for yet again after that, it counts as
+        `refused` (the charge is stopped). `LOWERING_REPEAT_FOR_S` after the last send it is a new overload: `again`."""
+        if self._sent_at is None:
+            return "again"
+        age = (now - self._sent_at).total_seconds()
+        if 0.0 <= age < LOWERING_TAKES_S:
+            return "trust"
+        return "refused" if self._sent_again and 0.0 <= age < LOWERING_REPEAT_FOR_S else "again"
 
     @abstractmethod
     async def async_set(self, amps: int, *, reason: str, verify: bool = False) -> str:
