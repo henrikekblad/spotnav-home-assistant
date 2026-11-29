@@ -6,6 +6,7 @@ switch is owed an off until a look reads it off. `Pump` takes each command as to
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from datetime import timedelta
@@ -39,6 +40,8 @@ class Pump:
         self.real: dict[str, str] = {}
         self.late: list[tuple[str, str]] = []
         self.failing = False
+        #: Entities whose every command fails.
+        self.stuck: set[str] = set()
         self.on_call: Any = None
         for domain, service in (("switch", "turn_on"), ("switch", "turn_off"), ("select", "select_option")):
             hass.services.async_register(domain, service, self._call)
@@ -52,7 +55,9 @@ class Pump:
         how = self.how.pop(0) if self.how else "ok"
         if how == "refuse":
             raise ServiceValidationError("not now")
-        if how == "raise" or self.failing:
+        if entity in self.stuck:
+            await asyncio.sleep(0)  # as a real call: it does not answer within the look that made it
+        if how == "raise" or self.failing or entity in self.stuck:
             raise HomeAssistantError("no answer")
         if how == "lost":
             return
@@ -387,3 +392,89 @@ def test_a_record_of_3_0_0b10_loads_and_the_new_keys_are_optional(hass: HomeAssi
     assert hot_water.ledger.owner(LUX, at) == SOURCE_PLAN
     hot_water.restore({"ledger": [{**old, "late": True}], "pulse_owed": {PULSE_SWITCH: at.isoformat(), "bad": 3}})
     assert hot_water.pulse_owed == {PULSE_SWITCH: at} and hot_water.ledger.last().late is True
+
+
+# ---- review of 57fe8316
+
+
+async def test_a_pulse_switch_that_never_reads_off_does_not_hold_up_the_fuse_shed(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    """A switch owed its off from an input chosen before keeps failing, while SpotNav's boost on the pump's own
+    entity is over the fuse."""
+    hot_water, pump, at, _controller = await _planned(hass, freezer, monkeypatch, [])
+    hass.states.async_set(PULSE_SWITCH, "on")
+    hot_water.pulse_owed[PULSE_SWITCH] = at
+    pump.stuck.add(PULSE_SWITCH)
+    await _over_the_fuse(hass, freezer, monkeypatch, hot_water, at + 3 * MIN)
+    assert pump.real[LUX] == "Off", "the boost stays on over the fuse while the stuck switch is tried"
+    assert pump.values(PULSE_SWITCH).count("off") >= 3
+
+
+async def test_one_stuck_pulse_switch_does_not_hold_up_another(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    _site_entry, controller, pump, now = await _pulsed_and_left_on(hass, freezer, monkeypatch)
+    hot_water = controller.heat_shadow.hot_water
+    pump.stuck.add(PULSE_SWITCH)
+    hass.states.async_set(OTHER, "on")
+    hot_water.pulse_owed[OTHER] = now
+    for minute in range(2, 5):
+        await _look(hass, freezer, hot_water, now + minute * MIN)
+    assert pump.real.get(OTHER) == "off" and hot_water.pulse_owed.keys() == {PULSE_SWITCH}
+
+
+async def test_a_boost_the_household_starts_right_after_spotnav_s_run_is_over_is_theirs(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    """SpotNav's boost ends by itself after its run; one look reads off and a person starts one within two minutes."""
+    hot_water, pump, at, _controller = await _planned(hass, freezer, monkeypatch, [])
+    hot_water.run_len = timedelta(minutes=30)
+    await _look(hass, freezer, hot_water, at + 39 * MIN)
+    pump.show(LUX, "Off")
+    await _look(hass, freezer, hot_water, at + 40 * MIN)
+    pump.show(LUX, "3 hrs")
+    await _look(hass, freezer, hot_water, at + 41 * MIN)
+    assert hot_water.ledger.owner(LUX, at + 41 * MIN) is None and hot_water.boost()["source"] == "user"
+    await _over_the_fuse(hass, freezer, monkeypatch, hot_water, at + 42 * MIN)
+    assert pump.real[LUX] == "3 hrs"
+
+
+async def test_a_stop_of_spotnav_s_own_that_shows_slowly_is_no_odd_reading(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    """The fuse shed's stop takes two looks to show; a person's boost right after it is theirs."""
+    hot_water, pump, at, _controller = await _planned(hass, freezer, monkeypatch, [])
+    pump.how = ["late"]
+    _fuse(monkeypatch, hot_water, "observing", {"l1": -2.0, "l2": 10.0, "l3": 10.0})
+    minute = 1
+    while len(pump.calls) == 1:
+        await _look(hass, freezer, hot_water, at + minute * MIN)
+        minute += 1
+    _fuse(monkeypatch, hot_water, "observing", {"l1": 20.0, "l2": 20.0, "l3": 20.0})
+    await _look(hass, freezer, hot_water, at + minute * MIN)
+    assert pump.real[LUX] != "Off" and len(pump.calls) == 2
+    pump.land()
+    await _look(hass, freezer, hot_water, at + (minute + 1) * MIN)
+    pump.show(LUX, "3 hrs")
+    await _look(hass, freezer, hot_water, at + (minute + 2) * MIN)
+    assert hot_water.ledger.owner(LUX, at + (minute + 2) * MIN) is None and hot_water.boost()["source"] == "user"
+
+
+async def test_a_look_while_a_pulse_is_being_kept_does_not_end_what_its_switch_is_owed(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    """A look reads the switch off after the pulse was noted and before its on is sent. The off is then lost and the
+    switch is away for 12 minutes."""
+    site, controller = await _site(hass, freezer, monkeypatch, hot_water_entity=PULSE_SWITCH)
+    shadow, hot_water = controller.heat_shadow, controller.heat_shadow.hot_water
+    hass.states.async_set(PULSE_SWITCH, "off")
+    pump = Pump(hass)
+    pump.how = ["ok", "lost"]
+    keep = shadow.async_keep
+
+    async def looked_at_meanwhile() -> bool:
+        await asyncio.sleep(0)
+        hot_water.tick(dt_util.utcnow())
+        return await keep()
+
+    monkeypatch.setattr(shadow, "async_keep", looked_at_meanwhile)
+    assert (await press(hass, "start", site_id=site.entry_id))["result"]["ok"] is True
+    assert pump.real[PULSE_SWITCH] == "on"
+    now = hot_water.ledger.last().at
+    hass.states.async_set(PULSE_SWITCH, "unavailable")
+    for minute in range(1, 16):
+        if minute == 12:
+            hass.states.async_set(PULSE_SWITCH, "on")
+        await _look(hass, freezer, hot_water, now + minute * MIN)
+    assert pump.real[PULSE_SWITCH] == "off"
