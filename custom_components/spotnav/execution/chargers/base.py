@@ -373,10 +373,12 @@ class CurrentPath(ABC):
         self._sent_again = False
 
     def _note_sent(self, now: datetime, amps: int, reason: str) -> None:
-        """A current was sent, asked for as `amps`. The regulator's same value sent again as the charger reads another is
-        the same wait: the time it has had counts from the first (`_remembered_doubt`)."""
+        """A current was sent, asked for as `amps`. The same value sent again to the running charge (by
+        the regulator, the sun or a changed setting) as the charger reads another is the same wait: the time it has
+        had counts from the first (`_remembered_doubt`)."""
         if (
-            reason == WRITE_REGULATOR
+            reason in MODULATION_WRITES
+            and reason != WRITE_LOWER_AGAIN
             and amps == self._sent_amps
             and self._sent_at is not None
             and 0.0 <= (now - self._sent_at).total_seconds() < LOWERING_REPEAT_FOR_S

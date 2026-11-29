@@ -286,3 +286,22 @@ async def test_a_number_that_shows_whether_it_was_taken(hass: HomeAssistant, fre
         freezer.tick(timedelta(seconds=100))
     assert (len(calls), stops) == ((2, ["safety_stop"]) if shows == "16" else (1, []))
     await controller.async_shutdown()
+
+
+@pytest.mark.parametrize("reason", ["solar", "setting"])
+async def test_the_same_value_sent_for_another_reason_does_not_start_the_wait_again(
+    hass: HomeAssistant, freezer, reason: str
+) -> None:
+    """The sun's or a setting's write, held to the same 9 A, between two lowerings the charger refuses unseen."""
+    controller, limits, commands = await _easee(hass)
+    enable_easee_limit_sensor(hass, "16")
+    await hass.async_block_till_done()
+    for _look in range(8):
+        await controller.async_apply_regulated_current(9.0, must_lower=True)
+        if commands:
+            break
+        freezer.tick(timedelta(seconds=11))
+        await controller._async_assign_current_outcome(9, reason=reason)  # noqa: SLF001
+        freezer.tick(timedelta(seconds=11))
+    assert commands, _sent(limits)
+    await controller.async_shutdown()
