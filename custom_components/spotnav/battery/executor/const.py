@@ -136,6 +136,11 @@ FUSE_SENDS: Final = 6
 FUSE_SEND_GAP_S: Final = 8.0
 FUSE_AWAIT_S: Final = 20.0
 FUSE_SLOW_S: Final = 60.0
+#: A renewal's button press (SolaX's trigger) whose call failed is pressed again at the next looks, this many tries
+#: in all, before the action is handed back as a write not taken: one failed call a quarter of an hour into a
+#: half-hour lease is no reason to end a charge and block the control, and three in a row, half a minute (a minute
+#: and a half where each call is given up on), leave most of the lease for the hand-back.
+RENEW_PRESS_TRIES: Final = 3
 #: A restore read back only by Home Assistant's echo that shows SpotNav's value again within the recipe's
 #: `settle_s` is written again this many times; then the control blocks (`restore_not_held:<roles>`) until the role
 #: reads the value found again (set back by hand) or someone else's.

@@ -328,6 +328,11 @@ class HandBack:
         state = self._await_late(state, now)
         if state.unrestored:
             kept = set(state.unrestored)
+            if any(role.method == "button" and role.name in kept for role in self.control.roles):
+                # A press given up sends, when it is tried again, whatever the integration holds by then: every role
+                # of the hand-back is kept, so each is read first and written again where it no longer reads as
+                # handed back (SolaX's remote control must read Disabled before the trigger is pressed).
+                kept = set(state.entities)
             self.state = replace(
                 state, phase="blocked", blocked=f"restore_failed:{','.join(state.unrestored)}", target={},
                 snapshot={k: v for k, v in state.snapshot.items() if k in kept},

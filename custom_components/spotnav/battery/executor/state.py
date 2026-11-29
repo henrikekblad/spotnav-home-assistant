@@ -285,6 +285,10 @@ class ExecState:
     #: read back: until they have, the plant may still run the action left, so the fuse is judged as for it, and a
     #: hand-back is written in its order (its stop first). Not stored: a restart hands back.
     leaving: str | None = None
+    #: The buttons pressed for a renewal in the last look (its failed calls are told in this one), and the tries
+    #: such a press has failed in a row (`RENEW_PRESS_TRIES`). Not stored.
+    press_out: tuple[str, ...] = ()
+    press_tries: int = 0
     #: The roles a hand-back wrote in this look over a value SpotNav had read back (`Writer._progress`): a stop sent
     #: for the first time, in a batch (`Ordering._raise_waits`). Not stored; emptied at every look.
     fresh: tuple[str, ...] = ()

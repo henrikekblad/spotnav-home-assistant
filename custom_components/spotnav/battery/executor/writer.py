@@ -82,9 +82,11 @@ class Writer:
             if role.method != "button" and name not in state.unshown:
                 state = replace(state, unshown=(*state.unshown, name))
         if role.method == "button":
-            # A button has no read-back: pressed once per target; the monitor judges what it did.
+            # A button has no read-back: pressed once per target; the monitor judges what it did. A renewal's press is
+            # noted, so one whose call fails is pressed again (`Claims._observe_failed_calls`).
+            out = (*state.press_out, name) if renewing and not restoring else state.press_out
             self.state = replace(state, sent=sent, renew=renew, writes_today=writes, written=written,
-                                 setpoint_writes_today=setpoints)
+                                 setpoint_writes_today=setpoints, press_out=out)
         else:
             if entity_id is not None:
                 claim = self.ledger.claim(entity_id)

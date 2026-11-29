@@ -10,7 +10,7 @@ from typing import Any
 
 from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
-from .const import LAPSES_A_DAY, _FUSE_REASONS
+from .const import LAPSES_A_DAY, RENEW_PRESS_TRIES, _FUSE_REASONS
 from .helpers import _event, _without
 from .state import ExecInputs
 from .values import _tolerance
@@ -28,11 +28,26 @@ class Claims:
         """The last look's writes whose service call failed or was given up on: not taken. A button has no read-back
         and is never awaited, so its failed press is known only from here: it is no longer pressed for the target
         (`ExecState.sent`) and counts as any write not taken, so a hand-back presses it again as it retries a restore
-        and does not end before a press is taken, and a start is handed back as a call that failed."""
+        and does not end before a press is taken, and a start is handed back as a call that failed. A renewal's
+        press is pressed again at the next looks first (`RENEW_PRESS_TRIES`): the command it renews still runs."""
         now = inputs.now
         events: list[dict[str, Any]] = []
+        renewed = self.state.press_out
+        if renewed:
+            taken = any(name not in inputs.failed for name in renewed)
+            self.state = replace(self.state, press_out=(), press_tries=0 if taken else self.state.press_tries)
         for role_name in inputs.failed:
             pressed = self._pressed(role_name)
+            if pressed and role_name in renewed and self.state.phase == "active":
+                tries = self.state.press_tries + 1
+                if tries < RENEW_PRESS_TRIES:
+                    why = "call_timeout" if role_name in inputs.timed_out else "service_failed"
+                    self.state = replace(
+                        self.state, press_tries=tries, renew=(*_without(self.state.renew, role_name), role_name),
+                    )
+                    events.append(_event(now, "not_taken", role_name, why=why, again=tries))
+                    continue
+                self.state = replace(self.state, press_tries=0)
             if self.state.pending == role_name or role_name in self.state.in_flight or pressed:
                 entity_id = self.state.entities.get(role_name)
                 if entity_id is not None:

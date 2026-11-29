@@ -122,3 +122,69 @@ def test_a_solax_hand_back_whose_presses_are_taken_presses_once() -> None:
         ("power_control", "Disabled"), ("trigger", True), ("active_power", 0.0), ("autorepeat", 0.0),
     ]
     assert [event["clean"] for event in events(results, "handed_back")] == [True]
+
+
+# --- a renewal's press that fails ----------------------------------------------------------------------------------
+
+
+def _at_the_renewal(how: str) -> tuple[Executor, FakeBattery, Any, list[Any]]:
+    """A grid charge up to its first renewal (a quarter of an hour in), whose press fails: the look that pressed."""
+    executor, battery, now = _solax_charging()
+    setattr(battery, how, {"trigger"})
+    for _ in range(_looks(900.0)):
+        now, results = run(executor, battery, now, 1, "grid_charge", 5.0)
+        if _presses(results):
+            assert events(results, "renew") or executor.state.phase == "active"
+            return executor, battery, now, results
+    raise AssertionError("no renewal was pressed")
+
+
+def _again(executor: Executor, battery: FakeBattery, now: Any, looks: int) -> tuple[Any, list[Any]]:
+    """The next looks, each told of the last one's failed calls."""
+    results: list[Any] = []
+    for _ in range(looks):
+        now, more = run(executor, battery, now, 1, "grid_charge", 5.0, failed=battery.failed, timed_out=battery.timed_out)
+        results += more
+    return now, results
+
+
+@pytest.mark.parametrize("how", ["raises", "times_out"])
+def test_a_renewals_press_that_fails_is_pressed_again_at_the_next_look_and_the_charge_goes_on(how: str) -> None:
+    executor, battery, now, _results = _at_the_renewal(how)
+    setattr(battery, how, set())
+    _now, results = _again(executor, battery, now, 6)
+    assert written(results) == [("trigger", True)] and bool(results[0].ops), "pressed again in the very next look"
+    assert not events(results, "hand_back") and executor.state.phase == "active" and executor.state.blocked is None
+    assert battery.sent["power_control"] == "Enabled Battery Control"
+
+
+@pytest.mark.parametrize(("how", "reason"), [
+    ("raises", "write_not_taken:trigger:service_failed"), ("times_out", "call_timeout:trigger"),
+])
+def test_a_renewals_press_that_fails_three_times_within_a_minute_is_handed_back_as_a_call_that_failed(
+    how: str, reason: str
+) -> None:
+    executor, battery, now, first = _at_the_renewal(how)
+    _now, results = _again(executor, battery, now, 6)
+    tries = [op for result in [*first, *results] for op in result.ops if op.role == "trigger" and not op.restore]
+    assert len(tries) == 3
+    began = next(index for index, result in enumerate(results) if events([result], "hand_back"))
+    assert [event["reason"] for event in events(results, "hand_back")] == [reason] and (began + 1) * 10 <= 60
+    # A quarter of an hour of the half-hour lease is still left when it is handed back.
+    assert executor.watchdog_s >= 1800
+
+
+def test_after_the_trigger_was_given_up_the_later_tries_send_disabled_whatever_the_integration_then_holds() -> None:
+    """The press sends what the integration holds. By the time it is tried again (a quarter of an hour later, or after
+    a restart of Home Assistant) the select may hold another value: it is read, and written again, before the press."""
+    executor, battery, now = _solax_charging()
+    battery.raises = {"trigger"}
+    while executor.state.phase != "blocked":
+        now, _results = run(executor, battery, now, 1, None, failed=battery.failed)
+    assert executor.state.blocked == "restore_failed:trigger"
+    battery.states["power_control"] = "Enabled Battery Control"
+    battery.raises = set()
+    _now, results = run(executor, battery, now, _looks(BLOCKED_RESTORE_S) + 6, None)
+    assert written(results) == [("power_control", "Disabled"), ("trigger", True)]
+    assert battery.sent["power_control"] == "Disabled" and battery.sent["active_power"] == "0"
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
