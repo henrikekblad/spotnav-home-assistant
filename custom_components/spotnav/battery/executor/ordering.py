@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from ..commands import BrandControl, Native, reading
+from ..commands import NORMAL, BrandControl, Native, reading
 from ..plan_model import ACTION_GRID_CHARGE
 from .helpers import _event, _for_fuse, _owed
 from .state import ExecInputs, ExecState
@@ -143,7 +143,8 @@ class Ordering:
             # what a hand-back would write to it.
             wanted = state.target.get(before)
             if wanted is None and before in state.given_up:
-                wanted = self._normal_value(before)
+                found = state.restore_values.get(before) if self.control.role(before).restored else None
+                wanted = found if found is not None else NORMAL.get(self.control.brand, {}).get(before)
             if wanted is None:
                 continue
             role, read = self.control.role(before), inputs.reads.get(before)

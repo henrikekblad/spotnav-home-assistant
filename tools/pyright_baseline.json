@@ -74,7 +74,7 @@
   "custom_components/spotnav/battery/executor/renewal.py": 15,
   "custom_components/spotnav/battery/executor/rules.py": 58,
   "custom_components/spotnav/battery/executor/state.py": 1,
-  "custom_components/spotnav/battery/executor/writer.py": 20,
+  "custom_components/spotnav/battery/executor/writer.py": 14,
   "custom_components/spotnav/battery/monitor.py": 5,
   "custom_components/spotnav/battery/plan_runtime.py": 11,
   "custom_components/spotnav/battery/plan_shadow.py": 6,

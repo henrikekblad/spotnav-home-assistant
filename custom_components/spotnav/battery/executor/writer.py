@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..commands import Native, Role, reading
+from ..commands import BrandControl, Native, Role, reading
 from ..ledger import READBACK_DEADLINE_S, same
 from .const import FUSE_AWAIT_S
 from .helpers import _for_fuse, _writes_today
@@ -16,6 +16,9 @@ from .values import _tolerance, restore_order
 
 class Writer:
     """The writes. A mixin of `Executor`, on its state, control and ledger."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
 
     def _capped(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the day's write cap holds this write back (a restore, a peak cover and a watchdog renewal never
