@@ -94,6 +94,7 @@ from .log_buffer import attach_log_buffer
 from .execution.charger_handback import async_forget_handed_back, async_hand_back_charger
 from .execution.auto_execution import AutoExecutor, pause_blocks_execution
 from .execution.controller import async_remove_controller_store, ChargingController
+from .execution.promises_runtime import ChargerPromises, read_facts
 from .execution.min_soc_floor import FloorInputs, MinSocFloor
 from .execution.solar_execution import (
     async_rebind_solar_execution,
@@ -548,6 +549,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
     _async_start_session_recorder(hass, entry, data, controller)
     # Still no register: take the charger's own as soon as its integration registers or reports one.
     async_watch_for_register(hass, entry, controller)
+    await _async_start_promises(hass, entry, data)
     await _async_start_notifier(hass, entry, data, controller)
     await _async_start_identifier(hass, entry, data, controller)
     # A charger the flow was asked to add to the site joins it now that its entry id exists.
@@ -659,6 +661,13 @@ async def _async_start_notifier(
     await notifier.async_load()
     entry.async_on_unload(notifier.async_shutdown)
     notifier.async_start(data.preview)
+
+
+async def _async_start_promises(hass: HomeAssistant, entry: ChargerConfigEntry, data: ChargerData) -> None:
+    """What must not happen at the charger, counted for the diagnostics (`execution/promises_runtime.py`)."""
+    promises = data.promises = ChargerPromises(hass, entry.entry_id, lambda now: read_facts(data, now))
+    entry.async_on_unload(promises.async_shutdown)
+    await promises.async_start()
 
 
 async def _async_start_debug_day(
@@ -1143,6 +1152,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await ChargerNotifier.async_remove_stored(hass, entry.entry_id)
     await OwnershipCoverage.async_remove_stored(hass, entry.entry_id)
     await ChargerDay.async_remove_stored(hass, entry.entry_id)
+    await ChargerPromises.async_remove_stored(hass, entry.entry_id)
     await LearnedPowerStore.async_remove_stored(hass, entry.entry_id)
     await LearnedEnergyStore.async_remove_stored(hass, entry.entry_id)
     session_store = domain_data(hass).session_store

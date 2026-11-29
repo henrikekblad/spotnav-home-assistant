@@ -146,6 +146,12 @@ def _outside_pauses(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None
     return None if notifier is None else notifier.outside_pauses
 
 
+def _promises(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
+    data = charger_data(hass, entry_id)
+    promises = None if data is None else data.promises
+    return None if promises is None else promises.diagnostics()
+
+
 def _price_source(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     source = price_source_for(hass, entry_id)
     return None if source is None else source.diagnostics()
@@ -191,6 +197,9 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # quiet, the plan kept (`notifications/outside_pause.py`). The open one, today's and the total since the
         # start, those that lasted too long (then told as trouble) and the last ten.
         "outside_pauses": _outside_pauses(hass, entry.entry_id),
+        # What must not happen at the charger, judged afterwards from what did (`execution/promises.py`): how often
+        # per local day of the last 30 and the last ten in full. Counted only; null before the charger has started.
+        "promises": _promises(hass, entry.entry_id),
         "vehicle_identification": _identification(hass, entry.entry_id),
         # Each car's last wake for a reading (`vehicles/vehicle_wake.py`): when, through which integration, for which
         # charge end and its result, with whether the car has it turned on and its integration offers a wake now.
