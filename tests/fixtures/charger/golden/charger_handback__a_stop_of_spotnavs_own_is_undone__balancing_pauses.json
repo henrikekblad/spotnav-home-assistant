@@ -702,6 +702,8 @@ false
 "adapter.current._limiter._policy.state_is_not_setpoint": false,
 "adapter.current._limiter._policy.zero_pauses": true,
 "adapter.current._limiter._window": "<deque>",
+"adapter.current._sent_again": false,
+"adapter.current._sent_at": null,
 "adapter.current._single_charger": null,
 "adapter.current.entity_id": "number.charger_limit",
 "adapter.current.hass": "<HomeAssistant>",
@@ -945,6 +947,7 @@ null
 "adapter._last_current.outcome": "assigned",
 "adapter._last_current.reason": "session_start",
 "adapter._started_at": "2026-11-20T09:00:00+00:00",
+"adapter.current._sent_at": "2026-11-20T09:00:00+00:00",
 "adapter.current.last_written_a": 14,
 "adapter.pre_current.amps": 10,
 "adapter.pre_current.recorded": true

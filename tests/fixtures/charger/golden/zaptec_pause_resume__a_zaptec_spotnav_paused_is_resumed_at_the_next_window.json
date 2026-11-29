@@ -710,6 +710,8 @@ false
 "adapter.current._limiter._policy.state_is_not_setpoint": false,
 "adapter.current._limiter._policy.zero_pauses": true,
 "adapter.current._limiter._window": "<deque>",
+"adapter.current._sent_again": false,
+"adapter.current._sent_at": null,
 "adapter.current._single_charger": "<fn>",
 "adapter.current.entity_id": "number.zaptec_available_current",
 "adapter.current.hass": "<HomeAssistant>",

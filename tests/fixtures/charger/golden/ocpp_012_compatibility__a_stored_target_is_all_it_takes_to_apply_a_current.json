@@ -699,6 +699,8 @@ false
 "adapter.current._limiter._policy.state_is_not_setpoint": false,
 "adapter.current._limiter._policy.zero_pauses": false,
 "adapter.current._limiter._window": "<deque>",
+"adapter.current._sent_again": false,
+"adapter.current._sent_at": null,
 "adapter.current._target": "<fn>",
 "adapter.current.hass": "<HomeAssistant>",
 "adapter.current.last_written_a": null,
