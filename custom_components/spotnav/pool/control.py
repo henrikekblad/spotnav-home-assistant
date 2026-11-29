@@ -99,7 +99,9 @@ from ..loads.hold_part import (
     STATE_PAUSED,
     STATE_SEASON_CLOSED,
     HoldPart,
+    shown_name,
 )
+from ..notifications.safety import CASE_POOL_NO_FLOW, SafetyCase
 from .config import SHAPE_CLIMATE, SHAPES, PoolConfig, PoolHeatPump
 from .detect import CLOUD_DOMAINS
 from .plan import DEFAULT_CIRCULATION_KW, DEFAULT_HEAT_PUMP_KW
@@ -259,6 +261,9 @@ class PoolPart:
         # `_see`: one only watched may stand in heat all summer, idle).
         self.dial_written: float | None = None
         self.controls_pump = False
+        #: The interlock's off has not shown after its tries (`unverified`), until a reading says it is over (memory
+        #: only: after a restart the tries are made again first).
+        self._unverified = False
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -888,6 +893,27 @@ class PoolPart:
                 )
         return out
 
+    def unverified(self, now: datetime, pool: PoolConfig | None) -> SafetyCase | None:
+        """The heat pump may run without circulation and cannot be turned off, for the safety notices
+        (`notifications/safety.py`): the interlock's off (`_async_interlock`) has not shown after its tries
+        (`HoldPart.hard_failed`) and the pump still reads on. `None` while all is well, also after one lost answer.
+        Once it stands it stays until the pump reads off or the water moves again with no fault, so a pump that then
+        drops out is still told."""
+        pump = None if pool is None else pool.heat_pump
+        if pool is None or pump is None:
+            self._unverified = False
+            return None
+        if self.hp_read == "off" or (
+            self.hp_read is not None and self.circ_read == "on" and self._flow_ok(pool) and not self._faulted(pool, now)
+        ):
+            self._unverified = False
+        elif self.hp_read not in (None, "off") and self.hp.hard_failed(KEY_HP, now) == "off":
+            self._unverified = True
+        if not self._unverified:
+            return None
+        entity_id = pump.switch_id or pump.entity_id
+        return SafetyCase(CASE_POOL_NO_FLOW, shown_name(self.hass, entity_id), key=entity_id)
+
     def status(self, now: datetime, pool: PoolConfig) -> dict[str, dict[str, Any]]:
         return {
             "heat_pump": self.hp.status(now, enabled=pool.control_heat_pump, live=not self.hp_cloud(pool)),
@@ -918,6 +944,8 @@ class PoolSpaControl:
         self.spa = DeadlinePart(self, "spa")
         self.sauna = DeadlinePart(self, "sauna")
         self.former: list[Former] = []
+        #: What cannot be verified now, as of the last look (`safety_cases`).
+        self._unverified: tuple[SafetyCase, ...] = ()
         #: The settings the parts follow now (`_follow`).
         self._followed: HeatConfig | None = None
         self._closed = False
@@ -1267,6 +1295,7 @@ class PoolSpaControl:
             *((f"{item.kind} no longer chosen", partial(self._async_former, item, now)) for item in self.former),
             ("pool", lambda: self.pool.async_look(now, self._pool_block(config.pool), action)),
             ("spa", lambda: self.spa.async_look(now, self._deadline_block(config.spa))),
+            ("safety cases", lambda: self._async_judge(now, config)),
         )
         for name, look in looks:
             try:
@@ -1276,6 +1305,20 @@ class PoolSpaControl:
             except Exception:  # noqa: BLE001 - the next look tries again
                 _LOGGER.warning("SpotNav pool and spa control: a look at the %s failed", name, exc_info=True)
         self._save()
+
+    async def _async_judge(self, now: datetime, config: HeatConfig) -> None:
+        """What cannot be verified after this look's writes, the devices no longer chosen included."""
+        found = [
+            self.sauna.unverified(now, self._deadline_block(config.sauna)),
+            self.pool.unverified(now, self._pool_block(config.pool)),
+            self.spa.unverified(now, self._deadline_block(config.spa)),
+            *(item.part.unverified(now, item.part.own_config()) for item in self.former),
+        ]
+        self._unverified = tuple(case for case in found if case is not None)
+
+    def safety_cases(self, _now: datetime) -> tuple[SafetyCase, ...]:
+        """What the pool, the spa and the sauna cannot verify, as of the last look (`notifications/safety_notice.py`)."""
+        return self._unverified
 
     # ---- what the shadow, the shed order and the card read
 

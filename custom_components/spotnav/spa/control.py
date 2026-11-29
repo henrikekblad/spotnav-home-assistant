@@ -53,8 +53,10 @@ from ..loads.hold_part import (
     STATE_OFF,
     STATE_PAUSED,
     HoldPart,
+    shown_name,
 )
 from ..loads.short_cycle import CycleTrack
+from ..notifications.safety import CASE_SAUNA_ON, CASE_SPA_FROST, SafetyCase
 from ..pool.rules import HEATER_CYCLE, LOAD_SAUNA, LOAD_SPA, ON_OFF_WRITES_DAY, SETPOINT_WRITES_DAY
 from ..sauna.config import FAMILY_SAUNUM, SaunaConfig
 from .adapters import (
@@ -137,6 +139,9 @@ class DeadlinePart:
         self.dial_written: float | None = None
         #: The heater as read at each look, for the short-cycle guard (memory only: a restart holds nothing back).
         self._cycle = CycleTrack()
+        #: A hard rule's write has not shown after its tries (`unverified`), until a reading says it is over (memory
+        #: only: after a restart the tries are made again first).
+        self._unverified = False
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -630,6 +635,39 @@ class DeadlinePart:
             else:
                 out[LOAD_SPA_IDLE] = Offer(live=True, ready=on and warm, give_w=give if on else 0.0, drawing=on, why=None if on and warm else ("floor" if on else "off"))
         return out
+
+    def unverified(self, now: datetime, config: SpaConfig | SaunaConfig | None) -> SafetyCase | None:
+        """What SpotNav cannot verify on this device after its own tries (`HoldPart.hard_failed`), for the safety
+        notices (`notifications/safety.py`); `None` while all is well, also after one lost answer.
+
+        * **The spa**: the water is at or below the floor (`floor_heating`) and the floor's write (its heat on, or its
+          setpoint where that is the handle) has not shown after the tries.
+        * **The sauna**: SpotNav's off (the lock's, the longest run's, a stale plan's, a hand-back's) has not shown
+          after the tries and the sauna still reads on.
+
+        Once it stands it stays until a reading says it is over (the heat reads on or the water is past the floor's
+        margin; the sauna reads off or is no longer SpotNav's), so a device that then drops out is still told."""
+        route = None if config is None else route_of(config.family, config.entity_id)
+        if config is None or route is None:
+            self._unverified = False
+            return None
+        part = self.part
+        if isinstance(config, SpaConfig):
+            key = KEY_HEAT if route.heat is not None else KEY_SET
+            failed = part.hard_failed(key, now)
+            shows = self.heat_read == route.on if route.heat is not None else key not in part._hard  # noqa: SLF001
+            if not config.control or not self.floor_heating or shows:
+                self._unverified = False
+            elif failed is not None and (route.heat is None or failed == route.on):
+                self._unverified = True
+            return SafetyCase(CASE_SPA_FROST, shown_name(self.hass, config.entity_id)) if self._unverified else None
+        if (self.heat_read is not None and self.heat_read != route.on) or not part.held(KEY_HEAT).holds():
+            self._unverified = False
+        elif self.heat_read == route.on and part.hard_failed(KEY_HEAT, now) == route.off:
+            self._unverified = True
+        if not self._unverified:
+            return None
+        return SafetyCase(CASE_SAUNA_ON, shown_name(self.hass, config.entity_id), key=config.entity_id)
 
     def status(self, now: datetime, config: SpaConfig | SaunaConfig) -> dict[str, Any]:
         route = route_of(config.family, config.entity_id)
