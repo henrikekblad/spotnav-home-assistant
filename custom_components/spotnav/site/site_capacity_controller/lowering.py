@@ -28,6 +28,7 @@ from ..regulator import (
     is_import_overload,
     reading_unusable,
     RegulatorDecision,
+    unread_lowering,
 )
 from ..site_capacity import PhaseName, PHASES, SiteCapacityResult
 from .decide.overload import (
@@ -43,7 +44,7 @@ from .decide.overload import (
     reads_from_charger,
     write_must_lower,
 )
-from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
+from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
 if TYPE_CHECKING:
     from .host import SiteHost as _Host
@@ -132,7 +133,35 @@ class Lowering(_Host):
                 charger_entry_id, charger_controller, decision, fresh, damper, damper.last_written_a
             )
             return
+        if self._unread_pause_held_for_export(charger_entry_id, decision, fresh, max_age_s):
+            # Its own reading cannot be used and a phase is over on import, but a phase that nets to export has no
+            # room for its whole current: it cannot be lowered, and pausing it might overload that phase. Said once.
+            self._log_active_control_outcome(
+                charger_entry_id, decision, outcome="held", detail="pause_no_room_on_export"
+            )
+            return
         self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="switch_only_kept")
+
+    def _unread_pause_held_for_export(
+        self, charger_entry_id: str, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float
+    ) -> bool:
+        """Whether a switch-only charger with no decision for its unusable reading would have been paused but for a
+        phase that nets to export (`regulator.unread_lowering`): a charger whose current is set gets the decision on
+        the same readings."""
+        if decision.proposed_current_a is not None or decision.reason != REASON_CHARGER_MEASUREMENT_UNUSABLE:
+            return False
+        request = next(
+            (r for r in self._build_requests(credit=False) if r.charger_entry_id == charger_entry_id), None
+        )
+        phases = None if request is None else request.phases_used()
+        if request is None or not phases or fresh.state != "observing":
+            return False
+        return (
+            unread_lowering(
+                site_result=fresh, request=replace(request, switch_only=False), phases=phases, max_age_s=max_age_s
+            )
+            is not None
+        )
 
     async def _async_pause_switch_only(
         self,
@@ -320,8 +349,8 @@ class Lowering(_Host):
 
     def _forget_ended_waits(self) -> None:
         """Once a recompute has decided: drop a wait that is over. A charger seen drawing above what was written
-        (`_drawn_above`) that now reads within a step of it follows, and one whose reading cannot be used
-        (`_unread_lowered_at`) that is no longer at its minimum was written anew. Either is also dropped once no
+        (`_drawn_above`) that now reads within a step of it follows. That one, and the wait at its minimum of a
+        charger whose reading cannot be used (`_unread_lowered_at`), is dropped once no
         overload's pass has looked at it for `IN_FLIGHT_S`: that overload is over, and the next gives the car its whole
         time again. A single recompute within the limit drops nothing, or a dip in the load more often than the wait
         is long would keep the stop away for good."""
@@ -333,14 +362,11 @@ class Lowering(_Host):
             if follows or now - seen.seen_at > IN_FLIGHT_S:
                 del self._drawn_above[charger_entry_id]
         for charger_entry_id in list(self._unread_lowered_at):
-            written_a = self._last_written_a(charger_entry_id)
+            # Never by what the damper has on record: a step the charger refused because it carries its minimum
+            # already leaves no write there, and the wait must run on. A charger written anew starts its wait anew
+            # where that is written (`_async_apply_unread_lowering`).
             seen_at = self._unread_over_seen_at.get(charger_entry_id)
-            if (
-                written_a is None
-                or written_a > self._minimum_setpoint(charger_entry_id)
-                or seen_at is None
-                or now - seen_at > IN_FLIGHT_S
-            ):
+            if seen_at is None or now - seen_at > IN_FLIGHT_S:
                 del self._unread_lowered_at[charger_entry_id]
                 self._unread_over_seen_at.pop(charger_entry_id, None)
 

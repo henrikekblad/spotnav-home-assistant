@@ -415,6 +415,8 @@ class SiteCapacityController(
         # or stopped whose reading has not come back since (held: resumed only with room for all they ask for, their
         # notice kept).
         self._unread_over_seen_at: dict[str, float] = {}
+        # The reading of a phase that nets to export (when it was taken) the last step of such a charger was made on.
+        self._unread_stepped_on: dict[str, float] = {}
         self._unread_held: set[str] = set()
         # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
         self._drawn_above: dict[str, DrawnAbove] = {}

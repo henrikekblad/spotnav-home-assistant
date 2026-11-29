@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from dataclasses import replace
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
 
@@ -36,7 +37,7 @@ from ...const import (
     DEFAULT_MAX_AGE_S,
     DOMAIN,
 )
-from ...execution.controller import ChargingController, REGULATED_STOPPED
+from ...execution.controller import ChargingController, REGULATED_SHUT_DOWN, REGULATED_STOPPED, REGULATED_STOPPING
 from ...runtime import controller_for
 from ..measurement_source import PhaseMeasurementSource, source_from_dict
 from ..regulator import (
@@ -50,7 +51,14 @@ from ..regulator_damping import DampingDecision
 from ..site_capacity import DirectPhaseMeasurement, PhaseName, PHASES, SiteCapacityResult
 from ..step_guard import IN_FLIGHT_S, STILL_OVER_S
 from .const import START_CREDIT_S, UNREAD_STOP_CAUSE, UNREAD_TOLD_AFTER_S
-from .decide.overload import known_idle, phase_read_at, unread_fits_export, unread_over_phases, unread_still_over
+from .decide.overload import (
+    known_idle,
+    phase_read_at,
+    unread_fits_export,
+    unread_over_phases,
+    unread_step_a,
+    unread_still_over,
+)
 from .helpers import _source_entity_ids
 
 if TYPE_CHECKING:
@@ -165,7 +173,7 @@ class Unread(_Host):
                 # of its request) and is told: so it is after a restart, which remembers neither.
                 self._unread_since.pop(charger_entry_id, None)
                 if any(measured.get(phase).value is None for phase in phases):
-                    self._hold_unread(charger_entry_id)
+                    self._hold_unread(charger_entry_id, no_number=True)
                 continue
             # Silent as its entities say, not only unchanged: a value its sensor keeps reporting is no fault to find.
             silent: list[PhaseName] = [
@@ -185,14 +193,18 @@ class Unread(_Host):
                 self._unread_told.add(charger_entry_id)
                 self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, silent))
 
-    def _hold_unread(self, charger_entry_id: str) -> None:
-        """This rule lowered or stopped the charger, or holds its paused charge with no number to read: held from now
-        (`_unread_held`), and its notice raised at once, however short the reading has been away. Once per charge: a
-        sensor that comes and goes is not told at every return."""
-        self._unread_held.add(charger_entry_id)
-        if charger_entry_id in self._unread_told or charger_entry_id in self._unread_issues:
+    def _hold_unread(self, charger_entry_id: str, *, no_number: bool = False) -> None:
+        """This rule lowered or stopped the charger, or holds its paused charge with no number to read (`no_number`):
+        held from now (`_unread_held`). Its notice is raised whenever it becomes held, however short the reading has
+        been away and whatever the charge was told of before; only a notice that already stands is not raised again.
+        It names the sensors of the phases the charger draws on that cannot be used; with `no_number`, those that
+        show no number at all (a paused charge point's other values are merely old)."""
+        if charger_entry_id in self._unread_held:
             return
+        self._unread_held.add(charger_entry_id)
         self._unread_told.add(charger_entry_id)
+        if charger_entry_id in self._unread_issues:
+            return
         wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}
         source = source_from_dict(wiring.get(CONF_MEASURED_CURRENT_SOURCE))
         # As the regulator reads it: the phases it draws on, a flat 0 A aged by its sensor's reports.
@@ -203,17 +215,20 @@ class Unread(_Host):
         if source is None or request is None or measured is None:
             return
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        unusable: list[PhaseName] = [
-            phase for phase in request.phases_used() or PHASES if reading_unusable(measured.get(phase), max_age_s)
+        failing: list[PhaseName] = [
+            phase
+            for phase in request.phases_used() or PHASES
+            if (measured.get(phase).value is None if no_number else reading_unusable(measured.get(phase), max_age_s))
         ]
-        self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, unusable))
+        self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, failing))
 
     def _raise_unread_issue(self, charger_entry_id: str, entity_ids: list[str]) -> None:
         charger = self.hass.config_entries.async_get_entry(charger_entry_id)
         sensors = ", ".join(entity_ids)
         _LOGGER.warning(
-            "SpotNav site %s load balancing: charger %s charges but its own current cannot be read (%s); it is not "
-            "regulated until it reads again, and lowered to its minimum if the main fuse is overloaded meanwhile",
+            "SpotNav site %s load balancing: the own current of charger %s cannot be read (%s); it is not regulated "
+            "until it reads again. If the main fuse is overloaded meanwhile it is lowered to its minimum, then paused, "
+            "and a paused charge is resumed once there is room for all it asks for",
             self.entry_id,
             charger_entry_id,
             sensors,
@@ -264,6 +279,8 @@ class Unread(_Host):
 
         Above its minimum, or at a current not known here, it is lowered to the minimum at once, as a lowering the
         fuse needs: a charger that will not take it is stopped (`ChargingController.async_apply_regulated_current`).
+        Where a phase that nets to export has less room than that step takes off, it is lowered as far as the room
+        allows (`decide.overload.unread_step_a`), and again at the next pass.
         At its minimum, the site's reading is given `STILL_OVER_S` to show the overload gone (`IN_FLIGHT_S` where its
         value never changes); one taken later that still shows it stops the charge as a refused lowering is stopped (`UNREAD_STOP_CAUSE`), and the regulator's
         resume gives it back under its own rules. The wait is dropped by the first recompute that asks for no such
@@ -317,24 +334,48 @@ class Unread(_Host):
         if not self._active_control_allowed() or self._closed:
             return
         self._unread_over_seen_at[charger_entry_id] = now
-        lowering = previous_setpoint is None or previous_setpoint > minimum
+        # What it is lowered from: what the site wrote; with nothing on record (a restart), what the charger itself
+        # carries, read from it now; only with neither, all it asks for. A charger found at its minimum goes on to
+        # the wait and the stop below.
+        from_a = previous_setpoint
+        if from_a is None:
+            from_a = await charger_controller.async_carried_a()
+            if not self._active_control_allowed() or self._closed:
+                return
+        if from_a is None:
+            from_a = next((basis.requested_current_a for basis in decision.basis.values()), None)
+        lowering = from_a is None or from_a > minimum
         if lowering:
-            requested = next((basis.requested_current_a for basis in decision.basis.values()), None)
-            from_a = previous_setpoint if previous_setpoint is not None else requested
-            if from_a is None or not unread_fits_export(decision, fresh.measured_margin_a, max(0.0, from_a - minimum)):
-                # A phase that nets to export has no room for what the step takes off: kept where it is, said once.
+            setpoint = (
+                float(minimum)
+                if from_a is None
+                else unread_step_a(decision, fresh.measured_margin_a, from_a=from_a, minimum_a=float(minimum))
+            )
+            if setpoint is None:
+                # A phase that nets to export has no room for even an amp off the charger: kept where it is, said once.
                 self._log_active_control_outcome(
                     charger_entry_id, decision, outcome="held", detail="step_no_room_on_export"
                 )
                 return
-            damper.record_write(float(minimum))
+            # One reading of the phase that exports, one step: its room was reckoned with the charger's draw before
+            # the last step, and a second step on the same reading would count that room twice.
+            exporting = [phase for phase, basis in decision.basis.items() if basis.direction == "net_export"]
+            export_read_at = min(
+                (at for at in (self._phase_read_at(fresh, phase) for phase in exporting) if at is not None), default=None
+            )
+            stepped_on = self._unread_stepped_on.get(charger_entry_id)
+            if stepped_on is not None and export_read_at is not None and export_read_at <= stepped_on:
+                self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="held_same_reading")
+                return
+            at_minimum = setpoint <= minimum
+            damper.record_write(setpoint)
             write = await self._async_write_regulated(
                 charger_entry_id,
                 charger_controller,
-                decision,
+                decision if at_minimum else replace(decision, proposed_current_a=setpoint),
                 damper,
-                DampingDecision(True, float(minimum), "urgent"),
-                minimum,
+                DampingDecision(True, setpoint, "urgent"),
+                minimum if at_minimum else int(setpoint),
                 previous_setpoint,
                 None,
                 site_read_at=site_read_at,
@@ -342,13 +383,23 @@ class Unread(_Host):
             if write.written or write.outcome == REGULATED_STOPPED:
                 self._hold_unread(charger_entry_id)
                 self._note_cut_reading(charger_entry_id, site_read_at, phases_read_at)
-                if write.written:
+                if write.written and export_read_at is not None:
+                    self._unread_stepped_on[charger_entry_id] = export_read_at
+                if write.written and at_minimum:
                     # At its minimum from now: the site's readings after this say whether that was enough.
                     self._unread_lowered_at[charger_entry_id] = now
                 else:
                     self._unread_lowered_at.pop(charger_entry_id, None)
                 return
-            # Held: the charger carries no more than its minimum already, so the wait runs from when that was found.
+            if not at_minimum:
+                # A step part of the way that was not taken: asked again at the next pass. Refused by the charger with
+                # no stop, it carries no more than that already (`ChargingController.async_apply_regulated_current`),
+                # so the next step is reckoned from there.
+                if write.code not in (REGULATED_STOPPING, REGULATED_SHUT_DOWN, "stop_failed"):
+                    damper.record_write(setpoint)
+                return
+            # Held: the charger carries no more than its minimum already, so the wait runs from when that was found
+            # (and on, whatever the damper has on record: `_forget_ended_waits`).
         lowered_at = self._unread_lowered_at.setdefault(charger_entry_id, now)
         if not unread_still_over(
             lowered_at=lowered_at,

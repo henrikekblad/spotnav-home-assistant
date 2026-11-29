@@ -193,6 +193,7 @@ class ActiveControl(_Host):
         self._drawn_above.clear()
         self._unread_lowered_at.clear()
         self._unread_over_seen_at.clear()
+        self._unread_stepped_on.clear()
         self._unread_held.clear()
         self._written_at.clear()
         self._regulated_writes.clear()

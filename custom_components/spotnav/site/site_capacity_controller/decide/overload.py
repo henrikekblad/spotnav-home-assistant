@@ -111,6 +111,27 @@ def unread_fits_export(
     return True
 
 
+def unread_step_a(
+    decision: RegulatorDecision,
+    measured_margin_a: Mapping[PhaseName, float | None],
+    *,
+    from_a: float,
+    minimum_a: float,
+) -> float | None:
+    """What the step toward the minimum of a charger whose own reading cannot be used is written as: the minimum, or,
+    where a phase that nets to export has less room than that step takes off, as far down as that room allows (whole
+    amps, never below the minimum); `None` where it allows no amp at all, or its room is not known. The next pass
+    steps again from what was written."""
+    rooms = [measured_margin_a.get(phase) for phase, basis in decision.basis.items() if basis.direction == "net_export"]
+    if any(room is None for room in rooms):
+        return None
+    room = min((room for room in rooms if room is not None), default=None)
+    if room is None or from_a - room <= minimum_a:
+        return minimum_a
+    setpoint = float(math.ceil(from_a - max(0.0, room) - 1e-9))
+    return setpoint if setpoint < from_a else None
+
+
 @dataclass(frozen=True, slots=True)
 class DrawnAbove:
     """A charger seen drawing a step or more above what was written to it, in an overload: since when it has been

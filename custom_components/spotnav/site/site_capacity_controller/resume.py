@@ -209,8 +209,10 @@ class Resume(_Host):
         ):
             return False
         margins = [fresh.measured_margin_a.get(phase) for phase in phases]
-        needed_a = float(requested) if unread else min_current_a
-        if any(margin is None for margin in margins) or min(margins) < needed_a + 1.0:
+        # One amp above its minimum, so a resume at the minimum does not flap. Room for its whole request needs none:
+        # the site's safety margin is in the margins already, and a 16 A request on a 16 A fuse could never have it.
+        needed_a = float(requested) if unread else min_current_a + 1.0
+        if any(margin is None for margin in margins) or min(margins) < needed_a:
             self._resume_ready_since.pop(charger_entry_id, None)
             return False
         since = self._resume_ready_since.setdefault(charger_entry_id, now)

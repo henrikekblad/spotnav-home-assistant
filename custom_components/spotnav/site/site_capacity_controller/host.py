@@ -206,6 +206,7 @@ class SiteHost(Protocol):
     _unread_lowered_at: dict[str, float]
     _unread_over_seen_at: dict[str, float]
     _unread_since: dict[str, float]
+    _unread_stepped_on: dict[str, float]
     _unread_told: set[str]
     _written_at: dict[str, float]
     _yield_now: Callable[[], float]
@@ -579,7 +580,7 @@ class SiteHost(Protocol):
     def _hold_to_import_target(self, decisions: dict[str, RegulatorDecision], requests: Sequence[ChargerRequest], voltage_by_phase: Mapping[PhaseName, float | None], max_age_s: float) -> dict[str, RegulatorDecision]:
         ...
 
-    def _hold_unread(self, charger_entry_id: str) -> None:
+    def _hold_unread(self, charger_entry_id: str, *, no_number: bool=...) -> None:
         ...
 
     def _hour_feed_part(self, part: str, run: Callable[[], object]) -> None:
@@ -928,6 +929,9 @@ class SiteHost(Protocol):
         ...
 
     def _undrawn_a(self, tables: Sequence[dict[str, tuple[float, tuple[PhaseName, ...], float]]], *, exclude: str | None) -> dict[PhaseName, float]:
+        ...
+
+    def _unread_pause_held_for_export(self, charger_entry_id: str, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float) -> bool:
         ...
 
     def _update_charge_writers(self) -> None:

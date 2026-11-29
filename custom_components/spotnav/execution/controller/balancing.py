@@ -240,6 +240,11 @@ class Balancing(ChargerHost):
         """Whether the charger itself shows a lowering to `amps` as taken (`CurrentPath.reports_lowering`)."""
         return self.adapter.current.reports_lowering(int(math.floor(amps + 1e-9)))
 
+    async def async_carried_a(self) -> float | None:
+        """The highest current the charger may carry now, read from it (`_async_known_carried_a`: a few seconds at
+        most); `None` when it cannot say. For the site, where it has nothing on record of its own (a restart)."""
+        return await self._async_known_carried_a()
+
     async def async_stop_refused_lowering(self, cause: str) -> RegulatedWrite:
         """Stop the charge as a refused lowering the fuse needs is stopped (`safety_stop`), on the site's word: it
         sees what this charger's write path cannot. A lowering the charger reports as taken while the car goes on

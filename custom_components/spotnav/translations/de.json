@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "Der Strom von {charger} kann nicht gelesen werden",
-      "description": "SpotNav kann nicht lesen, was **{charger}** beim Laden zieht: Der Stromsensor liefert keinen brauchbaren Wert ({sensor}). Das Lastmanagement kann die Ladestation währenddessen nicht regeln. Wird die Hauptsicherung überlastet, wird die Ladestation auf ihren niedrigsten Strom gesenkt und pausiert, wenn das nicht reicht. Sie bleibt dann auf ihrem niedrigsten Strom oder pausiert, und ein pausierter Ladevorgang wird fortgesetzt, sobald Platz für den gesamten angeforderten Strom ist. Prüfe, ob die Integration des Sensors läuft, oder wähle in den Einstellungen des Standorts in der SpotNav-Karte einen anderen Sensor für den Strom der Ladestation. Diese Meldung verschwindet von selbst, sobald der Sensor wieder liest oder das Auto abgesteckt wird."
+      "description": "SpotNav kann nicht lesen, was **{charger}** zieht: Der Stromsensor liefert keinen brauchbaren Wert ({sensor}). Das Lastmanagement kann die Ladestation währenddessen nicht regeln. Wird die Hauptsicherung überlastet, wird die Ladestation auf ihren niedrigsten Strom gesenkt und pausiert, wenn das nicht reicht. Sie bleibt dann auf ihrem niedrigsten Strom oder pausiert, und ein pausierter Ladevorgang wird fortgesetzt, sobald Platz für den gesamten angeforderten Strom ist. Prüfe, ob die Integration des Sensors läuft, oder wähle in den Einstellungen des Standorts in der SpotNav-Karte einen anderen Sensor für den Strom der Ladestation. Diese Meldung verschwindet von selbst, sobald der Sensor wieder liest, spätestens wenn das Auto abgesteckt wird."
     }
   },
   "exceptions": {

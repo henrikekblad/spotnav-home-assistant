@@ -16,7 +16,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.spotnav.const import CHARGER_CURRENT_UNREAD_ISSUE, DOMAIN
@@ -36,6 +36,7 @@ FORMS: dict[str, tuple[str, str, str]] = {
     "unchanged_silent": ("silent",) * 3,
     "unchanged_reported": ("same",) * 3,
     "one_of_three_unavailable": ("ok", "unavailable", "ok"),
+    "one_unavailable_the_others_silent": ("silent", "unavailable", "silent"),
 }
 
 
@@ -541,28 +542,34 @@ async def test_at_its_minimum_the_stop_asks_a_phase_that_exports_for_room_for_th
     assert halo.written() == ["1.6,2.10"]
 
 
-async def test_the_step_to_the_minimum_waits_for_room_on_a_phase_that_exports(
+async def test_the_step_goes_as_far_as_a_phase_that_exports_has_room_for(
     hass: HomeAssistant, monkeypatch: Any, freezer: Any
 ) -> None:
-    """16 A written, L2 exporting with 5 A of room: taking 10 A off would overload it, so the step is held (said
-    once) while that lasts, and goes out when L2 has the room."""
-    halo = await _charging_at_16(hass, monkeypatch, freezer, "step")
+    """The reviewer's example on this 20 A fuse (25 A there: L1 importing 27 A, L2 exporting 20 A): L3 imports 22 A,
+    L2 exports 15 A, so it has 5 A of room. 16 A is written; taking 10 A off would overload L2, so 5 A is taken off:
+    11 A, at once, not nothing. With no room for an amp the step is held, said once."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "partial")
     for look in range(10):
         await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0, l2=-15.0)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=6.0, l2=-15.0)
+    assert _reason(halo) == UNREAD
+    assert halo.written() == ["1.11,2.10"], "held whole, or written past the room on L2"
+    assert halo.turn_off == [] and _notice(hass, halo) is not None
+
+    halo.configure.clear()
     since = len(halo.log())
-    for look in range(4):
-        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0, l2=-15.0)
+    for look in range(1, 5):  # the car at 11 A, the house up again, and L2 at the limit: no amp of room
+        await _look(hass, freezer, halo, look, form="unavailable", car=11.0, house=12.0, l2=-19.8)
     assert halo.written() == [] and halo.turn_off == [] and _reason(halo) == UNREAD
     assert len([e for e in halo.log()[since:] if e.get("detail") == "step_no_room_on_export"]) == 1
-    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0, l2=-9.0)
-    assert halo.written() == ["1.6,2.10"]
 
 
-async def test_a_sensor_that_comes_and_goes_is_told_once_per_charge(
+async def test_a_sensor_that_comes_and_goes_is_told_each_time_the_rule_takes_hold(
     hass: HomeAssistant, monkeypatch: Any, freezer: Any
 ) -> None:
     """The rule lowers the charger (told), the sensor reads again (the notice goes), then it is away again and the
-    rule lowers again: no second notice in the same charge."""
+    rule lowers again: the charger is held again, and that is never silent, whatever the charge was told before.
+    While the notice stands nothing is raised again."""
     halo = await _charging_at_16(hass, monkeypatch, freezer, "flaps")
     for look in range(10):
         await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
@@ -579,7 +586,12 @@ async def test_a_sensor_that_comes_and_goes_is_told_once_per_charge(
     halo.configure.clear()
     await _look(hass, freezer, halo, 0, form="one_of_three_unavailable", car=16.0, house=12.0)
     assert halo.written() == ["1.6,2.10"], "the rule still acts"
-    assert _notice(hass, halo) is None, "told once per charge"
+    notice = _notice(hass, halo)
+    assert notice is not None, "held again with no notice"
+    assert notice.translation_placeholders["sensor"] == f"sensor.{halo.prefix}_l2"
+    created = notice.created
+    await _look(hass, freezer, halo, 1, form="one_of_three_unavailable", car=6.0, house=12.0)
+    assert _notice(hass, halo).created == created  # type: ignore[union-attr]
 
 
 @pytest.mark.parametrize("form", ["unavailable", "one_of_three_unavailable"])
@@ -626,3 +638,149 @@ async def test_a_paused_switch_only_charger_is_resumed_only_with_room_for_its_wh
         if world.starts("b") > starts:
             break
     assert world.starts("b") == starts + 1, "never resumed"
+
+
+# -- the third review
+
+
+async def _nothing_on_record(hass: HomeAssistant, halo: _Halo) -> None:
+    """The site loaded anew, as after a restart: nothing is on record of what it wrote to the charger."""
+    assert await hass.config_entries.async_reload(halo.site)
+    await hass.async_block_till_done()
+    halo.controller = controller_of(hass, halo.site)
+    halo.controller._yield_now = halo.clock  # noqa: SLF001
+    halo.controller._damper_for(halo.charger.entry_id).forget_write(None)  # noqa: SLF001
+    halo.configure.clear()
+
+
+def _refuse_writes(hass: HomeAssistant) -> list[ServiceCall]:
+    refused: list[ServiceCall] = []
+
+    async def configure(call: ServiceCall) -> None:
+        refused.append(call)
+        raise TimeoutError
+
+    hass.services.async_register("ocpp", "configure", configure)
+    return refused
+
+
+async def test_after_a_restart_a_charger_that_carries_its_minimum_is_still_stopped(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """Lowered to 6 A by the rule, then the site is loaded anew: nothing is on record of what was written, and the
+    charge point takes no write. The car draws on and the site stays over. The charge point is read: it carries its
+    6 A, so it is at its minimum, no lowering is asked of it, and the charge is stopped 30 s later."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "carries_min")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0)
+    assert halo.written() == ["1.6,2.10"]
+    await _nothing_on_record(hass, halo)
+    halo.cc.adapter.current.last_written_a = None
+    refused = _refuse_writes(hass)
+    for look in range(1, 12):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0)
+        if halo.turn_off:
+            break
+    assert len(halo.turn_off) == 1, "28 A on a 20 A fuse for nearly three minutes, never stopped"
+    assert look <= 4 and refused == []
+
+
+async def test_a_step_the_charger_refuses_because_it_carries_its_minimum_does_not_start_the_wait_anew(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """The site has 16 A on record; the charge point was restarted, carries 6 A and takes no write. The step to the
+    minimum is refused at every look and held (it carries no more already), which leaves the 16 A on record. The
+    wait at the minimum must run on through that: stopped 30 s after it was first found there."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "refuses")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
+    await hass.services.async_call(
+        "ocpp", "configure", {"devid": halo.prefix, "ocpp_key": "AssignedCurrent", "value": "1.6,2.10"}, blocking=True
+    )
+    halo.configure.clear()
+    halo.cc.adapter.current.last_written_a = None
+    refused = _refuse_writes(hass)
+    for look in range(12):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0)
+        if halo.turn_off:
+            break
+    assert refused, "the step was asked for"
+    assert len(halo.turn_off) == 1, "28 A on a 20 A fuse for three minutes: the wait began anew at every look"
+    assert look <= 3
+
+
+async def test_after_a_restart_the_stop_of_a_charger_at_its_minimum_asks_an_exporting_phase_for_the_minimum_only(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """At its 6 A minimum, the site loaded anew, L2 exporting with 7 A of room. Reckoned from all it asks for, the
+    step would need 10 A of room and be held for good; reckoned from the 6 A it carries, it is at its minimum, and
+    the stop fits."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "at_min_export")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0, l2=-8.0)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0, l2=-8.0)
+    assert halo.written() == ["1.6,2.10"]
+    await _nothing_on_record(hass, halo)
+    for look in range(1, 8):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0, l2=-13.0)
+        if halo.turn_off:
+            break
+    assert len(halo.turn_off) == 1, halo.log()[-1].get("detail")
+
+
+async def test_a_stopped_charge_is_resumed_with_room_for_exactly_its_whole_request(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """16 A asked for and 16.5 A of room: resumed. The site's own safety margin is in that room already; an amp on
+    top would mean a 16 A request on a 16 A fuse is never resumed."""
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, "exact", "unavailable")
+    starts = len(halo.turn_on)
+    for look in range(80):
+        await _look(hass, freezer, halo, look, form="unavailable", car=0.0, house=3.5)
+        if len(halo.turn_on) > starts:
+            break
+    assert len(halo.turn_on) == starts + 1, "never resumed with room for all it asks for"
+
+
+async def test_after_a_reload_the_notice_of_a_paused_charge_names_only_the_sensor_with_no_number(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """Paused, the charge point's other sensors only show old values, as a paused charge point's do: the one to
+    check is the one that shows no number."""
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, "names", "one_unavailable_the_others_silent")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="one_unavailable_the_others_silent", car=0.0, house=12.0)
+    await _reloaded(hass, halo, charger=False)
+    await _look(hass, freezer, halo, 0, form="one_unavailable_the_others_silent", car=0.0, house=12.0)
+    notice = _notice(hass, halo)
+    assert notice is not None
+    assert notice.translation_placeholders["sensor"] == f"sensor.{halo.prefix}_l2"
+
+
+async def test_a_switch_only_charger_that_cannot_be_paused_for_an_exporting_phase_says_so_once(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """It can only be paused whole, and L2 exports with less room than its current: no pause, and the log says why,
+    once, instead of the plain `switch_only_kept`."""
+    from .test_switch_only_balancing import _charging, _world
+
+    world = await _world(hass, monkeypatch, "sw_export", commandable=False)
+    site, prefix = f"{world.name}_site", f"{world.name}_b"
+    await _charging(world, "b", 16.0)
+    for index in range(14):
+        freezer.tick(timedelta(seconds=LOOK_S))
+        world.advance(LOOK_S)
+        _charger_sensors(hass, prefix, None if index < 4 else "unavailable", 16.0, 0.05 * (index % 2))
+        _meter(hass, site, 19.0, 19.0, 19.0, 0.05 * (index % 2))
+        await world.tick()
+    since = len(world.site.regulator_decision_log)
+    for index in range(6):
+        freezer.tick(timedelta(seconds=LOOK_S))
+        world.advance(LOOK_S)
+        _charger_sensors(hass, prefix, "unavailable", 16.0)
+        _meter(hass, site, 28.0, -8.0, 28.0, 0.05 * (index % 2))
+        await world.tick()
+    assert world.stops("b") == 0
+    details = [entry.get("detail") for entry in world.site.regulator_decision_log[since:]]
+    assert details.count("pause_no_room_on_export") == 1, details
