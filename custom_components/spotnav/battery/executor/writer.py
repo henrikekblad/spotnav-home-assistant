@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ..commands import Native, Role, reading
 from ..ledger import READBACK_DEADLINE_S, same
+from .const import FUSE_AWAIT_S
 from .helpers import _for_fuse, _writes_today
 from .state import ExecInputs, ExecState, Op, RoleRead
 from .values import _tolerance
@@ -93,9 +94,14 @@ class Writer:
                     pass  # a write over one still awaited keeps the value owned before it
                 else:
                     self.renewal_owned.pop(name, None)
+                wait = self._readback_s(state, name)
+                if restoring and claim is not None and claim.owned is None and claim.intended == value:
+                    # The same restore sent again while it is awaited (a near fuse): its read-back time stays the
+                    # first send's, with a look or two for this one to show, so sending again never puts off the
+                    # finding that the plant took none of them.
+                    wait = min(wait, max((claim.deadline - inputs.now).total_seconds(), FUSE_AWAIT_S))
                 self.ledger.intend(
-                    entity_id, value, inputs.now, step=None if read is None else _tolerance(role, read),
-                    deadline_s=self._readback_s(state, name),
+                    entity_id, value, inputs.now, step=None if read is None else _tolerance(role, read), deadline_s=wait,
                 )
             if self._fuse_hand_back() or (renewing and self._fast_renewal()):
                 self.state = replace(state, in_flight=(*state.in_flight, name), sent=sent, renew=renew,

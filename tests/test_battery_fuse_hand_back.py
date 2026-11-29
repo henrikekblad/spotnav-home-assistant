@@ -25,12 +25,11 @@ from custom_components.spotnav.battery.commands import (
 from custom_components.spotnav.battery.executor import (
     BLOCKED_RESTORE_S,
     DAILY_WRITE_CAP,
-    RESTORE_ATTEMPTS,
     RESTORE_RETRY_S,
     ExecState,
     Executor,
 )
-from custom_components.spotnav.battery.executor.const import FUSE_AWAIT_S, FUSE_SEND_GAP_S, FUSE_SENDS
+from custom_components.spotnav.battery.executor.const import FUSE_AWAIT_S, FUSE_SEND_GAP_S, FUSE_SENDS, FUSE_SLOW_S
 from custom_components.spotnav.battery.executor.values import restore_order
 from custom_components.spotnav.battery.ledger import READBACK_DEADLINE_S, Ledger
 from custom_components.spotnav.battery.monitor import Monitor
@@ -147,7 +146,7 @@ def test_a_holds_lift_dropped_in_a_fuse_hand_back_is_sent_again_while_the_fuse_s
     assert battery.states["discharge_limit"] == "23.04" and executor.state.phase == "idle"
 
 
-def test_a_stop_that_is_never_taken_is_sent_a_few_times_near_the_fuse_and_then_left_to_the_normal_retries() -> None:
+def test_a_stop_that_is_never_taken_is_sent_a_few_times_near_the_fuse_and_then_at_a_slow_pace() -> None:
     executor, battery, now = _charging(HUAWEI_CONTROL, HUAWEI_STATES)
     battery.drops = {"forcible"}
     now, results = run(executor, battery, now, 1, None, **NEAR)
@@ -156,12 +155,10 @@ def test_a_stop_that_is_never_taken_is_sent_a_few_times_near_the_fuse_and_then_l
     times = [seconds + 10 for seconds in _times(results)]
     hurried = [int(FUSE_AWAIT_S) * count for count in range(1, FUSE_SENDS + 1)]
     assert times[:FUSE_SENDS] == hurried, "each once it has not shown for two looks"
-    assert len(events(results, "fuse_near")) == FUSE_SENDS
-    # After them the read-back wait and the restore's own backoff, as for any hand-back; nothing more for the fuse.
+    # After them once per read-back time while the fuse stays near (`test_battery_fuse_pace.py`), never more often.
     later = times[FUSE_SENDS:]
-    waits = [b - a for a, b in zip([hurried[-1], *later], later)]
-    assert waits[:RESTORE_ATTEMPTS] == [int(READBACK_DEADLINE_S + wait) for wait in RESTORE_RETRY_S[:len(waits)]][:RESTORE_ATTEMPTS]
-    assert len(times) <= FUSE_SENDS + RESTORE_ATTEMPTS + 1
+    assert {b - a for a, b in zip([hurried[-1], *later], later)} == {int(FUSE_SLOW_S)}
+    assert len(events(results, "fuse_near")) == len(times)
 
 
 def test_a_fuse_hand_back_whose_first_write_fails_is_sent_again_at_the_next_look() -> None:
@@ -176,17 +173,21 @@ def test_a_fuse_hand_back_whose_first_write_fails_is_sent_again_at_the_next_look
     assert battery.states["forcible"] == "Stopped"
 
 
-def test_a_fuse_hand_back_whose_write_keeps_failing_is_sent_a_few_times_and_no_more() -> None:
+def test_a_fuse_hand_back_whose_write_keeps_failing_is_sent_a_few_times_and_then_at_a_slow_pace() -> None:
     executor, battery, now = _charging(HUAWEI_CONTROL, HUAWEI_STATES)
     battery.raises = {"forcible"}
-    _now, results = run(executor, battery, now, _looks(sum(RESTORE_RETRY_S)) + FUSE_SENDS + 8, "grid_charge", 2.0, **NEAR)
+    _now, results = run(executor, battery, now, _looks(1800.0), "grid_charge", 2.0, **NEAR)
     times = _times(results)
     assert times[:FUSE_SENDS] == [int(TICK.total_seconds()) * count for count in range(FUSE_SENDS)]
     assert FUSE_SEND_GAP_S <= TICK.total_seconds()
-    # Then the restore's own backoff, every attempt of it, and the block that tries again on the slow timer.
+    # Then once a minute for the fuse, with the restore's own first retry (30 s after a call that failed) between.
+    slow = [
+        index * 10 for index, result in enumerate(results)
+        if any(event["sends"] > FUSE_SENDS for event in events([result], "fuse_near"))
+    ]
+    assert slow[0] == times[FUSE_SENDS - 1] + 60 and {b - a for a, b in zip(slow, slow[1:])} == {int(FUSE_SLOW_S)}
     waits = [b - a for a, b in zip(times[FUSE_SENDS - 1:], times[FUSE_SENDS:])]
-    assert waits == [int(wait) + 10 for wait in RESTORE_RETRY_S]
-    assert executor.state.phase == "blocked" and executor.state.blocked == "restore_failed:forcible"
+    assert set(waits) <= {20, 40} and len(times) <= FUSE_SENDS + 2 * 1800 // int(FUSE_SLOW_S)
 
 
 def test_a_restore_given_up_is_tried_again_at_once_when_the_fuse_gets_near() -> None:
@@ -205,7 +206,7 @@ def test_a_restore_given_up_is_tried_again_at_once_when_the_fuse_gets_near() -> 
     assert written(results) == [] and executor.state.phase == "idle" and not executor.state.holds_snapshot
 
 
-def test_a_restore_given_up_that_keeps_failing_near_the_fuse_is_tried_a_few_times_and_then_on_the_slow_timer() -> None:
+def test_a_restore_given_up_that_keeps_failing_near_the_fuse_is_tried_a_few_times_and_then_at_a_slow_pace() -> None:
     executor, battery = _sigenergy()
     now = _held(executor, battery)
     battery.raises = {"discharge_limit"}
@@ -213,9 +214,9 @@ def test_a_restore_given_up_that_keeps_failing_near_the_fuse_is_tried_a_few_time
         now, _results = run(executor, battery, now, 1, "self_consume")
     now, results = run(executor, battery, now, FUSE_SENDS + 2, "self_consume", **NEAR)
     assert len(written(results)) == FUSE_SENDS and len(events(results, "fuse_near")) == FUSE_SENDS
-    _now, results = run(executor, battery, now, _looks(sum(RESTORE_RETRY_S) + 2 * BLOCKED_RESTORE_S), "self_consume", **NEAR)
-    assert not events(results, "fuse_near")
-    assert len(written(results)) <= 3 * (RESTORE_ATTEMPTS + 1)
+    _now, results = run(executor, battery, now, _looks(1800.0), "self_consume", **NEAR)
+    assert 20 <= len(events(results, "fuse_near")) <= 1800 // int(FUSE_SLOW_S)
+    assert len(written(results)) <= 2 * 1800 // int(FUSE_SLOW_S)
 
 
 def test_after_a_restart_a_lost_stop_is_sent_again_when_the_fuse_is_near() -> None:
@@ -278,7 +279,7 @@ def test_a_role_someone_else_changed_is_not_written_when_the_fuse_hurries_the_ha
     assert written(results) == [("remote_ems", False)]
     now, results = run(executor, battery, now, _looks(600.0), "hold", **NEAR)
     assert {role for role, _value in written(results)} == {"remote_ems"}
-    assert len(events(results, "fuse_near")) == FUSE_SENDS and battery.states["discharge_limit"] == "5.0"
+    assert len(events(results, "fuse_near")) >= FUSE_SENDS and battery.states["discharge_limit"] == "5.0"
     battery.drops = set()
     _now, _results = run(executor, battery, now, _looks(sum(RESTORE_RETRY_S)), "hold", **NEAR)
     assert battery.states["remote_ems"] == "off" and battery.states["discharge_limit"] == "5.0"
@@ -311,12 +312,13 @@ def test_the_fuse_watch_is_told_when_a_hand_back_has_something_to_send_again() -
     now, results = run(executor, battery, now, 1, None, **NEAR)
     assert written(results) == [STOP]
     assert not due(now - TICK + timedelta(seconds=1), **NEAR), "nothing is lost yet, and never within the gap"
-    # Every one of them spent: the watch asks for nothing more.
-    now, results = run(executor, battery, now, _looks(FUSE_AWAIT_S) * FUSE_SENDS, None, **NEAR)
+    # The six spent: the watch asks for nothing more until the slow pace allows the next.
+    now, results = run(executor, battery, now, _looks(FUSE_AWAIT_S) * (FUSE_SENDS - 1), None, **NEAR)
     assert len(events(results, "fuse_near")) == FUSE_SENDS - 1
-    for _ in range(_looks(READBACK_DEADLINE_S + RESTORE_RETRY_S[0])):
-        assert not due(now, **NEAR)
-        now, _results = run(executor, battery, now, 1, None, **NEAR)
+    assert not due(now, **NEAR) and not due(now + timedelta(seconds=FUSE_SLOW_S - 20), **NEAR)
+    # (The restore's own retry may come first; the fuse's next send follows once that one has not shown either.)
+    _now, results = run(executor, battery, now, _looks(FUSE_SLOW_S + FUSE_AWAIT_S), None, **NEAR)
+    assert [event["sends"] for event in events(results, "fuse_near")] == [FUSE_SENDS + 1]
     # A charge that runs is the other rule's (`fuse_look_needed`); nothing held, nothing to send.
     running, charged, at = _charging(HUAWEI_CONTROL, HUAWEI_STATES)
     assert not running.fuse_send_due(inputs(charged, at, "grid_charge", 2.0, **NEAR))

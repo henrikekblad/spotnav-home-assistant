@@ -14,9 +14,11 @@ from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
 from ..plan_model import ACTION_EXPORT_DISCHARGE
 from .const import (
+    DAILY_WRITE_CAP,
     FUSE_AWAIT_S,
     FUSE_SEND_GAP_S,
     FUSE_SENDS,
+    FUSE_SLOW_S,
     LATE_S,
     LATE_UNREAD_S,
     RESTORE_ATTEMPTS,
@@ -157,12 +159,16 @@ class HandBack:
         return headroom is not None and headroom < RESTORE_HEADROOM_A
 
     def _send_due(self, now: datetime) -> bool:
-        """Whether this hand-back may send its lost writes again for the fuse now (`FUSE_SENDS`, `FUSE_SEND_GAP_S`; a
-        clock that stepped back does not hold it)."""
+        """Whether this hand-back may send its lost writes again for the fuse now: the first `FUSE_SENDS` no closer
+        than `FUSE_SEND_GAP_S`, then no closer than `FUSE_SLOW_S` up to the recipe's own writes a day, and for a slow
+        recipe none after the first (see `FUSE_SENDS`). A clock that stepped back does not hold it."""
         state = self.state
-        if state.fuse_sends >= FUSE_SENDS:
+        fast = state.fuse_sends < FUSE_SENDS
+        most = max(FUSE_SENDS, min(DAILY_WRITE_CAP, self.control.write_cap("setting")))
+        if not fast and (self.control.slow or state.fuse_sends >= most):
             return False
-        return state.fuse_sent_at is None or not 0.0 <= (now - state.fuse_sent_at).total_seconds() < FUSE_SEND_GAP_S
+        gap = FUSE_SEND_GAP_S if fast else FUSE_SLOW_S
+        return state.fuse_sent_at is None or not 0.0 <= (now - state.fuse_sent_at).total_seconds() < gap
 
     def _lost(self, state: ExecState, inputs: ExecInputs) -> tuple[str, ...]:
         """The running hand-back's writes that count as lost near the fuse: a restore given up, one waiting for its
@@ -206,9 +212,9 @@ class HandBack:
         wait. The hand-back is written from now on as one begun for the fuse: every role at once in the hand-back's
         order (the stop first), over a write of the action still awaited, and without the wait for a first reading
         after a restart. What it has lost (`_lost`) is sent again now instead of after the restore's own retry (30 s
-        to 10 minutes, then every 15), and a restore given up is tried again now. Sent again at most `FUSE_SENDS`
-        times for one hand-back, no closer than `FUSE_SEND_GAP_S`; after that the restore's own retries go on, and
-        what the fuse sent again is not counted among their attempts. Whether something lost is sent again in this
+        to 10 minutes, then every 15), and a restore given up is tried again now. How often is bounded (`_send_due`:
+        six times, then about once a minute up to the recipe's writes a day); after that the restore's own retries go
+        on, and what the fuse sent again is not counted among their attempts. Whether something lost is sent again in this
         look (counted in `step` once it is written), and the events."""
         if not self._near_fuse(inputs):
             return False, []
