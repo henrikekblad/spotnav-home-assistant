@@ -174,6 +174,8 @@ class ChargerHost(Protocol):
     _start_retry_since: datetime | None
     _start_retry_window_end: datetime | None
     _start_sent_at: datetime | None
+    _start_unwritten: bool
+    _start_unwritten_told: bool
     _start_write_pending: bool
     _started_at: datetime | None
     _state_listener_cancel: Callable[[], None] | None
@@ -684,6 +686,8 @@ class ChargerHost(Protocol):
     def solar_credit_backoff(self) -> tuple[datetime | None, float | None]: ...
     @property
     def start_held_by_balancing(self) -> bool: ...
+    @property
+    def start_held_unwritten(self) -> bool: ...
     @property
     def start_needs_a(self) -> float: ...
     @property

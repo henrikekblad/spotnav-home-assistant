@@ -118,6 +118,12 @@ class Balancing(ChargerHost):
         return self._start_held_back
 
     @property
+    def start_held_unwritten(self) -> bool:
+        """Whether the last start was held back because its current could not be written and the charger carries more
+        than the site allows (`_hold_start_unlimited`), read where that start returned `False`."""
+        return self._start_held_back and self._start_unwritten
+
+    @property
     def paused_by_balancing(self) -> bool:
         """Whether the charger is stopped because load balancing paused it, and nothing has stopped
         or started it since (a person's Stop, a window's end, a target stop all clear it)."""

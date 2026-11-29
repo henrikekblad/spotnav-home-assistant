@@ -211,3 +211,43 @@ async def test_an_ocpp_start_whose_current_is_assigned_goes_out_as_before(hass: 
 
     assert await halo.cc.async_start(16, cause="plan_window") is True
     assert len(halo.turn_on) == 1 and halo.written() == ["1.8,2.10"]
+
+
+async def test_a_held_start_is_asked_again_no_more_often_than_a_resume_and_said_once(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The charge point takes no write for a quarter of an hour. Held back, the start is the regulator's to resume:
+    it asks twice in ten minutes and then backs off, as for any resume, instead of a write at every pass; the log
+    says it once. When the write works again the charge starts."""
+    import logging
+
+    from .test_unread_charger_overload import _look
+
+    halo = await _halo(hass, monkeypatch, "backoff", l1=1.6, l2=0.9, l3=12.0)
+    attempts: list[ServiceCall] = []
+    works = False
+
+    async def configure(call: ServiceCall) -> None:
+        attempts.append(call)
+        if not works:
+            raise TimeoutError
+        halo.configure.append(call)
+
+    hass.services.async_register("ocpp", "configure", configure)
+    caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.execution.controller.start")
+    assert await halo.cc.async_start(16, cause="plan_window") is False
+    assert len(attempts) == 1
+
+    for look in range(40):  # ten minutes with room for its minimum
+        await _look(hass, freezer, halo, look, form=None, car=0.0, house=12.0)
+    assert halo.turn_on == []
+    assert len(attempts) <= 3, f"{len(attempts)} writes in ten minutes: asked again at every pass"
+    said = [r for r in caplog.records if "its current could not be set" in r.getMessage()]
+    assert [r.levelno for r in said].count(logging.INFO) == 1, "said once; a repeat is a debug line"
+
+    works = True
+    for look in range(80):  # the back-off ends within a quarter of an hour
+        await _look(hass, freezer, halo, look, form=None, car=0.0, house=12.0)
+        if halo.turn_on:
+            break
+    assert len(halo.turn_on) == 1 and halo.written()[-1] in ("1.7,2.10", "1.8,2.10")

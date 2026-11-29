@@ -308,8 +308,11 @@ class Start(ChargerHost):
     async def _hold_start_unlimited(self, allowance: float, outcome: str) -> None:
         """A capped start that did not go out because its current could not be written (`_capped_start_unlimited`):
         held back as a start with no room is (`balancing_held`), so the regulator's resume asks again, and the write
-        is tried again with it."""
-        _LOGGER.info(
+        is tried again with it, no more often than it resumes any charge (`start_held_unwritten`)."""
+        # Said, saved and told once per hold: the resume asks again, and finds the same.
+        repeated = self._start_unwritten_told
+        _LOGGER.log(
+            logging.DEBUG if repeated else logging.INFO,
             "SpotNav charger %s: not started, its current could not be set to the %.1fA the site allows (%s) and the "
             "charger carries more or cannot be read; load balancing starts it once it can",
             self.entry_id,
@@ -317,8 +320,11 @@ class Start(ChargerHost):
             outcome,
         )
         self._start_held_back = True
-        await self._async_save()
-        self._notify()
+        self._start_unwritten = True
+        self._start_unwritten_told = True
+        if not repeated:
+            await self._async_save()
+            self._notify()
 
     async def _hold_start_for_room(self, allowance: float, floor: float) -> None:
         """A start load balancing held back for want of room (`allowance` below `floor`): the charge that was asked
@@ -367,6 +373,7 @@ class Start(ChargerHost):
           runs when the setting is turned off is left as it is (no extra interruption).
         """
         self._start_held_back = False
+        self._start_unwritten = False
         if self._held_for_test():
             # A person's hardware test holds every charger of the site stopped (`site/charger_test_hold.py`): nothing
             # goes out, as a start whose control is unavailable. Its plan is armed again when the hold ends.
@@ -544,6 +551,7 @@ class Start(ChargerHost):
                     explicit_amps, reason=WRITE_SESSION_START, capped=capped
                 )
         if executed:
+            self._start_unwritten_told = False
             started_at_a = getattr(getattr(self.adapter, "path", None), "started_at_a", None)
             if started_at_a is not None:
                 # A start that is itself a current write (ABB's): the site learns what it wrote.
