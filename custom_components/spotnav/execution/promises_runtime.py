@@ -34,7 +34,7 @@ def read_facts(data: ChargerData, now: datetime) -> Facts:
     """What the promises read now."""
     controller = data.controller
     plan = controller.plan
-    snapshot = None if data.preview is None else data.preview.snapshot
+    snapshot = None if data.preview is None else data.preview.snapshot()
     met = None if snapshot is None else (snapshot.state == "nothing_to_charge" and snapshot.reason == "already_at_target")
     window = waiting = None
     if plan is not None and plan.auto_owned and data.executor is not None and not data.executor.paused:

@@ -149,7 +149,7 @@ def test_the_facts_read_from_the_charger() -> None:
     plan = SimpleNamespace(auto_owned=True, auto_identity="id", windows=[WINDOW])
     controller = SimpleNamespace(plan=plan, adapter=SimpleNamespace(charging_observation=lambda: None))
     snapshot = SimpleNamespace(state="nothing_to_charge", reason="already_at_target")
-    data: Any = SimpleNamespace(controller=controller, preview=SimpleNamespace(snapshot=snapshot), executor=SimpleNamespace(paused=False))
+    data: Any = SimpleNamespace(controller=controller, preview=SimpleNamespace(snapshot=lambda: snapshot), executor=SimpleNamespace(paused=False))
     assert read_facts(data, T0) == Facts(met=True, waiting_plan=None, window=WINDOW, charging=None)
     assert read_facts(data, WINDOW[0] - MIN).waiting_plan == "id"
     assert read_facts(data, WINDOW[1]) == Facts(met=True, waiting_plan=None, window=None, charging=None)
@@ -193,6 +193,8 @@ async def test_a_charger_s_promises_are_in_its_diagnostics_and_end_with_the_entr
     entry, _calls = await _charger(hass)
     data = charger_data(hass, entry.entry_id)
     assert data is not None and data.promises is not None
+    real = read_facts(data, T0)
+    assert real.met is False and real.waiting_plan is None and real.window is None and real.charging in (True, False, None)
     data.promises._facts = lambda _now: _waiting()  # noqa: SLF001
     for minute in range(11):
         data.promises.look(T0 + minute * MIN)
