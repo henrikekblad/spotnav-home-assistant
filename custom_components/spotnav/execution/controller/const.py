@@ -185,7 +185,7 @@ REGULATED_STOPPING = "stop_in_flight"
 REGULATED_SHUT_DOWN = "shut_down"
 
 #: A refused lowering the fuse needs reads what the charger carries at most this long (s, `_async_known_carried_a`):
-#: on OCPP that read is a service call with no timeout of its own, and no answer in time is a stop.
+#: on OCPP that read is a service call, and no answer in time is a stop.
 PRESENT_READ_TIMEOUT_S: Final = 3.0
 
 #: The core's owners as today's two owner fields (`charge_origin`, `plan_charge`): nobody's, and the charger's own
