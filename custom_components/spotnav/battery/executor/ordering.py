@@ -74,7 +74,7 @@ class Ordering:
             # available), no idle role counted as done (`ExecState.retake`).
             order = self.control.enter_order
         elif restoring:
-            order = restore_order(self.control, state.action)
+            order = restore_order(self.control, state.leaving or state.action)
         else:
             order = (*state.lead, *(name for name in self.control.enter_order if name not in state.lead))
             if self.control.rising_first:
@@ -132,7 +132,7 @@ class Ordering:
             or (isinstance(now_read, (int, float)) and not isinstance(now_read, bool) and wanted <= now_read)
         ):
             return False  # not raised: lowering a limit never waits
-        for before in restore_order(self.control, state.action):
+        for before in restore_order(self.control, state.leaving or state.action):
             if before == name:
                 return False
             if before in self.control.mode_limits or before not in state.target:

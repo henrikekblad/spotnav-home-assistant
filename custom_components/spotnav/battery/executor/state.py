@@ -280,6 +280,11 @@ class ExecState:
     #: After a hand-back, those roles, kept through the next actions: a role that reads SpotNav's value is written
     #: back first, so that value is never taken for the plant's own (`_late`).
     late: dict[str, LateRow] = field(default_factory=dict)
+    #: The action a change of action left (a hold, a grid charge or a sale, `_FUSE_HANDED_BACK`) for one the fuse
+    #: does not hand back, while the writes of that change (the first of them stops the action left) have not all
+    #: read back: until they have, the plant may still run the action left, so the fuse is judged as for it, and a
+    #: hand-back is written in its order (its stop first). Not stored: a restart hands back.
+    leaving: str | None = None
     #: A near fuse hurries the running hand-back (`HandBack._hurry`): written from then on as one begun for the fuse,
     #: whatever it began for. How many times its lost writes were sent again for the fuse, and when last
     #: (`FUSE_SENDS`, `FUSE_SEND_GAP_S`). Not stored: a restart hands back afresh.

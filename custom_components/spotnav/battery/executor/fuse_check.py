@@ -36,8 +36,10 @@ def fuse_look_needed(state: ExecState, inputs: ExecInputs, *, grid_targets: bool
     if state.phase != "active" or not inputs.measurement_ok:
         return None
     action = state.action
-    if action in _RAISES_IMPORT or action == ACTION_EXPORT_DISCHARGE:
-        headroom = inputs.headroom_a if action in _RAISES_IMPORT else _import_headroom_a(inputs)
+    left = state.leaving  # an action whose stop has not read back counts as still running (`ExecState.leaving`)
+    if action in _RAISES_IMPORT or action == ACTION_EXPORT_DISCHARGE or left is not None:
+        adds = action in _RAISES_IMPORT or left in _RAISES_IMPORT
+        headroom = inputs.headroom_a if adds else _import_headroom_a(inputs)
         if headroom is not None and headroom < RESTORE_HEADROOM_A:
             return NEED_HAND_BACK
     if slow:

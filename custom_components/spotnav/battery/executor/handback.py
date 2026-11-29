@@ -24,7 +24,6 @@ from .const import (
     RESTORE_READ_WAIT_S,
     RESTORE_RETRY_S,
     SETTLE_ATTEMPTS,
-    _FUSE_HANDED_BACK,
     _FUSE_REASONS,
 )
 from .fuse import _import_headroom_a
@@ -140,11 +139,12 @@ class HandBack:
 
     def _near_fuse(self, inputs: ExecInputs) -> bool:
         """Whether a hand-back that is not done stands under a near fuse: one running, or one whose restore was given
-        up and waits to be tried again, of an action that is handed back at once under `RESTORE_HEADROOM_A` while it
-        runs (`_FUSE_HANDED_BACK`, judged on the same headroom), or of a write that landed late or a restore that
-        did not hold (no action: what stands at the plant is SpotNav's own value from one). The stop it owes may
-        not have been taken, so the command may still run. Never without the site's measurement or with the
-        headroom unknown, off the grid, or for the export limit (its hand-back adds no import)."""
+        up and waits to be tried again, whatever action it hands back (one the fuse does not hand back while it runs,
+        covering the house, may have followed a charge whose stop never took, and the stored state after a restart
+        does not tell), and one of a write that landed late or a restore that did not hold. The stop it owes may
+        not have been taken, so a command may still run. Judged on the headroom its action is handed back on while
+        it runs (a sale's: the phases that import). Never without the site's measurement or with the headroom
+        unknown, off the grid, or for the export limit (its hand-back adds no import)."""
         state = self.state
         if state.phase == "blocked":
             unfinished = state.holds_snapshot and (state.blocked or "").startswith("restore_failed")
@@ -152,10 +152,8 @@ class HandBack:
             unfinished = state.phase == "restoring"
         if not unfinished or self.control.kind == "export" or not inputs.measurement_ok or inputs.facts.on_grid is False:
             return False
-        action = state.action
-        if action is not None and action not in _FUSE_HANDED_BACK:
-            return False
-        headroom = _import_headroom_a(inputs) if action == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
+        ran = state.leaving or state.action
+        headroom = _import_headroom_a(inputs) if ran == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
         return headroom is not None and headroom < RESTORE_HEADROOM_A
 
     def _send_due(self, now: datetime) -> bool:

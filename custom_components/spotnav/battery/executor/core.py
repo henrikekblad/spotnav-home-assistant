@@ -24,6 +24,7 @@ from .const import (
     RATE_TOLERANCE_KW,
     RATE_UP_DWELL_S,
     _BUDGET_REASONS,
+    _FUSE_HANDED_BACK,
     _NO_VALUE,
     _PROBE_UNBLOCKED,
     _SELF_CLEARING,
@@ -240,6 +241,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # A fuse hand-back writes all its roles in one look; so does a round of a fast watchdog's renewals.
             if not batch or not (self._fuse_hand_back() or (self._fast_renewal() and self.state.renew)):
                 break
+        self._left(inputs, ops)
         if hurried and ops:
             # What a near fuse sent again, counted once it is written (`FUSE_SENDS`).
             sends = self.state.fuse_sends + 1
@@ -311,7 +313,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             entities=entities, device_id=device_id, snapshot_at=now, entered_at=now, rate_changed_at=now,
             watchdog_at=now, sent=(), renew=(), reason=None, given_up=(), management_unknown_since=None, written=(),
             covered_at=None, peak_low_since=None, lead=(), phase_kw=phases, phase_bad=(), phase_judged_at=None,
-            phase_was_kw=None, phase_raised_at=None, phase_over=0, phase_over_at=None,
+            phase_was_kw=None, phase_raised_at=None, phase_over=0, phase_over_at=None, leaving=None,
         )
         self._watch(inputs, action, rate)
         # A new holding follows the surplus by its own raises, never held back by an earlier one's.
@@ -321,6 +323,24 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         # A value found that is handed back as something else (`Role.restored_below`): said in the change log.
         events += [_event(now, "restore_replaced", name, **row) for name, row in replaced.items()]
         return True, events
+
+    @staticmethod
+    def _leaving(state: ExecState, action: str) -> str | None:
+        """What `ExecState.leaving` is after a change of action to `action`: the action left where the fuse hands
+        that one back and not the new one; kept over a further change while its stop has not read back."""
+        if action in _FUSE_HANDED_BACK:
+            return None
+        return state.action if state.action in _FUSE_HANDED_BACK else state.leaving
+
+    def _left(self, inputs: ExecInputs, ops: list[Op]) -> None:
+        """The action left is left for good (`ExecState.leaving`) once the running action has no write still awaited
+        and owes none but a renewal: the change, and with it the stop, has read back."""
+        state = self.state
+        if state.leaving is None or state.phase != "active" or ops or state.pending is not None or state.in_flight:
+            return
+        owed = self._next_role(state, inputs)
+        if owed is None or owed in state.renew:
+            self.state = replace(state, leaving=None)
 
     def _retarget(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """A new action, a new rate past the hysteresis, or a watchdog to renew."""
@@ -370,6 +390,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 sent=(), renew=renew, rate_changed_at=now, watchdog_at=watchdog_at, covered_at=None,
                 peak_low_since=None,
                 lead=self._lead(state.action, state.target, target), phase_kw=phases, phase_bad=(),
+                leaving=self._leaving(state, action),
                 phase_judged_at=None, phase_was_kw=None, phase_raised_at=None, phase_over=0, phase_over_at=None,
                 # The runaway's grace counts from the charge's own start.
                 entered_at=now if phases is not None else state.entered_at,
