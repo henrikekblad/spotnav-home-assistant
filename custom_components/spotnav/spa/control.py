@@ -9,6 +9,8 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
   its floor: water at or below `DEFAULT_FLOOR_C` (10 °C) turns the heat on whatever the plan, the shed order or the day's budget
   (only a hand-back to the person comes first), until it reads `FLOOR_MARGIN_C` above it; the Rest that ends that run is
   the floor's own write, never held back by the budget either. No setpoint is ever written below `max(idle_c, DEFAULT_FLOOR_C)`.
+  A floor write that does not show is never taken for the person's change: it is made again until it shows, three
+  times at once and then every ten minutes (`HoldPart.hard_due`).
 * Balboa is set by its presets, Ready to heat and Rest between (its hvac `off` is Rest, never "off"); the bath
   temperature is written only when the dial changes. MSpa is watched only while its own heat schedule is set. Gecko
   is set through its water heater only, never the water-care presets.
@@ -482,6 +484,9 @@ class DeadlinePart:
         if not exempt and self._cycle.held_back(value == route.on, now, HEATER_CYCLE, override=override) is not None:
             # The minimum on and off times of the heater's contactor: the next look switches it.
             return
+        if exempt and not part.hard_due(KEY_HEAT, now):
+            # A hard rule's write that has not shown is made again until it does, soon not at every look.
+            return
         kind = KIND_SETTING if route.heat == HEAT_PRESET or route.cloud else KIND_SWITCH
         limit = None if exempt else (SETPOINT_WRITES_DAY if kind == KIND_SETTING else ON_OFF_WRITES_DAY)
         written = part.budget.written(part.day(now), KEY_HEAT, kind)
@@ -512,7 +517,7 @@ class DeadlinePart:
         if low is not None and value < low:
             return
         call = setpoint_call(route, config.entity_id, value)
-        if call is None:
+        if call is None or (exempt and not part.hard_due(KEY_SET, now)):
             return
         if not await part.async_write(KEY_SET, call, value, now, kind=KIND_SETTING, limit=None if exempt else SETPOINT_WRITES_DAY):
             part.reason = REASON_WRITE_CAP

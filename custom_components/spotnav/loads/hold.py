@@ -18,6 +18,8 @@ Balboa's preset). The owner's hard rules that live here:
   is the person's and ends the wait.
 * **Hand back.** A value SpotNav did not write, read for `FOREIGN_CONFIRM`, is the person's (`observe` says
   `foreign`): nothing is written back, SpotNav holds nothing and the caller watches the load to the next local day.
+  The value that read before a write that never showed is no one's change: where SpotNav held nothing before that
+  write (`unseen`), it holds nothing again, so a rule that still wants the write makes it again.
 * **Budgets** (`Budget`): writes per entity per local day of a stored setting and of on/off, and starts per day and per
   hour of a compressor or a pump; over budget the load keeps its state and waits.
 """
@@ -109,6 +111,8 @@ class Held:
         #: A write that did not read back, and until when it may show late (`LATE`; `None`: not read since a restart).
         self.late: Value | None = None
         self.late_until: datetime | None = None
+        #: SpotNav's last write never showed, and it held nothing before it (memory only).
+        self.unseen = False
         self.foreign_since: datetime | None = None
         #: When a write of the person's value last failed (retried at most every `home_retry`).
         self.home_failed_at: datetime | None = None
@@ -173,6 +177,7 @@ class Held:
         if same(read, self.late) and not same(read, self.person):
             self.written, self.prior = self.late, None
             self.foreign_since = None
+            self.unseen = False
             self.forget_late()
             return True
         if not (same(read, self.late) or same(read, self.person) or self.ours(read)):
@@ -192,6 +197,7 @@ class Held:
                 else:
                     self.written, self.prior = pending.value, None
                     self.forget_late()
+                self.unseen = False
                 return OBSERVED_CONFIRMED
             if now - pending.at >= read_back:
                 self.pending = None
@@ -200,7 +206,7 @@ class Held:
                 else:
                     # Maybe SpotNav's after all: the exit writes the person's value back where SpotNav's reads now,
                     # and where it does not the write may still show (`late`).
-                    self.prior, self.written = self.written, pending.value
+                    self.not_seen(pending.value)
                     self.await_late(pending.value, now)
                 return OBSERVED_FAILED
             return None
@@ -211,9 +217,14 @@ class Held:
         if self.written is not None or self.prior is not None:
             if self.ours(read):
                 self.foreign_since = None
+                self.unseen = False
                 if not same(read, self.written):
                     # The write before showed after all.
                     self.written, self.prior = read, None
+                return None
+            if self.unseen and same(read, self.person):
+                # The write never showed and the value before it still reads: SpotNav holds nothing.
+                self.written, self.unseen, self.foreign_since = None, False, None
                 return None
             self.foreign_since = self.foreign_since or now
             if now - self.foreign_since >= FOREIGN_CONFIRM:
@@ -223,6 +234,7 @@ class Held:
                 self.person = read
                 self.written = self.prior = None
                 self.foreign_since = None
+                self.unseen = False
                 return OBSERVED_FOREIGN
             return None
         self.person = read
@@ -231,6 +243,12 @@ class Held:
     def wrote(self, value: Value, now: datetime, *, home: bool = False) -> None:
         self.pending = Pending(value, now, home)
         self.foreign_since = None
+
+    def not_seen(self, value: Value) -> None:
+        """A write of [value] did not show, or its call failed: maybe SpotNav's after all (an exit writes the person's
+        value back where it reads), with what was held before it."""
+        self.prior, self.written = self.written, value
+        self.unseen = self.prior is None
 
     def drop(self, read: Value | None) -> None:
         """Hold nothing, without a write: the value read is the person's (the season closed, an exit where someone
@@ -241,6 +259,7 @@ class Held:
         self.written = self.prior = None
         self.pending = None
         self.foreign_since = None
+        self.unseen = False
         if read is not None:
             self.person = read
 
