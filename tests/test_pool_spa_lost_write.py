@@ -18,7 +18,7 @@ from custom_components.spotnav.loads.hold_part import HARD_TRIES, HOME_RETRY, ST
 
 from .pool_spa_fakes import H, MIN, NOW, S, Devices, looks, make_control
 from .test_pool_control import CIRC, PUMP, _pool
-from .test_spa_control import SPA, _spa
+from .test_spa_control import SAUNA, SPA, _sauna, _spa
 
 PRESET = "climate.set_preset_mode"
 MODE = "climate.set_hvac_mode"
@@ -277,6 +277,52 @@ async def test_no_floor_start_is_written_to_a_spa_no_longer_controlled(hass: Hom
     shadow.raw = _spa(control=False) if change == "control_off" else {}
     await looks(control, NOW + 30 * S, NOW + H)
     assert len(devices.writes()) == 1 and devices.attr(SPA, "preset_mode") == "rest"
+
+
+# ---- the sauna's off for its lock
+
+
+def _bastu(hass: HomeAssistant) -> Scripted:
+    devices = Scripted(hass)
+    devices.add(SAUNA, "off", temperature=80, current_temperature=22, min_temp=40, max_temp=110, hvac_modes=["off", "heat"])
+    return devices
+
+
+async def _locked_while_heating(hass: HomeAssistant, how: list[str], always: str | None = None) -> tuple[Scripted, Any, Any]:
+    """The sauna SpotNav started is locked at `NOW` + 10 min 30 s; its offs are taken as `how` says."""
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=60.0, session=NOW + 5 * H, max_on=3 * H, locked=False)
+    await looks(control, NOW, NOW + 10 * MIN)
+    assert devices.state(SAUNA) == "heat"
+    devices.calls.clear()
+    devices.how[SAUNA] = list(how)
+    if always is not None:
+        devices.always[SAUNA] = always
+    shadow.sauna.set("hold", current=60.0, session=NOW + 5 * H, max_on=3 * H, locked=True)
+    return devices, control, NOW + 10 * MIN + 30 * S
+
+
+@pytest.mark.parametrize("how", [[], ["raise"], ["raise", "raise"], ["lost"], ["lost", "lost"]], ids=["taken", "1_refused", "2_refused", "1_lost", "2_lost"])
+async def test_the_lock_s_off_is_written_again_at_once_when_it_does_not_show(hass: HomeAssistant, how: list[str]) -> None:
+    devices, control, locked = await _locked_while_heating(hass, how)
+    # Each lost off costs its read-back, each refused one a look.
+    allowed = sum((READ_BACK_LOCAL if item == "lost" else 30 * S for item in how), timedelta(0))
+    await looks(control, locked, locked + allowed)
+    assert devices.state(SAUNA) == "off", "on while locked"
+    assert devices.writes() == [(MODE, SAUNA, "off")] * (len(how) + 1)
+
+
+async def test_a_lock_s_off_that_never_shows_is_written_three_times_at_once_and_then_every_ten_minutes(hass: HomeAssistant) -> None:
+    devices, control, locked = await _locked_while_heating(hass, [], always="raise")
+    end = await looks(control, locked, locked + 8 * MIN)
+    assert len(devices.writes()) == HARD_TRIES
+    end = await looks(control, end + 30 * S, locked + 2 * H)
+    count = len(devices.writes())
+    assert HARD_TRIES + 9 <= count <= HARD_TRIES + 2 * H // HOME_RETRY, f"{count} offs in two hours"
+    del devices.always[SAUNA]
+    await looks(control, end + 30 * S, end + HOME_RETRY + MIN)
+    assert devices.state(SAUNA) == "off" and len(devices.writes()) == count + 1
 
 
 # ---- the hold

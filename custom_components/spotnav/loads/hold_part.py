@@ -301,9 +301,13 @@ class HoldPart:
             self.pause(now, REASON_NO_READ_BACK)
         return True
 
-    async def async_give_back(self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime) -> bool:
+    async def async_give_back(
+        self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime, *, hard: bool = False
+    ) -> bool:
         """Write the person's value back where the entity still reads SpotNav's; someone else's value is left and
-        becomes the person's. `True` when nothing of SpotNav's is left on the setting."""
+        becomes the person's. `True` when nothing of SpotNav's is left on the setting. One that does not show is
+        written again every `HOME_RETRY`; [hard] (a write back that a hard rule needs too: a sauna's off) as a hard
+        rule's own (`hard_due`)."""
         held = self.helds.get(key)
         if held is None or not held.holds():
             return True
@@ -315,13 +319,15 @@ class HoldPart:
         if not held.ours(read) or held.person is None or same(read, held.person):
             held.drop(read if not held.ours(read) else held.person)
             return True
-        if held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
+        if not hard and held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
             return False
         made = call(held.person)
         if made is None:
             # Never written back (a value SpotNav never writes): left as SpotNav's last write.
             held.drop(read)
             return True
+        if hard and not self.hard_due(key, now):
+            return False
         await self.async_write(key, made, held.person, now, kind="home", limit=None, home=True)
         return False
 

@@ -588,7 +588,8 @@ class DeadlinePart:
                 return None
             return setpoint_call(route, config.entity_id, float(value))
 
-        done = await part.async_give_back(KEY_HEAT, self.heat_read, heat, now)
+        # A sauna's off is its lock's and its longest run's too: tried again as a hard rule's write.
+        done = await part.async_give_back(KEY_HEAT, self.heat_read, heat, now, hard=sauna)
         done = await part.async_give_back(KEY_SET, self.set_read, setpoint, now) and done
         if done:
             self.on_since = self.last_on_look = None
