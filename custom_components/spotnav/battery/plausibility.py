@@ -11,8 +11,10 @@ Pure: the clock is passed in. Per look (`BatterySanity.check`):
 
 * **The level.** A change from the last good level larger than the battery could move since then is rejected: at
   most `MAX_C_RATE` of its size an hour (or its rated power over its size, times `RATE_MARGIN`, where both are known),
-  plus `SOC_SLACK_PCT` for a BMS's own steps. The bound grows with the time since the last good level, so a real
-  jump (a BMS recalibration) is taken a few minutes later, and nothing is rejected after a long gap.
+  plus `SOC_SLACK_PCT` for a BMS's own steps. A rejected level that keeps reading (within `SOC_SLACK_PCT`) for
+  `HOLD_S` is the battery's level after all: one reported seldom (a cloud, a slow poll) or a BMS recalibration. Never a
+  0 %, which is what a fault reads: it waits for the bound, which grows with the time since the last good level. From a
+  last level of 0 % any level is taken at once, so a false 0 % read first after a start holds nothing back.
 * **The power.** One beyond `POWER_MARGIN` times the battery's largest rating, and never below `POWER_FLOOR_KW`, is
   rejected.
 
@@ -89,6 +91,8 @@ class BatterySanity:
     """The last good level and power of one site's battery, and what was rejected (see the module)."""
 
     soc: _Good | None = None
+    #: The rejected level that keeps reading, and since when.
+    soc_candidate: _Good | None = None
     power: _Good | None = None
     rejected_soc: int = 0
     rejected_power: int = 0
@@ -105,17 +109,30 @@ class BatterySanity:
     def _soc(self, facts: BatteryFacts, now: datetime) -> float | None:
         value = _finite(facts.soc_pct)
         if value is None:
+            self.soc_candidate = None
             return facts.soc_pct
         good = self.soc
-        if good is not None:
+        if good is not None and good.value > 0:
             hours = max(0.0, (now - good.at).total_seconds()) / 3600.0
             allowed = SOC_SLACK_PCT + soc_rate_pct_per_h(facts) * hours
-            if abs(value - good.value) > allowed:
+            if abs(value - good.value) > allowed and not self._persists(value, now):
                 self.rejected_soc += 1
                 self._note(now, "soc", value, good.value, allowed)
                 return self._held(good, now)
         self.soc = _Good(value, now)
+        self.soc_candidate = None
         return facts.soc_pct
+
+    def _persists(self, value: float, now: datetime) -> bool:
+        """Whether a level beyond the bound has kept reading for `HOLD_S`; a 0 % never counts."""
+        if value <= 0:
+            self.soc_candidate = None
+            return False
+        candidate = self.soc_candidate
+        if candidate is None or abs(value - candidate.value) > SOC_SLACK_PCT:
+            self.soc_candidate = _Good(value, now)
+            return False
+        return (now - candidate.at).total_seconds() >= HOLD_S
 
     def _power(self, facts: BatteryFacts, now: datetime) -> float | None:
         value = facts.power_kw

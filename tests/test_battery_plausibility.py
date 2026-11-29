@@ -56,6 +56,32 @@ def test_a_real_level_change_passes_and_a_real_jump_is_taken_once_the_time_expla
     assert sanity.check(replace(ECOFLOW, soc_pct=5.0), _at(10 + taken_after_s + 3600)).soc_pct == 5.0
 
 
+def test_a_level_that_keeps_reading_is_taken_after_the_hold_and_is_never_unknown_in_between() -> None:
+    sanity = BatterySanity()
+    sanity.check(replace(ECOFLOW, soc_pct=50.0), T0)
+    # A 40-point step (a level reported seldom), still moving a little while it is held back.
+    seen = [sanity.check(replace(ECOFLOW, soc_pct=90.0 + s / 100), _at(10 + s)).soc_pct for s in range(0, int(HOLD_S), 10)]
+    assert set(seen[:-1]) == {50.0}
+    assert sanity.check(replace(ECOFLOW, soc_pct=91.2), _at(10 + HOLD_S)).soc_pct == 91.2
+    # Readings that jump about are no level.
+    sanity = BatterySanity()
+    sanity.check(replace(ECOFLOW, soc_pct=50.0), T0)
+    for look in range(1, 14):
+        sanity.check(replace(ECOFLOW, soc_pct=90.0 if look % 2 else 20.0), _at(10 * look))
+    assert sanity.soc is not None and sanity.soc.value == 50.0
+
+
+def test_a_lasting_false_zero_is_not_taken_by_lasting_and_one_read_first_holds_nothing_back() -> None:
+    sanity = BatterySanity()
+    sanity.check(replace(ECOFLOW, soc_pct=60.0), T0)
+    zero = replace(ECOFLOW, soc_pct=0.0)
+    assert all(sanity.check(zero, _at(s)).soc_pct in (60.0, None) for s in range(10, 600, 10))
+    # Read first after a start: the true level is taken on the next look.
+    sanity = BatterySanity()
+    sanity.check(zero, T0)
+    assert sanity.check(replace(ECOFLOW, soc_pct=60.0), _at(10)).soc_pct == 60.0
+
+
 def test_the_rate_of_the_level_is_the_ratings_where_both_are_known_and_two_c_otherwise() -> None:
     assert soc_rate_pct_per_h(replace(ECOFLOW, capacity_kwh=None)) == 200.0
     # 5 kW over 10 kWh is 50 %/h, times 2: below 2 C, so 2 C holds.
