@@ -1,5 +1,5 @@
 """Emaldo, read only: through its cloud integration `emaldo` (wertigpar/ha-emaldo `dfb7d88`, 1.0.0-beta54), unique ids
-`<uid base>_<key>`, and through the community driver emaldo-local over MQTT discovery (johanneswilm/ha-emaldo-local
+`<uid base>_<key>`, and through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local
 `abfff0a`), unique ids `<prefix>:<device id>:<object id>`.
 
 The registries are the fixtures `emaldo` and `emaldo_local` in `tests/fixtures/battery/brands.json`.
