@@ -252,7 +252,7 @@ async def test_a_switch_gone_from_home_assistant_is_turned_on_when_it_comes_back
     assert len(devices.calls) == 1
 
 
-async def test_a_person_s_on_ends_what_is_owed_to_the_old_switch(hass: HomeAssistant, freezer: Any) -> None:
+async def test_an_on_read_after_a_time_away_gets_one_on_and_stays_owed_while_an_off_may_show(hass: HomeAssistant, freezer: Any) -> None:
     site, heater, devices, at = await _held_off(hass, freezer)
     devices.set(HEATER, "unavailable")
     devices.add(NEW, "off")

@@ -292,3 +292,68 @@ async def test_the_first_on_after_an_off_never_waits_for_the_retry(hass: HomeAss
     _control_off(hass, site)
     await run.go(30 * S)
     assert plug.calls == ["off", "on"] and plug.real == "on"
+
+
+# ---- an owed switch already seen on, and a second time away
+
+
+async def _owed_and_seen_on(hass: HomeAssistant, freezer: Any) -> tuple[Run, datetime]:
+    """An off not seen, then the switch is taken out of the settings: its on is written and read. It stays owed while
+    the off may still show; when that began."""
+    site, run = await _start(hass, freezer)
+    plug = run.plug
+    plug.lost = True
+    await run.until_written()
+    plug.lost = False
+    began = run.at
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {"water_heater": None}})
+    await run.go(3 * MIN)
+    assert plug.calls == ["off", "on"] and len(run.heater.owed) == 1 and run.heater.owed[0].seen_on
+    return run, began
+
+
+async def test_a_time_unreadable_gives_an_owed_switch_already_seen_on_no_further_hour(hass: HomeAssistant, freezer: Any) -> None:
+    run, began = await _owed_and_seen_on(hass, freezer)
+    await run.go(7 * MIN)
+    hass.states.async_set(HEATER, "unavailable")
+    await run.go(5 * MIN)
+    hass.states.async_set(HEATER, "on")
+    while run.at < began + LATE + 3 * MIN:
+        await run.go(MIN)
+    assert run.heater.owed == [], "owed for an hour more after the time away"
+
+
+@pytest.mark.parametrize("seen", [True, False])
+async def test_a_restart_gives_an_owed_switch_already_seen_on_no_further_hour(hass: HomeAssistant, freezer: Any, seen: bool) -> None:
+    """Kept as owed with no off on its way. Seen on before the restart: its "on" ends it. Not seen: that reading may
+    be an old one, so one on and an hour more."""
+    site, run = await _start(hass, freezer)
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {"water_heater": None}})
+    kept = json.loads(json.dumps(run.heater.stored()))
+    kept.update(entity=None, registry_id=None, held_off=False)
+    kept["owed"] = [{"entity": HEATER, "registry_id": None, "since": run.at.isoformat(), "late_off": False, "seen_on": seen}]
+    fresh = WaterHeaterControl(hass, run.heater.shadow, run.heater.control)
+    fresh.restore(kept)
+    fresh._started = True  # noqa: SLF001
+    run.heater.halt()
+    run.heater = fresh
+    await run.go(2 * MIN)
+    assert run.plug.calls == ([] if seen else ["on"]) and len(fresh.owed) == (0 if seen else 1)
+
+
+async def test_an_owed_switch_gets_one_on_after_each_time_unreadable(hass: HomeAssistant, freezer: Any) -> None:
+    """Held off, taken out of the settings, and its ons are dropped: one on at once after every time away."""
+    site, run = await _start(hass, freezer)
+    plug = run.plug
+    await run.until_written()
+    await run.go(5 * MIN)
+    plug.lost = True
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {"water_heater": None}})
+    await run.go(4 * MIN)
+    assert plug.calls.count("on") == 2
+    for spell in (1, 2):
+        hass.states.async_set(HEATER, "unavailable")
+        await run.go(2 * MIN)
+        hass.states.async_set(HEATER, "off")
+        await run.go(MIN)
+        assert plug.calls.count("on") == 2 + spell, f"no on after time away number {spell}"

@@ -39,7 +39,8 @@ without it.
    is over: an owed on is then written whatever the switch reads, and ends only once the off has landed and been turned
    on, or that time is over. On the chosen switch an off that lands is SpotNav's and is turned on. The same holds for
    a switch held off that reads "on" at its first look after a start or a time unreadable: that may be an old
-   reading, so an off that shows within `LATE` is SpotNav's own. A user's off in Home
+   reading, so an off that shows within `LATE` is SpotNav's own. An owed switch gets one on after each time
+   unreadable, and once it has read on after such an on (`seen_on`, kept) no further time. A user's off in Home
    Assistant is theirs (an owed one once its on was seen); one at the switch, in its maker's app or by an automation
    cannot be told from a late off, and is turned on once.
 9. **The ceiling** (`site/shed_order.py`): where the site's shed order pauses the water heater for the ceiling, a
@@ -150,9 +151,11 @@ class Owed:
     lapse: Lapse
     #: An off that may still land (see the module).
     late_off: Lapse | None = None
-    #: Memory only: when the next on may be written (`None`: none has been since the start), and whether it read on
-    #: after one.
+    #: Memory only: when the next on may be written (`None`: none has been since the start or its last time
+    #: unreadable).
     next_at: datetime | None = None
+    #: It read on after an on written since it last could not be read (kept): from then on a time unreadable or a
+    #: restart gives an off no further time to show.
     seen_on: bool = False
 
 
@@ -252,6 +255,7 @@ class WaterHeaterControl:
                     "registry_id": item.ref.registry_id,
                     "since": item.lapse.since.isoformat(),
                     "late_off": item.late_off is not None,
+                    "seen_on": item.seen_on,
                 }
                 for item in self.owed
             ],
@@ -280,8 +284,11 @@ class WaterHeaterControl:
             ref = EntityRef.from_stored(item.get("entity"), item.get("registry_id"))
             since = aware_instant(item.get("since"))
             if ref is not None and since is not None:
-                # Its first reading may be an old one: an off may show after it.
-                self.owed.append(Owed(ref, Lapse(since), Lapse(late)))
+                # Its first reading may be an old one: an off may show after it. Once its on was seen, only an off
+                # that was still on its way at the stop.
+                seen = item.get("seen_on") is True
+                waits = item.get("late_off") is True or not seen
+                self.owed.append(Owed(ref, Lapse(since), Lapse(late) if waits else None, seen_on=seen))
         self.check = raw.get("check") if isinstance(raw.get("check"), dict) else None
         self.paused_until = aware_instant(raw.get("paused_until"))
         self.paused_reason = raw.get("paused_reason") if isinstance(raw.get("paused_reason"), str) else None
@@ -710,10 +717,14 @@ class WaterHeaterControl:
                 item.next_at = now  # the clock stepped back
             by_user = item.seen_on and read is False and entity_id is not None and self._by_user(entity_id)
             item.seen_on = item.seen_on or (read is True and item.next_at is not None)
-            if read is None and item.late_off is None:
-                # Unreadable: the reading it comes back with may be an old one.
-                item.late_off = Lapse(now)
-            item.late_off = _still_late(item.late_off, read, now, landed=read is False)
+            if read is None:
+                # Unreadable: one on when it reads again, and the reading it comes back with may be an old one. One
+                # already seen on gets no further time for an off to show.
+                item.next_at = None
+                if not item.seen_on:
+                    item.late_off = Lapse(now)
+            else:
+                item.late_off = _still_late(item.late_off, read, now, landed=read is False)
             due = item.next_at is None or (not over and read is False and now >= item.next_at)
             if by_user or (read is True and item.late_off is None):
                 self.owed.remove(item)
