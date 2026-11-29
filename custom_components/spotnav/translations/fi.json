@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "Laturin {charger} virtaa ei voi lukea",
-      "description": "SpotNav ei voi lukea, paljonko **{charger}** ottaa virtaa latauksen aikana: virta-anturi ei anna käyttökelpoista arvoa ({sensor}). Kuormanhallinta ei voi sillä välin säätää laturia. Jos pääsulake ylikuormittuu, laturi lasketaan pienimmälle virralleen ja keskeytetään, jos se ei riitä. Tarkista, että anturin integraatio on käynnissä, tai valitse laturin virralle toinen anturi kohteen asetuksista SpotNav-kortissa. Tämä viesti poistuu itsestään, kun anturi lukee taas tai lataus päättyy."
+      "description": "SpotNav ei voi lukea, paljonko **{charger}** ottaa virtaa latauksen aikana: virta-anturi ei anna käyttökelpoista arvoa ({sensor}). Kuormanhallinta ei voi sillä välin säätää laturia. Jos pääsulake ylikuormittuu, laturi lasketaan pienimmälle virralleen ja keskeytetään, jos se ei riitä. Sen jälkeen se pysyy pienimmällä virrallaan tai keskeytettynä, ja keskeytetty lataus jatkuu, kun koko sen pyytämälle virralle on tilaa. Tarkista, että anturin integraatio on käynnissä, tai valitse laturin virralle toinen anturi kohteen asetuksista SpotNav-kortissa. Tämä viesti poistuu itsestään, kun anturi lukee taas tai auto irrotetaan."
     }
   },
   "exceptions": {

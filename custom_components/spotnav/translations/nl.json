@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "De stroom van {charger} kan niet worden gelezen",
-      "description": "SpotNav kan niet lezen wat **{charger}** trekt tijdens het laden: de stroomsensor geeft geen bruikbare waarde ({sensor}). Load balancing kan de laadpaal intussen niet regelen. Als de hoofdzekering wordt overbelast, wordt de laadpaal naar zijn laagste stroom verlaagd, en gepauzeerd als dat niet genoeg is. Controleer of de integratie van de sensor draait, of kies een andere sensor voor de stroom van de laadpaal in de instellingen van de locatie in de SpotNav-kaart. Dit bericht verdwijnt vanzelf zodra de sensor weer leest of het laden stopt."
+      "description": "SpotNav kan niet lezen wat **{charger}** trekt tijdens het laden: de stroomsensor geeft geen bruikbare waarde ({sensor}). Load balancing kan de laadpaal intussen niet regelen. Als de hoofdzekering wordt overbelast, wordt de laadpaal naar zijn laagste stroom verlaagd, en gepauzeerd als dat niet genoeg is. Hij blijft daarna op zijn laagste stroom of gepauzeerd, en een gepauzeerde laadbeurt gaat verder zodra er ruimte is voor alle stroom die hij vraagt. Controleer of de integratie van de sensor draait, of kies een andere sensor voor de stroom van de laadpaal in de instellingen van de locatie in de SpotNav-kaart. Dit bericht verdwijnt vanzelf zodra de sensor weer leest of de auto wordt losgekoppeld."
     }
   },
   "exceptions": {

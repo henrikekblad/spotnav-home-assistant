@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "The current of {charger} cannot be read",
-      "description": "SpotNav cannot read what **{charger}** draws while it charges: its current sensor gives no usable value ({sensor}). Load balancing cannot regulate the charger meanwhile. If the main fuse is overloaded, the charger is lowered to its lowest current, and paused if that is not enough. Check that the sensor's integration is running, or choose another sensor for the charger's current in the site's settings in the SpotNav card. This message goes away by itself once the sensor reads again or the charge ends."
+      "description": "SpotNav cannot read what **{charger}** draws while it charges: its current sensor gives no usable value ({sensor}). Load balancing cannot regulate the charger meanwhile. If the main fuse is overloaded, the charger is lowered to its lowest current, and paused if that is not enough. It then stays at its lowest current or paused, and a paused charge resumes once there is room for all the current it asks for. Check that the sensor's integration is running, or choose another sensor for the charger's current in the site's settings in the SpotNav card. This message goes away by itself once the sensor reads again or the car is unplugged."
     }
   },
   "exceptions": {

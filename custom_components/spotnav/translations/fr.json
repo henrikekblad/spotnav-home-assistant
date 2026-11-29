@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "Le courant de {charger} ne peut pas être lu",
-      "description": "SpotNav ne peut pas lire ce que **{charger}** consomme pendant la charge : son capteur de courant ne donne aucune valeur utilisable ({sensor}). L'équilibrage de charge ne peut pas réguler la borne pendant ce temps. Si le fusible principal est surchargé, la borne est abaissée à son courant le plus bas, puis mise en pause si cela ne suffit pas. Vérifiez que l'intégration du capteur fonctionne, ou choisissez un autre capteur pour le courant de la borne dans les réglages du site, dans la carte SpotNav. Ce message disparaît de lui-même dès que le capteur lit de nouveau ou que la charge se termine."
+      "description": "SpotNav ne peut pas lire ce que **{charger}** consomme pendant la charge : son capteur de courant ne donne aucune valeur utilisable ({sensor}). L'équilibrage de charge ne peut pas réguler la borne pendant ce temps. Si le fusible principal est surchargé, la borne est abaissée à son courant le plus bas, puis mise en pause si cela ne suffit pas. Elle reste ensuite à son courant le plus bas ou en pause, et une charge en pause reprend dès qu'il y a de la place pour tout le courant qu'elle demande. Vérifiez que l'intégration du capteur fonctionne, ou choisissez un autre capteur pour le courant de la borne dans les réglages du site, dans la carte SpotNav. Ce message disparaît de lui-même dès que le capteur lit de nouveau ou que la voiture est débranchée."
     }
   },
   "exceptions": {

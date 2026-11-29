@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "Strømmen for {charger} kan ikke læses",
-      "description": "SpotNav kan ikke læse, hvad **{charger}** trækker, mens den lader: strømsensoren giver ingen brugbar værdi ({sensor}). Lastbalanceringen kan ikke regulere laderen imens. Hvis hovedsikringen overbelastes, sænkes laderen til sin laveste strøm og sættes på pause, hvis det ikke er nok. Kontrollér, at sensorens integration kører, eller vælg en anden sensor til laderens strøm i anlæggets indstillinger i SpotNav-kortet. Beskeden forsvinder af sig selv, når sensoren læser igen, eller ladningen er slut."
+      "description": "SpotNav kan ikke læse, hvad **{charger}** trækker, mens den lader: strømsensoren giver ingen brugbar værdi ({sensor}). Lastbalanceringen kan ikke regulere laderen imens. Hvis hovedsikringen overbelastes, sænkes laderen til sin laveste strøm og sættes på pause, hvis det ikke er nok. Den bliver derefter på sin laveste strøm eller på pause, og en ladning på pause genoptages, når der er plads til hele den strøm, den beder om. Kontrollér, at sensorens integration kører, eller vælg en anden sensor til laderens strøm i anlæggets indstillinger i SpotNav-kortet. Beskeden forsvinder af sig selv, når sensoren læser igen, eller bilen tages ud."
     }
   },
   "exceptions": {

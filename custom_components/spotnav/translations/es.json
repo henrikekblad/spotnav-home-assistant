@@ -998,7 +998,7 @@
     },
     "charger_current_unread": {
       "title": "No se puede leer la corriente de {charger}",
-      "description": "SpotNav no puede leer lo que consume **{charger}** mientras carga: su sensor de corriente no da ningún valor utilizable ({sensor}). El equilibrado de carga no puede regular el cargador mientras tanto. Si el fusible principal se sobrecarga, el cargador se baja a su corriente mínima, y se pausa si eso no basta. Comprueba que la integración del sensor funciona, o elige otro sensor para la corriente del cargador en los ajustes de la instalación, en la tarjeta de SpotNav. Este mensaje desaparece solo cuando el sensor vuelve a leer o termina la carga."
+      "description": "SpotNav no puede leer lo que consume **{charger}** mientras carga: su sensor de corriente no da ningún valor utilizable ({sensor}). El equilibrado de carga no puede regular el cargador mientras tanto. Si el fusible principal se sobrecarga, el cargador se baja a su corriente mínima, y se pausa si eso no basta. Después se queda en su corriente mínima o en pausa, y una carga en pausa se reanuda cuando hay sitio para toda la corriente que pide. Comprueba que la integración del sensor funciona, o elige otro sensor para la corriente del cargador en los ajustes de la instalación, en la tarjeta de SpotNav. Este mensaje desaparece solo cuando el sensor vuelve a leer o se desenchufa el coche."
     }
   },
   "exceptions": {
