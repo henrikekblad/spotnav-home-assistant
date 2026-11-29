@@ -541,8 +541,9 @@ class WaterHeaterControl:
             return
         planned = (not want.on) or want.reason == WINDOW_CHEAP
         # The short-cycle guard (`WATER_HEATER_CYCLE`): a switching of the plan's own waits out the minimum on and off
-        # times; a hard rule's on and the check's switchings never wait.
-        if self._cycle.held_back(want.on, now, WATER_HEATER_CYCLE, override=not planned or verifying) is not None:
+        # times; a hard rule's on, the check's switchings and the pause for the site's ceiling never wait.
+        override = not planned or verifying or want.reason == WANT_SHED
+        if self._cycle.held_back(want.on, now, WATER_HEATER_CYCLE, override=override) is not None:
             return
         await self._async_write(want.on, now, planned=planned, why=want.reason, power=power)
 

@@ -403,6 +403,23 @@ async def _checked(hass: HomeAssistant, heater: WaterHeaterControl, switch: Rela
     return moment
 
 
+async def test_the_ceilings_pause_never_waits_for_the_minimum_on_time(hass: HomeAssistant, freezer) -> None:
+    from custom_components.spotnav.loads.short_cycle import CycleTrack
+    from custom_components.spotnav.site.shed_order import LOAD_WATER_HEATER, Step
+
+    site, heater, switch, now = await _site(hass, freezer)
+    controller = site_controller_for(hass, site.entry_id)
+    moment = await _checked(hass, heater, switch, now)
+    # The element switched on just before the ceiling needs its power.
+    heater._cycle = CycleTrack()  # noqa: SLF001
+    heater._cycle.see(False, moment)  # noqa: SLF001
+    heater._cycle.see(True, moment + timedelta(seconds=30))  # noqa: SLF001
+    end = moment.replace(minute=0) + H
+    controller.shed_order.steps[LOAD_WATER_HEATER] = Step(LOAD_WATER_HEATER, True, moment, end, 3000.0, end - H)
+    await heater.async_look(moment + MIN)
+    assert switch.calls == ["off"] and heater.held_off
+
+
 async def test_the_shed_order_pauses_it_for_the_ceiling_and_puts_it_back(hass: HomeAssistant, freezer) -> None:
     from custom_components.spotnav.site.shed_order import LOAD_WATER_HEATER, Step
 
