@@ -378,20 +378,22 @@ def hour_actions(plan: Iterable[PlannedSlot], tz: str) -> dict[datetime, str]:
 
 def hour_prices(
     prices: Iterable[PriceSlot], quarters: Iterable[Bucket], tz: str
-) -> dict[datetime, tuple[float, float]]:
+) -> dict[datetime, tuple[float, float | None]]:
     """The mean buy and sell price of each local hour (minor per kWh): the slots the plan read, and for an hour before
-    them the prices its quarter hours were measured at."""
-    slots: dict[datetime, list[tuple[float, float]]] = {}
+    them the prices its quarter hours were measured at; no sell price for an hour where a part's is not known."""
+    slots: dict[datetime, list[tuple[float, float | None]]] = {}
     for slot in prices:
-        slots.setdefault(hour_start(slot.start, tz), []).append((slot.buy, slot.sell))
-    measured: dict[datetime, list[tuple[float, float]]] = {}
+        slots.setdefault(hour_start(slot.start, tz), []).append((slot.buy, slot.shown_sell))
+    measured: dict[datetime, list[tuple[float, float | None]]] = {}
     for bucket in quarters:
-        if bucket.buy is not None and bucket.sell is not None:
+        if bucket.buy is not None:
             measured.setdefault(hour_start(bucket.start, tz), []).append((bucket.buy, bucket.sell))
-    out: dict[datetime, tuple[float, float]] = {}
+    out: dict[datetime, tuple[float, float | None]] = {}
     for source in (measured, slots):
         for start, values in source.items():
-            out[start] = (sum(v[0] for v in values) / len(values), sum(v[1] for v in values) / len(values))
+            sells = [v[1] for v in values if v[1] is not None]
+            sell = sum(sells) / len(sells) if len(sells) == len(values) else None
+            out[start] = (sum(v[0] for v in values) / len(values), sell)
     return out
 
 
@@ -561,7 +563,7 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
             row["heat_forecast_kw"] = _round(_forecast_or_logged(start, current, heat.forecast, heat_logged))
             row["heat_band_low_kw"], row["heat_band_high_kw"] = band_bounds(heat.band, row["heat_forecast_kw"], start)
         if start in prices:
-            row["buy"], row["sell"] = (round(value, 2) for value in prices[start])
+            row["buy"], row["sell"] = (_round(value) for value in prices[start])
         if sun is not None:
             row["sun_kwh"] = _round(_actual(start, current, sun_logged))
             row["sun_forecast_kwh"] = _round(_forecast_or_logged(start, current, sun.raw, sun_logged))

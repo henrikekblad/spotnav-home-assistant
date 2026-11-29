@@ -163,6 +163,8 @@ def measured_slot(bucket: MeasuredQuarter) -> PlanSlot:
         end=bucket.end,
         buy=float(bucket.buy or 0.0),
         sell=float(bucket.sell or 0.0),
+        # A priced quarter hour with no sell price: what a sold kWh earned is not known (`plan_shadow.Bucket`).
+        sell_known=bucket.sell is not None,
         house_kw=max(0.0, net),
         solar_kw=max(0.0, -net),
         car_kw=bucket.scaled(bucket.car_kwh) / (QUARTER.total_seconds() / 3600.0),

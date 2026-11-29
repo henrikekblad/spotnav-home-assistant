@@ -165,7 +165,8 @@ class PriceDay:
       day's cheapest third (`cheap_slots`). The car page's share.
     * `sells`: each local clock hour's mean sell price from the day's first hour (minor per kWh, `SELL_DIGITS`
       decimals: only whether the year's export earned anything is shown), `None` for an hour without a slot. The sun
-      page's `export_paid`.
+      page's `export_paid`. Also `None` where the sell price is not known (an all-in price): nothing is claimed for
+      that hour's export, and `saved` leaves it out.
     * `buys`: each local clock hour's mean buy price the same way. The battery page's `saved`. `None` for a part
       kept before the buys were (stored without `b`): it is worked out again while its day's prices are held
       (`runtime`), and set to `()` where they no longer are.
@@ -272,7 +273,10 @@ def price_day_of(day: date, slots: Sequence[PriceSlot], zone: tzinfo) -> PriceDa
     bits = sum(1 << index for index, slot in enumerate(ordered) if slot.start in cheap)
     hours = {round((hour - midnight).total_seconds() / 3600): row for hour, row in _hour_prices(ordered, zone).items()}
     count = max(hours) + 1 if hours else 0
-    sells = tuple(None if index not in hours else round(hours[index][2], SELL_DIGITS) for index in range(count))
+    sells = tuple(
+        None if index not in hours or (sell := hours[index][2]) is None else round(sell, SELL_DIGITS)
+        for index in range(count)
+    )
     buys = tuple(None if index not in hours else round(hours[index][1], SELL_DIGITS) for index in range(count))
     held = {index: row for index, row in hours.items() if row[0] >= _HOUR_COVERED_S}
     top = None
@@ -589,8 +593,10 @@ def car_page(
     }
 
 
-def _hour_prices(slots: Sequence[PriceSlot], zone: tzinfo) -> dict[datetime, tuple[float, float, float]]:
-    """Each local clock hour the slots cover (its UTC start): `(covered seconds, mean buy, mean sell)`."""
+def _hour_prices(slots: Sequence[PriceSlot], zone: tzinfo) -> dict[datetime, tuple[float, float, float | None]]:
+    """Each local clock hour the slots cover (its UTC start): `(covered seconds, mean buy, mean sell)`, no sell price
+    where a slot's is not known."""
+    unknown: set[datetime] = set()
     sums: dict[datetime, list[float]] = {}
     for slot in slots:
         local = slot.start.astimezone(zone)
@@ -602,7 +608,13 @@ def _hour_prices(slots: Sequence[PriceSlot], zone: tzinfo) -> dict[datetime, tup
         row[0] += seconds
         row[1] += seconds * slot.buy
         row[2] += seconds * slot.sell
-    return {hour: (row[0], row[1] / row[0], row[2] / row[0]) for hour, row in sums.items() if row[0] > 0}
+        if not slot.sell_known:
+            unknown.add(hour)
+    return {
+        hour: (row[0], row[1] / row[0], None if hour in unknown else row[2] / row[0])
+        for hour, row in sums.items()
+        if row[0] > 0
+    }
 
 
 def sun_page(

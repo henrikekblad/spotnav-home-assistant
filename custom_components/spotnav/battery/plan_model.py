@@ -403,6 +403,7 @@ class SlotFigures(NamedTuple):
     soft_cap_kw: float | None
     peak_price: float
     charge_import_cap_kw: float | None
+    sell_known: bool
     hours: float
     net_kw: float
     priced_ceiling: bool
@@ -414,7 +415,8 @@ class PlanSlot:
 
     `house_kw` is the house's mean load without the car, `car_kw` the car's planned charge (a fixed load: the
     battery plan never moves it), `solar_kw` the mean production. `buy` is the import price with every fee SpotNav
-    adds, `sell` what an exported kWh earns. `import_cap_kw` (the fuse less its margin, or the import target) and
+    adds, `sell` what an exported kWh earns. Where that is not known (`sell_known` off, `sell` 0) the battery never
+    discharges to the grid, whatever the mode, and exported sun earns nothing, so it is stored first. `import_cap_kw` (the fuse less its margin, or the import target) and
     `export_cap_kw` bound the grid; `None` is no bound. `grid_charge_cap_kw` is the most the battery may be charged
     from the grid (the HA-down cap control obeys, `gate.grid_charge_cap_kw`), as the battery's total charge power as
     control commands it (the sun's surplus included): a cap not above the surplus leaves the surplus alone, which is a
@@ -447,6 +449,7 @@ class PlanSlot:
     peak_price: float = 0.0
     peak_day: date | None = None
     charge_import_cap_kw: float | None = None
+    sell_known: bool = True
 
     @property
     def hours(self) -> float:
@@ -470,6 +473,7 @@ class PlanSlot:
             soft_cap_kw=self.soft_cap_kw,
             peak_price=self.peak_price,
             charge_import_cap_kw=self.charge_import_cap_kw,
+            sell_known=self.sell_known,
             hours=self.hours,
             net_kw=self.net_kw,
             priced_ceiling=self.priced_ceiling,

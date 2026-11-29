@@ -20,7 +20,6 @@ from custom_components.spotnav.battery.plan import (
     plan_battery,
     run_slot,
     self_consumption,
-    sell_prices,
 )
 from custom_components.spotnav.battery.plan_model import (
     ACTION_DISCHARGE_HOUSE,
@@ -522,9 +521,9 @@ def test_buy_prices_are_the_planners_own() -> None:
 
 
 def test_sell_prices_add_a_fixed_credit() -> None:
-    assert sell_prices([1.0, -0.2]) == [100.0, -20.0]
-    assert sell_prices([1.0], 5.0) == [105.0]
-    assert sell_prices([1.0], -3.0) == [97.0]
+    assert [FiscalChoice().sell_minor_per_kwh(spot) for spot in (1.0, -0.2)] == [100.0, -20.0]
+    assert FiscalChoice(sell_adjustment_minor_per_kwh=5.0).sell_minor_per_kwh(1.0) == 105.0
+    assert FiscalChoice(sell_adjustment_minor_per_kwh=-3.0).sell_minor_per_kwh(1.0) == 97.0
 
 
 # ----------------------------------------------------------------- the baseline and the output

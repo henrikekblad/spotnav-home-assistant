@@ -748,7 +748,7 @@ def test_rows_and_reviews_from_before_the_modes_still_load() -> None:
 def test_a_sell_credit_is_added_to_every_exported_kwh() -> None:
     rows = [(MIDNIGHT, MIDNIGHT + timedelta(hours=1), 0.50)]
     assert price_slots(rows, FiscalChoice())[0].sell == pytest.approx(50.0)
-    assert price_slots(rows, FiscalChoice(), sell_credit=4.0)[0].sell == pytest.approx(54.0)
+    assert price_slots(rows, FiscalChoice(sell_adjustment_minor_per_kwh=4.0))[0].sell == pytest.approx(54.0)
 
 
 def test_the_suppliers_export_rate_is_what_a_slot_it_covers_earns() -> None:

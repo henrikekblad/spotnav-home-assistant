@@ -19,7 +19,7 @@ The dashboard's optional `grid_tariff` block (`serialize_grid_tariff`), present 
   (never `included`: no area's published price holds them) and `unit` the area's minor unit per kWh.
   `supplier_markup` is added to each bought kWh before VAT, as the other fees are (`planning/planner.py:
   effective_minor_per_kwh`). `sell_adjustment` is what a sold kWh earns beyond the spot price, as it is paid out:
-  never with VAT, and negative for a deduction (`battery/plan.py:sell_prices`).
+  never with VAT, and negative for a deduction (`planning/planner.py:FiscalChoice.sell_minor_per_kwh`).
 * `sell_fixed` (additive): a fixed price for each sold kWh (a feed-in tariff), `{policy, explicit_value,
   effective_value, unit}` with `policy` `off` or `manual` and `unit` the area's minor unit per kWh. While on, a sold kWh
   earns it in every slot, in place of spot plus `sell_adjustment` (`planning/planner.py:FiscalChoice.sell_minor_per_kwh`);

@@ -255,7 +255,8 @@ class ExportShell:
         active = executor.state.phase == "active"
         day = now.date().isoformat()
         self.waiting = None
-        if curtails(c._sell_now(now)):
+        sell = c._sell_now(now)
+        if curtails(sell):
             gate_.last_negative_at = now
             if active:
                 return ACTION_CURTAIL_EXPORT
@@ -266,7 +267,7 @@ class ExportShell:
                 self.waiting = "stretches_spent"
                 return ACTION_SELF_CONSUME
             return ACTION_CURTAIL_EXPORT
-        if active and not self._plan_sells(now) and gate_.bridged(now, c._sell_now):
+        if active and sell is not None and not self._plan_sells(now) and gate_.bridged(now, c._sell_now):
             return ACTION_CURTAIL_EXPORT
         return ACTION_SELF_CONSUME
 

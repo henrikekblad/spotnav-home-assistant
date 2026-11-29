@@ -225,12 +225,13 @@ def _r(value: float, digits: int = 2) -> float:
     return round(value, digits)
 
 
-def slot_prices(period: EnergyHour, slots: Sequence[PriceSlot]) -> tuple[float, float] | None:
+def slot_prices(period: EnergyHour, slots: Sequence[PriceSlot]) -> tuple[float, float | None] | None:
     """The period's buy and sell price (minor per kWh): the slots over it weighted by their overlap; `None` when any
-    part of it has no slot."""
+    part of it has no slot, no sell price when any part's is not known."""
     start, end = period.start, period.end
     covered = 0.0
     buy = sell = 0.0
+    known = True
     for slot in slots:
         if slot.end <= start or slot.start >= end:
             continue
@@ -238,10 +239,11 @@ def slot_prices(period: EnergyHour, slots: Sequence[PriceSlot]) -> tuple[float, 
         covered += overlap
         buy += slot.buy * overlap
         sell += slot.sell * overlap
+        known = known and slot.sell_known
     span = (end - start).total_seconds()
     if span <= 0 or covered < span - 1:
         return None
-    return buy / covered, sell / covered
+    return buy / covered, sell / covered if known else None
 
 
 def _sorted_slots(slots: Sequence[PriceSlot]) -> list[PriceSlot]:
@@ -316,7 +318,8 @@ def energy_and_cost(
     bought = sold = kwh_in = kwh_out = 0.0
     priced = 0
     count = 0
-    # Per bucket: the priced minutes and the prices weighted by them, for its mean buy and sell price.
+    # Per bucket: the priced minutes and the buy price weighted by them, then the sell price weighted by the minutes
+    # it is known for, and those minutes, for its mean buy and sell price.
     weights: dict[str, list[float]] = {}
     for item in inputs.periods or ():
         key = bucket_key(period, item.start, tz)
@@ -342,19 +345,23 @@ def energy_and_cost(
         _add(bucket, "use", house + heat + car)
         prices = slot_prices(item, _slots_near(slots, starts, item)) if priced_any else None
         if prices is not None:
-            cost = item.grid_in * prices[0] - item.grid_out * prices[1]
+            # What goes out at a price that is not known counts at 0, never as money earned.
+            sell = prices[1] or 0.0
+            cost = item.grid_in * prices[0] - item.grid_out * sell
             bucket["cost"] = (bucket["cost"] or 0.0) + cost
             bought += item.grid_in * prices[0]
-            sold += item.grid_out * prices[1]
+            sold += item.grid_out * sell
             kwh_in += item.grid_in
             kwh_out += item.grid_out
             priced += 1
-            weight = weights.setdefault(key, [0.0, 0.0, 0.0])
+            weight = weights.setdefault(key, [0.0, 0.0, 0.0, 0.0])
             weight[0] += item.minutes
             weight[1] += prices[0] * item.minutes
-            weight[2] += prices[1] * item.minutes
+            if prices[1] is not None:
+                weight[2] += prices[1] * item.minutes
+                weight[3] += item.minutes
             if inputs.sun_stored is not None and local_date(item.start, tz) < today:
-                sun_value = period_value(item, prices[0], prices[1])
+                sun_value = period_value(item, prices[0], sell)
                 if sun_value is not None:
                     valued.append((item, sun_value))
     sun_days = _own_sun_days(inputs, valued)
@@ -438,10 +445,11 @@ def energy_and_cost(
                 if target is not None:
                     _add(target, "saving_car", value)
                     _add(target, "saving", value)
-    for key, (minutes, buy, sell) in weights.items():
+    for key, (minutes, buy, earned, sell_minutes) in weights.items():
         if minutes > 0:
             buckets[key]["buy"] = buy / minutes
-            buckets[key]["sell"] = sell / minutes
+        if sell_minutes > 0:
+            buckets[key]["sell"] = earned / sell_minutes
     rows = []
     for bucket in buckets.values():
         row = {key: (_r(value, 3) if isinstance(value, float) else value) for key, value in bucket.items()}

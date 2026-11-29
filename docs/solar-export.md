@@ -21,7 +21,8 @@ section: Solar and forecasts
 
 When an exported kWh costs you money, SpotNav can tell the inverter to stop exporting. "Costs money" means the spot
 price plus any credit you get per exported kWh is below zero: with a 5 öre credit, the spot price must be below
-−5 öre.
+−5 öre. On an all-in price (Tibber, Zonneplan and others) SpotNav does not know what an exported kWh earns until you
+set *Fixed price for sold power*, and the limit is left alone ([Prices](prices.md#the-suppliers-markup-and-what-a-sold-kwh-earns)).
 
 In those quarter hours SpotNav sets the site's **export limit** to zero. When the price turns positive again it puts
 back the value it found. Your sun still runs the house, the car and the battery. The inverter only curtails what

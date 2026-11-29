@@ -89,7 +89,7 @@ def _name(hass: HomeAssistant, entity_id: str) -> str | None:
 
 
 def _prices(controller: Any, now: datetime) -> tuple[PriceHour, ...]:
-    return tuple(PriceHour(s.start, s.end, s.buy, s.sell) for s in controller.battery_shadow.plan.buy_slots(now))
+    return tuple(PriceHour(s.start, s.end, s.buy, s.shown_sell) for s in controller.battery_shadow.plan.buy_slots(now))
 
 
 def _house(controller: Any, now: datetime) -> tuple[dict[datetime, float], str, bool]:

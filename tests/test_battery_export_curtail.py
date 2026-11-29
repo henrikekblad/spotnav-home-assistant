@@ -32,7 +32,8 @@ from custom_components.spotnav.battery.export_curtail import (
 from custom_components.spotnav.battery.facts import BatteryFacts, Management
 from custom_components.spotnav.battery.ledger import READBACK_DEADLINE_S
 from custom_components.spotnav.battery.monitor import CURTAIL_GRACE_S, EXPORT_TOLERANCE_KW, READING_GAP_S, Capability
-from custom_components.spotnav.battery.plan import plan_battery, sell_prices
+from custom_components.spotnav.battery.plan import plan_battery
+from custom_components.spotnav.planning.planner import FiscalChoice
 from custom_components.spotnav.battery.plan_model import BatteryParams, PlanRequest, PlanSlot
 from custom_components.spotnav.battery.plan_shadow import (
     BUCKET,
@@ -58,7 +59,8 @@ BATTERY = BatteryParams(usable_kwh=10, max_charge_kw=5, max_discharge_kw=5, min_
 
 def test_a_slot_curtails_when_what_an_exported_kwh_earns_is_below_zero_credit_included() -> None:
     # With a 5 öre credit per exported kWh the spot must be below -5 öre.
-    sells = sell_prices([-0.04, -0.05, -0.06, 0.10], 5.0)
+    fiscal = FiscalChoice(sell_adjustment_minor_per_kwh=5.0)
+    sells = [fiscal.sell_minor_per_kwh(spot) for spot in (-0.04, -0.05, -0.06, 0.10)]
     assert [curtails(sell) for sell in sells] == [False, False, True, False]
     assert curtails(None) is False and curtails(float("nan")) is False
     assert would_save(2.0, -10.0) == pytest.approx(20.0)

@@ -336,6 +336,26 @@ stops the export). A supplier's own export rates, where they are read, still win
 February 2025 are paid nothing in hours with a negative spot price; SpotNav does not model that yet (unverified rule,
 Solarspitzengesetz).
 
+**Where the price is all-in, a sold kWh's price is not known.** A price that already holds VAT, tax or grid fees
+says nothing of what a sold kWh earns, with *Extra for sold power* or without. That is every area where something
+shows as *Included in the price* (Zonneplan, easyEnergy, Tibber, Spain's PVPC, Great Britain's Octopus regions), and
+an area whose prices come from a sensor you picked while its VAT is off (a household pays VAT, so such a price holds
+it). On these, SpotNav knows the sell price only where the supplier's own export rates cover the hour, or once you
+set **Fixed price for sold power**. Until then:
+
+- the battery never sells to the grid, in any mode, and its plan counts the sun's surplus as worth 0, so the sun is
+  stored or used first (a heat pump, hot-water, pool or spa plan counts it the same way);
+- *No export at negative prices* does nothing;
+- the card and the app show no sell price, and what you sell counts as 0 in the costs and savings. The year's review
+  claims nothing for those hours;
+- the foot of the house card's history says so, with the one thing to do.
+
+This changes what 3.0.0b9 did on Zonneplan, on PVPC and on Octopus without export rates: it took the price you buy
+at as what a sold kWh earns. If you use one of these areas and want the battery to sell, set the fixed price. Days
+b9 has already counted keep their figures. Dutch net metering (*salderen*) ends on 1 January 2027. Until then, on
+such an area, you can set what a sold kWh is worth to you as the fixed price; SpotNav does not work out net metering
+itself.
+
 Moving the electricity price to another area switches the three off and keeps the figures, as for the high-load fee. The
 sold-kWh rows show in the card only on a price used by a site with a home battery, solar production, a solar forecast or a
 separate export meter, or where it already has a figure.

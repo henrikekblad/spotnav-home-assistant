@@ -132,16 +132,6 @@ def buy_prices(spot_major_per_kwh: Sequence[float], starts: Sequence[datetime], 
     return [effective_minor_per_kwh(spot, fiscal, start) for spot, start in zip(spot_major_per_kwh, starts)]
 
 
-def sell_prices(
-    spot_major_per_kwh: Sequence[float], credit_minor_per_kwh: float = 0.0, fixed_minor_per_kwh: float | None = None
-) -> list[float]:
-    """What an exported kWh earns (minor per kWh): the spot price plus a fixed credit (negative for a fee), or a fixed
-    price for every kWh (a feed-in tariff, `FiscalChoice.sell_fixed_minor_per_kwh`) in place of both where given."""
-    if fixed_minor_per_kwh is not None:
-        return [fixed_minor_per_kwh for _spot in spot_major_per_kwh]
-    return [spot * 100 + credit_minor_per_kwh for spot in spot_major_per_kwh]
-
-
 def refill_price(
     priced: Sequence[tuple[float, float]],
     battery: BatteryParams,
@@ -367,7 +357,7 @@ def _candidates(
     for share in request.charge_shares:
         power = action_power(slot, battery, soc_kwh, ACTION_GRID_CHARGE, share * battery.max_charge_kw, limits)
         wanted.append((ACTION_GRID_CHARGE, power))
-    if request.allow_export_discharge:
+    if request.allow_export_discharge and slot.sell_known:
         power = action_power(slot, battery, soc_kwh, ACTION_EXPORT_DISCHARGE, 0.0, limits)
         if reserve is not None:
             room = max(0.0, (soc_kwh - battery.min_kwh - reserve) * battery.discharge_efficiency / slot.hours)
@@ -585,6 +575,9 @@ def plan_battery(
     floor, not the mode's); by default the request's own.
     """
     request.validate()
+    if keep is not None and keep[0] == ACTION_EXPORT_DISCHARGE and not request.slots[0].sell_known:
+        # A sale the plan before began is never kept once its sell price is not known.
+        keep = None
     battery = request.battery
     end_value = _end_value(request)
     grid = _Grid(battery, request.soc_steps)
@@ -735,6 +728,10 @@ def _tried_numpy(
             open_.append(-power > column(need + _SAME_KW for need in deficit_of))
         else:
             open_.append(None)
+        if not all(slot.sell_known for slot in slots):
+            # Nothing is sold from the battery where what it would earn is not known.
+            known = column(slot.sell_known for slot in slots) > 0
+            open_[-1] = known if open_[-1] is None else open_[-1] & known
         wanted.append(power)
     # A shave down to the soft ceiling, in the slots above a priced one (there the deficit above it is more than nil).
     shaves = [slot.priced_ceiling and slot.net_kw > (slot.soft_cap_kw or 0.0) for slot in slots]

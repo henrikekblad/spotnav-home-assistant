@@ -178,13 +178,13 @@ class StoredValue:
         battery when it was counted."""
         if self.last is not None and bucket.start <= self.last:
             return False
-        if not bucket.covered or bucket.buy is None or bucket.sell is None:
+        if not bucket.covered or bucket.buy is None:
             return False
         if self.kwh is None:
             self._start(bucket, usable_kwh, start_price)
         assert self.kwh is not None
         self.last = bucket.start
-        buy, sell = float(bucket.buy), float(bucket.sell)
+        buy, sell = float(bucket.buy), bucket.sell_counted
         imported, exported = bucket.scaled(bucket.import_kwh), bucket.scaled(bucket.export_kwh)
         moved = bucket.scaled(bucket.battery_ac)
         day = bucket.start.astimezone(time_zones.require_zone(tz)).date()

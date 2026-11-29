@@ -306,8 +306,13 @@ class Look:
         return slot
 
     def _plan_now(self, now: datetime) -> tuple[str, float, datetime | None] | None:
-        if self._plan_source is not None:
-            return self._plan_source(now)
         plan = self.site.battery_shadow.plan
-        slot = slot_at(plan.plan, now)
-        return None if slot is None else (slot.action, abs(slot.battery_kw), slot.end)
+        if self._plan_source is not None:
+            wanted = self._plan_source(now)
+        else:
+            slot = slot_at(plan.plan, now)
+            wanted = None if slot is None else (slot.action, abs(slot.battery_kw), slot.end)
+        if wanted is not None and wanted[0] == ACTION_EXPORT_DISCHARGE and not plan.may_sell(now):
+            # What a sold kWh earns is not known (an all-in price): the battery never sells, whatever the plan says.
+            return (ACTION_SELF_CONSUME, 0.0, wanted[2])
+        return wanted
