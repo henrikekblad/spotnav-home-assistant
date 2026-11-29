@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.spotnav.execution.chargers.base import LOWERING_REPEAT_FOR_S
 from custom_components.spotnav.execution.controller import REGULATED_WROTE
+from custom_components.spotnav.site.step_guard import STILL_OVER_S, charger_above_written
 
 from .charger_helpers import enable_easee_limit_sensor
 from .test_charger_controller_paths import _controller
@@ -132,3 +133,92 @@ async def test_an_openevse_s_remembered_lowering_is_doubted_too(hass: HomeAssist
         freezer.tick(timedelta(seconds=40))
     assert len(calls) == 2 and stops == ["safety_stop"], (outcomes, len(calls), stops)
     await controller.async_shutdown()
+
+
+async def test_a_limit_sensor_that_shows_the_refusal_ends_in_a_stop_too(hass: HomeAssistant, freezer) -> None:
+    """The sensor is on and goes on reading 16 A: every send "works", and none is taken."""
+    controller, limits, commands = await _easee(hass)
+    enable_easee_limit_sensor(hass, "16")
+    await hass.async_block_till_done()
+    for _look in range(8):
+        await controller.async_apply_regulated_current(9.0, must_lower=True)
+        if commands:
+            break
+        freezer.tick(timedelta(seconds=15))
+    assert commands and _look <= 5, (_look, _sent(limits))
+    await controller.async_shutdown()
+
+
+async def test_a_car_at_a_steady_current_is_asked_about_again(hass: HomeAssistant, monkeypatch, freezer) -> None:
+    """The charger's reading never changes (16.0 A), so it is never reported anew; the site's meter is live."""
+    easee, limits, _commands = await _easee(hass)
+    halo = await _at_ten(hass, monkeypatch, freezer, "easee_steady")
+    monkeypatch.setattr(halo.cc.adapter, "current", easee.adapter.current)
+    halo.reads(16.0)
+    for look in range(16):
+        freezer.tick(timedelta(seconds=15))
+        halo.advance(15)
+        wobble = 0.1 * (look % 2)
+        _site_a(hass, halo.site, 17.6 + wobble, 16.9 + wobble, 28.0 + wobble)
+        for state in hass.states.async_all("sensor"):
+            if halo.site in state.entity_id:
+                hass.states.async_set(state.entity_id, state.state, dict(state.attributes), force_update=True)
+        await halo.tick()
+        if halo.turn_off:
+            break
+    assert halo.turn_off, f"never stopped; sent {_sent(limits)}, last {halo.log()[-1].get('reason')} {halo.log()[-1].get('detail')}"
+    await easee.async_shutdown()
+
+
+async def test_a_charger_that_follows_the_second_send_is_left_alone(hass: HomeAssistant, monkeypatch, freezer) -> None:
+    easee, limits, commands = await _easee(hass)
+    halo = await _at_ten(hass, monkeypatch, freezer, "easee_follows")
+    monkeypatch.setattr(halo.cc.adapter, "current", easee.adapter.current)
+    for look in range(24):
+        freezer.tick(timedelta(seconds=15))
+        halo.advance(15)
+        amps = 16.0 if len(limits) < 2 else float(_sent(limits)[-1])
+        wobble = 0.1 * (look % 2)
+        halo.reads(amps + wobble)
+        _site_a(hass, halo.site, 1.6 + amps + wobble, 0.9 + amps + wobble, 12.0 + amps + wobble)
+        for state in hass.states.async_all("sensor"):
+            hass.states.async_set(state.entity_id, state.state, dict(state.attributes), force_update=True)
+        await halo.tick()
+    assert len(limits) >= 2 and not halo.turn_off and not commands, _sent(limits)
+    await easee.async_shutdown()
+
+
+@pytest.mark.parametrize("late_s", [15, 45, 60])
+async def test_a_charger_that_followed_at_once_but_shows_it_late_is_not_stopped(
+    hass: HomeAssistant, monkeypatch, freezer, late_s: int
+) -> None:
+    """The site's meter shows the lowering; only the charger's own reading is late. The overload is over."""
+    easee, limits, commands = await _easee(hass)
+    halo = await _at_ten(hass, monkeypatch, freezer, f"easee_late_{late_s}")
+    monkeypatch.setattr(halo.cc.adapter, "current", easee.adapter.current)
+    since = 0
+    for look in range(12):
+        freezer.tick(timedelta(seconds=15))
+        halo.advance(15)
+        amps = float(_sent(limits)[-1]) if limits else 16.0
+        since = since + 15 if limits else 0
+        wobble = 0.1 * (look % 2)
+        if not limits or since > late_s:
+            halo.reads(amps + wobble)
+        _site_a(hass, halo.site, 1.6 + amps + wobble, 0.9 + amps + wobble, 11.0 + amps + wobble)
+        for state in hass.states.async_all("sensor"):
+            if halo.site in state.entity_id:
+                hass.states.async_set(state.entity_id, state.state, dict(state.attributes), force_update=True)
+        await halo.tick()
+    assert limits and not halo.turn_off and not commands, _sent(limits)
+    await easee.async_shutdown()
+
+
+async def test_an_older_reading_counts_only_while_the_site_still_shows_the_overload() -> None:
+    def above(site_read_at: float | None) -> float | None:
+        return charger_above_written(
+            written_a=8.0, measured_a=16.0, charger_read_at=95.0, written_at=100.0, site_read_at=site_read_at
+        )
+
+    assert above(None) is None and above(100.0 + STILL_OVER_S - 1) is None
+    assert above(100.0 + STILL_OVER_S) == 16.0

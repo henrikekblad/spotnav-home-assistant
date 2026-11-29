@@ -566,9 +566,9 @@ class EaseeDynamicLimit(CurrentPath):
             return ASSIGN_IGNORED_WHILE_PAUSED
         if not await self._send(device_id, amps):
             return ASSIGN_WRITE_FAILED
-        self.last_written_a = amps
         self._written_at = self._now()
-        self._note_sent(self._written_at, reason)
+        self._note_sent(self._written_at, amps, reason)
+        self.last_written_a = amps
         self._suspect = False
         if reason in (WRITE_SESSION_START, WRITE_RESEND) and amps <= floor:
             self._floor_written_at = self._written_at
@@ -580,8 +580,8 @@ class EaseeDynamicLimit(CurrentPath):
                 return ASSIGN_UNCONFIRMED
         return ASSIGN_ASSIGNED
 
-    def lowering_doubt(self) -> LoweringDoubt:
-        return "trust" if self.read_back_a() is not None else self._remembered_doubt(self._now())
+    def lowering_doubt(self, amps: int) -> LoweringDoubt:
+        return self._doubt(amps, self._now())
 
     def _holding_start_floor(self) -> bool:
         written = self._floor_written_at

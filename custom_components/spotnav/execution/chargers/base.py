@@ -370,13 +370,32 @@ class CurrentPath(ABC):
         self._sent_at: datetime | None = None
         self._sent_again = False
 
-    def _note_sent(self, now: datetime, reason: str) -> None:
+    def _note_sent(self, now: datetime, amps: int, reason: str) -> None:
+        """Called before `last_written_a` is set. The regulator's same value sent again as the charger reads another is
+        the same wait: the time it has had counts from the first (`_remembered_doubt`)."""
+        if (
+            reason == WRITE_REGULATOR
+            and amps == self.last_written_a
+            and self._sent_at is not None
+            and 0.0 <= (now - self._sent_at).total_seconds() < LOWERING_REPEAT_FOR_S
+        ):
+            return
         self._sent_at, self._sent_again = now, reason == WRITE_LOWER_AGAIN
 
-    def lowering_doubt(self) -> LoweringDoubt:
-        """Asked when a lowering the fuse needs was `unchanged`: whether that can be trusted. It can where the charger
-        itself reports the limit. Where it is only what was sent before, a path answers with `_remembered_doubt`."""
+    def lowering_doubt(self, amps: int) -> LoweringDoubt:
+        """Asked before a lowering to `amps` the fuse needs is written: whether an earlier one can be trusted to have
+        been taken. A path whose call can fail unseen answers with `_doubt`; one that reads its writes back itself
+        (OCPP) always trusts them."""
         return "trust"
+
+    def _doubt(self, amps: int, now: datetime) -> LoweringDoubt:
+        """`lowering_doubt` by what was sent and what the charger reports: a value lower than the one sent last is a new
+        lowering, and a limit the charger itself reports at or below `amps` is in effect. Otherwise (it reports none,
+        or a higher one) see `_remembered_doubt`."""
+        if self.last_written_a is None or amps < self.last_written_a:
+            return "trust"
+        read = self.read_back_a()
+        return "trust" if read is not None and read <= amps else self._remembered_doubt(now)
 
     def _remembered_doubt(self, now: datetime) -> LoweringDoubt:
         """What was sent is no evidence that it was taken (a refused call can return as if it had worked), and the site

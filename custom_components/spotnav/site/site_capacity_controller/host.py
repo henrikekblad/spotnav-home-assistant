@@ -670,7 +670,7 @@ class SiteHost(Protocol):
     def _other_phases_now(self) -> Literal['dead', 'live'] | None:
         ...
 
-    def _overload_from_charger(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, written_a: float | None, min_current_a: float) -> float | None:
+    def _overload_from_charger(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, written_a: float | None, min_current_a: float, site_read_at: float | None) -> float | None:
         ...
 
     def _overload_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, decision: RegulatorDecision, proposed: float, yield_verdict: YieldVerdict | None, fresh: SiteCapacityResult, site_read_at: float | None, phases_read_at: dict[PhaseName, float | None]) -> RegulatedStep:
@@ -752,7 +752,7 @@ class SiteHost(Protocol):
     def _regulated_yield_verdict(self, charger_entry_id: str, decision: RegulatorDecision, fresh: SiteCapacityResult, previous_setpoint: float | None) -> YieldVerdict | None:
         ...
 
-    def _regulation_start(self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision) -> RegulationStart:
+    def _regulation_start(self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision, fresh: SiteCapacityResult) -> RegulationStart:
         ...
 
     def _release(self, charger_entry_id: str, until: str, source: str | None=...) -> str | None:

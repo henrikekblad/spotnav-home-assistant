@@ -367,8 +367,9 @@ class NumberCurrent(CurrentPath):
                 "the request is recorded but not applied"
             )
             return ASSIGN_WRITE_FAILED
-        self.last_written_a = int(math.floor(native / factor + 1e-9))
-        self._note_sent(dt_util.utcnow(), reason)
+        written = int(math.floor(native / factor + 1e-9))
+        self._note_sent(dt_util.utcnow(), written, reason)
+        self.last_written_a = written
         if verify:
             after = self.hass.states.get(self.entity_id)
             read = None if after is None else _finite(after.state)
@@ -376,8 +377,8 @@ class NumberCurrent(CurrentPath):
                 return ASSIGN_UNCONFIRMED
         return ASSIGN_ASSIGNED
 
-    def lowering_doubt(self) -> LoweringDoubt:
-        return self._remembered_doubt(dt_util.utcnow()) if self.policy.state_is_not_setpoint else "trust"
+    def lowering_doubt(self, amps: int) -> LoweringDoubt:
+        return self._doubt(amps, dt_util.utcnow())
 
     def describe(self) -> dict[str, Any]:
         return current_description(self.kind, entity_id=self.entity_id, service="number.set_value")

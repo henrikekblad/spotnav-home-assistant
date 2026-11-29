@@ -318,6 +318,7 @@ class Lowering(_Host):
         damper: RegulatorDamper,
         written_a: float | None,
         min_current_a: float,
+        site_read_at: float | None,
     ) -> float | None:
         """For an overload (by import, or by |I| where the direction is not known): the charger's fresh reading
         when it is a step above `written_a`, what was last written (`charger_above_written`: a limit the charger
@@ -337,6 +338,7 @@ class Lowering(_Host):
             measured_a=highest_basis_current(decision),
             charger_read_at=self._charger_read_at(decision),
             written_at=self._written_at.get(charger_entry_id),
+            site_read_at=site_read_at,
         )
         if on_charger is None:
             return None
@@ -403,6 +405,7 @@ class Lowering(_Host):
             damper,
             previous_setpoint,
             self._min_current_a(charger_entry_id),
+            site_read_at,
         )
         lowering = magnitude_lowering(
             proposed=decision.proposed_current_a,
