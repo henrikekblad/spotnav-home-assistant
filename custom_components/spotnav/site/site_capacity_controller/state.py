@@ -113,6 +113,7 @@ ChargerRouteKind = Literal[
     "resume_or_probe_unusable",
     "no_proposal",
     "magnitude_lowering",
+    "unread_lowering",
     "magnitude_raise",
     "regulate",
 ]

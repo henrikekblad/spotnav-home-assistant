@@ -3,7 +3,7 @@ them without Home Assistant; `const.py` exports them as before."""
 
 from __future__ import annotations
 
-from ...regulator import MAGNITUDE_RAISE_REASON
+from ...regulator import MAGNITUDE_RAISE_REASON, UNREAD_LOWERING_REASON
 
 #: The import target's two decisions (`site/regulator.py`): a lowering, never an overload's.
 REASON_IMPORT_TARGET_HELD = "import_target_held"
@@ -22,6 +22,11 @@ REASON_HELD_STILL_NO_RAISE = "held_still_no_raise"
 REASON_CHARGER_MEASUREMENT_UNUSABLE = "charger_measurement_unusable"
 
 REASON_MAGNITUDE_LOWERING = "lowering_overload_on_current_magnitude_direction_unknown"
+
+#: The regulator's lowering to its minimum of a charger whose own reading cannot be used, for an overload the site's
+#: own measurement shows (`regulator.unread_lowering`): written on its own path (`_async_apply_unread_lowering`),
+#: which reads nothing from the charger and stops the charge if the overload does not end with the minimum.
+REASON_UNREAD_LOWERING = UNREAD_LOWERING_REASON
 
 # The regulator's raise of a charge on a phase whose direction is not known, within the room the measured |I| leaves
 # (`regulator.magnitude_decision`): written on its own path (`_async_apply_magnitude_raise`), which needs no signed

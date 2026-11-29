@@ -71,6 +71,7 @@ from ..site_capacity import (
 from ..site_membership import find_site_membership_conflicts, SiteMembershipConflict
 from .const import _DIRECTION_HISTORY_LENGTH, DECISION_LOG_LENGTH
 from .state import RaiseCredit, SiteEvaluation, StartCredit, TargetRisk
+from .decide.overload import DrawnAbove
 from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decisions, _log_transitions, _must_lower
 from .life import Life
 from .readings import Readings
@@ -80,6 +81,7 @@ from .credits import Credits
 from .apply import Apply
 from .lowering import Lowering
 from .measurement_lost import MeasurementLost
+from .unread import Unread
 from .battery import BatteryRules
 from .resume import Resume
 from .active_control import ActiveControl
@@ -96,7 +98,8 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, BatteryRules, Resume, ActiveControl,
+    Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
     """Computes and exposes the site capacity snapshot and, when opted in, applies active control.
@@ -398,6 +401,25 @@ class SiteCapacityController(
         # lasts (`MEASUREMENT_LOST_REPEAT_S`).
         self._measurement_lost_warned_at: dict[str, float] = {}
         self._measurement_lost_steps = 0
+        # A charger whose own reading cannot be used (`unread.py`), per charger, in epoch seconds: since when it has
+        # been in a charge, what it last drew on a usable reading (its highest phase, and when), since when its
+        # reading has been silent in a charge, which charges were told of it and which notices stand, and since when
+        # it has been at its minimum in an overload.
+        self._charge_since: dict[str, float] = {}
+        self._last_draw: dict[str, tuple[float, float]] = {}
+        self._unread_since: dict[str, float] = {}
+        self._unread_told: set[str] = set()
+        self._unread_issues: set[str] = set()
+        self._unread_lowered_at: dict[str, float] = {}
+        # When an overload's pass last looked at such a charger at its minimum, and the chargers this rule has lowered
+        # or stopped whose reading has not come back since (held: resumed only with room for all they ask for, their
+        # notice kept).
+        self._unread_over_seen_at: dict[str, float] = {}
+        # The reading of a phase that nets to export (when it was taken) the last step of such a charger was made on.
+        self._unread_stepped_on: dict[str, float] = {}
+        self._unread_held: set[str] = set()
+        # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
+        self._drawn_above: dict[str, DrawnAbove] = {}
         self._measurement_lost_last_step_at: datetime | None = None
         # Since when (`_yield_now`) the site's measurement has been unhealthy at all (`UNHEALTHY_STATES`), whichever
         # charger it concerns; the status line waits on it (`lasting_measurement_problem`).
@@ -533,9 +555,12 @@ class SiteCapacityController(
         self._recompute_part("checking the grid meter's sign", self._observe_grid_sign)
         self._update_direction_history()
         self._update_measurement_lost()
+        # A notice and a memory only: never in the way of a decision or a lowering.
+        self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
+        self._forget_ended_waits()
         _log_transitions(self.entry_id, previous, self.result)
         _log_membership_conflicts(self.entry_id, previous_conflicts, current_conflicts)
         _log_regulator_decisions(

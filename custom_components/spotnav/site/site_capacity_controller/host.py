@@ -66,6 +66,7 @@ if TYPE_CHECKING:
     from ..solar_shadow import SiteSolarShadow
     from ..step_guard import StepGuard
     from ..sun_review import SiteSunReview
+    from .decide.overload import DrawnAbove
     from .state import BalancingPauseState
     from .state import ChargerRoute
     from .state import ImportTargetStatus
@@ -103,6 +104,7 @@ class SiteHost(Protocol):
     _battery_samples: deque[tuple[float, float]]
     _cadence: ReportCadence
     _calculation: tuple[tuple[Any, ...], datetime, SiteCapacityResult] | None
+    _charge_since: dict[str, float]
     _charger_ops: dict[str, asyncio.Task[None]]
     _closed: bool
     _controller_listener_cancels: list[Callable[[], None]]
@@ -116,6 +118,7 @@ class SiteHost(Protocol):
     _demand_zone: tuple[float, str] | None
     _direction_at_charge_start: dict[str, bool]
     _direction_history: dict[PhaseName, deque[DirectionClass | None]]
+    _drawn_above: dict[str, DrawnAbove]
     _failed_switched_pauses: list[tuple[str, frozenset[PhaseName]]]
     _grid_sign: GridSignCheck
     _grid_sign_store: Store[dict[str, Any]]
@@ -124,6 +127,7 @@ class SiteHost(Protocol):
     _history_cancel: Callable[[], None] | None
     _hour_feed_failures: dict[str, int]
     _import_target_hold: ImportTargetHold
+    _last_draw: dict[str, tuple[float, float]]
     _last_logged_conflicts: list[SiteMembershipConflict]
     _last_seen_active_power_report_at: dict[PhaseName, datetime | None]
     _listeners: set[Callable[[], None]]
@@ -197,6 +201,13 @@ class SiteHost(Protocol):
     _target_shares: dict[str, TargetShare]
     _target_write_wait: dict[str, float]
     _timer_cancel: Callable[[], None] | None
+    _unread_held: set[str]
+    _unread_issues: set[str]
+    _unread_lowered_at: dict[str, float]
+    _unread_over_seen_at: dict[str, float]
+    _unread_since: dict[str, float]
+    _unread_stepped_on: dict[str, float]
+    _unread_told: set[str]
     _written_at: dict[str, float]
     _yield_now: Callable[[], float]
     _yield_steppers: dict[str, YieldStepper]
@@ -267,6 +278,9 @@ class SiteHost(Protocol):
     async def _async_apply_to_switch_only(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float) -> None:
         ...
 
+    async def _async_apply_unread_lowering(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float) -> None:
+        ...
+
     async def _async_battery_hand_back(self) -> None:
         ...
 
@@ -333,13 +347,16 @@ class SiteHost(Protocol):
     async def _async_step_to_minimum(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, lost: ApplyabilityFailure) -> None:
         ...
 
+    async def _async_stop_not_followed(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, previous_setpoint: float | None, yield_verdict: YieldVerdict | None, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]) -> bool:
+        ...
+
     async def _async_take_regulated_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, step: RegulatedStep, fresh: SiteCapacityResult, margin_by_charger: dict[str, float | None]) -> bool:
         ...
 
     async def _async_take_route(self, route: ChargerRoute, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float, margin_by_charger: dict[str, float | None]) -> None:
         ...
 
-    async def _async_write_regulated(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, damping: DampingDecision, setpoint: float, previous_setpoint: float | None, yield_verdict: YieldVerdict | None, *, site_read_at: float | None=..., target_pause: bool=...) -> RegulatedWrite:
+    async def _async_write_regulated(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, damper: RegulatorDamper, damping: DampingDecision, setpoint: float, previous_setpoint: float | None, yield_verdict: YieldVerdict | None, *, site_read_at: float | None=..., target_pause: bool=..., refused: str | None=...) -> RegulatedWrite:
         ...
 
     def _battery_ac_w(self, battery_w: float, grid_w: float | None) -> float:
@@ -429,6 +446,12 @@ class SiteHost(Protocol):
     def _check_membership(self) -> list[SiteMembershipConflict]:
         ...
 
+    def _clear_unread_issue(self, charger_entry_id: str) -> None:
+        ...
+
+    def _clear_unread_issues(self, *, left_over: bool=...) -> None:
+        ...
+
     def _compute_regulator_decisions(self) -> dict[str, RegulatorDecision]:
         ...
 
@@ -484,6 +507,9 @@ class SiteHost(Protocol):
         ...
 
     def _followed_phase(self, charger_entry_id: str, measured: DirectPhaseMeasurement | None) -> PhaseName | None:
+        ...
+
+    def _forget_ended_waits(self) -> None:
         ...
 
     @staticmethod
@@ -554,6 +580,9 @@ class SiteHost(Protocol):
     def _hold_to_import_target(self, decisions: dict[str, RegulatorDecision], requests: Sequence[ChargerRequest], voltage_by_phase: Mapping[PhaseName, float | None], max_age_s: float) -> dict[str, RegulatorDecision]:
         ...
 
+    def _hold_unread(self, charger_entry_id: str, *, no_number: bool=...) -> None:
+        ...
+
     def _hour_feed_part(self, part: str, run: Callable[[], object]) -> None:
         ...
 
@@ -586,6 +615,9 @@ class SiteHost(Protocol):
     def _judge_site_phases(self) -> tuple[PhaseName, ...]:
         ...
 
+    def _known_idle(self, charger_entry_id: str, charger_controller: Any, measured: DirectPhaseMeasurement | None) -> bool:
+        ...
+
     def _last_written_a(self, charger_entry_id: str) -> float | None:
         ...
 
@@ -616,6 +648,9 @@ class SiteHost(Protocol):
     def _lowering_held_by_battery(self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision, fresh: SiteCapacityResult, previous_setpoint: float | None, target_a: float) -> bool:
         ...
 
+    def _lowering_not_followed(self, charger_entry_id: str, charger_controller: ChargingController, written_a: float | None, site_read_at: float | None) -> bool:
+        ...
+
     def _main_fuse_kw(self) -> float | None:
         ...
 
@@ -635,6 +670,9 @@ class SiteHost(Protocol):
         ...
 
     def _net_site_a(self, charger_entry_id: str) -> dict[PhaseName, float | None]:
+        ...
+
+    def _note_cut_reading(self, charger_entry_id: str, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]) -> None:
         ...
 
     def _note_target(self, charger_entry_id: str, action: str, budget: HourBudget, *, cap_a: float | None=..., departure: str | None=..., reason: str | None=...) -> None:
@@ -676,6 +714,9 @@ class SiteHost(Protocol):
     def _overload_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, decision: RegulatorDecision, proposed: float, yield_verdict: YieldVerdict | None, fresh: SiteCapacityResult, site_read_at: float | None, phases_read_at: dict[PhaseName, float | None]) -> RegulatedStep:
         ...
 
+    def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
+        ...
+
     def _persons_start(self, charger_entry_id: str, charger_controller: Any) -> bool:
         ...
 
@@ -708,6 +749,9 @@ class SiteHost(Protocol):
         ...
 
     def _raise_credited_measurements(self, requests: list[ChargerRequest], site_a: Mapping[PhaseName, float | None], start_credited: Mapping[str, DirectPhaseMeasurement]) -> dict[str, DirectPhaseMeasurement]:
+        ...
+
+    def _raise_unread_issue(self, charger_entry_id: str, entity_ids: list[str]) -> None:
         ...
 
     def _read_battery_estimate(self) -> BatteryYieldEstimate | None:
@@ -887,6 +931,9 @@ class SiteHost(Protocol):
     def _undrawn_a(self, tables: Sequence[dict[str, tuple[float, tuple[PhaseName, ...], float]]], *, exclude: str | None) -> dict[PhaseName, float]:
         ...
 
+    def _unread_pause_held_for_export(self, charger_entry_id: str, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float) -> bool:
+        ...
+
     def _update_charge_writers(self) -> None:
         ...
 
@@ -897,6 +944,9 @@ class SiteHost(Protocol):
         ...
 
     def _update_measurement_lost(self) -> None:
+        ...
+
+    def _update_unread(self) -> None:
         ...
 
     def _voltage_phase_value(self, entity_id: str | None) -> PhaseValue:
