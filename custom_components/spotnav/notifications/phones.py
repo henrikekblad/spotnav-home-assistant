@@ -32,12 +32,18 @@ from .settings import (
 
 #: The pool's season hint (the site's; `site_notice.py`).
 EVENT_POOL_SEASON: Final = "pool_season"
-#: Every event a phone can hear, in the order a client lists them: the charger's eight, then the pool's.
-PHONE_EVENTS: Final = (*NOTIFICATION_EVENTS, EVENT_POOL_SEASON)
+#: A protection SpotNav runs cannot be verified (the site's; `safety_notice.py`).
+EVENT_SAFETY: Final = "safety"
+#: Every event a phone can hear, in the order a client lists them: the charger's eight, the pool's, then the safety
+#: notices.
+PHONE_EVENTS: Final = (*NOTIFICATION_EVENTS, EVENT_POOL_SEASON, EVENT_SAFETY)
 #: The heat card's events before this release (`heat_notifications`).
 HEAT_EVENTS: Final = (EVENT_PLAN_AT_RISK, EVENT_POOL_SEASON)
 #: A new phone's events (never a copy of another phone's).
-DEFAULT_PHONE_EVENTS: Final = (*DEFAULT_EVENTS, EVENT_POOL_SEASON)
+DEFAULT_PHONE_EVENTS: Final = (*DEFAULT_EVENTS, EVENT_POOL_SEASON, EVENT_SAFETY)
+#: The stored phones' marker of the event list their choices were made from: 2 has the safety notices. A record without
+#: it (3.0.0b10 and older) was chosen before they existed (`with_safety`).
+EVENT_SET: Final = 2
 
 #: What the app shows for a spa's or a sauna's "not ready in time" (a `shows` word, not an event).
 SHOWS_HEAT_AT_RISK: Final = "heat_at_risk"
@@ -151,6 +157,14 @@ class Phone:
 def ordered_events(events: Iterable[str]) -> tuple[str, ...]:
     chosen = set(events)
     return tuple(event for event in PHONE_EVENTS if event in chosen)
+
+
+def with_safety(phone: Phone) -> Phone:
+    """A phone stored before the safety notices existed: they are on where it already hears a heat event
+    (`HEAT_EVENTS`, the owner's decision of 2026-11-30), and off for a phone that hears only of a charge."""
+    if EVENT_SAFETY in phone.events or not any(event in phone.events for event in HEAT_EVENTS):
+        return phone
+    return replace(phone, events=ordered_events((*phone.events, EVENT_SAFETY)))
 
 
 def _strings(raw: Any) -> tuple[str, ...] | None:
@@ -408,7 +422,7 @@ def heat_view(phones: Iterable[Phone]) -> dict[str, Any]:
 
 
 def _charger_part(phone: Phone, events: Iterable[str]) -> tuple[str, ...]:
-    """`events` as the phone's charger events, its pool event kept."""
+    """`events` as the phone's charger events, its other events (the pool's, the safety notices) kept."""
     kept = [event for event in phone.events if event not in NOTIFICATION_EVENTS]
     return ordered_events((*events, *kept))
 

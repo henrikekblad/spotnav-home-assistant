@@ -60,7 +60,19 @@
     "pool_season.close": "Fermer la saison",
     "hardware_test.title": "SpotNav · Batterie",
     "hardware_test.message": "Le test matériel de la batterie est en cours (environ {minutes} min).",
-    "hardware_test.stop": "Arrêter le test"
+    "hardware_test.stop": "Arrêter le test",
+    "safety.title": "SpotNav · Sécurité",
+    "safety.spa_frost": "L’eau du spa est à 10 °C ou moins et le chauffage ne démarre pas, bien que SpotNav ait essayé. Vérifiez que {name} est alimenté et joignable, et allumez le chauffage à la main.",
+    "safety.legionella": "Le chauffe-eau n’a pas atteint sa pleine chaleur depuis deux jours. SpotNav a cessé de le commander et l’a laissé allumé. Vérifiez que {name} chauffe et que son thermostat est réglé sur au moins 60 °C.",
+    "safety.pool_no_flow": "La pompe à chaleur de la piscine fonctionne peut-être sans circulation et SpotNav ne peut pas l’éteindre. Éteignez {name} à la main et vérifiez la pompe de circulation.",
+    "safety.sauna_on": "Le sauna est encore allumé alors qu’il devrait être éteint (son verrou ou sa durée maximale) et SpotNav ne peut pas l’éteindre. Éteignez {name} à la main.",
+    "safety.water_heater_off": "Le chauffe-eau est éteint depuis plus de 8 heures et SpotNav ne peut pas l’allumer. Allumez {name} à la main et vérifiez son interrupteur.",
+    "safety.relay_lowered": "La pompe à chaleur est encore abaissée plus longtemps que prévu : SpotNav ne peut pas remettre {name} en place. Remettez-le à la main (éteint, ou sa valeur normale) pour que la pompe à chaleur chauffe comme d’habitude.",
+    "safety.relay_raised": "La pompe à chaleur est encore relevée plus longtemps que prévu : SpotNav ne peut pas remettre {name} en place. Remettez-le à la main (éteint, ou sa valeur normale).",
+    "safety.relay_left": "SpotNav ne peut plus joindre un relais qu’il a fermé : {name} a été supprimé ou remplacé dans Home Assistant, ou ne s’ouvre pas. Vérifiez que le relais de la pompe à chaleur est ouvert (éteint).",
+    "safety.battery_contact": "SpotNav a perdu le contact avec la batterie ou le compteur pendant une charge depuis le réseau et ne peut pas confirmer que la charge est arrêtée. Arrêtez la charge dans l’application de l’onduleur et vérifiez que son intégration fonctionne.",
+    "safety.battery_stop": "SpotNav ne peut pas joindre la batterie pour arrêter sa charge depuis le réseau. Arrêtez la charge dans l’application de l’onduleur.",
+    "safety.charger_unread": "{name} : SpotNav ne peut pas lire le courant de la borne, la charge est donc maintenue au courant le plus bas ou en pause. Vérifiez le capteur de courant de la borne et son intégration."
   },
   "add_charger": {
     "hint": "Ajoutez une borne : Paramètres → Appareils et services → SpotNav → Ajouter une entrée → Borne ; elle proposera de rejoindre ce site."

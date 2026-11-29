@@ -60,7 +60,19 @@
     "pool_season.close": "Stäng säsongen",
     "hardware_test.title": "SpotNav · Batteri",
     "hardware_test.message": "Hårdvarutestet av batteriet körs nu (cirka {minutes} min).",
-    "hardware_test.stop": "Stoppa testet"
+    "hardware_test.stop": "Stoppa testet",
+    "safety.title": "SpotNav · Säkerhet",
+    "safety.spa_frost": "Spabadets vatten är 10 °C eller kallare och värmen går inte igång trots att SpotNav har försökt. Kontrollera att {name} har ström och går att nå, och slå på värmen för hand.",
+    "safety.legionella": "Varmvattenberedaren har inte nått full värme på två dygn. SpotNav har slutat styra den och lämnat den på. Kontrollera att {name} värmer och att termostaten står på minst 60 °C.",
+    "safety.pool_no_flow": "Poolens värmepump kan gå utan cirkulation och SpotNav kan inte stänga av den. Stäng av {name} för hand och kontrollera cirkulationspumpen.",
+    "safety.sauna_on": "Bastun är fortfarande på fast den ska vara av (låset eller längsta gångtiden) och SpotNav kan inte stänga av den. Stäng av {name} för hand.",
+    "safety.water_heater_off": "Varmvattenberedaren har varit av i mer än 8 timmar och SpotNav kan inte slå på den. Slå på {name} för hand och kontrollera brytaren.",
+    "safety.relay_lowered": "Värmepumpen är fortfarande sänkt längre än den ska: SpotNav kan inte återställa {name}. Återställ den för hand (av, eller dess normala värde) så att värmepumpen värmer som vanligt.",
+    "safety.relay_raised": "Värmepumpen är fortfarande höjd längre än den ska: SpotNav kan inte återställa {name}. Återställ den för hand (av, eller dess normala värde).",
+    "safety.relay_left": "SpotNav når inte längre ett relä som det har slutit: {name} har tagits bort eller bytts ut i Home Assistant, eller öppnar inte. Kontrollera att värmepumpens relä är öppet (av).",
+    "safety.battery_contact": "SpotNav tappade kontakten med batteriet eller elmätaren under en nätladdning och kan inte bekräfta att laddningen har stoppats. Stoppa laddningen i växelriktarens app och kontrollera att dess integration är igång.",
+    "safety.battery_stop": "SpotNav når inte batteriet för att stoppa nätladdningen. Stoppa laddningen i växelriktarens app.",
+    "safety.charger_unread": "{name}: SpotNav kan inte läsa laddarens ström, så laddningen hålls på lägsta ström eller är pausad. Kontrollera laddarens strömsensor och dess integration."
   },
   "add_charger": {
     "hint": "Lägg till en laddare: Inställningar → Enheter och tjänster → SpotNav → Lägg till post → Laddare; den erbjuder sig att ansluta till den här anläggningen."

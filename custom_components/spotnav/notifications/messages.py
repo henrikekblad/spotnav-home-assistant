@@ -259,3 +259,10 @@ def hardware_test_text(language: str, minutes: int) -> tuple[str, str, str]:
         text["hardware_test.title"], text["hardware_test.message"].replace("{minutes}", str(minutes)),
         text["hardware_test.stop"],
     )
+
+
+def safety_text(language: str, code: str, name: str | None) -> tuple[str, str]:
+    """A safety notice's title and message (`notifications/safety.py`): what cannot be verified and what to check or
+    do. `name` is the device's name where the message names one."""
+    text = table(language, NAMESPACE)
+    return text["safety.title"], text[f"safety.{code}"].replace("{name}", name or "")
