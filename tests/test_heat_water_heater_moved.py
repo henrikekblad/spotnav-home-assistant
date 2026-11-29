@@ -10,12 +10,14 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.spotnav import entity_renames
 from custom_components.spotnav.const import CONF_HEAT
 from custom_components.spotnav.heat.water_heater import Kept
+from custom_components.spotnav.loads.hold import LATE
 from custom_components.spotnav.heat.water_heater_control import WaterHeaterControl
 from custom_components.spotnav.runtime import site_controller_for
 
@@ -346,6 +348,178 @@ async def test_a_state_already_stuck_on_a_lost_id_in_3_0_0b10_lets_the_control_g
     assert devices.writes(HEATER) == []
     # With control on its own rules turn it on; without, nothing says it is the same one, and it is not written.
     assert (("switch.turn_on", NEW, "on") in devices.calls) is control and (control or devices.calls == [])
+
+
+ON = ("switch.turn_on", HEATER, "on")
+
+
+async def _off_sent(
+    hass: HomeAssistant, freezer: Any, *, registered: bool = True, error: Exception | None = None
+) -> tuple[Any, WaterHeaterControl, Devices, datetime]:
+    """SpotNav's off is sent (or its call fails with [error]) and has not landed: the switch still reads on."""
+    site, heater, _switch, now = await _site(hass, freezer)
+    devices = Devices(hass)
+    if registered:
+        _register(hass, HEATER, "gammal")
+    devices.add(HEATER, "on")
+    heater.check = {"entity": HEATER, "result": "passed"}
+    heater.rules.kept.last_full = now
+    await heater.async_look(now)
+    moment = _outside_windows(heater, now)
+    devices.ignore.add(HEATER)
+    if error is not None:
+
+        async def fails(_call: Any) -> None:
+            raise error
+
+        hass.services.async_register("switch", "turn_off", fails)
+    await heater.async_look(moment)
+    assert heater.pending is not None and heater.pending[0] is False and devices.state(HEATER) == "on"
+    devices.calls.clear()
+    devices.ignore.clear()
+    return site, heater, devices, moment
+
+
+@pytest.mark.parametrize("registered", [True, False])
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("chosen", [NEW, None])
+@pytest.mark.parametrize("error", [None, TimeoutError()])
+async def test_an_off_that_lands_after_another_switch_was_chosen_is_turned_on_again(
+    hass: HomeAssistant, freezer: Any, error: Exception | None, chosen: str | None, restart: bool, registered: bool
+) -> None:
+    """Also where the first on has read back, or never left: the old "on" is no proof that the off is over."""
+    site, heater, devices, at = await _off_sent(hass, freezer, registered=registered, error=error)
+    devices.add(NEW, "on")
+    _choose(hass, site, chosen)
+    await heater.async_look(at + MIN)
+    assert devices.calls == [ON], "written whatever it reads"
+    for minute in range(2, 20):
+        await heater.async_look(at + minute * MIN)
+    assert devices.calls == [ON]
+    if restart:
+        heater = _restarted(hass, heater)
+        await heater.async_look(at + 20 * MIN)
+        assert devices.calls == [ON, ON]
+    count = len(devices.calls)
+    devices.set(HEATER, "off")
+    for minute in range(22, 26):
+        await heater.async_look(at + minute * MIN)
+    assert devices.calls[count:] == [ON] and devices.state(HEATER) == "on"
+    assert heater.stored()["owed"] == [], "it landed and was turned on: done"
+    devices.set(HEATER, "off")
+    await heater.async_look(at + 40 * MIN)
+    assert len(devices.calls) == count + 1, "what comes after that is someone else's"
+
+
+async def test_an_off_given_up_before_another_switch_was_chosen_may_still_land(hass: HomeAssistant, freezer: Any) -> None:
+    site, heater, devices, at = await _off_sent(hass, freezer)
+    for half in range(1, 10):
+        await heater.async_look(at + half * MIN / 2)
+    assert devices.calls == [ON] and not heater.held_off, "given up, and the old on confirmed the on"
+    _choose(hass, site, None)
+    await heater.async_look(at + 5 * MIN)
+    assert devices.calls == [ON, ON]
+    devices.set(HEATER, "off")
+    await heater.async_look(at + 7 * MIN)
+    assert devices.state(HEATER) == "on"
+
+
+@pytest.mark.parametrize("late", [True, False])
+async def test_the_stop_turns_on_an_old_switch_whose_on_is_owed(hass: HomeAssistant, freezer: Any, late: bool) -> None:
+    site, heater, devices, at = await (_off_sent if late else _held_off)(hass, freezer)
+    devices.add(NEW, "off")
+    devices.ignore.add(HEATER)
+    _choose(hass, site, NEW)
+    await heater.async_look(at + MIN)
+    assert devices.calls == [ON]
+    devices.ignore.clear()
+    await heater.async_shutdown()
+    assert devices.calls == [ON, ON] and devices.state(HEATER) == "on"
+    assert [item["entity"] for item in heater.stored()["owed"]] == [HEATER], "judged at the next start"
+
+
+async def test_an_off_still_away_counts_its_time_from_when_the_old_switch_reads(hass: HomeAssistant, freezer: Any) -> None:
+    site, heater, devices, at = await _off_sent(hass, freezer)
+    _choose(hass, site, None)
+    devices.set(HEATER, "unavailable")
+    for minute in range(1, 180, 10):
+        await heater.async_look(at + minute * MIN)
+    assert devices.calls == []
+    devices.set(HEATER, "on")
+    start = at + 180 * MIN
+    moment = start
+    while moment < start + LATE - MIN:
+        await heater.async_look(moment)
+        moment += 10 * MIN
+    assert devices.calls == [ON] and len(heater.stored()["owed"]) == 1
+    await heater.async_look(start + LATE)
+    assert heater.stored()["owed"] == []
+    devices.set(HEATER, "off")
+    await heater.async_look(start + LATE + MIN)
+    assert devices.calls == [ON], "past the time, an off is someone else's"
+
+
+async def test_a_user_s_own_off_is_left_alone_while_an_off_may_still_land(hass: HomeAssistant, freezer: Any) -> None:
+    site, heater, devices, at = await _off_sent(hass, freezer)
+    _choose(hass, site, None)
+    await heater.async_look(at + MIN)
+    await heater.async_look(at + 2 * MIN)
+    assert devices.calls == [ON]
+    hass.states.async_set(HEATER, "off", context=Context(user_id="someone"))
+    for minute in range(3, 90, 5):
+        await heater.async_look(at + minute * MIN)
+    assert devices.calls == [ON] and heater.stored()["owed"] == []
+
+
+async def test_an_off_that_was_refused_cannot_land(hass: HomeAssistant, freezer: Any) -> None:
+    site, heater, devices, at = await _off_sent(hass, freezer, error=ServiceValidationError("no"))
+    _choose(hass, site, None)
+    await heater.async_look(at + MIN)
+    assert devices.calls == [] and heater.stored()["owed"] == []
+
+
+@pytest.mark.parametrize("how", ["chosen_again", "failed_look", "given_up"])
+@pytest.mark.parametrize("control", [True, False])
+async def test_an_off_that_lands_late_on_the_chosen_switch_is_turned_on_again(
+    hass: HomeAssistant, freezer: Any, how: str, control: bool
+) -> None:
+    site, heater, devices, at = await _off_sent(hass, freezer)
+    if how == "chosen_again":
+        _choose(hass, site, None)
+        await heater.async_look(at + MIN)
+    elif how == "failed_look":
+        await heater._async_release(at + MIN, "error")  # noqa: SLF001 - what a look that fails does
+    else:
+        for half in range(1, 10):
+            await heater.async_look(at + half * MIN / 2)
+    _choose(hass, site, HEATER, control=control)
+    heater.paused_until, heater.paused_reason = at + DAY, "no_read_back"  # nothing but the late off is at work
+    await heater.async_look(at + 6 * MIN)
+    count = len(devices.calls)
+    devices.set(HEATER, "off")
+    for minute in range(7, 12):
+        await heater.async_look(at + minute * MIN)
+    assert devices.calls[count:] == [ON] and devices.state(HEATER) == "on" and not heater.held_off
+    devices.set(HEATER, "off")
+    for minute in range(12, 20):
+        await heater.async_look(at + minute * MIN)
+    assert len(devices.calls) == count + 1, "the next one is someone else's"
+
+
+async def test_the_element_learnt_behind_the_old_switch_is_not_the_new_one_s(
+    hass: HomeAssistant, freezer: Any, unheard: None
+) -> None:
+    site, heater, devices, at = await _held_off(hass, freezer)
+    heater.kw = 3.0
+    heater._draws.extend([3000.0] * 5)  # noqa: SLF001
+    _rename(hass, devices, HEATER, NEW)
+    _choose(hass, site, NEW, control=True)
+    await heater.async_look(at + MIN)
+    assert heater.kw == 3.0 and len(heater._draws) == 5  # noqa: SLF001
+    devices.add("switch.annan", "on")
+    _choose(hass, site, "switch.annan")
+    await heater.async_look(at + 2 * MIN)
+    assert heater.kw is None and not heater._draws  # noqa: SLF001
 
 
 async def test_an_on_owed_is_still_tried_after_a_long_time_down(hass: HomeAssistant, freezer: Any) -> None:
