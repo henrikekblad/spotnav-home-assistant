@@ -343,9 +343,11 @@ def test_a_rate_changed_by_someone_else_during_a_charge_is_given_up_not_written_
 def test_a_near_fuse_stops_the_charge_in_one_look_and_a_holds_peak_releases_block_discharge() -> None:
     executor, plant = _plant()
     now, _results = _run(executor, plant, T0, 8, "grid_charge", 1.0)
-    _now, results = _run(executor, plant, now, 1, "grid_charge", 1.0, headroom_a=0.5)
-    # Charge Start off first; the rate as found after it.
-    assert written(results) == [("charge_start", "off"), ("charge_rate", FOLLOWS_MAX)]
+    _now, results = _run(executor, plant, now, 2, "grid_charge", 1.0, headroom_a=0.5)
+    # Charge Start off in the first look; the rate as found (a raise) only once that has read back.
+    assert [[(op.role, op.value) for op in result.ops] for result in results] == [
+        [("charge_start", "off")], [("charge_rate", FOLLOWS_MAX)],
+    ]
     assert events(results, "hand_back")[0]["reason"] == "fuse_headroom"
     executor, plant = _plant()
     now, _results = _run(executor, plant, T0, 6, "hold")

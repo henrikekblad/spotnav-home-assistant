@@ -86,6 +86,26 @@ def _restore_value(role: Role, state: str | None, facts: BatteryFacts) -> Native
     return reading(role, state)
 
 
+def raises(role: Role, wanted: Native, read: RoleRead | None) -> bool:
+    """Whether writing `wanted` to a number role can raise the power it bounds: to follow its own maximum, or to
+    more than it reads now on the same side of 0 (SolarEdge's charge limit from 2000 back to 5000). A value moved
+    towards 0 or across it lowers or stops what stands (Solinteg's target from -3 to 0, Fronius's negative
+    discharge limit back to 100 %, Victron's charge power to -1), and one whose reading is no number may raise."""
+    if role.method != "number":
+        return False
+    if wanted == FOLLOWS_MAX:
+        return True
+    if isinstance(wanted, bool) or not isinstance(wanted, int | float):
+        return False
+    try:
+        now = float(reading(role, None if read is None else read.state))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return True
+    if not math.isfinite(now) or now * float(wanted) < 0:
+        return not math.isfinite(now)
+    return abs(float(wanted)) > abs(now)
+
+
 def restore_order(control: BrandControl, action: str | None) -> tuple[str, ...]:
     """The order a hand-back writes the roles in: for a hold or a grid charge the roles that let the battery cover
     a peak first (`BrandControl.peak_first`), then the brand's restore order."""

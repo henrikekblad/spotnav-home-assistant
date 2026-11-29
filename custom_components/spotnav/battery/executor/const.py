@@ -115,6 +115,32 @@ RESTORE_ATTEMPTS: Final = len(RESTORE_RETRY_S)
 #: A restore given up after every retry is tried again this often while the control is blocked (s): Remote EMS or a
 #: limit left set must not wait for a restart.
 BLOCKED_RESTORE_S: Final = 900.0
+#: While the fuse is near (under `RESTORE_HEADROOM_A`) a hand-back's write that is lost is sent again without waiting
+#: for the restore's own retry (`HandBack._hurry`): at most this many times for one hand-back, the first write of a
+#: hand-back begun for the fuse counted, and no closer than `FUSE_SEND_GAP_S` (s; a little under the timer's look, so
+#: each look sends once and the fuse watch's readings in between send nothing more). A write whose call failed, whose
+#: read-back time ran out or whose restore was given up is lost; one only still awaited counts as lost once it has
+#: not shown for `FUSE_AWAIT_S` (s, two looks: one look late is a slow poll, no fault). Six sends span the minute a
+#: write may take to read back (`READBACK_DEADLINE_S`): a call that failed, a write the link dropped and a slow poll
+#: are all past by then. After the six, while the fuse stays near, what is lost is sent again no closer than
+#: `FUSE_SLOW_S` (s, the read-back time: each send has had its whole time to show), so a stop is not left for the
+#: restore's own retries (up to 15 minutes apart) for as long as the fuse is near. In all, one hand-back is sent at
+#: most the recipe's own setting writes a day for the fuse (`BrandControl.write_cap`, at most `DAILY_WRITE_CAP`: 96,
+#: Deye 48): a register that may be kept in flash is not worn by a plant that takes nothing, and about an hour and a
+#: half of a near fuse is covered; then the restore's own retries go on as they do without the fuse. A slow recipe
+#: (`BrandControl.slow`, a cloud: Tesla) gets the six only: each of its writes is a command that may be billed or
+#: capped by the maker, and it shows minutes late, so more of them tell nothing. A headroom that leaves the mark and
+#: comes back gives no new six: the count is the hand-back's, so a value that flaps around the mark never sends more
+#: often than this.
+FUSE_SENDS: Final = 6
+FUSE_SEND_GAP_S: Final = 8.0
+FUSE_AWAIT_S: Final = 20.0
+FUSE_SLOW_S: Final = 60.0
+#: A renewal's button press (SolaX's trigger) whose call failed is pressed again at the next looks, this many tries
+#: in all, before the action is handed back as a write not taken: one failed call a quarter of an hour into a
+#: half-hour lease is no reason to end a charge and block the control, and three in a row, half a minute (a minute
+#: and a half where each call is given up on), leave most of the lease for the hand-back.
+RENEW_PRESS_TRIES: Final = 3
 #: A restore read back only by Home Assistant's echo that shows SpotNav's value again within the recipe's
 #: `settle_s` is written again this many times; then the control blocks (`restore_not_held:<roles>`) until the role
 #: reads the value found again (set back by hand) or someone else's.

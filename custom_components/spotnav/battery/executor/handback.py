@@ -4,6 +4,7 @@ snapshot back first."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -11,8 +12,26 @@ from typing import Any
 from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
-from .const import LATE_S, LATE_UNREAD_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
-from .helpers import _blocking, _event, _without
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_HOLD
+from .const import (
+    BATTERY_MAX_AGE_S,
+    DAILY_WRITE_CAP,
+    FUSE_AWAIT_S,
+    FUSE_SEND_GAP_S,
+    FUSE_SENDS,
+    FUSE_SLOW_S,
+    LATE_S,
+    LATE_UNREAD_S,
+    RATE_TOLERANCE_KW,
+    RESTORE_ATTEMPTS,
+    RESTORE_HEADROOM_A,
+    RESTORE_READ_WAIT_S,
+    RESTORE_RETRY_S,
+    SETTLE_ATTEMPTS,
+    _FUSE_REASONS,
+)
+from .fuse import _import_headroom_a
+from .helpers import _blocking, _event, _for_fuse, _idle, _owed, _without
 from .state import ExecInputs, ExecState, LateRow
 from .values import _tolerance
 
@@ -24,6 +43,7 @@ class HandBack:
     state: ExecState
     control: BrandControl
     ledger: Ledger
+    _fuse_blind: bool
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
@@ -87,19 +107,197 @@ class HandBack:
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
         blocked = reason if _blocking(reason) else state.blocked
-        if reason in _FUSE_REASONS and state.pending is not None:
-            # A write still awaiting its read-back (the peak cover's lift) does not hold the rest back.
-            state = replace(state, pending=None, in_flight=(*_without(state.in_flight, state.pending), state.pending))
+        fuse = reason in _FUSE_REASONS
+        if fuse:
+            state = self._await_own(state, target)
+        # A restore given up and tried again is the same hand-back: what a near fuse already sent again for it counts
+        # on (`_hurry`). A hand-back begun for the fuse has its first write counted.
+        again = state.phase == "blocked" and (state.blocked or "").startswith(("restore_failed", "restore_not_held"))
         self.state = replace(
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
             charging_since=None, over_since=None, priming=False, confirmed=(), phase_bad=(), house_kw=None,
+            fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
+            fuse_sent_at=state.fuse_sent_at if again else (now if fuse else None),
         )
         self._release_unset()
         # A new hand-back waits for its own first readings (`_restore_unread`), never on an earlier one's wait.
         self.restore_wait_since = {}
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
+
+    def _await_own(self, state: ExecState, target: Mapping[str, Native]) -> ExecState:
+        """For a hand-back for the fuse: no write still awaited holds the rest back. One awaited with the value the
+        hand-back itself would write (the peak cover's lift) is read back while the rest is written. One awaited with
+        any other value (the action's own write, a renewal, not shown yet) is no longer waited for: the hand-back
+        writes over it in its own order, so the write that stops a charge goes out first and never waits for the
+        charge's own write to show. That older write may still land: it stays in `ExecState.unshown` and is watched
+        after the hand-back (`_await_late`)."""
+        awaited = tuple(dict.fromkeys(name for name in (*state.in_flight, state.pending) if name is not None))
+        own: list[str] = []
+        for name in awaited:
+            entity_id = state.entities.get(name)
+            claim = None if entity_id is None else self.ledger.claim(entity_id)
+            if claim is not None and claim.owned is None and name in target and claim.intended == target[name]:
+                own.append(name)
+            elif claim is not None and claim.owned is None and entity_id is not None:
+                # No longer awaited, so its claim ends too: were it to read back later (while the role's restore
+                # waits its turn) it would count as a write of this hand-back read back.
+                self.ledger.release(entity_id)
+        return replace(state, pending=None, in_flight=tuple(own))
+
+    def _near_fuse(self, inputs: ExecInputs) -> bool:
+        """Whether a hand-back that is not done stands under a near fuse: one running, or one whose restore was given
+        up and waits to be tried again, whatever action it hands back (one the fuse does not hand back while it runs,
+        covering the house, may have followed a charge whose stop never took, and the stored state after a restart
+        does not tell), one of a write that landed late or a restore that did not hold, and one blocked with a
+        restore the plant did not keep (`_left_standing`). The stop it owes may
+        not have been taken, so a command may still run. Judged on the headroom its action is handed back on while
+        it runs (a sale's: the phases that import). Never without the site's measurement or with the headroom
+        unknown, off the grid, or for the export limit (its hand-back adds no import)."""
+        state = self.state
+        unfinished = state.phase == "restoring" or self._left_standing(state)
+        if not unfinished or self.control.kind == "export" or not inputs.measurement_ok or inputs.facts.on_grid is False:
+            return False
+        ran = state.leaving or state.action
+        headroom = _import_headroom_a(inputs) if ran == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
+        return headroom is not None and headroom < RESTORE_HEADROOM_A
+
+    @staticmethod
+    def _left_standing(state: ExecState) -> bool:
+        """Whether the control is blocked with a value of SpotNav's that may still stand at the plant: a restore
+        given up (its snapshot kept), or one the plant did not keep (`restore_not_held`, still watched)."""
+        if state.phase != "blocked":
+            return False
+        blocked = state.blocked or ""
+        if blocked.startswith("restore_failed"):
+            return state.holds_snapshot
+        return blocked.startswith("restore_not_held") and bool(state.settle) and not state.holds_snapshot
+
+    def _still_runs(self, inputs: ExecInputs) -> bool:
+        """Whether the battery's own power shows that the command handed back may still run: it charges (or, for a
+        sale, discharges) by more than the rate's tolerance; for a hold, it does not discharge by more than that (a
+        hold that stands shows as a battery that does not cover the house); or its power is not known or stale."""
+        power, age = inputs.facts.power_kw, inputs.battery_age_s
+        if power is None or age is None or age > BATTERY_MAX_AGE_S:
+            return True
+        ran = self.state.leaving or self.state.action
+        if ran == ACTION_EXPORT_DISCHARGE:
+            return power < -RATE_TOLERANCE_KW
+        if ran == ACTION_HOLD:
+            return power > -RATE_TOLERANCE_KW
+        return power > RATE_TOLERANCE_KW
+
+    def _send_due(self, now: datetime) -> bool:
+        """Whether this hand-back may send its lost writes again for the fuse now: the first `FUSE_SENDS` no closer
+        than `FUSE_SEND_GAP_S`, then no closer than `FUSE_SLOW_S` up to the recipe's own writes a day, and for a slow
+        recipe none after the first (see `FUSE_SENDS`). A clock that stepped back does not hold it."""
+        state = self.state
+        fast = state.fuse_sends < FUSE_SENDS
+        most = max(FUSE_SENDS, min(DAILY_WRITE_CAP, self.control.write_cap("setting")))
+        if not fast and (self.control.slow or state.fuse_sends >= most):
+            return False
+        gap = FUSE_SEND_GAP_S if fast else FUSE_SLOW_S
+        return state.fuse_sent_at is None or not 0.0 <= (now - state.fuse_sent_at).total_seconds() < gap
+
+    def _lost(self, state: ExecState, inputs: ExecInputs) -> tuple[str, ...]:
+        """The running hand-back's writes that count as lost near the fuse: a restore given up, one waiting for its
+        retry (its call failed, or its read-back time ran out), and one awaited whose call failed in the last look
+        (`ExecInputs.failed`, where the look has not been told yet) or that has not shown for `FUSE_AWAIT_S`. Not one
+        awaited whose role is idle as its switch is off (`Role.idle_when`: it never reads back, and the plant is out
+        of the command): it ends by its own read-back time as before."""
+        now = inputs.now
+        awaited = tuple(name for name in (state.pending, *state.in_flight) if name is not None)
+        lost = [*state.unrestored]
+        lost += [name for name, (_count, at) in state.retries.items() if name not in awaited and now < at]
+        for name in awaited:
+            entity_id = state.entities.get(name)
+            claim = None if entity_id is None else self.ledger.claim(entity_id)
+            wanted = state.target.get(name)
+            if name in inputs.failed:
+                lost.append(name)
+            elif (
+                claim is not None and wanted is not None and claim.intended == wanted
+                and (now - claim.at).total_seconds() >= FUSE_AWAIT_S
+                and not _idle(self.control.role(name), inputs.reads.get(name))
+            ):
+                lost.append(name)
+        return tuple(dict.fromkeys(lost))
+
+    def fuse_may_send(self, now: datetime) -> bool:
+        """For the fuse watch, before it reads anything of the site: whether a near fuse could make a look now write
+        something (`fuse_send_due`, which needs the look's inputs, says whether it would). Only the state, the
+        count and the gap are read."""
+        state = self.state
+        if self.control.kind == "export":
+            return False
+        if state.phase == "restoring":
+            return not _for_fuse(state) or self._send_due(now)
+        return self._left_standing(state) and self._send_due(now)
+
+    def fuse_send_due(self, inputs: ExecInputs) -> bool:
+        """For the fuse watch (`control/fuse_watch.py`): whether a look now would write something a look without the
+        near fuse would not: a hand-back not yet written as one for the fuse, or one with a lost write to send again
+        (`_hurry`)."""
+        if not self._near_fuse(inputs):
+            return False
+        state = self.state
+        if state.phase == "blocked":
+            return self._send_due(inputs.now)
+        return not _for_fuse(state) or (
+            self._send_due(inputs.now) and bool(self._lost(state, inputs))
+        )
+
+    def _hurry(self, inputs: ExecInputs) -> tuple[bool, list[dict[str, Any]]]:
+        """A near fuse against a hand-back that is not done (`_near_fuse`): the write that stops the command must not
+        wait. The hand-back is written from now on as one begun for the fuse: every role at once in the hand-back's
+        order (the stop first), over a write of the action still awaited. The wait for a first reading after a
+        restart is ended too, but only in a look in which the fuse is near and the battery's own power shows that the
+        command may still run (`_still_runs`): a value found unread may be another system's, and is written over
+        blind only on that evidence. What it has lost (`_lost`) is sent again now instead of after the restore's own retry (30 s
+        to 10 minutes, then every 15), and a restore given up is tried again now. How often is bounded (`_send_due`:
+        six times, then about once a minute up to the recipe's writes a day); after that the restore's own retries go
+        on, and what the fuse sent again is not counted among their attempts. Whether something lost is sent again in this
+        look (counted in `step` once it is written), and the events."""
+        if not self._near_fuse(inputs):
+            return False, []
+        now = inputs.now
+        due = self._send_due(now)
+        events: list[dict[str, Any]] = []
+        if self.state.phase == "blocked":
+            if not due:
+                return False, []
+            if (self.state.blocked or "").startswith("restore_not_held"):
+                # A restore the plant did not keep, given up after `SETTLE_ATTEMPTS`: SpotNav's value may stand, so
+                # it is written again, within the fuse's own bound, and watched again after (`_settle`).
+                state = self.state
+                named = (state.blocked or "").partition(":")[2].split(",")
+                rows = {name: row for name, row in state.settle.items() if name in named}
+                if not rows:
+                    return False, []
+                self.state = replace(
+                    state, action=None, leaving=None, snapshot={name: row[0] for name, row in rows.items()},
+                    restore_values={name: row[1] for name, row in rows.items()},
+                    entities={name: row[3] for name, row in rows.items()},
+                    wrote={name: row[2] for name, row in rows.items()}, written=tuple(rows),
+                    settle={name: row for name, row in state.settle.items() if name not in rows}, settle_until=None,
+                    released_at=now,
+                )
+                events = self._begin_restore(now, "restore_not_held")
+            else:
+                events = self._begin_restore(now, "restore_again")
+        state = self.state
+        if state.phase != "restoring":
+            return False, events
+        self._fuse_blind = self._still_runs(inputs)
+        state = self._await_own(replace(state, fuse_near=True), state.target)
+        lost = self._lost(state, inputs) if due else ()
+        if lost:
+            state = replace(
+                state, in_flight=tuple(name for name in state.in_flight if name not in lost), retries={}, unrestored=(),
+            )
+        self.state = state
+        return bool(lost or events), events
 
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""
@@ -127,8 +325,9 @@ class HandBack:
             if name == state.pending or name in state.in_flight:
                 continue
             wanted = state.target.get(name)
-            if wanted is not None and name not in state.given_up and not self._satisfied(
-                self.control.role(name), wanted, inputs.reads.get(name), restoring=True
+            role, read = self.control.role(name), inputs.reads.get(name)
+            if wanted is not None and name not in state.given_up and (
+                _owed(state, role, read) or not self._satisfied(role, wanted, read, restoring=True)
             ):
                 continue
             del retries[name]
@@ -154,16 +353,47 @@ class HandBack:
         for name, entity_id in state.entities.items():
             if name not in state.unrestored:
                 self.ledger.release(entity_id)
+        waiting = tuple(
+            role.name for role in self.control.roles
+            if role.method == "button" and role.name in state.target and role.name not in state.sent
+            and role.name not in state.given_up and role.name not in state.unrestored
+        )
+        if state.unrestored and waiting:
+            # A button that waited for a role whose restore was given up was never pressed: not handed back either
+            # (kept with every role of the hand-back, and pressed once they read as handed back).
+            state = replace(state, unrestored=(*state.unrestored, *waiting))
         state = self._await_late(state, now)
+        if state.unrestored and (state.blocked or "").startswith("restore_not_held"):
+            # A restore the plant did not keep, written again for the fuse (`_hurry`) and not taken now either: back
+            # to its block and its watch as they were, never a restore tried again every quarter of an hour.
+            rows = {
+                name: (state.snapshot[name], state.restore_values[name], state.wrote[name], state.entities[name])
+                for name in state.entities
+                if name in state.snapshot and name in state.restore_values and name in state.wrote
+            }
+            self.state = replace(
+                state, phase="blocked", target={}, snapshot={}, restore_values={}, entities={}, device_id=None,
+                snapshot_at=None, written=(), sent=(), renew=(), unrestored=(), confirmed=(), released_at=now,
+                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None,
+            )
+            return [_event(now, "restore_failed", ",".join(state.unrestored))]
         if state.unrestored:
             kept = set(state.unrestored)
+            if any(role.method == "button" and role.name in kept for role in self.control.roles):
+                # A press given up sends, when it is tried again, whatever the integration holds by then: every role
+                # of the hand-back is kept, so each is read first and written again where it no longer reads as
+                # handed back (SolaX's remote control must read Disabled before the trigger is pressed).
+                kept = set(state.entities)
+            # One given up to someone else that a raise waits for is kept too, so the next try still knows what it
+            # must read before the raise is made (`Ordering._raise_waits`).
+            kept |= set(state.given_up) & set(state.entities)
             self.state = replace(
                 state, phase="blocked", blocked=f"restore_failed:{','.join(state.unrestored)}", target={},
                 snapshot={k: v for k, v in state.snapshot.items() if k in kept},
                 restore_values={k: v for k, v in state.restore_values.items() if k in kept},
                 entities={k: v for k, v in state.entities.items() if k in kept},
                 written=tuple(name for name in state.written if name in kept),
-                sent=(), renew=(), released_at=now, phase_kw=None,
+                sent=(), renew=(), released_at=now, phase_kw=None, leaving=None,
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
         blocked = state.blocked
@@ -193,7 +423,7 @@ class HandBack:
             released_at=now, given_up=state.given_up if blocked else (), written=(), confirmed=(),
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},
             settle=settle, settle_until=now + timedelta(seconds=self.control.settle_s) if settle else None,
-            settle_misses=state.settle_misses if settle else 0,
+            settle_misses=state.settle_misses if settle else 0, leaving=None,
         )
         # Whether this hand-back shows the plant restored (`gate.plan_proved`'s `normal`): something was written, every
         # role was written back or read as found (`_next_role` left none, none was given up to another writer or
@@ -295,7 +525,7 @@ class HandBack:
             (read.device_id for name in landed if (read := inputs.reads.get(name)) is not None and read.device_id), None
         )
         self.state = replace(
-            state, action=None, snapshot={name: row.found for name, row in landed.items()},
+            state, action=None, leaving=None, snapshot={name: row.found for name, row in landed.items()},
             restore_values={name: row.restore for name, row in landed.items()},
             entities={name: row.entity_id for name, row in landed.items()}, device_id=device_id,
             wrote={name: row.wrote for name, row in landed.items()}, written=tuple(landed), unshown=(),
@@ -357,7 +587,7 @@ class HandBack:
             return events
         rows = {name: keep[name] for name in not_held}
         self.state = replace(
-            state, action=None, snapshot={name: row[0] for name, row in rows.items()},
+            state, action=None, leaving=None, snapshot={name: row[0] for name, row in rows.items()},
             restore_values={name: row[1] for name, row in rows.items()},
             entities={name: row[3] for name, row in rows.items()},
             wrote={name: row[2] for name, row in rows.items()}, written=tuple(not_held),
@@ -399,9 +629,10 @@ class HandBack:
     def _restore_unread(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the hand-back waits for a first reading of `name` before writing it back
         (`BrandControl.restore_own_only`): after a restart the integration may not have read the inverter yet, and a
-        value found then may be someone else's (`_precheck` judges it once it reads). Never for the fuse; at most
-        `RESTORE_READ_WAIT_S`, then written as before."""
-        if state.reason in _FUSE_REASONS:
+        value found then may be someone else's (`_precheck` judges it once it reads). Never for a hand-back begun for
+        the fuse; and not in a look in which a near fuse hurries the hand-back while the battery's power shows that
+        the command may still run (`_hurry`). At most `RESTORE_READ_WAIT_S`, then written as before."""
+        if state.reason in _FUSE_REASONS or self._fuse_blind:
             self.restore_wait_since = {}
             return False
         waits: dict[str, datetime] = {}

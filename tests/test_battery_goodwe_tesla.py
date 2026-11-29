@@ -718,3 +718,29 @@ def test_a_charge_step_not_applicable_shows_as_skipped_and_leaves_the_test_passe
         "discharge_house": {"outcome": "obeyed"}, "normal": {"outcome": "restored"},
     }}, None, False)
     assert hardware_test.result_of(steps) == "passed"
+
+
+def test_a_restore_that_did_not_hold_is_written_again_near_the_fuse_a_few_times() -> None:
+    """Blocked with SpotNav's reserve still standing (the charge may run on): a near fuse writes the floor found
+    again, for a slow recipe the fuse's six sends and the retries of that one hand-back, and no more."""
+    executor, battery, now = _held_then_handed_back()
+    for _ in range(3):
+        battery.states["reserve"] = "40"
+        now, _results = run(executor, battery, now + timedelta(minutes=1), 12, "self_consume")
+    assert executor.state.blocked == "restore_not_held:reserve"
+    battery.states["reserve"] = "40"
+    now, results = run(executor, battery, now, 6, "self_consume")
+    assert written(results) == []
+    results = []
+    for _ in range(360):
+        battery.states["reserve"] = "40"  # the cloud never keeps it
+        now, more = run(executor, battery, now, 1, "self_consume", headroom_a=0.5)
+        results += more
+    assert 1 <= len(written(results)) <= 6 + 5 and set(written(results)) == {("reserve", 20.0)}
+    assert written(results[180:]) == [], "nothing more in the second half hour"
+    assert executor.state.blocked == "restore_not_held:reserve" and not executor.state.holds_snapshot
+    assert executor.found_states() == {"number.tesla_reserve": "20"}
+    # Set back by hand: the block ends by itself, as before.
+    battery.states["reserve"] = "20"
+    _now, results = run(executor, battery, now, 2, "self_consume")
+    assert executor.state.phase == "idle" and events(results, "unblocked")

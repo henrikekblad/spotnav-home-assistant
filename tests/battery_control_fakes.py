@@ -98,6 +98,14 @@ class FakeBattery:
     attributes: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: How many of the next requests a device that answers them refuses (`nak`).
     refuse_next: int = 0
+    #: Roles whose writes the plant takes at once but whose entity shows them one look late (`reveal`), and what
+    #: the plant has taken that no entity shows yet.
+    shows_late: set[str] = field(default_factory=set)
+    hidden: dict[str, str] = field(default_factory=dict)
+    #: The roles whose write in the last look of `run` was not taken, and those of them given up on: what a test that
+    #: runs look by look hands to the next (`run(..., failed=battery.failed, timed_out=battery.timed_out)`).
+    failed: tuple[str, ...] = ()
+    timed_out: tuple[str, ...] = ()
 
     def reads(self) -> dict[str, RoleRead]:
         out: dict[str, RoleRead] = {}
@@ -112,8 +120,27 @@ class FakeBattery:
             )
         return out
 
+    def took(self) -> dict[str, str]:
+        """What the plant itself holds: what its entities show, and what they do not show yet (`shows_late`)."""
+        return self.states | self.hidden
+
+    def reveal(self) -> None:
+        """A look has passed: the entities show what the plant took before it (`shows_late`)."""
+        self.states.update(self.hidden)
+        self.hidden = {}
+
     def apply(self, op: Op) -> bool:
         """Make one write; `False` when the call raised."""
+        if op.role not in self.shows_late:
+            return self._apply(op)
+        shown = dict(self.states)
+        self.states.update(self.hidden)
+        taken = self._apply(op)
+        self.hidden = {name: state for name, state in self.states.items() if shown.get(name) != state}
+        self.states = shown
+        return taken
+
+    def _apply(self, op: Op) -> bool:
         self.writes.append(op)
         if op.role in self.raises or op.role in self.times_out:
             return False
@@ -207,15 +234,18 @@ def run(
     executor: Executor, battery: FakeBattery, start: datetime, looks: int, action: str | None, rate_kw: float = 0.0,
     **overrides: Any,
 ) -> tuple[datetime, list[StepResult]]:
-    """`looks` looks `TICK` apart: each step's writes are made on the fake before the next look."""
+    """`looks` looks `TICK` apart: each step's writes are made on the fake before the next look. The first look knows
+    of no failed write unless it is given (`failed`, `timed_out`)."""
     now = start
     results: list[StepResult] = []
-    failed: tuple[str, ...] = ()
+    failed: tuple[str, ...] = tuple(overrides.pop("failed", ()))
     for _ in range(looks):
         result = executor.step(inputs(battery, now, action, rate_kw, failed=failed, **overrides))
         results.append(result)
+        battery.reveal()
         failed = tuple(op.role for op in result.ops if not battery.apply(op))
         overrides["timed_out"] = tuple(role for role in failed if role in battery.times_out)
+        battery.failed, battery.timed_out = failed, overrides["timed_out"]
         state = executor.state
         battery.action = state.action if state.phase == "active" else None
         battery.rate_kw = state.rate_kw

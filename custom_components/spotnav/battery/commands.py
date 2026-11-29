@@ -1842,6 +1842,9 @@ SOLAREDGE_CONTROL: Final = BrandControl(
     requires=(("control_mode", frozenset({"Remote Control"}), "not_in_remote_control"),),
     peak_first={ACTION_HOLD: ("command_mode",), ACTION_GRID_CHARGE: ("command_mode",)},
     action_requires=((ACTION_GRID_CHARGE, "ac_charge_policy", frozenset({"Disabled"}), "ac_charge_disabled"),),
+    # 2: in a hand-back for the fuse the charge limit is raised only once the write that stops the charge has read
+    # back, a look after it at the soonest (2026-11-29).
+    recipe_rev=2,
     note="Remote Control only, as the owner set it; the command timeout returns the inverter to its default mode.",
 )
 
@@ -1937,8 +1940,9 @@ SOLAX_CONTROL: Final = BrandControl(
     # about the sun's power from the grid while the battery charges (wills106/homeassistant-solax-modbus#2510, the
     # maintainer agrees; fix PR #2524 untested). A hold seen charging from the grid is handed back.
     hold_grid_guard=True,
-    # 2: the hold's grid guard (2026-11-28).
-    recipe_rev=2,
+    # 2: the hold's grid guard (2026-11-28). 3: in a hand-back the trigger is pressed only once every value ahead of
+    # it has read back, so in a hand-back for the fuse after the power and the autorepeat (2026-11-29).
+    recipe_rev=3,
     note="The integration holds the values and sends them on the trigger; only the battery's power shows the"
     " effect.",
 )
@@ -2810,6 +2814,9 @@ KOSTAL_CONTROL: Final = BrandControl(
     charge_power_bound="charge_rate",
     charge_power_bound_exclusive=True,
     hardware_test_first=True,
+    # 2: in a hand-back for the fuse the charge rate is raised only once the write that stops the charge has read
+    # back, a look after it at the soonest (2026-11-29).
+    recipe_rev=2,
     note="Needs kostal_modbus_control (mbuhansen) and the installer's External via protocol (Modbus TCP). Hold: Block"
     " Discharge; grid charge: Set Charge Rate and Charge Start. The integration renews them; the inverter falls back"
     " by itself within its timeout when Home Assistant stops, so a grid charge still runs under the HA-down cap. Never"
@@ -2904,6 +2911,9 @@ FRONIUS_CONTROL: Final = BrandControl(
     # never sums below 0 on the way (core refuses that pair).
     rising_first=("charge_limit", "discharge_limit"),
     hardware_test_first=True,
+    # 2: in a hand-back for the fuse the charge limit is raised only once the write that stops the charge has read
+    # back, a look after it at the soonest (2026-11-29).
+    recipe_rev=2,
     note="Modbus limits through core fronius (HA 2026.11 or later). Hold: the discharge limit at 0; grid charge: the"
     " discharge limit below 0 (a forced charge at the rate's share of WChaMax); house: the charge limit at 0. No"
     " sale. Core's revert option is the only dead-man and never lifts a cap. Never run on a device; writes only"
