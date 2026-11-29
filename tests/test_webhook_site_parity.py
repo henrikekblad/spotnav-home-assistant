@@ -111,6 +111,11 @@ async def test_every_read_answers_what_its_websocket_twin_answers(
         expected = await result(hass, command, as_admin, **request)
         status, body = await post(client, HOOK, {"action": action, **request})
         assert status == 200, (action, body)
+        if action == "get_house":
+            # An app that does not ask for the planned charge never meets its key; asking gets the command's answer.
+            asked_status, asked = await post(client, HOOK, {"action": action, "reads": ["car_planned"], **request})
+            assert (asked_status, asked) == (200, {**expected, "ok": True, "action": action})
+            expected = {**expected, "hours": [{k: v for k, v in h.items() if k != "car_planned_kw"} for h in expected["hours"]]}
         assert body == {**expected, "ok": True, "action": action}, action
         # A body's `site_id` or `charger_id` is never read: the webhook is its own charger's.
         status, again = await post(client, HOOK, {"action": action, "site_id": "other", "charger_id": "x", **request})

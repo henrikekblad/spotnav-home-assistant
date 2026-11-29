@@ -139,7 +139,7 @@ describe("the lines", () => {
     const value = decoded.ok ? decoded.value : null!;
     expect(value.hours.every((hour) => hour.house_median_kw === null && hour.house_band_low_kw === null)).toBe(true);
     expect(hourFigures("en", value, value.hours[2]!, NOW)).toMatch(/^07:00–08:00 · house 1\.9 kW \(forecast 1\.7 kW\) · heat 0\.9 kW · battery \d+ %$/);
-    expect(legendOf(body(value))).toContain("Forecast");
+    expect(legendOf(body(value))).toContain("House forecast");
     expect(body(value).querySelectorAll(".spotnav-house-forecast-band")).toHaveLength(0);
   });
 });
@@ -488,7 +488,7 @@ describe("the legend", () => {
   });
 
   it("keeps the grid charging and selling tints and their legend items to the price view", () => {
-    expect(legendOf(body(answer()))).toEqual(["House", "Heat", "Forecast (median, band 10–90 %)", "Sun · dotted = forecast service", "Car"]);
+    expect(legendOf(body(answer()))).toEqual(["House", "Heat", "House forecast (median, band 10–90 %)", "Sun · dotted = forecast service", "Car"]);
     expect(legendOf(body(answer(), { view: "price" }))).toEqual([
       "Buy price",
       "Sell price",
@@ -567,7 +567,7 @@ describe("the legend", () => {
     expect(carHours.length).toBeGreaterThan(0);
     expect(body(value).querySelector("svg .spotnav-house-car-bar")).toBeNull();
     const shown = body(value, { hidden: { energy: [] } });
-    const cars = Array.from(shown.querySelectorAll("svg .spotnav-house-car-bar"));
+    const cars = Array.from(shown.querySelectorAll("svg .spotnav-house-car-bar:not(.spotnav-house-car-planned)"));
     expect(cars).toHaveLength(carHours.length);
     // On, not beside: each car part has the hour's house bar under it, as wide, and ends where that bar begins, so
     // the hour's whole bar is its mean power with the car.
@@ -580,12 +580,56 @@ describe("the legend", () => {
     }
     // Without the house's bars the car stands on the axis.
     const alone = body(value, { hidden: { energy: ["house", "heat", "forecast", "sun"] } });
-    const bottoms = Array.from(alone.querySelectorAll("svg .spotnav-house-car-bar")).map((car) => Number(car.getAttribute("y")) + Number(car.getAttribute("height")));
+    const bottoms = Array.from(alone.querySelectorAll("svg .spotnav-house-car-bar:not(.spotnav-house-car-planned)")).map((car) => Number(car.getAttribute("y")) + Number(car.getAttribute("height")));
     expect(new Set(bottoms.map((value_) => value_.toFixed(2))).size).toBe(1);
     expect(shown.querySelector(".spotnav-readout")).not.toBeNull();
     const peak = carHours.find((hour) => hour.car_kw === Math.max(...carHours.map((h) => h.car_kw as number)))!;
     expect(hourFigures("en", value, peak, NOW, "energy", new Set())).toContain(`car ${peak.car_kw!.toFixed(1)} kW`);
     expect(hourFigures("en", value, peak, NOW)).not.toContain("car ");
+  });
+
+  it("stacks the planned charge, lighter, on the hour's bar ahead, only with the car on", () => {
+    const value = answer();
+    const planned = value.hours.filter((hour) => hour.car_planned_kw !== null && hour.car_planned_kw > 0);
+    expect(planned.map((hour) => hour.car_planned_kw)).toEqual([7.4, 7.4, 8.325]);
+    expect(body(value).querySelector("svg .spotnav-house-car-planned")).toBeNull();
+    const shown = body(value, { hidden: { energy: [] } });
+    const bars = Array.from(shown.querySelectorAll("svg .spotnav-house-car-planned"));
+    expect(bars).toHaveLength(planned.length);
+    const houseBars = Array.from(shown.querySelectorAll("svg .spotnav-house-bar"));
+    for (const bar of bars) {
+      const under = houseBars.find((house) => house.getAttribute("x") === bar.getAttribute("x"))!;
+      expect(Number(bar.getAttribute("y")) + Number(bar.getAttribute("height"))).toBeCloseTo(Number(under.getAttribute("y")), 3);
+    }
+    // The scale reaches the stacked planned charge.
+    expect(tallestBar(shown)).toBeGreaterThan(tallestBar(body(value)));
+    // With the house hidden, the planned charge stands on the heat bar, else on the axis.
+    const alone = body(value, { hidden: { energy: ["house", "heat", "forecast", "sun"] } });
+    const bottoms = Array.from(alone.querySelectorAll("svg .spotnav-house-car-planned")).map((car) => (Number(car.getAttribute("y")) + Number(car.getAttribute("height"))).toFixed(2));
+    expect(bottoms).toHaveLength(planned.length);
+    expect(new Set(bottoms).size).toBe(1);
+    // The readout, on its own part beside any measured car figure; the description and the legend say so.
+    const hour = planned[2]!;
+    expect(hourFigures("en", value, hour, NOW, "energy", new Set())).toContain("car, planned: 8.3 kW");
+    expect(hourFigures("en", value, hour, NOW)).not.toContain("car, planned");
+    expect(hourFigures("sv", value, hour, NOW, "energy", new Set())).toContain("bil, planerat: 8,3 kW");
+    expect(shown.querySelector("svg desc")!.textContent).toContain("planned charge");
+    expect(body(value).querySelector("svg desc")!.textContent).not.toContain("planned charge");
+    expect(legendOf(body(value, {}, "sv"))).toContain("Husets prognos (median, band 10–90 %)");
+  });
+
+  it("offers the car toggle where only planned charge exists, and accepts a payload without the field", () => {
+    const value = answer();
+    const onlyPlanned = { ...value, hours: value.hours.map((hour) => ({ ...hour, car_kw: null })) };
+    expect(legendOf(body(onlyPlanned))).toContain("Car");
+    const raw = read("house/villa_battery_sun.json") as { hours: Array<Record<string, unknown>> };
+    for (const row of raw.hours) {
+      delete row["car_planned_kw"];
+    }
+    const old = decodeHouse(raw);
+    expect(old.ok && old.value.hours.every((hour) => hour.car_planned_kw === null)).toBe(true);
+    const none = { ...value, hours: value.hours.map((hour) => ({ ...hour, car_kw: null, car_planned_kw: null })) };
+    expect(legendOf(body(none))).not.toContain("Car");
   });
 
   it("hides the price lines and the tints from the price view's legend, and the battery's axis with the battery", () => {

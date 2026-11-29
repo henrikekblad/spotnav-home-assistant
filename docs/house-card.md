@@ -228,11 +228,14 @@ today is offered, and nothing more than ten years back. The period stays chosen 
 * **Energy chart**: today covers 12 hours back and 24 ahead: bars for the house's load per hour (measured before now,
   forecast after in a lighter shade), the heat in it, and an area for the sun; over a past bar a short line shows what
   the forecast was. The car is hidden until you tap it in the legend; shown, it is stacked on the hour's bar, so the
-  whole bar is the hour's mean power with the car. A past day has its 24 hours. A month has a bar per day and a year a bar per
+  whole bar is the hour's mean power with the car. For the hours ahead the car's *planned* charge is stacked the same
+  way in a lighter shade of the car's colour (the chargers' installed plans, the same windows as the Plan tab, as the
+  mean power over each hour; the running hour's whole hour), and a chosen hour reads "car, planned: 7.4 kW". The
+  toggle is there when only planned charge exists too. A past day has its 24 hours. A month has a bar per day and a year a bar per
   month, as wide as the chart allows, with the house, the heat and the car stacked and the sun as a stepped line over
   them, on a kWh axis. Tap a bar or an hour for its figures; the arrow keys walk them.
 
-  **The forecast** (*Forecast (median, band 10–90 %)* in the legend) is the median house forecast, the figure the
+  **The forecast** (*House forecast (median, band 10–90 %)* in the legend) is the median house forecast, the house without the car (the planned car charge is stacked above the bars, never in the line or band), the figure the
   battery plan counts on, drawn as one smooth line through the hours, over the bars: past hours show the first median made
   for that hour, hours ahead (tomorrow's too) the latest. Over the bars a translucent band with a thin edge shows where
   the hour usually lands, from the 10th to the 90th percentile: SpotNav learns it from how far its own forecast has missed at that time of day over the last two weeks

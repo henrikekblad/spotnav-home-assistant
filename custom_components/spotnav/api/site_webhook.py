@@ -131,8 +131,16 @@ def _read(action: str, version: int, read: _Read) -> SiteHandler:
     return handler
 
 
+#: The `reads` opt-in of the hours' `car_planned_kw`: an app that does not ask never gets the key.
+READS_CAR_PLANNED: Final = "car_planned"
+
+
 async def _house(hass: HomeAssistant, site: ConfigEntry, payload: dict[str, Any]) -> dict[str, Any]:
-    return await async_house_answer(hass, site, payload.get("date"))
+    answer = await async_house_answer(hass, site, payload.get("date"))
+    hours = answer.get("hours")
+    if _reads(payload, READS_CAR_PLANNED) or not isinstance(hours, list):
+        return answer
+    return {**answer, "hours": [{k: v for k, v in hour.items() if k != "car_planned_kw"} for hour in hours]}
 
 
 async def _house_now(hass: HomeAssistant, site: ConfigEntry, payload: dict[str, Any]) -> dict[str, Any]:

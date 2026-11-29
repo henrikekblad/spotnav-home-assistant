@@ -25,6 +25,7 @@ export const HOUSE_CLASSES = {
   forecastBands: "spotnav-house-forecast-bands",
   forecastBand: "spotnav-house-forecast-band",
   carBar: "spotnav-house-car-bar",
+  carPlanned: "spotnav-house-car-planned",
   heatBar: "spotnav-house-heat-bar",
   heatForecast: "spotnav-house-heat-forecast",
   sunArea: "spotnav-house-sun-area",
@@ -285,6 +286,9 @@ export const HOUSE_STYLES = `
   .${H.carBar} {
     fill: var(--spotnav-car-colour);
     opacity: 0.9;
+  }
+  .${H.carBar}.${H.carPlanned} {
+    opacity: 0.5;
   }
   .${H.heatBar} {
     fill: var(--spotnav-heat-colour);
