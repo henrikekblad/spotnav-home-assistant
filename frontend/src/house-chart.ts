@@ -17,7 +17,8 @@
 //   whole house's forecast.
 // * The car: its own part per past hour (the energy flow's car colour), stacked on the house's bar as a month's and a
 //   year's bars stack it, so the hour's whole bar is its mean power with the car; hidden until toggled on in the
-//   legend.
+//   legend. Its planned charge (`car_planned_kw`, the hours ahead) is stacked on top of that in a lighter shade of the
+//   same colour, as the forecast bars are lighter; the median line and its band stay the house without the car.
 // * The sun: a soft area, the production in the past and the corrected forecast ahead (the raw one where there is
 //   none); the raw forecast as a dotted line from the running hour on, since the Hybrid strategy reads that one.
 // * The battery (price view only, where its axis is labelled): its charge level on 0-100 % over the plot's height,
@@ -271,6 +272,11 @@ export function carBase(hour: HouseHour, shown: (series: string) => boolean): nu
   return heat !== null && heat > 0 ? heat : 0;
 }
 
+/** The planned charge in an hour (kW): 0 where none is planned or known. */
+export function carPlanned(hour: HouseHour): number {
+  return hour.car_planned_kw !== null && hour.car_planned_kw > 0 ? hour.car_planned_kw : 0;
+}
+
 export function renderHouseChart(input: HouseChartInput): HouseChart {
   const { hours, nowMs, labels } = input;
   const view = input.view ?? "energy";
@@ -292,8 +298,8 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
             shown_("sun") ? sunShown(hour, nowMs) : null,
             shown_("sun") ? hour.sun_forecast_kwh : null,
             shown_("heat") ? heatShown(hour) : null,
-            // The car stands on the hour's bar, so the scale reaches their sum.
-            shown_("car") && hour.car_kw !== null ? carBase(hour, shown_) + hour.car_kw : null,
+            // The car stands on the hour's bar, the planned charge on its measured part: the scale reaches the sum.
+            shown_("car") && (hour.car_kw !== null || carPlanned(hour) > 0) ? carBase(hour, shown_) + (hour.car_kw ?? 0) + carPlanned(hour) : null,
           ];
     for (const value of figures) {
       if (value !== null) {
@@ -497,13 +503,33 @@ export function renderHouseChart(input: HouseChartInput): HouseChart {
         );
       }
     }
+    let carTop = carBase(hour, shown_);
     if (carOn && hour.car_kw !== null && hour.car_kw > 0) {
-      const under = carBase(hour, shown_);
-      const top = yAt(scale, under + hour.car_kw);
+      const under = carTop;
+      carTop = under + hour.car_kw;
+      const top = yAt(scale, carTop);
       bars.append(
         svg("rect", {
           class: H.carBar,
           "data-series": "car",
+          x: left + inset,
+          y: top,
+          width: Math.max(0.5, room),
+          height: Math.max(0.5, yAt(scale, under) - top),
+          rx: under > 0 ? 0 : Math.min(2, width / 6),
+        }),
+      );
+    }
+    // The planned charge, lighter like the forecast bars, on top of what stands under it (the measured part of the
+    // hour, else the house's or heat's bar).
+    if (carOn && carPlanned(hour) > 0) {
+      const under = carTop;
+      const top = yAt(scale, under + carPlanned(hour));
+      bars.append(
+        svg("rect", {
+          class: `${H.carBar} ${H.carPlanned}`,
+          "data-series": "car",
+          "data-planned": "true",
           x: left + inset,
           y: top,
           width: Math.max(0.5, room),

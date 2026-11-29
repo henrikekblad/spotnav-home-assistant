@@ -276,6 +276,9 @@ export function hourFigures(
   if (view === "energy" && hour.car_kw !== null && hour.car_kw > 0 && visible("car")) {
     parts.push(translate(language, "house.readout.car", { kw: kwText(language, hour.car_kw) }));
   }
+  if (view === "energy" && hour.car_planned_kw !== null && hour.car_planned_kw > 0 && visible("car")) {
+    parts.push(translate(language, "house.readout.carPlanned", { kw: kwText(language, hour.car_planned_kw) }));
+  }
   const sun = sunShown(hour, nowMs);
   const past = hour.startMs + HOUR_MS <= nowMs;
   if (view === "energy" && visible("sun") && sun !== null && (sun > 0 || (hour.sun_forecast_kwh ?? 0) > 0)) {
@@ -475,7 +478,7 @@ function legend(doc: Document, language: Language, answer: HouseAnswer, view: Ho
       // The area is the measured sun, then SpotNav's corrected forecast; the dotted line ahead is the service's own.
       item("sun", answer.hours.some((hour) => hour.sun_forecast_kwh !== null) ? "house.legend.sunDay" : "house.legend.sun");
     }
-    if (answer.hours.some((hour) => hour.car_kw !== null && hour.car_kw > 0)) {
+    if (answer.hours.some((hour) => (hour.car_kw !== null && hour.car_kw > 0) || (hour.car_planned_kw !== null && hour.car_planned_kw > 0))) {
       item("car", "house.legend.car");
     }
   }
@@ -532,7 +535,11 @@ function chartBlock(
       day: (instantMs) => dayCue(ctx, instantMs),
     },
     title: translate(language, view === "price" ? "house.chart.priceLabel" : "house.chart.label"),
-    description: translate(language, view === "price" ? "house.chart.priceDescription" : "house.chart.description"),
+    description:
+      translate(language, view === "price" ? "house.chart.priceDescription" : "house.chart.description") +
+      (view === "energy" && !hidden.has("car") && answer.hours.some((hour) => (hour.car_planned_kw ?? 0) > 0)
+        ? ` ${translate(language, "house.chart.descriptionCarPlanned")}`
+        : ""),
     ids: { title: `${input.idPrefix}-title`, description: `${input.idPrefix}-desc` },
     hidden,
   });

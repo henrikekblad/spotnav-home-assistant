@@ -51,6 +51,9 @@ export interface HouseHour {
   /** The cars' measured energy in a past hour (kWh = mean kW; the energy flow's own figures); `null` ahead, where the
    * cars could not be measured and from a backend before it. */
   car_kw: number | null;
+  /** The cars' planned charge in an hour (kW, the mean over the hour, the Plan tab's own windows), never part of
+   * `car_kw`; `null` in a past hour, where no plan is known and from a backend before it; `0` where nothing is planned. */
+  car_planned_kw: number | null;
 }
 
 /** The heat pump's meter and the day's heat (`site/house_view.py`'s `heat` block). */
@@ -420,6 +423,7 @@ function hour(value: unknown): HouseHour {
     heat_band_low_kw: additive(source, "heat_band_low_kw", numberOrNull, null),
     heat_band_high_kw: additive(source, "heat_band_high_kw", numberOrNull, null),
     car_kw: additive(source, "car_kw", numberOrNull, null),
+    car_planned_kw: additive(source, "car_planned_kw", numberOrNull, null),
   };
 }
 
