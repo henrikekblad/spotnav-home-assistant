@@ -352,21 +352,20 @@ def test_a_charger_whose_reading_cannot_be_used_is_left_alone_when_idle_off_or_o
         assert decision.reason == "charger_measurement_unusable"
 
 
-def test_a_phase_that_nets_to_export_needs_room_for_the_step_only_not_for_the_whole_request() -> None:
-    """L1 and L3 over on import, L2 exporting (single-phase solar). The step from 16 A to the 6 A minimum adds 10 A
-    to L2 at most: with 11 A of room there it goes ahead, with 7 A it does not. A charger paused whole takes all 16 A
-    off, so it needs room for that."""
+def test_an_import_overload_always_gets_the_decision_whatever_room_a_phase_that_exports_has() -> None:
+    """L1 and L3 over on import, L2 exporting (single-phase solar). A charger whose current is set gets the lowering
+    whatever room L2 has: the controller judges the step and the stop against that room, and an overload is never
+    left with no decision. A charger paused whole takes all 16 A off at once, so it needs room for that."""
     stale = _charger(requested_current_a=16.0, measured_current_a=16.0, measured_age=MAX_AGE + 30.0)
     switched = replace(stale, switch_only=True, min_current_a=16.0)
 
-    room_for_the_step = _site_result(28.0 * VOLTAGE, p_l2=-8.0 * VOLTAGE)  # 11 A of room on L2
-    decision = _decide(room_for_the_step, stale)
-    assert decision.proposed_current_a == 6.0
-    assert decision.reason == "charger_unread_lowered_to_minimum_for_overload"
-    assert decision.basis["L2"].direction == "net_export"
-    assert _decide(room_for_the_step, switched).proposed_current_a is None
+    for export_a in (8.0, 12.0, 17.0):  # 11 A, 7 A and 2 A of room on L2
+        decision = _decide(_site_result(28.0 * VOLTAGE, p_l2=-export_a * VOLTAGE), stale)
+        assert decision.proposed_current_a == 6.0, export_a
+        assert decision.reason == "charger_unread_lowered_to_minimum_for_overload"
+        assert decision.basis["L2"].direction == "net_export"
 
-    assert _decide(_site_result(28.0 * VOLTAGE, p_l2=-12.0 * VOLTAGE), stale).proposed_current_a is None
+    assert _decide(_site_result(28.0 * VOLTAGE, p_l2=-8.0 * VOLTAGE), switched).proposed_current_a is None
     assert _decide(_site_result(28.0 * VOLTAGE, p_l2=-2.5 * VOLTAGE), switched).proposed_current_a == 0.0
 
 
