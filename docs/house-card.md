@@ -85,7 +85,7 @@ a battery that tab is called **Price**.
 
 At the top, one row of what is happening now: *87 % own power* (the share of what the home uses now, the car and a
 charging battery included, that is not bought; only with sun or a battery), the price now in its band's colour
-(*Cheap hour*, *Normal hour* or *Expensive hour*: the cheapest third, the middle or the dearest third of the hours the
+(*Cheap hour*, *Normal hour* or *Expensive hour*: the cheapest third, the middle or the most expensive third of the hours the
 plan has priced) and one sentence of what the flows do ("The battery and the sun cover the house in the expensive
 hour.", "Cheap hour: the battery and the car charge from the grid.", "The sun covers the house and charges the
 battery. The surplus is sold.", "The house takes everything from the grid.").

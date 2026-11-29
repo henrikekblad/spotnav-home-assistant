@@ -34,5 +34,5 @@ render() { # page width height output
 }
 
 render banner.html 1280 640 "$REPO/assets/spotnav-social-preview.png"
-render card-and-app.html 900 580 "$REPO/docs/images/card-and-app.png"
+render card-and-app.html 900 706 "$REPO/docs/images/card-and-app.png"
 render feature-graphic.html 1024 500 "$HERE/feature-graphic.png"
