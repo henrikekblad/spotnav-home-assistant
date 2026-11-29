@@ -5,15 +5,24 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.spotnav import texts
 
 from .helpers import create_ocpp_charger_device, make_entry, make_ocpp_config_entry, make_site_entry
 
 WIRING = {"phases": 3, "phase": None}
 TRANSLATIONS = Path(__file__).parents[1] / "custom_components" / "spotnav" / "translations"
 LANGUAGES = ("en", "sv", "da", "nb", "fi", "de", "nl", "fr", "es")
+
+
+@pytest.fixture(autouse=True)
+def texts_loaded() -> None:
+    """SpotNav's texts, as the integration's setup reads them (`test_texts.py`), whichever test runs first."""
+    texts.load()
 
 
 def _basics(charger_ids: list[str], **extra) -> dict:

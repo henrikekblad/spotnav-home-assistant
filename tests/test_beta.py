@@ -16,7 +16,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav import beta as beta_module, hardware_test, support_report
+from custom_components.spotnav import beta as beta_module, hardware_test, support_report, texts
 from custom_components.spotnav.battery import commands, gate
 from custom_components.spotnav.beta import (
     BETA_DAYS,
@@ -41,6 +41,12 @@ T0 = datetime.fromisoformat("2026-11-19T12:00:00+01:00")
 
 
 # ---- the state, pure
+
+
+@pytest.fixture(autouse=True)
+def texts_loaded() -> None:
+    """SpotNav's texts, as the integration's setup reads them (`test_texts.py`), whichever test runs first."""
+    texts.load()
 
 
 def test_ticking_starts_a_period_and_it_ends_by_itself_after_fourteen_days() -> None:
