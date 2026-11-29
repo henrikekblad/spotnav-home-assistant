@@ -366,21 +366,31 @@ class CurrentPath(ABC):
     def __init__(self, policy: WritePolicy) -> None:
         self.policy = policy
         self.last_written_a: int | None = None
-        # When a current was last sent, and whether that was a lowering sent again (`lowering_doubt`).
+        # When a current was last sent, the value asked for, and whether that was a lowering sent again
+        # (`lowering_doubt`).
         self._sent_at: datetime | None = None
+        self._sent_amps: int | None = None
         self._sent_again = False
 
     def _note_sent(self, now: datetime, amps: int, reason: str) -> None:
-        """Called before `last_written_a` is set. The regulator's same value sent again as the charger reads another is
+        """A current was sent, asked for as `amps`. The regulator's same value sent again as the charger reads another is
         the same wait: the time it has had counts from the first (`_remembered_doubt`)."""
         if (
             reason == WRITE_REGULATOR
-            and amps == self.last_written_a
+            and amps == self._sent_amps
             and self._sent_at is not None
             and 0.0 <= (now - self._sent_at).total_seconds() < LOWERING_REPEAT_FOR_S
         ):
             return
-        self._sent_at, self._sent_again = now, reason == WRITE_LOWER_AGAIN
+        self._sent_at, self._sent_amps, self._sent_again = now, amps, reason == WRITE_LOWER_AGAIN
+
+    def new_charge(self) -> None:
+        """A charge starts: what came of a lowering in the one before says nothing about this one."""
+        self._sent_again = False
+
+    def _reported_a(self) -> float | None:
+        """The limit the charger itself reports, `None` when it reports none."""
+        return self.read_back_a()
 
     def lowering_doubt(self, amps: int) -> LoweringDoubt:
         """Asked before a lowering to `amps` the fuse needs is written: whether an earlier one can be trusted to have
@@ -389,13 +399,13 @@ class CurrentPath(ABC):
         return "trust"
 
     def _doubt(self, amps: int, now: datetime) -> LoweringDoubt:
-        """`lowering_doubt` by what was sent and what the charger reports: a value lower than the one sent last is a new
+        """`lowering_doubt` by what was sent and what the charger reports: another value than the one sent last is a new
         lowering, and a limit the charger itself reports at or below `amps` is in effect. Otherwise (it reports none,
         or a higher one) see `_remembered_doubt`."""
-        if self.last_written_a is None or amps < self.last_written_a:
+        if amps != self._sent_amps:
             return "trust"
-        read = self.read_back_a()
-        return "trust" if read is not None and read <= amps else self._remembered_doubt(now)
+        read = self._reported_a()
+        return "trust" if read is not None and read <= amps + 1e-9 else self._remembered_doubt(now)
 
     def _remembered_doubt(self, now: datetime) -> LoweringDoubt:
         """What was sent is no evidence that it was taken (a refused call can return as if it had worked), and the site

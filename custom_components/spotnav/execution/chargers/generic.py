@@ -368,7 +368,7 @@ class NumberCurrent(CurrentPath):
             )
             return ASSIGN_WRITE_FAILED
         written = int(math.floor(native / factor + 1e-9))
-        self._note_sent(dt_util.utcnow(), written, reason)
+        self._note_sent(dt_util.utcnow(), amps, reason)
         self.last_written_a = written
         if verify:
             after = self.hass.states.get(self.entity_id)
@@ -376,6 +376,13 @@ class NumberCurrent(CurrentPath):
             if read is None or abs(read - native) > 1e-9:
                 return ASSIGN_UNCONFIRMED
         return ASSIGN_ASSIGNED
+
+    def _reported_a(self) -> float | None:
+        state = self.hass.states.get(self.entity_id)
+        factor = _amps_factor(state)
+        if self.policy.state_is_not_setpoint or state is None or factor is None:
+            return None
+        return self._present_amps(state, factor)
 
     def lowering_doubt(self, amps: int) -> LoweringDoubt:
         return self._doubt(amps, dt_util.utcnow())

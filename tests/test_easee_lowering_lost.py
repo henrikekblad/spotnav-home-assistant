@@ -222,3 +222,67 @@ async def test_an_older_reading_counts_only_while_the_site_still_shows_the_overl
 
     assert above(None) is None and above(100.0 + STILL_OVER_S - 1) is None
     assert above(100.0 + STILL_OVER_S) == 16.0
+
+
+async def test_a_new_charge_or_another_value_is_not_judged_by_an_old_wait(hass: HomeAssistant, freezer) -> None:
+    """9 A was refused and the charge stopped. With the limit sensor on 16, the next start's 16 A is already there and
+    sends nothing: the old refusal must not stop the new charge, at 12 A nor at 9 A."""
+    controller, limits, commands = await _easee(hass)
+    enable_easee_limit_sensor(hass, "16")
+    await hass.async_block_till_done()
+    for _look in range(8):
+        await controller.async_apply_regulated_current(9.0, must_lower=True)
+        if commands:
+            break
+        freezer.tick(timedelta(seconds=15))
+    assert commands
+    path = controller.adapter.current
+    assert path.lowering_doubt(12) == "trust", "a value never sent is a new lowering"
+    path.new_charge()
+    sent = len(limits)
+    freezer.tick(timedelta(seconds=60))
+    assert path.lowering_doubt(9) == "again" and len(limits) == sent, "sent again, not stopped at once"
+    await controller.async_shutdown()
+
+
+async def test_a_session_start_begins_a_new_wait_whatever_it_sends(hass: HomeAssistant, freezer) -> None:
+    controller, _limits, _commands = await _easee(hass)
+    path = controller.adapter.current
+    path._sent_at, path._sent_again, path._sent_amps = path._now(), True, 9  # noqa: SLF001
+    enable_easee_limit_sensor(hass, "16")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=60))
+    assert path.lowering_doubt(9) == "refused"
+    outcome = await controller._async_assign_current_outcome(16)  # noqa: SLF001
+    assert outcome == "unchanged" and path.lowering_doubt(9) != "refused"
+    await controller.async_shutdown()
+
+
+@pytest.mark.parametrize("shows", ["16", "9"])
+async def test_a_number_that_shows_whether_it_was_taken(hass: HomeAssistant, freezer, shows: str) -> None:
+    """An ordinary number: one that goes on showing 16 A is sent to again and then stopped; one that shows 9 A is in
+    effect."""
+    controller = await _controller(hass, "wallbox")
+    path = controller.adapter.current
+    assert not path.policy.state_is_not_setpoint
+    state = hass.states.get(path.entity_id)
+    assert state is not None
+    calls = async_mock_service(hass, "number", "set_value")
+    stops: list[str] = []
+
+    async def stop(code: str, cause: str | None = None) -> Any:
+        stops.append(code)
+        return None
+
+    controller._regulated_stop = stop  # type: ignore[method-assign]  # noqa: SLF001
+    hass.states.async_set(path.entity_id, "16", dict(state.attributes))
+    for look in range(5):
+        await controller.async_apply_regulated_current(9.0, must_lower=True)
+        if look == 0:
+            hass.states.async_set(path.entity_id, shows, dict(state.attributes))
+        if stops:
+            break
+        # Past its 90 s between writes: a lowering inside it is refused, which already stops the charge.
+        freezer.tick(timedelta(seconds=100))
+    assert (len(calls), stops) == ((2, ["safety_stop"]) if shows == "16" else (1, []))
+    await controller.async_shutdown()
