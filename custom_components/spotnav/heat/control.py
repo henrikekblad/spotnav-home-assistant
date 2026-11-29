@@ -18,7 +18,11 @@ lowering (or the raise) as SpotNav wrote it and "open" the pump's normal state:
 * *A stored offset* (NIBE): the value found is kept before the lowering is written (`snapshots`) and written back
   at every exit, at Home Assistant's stop and, where that did not take, at the next start. A closing waits for the
   plan's write spacing (`paths.move_waits`, kept in `offset_moves`); an opening never does. A value that is no
-  longer the one SpotNav wrote is someone else's: nothing is written back.
+  longer the one SpotNav wrote is someone else's: nothing is written back, and one that is neither that nor the
+  value found is never written over, at any exit (`_theirs`). The lowering that lands late is put back as a relay's
+  late closing is opened (4 below). The household's own value follows a change only once it has stood for
+  `FOREIGN_CONFIRM`, and no lowering starts from a value that has not (`_track_home`): one odd reading is neither.
+  An opening that does not read back is tried again ever more seldom (`_retry_after`), within the day's writes.
 * *A volatile offset* (CTC): written again every `paths.RENEW` while held (a renewal, no dead-man: see `paths`; its
   own day count, `renewals`); a renewal that has failed for `paths.EXPIRY` ends the lowering and pauses control for
   the day. Handed back by writing the release; unknown reads as released.
@@ -184,6 +188,9 @@ LATE_UNREAD: Final = timedelta(days=1)
 REOPEN_WITHIN: Final = timedelta(minutes=5)
 #: Such openings in a row at most: a contact that closes again after each one is held closed by someone else.
 REOPEN_TRIES: Final = 3
+#: A stored offset's opening that is not read back is tried again after `RETRY_OPEN`, then after twice as long each
+#: time, up to this: a setting the pump keeps in flash is not written every five minutes for days.
+OFFSET_RETRY_MAX: Final = timedelta(hours=6)
 #: SG Ready: a contact must have read open this long (since its opening was confirmed, or since it was first seen open)
 #: before the other one closes, so a slow relay or a stale state never makes (1,1), not even for an instant.
 DEAD_TIME: Final = timedelta(seconds=10)
@@ -314,6 +321,8 @@ class HeatControl:
         #: A stored offset's value as last read while SpotNav held nothing on it, since this start: a change between
         #: two such readings is the household's own (`_track_home`).
         self._offset_seen: dict[str, float] = {}
+        #: A stored offset's new value while it has yet to stand for `FOREIGN_CONFIRM`: `(value, first read)`.
+        self._offset_new: tuple[float, datetime] | None = None
         #: The stored offset reads other than the household's own value while SpotNav holds nothing:
         #: `{entity_id, value, home}`, the card's line asks to put it back or keep it (`async_offset_home`).
         self.offset_home: dict[str, Any] | None = None
@@ -577,6 +586,11 @@ class HeatControl:
                 _LOGGER.warning("SpotNav heat control: a look did not end at the stop")
         if not self._loaded:
             return
+        if self.raised and self.raise_entity is not None and self._theirs(self.raise_entity):
+            self._end_raise(dt_util.utcnow())
+        if self.held and self.relay is not None and self._theirs(self.relay):
+            # An offset that reads someone else's value is left as it is.
+            self._end_lowering(dt_util.utcnow())
         if self.raised and self.raise_entity is not None:
             # B first: opening never makes (1,1), and the pump is back to normal before A is touched.
             try:
@@ -743,7 +757,7 @@ class HeatControl:
         """One look (see the module). Never raises."""
         self._late_look(now)
         self._forget(now)
-        self._safe_track_home()
+        self._safe_track_home(now)
         try:
             if self._test_stop is not None:
                 await self._async_test_end(now, f"aborted:{self._test_stop}")
@@ -788,7 +802,7 @@ class HeatControl:
             _LOGGER.debug("SpotNav heat control: its offer to the shed order could not be made", exc_info=True)
             self.offer = None
         # Again after the writes, so the line says what holds now.
-        self._safe_track_home()
+        self._safe_track_home(now)
         self._save()
         if not self._closed:
             self._watch_contacts()
@@ -1155,6 +1169,35 @@ class HeatControl:
         known = offset_capability(self.hass, paths.entity_of(key))
         return known is not None and known[1]
 
+    def _their_value(self, key: str) -> float | None:
+        """The value an offset SpotNav moved reads where it is neither the one SpotNav wrote nor the one it found:
+        someone set it meanwhile. `None` where it reads either, or nothing."""
+        snapshot = self.snapshots.get(key)
+        if snapshot is None or paths.parse(key)[1] != paths.KIND_OFFSET:
+            return None
+        state = self.hass.states.get(paths.entity_of(key))
+        value = None if state is None else paths.number_of(state.state)
+        if value is None:
+            return None
+        found = paths.RELEASE if snapshot.found is None else snapshot.found
+        return None if paths.same(value, snapshot.written) or paths.same(value, found) else value
+
+    def _theirs(self, key: str) -> bool:
+        """Whether an offset reads someone else's value (`_their_value`): no opening writes over it."""
+        return self._their_value(key) is not None
+
+    def _retry_after(self, key: str | None, failures: int) -> timedelta:
+        """How long after an opening that failed the next is tried (`OFFSET_RETRY_MAX`: a stored offset's ever more
+        seldom)."""
+        if key is None or not self._is_stored_offset(key):
+            return RETRY_OPEN
+        return min(RETRY_OPEN * 2 ** min(max(failures - 1, 0), 10), OFFSET_RETRY_MAX)
+
+    def _open_waits(self, key: str, failures: int, now: datetime) -> bool:
+        """Whether a stored offset's opening that has failed before waits for tomorrow: the day's writes are used
+        (`paths.OFFSET_WRITES_DAY`). The first opening of a hold never waits."""
+        return failures > 0 and self._is_stored_offset(key) and self.writes.get(self._day(now), 0) >= self._max_writes(key)
+
     def _switch_state(self, entity_id: str) -> bool | None:
         state = self.hass.states.get(entity_id)
         if state is None or state.state in ("unavailable", "unknown"):
@@ -1167,6 +1210,16 @@ class HeatControl:
         after `LATE_UNREAD` on end unread)."""
         for lapses, limit in ((self.late, LATE), (self.opened, REOPEN_WITHIN)):
             for key, lapse in list(lapses.items()):
+                theirs = self._their_value(key)
+                snapshot = self.snapshots.get(key)
+                if theirs is not None and snapshot is not None and lapses is self.late and not snapshot.volatile:
+                    # Someone else's value on a stored offset while SpotNav's lowering may still land: theirs is
+                    # the one to put back if it does.
+                    self.snapshots[key] = paths.Snapshot(theirs, snapshot.written, False, snapshot.at)
+                elif theirs is not None:
+                    # Someone else's value meanwhile: theirs stands, and nothing more is waited for.
+                    del lapses[key]
+                    continue
                 if self._read(key) is None:
                     if now - self._late_unread.setdefault(key, now) >= LATE_UNREAD:
                         del lapses[key]
@@ -1225,6 +1278,9 @@ class HeatControl:
         if state is None or (found is None and not (volatile and state.state == "unknown")):
             return "offset_unreadable"
         brand = None if known is None else known[0]
+        if not volatile and self._offset_new is not None:
+            # It just changed and has not stood yet (`_track_home`): one odd reading is nothing to move from.
+            return "offset_unsettled"
         if not volatile and not paths.found_fits(brand, found):
             # Thermia's comfort wheel outside the integration's own range, or not a whole step: no start.
             return "offset_out_of_range"
@@ -1293,26 +1349,27 @@ class HeatControl:
                 return True
         return any(paths.entity_of(key) == entity_id for key in self.snapshots)
 
-    def _safe_track_home(self) -> None:
+    def _safe_track_home(self, now: datetime) -> None:
         try:
-            self._track_home(self.shadow.config())
+            self._track_home(self.shadow.config(), now)
         except Exception:  # noqa: BLE001 - the bound falls back to the plan's -3..+3
             _LOGGER.warning("SpotNav heat control: the offset's own value could not be kept", exc_info=True)
 
-    def _track_home(self, config: HeatConfig) -> None:
+    def _track_home(self, config: HeatConfig, now: datetime) -> None:
         """Keep the stored offset's own value (the household's, in the site's entry, so a lost or old store still
         knows it): taken when the path is first seen, and again only when the offset changes between two readings
-        while SpotNav holds nothing on it. A value that differs from it without such a change (after a lost store
+        while SpotNav holds nothing on it and the new value then stands for `FOREIGN_CONFIRM` (one odd reading is no
+        change of the household's). A value that differs from it without such a change (after a lost store
         left a lowering standing, or a change while Home Assistant was down) is never taken as the household's and
         never written back by itself: the card's line asks (`offset_home`), and clears once the two agree."""
         entity_id = self._stored_offset(config)
         if entity_id is None:
-            self.offset_home = None
+            self.offset_home = self._offset_new = None
             self._offset_seen.clear()
             return
         if self._offset_busy(entity_id):
             # What it reads now is SpotNav's (or may be): no change of the household's can be told from it.
-            self.offset_home = None
+            self.offset_home = self._offset_new = None
             self._offset_seen.pop(entity_id, None)
             return
         state = self.hass.states.get(entity_id)
@@ -1322,12 +1379,25 @@ class HeatControl:
         seen = self._offset_seen.get(entity_id)
         self._offset_seen = {entity_id: value}
         home = self.home_value(entity_id)
-        if home is None or (seen is not None and not paths.same(seen, value)):
-            if home is None or not paths.same(home, value):
+        if home is None:
+            self._set_home(entity_id, value)
+            self.offset_home = self._offset_new = None
+            return
+        if paths.same(value, home):
+            self.offset_home = self._offset_new = None
+            return
+        if seen is not None and not paths.same(seen, value):
+            self._offset_new = (value, now)
+        new = self._offset_new
+        if new is not None and paths.same(new[0], value):
+            # Changed while SpotNav watched: the household's own once it has stood, and no question meanwhile.
+            if now - new[1] >= FOREIGN_CONFIRM:
                 self._set_home(entity_id, value)
+                self._offset_new = None
             self.offset_home = None
             return
-        self.offset_home = None if paths.same(value, home) else {"entity_id": entity_id, "value": value, "home": home}
+        self._offset_new = None
+        self.offset_home = {"entity_id": entity_id, "value": value, "home": home}
 
     async def async_offset_home(self, choice: str) -> str | None:
         """The person's answer to the offset's line: `restore` writes the household's own value back, `keep` takes
@@ -1359,7 +1429,7 @@ class HeatControl:
             self._save()
         # Read again at the next look: the line clears once the offset reads its own value.
         self._offset_seen.pop(entity_id, None)
-        self._track_home(self.shadow.config())
+        self._track_home(self.shadow.config(), now)
         return None
 
     def _blocker(self, config: HeatConfig, relay: str) -> str | None:
@@ -1791,7 +1861,13 @@ class HeatControl:
             if not self._b_clear(now):
                 self._log_wait(now, "close_waits_for_b", why)
                 return
-        if not closed and self._retry_open_at is not None and now < self._retry_open_at:
+        if not closed and self._theirs(relay):
+            # The offset reads someone else's value: it stands, and SpotNav holds nothing on it any more.
+            self._log(now, "open_left", why=why)
+            self.pending = None
+            self._end_lowering(now)
+            return
+        if not closed and ((self._retry_open_at is not None and now < self._retry_open_at) or self._open_waits(relay, self._open_failures, now)):
             return
         if closed and self._spaced(relay, closed, now):
             # A stored offset moved within the write spacing: the closing waits for a later look.
@@ -1900,7 +1976,7 @@ class HeatControl:
         self._set(STATE_WAITING, self.paused_reason)
         if pending is not None and not pending.closed:
             self._open_failures += 1
-            self._retry_open_at = now + RETRY_OPEN
+            self._retry_open_at = now + self._retry_after(self.relay, self._open_failures)
         elif self.held and self.relay is not None:
             # A closing not seen may still take: opened all the same (the fail-safe); one that reads open is owed
             # nothing more.
@@ -2181,7 +2257,12 @@ class HeatControl:
         if closed and not self._a_clear(now):
             self._log_wait(now, "raise_waits_for_a", why)
             return
-        if not closed and self._b_retry_open_at is not None and now < self._b_retry_open_at:
+        if not closed and self._theirs(b):
+            self._log(now, "raise_end_left", why=why)
+            self.pending_b = None
+            self._end_raise(now)
+            return
+        if not closed and ((self._b_retry_open_at is not None and now < self._b_retry_open_at) or self._open_waits(b, self._b_open_failures, now)):
             return
         if closed and self._spaced(b, closed, now):
             self._log_wait(now, "raise_waits_for_spacing", why)
@@ -2260,7 +2341,7 @@ class HeatControl:
         self._pause_raise(now, WAIT_NO_READ_BACK)
         if pending is not None and not pending.closed:
             self._b_open_failures += 1
-            self._b_retry_open_at = now + RETRY_OPEN
+            self._b_retry_open_at = now + self._retry_after(self.raise_entity, self._b_open_failures)
         elif self.raised and self.raise_entity is not None:
             await self._async_write_b(False, now, why=why)
             if self.raised and self._read(self.raise_entity) is False:

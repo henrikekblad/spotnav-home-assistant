@@ -794,6 +794,9 @@ async def test_an_offset_changed_by_hand_while_spotnav_holds_nothing_is_the_hous
     await _look(control, now)
     hass.states.async_set(NIBE, "1", dict(hass.states.get(NIBE).attributes))  # type: ignore[union-attr]
     await _look(control, now + MIN)
+    # Once it has stood for a minute (one odd reading is no change), and no question meanwhile.
+    assert _homes(hass, site) == {NIBE: -1.0} and control.offset_home is None
+    await _look(control, now + 2 * MIN)
     assert _homes(hass, site) == {NIBE: 1.0} and control.offset_home is None and pump.calls == []
 
 
