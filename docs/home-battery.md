@@ -204,6 +204,15 @@ you set it. The battery plan keeps running in
 shadow. SpotNav also hands back when Home Assistant stops or the site is reloaded, before anything else of the site
 stops, and restores first after a start.
 
+**A write that lands late.** A slow link, or a call Home Assistant gave up on, can make the battery take a setting after
+SpotNav has handed it back. SpotNav watches each such setting for an hour after the hand-back (counted again after a
+restart; at most a day for one that cannot be read), also with control off. If it then shows the value SpotNav wrote,
+SpotNav writes the hand-back value again, once (what it found, or the battery's normal state), before it takes over
+anything new. So a discharge limit of 0 that lands late never becomes the battery's own. If you or
+another system choose that very value within the hour, SpotNav cannot tell it apart and sets it back once; a value it
+has set back, another value that lasts four minutes, and any choice after the hour are left alone. The battery's log
+shows it as `late_write`.
+
 **For the on-site tests only** (Developer tools, administrators): `spotnav.battery_control_test` runs one action
 (`hold`, `grid_charge`, `discharge_house`, `export_discharge`, `curtail_export`, or `stop`) through the same write
 path with every rule for some minutes and then hands back; it is refused while the site is shadow only unless
