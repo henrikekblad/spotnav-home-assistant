@@ -10,8 +10,8 @@ from typing import Any
 
 from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
-from .const import LAPSES_A_DAY
-from .helpers import _event, _for_fuse, _without
+from .const import LAPSES_A_DAY, _FUSE_REASONS
+from .helpers import _event, _without
 from .state import ExecInputs
 from .values import _tolerance
 
@@ -22,6 +22,7 @@ class Claims:
     # `Executor`'s own, which this mixin works on.
     control: BrandControl
     ledger: Ledger
+    _fuse_blind: bool
 
     def _observe_failed_calls(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """The last look's writes whose service call failed or was given up on: not taken. A button has no read-back
@@ -229,14 +230,16 @@ class Claims:
     def _command_unread(self, inputs: ExecInputs) -> bool:
         """Whether a hand-back waits for a first reading of the command role (`BrandControl.command_role`) before it
         writes anything: after a restart the integration may not have read the plant yet, and a command found then
-        may be another system's (`_foreign` judges it once it reads). Never for the fuse, nor once a near fuse
-        hurries the hand-back. Bounded by the command's
+        may be another system's (`_foreign` judges it once it reads). Never for a hand-back begun for the fuse; and
+        not in a look in which a near fuse hurries the hand-back while the battery's power shows that the command
+        may still run (`HandBack._hurry`). Bounded by the command's
         own expiry window (SpotNav's own command has ended by then): past it, the command and its limits are left as
         they are (`left_alone`), nothing written blind."""
         state = self.state
         name = self.control.command_role
         if (
-            name is None or name in state.given_up or name not in state.target or _for_fuse(state)
+            name is None or name in state.given_up or name not in state.target or state.reason in _FUSE_REASONS
+            or self._fuse_blind
         ):
             self.command_wait_since = None
             return False

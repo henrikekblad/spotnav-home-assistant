@@ -14,6 +14,7 @@ from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
 from ..plan_model import ACTION_EXPORT_DISCHARGE
 from .const import (
+    BATTERY_MAX_AGE_S,
     DAILY_WRITE_CAP,
     FUSE_AWAIT_S,
     FUSE_SEND_GAP_S,
@@ -21,6 +22,7 @@ from .const import (
     FUSE_SLOW_S,
     LATE_S,
     LATE_UNREAD_S,
+    RATE_TOLERANCE_KW,
     RESTORE_ATTEMPTS,
     RESTORE_HEADROOM_A,
     RESTORE_READ_WAIT_S,
@@ -41,6 +43,7 @@ class HandBack:
     state: ExecState
     control: BrandControl
     ledger: Ledger
+    _fuse_blind: bool
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
@@ -158,6 +161,16 @@ class HandBack:
         headroom = _import_headroom_a(inputs) if ran == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
         return headroom is not None and headroom < RESTORE_HEADROOM_A
 
+    def _still_runs(self, inputs: ExecInputs) -> bool:
+        """Whether the battery's own power shows that the command handed back may still run: it charges (or, for a
+        sale, discharges), by more than the rate's tolerance, or its power is not known or stale."""
+        power, age = inputs.facts.power_kw, inputs.battery_age_s
+        if power is None or age is None or age > BATTERY_MAX_AGE_S:
+            return True
+        if (self.state.leaving or self.state.action) == ACTION_EXPORT_DISCHARGE:
+            return power < -RATE_TOLERANCE_KW
+        return power > RATE_TOLERANCE_KW
+
     def _send_due(self, now: datetime) -> bool:
         """Whether this hand-back may send its lost writes again for the fuse now: the first `FUSE_SENDS` no closer
         than `FUSE_SEND_GAP_S`, then no closer than `FUSE_SLOW_S` up to the recipe's own writes a day, and for a slow
@@ -210,8 +223,10 @@ class HandBack:
     def _hurry(self, inputs: ExecInputs) -> tuple[bool, list[dict[str, Any]]]:
         """A near fuse against a hand-back that is not done (`_near_fuse`): the write that stops the command must not
         wait. The hand-back is written from now on as one begun for the fuse: every role at once in the hand-back's
-        order (the stop first), over a write of the action still awaited, and without the wait for a first reading
-        after a restart. What it has lost (`_lost`) is sent again now instead of after the restore's own retry (30 s
+        order (the stop first), over a write of the action still awaited. The wait for a first reading after a
+        restart is ended too, but only in a look in which the fuse is near and the battery's own power shows that the
+        command may still run (`_still_runs`): a value found unread may be another system's, and is written over
+        blind only on that evidence. What it has lost (`_lost`) is sent again now instead of after the restore's own retry (30 s
         to 10 minutes, then every 15), and a restore given up is tried again now. How often is bounded (`_send_due`:
         six times, then about once a minute up to the recipe's writes a day); after that the restore's own retries go
         on, and what the fuse sent again is not counted among their attempts. Whether something lost is sent again in this
@@ -228,6 +243,7 @@ class HandBack:
         state = self.state
         if state.phase != "restoring":
             return False, events
+        self._fuse_blind = self._still_runs(inputs)
         state = self._await_own(replace(state, fuse_near=True), state.target)
         lost = self._lost(state, inputs) if due else ()
         if lost:
@@ -536,9 +552,10 @@ class HandBack:
     def _restore_unread(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the hand-back waits for a first reading of `name` before writing it back
         (`BrandControl.restore_own_only`): after a restart the integration may not have read the inverter yet, and a
-        value found then may be someone else's (`_precheck` judges it once it reads). Never for the fuse, nor once a
-        near fuse hurries the hand-back; at most `RESTORE_READ_WAIT_S`, then written as before."""
-        if _for_fuse(state):
+        value found then may be someone else's (`_precheck` judges it once it reads). Never for a hand-back begun for
+        the fuse; and not in a look in which a near fuse hurries the hand-back while the battery's power shows that
+        the command may still run (`_hurry`). At most `RESTORE_READ_WAIT_S`, then written as before."""
+        if state.reason in _FUSE_REASONS or self._fuse_blind:
             self.restore_wait_since = {}
             return False
         waits: dict[str, datetime] = {}

@@ -86,6 +86,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: In the running expiry test, the control's silence was put in the target (`Expiry.silence`: a dead-man the
         #: integration renews, stopped by a write); not stored: a restart ends the test.
         self.silenced = False
+        #: In this look a near fuse ends a hurried hand-back's wait for a first reading after a restart
+        #: (`HandBack._hurry`, `_command_unread`, `_restore_unread`); never kept from one look to the next.
+        self._fuse_blind = False
         self._absent: frozenset[str] = frozenset()
         #: When a hold's surplus follow last raised its limit (`_follow_surplus`); not stored, and cleared on entering,
         #: on a change of action and on a hand-back, like the per-phase raise (`ExecState.phase_raised_at`).
@@ -216,6 +219,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             reason = self._exit_reason(inputs)
             if reason is not None:
                 events += self._begin_restore(now, reason)
+        self._fuse_blind = False
         hurried, hurry_events = self._hurry(inputs)
         events += hurry_events
         if probing and self.state.phase == "restoring" and (self.state.blocked or "").startswith(_PROBE_UNBLOCKED):
