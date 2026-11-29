@@ -106,7 +106,7 @@ class DeadlinePart:
         self.control = control
         self.hass = control.hass
         self.kind = kind
-        self.part = HoldPart(control.hass, kind, control.tz, control.log)
+        self.part = HoldPart(control.hass, kind, control.tz, control.log, control.async_keep)
         self.route: Route | None = None
         self.heat_read: str | None = None
         self.set_read: float | None = None

@@ -19,11 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 
 from ..util import error_text
 from .. import time_zones
@@ -31,6 +32,7 @@ from ..core.parse import aware_instant
 from .hold import (
     OBSERVED_FAILED,
     OBSERVED_FOREIGN,
+    OBSERVED_LATE,
     Budget,
     Held,
     Value,
@@ -64,9 +66,18 @@ Call = tuple[str, str, dict[str, Any]]
 
 
 class HoldPart:
-    """One load's control state (see the module). `tz` gives the site's time zone, `log` records a line."""
+    """One load's control state (see the module). `tz` gives the site's time zone, `log` records a line, `keep` stores
+    everything at once (`False`: it could not)."""
 
-    def __init__(self, hass: HomeAssistant, name: str, tz: Callable[[], str], log: Callable[..., None]) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        name: str,
+        tz: Callable[[], str],
+        log: Callable[..., None],
+        keep: Callable[[], Awaitable[bool]] | None = None,
+    ) -> None:
+        self._keep = keep
         self.hass = hass
         self.name = name
         self._tz = tz
@@ -160,7 +171,9 @@ class HoldPart:
     # ---- reads and writes
 
     def observe(self, key: str, read: Value | None, now: datetime, read_back: timedelta) -> str | None:
-        """Judge one setting's reading; a failure is counted and pauses the load, a foreign change hands it back."""
+        """Judge one setting's reading; a failure is counted and pauses the load, a foreign change hands it back. A
+        write that shows late after a failure took after all: the failure's pause ends, so the load's rules apply to
+        what it started; under any other pause the person's value is written back first (`restart_restore`)."""
         held = self.held(key)
         found = held.observe(read, now, read_back)
         if found == OBSERVED_FAILED:
@@ -168,6 +181,14 @@ class HoldPart:
             self._log(now, self.name, "not_read_back", key=key)
             _LOGGER.info("SpotNav %s: a write to %s did not read back; paused to the next day", self.name, key)
             self.pause(now, REASON_NO_READ_BACK)
+        elif found == OBSERVED_LATE:
+            self._log(now, self.name, "late", key=key, read=read)
+            _LOGGER.info("SpotNav %s: a write to %s showed late; it is SpotNav's", self.name, key)
+            if self.paused(now):
+                if self.paused_reason == REASON_NO_READ_BACK:
+                    self.paused_until = self.paused_reason = None
+                else:
+                    self.restart_restore = True
         elif found == OBSERVED_FOREIGN:
             self._log(now, self.name, "handed_back", key=key, read=read)
             _LOGGER.info("SpotNav %s: %s was changed by someone else; handed back to the next day", self.name, key)
@@ -187,15 +208,21 @@ class HoldPart:
         home: bool = False,
     ) -> bool:
         """Write one setting: within the day's budget (`limit`, `None`: exempt, a hard rule's or an exit's write, which
-        is not counted either), noted as pending, then called. `False` when the budget refused it."""
+        is not counted either), noted as pending, kept, then called. `False` when the budget refused it, or when it
+        could not be kept (a crash before it reads back would make it the person's). An exempt write goes out all the
+        same: a hard rule never waits for the disk."""
         day = self.day(now)
-        if limit is not None:
-            if not self.budget.may_write(day, key, kind, limit):
-                return False
-            # Only a write the budget limits spends it: a hard rule's or an exit's write never uses up another's.
-            self.budget.note_write(day, key, kind)
+        if limit is not None and not self.budget.may_write(day, key, kind, limit):
+            return False
         held = self.held(key)
         held.wrote(value, now, home=home)
+        if not home and self._keep is not None and not await self._keep() and limit is not None:
+            held.pending = None
+            self._log(now, self.name, "not_kept", key=key, value=value)
+            return False
+        if limit is not None:
+            # Only a write the budget limits spends it: a hard rule's or an exit's write never uses up another's.
+            self.budget.note_write(day, key, kind)
         self._log(now, self.name, "write", key=key, value=value, home=home)
         domain, service, data = call
         try:
@@ -208,6 +235,9 @@ class HoldPart:
             held.pending = None
             if not home:
                 held.prior, held.written = held.written, value
+                if not isinstance(err, ServiceValidationError):
+                    # Refused before it was sent it cannot show; any other failure (a timeout) may have gone out.
+                    held.await_late(value, now)
             else:
                 held.home_failed_at = now
             self.count_failure(now)

@@ -164,9 +164,9 @@ def test_the_facts_read_from_the_charger() -> None:
     assert read_facts(data, T0).met is None
 
 
-async def test_a_look_never_raises_and_the_counts_survive_a_restart(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+async def test_a_look_that_cannot_read_is_lost_and_the_counts_survive_a_restart(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
     def broken(_now: datetime) -> Facts:
-        raise RuntimeError("broken")
+        raise ValueError("broken")
 
     failing = ChargerPromises(hass, "c1", broken)
     await failing.async_start()
