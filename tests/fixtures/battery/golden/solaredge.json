@@ -7845,10 +7845,12 @@
       "3600",
       3600.0,
       1800.0,
-      "number.solaredge_command_timeout"
+      "number.solaredge_command_timeout",
+      "2026-11-14T02:01:00+01:00",
+      "2026-11-14T03:01:00+01:00",
+      false
      ]
     },
-    "late_until": "2026-11-14T03:01:00+01:00",
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
@@ -7955,7 +7957,7 @@
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [
      {
       "at": "2026-11-14T02:01:00+01:00",
@@ -7983,199 +7985,199 @@
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "aa8bac04125fbfac",
+    "digest": "9fa71682d2ab48d2",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -8214,10 +8216,12 @@
       "3600",
       3600.0,
       1800.0,
-      "number.solaredge_command_timeout"
+      "number.solaredge_command_timeout",
+      "2026-11-14T02:00:10+01:00",
+      "2026-11-14T03:00:10+01:00",
+      false
      ]
     },
-    "late_until": "2026-11-14T03:00:10+01:00",
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
@@ -8294,7 +8298,7 @@
     "persist_first": true
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [
      {
       "at": "2026-11-14T02:00:10+01:00",
@@ -8321,229 +8325,229 @@
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "de16fd378420f76f",
+    "digest": "b412f57bae9adf86",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -8996,15 +9000,6 @@
     "entities": {},
     "given_up": [],
     "in_flight": [],
-    "late": {
-     "command_timeout": [
-      "3600",
-      3600.0,
-      1800.0,
-      "number.solaredge_command_timeout"
-     ]
-    },
-    "late_until": "2026-11-14T03:00:10+01:00",
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
@@ -9081,7 +9076,7 @@
     "persist_first": true
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [
      {
       "at": "2026-11-14T02:00:10+01:00",
@@ -9108,127 +9103,127 @@
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "2e8d7d9bea7d6c9c",
+    "digest": "7562e4249d4180b6",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "c0c7ca8ddb1fe599",
+    "digest": "cb939c2e659df506",
     "events": [
      {
       "at": "2026-11-14T02:23:40+01:00",
@@ -9269,7 +9264,7 @@
     "persist_first": true
    },
    {
-    "digest": "ade80aedc74c95c1",
+    "digest": "c6766b9aab4ac886",
     "events": [
      {
       "at": "2026-11-14T02:23:50+01:00",
@@ -9300,7 +9295,7 @@
     "persist_first": true
    },
    {
-    "digest": "c94cdeb1fe978b49",
+    "digest": "46789cca1c4bd443",
     "events": [
      {
       "at": "2026-11-14T02:24:00+01:00",
@@ -9331,7 +9326,7 @@
     "persist_first": true
    },
    {
-    "digest": "9cbe078889eb0aea",
+    "digest": "0b0184c3175764e7",
     "events": [
      {
       "at": "2026-11-14T02:24:10+01:00",
@@ -9345,31 +9340,31 @@
     "persist_first": false
    },
    {
-    "digest": "9cbe078889eb0aea",
+    "digest": "0b0184c3175764e7",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "9cbe078889eb0aea",
+    "digest": "0b0184c3175764e7",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "9cbe078889eb0aea",
+    "digest": "0b0184c3175764e7",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "9cbe078889eb0aea",
+    "digest": "0b0184c3175764e7",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "086c0191d74383c9",
+    "digest": "54f1a2fe718508b0",
     "events": [
      {
       "at": "2026-11-14T02:25:00+01:00",
@@ -9398,7 +9393,7 @@
     "persist_first": false
    },
    {
-    "digest": "e2fdd2e4436efb41",
+    "digest": "982fa3099c537fac",
     "events": [
      {
       "at": "2026-11-14T02:25:10+01:00",
@@ -9429,7 +9424,7 @@
     "persist_first": false
    },
    {
-    "digest": "bbc3ed279cbe5997",
+    "digest": "0900d10add116492",
     "events": [
      {
       "at": "2026-11-14T02:25:20+01:00",
@@ -9460,7 +9455,7 @@
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [
      {
       "at": "2026-11-14T02:25:30+01:00",
@@ -9485,37 +9480,37 @@
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1bc57663d7837d87",
+    "digest": "f6a5ea693a55547c",
     "events": [],
     "ops": [],
     "persist_first": false

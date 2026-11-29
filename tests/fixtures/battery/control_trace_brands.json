@@ -329,7 +329,6 @@
     "state.device_id",
     "state.entities",
     "state.late",
-    "state.late_until",
     "state.pending",
     "state.phase",
     "state.reason",
