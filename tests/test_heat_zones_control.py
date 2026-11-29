@@ -561,6 +561,24 @@ async def test_a_late_write_is_set_back_with_the_opt_in_off_and_once_the_thermos
     assert FLOOR not in zones.zones
 
 
+async def test_a_late_write_s_time_is_not_stored_at_every_look_while_the_thermostat_is_away(hass: HomeAssistant, freezer) -> None:
+    """Nor kept for good for one that never comes back."""
+    entry, zones, _thermostat, at, _value = await _late(hass, freezer, checked=True)
+    await _look(zones, at, 30, 91)
+    heat = {**entry.data[CONF_HEAT], "zones": []}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HEAT: heat})
+    hass.states.async_set(FLOOR, "unavailable", {})
+    stored = set()
+    for second in range(120, 3720, 30):
+        await _look(zones, at, second)
+        stored.add(str(zones.zones[FLOOR].late_until))
+    assert len(stored) <= 3
+    await _look(zones, at, 20 * 3600)
+    assert FLOOR in zones.zones
+    await _look(zones, at, 25 * 3600, 25 * 3600 + 30)
+    assert FLOOR not in zones.zones
+
+
 async def test_the_person_s_choice_of_the_same_value_stands(hass: HomeAssistant, freezer) -> None:
     """Set back once only: the same value chosen after that is the person's. So is one a user set in Home Assistant,
     one read after `LATE`, and one read after another value has been chosen."""
