@@ -76,6 +76,7 @@ from .const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_CORE_OWNERSHIP,
     CONF_ENTRY_TYPE,
+    CONF_PRICE_AREA,
     DOMAIN,
     ENTRY_TYPE_CHARGER,
     ENTRY_TYPE_PRICE,
@@ -1075,11 +1076,20 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     Unload does not come here (a reload must find its settings). Charger entries only; a site entry
     never writes settings, and an electricity price keeps nothing but its entry (its numbers' last values
-    are Home Assistant's restore state); the pointers to a removed electricity price are dropped.
+    are Home Assistant's restore state) and, while it is its area's last, the area's price sensor; the pointers to a
+    removed electricity price are dropped.
     """
     if entry_kind(entry) == ENTRY_TYPE_PRICE:
         # No site or charger keeps a pointer to an entry that is gone.
         async_drop_pointers(hass, entry.entry_id)
+        # The area's price sensor goes with its last price (a disabled one still counts): the area added again starts
+        # with its usual source.
+        area_id = entry.data.get(CONF_PRICE_AREA)
+        others = [other for other in hass.config_entries.async_entries(DOMAIN) if other.entry_id != entry.entry_id]
+        if area_id and all(
+            entry_kind(other) != ENTRY_TYPE_PRICE or other.data.get(CONF_PRICE_AREA) != area_id for other in others
+        ):
+            await (await async_setup_price_store(hass)).async_set_price_sensor(area_id, None)
         async_price_sources_changed(hass, entry.entry_id)
         return
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE:

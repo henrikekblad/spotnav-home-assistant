@@ -19,6 +19,7 @@ import pytest
 from aiohttp import ClientError, ClientResponseError, RequestInfo
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
@@ -443,3 +444,19 @@ async def test_an_unchanged_price_sensor_that_is_down_does_not_block_the_fees(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data["tax"] == {"enabled": True, "value": 12.0} and store(hass).price_sensor("SE4") == "sensor.prices"
+
+
+async def test_removing_the_areas_last_price_removes_its_price_sensor(hass: HomeAssistant, platform, freezer) -> None:
+    freezer.move_to(NOW)
+    first = await add_price(hass)
+    second = await add_price(hass, entry_id="price_b", title="Another price")
+    other = await add_price(hass, entry_id="price_c", area="SE3")
+    await store(hass).async_set_price_sensor("SE4", "sensor.prices")
+    await store(hass).async_set_price_sensor("SE3", "sensor.prices")
+
+    await hass.config_entries.async_set_disabled_by(second.entry_id, ConfigEntryDisabler.USER)
+    await hass.config_entries.async_remove(first.entry_id)
+    assert store(hass).price_sensor("SE4") == "sensor.prices"
+    await hass.config_entries.async_remove(second.entry_id)
+    assert store(hass).price_sensors() == {"SE3": "sensor.prices"} and other.data["area_id"] == "SE3"
+    await hass.async_block_till_done()

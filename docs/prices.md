@@ -105,7 +105,7 @@ source an area uses follows from what you have set up; there is no setting to ch
   price's **Configure** (*Price sensor*). It then comes before every other source for that area. While it is picked,
   only that sensor's prices count: if it is missing, as a template sensor can be just after a start, SpotNav waits
   for it and never falls back to another source. Picking, changing or removing the sensor drops the prices and the
-  price history of the source before it. SpotNav reads
+  price history of the source before it. Removing an area's last electricity price also forgets its sensor. SpotNav reads
   only shapes it can read without guessing: one attribute holding a list of slots with a start (`start`,
   `start_time`, `startsAt`, `from`, `time`), optionally an end (`end`, `end_time`, `till`, `until`) and a number
   (`value`, `price`, `price_per_kwh`, `total`), or a `raw_today`/`raw_tomorrow` or `prices_today`/`prices_tomorrow`
