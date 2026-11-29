@@ -373,8 +373,17 @@ class Lowering(_Host):
         )
         if write.outcome == REGULATED_STOPPED:
             self._drawn_above.pop(charger_entry_id, None)
-            self._step_guard_for(charger_entry_id).note_cut_reading(site_read_at, phases_read_at)
+            self._note_cut_reading(charger_entry_id, site_read_at, phases_read_at)
         return True
+
+    def _note_cut_reading(
+        self, charger_entry_id: str, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]
+    ) -> None:
+        """Tell the charger's step guard the site reading a cut (a lowering or a stop) was made on
+        (`StepGuard.note_cut_reading`)."""
+        self._step_guard_for(charger_entry_id).note_cut_reading(
+            site_read_at, {str(phase): read_at for phase, read_at in phases_read_at.items()}
+        )
 
     def _cut_took_on_reading(
         self,

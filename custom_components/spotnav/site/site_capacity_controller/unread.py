@@ -257,7 +257,7 @@ class Unread(_Host):
                 site_read_at=site_read_at,
             )
             if write.written or write.outcome == REGULATED_STOPPED:
-                self._step_guard_for(charger_entry_id).note_cut_reading(site_read_at, phases_read_at)
+                self._note_cut_reading(charger_entry_id, site_read_at, phases_read_at)
                 if write.written:
                     # At its minimum from now: the site's readings after this say whether that was enough.
                     self._unread_lowered_at[charger_entry_id] = now
@@ -290,4 +290,4 @@ class Unread(_Host):
         )
         if write.outcome == REGULATED_STOPPED:
             self._unread_lowered_at.pop(charger_entry_id, None)
-            self._step_guard_for(charger_entry_id).note_cut_reading(site_read_at, phases_read_at)
+            self._note_cut_reading(charger_entry_id, site_read_at, phases_read_at)
