@@ -76,9 +76,15 @@ source an area uses follows from what you have set up; there is no setting to ch
   taken as not out yet.
 - **Tibber** gives one area per country it sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at
   your home's own Tibber price in quarter-hours, through `tibber.get_prices`. That price is Tibber's total, so what
-  it already holds is locked as *Included in the price*: in Sweden VAT and energy tax (as Tibber's API documents
-  it); in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
-  grid bill charges per kWh on top yourself. The home is the one whose *Electricity price* sensor is in the area's
+  it already holds is locked as *Included in the price*: in Sweden VAT; in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
+  grid bill charges per kWh on top yourself, with VAT (see [What you pay](#what-you-pay)). For the Swedish energy
+  tax, SpotNav suggests 45 öre: 36 öre plus 25 % VAT. Sources disagree on whether Tibber's price already holds the
+  tax, and SpotNav has not been able to confirm either. Tibber's API reference says it does, while a comparison of
+  the API's price with the market price ([switsys/Home-Energy, pull request
+  22](https://github.com/switsys/Home-Energy/pull/22)) found it missing. Swedish grid companies have collected the
+  tax since 2018. Check your grid bill: if the tax is there, enter that figure with VAT (some municipalities in
+  northern Sweden have a lower tax); if it is not, compare your Tibber invoice and turn the tax off if its price
+  holds it. The home is the one whose *Electricity price* sensor is in the area's
   currency; with two such homes their prices must be the same. The price is kept in euro with the day's ECB rate,
   like every non-euro area. Tibber holds only today and tomorrow, so there is no history to fetch.
 - **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
@@ -200,6 +206,9 @@ percentage.
   part is shown as *Included in the price*, checked and locked, and nothing is added for it again.
   Spain's PVPC includes the network charges (grid fee), so VAT is still added. Great Britain's Octopus
   price includes VAT, tax and network charges, so nothing is added.
+- **Where VAT is included, enter every other figure with VAT.** VAT is locked there, so SpotNav adds none to what
+  you add yourself: the energy tax, the grid fee (its high-load fee and time bands too) and the supplier markup. This
+  goes for the Tibber areas, Zonneplan and easyEnergy. A grid company's 36 öre before 25 % VAT is entered as 45.
 
 ### A grid fee that is a percentage of spot, or higher in high-load hours
 

@@ -483,7 +483,7 @@ Prices: easyEnergy. SpotNav is not affiliated with easyEnergy.
 ### Tibber (Sweden, Norway, Germany, the Netherlands)
 
 - **For Tibber customers.** One area per country (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at your home's own Tibber price in quarter-hours. The country's spot areas stay as they are.
-- **All-in.** Tibber's price already holds VAT, and in Sweden and the Netherlands the energy tax; in Germany also the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per kWh yourself.
+- **All-in.** Tibber's price already holds VAT, in the Netherlands also the energy tax, and in Germany the taxes and the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per kWh yourself, with VAT. In Sweden the energy tax is suggested at 45 öre (with VAT): sources disagree on whether Tibber's price holds it, so check your grid bill ([Prices](prices.md#where-prices-come-from)).
 - **Your prices.** They are read from Home Assistant's built-in [Tibber](https://www.home-assistant.io/integrations/tibber/) integration (its action `tibber.get_prices`); the home is the one whose *Electricity price* sensor is in the area's currency. Tibber holds only today and tomorrow.
 
 Prices: Tibber. SpotNav is not affiliated with Tibber.

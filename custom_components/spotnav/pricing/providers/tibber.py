@@ -17,9 +17,13 @@ What the action takes and answers (Home Assistant core `homeassistant/components
   each home's currency from it, so that sensor must be enabled (it is by default);
 * Tibber's `total` is "energy + taxes", where its API documents the tax part as "guarantee of origin certificate,
   energy tax (Sweden only) and VAT". So the price is all-in retail, and each country's area says what it holds
-  (`included`): Sweden VAT and energy tax; Norway VAT (the electricity levy is on the grid bill); the Netherlands VAT
+  (`included`): Sweden VAT; Norway VAT (the electricity levy is on the grid bill); the Netherlands VAT
   and energy tax; Germany VAT, taxes and grid fees (Tibber Germany bills the network charges in its price). The last
-  three are what Tibber's customers report, not read from Tibber's own documents.
+  three are what Tibber's customers report, not read from Tibber's own documents. For Sweden's energy tax two sources
+  disagree: the reference above says the tax part holds it, while a comparison of the API's answer with the market's
+  price (github.com/switsys/Home-Energy, pull request 22) found it missing; Sweden's grid companies have collected
+  that tax since 2018. Neither is confirmed here, so the tax is not locked: `SE-TIBBER` suggests it, with its VAT
+  (nothing adds VAT to a fee where the price holds VAT), and the person checks the grid bill.
 
 The areas are one per country Tibber sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`, `routes.tibber`),
 each in the country's currency. The area is served by the Tibber home whose price sensor is in that currency; two

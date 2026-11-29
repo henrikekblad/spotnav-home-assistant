@@ -11,6 +11,7 @@ id the home id, its device named after the home, unit `{currency}/kWh`). No netw
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -24,7 +25,10 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.spotnav import time_zones
+from custom_components.spotnav.planning.auto_settings import AreaAutoSettings, FiscalOverride
+from custom_components.spotnav.planning.planner import effective_minor_per_kwh
 from custom_components.spotnav.pricing.area_catalogue import async_load_bundled
+from custom_components.spotnav.pricing.price_points import default_fee_mode, fiscal_for
 from custom_components.spotnav.pricing.providers import ProviderRouter
 from custom_components.spotnav.pricing.providers.tibber import TibberProvider
 from custom_components.spotnav.pricing.relay_contract import parse_day
@@ -158,7 +162,7 @@ async def test_one_area_per_tibber_country_in_its_currency(world: World) -> None
         if routes.tibber
     }
     assert found == {
-        "SE-TIBBER": ("SEK", ("vat", "tax")),
+        "SE-TIBBER": ("SEK", ("vat",)),
         "NO-TIBBER": ("NOK", ("vat",)),
         "DE-TIBBER": ("EUR", ("vat", "tax", "grid_fee")),
         "NL-TIBBER": ("EUR", ("vat", "tax")),
@@ -233,3 +237,21 @@ async def test_the_router_and_notice_follow_the_integration(world: World) -> Non
     assert (status.key, status.notice) == ("tibber", None)
     # The spot areas are not Tibber's.
     assert world.router.provider_for("SE3") is None
+
+
+async def test_swedens_energy_tax_is_added_once_with_its_vat_and_no_more(world: World) -> None:
+    """The price holds VAT, so the suggested tax is 36 öre with 25 % VAT, and nothing is added on top of it."""
+    await world.start()
+    area = world.bundled.catalogue.area("SE-TIBBER")
+    assert area.suggested_tax == 45 and area.vat_percent is None
+    # As a new price starts: the area's suggestions where it has one, and everything else off.
+    assert {name: default_fee_mode(area, name) for name in ("vat", "tax", "transfer")} == {
+        "vat": "off", "tax": "suggested", "transfer": "off",
+    }
+    on = FiscalOverride(enabled=True, value=None)
+    row = AreaAutoSettings(area_id=area.id, vat=FiscalOverride(enabled=True, value=25.0), tax=on, transfer=FiscalOverride())
+    fiscal = fiscal_for(row, area)
+    # 1 kr from Tibber and 45 öre: 145 öre, with VAT left out even where a VAT rate is stored.
+    assert fiscal is not None and effective_minor_per_kwh(1.0, fiscal) == pytest.approx(145.0)
+    own = fiscal_for(replace(row, tax=FiscalOverride(enabled=True, value=31.25)), area)
+    assert own is not None and effective_minor_per_kwh(1.0, own) == pytest.approx(131.25)
