@@ -50,9 +50,10 @@ def _charger_sensors(hass: HomeAssistant, prefix: str, form: str | None, amps: f
             hass.states.async_set(entity_id, str(amps), unit)
 
 
-def _meter(hass: HomeAssistant, site: str, l1: float, l2: float, l3: float, wobble: float) -> None:
-    """The site's derived meter, all of it live."""
-    _site_a(hass, site, l1 + wobble, l2 + wobble, l3 + wobble)
+def _meter(hass: HomeAssistant, site: str, l1: float, l2: float, l3: float, wobble: float, *, steady: bool = False) -> None:
+    """The site's derived meter, all of it live. `steady`: its power is written as it is, the same at every look."""
+    power_wobble = 0.0 if steady else wobble
+    _site_a(hass, site, l1 + power_wobble, l2 + power_wobble, l3 + power_wobble)
     for suffix in SENSORS:
         hass.states.async_set(f"sensor.{site}_voltage_{suffix}", str(230.0 + wobble), {"unit_of_measurement": "V"})
         hass.states.async_set(f"sensor.{site}_reactive_{suffix}", str(wobble), {"unit_of_measurement": "var"})
@@ -60,15 +61,17 @@ def _meter(hass: HomeAssistant, site: str, l1: float, l2: float, l3: float, wobb
 
 async def _look(
     hass: HomeAssistant, freezer: Any, halo: _Halo, look: int, *, form: str | None, car: float, house: float,
-    reads: float | None = None,
+    reads: float | None = None, l2: float | None = None, steady: bool = False,
 ) -> None:
     """One look 15 s on: the car draws `car` A on every phase, the house `house` A on L3; the charger's sensors show
-    `reads` (the car's draw unless given) in the way `form` says."""
+    `reads` (the car's draw unless given) in the way `form` says. `l2`: what the meter shows on L2 instead (negative:
+    export). `steady`: the meter's power is the very same value at every look, reported again and never changed (its
+    voltage still moves, as a live meter's does)."""
     freezer.tick(timedelta(seconds=LOOK_S))
     halo.advance(LOOK_S)
     wobble = 0.05 * (look % 2)
     _charger_sensors(hass, halo.prefix, form, car if reads is None else reads, wobble)
-    _meter(hass, halo.site, 1.6 + car, 1.0 + car, house + car, wobble)
+    _meter(hass, halo.site, 1.6 + car, 1.0 + car if l2 is None else l2, house + car, wobble, steady=steady)
     await halo.tick()
     assert halo.controller.result.state == "observing", "the site's own meter must be live throughout"
 
@@ -428,11 +431,11 @@ async def test_a_reading_or_two_within_the_limit_do_not_start_the_wait_at_the_mi
 
 def test_the_fresh_reading_is_judged_as_the_decision_was() -> None:
     """Where the direction is not known, a phase over by |I| that is known now to export never counts; and a stop is
-    held while a phase that nets to export has no room for all the charger asks for."""
+    held while a phase that nets to export has no room for what it takes off."""
     from custom_components.spotnav.site.regulator import PhaseDecisionBasis, RegulatorDecision
     from custom_components.spotnav.site.site_capacity_controller.decide.overload import (
+        unread_fits_export,
         unread_over_phases,
-        unread_stop_fits,
     )
 
     def basis(direction: str | None) -> PhaseDecisionBasis:
@@ -445,6 +448,181 @@ def test_the_fresh_reading_is_judged_as_the_decision_was() -> None:
     known = RegulatorDecision(  # type: ignore[arg-type]
         6.0, UNREAD, "L3", {"L1": basis("net_export"), "L3": basis("net_import")}, overload=True
     )
-    assert unread_stop_fits(known, {"L1": 16.0, "L3": -4.0}) is True  # type: ignore[arg-type]
-    assert unread_stop_fits(known, {"L1": 15.9, "L3": -4.0}) is False  # type: ignore[arg-type]
-    assert unread_stop_fits(known, {"L3": -4.0}) is False  # type: ignore[arg-type]
+    # The stop of a charger written its 6 A minimum takes 6 A off at most; the step from 16 A takes 10 A off.
+    assert unread_fits_export(known, {"L1": 6.0, "L3": -4.0}, 6.0) is True  # type: ignore[arg-type]
+    assert unread_fits_export(known, {"L1": 5.9, "L3": -4.0}, 6.0) is False  # type: ignore[arg-type]
+    assert unread_fits_export(known, {"L1": 6.0, "L3": -4.0}, 10.0) is False  # type: ignore[arg-type]
+    assert unread_fits_export(known, {"L3": -4.0}, 6.0) is False  # type: ignore[arg-type]
+
+
+# -- the second review
+
+
+async def test_a_meter_that_shows_the_very_same_value_still_ends_in_a_stop(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """A coarse meter at a steady load: 28 A on L3 at every look, reported again and never changed. The charger is at
+    its minimum and the car draws on. No new value will ever come, so the reports themselves end the wait: stopped
+    90 s after the lowering, not before (a value only reported again is given longer than a new one), and not never."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "steady_meter")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
+    stopped_at = None
+    for look in range(12):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0, steady=True)
+        if look == 0:
+            assert halo.written() == ["1.6,2.10"]
+        if halo.turn_off:
+            stopped_at = look
+            break
+    assert stopped_at is not None, "22 A and more on a 20 A fuse for three minutes at its minimum: never stopped"
+    assert stopped_at * LOOK_S >= 90, stopped_at
+    assert stopped_at * LOOK_S <= 90 + LOOK_S, stopped_at
+
+
+async def _reloaded(hass: HomeAssistant, halo: _Halo, *, charger: bool) -> None:
+    """The site loaded anew (a reload), and with `charger` the charger's entry too (a restart): the controllers are
+    new, and only what is stored is remembered."""
+    if charger:
+        assert await hass.config_entries.async_reload(halo.charger.entry_id)
+        await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(halo.site)
+    await hass.async_block_till_done()
+    halo.controller = controller_of(hass, halo.site)
+    halo.cc = controller_of(hass, halo.charger.entry_id)
+    halo.controller._yield_now = halo.clock  # noqa: SLF001
+
+
+@pytest.mark.parametrize("what", ["site_reload", "restart"])
+async def test_a_stopped_charge_is_still_resumed_and_told_after_a_reload_or_a_restart(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, what: str
+) -> None:
+    """Stopped by the rule, its sensor still showing no number, then the site is loaded anew (and the charger with
+    it). Nothing in memory says the rule holds it; the reading itself does: told again, not resumed with room for
+    8 A only, resumed once all 16 A fit."""
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, f"again_{what}", "unavailable")
+    await _reloaded(hass, halo, charger=what == "restart")
+    assert halo.cc.paused_by_balancing, "the pause is stored with the charger"
+    starts = len(halo.turn_on)
+
+    await _look(hass, freezer, halo, 0, form="unavailable", car=0.0, house=12.0)
+    assert _notice(hass, halo) is not None, "no notice after the reload, the sensor still away"
+    for look in range(1, 60):
+        await _look(hass, freezer, halo, look, form="unavailable", car=0.0, house=12.0)
+    assert len(halo.turn_on) == starts, "resumed without room for all it asks for"
+
+    for look in range(80):
+        await _look(hass, freezer, halo, look, form="unavailable", car=0.0, house=1.0)
+        if len(halo.turn_on) > starts:
+            break
+    assert len(halo.turn_on) == starts + 1, "never resumed after the reload"
+
+
+@pytest.mark.parametrize(("export_a", "stopped"), [(13.0, True), (15.0, False)])
+async def test_at_its_minimum_the_stop_asks_a_phase_that_exports_for_room_for_the_minimum_only(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, export_a: float, stopped: bool
+) -> None:
+    """L3 over on import, L2 exporting (single-phase solar). Lowered to 6 A while L2 has room for the step; the car
+    draws on, and the export grows. The stop takes 6 A off L2 at most: with 7 A of room there it goes out, though
+    that is less than the 10 A the step took. With 5 A it does not fit: the charger is kept at its minimum, the
+    overload is still decided on at every look, and that is said once."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, f"export_{int(export_a)}")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0, l2=-8.0)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0, l2=-8.0)
+    assert halo.written() == ["1.6,2.10"], "12 A of room on L2 for the 10 A the step takes off"
+    since = len(halo.log())
+    for look in range(1, 9):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0, l2=-export_a)
+        assert _reason(halo) == UNREAD, "the import overload on L3 is left with no decision"
+    assert bool(halo.turn_off) is stopped
+    held = [entry for entry in halo.log()[since:] if entry.get("detail") == "stop_no_room_on_export"]
+    assert len(held) == (0 if stopped else 1)
+    assert halo.written() == ["1.6,2.10"]
+
+
+async def test_the_step_to_the_minimum_waits_for_room_on_a_phase_that_exports(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """16 A written, L2 exporting with 5 A of room: taking 10 A off would overload it, so the step is held (said
+    once) while that lasts, and goes out when L2 has the room."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "step")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0, l2=-15.0)
+    since = len(halo.log())
+    for look in range(4):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=12.0, l2=-15.0)
+    assert halo.written() == [] and halo.turn_off == [] and _reason(halo) == UNREAD
+    assert len([e for e in halo.log()[since:] if e.get("detail") == "step_no_room_on_export"]) == 1
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0, l2=-9.0)
+    assert halo.written() == ["1.6,2.10"]
+
+
+async def test_a_sensor_that_comes_and_goes_is_told_once_per_charge(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """The rule lowers the charger (told), the sensor reads again (the notice goes), then it is away again and the
+    rule lowers again: no second notice in the same charge."""
+    halo = await _charging_at_16(hass, monkeypatch, freezer, "flaps")
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="unavailable", car=16.0, house=3.0)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=16.0, house=12.0)
+    notice = _notice(hass, halo)
+    assert notice is not None and halo.written() == ["1.6,2.10"]
+    # Only the sensors the charger draws on that cannot be used are named: here all three are away.
+    assert notice.translation_placeholders["sensor"].count("sensor.") == 3
+    for look in range(12):  # it reads again; the car at 6 A, raised again as the house load goes
+        await _look(hass, freezer, halo, look, form=None, car=float(halo.written()[-1].split(",")[0].split(".")[1]), house=1.0)
+    assert _notice(hass, halo) is None
+    for look in range(10):
+        await _look(hass, freezer, halo, look, form="one_of_three_unavailable", car=16.0, house=1.0)
+    halo.configure.clear()
+    await _look(hass, freezer, halo, 0, form="one_of_three_unavailable", car=16.0, house=12.0)
+    assert halo.written() == ["1.6,2.10"], "the rule still acts"
+    assert _notice(hass, halo) is None, "told once per charge"
+
+
+@pytest.mark.parametrize("form", ["unavailable", "one_of_three_unavailable"])
+async def test_a_paused_switch_only_charger_is_resumed_only_with_room_for_its_whole_current_on_every_phase(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, form: str
+) -> None:
+    """A charger that can only be switched, with current sensors of its own that go away. Paused whole in the
+    overload, it is held by the rule. Room on L1 and L2 is not enough while L3 has none for its 16 A (the decision
+    it gets while paused names only the phases before the first it could not read: the resume asks every phase it
+    draws on); with room on all three it is resumed."""
+    from .test_switch_only_balancing import _charging, _world
+
+    world = await _world(hass, monkeypatch, f"sw_{form}", commandable=False)
+    site, prefix = f"{world.name}_site", f"{world.name}_b"
+    await _charging(world, "b", 16.0)
+
+    async def look(index: int, sensors: str | None, car: float, l1: float, l2: float, l3: float) -> None:
+        freezer.tick(timedelta(seconds=LOOK_S))
+        world.advance(LOOK_S)
+        _charger_sensors(hass, prefix, sensors, car, 0.05 * (index % 2))
+        _meter(hass, site, l1, l2, l3, 0.05 * (index % 2))
+        await world.tick()
+
+    for index in range(4):
+        await look(index, None, 16.0, 19.0, 19.0, 19.0)
+    for index in range(10):
+        await look(index, form, 16.0, 19.0, 19.0, 19.0)
+    assert world.stops("b") == 0
+    for index in range(4):
+        await look(index, form, 16.0, 28.0, 28.0, 28.0)
+        if world.stops("b"):
+            break
+    assert world.stops("b") == 1
+    world.switch("b", "off")
+    await hass.async_block_till_done()
+    assert world.cc("b").paused_by_balancing
+    starts = world.starts("b")
+
+    for index in range(80):  # 20 minutes: 19 A of room on L1 and L2, 8 A on L3
+        await look(index, form, 0.0, 0.5, 0.5, 12.0)
+    assert world.starts("b") == starts, "resumed with no room for its 16 A on L3"
+    for index in range(80):
+        await look(index, form, 0.0, 0.5, 0.5, 0.5)
+        if world.starts("b") > starts:
+            break
+    assert world.starts("b") == starts + 1, "never resumed"

@@ -24,7 +24,7 @@ from ..regulator import RegulatorDecision
 from ..site_capacity import SiteCapacityResult
 from .const import (
     SWITCH_ONLY_CYCLE,
-    DIRECTION_UNKNOWN_REASONS, LIMIT_BATTERY_CHARGING_W, LIMIT_CAUSE_BATTERY_SHARES_FUSE, LIMIT_CAUSE_HOUSE_CONSUMPTION,
+    DIRECTION_UNKNOWN_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, LIMIT_BATTERY_CHARGING_W, LIMIT_CAUSE_BATTERY_SHARES_FUSE, LIMIT_CAUSE_HOUSE_CONSUMPTION,
     LIMIT_CAUSE_IMPORT_TARGET, RESUME_BACKOFF_S, RESUME_LIMIT, RESUME_WINDOW_S,
 )
 from .state import BalancingPauseState
@@ -153,8 +153,11 @@ class Resume(_Host):
         ) or {}
         min_current_a = self._min_current_a(charger_entry_id)
         phases = tuple(decision.basis.keys())
-        if not phases and decision.reason in DIRECTION_UNKNOWN_REASONS:
-            # Nothing was decided on a phase whose direction is not known: the phases the charger draws on.
+        if decision.reason == REASON_CHARGER_MEASUREMENT_UNUSABLE or (
+            not phases and decision.reason in DIRECTION_UNKNOWN_REASONS
+        ):
+            # Nothing was decided on a phase whose direction is not known, and a decision that ended at the first
+            # reading it could not use has the phases before that one only: the phases the charger draws on.
             request = next(
                 (r for r in self._build_requests(credit=False) if r.charger_entry_id == charger_entry_id), None
             )
@@ -195,7 +198,10 @@ class Resume(_Host):
         # A charge stopped because the charger's own reading cannot be used (`_unread_held`): no reading says that the
         # car draws nothing, and none will while the sensor is away. It is resumed on the site's own readings alone,
         # once every phase has room for all it asks for: what it will draw is not known, so it counts as all of it.
-        unread = charger_entry_id in self._unread_held
+        # Told from the reading itself too (a phase with no number), so it holds after a restart, which remembers no hold.
+        unread = charger_entry_id in self._unread_held or (
+            delivered is not None and any(delivered.get(phase).value is None for phase in phases)
+        )
         if delivered is None or any(
             (delivered.get(phase).value is None and not unread)
             or (delivered.get(phase).value or 0.0) >= PROBE_IDLE_BELOW_A

@@ -55,11 +55,24 @@ def known_idle(
     return amps < drawing_from_a and (charge_since is None or read_at >= charge_since + settled_s)
 
 
-def unread_still_over(*, lowered_at: float | None, site_read_at: float | None, still_over_s: float) -> bool:
-    """Whether the minimum has not ended the overload of a charger whose own reading cannot be used: the site's
-    reading that still shows it was taken `still_over_s` or more after the charger was at its minimum (`lowered_at`).
-    Never with an unknown time. Epoch seconds."""
-    return lowered_at is not None and site_read_at is not None and site_read_at >= lowered_at + still_over_s
+def unread_still_over(
+    *,
+    lowered_at: float | None,
+    site_changed_at: float | None,
+    site_reported_at: float | None,
+    still_over_s: float,
+    unchanged_s: float,
+) -> bool:
+    """Whether the minimum has not ended the overload of a charger whose own reading cannot be used. The site's
+    reading that still shows it is new, its value changed `still_over_s` or more after the charger was at its minimum
+    (`lowered_at`); or, on a meter that shows the very same value all along (a coarse one at a steady load), it was
+    reported again `unchanged_s` or more after: a value only reported again may be a cached one, so it is given the
+    longer time, never no end. Never with both times unknown. Epoch seconds."""
+    if lowered_at is None:
+        return False
+    if site_changed_at is not None and site_changed_at >= lowered_at + still_over_s:
+        return True
+    return site_reported_at is not None and site_reported_at >= lowered_at + unchanged_s
 
 
 def unread_over_phases(
@@ -82,16 +95,18 @@ def unread_over_phases(
     return over
 
 
-def unread_stop_fits(decision: RegulatorDecision, measured_margin_a: Mapping[PhaseName, float | None]) -> bool:
-    """Whether stopping a charger whose own reading cannot be used overloads no phase that nets to export: each such
-    phase of the decision's basis has room for all the charger asks for (nothing says how much of it the stop takes
-    off). The step to the minimum was judged on what that step can add (`regulator.unread_lowering`); the stop is
-    judged on the whole request, apart from it."""
+def unread_fits_export(
+    decision: RegulatorDecision, measured_margin_a: Mapping[PhaseName, float | None], added_a: float
+) -> bool:
+    """Whether taking `added_a` off a charger whose own reading cannot be used overloads no phase that nets to export:
+    each such phase of the decision's basis has that much room. For the step to the minimum `added_a` is what was
+    written less the minimum (all it asks for less the minimum where nothing was written); for the stop of a charger
+    written its minimum it is that minimum, the most the stop can still take off."""
     for phase, basis in decision.basis.items():
         if basis.direction != "net_export":
             continue
         margin = measured_margin_a.get(phase)
-        if margin is None or basis.requested_current_a is None or margin < basis.requested_current_a:
+        if margin is None or margin < added_a:
             return False
     return True
 
