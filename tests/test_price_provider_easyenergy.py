@@ -163,7 +163,7 @@ async def test_a_gap_is_refused(world: World) -> None:
 async def test_the_router_serves_the_area_while_the_action_is_there(world: World) -> None:
     await world.start(register=False)
     assert world.router.provider_for(AREA) is None
-    assert world.router.source_status(AREA).notice.code == "source_missing"
+    assert world.router.source_status(AREA).notice.code == "add_supplier"
     assert (await world.provider.async_fetch_day(AREA, TODAY)).code == "easyenergy_unavailable"
     world.hass.services.async_register(
         "easyenergy", "get_energy_usage_prices", world.service.handle, supports_response=SupportsResponse.ONLY

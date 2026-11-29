@@ -483,12 +483,10 @@
         "description": "Prices for automations that are not about a car, such as floor heating or a washing machine. Which price area?",
         "data": {
           "area_id": "Price area",
-          "price_sensor": "Price sensor (optional)",
           "entsoe_key": "ENTSO-E key (whole installation, optional)",
           "entsoe_key_remove": "Remove the ENTSO-E key"
         },
         "data_description": {
-          "price_sensor": "A sensor whose attributes list this area's prices ahead, from an integration SpotNav does not read directly (Frank Energie, Nord Pool from HACS, EPEX Spot, …). It comes before every other source for this area. If its price already includes VAT and fees, turn this area's fees off in the next step. Leave empty to use the area's usual source.",
           "entsoe_key": "Your own security token for ENTSO-E's Transparency Platform. With it, areas Nord Pool does not trade get their prices from ENTSO-E. One key for the whole installation; leave empty to keep the one saved. It is never shown again. With Nord Pool from HACS, which replaces the built-in one, add the key and the prices come from ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Fees and VAT",
         "description": "Price area {area}. Its suggestions: VAT {vat_suggestion}, energy tax {tax_suggestion}, grid fee {transfer_suggestion}. For each, use the suggestion, a figure of your own, or nothing. A ✓ means the published price already includes it and nothing is added.",
         "data": {
+          "price_sensor": "Price sensor (optional)",
           "vat_mode": "VAT",
           "vat_value": "VAT, my own figure",
           "tax_mode": "Energy tax",
           "tax_value": "Energy tax, my own figure",
           "transfer_mode": "Grid fee",
           "transfer_value": "Grid fee, my own figure"
+        },
+        "data_description": {
+          "price_sensor": "A sensor whose attributes list this area's prices ahead, from an integration SpotNav does not read directly (Frank Energie, Nord Pool from HACS, EPEX Spot, …). It comes before every other source for this area. If its price already includes VAT and fees, turn this area's fees off below. Leave empty to use the area's usual source."
         }
       }
     },
@@ -529,7 +531,7 @@
       "fee_value_required": "Enter your own figure, or choose the suggestion.",
       "fee_no_suggestion": "This area has no suggestion for it: enter your own figure or choose nothing.",
       "entsoe_key_rejected": "ENTSO-E did not accept this key. Check it, or generate a new one on transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav cannot read prices from this sensor: its attributes need one list of times and prices (or today/tomorrow lists), and its unit must be this area's currency per kWh or MWh.",
+      "price_sensor_unreadable": "SpotNav cannot read prices from this sensor. Its attributes need one list of times and prices (or today/tomorrow lists) with the whole of today, and its unit must be this area's currency per kWh or MWh. SpotNav's own sensors cannot be used.",
       "switch_load_incomplete": "Give the load's rated power and its runtime.",
       "switch_load_floor_pair": "The temperature sensor and the lowest temperature go together: give both or neither.",
       "dc_charger_three_phase": "A DC charger is driven only on three phases: SpotNav writes it the power of three phases, which on one phase would draw three times the current it counts. Choose 3.",
@@ -981,6 +983,10 @@
     "price_source_missing": {
       "title": "No electricity prices for {area}",
       "description": "**{price}** has no prices: no source is set up for {area}. Open the SpotNav card's settings, Electricity price: it says what to add (Home Assistant's Nord Pool integration, your own ENTSO-E key, the PVPC, the Octopus Energy or the Zonneplan integration). This message goes away by itself once prices are back."
+    },
+    "price_supplier_missing": {
+      "title": "No electricity prices for {area}",
+      "description": "**{price}** has no prices: they come from Home Assistant's {integration} integration. Add it under Settings → Devices & services, or open it there and check that it works if you already have it. This message goes away by itself once prices are back."
     },
     "hardware_test_out_of_service": {
       "title": "An OCPP charger is still unavailable after the hardware test",

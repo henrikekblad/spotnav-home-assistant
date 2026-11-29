@@ -116,6 +116,28 @@ describe("the lines", () => {
     expect(hourFigures("en", value, past, NOW, "energy", new Set(["car", "forecast"]))).toMatch(/^07:00–08:00 · house 1\.9 kW · heat 0\.9 kW · battery \d+ %$/);
   });
 
+  it("says the buy price alone where the sell price is not known, and the one thing to do about it once", () => {
+    const value = answer();
+    const index = value.hours.findIndex((hour) => hour.buy !== null && hour.sell !== null);
+    const known = value.hours[index]!;
+    expect(hourFigures("en", value, known, NOW, "price")).toMatch(/buy .* sell /);
+    const unknown = { ...known, sell: null };
+    const said = hourFigures("en", value, unknown, NOW, "price");
+    expect(said).toMatch(/buy /);
+    expect(said).not.toMatch(/sell /);
+
+    const about = (estimates: string[]): number => {
+      const shown = { ...value, battery: { ...value.battery!, estimates } };
+      const text = body(shown, { sources: true }).textContent ?? "";
+      return text.split('Set "Fixed price for sold power"').length - 1;
+    };
+    expect(about(["sell_price_unknown", "min_soc_assumed"])).toBe(1);
+    expect(about(["min_soc_assumed"])).toBe(0);
+    for (const language of LANGUAGES) {
+      expect(translate(language, "house.note.sellUnknown", { field: "FIELD" })).toContain("FIELD");
+    }
+  });
+
   it("set a heat-only bar against the heat forecast, never the whole house's", () => {
     const value = answer();
     const past = value.hours[2]!;

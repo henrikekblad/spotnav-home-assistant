@@ -83,7 +83,7 @@ def rebuilt_quarters(
                 Bucket(
                     start=moment,
                     buy=price.buy,
-                    sell=price.sell,
+                    sell=price.shown_sell,
                     cap_kw=cap_kw,
                     import_kwh=max(0.0, without) * hours,
                     export_kwh=max(0.0, -without) * hours,

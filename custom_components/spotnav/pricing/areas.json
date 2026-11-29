@@ -1,6 +1,6 @@
 {
   "v": 2,
-  "generated": "2026-11-28T21:15:40Z",
+  "generated": "2026-11-29T11:24:19Z",
   "areas": [
     {
       "id": "AT",
@@ -1565,9 +1565,9 @@
       "major_unit": "kr",
       "minor_unit": "öre",
       "included": [
-        "vat",
-        "tax"
+        "vat"
       ],
+      "suggested_tax": 45,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"

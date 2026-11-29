@@ -209,6 +209,10 @@ class PriceSourceStore:
         """The sensor picked for the area's prices, or `None`."""
         return self._price_sensors.get(area_id)
 
+    def price_sensors(self) -> dict[str, str]:
+        """The sensor picked per area, as a copy."""
+        return dict(self._price_sensors)
+
     async def async_set_price_sensor(self, area_id: str, entity_id: str | None) -> None:
         """Pick a sensor for the area's prices, or with `None` drop the pick; saved at once."""
         if self._price_sensors.get(area_id) == entity_id:
@@ -217,8 +221,9 @@ class PriceSourceStore:
             self._price_sensors.pop(area_id, None)
         else:
             self._price_sensors[area_id] = entity_id
-        await self.async_save()
+        # Told before the write: no reader may meet the new choice with the old one's prices.
         _notify(self._sensor_listeners)
+        await self.async_save()
 
     def add_price_sensor_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call [listener] (on the loop, no arguments) when a price sensor is picked or dropped."""

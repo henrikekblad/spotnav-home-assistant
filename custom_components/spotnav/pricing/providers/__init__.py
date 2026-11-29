@@ -55,13 +55,19 @@ gives it one: the notices of `providers/notices.py`.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Final, Literal, Protocol, TYPE_CHECKING
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED
-from homeassistant.const import EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED, EVENT_STATE_CHANGED
+from homeassistant.const import (
+    EVENT_SERVICE_REGISTERED,
+    EVENT_SERVICE_REMOVED,
+    EVENT_STATE_CHANGED,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -84,6 +90,9 @@ if TYPE_CHECKING:
     from .zonneplan import ZonneplanProvider
 
 _LOGGER = logging.getLogger(__name__)
+
+#: The states of a sensor that is not there to read.
+NOT_THERE: Final = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 #: Which provider a file came from, as stored beside it (`"provider"` in the store's day entries). Files kept from
 #: before 2.0, when the SpotNav relay delivered prices, carry `"relay"`; no provider has that key any more.
@@ -123,7 +132,10 @@ FetchOutcome = Literal["fetched", "not_published", "failed"]
 #: * `tibber_unavailable`: no loaded `tibber` entry or its action is missing, no home's price sensor in the area's
 #:   currency, or no whole day held for today;
 #: * `tibber_error`: Tibber could not be reached or refused the login, or no answer in time;
-#: * `price_sensor_unavailable`: the sensor picked for the area is gone, or holds no whole day for today;
+#: * `price_sensor_unavailable`: carried by a `not_published` outcome, never recorded as a failure: the sensor picked
+#:   for the area is not there (yet);
+#: * `price_sensor_partial_day`: likewise: the sensor is there but does not hold the whole of today. Neither drives a
+#:   backoff (nothing was asked over the network), as `zonneplan_partial_day`;
 #: * `fx_missing`: no ECB rate to convert a day priced in another currency (Octopus, in GBP) to EUR;
 #: * `source_missing`: no way to ask this provider for the area (no key, no route);
 #: * `not_published`: carried by a `not_published` outcome, never recorded as a failure;
@@ -153,6 +165,7 @@ FetchCode = Literal[
     "tibber_unavailable",
     "tibber_error",
     "price_sensor_unavailable",
+    "price_sensor_partial_day",
     "fx_missing",
     "source_missing",
     "provider_refused",
@@ -187,7 +200,6 @@ TRANSPORT_CODES: frozenset[str] = frozenset(
         "easyenergy_error",
         "tibber_unavailable",
         "tibber_error",
-        "price_sensor_unavailable",
         "fx_missing",
         "source_missing",
     }
@@ -309,8 +321,8 @@ def choose_provider(
     tibber_serves: bool = False,
     price_sensor_serves: bool = False,
 ) -> ProviderKey | None:
-    """The rule, per area: the sensor the person picked for the area, while it is there (their own choice comes
-    first); the PVPC integration for the PVPC area while one of its entries is loaded; the Octopus
+    """The rule, per area: the sensor the person picked for the area, there or not (their own choice comes first, and
+    another source's prices would mean something else); the PVPC integration for the PVPC area while one of its entries is loaded; the Octopus
     integration for a GB area while an import meter's rates are there for it; the Zonneplan integration for the
     Zonneplan area while its tariff sensor is there; the easyEnergy integration for easyEnergy's area while its
     action is there; the Tibber integration for a Tibber area while a home is priced in its currency; Nord Pool for
@@ -433,6 +445,10 @@ class ProviderRouter:
             return self._entsoe
         return None
 
+    def price_sensors(self) -> Mapping[str, str]:
+        """The sensor the person picked per area: such an area's prices are that sensor's alone."""
+        return {} if self._price_sensor is None else self._price_sensor.picked()
+
     def source_status(self, area_id: str) -> SourceStatus:
         """The area's provider (`None` fields when it has none) and its notice (`notices.py`)."""
         provider = self.provider_for(area_id)
@@ -449,6 +465,10 @@ class ProviderRouter:
         key_state = None if self._entsoe is None else self._entsoe.key_state()
         zonneplan = self._zonneplan
         zonneplan_entry = self._zonneplan_entry()
+        suppliers = ((self._easyenergy, EASYENERGY_DOMAIN), (self._tibber, TIBBER_DOMAIN))
+        supplier = next(
+            ((item, domain) for item, domain in suppliers if item is not None and item.has_route(area_id)), None
+        )
         return SourceFacts(
             nordpool_route=self._nordpool is not None and self._nordpool.serves(area_id),
             nordpool_entry=self._entry_state("nordpool"),
@@ -470,12 +490,9 @@ class ProviderRouter:
             omie_ready=self._omie is not None and self._omie.serves(area_id),
             energyzero_ready=self._energyzero is not None and self._energyzero.serves(area_id),
             price_sensor=self._price_sensor is not None and self._price_sensor.serves(area_id),
-            supplier_route=any(
-                supplier is not None and supplier.has_route(area_id) for supplier in (self._easyenergy, self._tibber)
-            ),
-            supplier_ready=any(
-                supplier is not None and supplier.serves(area_id) for supplier in (self._easyenergy, self._tibber)
-            ),
+            supplier=None if supplier is None else (supplier[0].name, supplier[1]),
+            supplier_entry="none" if supplier is None else self._entry_state(supplier[1]),
+            supplier_ready=supplier is not None and supplier[0].serves(area_id),
         )
 
     def _entry_state(self, domain: str) -> EntryState:
@@ -599,6 +616,27 @@ class ProviderRouter:
             self._unsubscribe.append(self._entsoe.add_key_listener(self._notify))
         if self._price_sensor is not None:
             self._unsubscribe.append(self._price_sensor.add_choice_listener(self._notify))
+            sensor = self._price_sensor
+
+            @callback
+            def picked_there(_event: Any) -> None:
+                self._notify()
+
+            @callback
+            def picked_filter(event_data: Any) -> bool:
+                # A picked sensor that comes back (a template sensor after a start) is asked at once, not at the next
+                # poll; its ordinary updates are not.
+                old, new = event_data.get("old_state"), event_data.get("new_state")
+                return (
+                    (old is None or old.state in NOT_THERE)
+                    and new is not None
+                    and new.state not in NOT_THERE
+                    and event_data.get("entity_id") in sensor.picked().values()
+                )
+
+            self._unsubscribe.append(
+                hass.bus.async_listen(EVENT_STATE_CHANGED, picked_there, event_filter=picked_filter)
+            )
         return self.async_stop
 
     def _nordpool_moved(self) -> bool:

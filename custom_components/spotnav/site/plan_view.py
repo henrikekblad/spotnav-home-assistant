@@ -23,7 +23,8 @@ zones' lowerings, the house forecast, the sun's forecast, the prices); nothing i
 
 * **The window** rolls: from the running local hour to the end of the prices held (today's, and tomorrow's once
   published), at most `MAX_HOURS`; `MIN_HOURS` from the running hour without prices. Never a calendar day.
-* **`hours`**: `price` and `sell` the hour's mean buy (every fee) and sell price (minor per kWh, `null` unpriced);
+* **`hours`**: `price` and `sell` the hour's mean buy (every fee) and sell price (minor per kWh, `null` unpriced; `sell` also
+  where it is not known, on an all-in price: the cost then counts what goes out at 0);
   `house_kw` the house forecast (the whole house without the cars and the battery: heat and the water heater are in
   it) less what it has learned of the pool, the spa and the sauna in the hours they are planned (below), `sun_kw` the sun's forecast as the plans count on it (`null` without a solar forecast); `net_kw` from the grid
   (export negative): the house, the cars, the pool, the spa, the sauna and the battery's power (+ charging), less the
@@ -187,7 +188,7 @@ class PriceHour:
     start: datetime
     end: datetime
     buy: float
-    sell: float
+    sell: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,16 +356,21 @@ def _covers(start: datetime, spans: Sequence[tuple[datetime, datetime]]) -> floa
     return min(1.0, _mean_in(start, start + HOUR, [(a, b, 1.0) for a, b in spans]))
 
 
-def hour_prices(prices: Sequence[PriceHour], hours: Sequence[datetime]) -> dict[datetime, tuple[float, float]]:
-    """The mean buy and sell price per hour of the slots that cover it whole."""
-    out: dict[datetime, tuple[float, float]] = {}
+def hour_prices(
+    prices: Sequence[PriceHour], hours: Sequence[datetime]
+) -> dict[datetime, tuple[float, float | None]]:
+    """The mean buy and sell price per hour of the slots that cover it whole; no sell price where one of the slots'
+    is not known."""
+    out: dict[datetime, tuple[float, float | None]] = {}
     for start in hours:
         inside = [p for p in prices if p.start < start + HOUR and p.end > start]
         if not inside or _covers(start, [(p.start, p.end) for p in inside]) < 0.999:
             continue
         out[start] = (
             _mean_in(start, start + HOUR, [(p.start, p.end, p.buy) for p in inside]),
-            _mean_in(start, start + HOUR, [(p.start, p.end, p.sell) for p in inside]),
+            None
+            if any(p.sell is None for p in inside)
+            else _mean_in(start, start + HOUR, [(p.start, p.end, p.sell or 0.0) for p in inside]),
         )
     return out
 
@@ -759,14 +765,14 @@ def plan_view(inputs: PlanInputs) -> dict[str, Any]:
         price = priced.get(start)
         if net is not None and price is not None:
             priced_any = True
-            cost += net * price[0] if net >= 0 else net * price[1]
+            cost += net * price[0] if net >= 0 else net * (price[1] or 0.0)
         if net is not None and (peak is None or net > peak[0]):
             peak = (net, start, ceiling_kw, ceiling)
         rows.append(
             {
                 "start": start.isoformat(),
                 "price": None if price is None else round(price[0], 2),
-                "sell": None if price is None else round(price[1], 2),
+                "sell": None if price is None or price[1] is None else round(price[1], 2),
                 "house_kw": _r(house, 2),
                 "sun_kw": _r(sun_kw, 2),
                 "net_kw": _r(net, 2),

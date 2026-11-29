@@ -76,9 +76,15 @@ source an area uses follows from what you have set up; there is no setting to ch
   taken as not out yet.
 - **Tibber** gives one area per country it sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at
   your home's own Tibber price in quarter-hours, through `tibber.get_prices`. That price is Tibber's total, so what
-  it already holds is locked as *Included in the price*: in Sweden VAT and energy tax (as Tibber's API documents
-  it); in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
-  grid bill charges per kWh on top yourself. The home is the one whose *Electricity price* sensor is in the area's
+  it already holds is locked as *Included in the price*: in Sweden VAT; in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
+  grid bill charges per kWh on top yourself, with VAT (see [What you pay](#what-you-pay)). For the Swedish energy
+  tax, SpotNav suggests 45 öre: 36 öre plus 25 % VAT. Sources disagree on whether Tibber's price already holds the
+  tax, and SpotNav has not been able to confirm either. Tibber's API reference says it does, while a comparison of
+  the API's price with the market price ([switsys/Home-Energy, pull request
+  22](https://github.com/switsys/Home-Energy/pull/22)) found it missing. Swedish grid companies have collected the
+  tax since 2018. Check your grid bill: if the tax is there, enter that figure with VAT (some municipalities in
+  northern Sweden have a lower tax); if it is not, compare your Tibber invoice and turn the tax off if its price
+  holds it. The home is the one whose *Electricity price* sensor is in the area's
   currency; with two such homes their prices must be the same. The price is kept in euro with the day's ECB rate,
   like every non-euro area. Tibber holds only today and tomorrow, so there is no history to fetch.
 - **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
@@ -102,19 +108,24 @@ source an area uses follows from what you have set up; there is no setting to ch
 
 - **A price sensor of your own.** For a price integration SpotNav does not read directly (Frank Energie, Nord Pool
   or ENTSO-E from HACS, EPEX Spot, Energi Data Service, Ostrom, ...), pick its price sensor in the electricity
-  price's **Configure** (*Price sensor*). It then comes before every other source for that area. SpotNav reads
+  price's **Configure** (*Price sensor*). It then comes before every other source for that area. While it is picked,
+  only that sensor's prices count: if it is missing, as a template sensor can be just after a start, SpotNav waits
+  for it and never falls back to another source. Picking, changing or removing the sensor drops the prices and the
+  price history of the source before it. Removing an area's last electricity price also forgets its sensor. SpotNav reads
   only shapes it can read without guessing: one attribute holding a list of slots with a start (`start`,
   `start_time`, `startsAt`, `from`, `time`), optionally an end (`end`, `end_time`, `till`, `until`) and a number
   (`value`, `price`, `price_per_kwh`, `total`), or a `raw_today`/`raw_tomorrow` or `prices_today`/`prices_tomorrow`
-  pair of such lists, or plain `today`/`tomorrow` number lists from local midnight in hours or quarter-hours. The
-  sensor's unit must be the area's currency (or its cent, öre or penny) per kWh or MWh. A sensor with two such
-  lists, or another unit, is refused when you pick it. SpotNav cannot tell from the attributes whether the price
+  pair of such lists (`prices` beside the latter pair, as ENTSO-E from HACS has it, is read when the lists share slots
+  and agree on every one of them), or plain `today`/`tomorrow` number lists from local midnight in hours or quarter-hours. The
+  sensor's unit must be the area's currency or that currency's own minor unit (cent, öre in Sweden, øre in Norway and
+  Denmark, penny) per kWh or MWh. A sensor with two different such lists, another unit, or less than the whole of
+  today (a list that starts now) is refused when you pick it, and so are SpotNav's own sensors. SpotNav cannot tell from the attributes whether the price
   is the spot price or already all-in: for an all-in sensor (Frank Energie's *current electricity price*), turn the
-  area's VAT, tax and grid fee off in the next step, or they are added twice.
+  area's VAT, tax and grid fee off below it in the same step, or they are added twice.
 
 An area with no source of its own shows a notice in the card (**Settings → Electricity price**) with the
 one step that gives it one ("Add Nord Pool", "Add your ENTSO-E key", "Add PVPC", "Add Octopus Energy",
-"Add Zonneplan"),
+"Add Zonneplan", "Add easyEnergy", "Add Tibber"),
 and the electricity price device names it as its problem. Prices it already holds keep showing. Once
 there is nothing priced for today, Home Assistant also raises a Repairs issue; it goes away by itself
 when prices arrive. See [Troubleshooting](troubleshooting.md#prices-are-missing).
@@ -195,6 +206,9 @@ percentage.
   part is shown as *Included in the price*, checked and locked, and nothing is added for it again.
   Spain's PVPC includes the network charges (grid fee), so VAT is still added. Great Britain's Octopus
   price includes VAT, tax and network charges, so nothing is added.
+- **Where VAT is included, enter every other figure with VAT.** VAT is locked there, so SpotNav adds none to what
+  you add yourself: the energy tax, the grid fee (its high-load fee and time bands too) and the supplier markup. This
+  goes for the Tibber areas, Zonneplan and easyEnergy. A grid company's 36 öre before 25 % VAT is entered as 45.
 
 ### A grid fee that is a percentage of spot, or higher in high-load hours
 
@@ -335,6 +349,26 @@ and the rule that stops exporting at a negative sell price all use it (with a fi
 stops the export). A supplier's own export rates, where they are read, still win. Some German systems built since
 February 2025 are paid nothing in hours with a negative spot price; SpotNav does not model that yet (unverified rule,
 Solarspitzengesetz).
+
+**Where the price is all-in, a sold kWh's price is not known.** A price that already holds VAT, tax or grid fees
+says nothing of what a sold kWh earns, with *Extra for sold power* or without. That is every area where something
+shows as *Included in the price* (Zonneplan, easyEnergy, Tibber, Spain's PVPC, Great Britain's Octopus regions), and
+an area whose prices come from a sensor you picked while its VAT is off (a household pays VAT, so such a price holds
+it). On these, SpotNav knows the sell price only where the supplier's own export rates cover the hour, or once you
+set **Fixed price for sold power**. Until then:
+
+- the battery never sells to the grid, in any mode, and its plan counts the sun's surplus as worth 0, so the sun is
+  stored or used first (a heat pump, hot-water, pool or spa plan counts it the same way);
+- *No export at negative prices* does nothing;
+- the card and the app show no sell price, and what you sell counts as 0 in the costs and savings. The year's review
+  claims nothing for those hours;
+- the foot of the house card's history says so, with the one thing to do.
+
+This changes what 3.0.0b9 did on Zonneplan, on PVPC and on Octopus without export rates: it took the price you buy
+at as what a sold kWh earns. If you use one of these areas and want the battery to sell, set the fixed price. Days
+b9 has already counted keep their figures. Dutch net metering (*salderen*) ends on 1 January 2027. Until then, on
+such an area, you can set what a sold kWh is worth to you as the fixed price; SpotNav does not work out net metering
+itself.
 
 Moving the electricity price to another area switches the three off and keeps the figures, as for the high-load fee. The
 sold-kWh rows show in the card only on a price used by a site with a home battery, solar production, a solar forecast or a

@@ -483,12 +483,10 @@
         "description": "Des prix pour les automatisations qui ne concernent pas une voiture, comme un plancher chauffant ou un lave-linge. Quelle zone de prix ?",
         "data": {
           "area_id": "Zone de prix",
-          "price_sensor": "Capteur de prix (facultatif)",
           "entsoe_key": "Clé ENTSO-E (toute l'installation, facultative)",
           "entsoe_key_remove": "Supprimer la clé ENTSO-E"
         },
         "data_description": {
-          "price_sensor": "Un capteur dont les attributs listent les prix à venir de cette zone, venant d'une intégration que SpotNav ne lit pas directement (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Il passe avant toutes les autres sources de cette zone. Si son prix inclut déjà la TVA et les taxes, désactivez les frais de la zone à l'étape suivante. Laissez vide pour la source habituelle de la zone.",
           "entsoe_key": "Votre propre jeton de sécurité pour la Transparency Platform d'ENTSO-E. Avec lui, les zones que Nord Pool ne négocie pas obtiennent leurs prix d'ENTSO-E. Une clé pour toute l'installation ; laissez vide pour garder celle enregistrée. Elle n'est plus jamais affichée. Avec Nord Pool de HACS, qui remplace celui intégré, saisissez la clé et les prix viennent d'ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Taxes et TVA",
         "description": "Zone de prix {area}. Ses suggestions : TVA {vat_suggestion}, taxe sur l'électricité {tax_suggestion}, frais de réseau {transfer_suggestion}. Pour chacune, utilisez la suggestion, votre propre montant ou rien. Un ✓ signifie que le prix publié l'inclut déjà et que rien n'est ajouté.",
         "data": {
+          "price_sensor": "Capteur de prix (facultatif)",
           "vat_mode": "TVA",
           "vat_value": "TVA, mon propre montant",
           "tax_mode": "Taxe sur l'électricité",
           "tax_value": "Taxe sur l'électricité, mon propre montant",
           "transfer_mode": "Frais de réseau",
           "transfer_value": "Frais de réseau, mon propre montant"
+        },
+        "data_description": {
+          "price_sensor": "Un capteur dont les attributs listent les prix à venir de cette zone, venant d'une intégration que SpotNav ne lit pas directement (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Il passe avant toutes les autres sources de cette zone. Si son prix inclut déjà la TVA et les taxes, désactivez les frais de la zone ci-dessous. Laissez vide pour la source habituelle de la zone."
         }
       }
     },
@@ -529,7 +531,7 @@
       "fee_value_required": "Saisissez votre propre montant, ou choisissez la suggestion.",
       "fee_no_suggestion": "Cette zone n'a pas de suggestion pour cela : saisissez votre propre montant ou choisissez rien.",
       "entsoe_key_rejected": "ENTSO-E n'a pas accepté cette clé. Vérifiez-la ou générez-en une nouvelle sur transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav ne peut pas lire de prix dans ce capteur : ses attributs doivent contenir une liste d'heures et de prix (ou des listes pour aujourd'hui et demain), et son unité doit être la devise de la zone par kWh ou MWh.",
+      "price_sensor_unreadable": "SpotNav ne peut pas lire de prix dans ce capteur. Ses attributs doivent contenir une liste d'heures et de prix (ou des listes pour aujourd'hui et demain) avec tous les prix d'aujourd'hui, et son unité doit être la devise de la zone par kWh ou MWh. Les capteurs de SpotNav ne peuvent pas être utilisés.",
       "switch_load_incomplete": "Indiquez la puissance nominale et la durée de fonctionnement de la charge.",
       "switch_load_floor_pair": "Le capteur de température et la température minimale vont ensemble : indiquez les deux ou aucun.",
       "dc_charger_three_phase": "Un chargeur DC n'est piloté qu'en triphasé : SpotNav lui écrit la puissance de trois phases, qui sur une seule phase tirerait trois fois le courant compté. Choisissez 3.",
@@ -981,6 +983,10 @@
     "price_source_missing": {
       "title": "Pas de prix de l'électricité pour {area}",
       "description": "**{price}** n'a pas de prix : aucune source n'est configurée pour {area}. Ouvrez les réglages de la carte SpotNav, Prix de l'électricité : ils indiquent quoi ajouter (l'intégration Nord Pool de Home Assistant, votre propre clé ENTSO-E, l'intégration PVPC, Octopus Energy ou Zonneplan). Ce message disparaît de lui-même dès que les prix sont de retour."
+    },
+    "price_supplier_missing": {
+      "title": "Pas de prix de l'électricité pour {area}",
+      "description": "**{price}** n'a pas de prix : ils viennent de l'intégration {integration} de Home Assistant. Ajoutez-la dans Paramètres → Appareils et services ou, si vous l'avez déjà, ouvrez-la et vérifiez qu'elle fonctionne. Ce message disparaît de lui-même dès que les prix sont de retour."
     },
     "hardware_test_out_of_service": {
       "title": "Une borne OCPP est toujours indisponible après le test matériel",

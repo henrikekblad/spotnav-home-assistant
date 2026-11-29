@@ -263,7 +263,7 @@ class FiscalChoice:
     markup_minor_per_kwh: float | None = None
     #: What a sold kWh earns beyond the spot price (the grid operator's credit for production plus or minus the
     #: supplier's terms), as it is paid out: never with VAT, and it may be negative. `None` is none. It prices no
-    #: bought kWh (`effective_minor_per_kwh` leaves it out); the sell price (`battery/plan.py:sell_prices`) adds it.
+    #: bought kWh (`effective_minor_per_kwh` leaves it out); the sell price (`sell_minor_per_kwh`) adds it.
     sell_adjustment_minor_per_kwh: float | None = None
     #: The grid fee by time band (`pricing/tariff_schedule.py`), with the area's zone and holidays: in a band its fee
     #: replaces the ordinary grid fee (and the high-load one); `None` for none.
@@ -271,6 +271,10 @@ class FiscalChoice:
     #: A fixed price for each sold kWh (the area's minor unit per kWh, as paid out: no VAT), in place of the spot price
     #: and `sell_adjustment`: a feed-in tariff. `None` sells at spot.
     sell_fixed_minor_per_kwh: float | None = None
+    #: Whether the price before these fees is a spot price, which says what a sold kWh earns. `False` for an all-in buy
+    #: price (the area's `included` holds something, or a picked price sensor with VAT off,
+    #: `pricing/price_source.py:PriceSource.fiscal`): what a sold kWh earns is then unknown (`sell_minor_per_kwh`).
+    spot_price: bool = True
 
     def validated(self) -> FiscalChoice:
         """The same choice, once every enabled component has a usable value."""
@@ -322,6 +326,7 @@ class FiscalChoice:
             sell_adjustment_minor_per_kwh=sell,
             fee_bands=bands,
             sell_fixed_minor_per_kwh=fixed,
+            spot_price=self.spot_price,
         )
 
     @property
@@ -329,11 +334,17 @@ class FiscalChoice:
         """What a sold kWh earns beyond the spot price (minor per kWh, no VAT), zero for none."""
         return self.sell_adjustment_minor_per_kwh or 0.0
 
-    def sell_minor_per_kwh(self, local_major_per_kwh: float) -> float:
-        """What a sold kWh earns at this spot price (minor per kWh, as paid out): the fixed price where one is set,
-        else the spot price plus `sell_adjustment`."""
+    def sell_minor_per_kwh(self, local_major_per_kwh: float, export_rate: float | None = None) -> float | None:
+        """What a sold kWh earns in an interval at this price (minor per kWh, as paid out), the one rule every reader
+        asks: the supplier's own export rate where it covers the interval ([export_rate]), else the fixed price where
+        one is set, else the spot price plus `sell_adjustment`. `None` (unknown) where the price is no spot price: an
+        all-in buy price says nothing of what a sold kWh earns, with `sell_adjustment` or without."""
+        if export_rate is not None:
+            return export_rate
         if self.sell_fixed_minor_per_kwh is not None:
             return self.sell_fixed_minor_per_kwh
+        if not self.spot_price:
+            return None
         return local_major_per_kwh * 100 + self.sell_adjustment
 
     @property

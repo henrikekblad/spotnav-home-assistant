@@ -11,7 +11,7 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 
 | Area | State | Notice |
 |---|---|---|
-| any | a price sensor picked for it and there | none |
+| any | a price sensor picked for it, there or not | none |
 | PVPC | a `pvpc_hourly_pricing` entry loaded | none |
 | PVPC | an entry, not loaded | `pvpc_not_loaded` |
 | PVPC | no entry | `add_pvpc` |
@@ -33,7 +33,8 @@ that is there but failing (Nord Pool unreachable, ENTSO-E asking to wait) stays 
 | OMIE area (ES, PT) | an `omie` entry loaded with its `get_prices_for_date` action | none |
 | OMIE area (ES, PT) | otherwise | as an ENTSO-E area |
 | a supplier's own tariff area (`NL-EASYENERGY`, the Tibber areas) | its integration loaded with its price action (Tibber: a home priced in the area's currency) | none |
-| a supplier's own tariff area | otherwise | `source_missing` |
+| a supplier's own tariff area | no entry of its integration | `add_supplier` `{integration, domain}` |
+| a supplier's own tariff area | an entry, not loaded or without what SpotNav reads | `supplier_not_ready` `{integration, domain}` |
 | NL | an `energyzero` entry loaded with its `get_energy_prices` action (Home Assistant 2026.10 on) | none |
 | ENTSO-E area | a usable key | none |
 | ENTSO-E area | the key rejected | `entsoe_key_rejected` |
@@ -83,6 +84,8 @@ NOTICE_CODES: Final = (
     "zonneplan_no_tariff",
     "add_zonneplan",
     "zonneplan_area",
+    "add_supplier",
+    "supplier_not_ready",
     "nordpool_not_loaded",
     "nordpool_custom",
     "entsoe_key_rejected",
@@ -90,6 +93,8 @@ NOTICE_CODES: Final = (
     "add_entsoe_key",
     "source_missing",
 )
+#: The notices that name their integration themselves (`params`), for a supplier's own tariff area.
+SUPPLIER_NOTICES: Final = frozenset({"add_supplier", "supplier_not_ready"})
 NoticeCode = Literal[
     "pvpc_not_loaded",
     "add_pvpc",
@@ -101,6 +106,8 @@ NoticeCode = Literal[
     "zonneplan_no_tariff",
     "add_zonneplan",
     "zonneplan_area",
+    "add_supplier",
+    "supplier_not_ready",
     "nordpool_not_loaded",
     "nordpool_custom",
     "entsoe_key_rejected",
@@ -137,12 +144,13 @@ class SourceFacts:
     omie_ready: bool = False
     #: Whether Home Assistant's EnergyZero is there to ask for the area (NL).
     energyzero_ready: bool = False
-    #: Whether the area is a supplier's own tariff read through an integration's action (easyEnergy's, Tibber's),
-    #: and whether that integration is there to ask.
-    supplier_route: bool = False
-    #: Whether a sensor the person picked for the area is there.
-    price_sensor: bool = False
+    #: The supplier's integration where the area is its own tariff, read through that integration's action
+    #: (easyEnergy's, Tibber's): its name and domain, its entry, and whether it is there to ask.
+    supplier: tuple[str, str] | None = None
+    supplier_entry: EntryState = "none"
     supplier_ready: bool = False
+    #: Whether the person picked a sensor for the area.
+    price_sensor: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,8 +217,14 @@ def _own_notice(facts: SourceFacts) -> ProviderNotice | None:
         if facts.zonneplan_entry == "loaded":
             return ProviderNotice("zonneplan_no_tariff")
         return ProviderNotice("add_zonneplan")
-    if facts.supplier_route:
-        return None if facts.supplier_ready else ProviderNotice("source_missing")
+    if facts.supplier is not None:
+        if facts.supplier_ready:
+            return None
+        name, domain = facts.supplier
+        return ProviderNotice(
+            "add_supplier" if facts.supplier_entry == "none" else "supplier_not_ready",
+            MappingProxyType({"integration": name, "domain": domain}),
+        )
     if (facts.omie_route and facts.omie_ready) or facts.energyzero_ready:
         return None
     key_usable = facts.entsoe_route and facts.entsoe_key in ("ok", "unchecked")

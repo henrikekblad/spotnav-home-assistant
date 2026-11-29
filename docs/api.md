@@ -794,8 +794,10 @@ own, else the one thing an administrator can do: `add_nordpool`, `nordpool_not_l
 `octopus_region_mismatch` (`params.region`, the meter's region, whose rates are used), `add_zonneplan`,
 `zonneplan_not_loaded`, `zonneplan_no_tariff`, `zonneplan_area` (a hint on another area of the Netherlands while
 the Zonneplan integration is loaded: choose *Netherlands – Zonneplan*; shown only while that area has a working
-source of its own, beside it, so an area without a source always gets its own notice first) or
-`source_missing`. An area
+source of its own, beside it, so an area without a source always gets its own notice first), `add_supplier` and
+`supplier_not_ready` (since 3.0.0b10, a supplier's own tariff area, easyEnergy's or Tibber's: `params.integration` is
+the integration's name and `params.domain` its domain, not added, or added without what SpotNav reads) or
+`source_missing`. A reader shows no notice for a code it has no words for. An area
 with no source keeps showing the days it holds, with its notice. A source that is there but failing is no notice
 (the prices are `stale` or `degraded` as before). `market.source` is the provider's attribution, `null` with no
 source. `prices.index_state` and `prices.index_revision` are always `null` since 2.0 (there is no index); they stay

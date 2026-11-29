@@ -57,6 +57,14 @@ memory only beside the held files, never stored, and dropped the moment the real
 to a reader that asks for it ([day_snapshot] with `provisional=True`, the plans), marked
 `PriceDocument.provisional`; a day record, a review, the history and the price entities read held files only.
 
+While the person has picked a price sensor for an area (`pricing/providers/price_sensor.py`), only that same
+entity's files count; without one, every file but a sensor's does. Two sources may mean different prices (a spot
+price, an all-in one), so a file carries the entity it came from (`"sensor"` in the store) and is judged by the
+present choice wherever it is read ([_counts]): the held days, the provisional ones, the archive and the profile's
+window. When the choice for an area moves, its files, attempts and requests under way are dropped, in memory and in
+the store ([_on_sources_changed]); an answer asked for under another choice is not kept; a restore leaves out what
+the present choice does not cover. A choice that has not moved touches nothing.
+
 The history profile is built here from the held market-day files (`pricing/price_profile.py`): [profile_for]
 reads the files of the 28-day window on the area's market calendar, keyed by market date, and keeps the result
 until the window or a file in it changes. The past files of that window (and, from a provider that keeps years,
@@ -124,6 +132,9 @@ _LOGGER = logging.getLogger(__name__)
 #: Archive files held in memory for one import run's neighbouring display days (a London day shares a
 #: Paris file with the next); never persisted, never the live cache.
 ARCHIVE_MEMO_SIZE: Final = 8
+
+#: The provider of a picked sensor's files (`providers/price_sensor.py`).
+SENSOR_PROVIDER: Final = "price_sensor"
 
 #: Home Assistant's own version of the store file, kept at 1 so an older release still opens it (and then
 #: ignores a schema it does not know, starting with an empty cache).
@@ -259,6 +270,8 @@ class _Cached:
     source: SnapshotSource = "network"
     # Which provider delivered a day file (`relay` for one kept from before 2.0); stored beside it.
     provider: str | None = None
+    # The picked sensor a day file came from (`provider` is then `price_sensor`); stored beside it.
+    sensor: str | None = None
 
 
 def is_transport(code: FailureCode | None) -> bool:
@@ -325,6 +338,52 @@ class PriceRepository:
         self._archive_memo: dict[tuple[str, date], PriceDocument] = {}
         # Guards the store write only (local disk, never a request).
         self._write_lock = asyncio.Lock()
+        # The sensors picked when the choice last moved. Listened to before anyone is given this repository, so an
+        # area's old files are gone when its readers hear of the move.
+        self._picks: dict[str, str] = dict(self._router.price_sensors())
+        self._router.add_listener(self._on_sources_changed)
+
+    def _picked(self, area_id: str) -> str | None:
+        """The sensor the area's prices come from now, `None` when none is picked."""
+        return self._router.price_sensors().get(area_id)
+
+    def _counts(self, area_id: str, cached: _Cached) -> bool:
+        """Whether a file is from the area's present choice: the picked sensor's own, or no sensor's without one."""
+        picked = self._picked(area_id)
+        if picked is None:
+            return cached.provider != SENSOR_PROVIDER
+        return cached.provider == SENSOR_PROVIDER and cached.sensor == picked
+
+    @callback
+    def _on_sources_changed(self) -> None:
+        """Drop what is held, remembered or under way for each area whose picked sensor moved (see the module)."""
+        picks = dict(self._router.price_sensors())
+        moved = {area for area in {*picks, *self._picks} if picks.get(area) != self._picks.get(area)}
+        if not moved:
+            return
+        self._picks = picks
+        for where in [where for where in self._days if where[0] in moved]:
+            files = {tz: cached for tz, cached in self._days[where].items() if self._counts(where[0], cached)}
+            if files:
+                self._days[where] = files
+            else:
+                del self._days[where]
+        for memory in (self._provisional, self._not_published, self._archive_memo):
+            for key in [key for key in memory if key[0] in moved]:
+                del memory[key]  # type: ignore[attr-defined]
+        for area in moved:
+            self._profiles.pop(area, None)
+        # A request under way answers for the old choice (its file is refused): the next caller asks afresh.
+        for attempt in [key for key in self._attempts if key[1] in moved]:
+            del self._attempts[attempt]
+        for request in [key for key in self._inflight if key[1] in moved]:
+            del self._inflight[request]
+        self._hass.async_create_task(self._async_write_moved())
+
+    async def _async_write_moved(self) -> None:
+        # Never written before the store was read: the write is everything held.
+        await self.async_restore()
+        await self._persist()
 
     def provider_for(self, area_id: str) -> PriceProvider | None:
         """The provider an area's files come from now, or `None` when it has no source."""
@@ -561,7 +620,10 @@ class PriceRepository:
         async def load() -> PriceDocument | None:
             return await self._load_archive_day(area_id, day)
 
+        picked = self._picked(area_id)
         document = await self._shared(("archive", area_id, day.isoformat()), load)
+        if self._picked(area_id) != picked:
+            return None
         if document is not None:
             self._archive_memo[(area_id, day)] = document
             while len(self._archive_memo) > ARCHIVE_MEMO_SIZE:
@@ -615,6 +677,7 @@ class PriceRepository:
         )
         if not wanted:
             return HistoryFetch()
+        picked = self._picked(area_id)
         if len(wanted) == 1:
             fetches = {wanted[0]: await provider.async_fetch_day(area_id, wanted[0])}
         else:
@@ -622,7 +685,7 @@ class PriceRepository:
             if fetch_days is None:
                 raise ValueError("this provider answers one day at a time")
             fetches = await fetch_days(area_id, wanted)
-        if self._router.provider_for(area_id) is not provider:
+        if self._router.provider_for(area_id) is not provider or self._picked(area_id) != picked:
             return HistoryFetch(switched=True)
         stored: list[date] = []
         missing: dict[date, FailureCode] = {}
@@ -642,7 +705,7 @@ class PriceRepository:
                 missing[day] = err.code
                 continue
             self._days.setdefault((area_id, day), {})[parsed.tz] = _Cached(
-                document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key
+                document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key, sensor=picked
             )
             stored.append(day)
         if stored and persist:
@@ -803,6 +866,10 @@ class PriceRepository:
                 if restored is None:
                     continue
                 where, cached = restored
+                if not self._counts(where[0], cached):
+                    # From another sensor, or another source than the one picked now: the choice moved and the write
+                    # that drops it was never made.
+                    continue
                 files = self._days.setdefault(where, {})
                 # Adoption is by acquisition time, not arrival order, so a late restore cannot
                 # replace something fetched since. Loaders await the restore before fetching, so
@@ -841,19 +908,26 @@ class PriceRepository:
             _LOGGER.warning("Ignoring stored day %s: dated on another calendar", key)
             return None
         provider = entry.get("provider")
+        sensor = entry.get("sensor")
         return (area_id, day), _Cached(
             document=document,
             fetched_at=fetched_at,
             parsed=parsed,
             source="store",
             provider=provider if isinstance(provider, str) and provider else "relay",
+            sensor=sensor if isinstance(sensor, str) else None,
         )
 
     async def _load_day(self, area_id: str, day: date, provider: PriceProvider) -> DaySnapshot:
         """Ask [provider] for one file; the snapshot carries the schedule's answer after this attempt."""
         key = ("day", area_id, day.isoformat())
         self._attempts[key] = (self._now(), None)
+        # The provider reads the choice as its call begins, with nothing awaited in between.
+        picked = self._picked(area_id)
         fetch = await provider.async_fetch_day(area_id, day)
+        if self._picked(area_id) != picked or (picked is not None) != (provider.key == SENSOR_PROVIDER):
+            # Asked for under another choice of sensor: neither its prices nor its failure are this choice's.
+            return self._day_snapshot(area_id, day, authority=self._authority_now(area_id, day), settled=True)
         calendar = self._market_calendar(area_id)
         if fetch.outcome == "not_published":
             # Not out yet: no failure, nothing cached, and tomorrow is "not listed" until the next attempt.
@@ -874,7 +948,7 @@ class PriceRepository:
         # The real file is here: a provisional one is never kept beside it.
         self._provisional.pop((area_id, day), None)
         self._days.setdefault((area_id, day), {})[parsed.tz] = _Cached(
-            document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key
+            document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key, sensor=picked
         )
         await self._persist()
         return self._day_snapshot(
@@ -888,8 +962,11 @@ class PriceRepository:
         if build is None:
             self._provisional.pop((area_id, day), None)
             return
+        picked = self._picked(area_id)
         try:
             fetch = await build(area_id, day)
+            if self._picked(area_id) != picked:
+                return
             if fetch.outcome != "fetched" or self._held_file(area_id, day) is not None:
                 self._provisional.pop((area_id, day), None)
                 return
@@ -915,8 +992,12 @@ class PriceRepository:
         if provider is None:
             self._attempts[key] = (self._now(), "source_missing")
             return None
+        picked = self._picked(area_id)
+        fetch = await provider.async_fetch_day(area_id, day)
+        if self._picked(area_id) != picked:
+            return None
         try:
-            parsed, _ = self._accept(await provider.async_fetch_day(area_id, day), area_id, day)
+            parsed, _ = self._accept(fetch, area_id, day)
         except (RelayParseError, _Refused) as err:
             self._record_failure(key, err)
             return None
@@ -960,7 +1041,9 @@ class PriceRepository:
             return None
         calendar = self._market_calendar(area_id)
         candidates = [
-            cached for cached in files.values() if calendar is None or _dated_on(cached.parsed, calendar)
+            cached
+            for cached in files.values()
+            if self._counts(area_id, cached) and (calendar is None or _dated_on(cached.parsed, calendar))
         ]
         return max(candidates, key=lambda cached: cached.fetched_at, default=None)
 
@@ -1055,7 +1138,12 @@ class PriceRepository:
         return {
             "schema": STORAGE_SCHEMA,
             "days": {
-                f"{area_id}|{calendar}|{day.isoformat()}": {**_entry(cached), "provider": cached.provider}
+                f"{area_id}|{calendar}|{day.isoformat()}": {
+                    **_entry(cached),
+                    "provider": cached.provider,
+                    # Only a sensor's file says which, so every other file is stored as before.
+                    **({} if cached.sensor is None else {"sensor": cached.sensor}),
+                }
                 for (area_id, day), files in self._days.items()
                 for calendar, cached in files.items()
             },

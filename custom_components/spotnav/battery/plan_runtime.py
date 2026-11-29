@@ -916,7 +916,7 @@ class BatteryPlanShadow:
         self._prices: list[PriceSlot] = []
         #: The price slots read for the export-limit rule (`sell_at`), once a quarter hour, with or without a plan.
         self._sell_prices: list[PriceSlot] = []
-        self._sell_quarter: datetime | None = None
+        self._sell_key: tuple[Any, ...] | None = None
         self._cap_kw: float | None = None
         #: The grid charge cap the plan in force was planned under (`_grid_cap`): `{cap_kw, rule, held_kwh, held_from}`.
         self.grid_cap: dict[str, Any] | None = None
@@ -1601,7 +1601,7 @@ class BatteryPlanShadow:
         documents = self._price_days(source, now)
         export = self._export_rates(source, provisional=True)
         return (
-            None if source is None else (source.area_id, source.revision),
+            None if source is None else (source.area_id, source.revision, source.price_sensor),
             tuple(
                 (doc.day, doc.interval_count, doc.retrieved, doc.published, doc.provisional, hash(doc.prices))
                 for doc in documents
@@ -1658,11 +1658,13 @@ class BatteryPlanShadow:
         return source.area_id, prices
 
     def sell_at(self, now: datetime) -> float | None:
-        """What an exported kWh earns now (minor per kWh, the credit included), `None` when it is not known. Read once
-        a quarter hour from the prices held (nothing is fetched), so the export-limit rule works without a battery."""
-        quarter = bucket_start(now)
-        if quarter != self._sell_quarter:
-            self._sell_quarter = quarter
+        """What an exported kWh earns now (minor per kWh, `plan_shadow.sell_prices`), `None` when it is not known. Read
+        once a quarter hour (and when the price's fees or source move) from the prices held (nothing is fetched), so
+        the export-limit rule works without a battery."""
+        source = self._price_source()
+        key = (bucket_start(now), None if source is None else (source.area_id, source.revision, source.price_sensor))
+        if key != self._sell_key:
+            self._sell_key = key
             try:
                 _area, self._sell_prices = self._read_prices(now)
             except _NoPlan:
@@ -1670,7 +1672,23 @@ class BatteryPlanShadow:
             except Exception:  # noqa: BLE001 - the rule must never disturb the site
                 _LOGGER.debug("SpotNav export limit: the prices could not be read", exc_info=True)
                 self._sell_prices = []
-        return next((price.sell for price in self._sell_prices if price.start <= now < price.end), None)
+        return next((price.shown_sell for price in self._sell_prices if price.start <= now < price.end), None)
+
+    def may_sell(self, now: datetime) -> bool:
+        """Whether the battery may discharge to the grid now: what a sold kWh earns is known. Read live for each look,
+        so a plan made (or restored from before a restart) on other fees or another source never sells. Without a
+        price source there is no price to judge by, as before; fees that cannot be resolved are no known price."""
+        source = self._price_source()
+        if source is None:
+            return True
+        fiscal = source.fiscal
+        if fiscal is None:
+            return False
+        if fiscal.sell_minor_per_kwh(0.0) is not None:
+            return True
+        quarter = bucket_start(now)
+        export = self._export_rates(source, provisional=True)
+        return export is not None and export.over(quarter, quarter + BUCKET) is not None
 
     def _sell_credit(self) -> float:
         """What a sold kWh earns beyond spot (minor units, no VAT): the electricity price's `sell_adjustment`, none

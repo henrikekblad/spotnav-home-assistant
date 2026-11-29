@@ -483,12 +483,10 @@
         "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied?",
         "data": {
           "area_id": "Prijsgebied",
-          "price_sensor": "Prijssensor (optioneel)",
           "entsoe_key": "ENTSO-E-sleutel (hele installatie, optioneel)",
           "entsoe_key_remove": "ENTSO-E-sleutel verwijderen"
         },
         "data_description": {
-          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan in de volgende stap de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied.",
           "entsoe_key": "Je eigen beveiligingssleutel voor het Transparency Platform van ENTSO-E. Daarmee halen prijsgebieden die Nord Pool niet verhandelt hun prijzen bij ENTSO-E. Eén sleutel voor de hele installatie; laat leeg om de opgeslagen sleutel te houden. Hij wordt nooit meer getoond. Met Nord Pool uit HACS, dat de ingebouwde vervangt, vul je de sleutel in en komen de prijzen van ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Heffingen en btw",
         "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt.",
         "data": {
+          "price_sensor": "Prijssensor (optioneel)",
           "vat_mode": "Btw",
           "vat_value": "Btw, eigen bedrag",
           "tax_mode": "Energiebelasting",
           "tax_value": "Energiebelasting, eigen bedrag",
           "transfer_mode": "Nettarief",
           "transfer_value": "Nettarief, eigen bedrag"
+        },
+        "data_description": {
+          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan hieronder de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied."
         }
       }
     },
@@ -529,7 +531,7 @@
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
       "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav kan geen prijzen uit deze sensor lezen: de attributen moeten één lijst met tijden en prijzen hebben (of lijsten voor vandaag en morgen), en de eenheid moet de munt van dit gebied per kWh of MWh zijn.",
+      "price_sensor_unreadable": "SpotNav kan geen prijzen uit deze sensor lezen. De attributen moeten één lijst met tijden en prijzen hebben (of lijsten voor vandaag en morgen) met alle prijzen van vandaag, en de eenheid moet de munt van dit gebied per kWh of MWh zijn. De eigen sensoren van SpotNav kunnen niet worden gebruikt.",
       "switch_load_incomplete": "Geef het nominale vermogen en de looptijd van de last op.",
       "switch_load_floor_pair": "De temperatuursensor en de laagste temperatuur horen bij elkaar: geef beide of geen van beide op.",
       "dc_charger_three_phase": "Een DC-lader wordt alleen driefasig aangestuurd: SpotNav schrijft het vermogen van drie fasen, dat op één fase drie keer de getelde stroom zou trekken. Kies 3.",
@@ -981,6 +983,10 @@
     "price_source_missing": {
       "title": "Geen stroomprijzen voor {area}",
       "description": "**{price}** heeft geen prijzen: er is geen bron ingesteld voor {area}. Open de instellingen van de SpotNav-kaart, Stroomprijs: daar staat wat je moet toevoegen (de Nord Pool-integratie van Home Assistant, je eigen ENTSO-E-sleutel, de PVPC-, de Octopus Energy- of de Zonneplan-integratie). Deze melding verdwijnt vanzelf zodra er weer prijzen zijn."
+    },
+    "price_supplier_missing": {
+      "title": "Geen stroomprijzen voor {area}",
+      "description": "**{price}** heeft geen prijzen: ze komen uit de {integration}-integratie van Home Assistant. Voeg die toe onder Instellingen → Apparaten & diensten, of open ze daar en controleer of ze werkt als je ze al hebt. Deze melding verdwijnt vanzelf zodra er weer prijzen zijn."
     },
     "hardware_test_out_of_service": {
       "title": "Een OCPP-laadpaal is na de hardwaretest nog steeds niet beschikbaar",

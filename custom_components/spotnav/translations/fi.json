@@ -483,12 +483,10 @@
         "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue?",
         "data": {
           "area_id": "Hinta-alue",
-          "price_sensor": "Hintasensori (valinnainen)",
           "entsoe_key": "ENTSO-E-avain (koko asennus, valinnainen)",
           "entsoe_key_remove": "Poista ENTSO-E-avain"
         },
         "data_description": {
-          "price_sensor": "Sensori, jonka attribuutit listaavat alueen tulevat hinnat integraatiosta, jota SpotNav ei lue suoraan (Frank Energie, HACS:n Nord Pool, EPEX Spot, …). Se menee alueen kaikkien muiden lähteiden edelle. Jos sen hinta sisältää jo arvonlisäveron ja maksut, poista alueen maksut käytöstä seuraavassa vaiheessa. Jätä tyhjäksi, jos haluat alueen tavallisen lähteen.",
           "entsoe_key": "Oma suojausavaimesi ENTSO-E:n Transparency Platformiin. Sen avulla alueet, joilla Nord Pool ei käy kauppaa, saavat hintansa ENTSO-E:ltä. Yksi avain koko asennukselle; jätä tyhjäksi, niin tallennettu avain säilyy. Avainta ei näytetä enää. Jos käytät HACS:n Nord Poolia, joka korvaa sisäänrakennetun, anna avain, niin hinnat tulevat ENTSO-E:ltä."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Maksut ja ALV",
         "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä.",
         "data": {
+          "price_sensor": "Hintasensori (valinnainen)",
           "vat_mode": "ALV",
           "vat_value": "ALV, oma luku",
           "tax_mode": "Sähkövero",
           "tax_value": "Sähkövero, oma luku",
           "transfer_mode": "Siirtomaksu",
           "transfer_value": "Siirtomaksu, oma luku"
+        },
+        "data_description": {
+          "price_sensor": "Sensori, jonka attribuutit listaavat alueen tulevat hinnat integraatiosta, jota SpotNav ei lue suoraan (Frank Energie, HACS:n Nord Pool, EPEX Spot, …). Se menee alueen kaikkien muiden lähteiden edelle. Jos sen hinta sisältää jo arvonlisäveron ja maksut, poista alueen maksut käytöstä alla. Jätä tyhjäksi, jos haluat alueen tavallisen lähteen."
         }
       }
     },
@@ -529,7 +531,7 @@
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
       "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav ei voi lukea hintoja tästä sensorista: attribuuteissa pitää olla yksi lista aikoja ja hintoja (tai tämän päivän ja huomisen listat), ja yksikön pitää olla alueen valuutta per kWh tai MWh.",
+      "price_sensor_unreadable": "SpotNav ei voi lukea hintoja tästä sensorista. Attribuuteissa pitää olla yksi lista aikoja ja hintoja (tai tämän päivän ja huomisen listat), jossa on koko tämän päivän hinnat, ja yksikön pitää olla alueen valuutta per kWh tai MWh. SpotNavin omia sensoreita ei voi käyttää.",
       "switch_load_incomplete": "Anna kuorman nimellisteho ja käyntiaika.",
       "switch_load_floor_pair": "Lämpötila-anturi ja alin lämpötila kuuluvat yhteen: anna molemmat tai ei kumpaakaan.",
       "dc_charger_three_phase": "DC-laturia ohjataan vain kolmella vaiheella: SpotNav kirjoittaa sille kolmen vaiheen tehon, joka yhdellä vaiheella ottaisi kolminkertaisen virran laskettuun nähden. Valitse 3.",
@@ -981,6 +983,10 @@
     "price_source_missing": {
       "title": "Alueella {area} ei ole sähkön hintoja",
       "description": "Kohteella **{price}** ei ole hintoja: alueelle {area} ei ole määritetty lähdettä. Avaa SpotNav-kortin asetukset, Sähkön hinta: siellä kerrotaan, mitä lisätä (Home Assistantin Nord Pool -integraatio, oma ENTSO-E-avaimesi, PVPC-, Octopus Energy- tai Zonneplan-integraatio). Ilmoitus poistuu itsestään, kun hinnat palaavat."
+    },
+    "price_supplier_missing": {
+      "title": "Alueella {area} ei ole sähkön hintoja",
+      "description": "Kohteella **{price}** ei ole hintoja: ne tulevat Home Assistantin integraatiosta {integration}. Lisää se kohdassa Asetukset → Laitteet ja palvelut, tai avaa se siellä ja tarkista, että se toimii, jos sinulla on se jo. Ilmoitus poistuu itsestään, kun hinnat palaavat."
     },
     "hardware_test_out_of_service": {
       "title": "OCPP-laturi on yhä poissa käytöstä laitetestin jälkeen",

@@ -483,12 +483,10 @@
         "description": "Priser för automationer som inte handlar om en bil, till exempel golvvärme eller tvättmaskin. Vilket elområde?",
         "data": {
           "area_id": "Elområde",
-          "price_sensor": "Prissensor (valfri)",
           "entsoe_key": "ENTSO-E-nyckel (hela installationen, valfri)",
           "entsoe_key_remove": "Ta bort ENTSO-E-nyckeln"
         },
         "data_description": {
-          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter i nästa steg. Lämna tomt för områdets vanliga källa.",
           "entsoe_key": "Din egen säkerhetsnyckel för ENTSO-E:s Transparency Platform. Med den hämtar områden som Nord Pool inte handlar sina priser från ENTSO-E. En nyckel för hela installationen; lämna tomt för att behålla den sparade. Den visas aldrig igen. Med Nord Pool från HACS, som ersätter den inbyggda, lägger du in nyckeln så kommer priserna från ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Avgifter och moms",
         "description": "Elområde {area}. Dess förslag: moms {vat_suggestion}, energiskatt {tax_suggestion}, nätavgift {transfer_suggestion}. Välj för var och en förslaget, en egen siffra eller inget. En ✓ betyder att det publicerade priset redan innehåller den och att inget läggs till.",
         "data": {
+          "price_sensor": "Prissensor (valfri)",
           "vat_mode": "Moms",
           "vat_value": "Moms, egen siffra",
           "tax_mode": "Energiskatt",
           "tax_value": "Energiskatt, egen siffra",
           "transfer_mode": "Nätavgift",
           "transfer_value": "Nätavgift, egen siffra"
+        },
+        "data_description": {
+          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter nedan. Lämna tomt för områdets vanliga källa."
         }
       }
     },
@@ -529,7 +531,7 @@
       "fee_value_required": "Ange en egen siffra, eller välj förslaget.",
       "fee_no_suggestion": "Elområdet har inget förslag för den: ange en egen siffra eller välj inget.",
       "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu.",
-      "price_sensor_unreadable": "SpotNav kan inte läsa priser från den här sensorn: attributen måste ha en lista med tider och priser (eller listor för i dag och i morgon), och enheten måste vara områdets valuta per kWh eller MWh.",
+      "price_sensor_unreadable": "SpotNav kan inte läsa priser från den här sensorn. Attributen måste ha en lista med tider och priser (eller listor för i dag och i morgon) med hela dagens priser, och enheten måste vara områdets valuta per kWh eller MWh. SpotNavs egna sensorer kan inte användas.",
       "switch_load_incomplete": "Ange lastens märkeffekt och drifttid.",
       "switch_load_floor_pair": "Temperaturgivaren och den lägsta temperaturen hör ihop: ange båda eller ingen.",
       "dc_charger_three_phase": "En DC-laddare styrs bara på tre faser: SpotNav skriver effekten för tre faser, som på en fas skulle dra tre gånger den ström som räknas. Välj 3.",
@@ -981,6 +983,10 @@
     "price_source_missing": {
       "title": "Inga elpriser för {area}",
       "description": "**{price}** har inga priser: ingen källa är uppsatt för {area}. Öppna SpotNav-kortets inställningar, Elpris: där står vad som ska läggas till (Home Assistants Nord Pool-integration, din egen ENTSO-E-nyckel, PVPC-, Octopus Energy- eller Zonneplan-integrationen). Meddelandet försvinner av sig självt när priserna är tillbaka."
+    },
+    "price_supplier_missing": {
+      "title": "Inga elpriser för {area}",
+      "description": "**{price}** har inga priser: de kommer från Home Assistants integration {integration}. Lägg till den under Inställningar → Enheter och tjänster, eller öppna den där och kontrollera att den fungerar om du redan har den. Meddelandet försvinner av sig självt när priserna är tillbaka."
     },
     "hardware_test_out_of_service": {
       "title": "En OCPP-laddare är fortfarande otillgänglig efter hårdvarutestet",

@@ -295,6 +295,9 @@ once there is nothing priced for today Home Assistant raises the Repairs issue *
   ENTSO-E's API is granted by e-mail and can take a few days; until then the platform refuses the key.
 - **"ENTSO-E did not accept the saved key"**: the key was refused when it was saved or later. Generate a new
   one under **My Account → Web API Access** on transparency.entsoe.eu and enter it.
+- **"Add easyEnergy"** or **"Add Tibber"** (the areas of their own tariffs): add that integration of Home Assistant's.
+  **"… is added in Home Assistant, but SpotNav gets no prices from it"**: open it and check that it has started; for
+  Tibber also that its *Electricity price* sensor is on and in the area's currency.
 - **"Add PVPC"** (Spain, regulated): add Home Assistant's PVPC integration.
 - **"Add Octopus Energy (HACS)"** (Great Britain): install the Octopus Energy integration from HACS and add
   it with your account. **"Octopus Energy found no meter on an Agile tariff"** means the integration is

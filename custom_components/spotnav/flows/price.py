@@ -8,6 +8,11 @@ An electricity price's Configure also holds the installation's one ENTSO-E key (
 whole installation, not this entry): left empty it keeps what is stored; a new key is checked with one request
 before the fees step (`pricing/entsoe_key.py`) and a rejected one keeps the form open; with a key stored, a box
 removes it. The key is never shown back, never put in the entry's data or options, and never logged.
+
+Its fees step also holds the area's price sensor (an optional field), so it is the one of the area just chosen and
+its VAT and fees, on or off by what its price holds, are answered beside it. It is stored with the fees when the flow
+ends, never before: a flow left half-way changes nothing. A new sensor must be one that may be picked (`sensor_allowed`); the
+one already picked is kept without a check, as it may only be down for now.
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.setup import async_setup_component
 
 from ..const import CONF_ENTRY_TYPE, CONF_PRICE_AREA, DOMAIN, ENTRY_TYPE_PRICE
@@ -39,7 +44,7 @@ from ..pricing.price_points import (
     suggestion,
 )
 from ..pricing.price_source import async_write_price_entry, default_price_title, FEE_COMPONENTS
-from ..pricing.price_store import async_setup_price_store, PriceSourceStore
+from ..pricing.price_store import async_setup_price_store
 from ..pricing.providers.price_sensor import readable
 from ..pricing.relay_contract import AreaCatalogue, AreaEntry
 from ..runtime import domain_data
@@ -94,15 +99,9 @@ def area_schema(catalogue: AreaCatalogue, default: str | None) -> vol.Schema:
     )
 
 
-def price_init_schema(
-    catalogue: AreaCatalogue, default: str | None, *, key_set: bool, sensor: str | None = None
-) -> vol.Schema:
-    """The area, the optional price sensor (the one picked for the area shown), the optional ENTSO-E key (never
-    prefilled) and, with a key stored, the box that removes it."""
+def price_init_schema(catalogue: AreaCatalogue, default: str | None, *, key_set: bool) -> vol.Schema:
+    """The area, the optional ENTSO-E key (never prefilled) and, with a key stored, the box that removes it."""
     fields: dict[Any, Any] = dict(area_schema(catalogue, default).schema)
-    fields[vol.Optional(CONF_PRICE_SENSOR, description={"suggested_value": sensor})] = selector.EntitySelector(
-        selector.EntitySelectorConfig(domain="sensor")
-    )
     fields[vol.Optional(CONF_ENTSOE_KEY)] = selector.TextSelector(
         selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off")
     )
@@ -165,6 +164,24 @@ def fees_schema(area: AreaEntry, defaults: dict[str, tuple[str, float | None]]) 
             )
         )
     return vol.Schema(fields)
+
+
+def options_fees_schema(
+    area: AreaEntry, defaults: dict[str, tuple[str, float | None]], sensor: Any
+) -> vol.Schema:
+    """The optional price sensor of the area, prefilled with [sensor], then its fees."""
+    field = vol.Optional(CONF_PRICE_SENSOR, description={"suggested_value": sensor})
+    picker = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    return vol.Schema({field: picker, **fees_schema(area, defaults).schema})
+
+
+def sensor_allowed(hass: HomeAssistant, entity_id: str, area: AreaEntry) -> bool:
+    """Whether a sensor may be picked for the area: readable, and not one of SpotNav's own, which show the prices
+    SpotNav holds and would wait for themselves."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.platform == DOMAIN:
+        return False
+    return readable(hass.states.get(entity_id), area)
 
 
 def parse_fees(area: AreaEntry, user_input: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -300,8 +317,6 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             area = catalogue.area(user_input[CONF_PRICE_AREA])
             errors = await self._async_entsoe_key(user_input, None if area is None else area.id)
-            if area is not None and not errors:
-                errors = await self._async_price_sensor(store, area, user_input.get(CONF_PRICE_SENSOR))
             self._area = area
             if self._area is not None and not errors:
                 return await self.async_step_price_fees()
@@ -310,25 +325,9 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
             default = user_input[CONF_PRICE_AREA]
         return self.async_show_form(
             step_id="price_init",
-            data_schema=price_init_schema(
-                catalogue,
-                default,
-                key_set=store.entsoe_key_set,
-                sensor=store.price_sensor(default) if isinstance(default, str) else None,
-            ),
+            data_schema=price_init_schema(catalogue, default, key_set=store.entsoe_key_set),
             errors=errors,
         )
-
-    async def _async_price_sensor(self, store: PriceSourceStore, area: AreaEntry, entity_id: Any) -> dict[str, str]:
-        """Pick, or with an empty field drop, the area's price sensor; a sensor whose attributes or unit SpotNav
-        cannot read keeps the form open with that error."""
-        if not isinstance(entity_id, str) or not entity_id:
-            await store.async_set_price_sensor(area.id, None)
-            return {}
-        if not readable(self.hass.states.get(entity_id), area):
-            return {CONF_PRICE_SENSOR: ERROR_PRICE_SENSOR_UNREADABLE}
-        await store.async_set_price_sensor(area.id, entity_id)
-        return {}
 
     async def _async_entsoe_key(self, user_input: dict[str, Any], area_id: str | None) -> dict[str, str]:
         """Store, check or remove the installation's ENTSO-E key from the form; the errors that keep it open."""
@@ -348,13 +347,21 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
         area = self._area
         if area is None:
             return await self.async_step_price_init()
+        store = await async_setup_price_store(self.hass)
+        picked = store.price_sensor(area.id)
+        sensor = picked
         errors: dict[str, str] = {}
         if user_input is not None:
+            # An empty field drops the sensor (also where the form comes back with an error).
+            sensor = user_input.get(CONF_PRICE_SENSOR) or None
             fees, errors = parse_fees(area, user_input)
+            if sensor not in (None, picked) and not sensor_allowed(self.hass, sensor, area):
+                errors[CONF_PRICE_SENSOR] = ERROR_PRICE_SENSOR_UNREADABLE
             if not errors:
                 async_write_price_entry(self.hass, self._entry, overrides_from_data(area.id, fees))
+                await store.async_set_price_sensor(area.id, sensor)
                 return self.async_create_entry(title="", data={})
-        schema = fees_schema(area, fee_defaults(area, dict(self._entry.data)))
+        schema = options_fees_schema(area, fee_defaults(area, dict(self._entry.data)), sensor)
         if user_input is not None:
             schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(

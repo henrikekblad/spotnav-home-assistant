@@ -277,6 +277,27 @@ describe("the notices", () => {
     expect(pushed).toEqual([ZONNEPLAN_HACS_PATH]);
   });
 
+  it("a supplier's area names the integration to add, or to open when it is there", async () => {
+    const params = { integration: "Tibber", domain: "tibber" };
+    const missing = await open(dashboard(provider(NONE, "add_supplier", params)));
+    expect(notice(missing.element)?.textContent).toContain(
+      "Prices for Malmö · SE4 come from Home Assistant's Tibber integration.",
+    );
+    expect(labels(notice(missing.element))).toEqual(["Add Tibber"]);
+    action(notice(missing.element)!, addIntegrationPath("tibber")).click();
+    expect(pushed).toEqual([addIntegrationPath("tibber")]);
+
+    const down = await open(dashboard(provider(NONE, "supplier_not_ready", params)));
+    expect(labels(notice(down.element))).toEqual(["Open Tibber"]);
+    action(notice(down.element)!, integrationPath("tibber")).click();
+    expect(pushed.at(-1)).toBe(integrationPath("tibber"));
+  });
+
+  it("a code the card has no words for shows no notice", async () => {
+    const { element } = await open(dashboard(provider(NONE, "of_a_later_version", { any: "text" })));
+    expect(notice(element)).toBeNull();
+  });
+
   it("the Zonneplan hint on a spot area names the Zonneplan area and opens the area", async () => {
     const { hass, element } = await open(dashboard(provider(SOURCE, "zonneplan_area")));
     const box = notice(element)!;
@@ -352,7 +373,7 @@ describe("the notices", () => {
 
   it("has its words in every language", () => {
     const keys = Object.keys(TRANSLATIONS.en).filter((key) => key.startsWith("price.notice.") || key.startsWith("price.key.") || key.startsWith("price.provider."));
-    expect(keys.length).toBe(44);
+    expect(keys.length).toBe(48);
     for (const language of LANGUAGES) {
       const words = TRANSLATIONS[language] as Record<string, string>;
       for (const key of keys) {

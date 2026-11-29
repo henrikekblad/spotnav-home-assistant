@@ -4,8 +4,9 @@ does, what the battery really did, and the night's review. Pure: no Home Assista
 The shell (`battery/plan_runtime.py`) reads the sources and calls these; `battery/plan.py` makes the plan. Nothing here
 or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0).
 
-* **Inputs** (`build_slots`): the price slots with every fee SpotNav adds (`plan.buy_prices`) and the spot price as
-  the sell price (`plan.sell_prices`, plus the price's `sell_adjustment`); the house's expected load per hour; the
+* **Inputs** (`build_slots`): the price slots with every fee SpotNav adds (`plan.buy_prices`) and the sell price
+  (`sell_prices`; where it is not known, on an all-in price, the battery sells nothing and the sun's surplus is worth
+  0, `EST_SELL_UNKNOWN`); the house's expected load per hour; the
   raw solar forecast per hour (Wh, the Hybrid strategy's source); the cars' installed plans as a fixed load; the import cap (the main fuse less
   the safety margin as three-phase power, and the import target's held level where one is set). The first slot is
   cut to start now. The horizon ends where the prices or the house forecast end, at most `plan_model.MAX_SLOTS`.
@@ -80,7 +81,7 @@ from .export_curtail import curtail_slots, curtails, would_save
 from .conversion_loss import ac_kw
 from .facts import BatteryFacts
 from .hindsight import IDLE_KW, CellTemperature, Facit, day_refill, measured_slot
-from .plan import REFILL_DAYS, action_power, buy_prices, end_worth, run_slot, sell_prices
+from .plan import REFILL_DAYS, action_power, buy_prices, end_worth, run_slot
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -156,6 +157,8 @@ EST_HOUSE_COUNTS_BATTERY: Final = "house_counts_battery"
 EST_NO_SOLAR: Final = "no_solar_forecast"
 EST_SOLAR_IN_HOUSE: Final = "solar_in_house_history"
 EST_HORIZON_CUT: Final = "horizon_cut_by_forecast"
+#: A slot's sell price is not known: the battery sells nothing there until the price has a fixed price for sold power.
+EST_SELL_UNKNOWN: Final = "sell_price_unknown"
 
 # How a review counted the battery on the AC side (`DayReview.battery_ac`).
 BATTERY_AC_MEASURED: Final = "measured"
@@ -268,46 +271,47 @@ def _discharge_loss(facts: BatteryFacts) -> float:
 
 @dataclass(frozen=True, slots=True)
 class PriceSlot:
-    """One price interval as the plan prices it: buy with every fee, sell at spot plus the sold-kWh figure (minor per kWh)."""
+    """One price interval as the plan prices it: buy with every fee, sell by `sell_prices` (minor per kWh). A sell price
+    that is not known is 0 with `sell_known` off: what the sums and the plans count an exported kWh at, never what is
+    shown (`shown_sell`)."""
 
     start: datetime
     end: datetime
     buy: float
     sell: float
+    sell_known: bool = True
+
+    @property
+    def shown_sell(self) -> float | None:
+        """The sell price as a person sees it, `None` where it is not known."""
+        return self.sell if self.sell_known else None
 
 
 def price_slots(
     points: Iterable[tuple[datetime, datetime, float]],
     fiscal: FiscalChoice,
-    sell_credit: float | None = None,
     export: ExportRates | None = None,
 ) -> list[PriceSlot]:
-    """`(start, end, spot in major per kWh)` rows as plan prices (`plan.buy_prices`, `plan.sell_prices`), in order.
-    Every exported kWh earns the spot price plus what the electricity price says a sold kWh earns beyond it
-    (`FiscalChoice.sell_adjustment`: the grid operator's credit for production, Swedish "nätnytta", plus or minus the
-    supplier's terms, as paid out with no VAT); `sell_credit` (minor per kWh) stands in for it where given. A fixed
-    sell price (`FiscalChoice.sell_fixed_minor_per_kwh`, a feed-in tariff) is what every slot earns instead. Where
-    the supplier's own export rates cover a slot ([export], `pricing/export_rates.py`), that rate is what it earns."""
+    """`(start, end, the area's price in major per kWh)` rows as plan prices (`plan.buy_prices`, `sell_prices`), in
+    order."""
     rows = sorted(points, key=lambda row: row[0])
     buys = buy_prices([row[2] for row in rows], [row[0] for row in rows], fiscal)
-    credit = fiscal.sell_adjustment if sell_credit is None else sell_credit
-    sells = with_export_rates(
-        rows, sell_prices([row[2] for row in rows], credit, fiscal.sell_fixed_minor_per_kwh), export
-    )
-    return [PriceSlot(row[0], row[1], buy, sell) for row, buy, sell in zip(rows, buys, sells)]
+    return [
+        PriceSlot(row[0], row[1], buy, 0.0 if sell is None else sell, sell is not None)
+        for row, buy, sell in zip(rows, buys, sell_prices(rows, fiscal, export))
+    ]
 
 
-def with_export_rates(
-    rows: Sequence[tuple[datetime, datetime, Any]], sells: Sequence[float], export: ExportRates | None
-) -> list[float]:
-    """[sells] with each slot's export rate in place of spot plus the figure, where [export] covers the slot."""
-    if export is None:
-        return list(sells)
-    out: list[float] = []
-    for row, sell in zip(rows, sells):
-        rate = export.over(row[0], row[1])
-        out.append(sell if rate is None else rate)
-    return out
+def sell_prices(
+    rows: Iterable[tuple[datetime, datetime, float]], fiscal: FiscalChoice, export: ExportRates | None = None
+) -> list[float | None]:
+    """What an exported kWh earns in each `(start, end, the area's price in major per kWh)` row, `None` where it is
+    not known (`FiscalChoice.sell_minor_per_kwh`), with the supplier's own export rates where they cover the row
+    ([export], `pricing/export_rates.py`)."""
+    return [
+        fiscal.sell_minor_per_kwh(price, None if export is None else export.over(start, end))
+        for start, end, price in rows
+    ]
 
 
 def import_cap_kw(
@@ -451,6 +455,7 @@ def build_slots(
                 end=price.end,
                 buy=price.buy,
                 sell=price.sell,
+                sell_known=price.sell_known,
                 house_kw=max(0.0, float(house)),
                 solar_kw=max(0.0, float(wh) / 1000.0) if _finite(wh) else 0.0,
                 car_kw=car_kw_in(start, price.end, car_windows),
@@ -465,6 +470,8 @@ def build_slots(
         )
         if len(slots) >= MAX_SLOTS:
             break
+    if any(not slot.sell_known for slot in slots):
+        estimates.append(EST_SELL_UNKNOWN)
     return curtail_slots(slots), tuple(estimates)
 
 
@@ -635,7 +642,7 @@ def explain(plan: BatteryPlan, slots: Sequence[PlanSlot]) -> list[list[dict[str,
         elif decision.action == ACTION_DISCHARGE_HOUSE:
             if decision.battery_kw < 0:
                 reasons.append(_reason(REASON_COVER_HOUSE, price=slot.buy, kw=-decision.battery_kw))
-            reasons.append(_reason(REASON_SELL_SUN, sell=slot.sell))
+            reasons.append(_reason(REASON_SELL_SUN, sell=slot.sell if slot.sell_known else None))
         elif decision.action == ACTION_EXPORT_DISCHARGE:
             reasons.append(_reason(REASON_EXPORT_DEAR, sell=slot.sell, kw=-decision.battery_kw))
         elif decision.action == ACTION_SHAVE:
@@ -680,7 +687,7 @@ def plan_view(plan: BatteryPlan, slots: Sequence[PlanSlot]) -> dict[str, Any]:
     reasons = explain(plan, slots)
     for row, base, slot, why in zip(out["slots"], plan.baseline.decisions, slots, reasons):
         row["buy"] = round(slot.buy, 2)
-        row["sell"] = round(slot.sell, 2)
+        row["sell"] = round(slot.sell, 2) if slot.sell_known else None
         row["house_kw"] = round(slot.house_kw, 3)
         if slot.solar_kw:
             row["solar_kw"] = round(slot.solar_kw, 3)
@@ -740,6 +747,11 @@ class Bucket:
     @property
     def end(self) -> datetime:
         return self.start + BUCKET
+
+    @property
+    def sell_counted(self) -> float:
+        """What an exported kWh is counted at: its sell price, 0 where that is not known (priced, with no `sell`)."""
+        return 0.0 if self.sell is None else self.sell
 
     @property
     def battery_ac(self) -> float:
@@ -931,7 +943,7 @@ class PlanActuals:
             return bucket
         bucket = Bucket(start=start, cap_kw=cap_kw)
         if price is not None:
-            bucket.buy, bucket.sell = price.buy, price.sell
+            bucket.buy, bucket.sell = price.buy, price.shown_sell
         first = self.firsts.pop(start, None)
         if first is not None:
             bucket.first_action, bucket.first_soc = first
@@ -1393,7 +1405,7 @@ def review_day(
     rows = sorted(
         (bucket for bucket in buckets if bucket.start.astimezone(zone).date() == day), key=lambda bucket: bucket.start
     )
-    usable = [bucket for bucket in rows if bucket.covered and bucket.buy is not None and bucket.sell is not None]
+    usable = [bucket for bucket in rows if bucket.covered and bucket.buy is not None]
     socs = [bucket for bucket in rows if bucket.soc_start is not None]
     if not usable or not socs:
         return None
@@ -1434,7 +1446,7 @@ def review_day(
             exported = bucket.scaled(bucket.export_kwh)
             curtail_kwh += exported
             curtail_saving += would_save(exported, float(bucket.sell))  # type: ignore[arg-type]
-        actual_cost += bucket.scaled(bucket.import_kwh) * bucket.buy - bucket.scaled(bucket.export_kwh) * bucket.sell  # type: ignore[operator]
+        actual_cost += bucket.scaled(bucket.import_kwh) * (bucket.buy or 0.0) - bucket.scaled(bucket.export_kwh) * bucket.sell_counted
         actual_grid.append((bucket.start, (bucket.scaled(bucket.import_kwh) - bucket.scaled(bucket.export_kwh)) / (BUCKET.total_seconds() / 3600)))
         slot = _actual_slot(bucket)
         if bucket.ran_action is None:
@@ -1482,7 +1494,7 @@ def usable_buckets(buckets: Iterable[Bucket], day: date, tz: str) -> list[Bucket
     zone = time_zones.require_zone(tz)
     rows = (bucket for bucket in buckets if bucket.start.astimezone(zone).date() == day)
     return sorted(
-        (b for b in rows if b.covered and b.buy is not None and b.sell is not None), key=lambda bucket: bucket.start
+        (b for b in rows if b.covered and b.buy is not None), key=lambda bucket: bucket.start
     )
 
 

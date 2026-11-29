@@ -102,7 +102,8 @@ def review_day(
             # The slots that may overlap the quarter (a slot is at most a day long).
             near = ordered[bisect_left(starts, moment - timedelta(days=1)) : bisect_right(starts, period.end)]
             prices = slot_prices(period, near)
-            value = None if prices is None else period_value(period, *prices)
+            # A sell price that is not known counts at 0: the sun is worth what the house used of it.
+            value = None if prices is None else period_value(period, prices[0], prices[1] or 0.0)
             if value is not None:
                 valued.append((period, value))
         moment += QUARTER

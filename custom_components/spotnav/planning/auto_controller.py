@@ -2953,6 +2953,7 @@ class AutoPlannerController:
             transfer_minor_per_kwh=transfer,
             vat_enabled=overrides.vat.enabled and not locked["vat"],
             vat_percent=vat,
+            spot_price=not entry.included,
             **grid,
             **supplier,
         ).validated()

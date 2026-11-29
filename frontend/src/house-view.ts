@@ -229,15 +229,16 @@ export function hourFigures(
   const parts = [`${clock(ctx, hour.startMs)}–${clock(ctx, hour.startMs + HOUR_MS)}`];
   const house = houseShown(hour);
   const visible = (series: string): boolean => !hidden.has(series);
-  if (view === "price" && hour.buy !== null && hour.sell !== null) {
+  if (view === "price") {
+    // The sell price may be unknown (an all-in price) where the buy price is not.
     const unit = priceUnit(answer);
-    const buy = `${formatNumber(language, hour.buy, 0)} ${unit}`;
-    const sell = `${formatNumber(language, hour.sell, 0)} ${unit}`;
-    if (visible("buy") && visible("sellPrice")) {
+    const buy = hour.buy === null || !visible("buy") ? null : `${formatNumber(language, hour.buy, 0)} ${unit}`;
+    const sell = hour.sell === null || !visible("sellPrice") ? null : `${formatNumber(language, hour.sell, 0)} ${unit}`;
+    if (buy !== null && sell !== null) {
       parts.push(translate(language, "house.readout.price", { buy, sell }));
-    } else if (visible("buy")) {
+    } else if (buy !== null) {
       parts.push(translate(language, "house.readout.priceBuy", { buy }));
-    } else if (visible("sellPrice")) {
+    } else if (sell !== null) {
       parts.push(translate(language, "house.readout.priceSell", { sell }));
     }
   }
@@ -795,6 +796,10 @@ export function houseSources(doc: Document, language: Language, answer: HouseAns
     if (assumed.length > 0) {
       notes.push(translate(language, "house.note.assumed", { list: assumed.map((key) => translate(language, key)).join(", ") }));
     }
+  }
+  // The one thing to do about it, said once; a card before it leaves the code out.
+  if (battery !== null && battery.estimates.includes("sell_price_unknown")) {
+    notes.push(translate(language, "house.note.sellUnknown", { field: translate(language, "supplier.sellFixed") }));
   }
   if (answer.house.counts_battery) {
     notes.push(translate(language, "house.note.countsBattery"));

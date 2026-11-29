@@ -142,17 +142,19 @@ def build_slots(
         bucket = buckets.get(moment)
         buy = None if bucket is None else bucket.buy
         sell = None if bucket is None else bucket.sell
-        if buy is None or sell is None:
+        if buy is None:
             row = next((item for item in table if item[0] <= moment < item[1]), None)
             buy, sell = (None, None) if row is None else (row[2], row[3])
-        if buy is None or sell is None:
+        if buy is None:
             break
+        # A price without a sell price is one that is not known (`plan_shadow.sell_prices`): nothing is sold there.
+        known, sell = sell is not None, 0.0 if sell is None else float(sell)
         measured = None if bucket is None else bucket.net_house_kw
         hour = _hour_of(moment, zone)
         if hindsight and measured is not None:
             # The measured house, sun and cars, as the perfect plan in hindsight sees them (`battery/hindsight.py`).
             cap = cap_default if bucket.cap_kw is None else bucket.cap_kw
-            slots.append(replace(_hindsight().measured_slot(bucket), buy=float(buy), sell=float(sell), import_cap_kw=cap))
+            slots.append(replace(_hindsight().measured_slot(bucket), buy=float(buy), sell=sell, sell_known=known, import_cap_kw=cap))
             moment += shadow.BUCKET
             continue
         house_kw = house.get(hour, max(0.0, measured or 0.0))
@@ -166,7 +168,8 @@ def build_slots(
                 start=moment,
                 end=moment + shadow.BUCKET,
                 buy=float(buy),
-                sell=float(sell),
+                sell=sell,
+                sell_known=known,
                 house_kw=max(0.0, float(house_kw)),
                 solar_kw=max(0.0, float(solar_kw)),
                 car_kw=max(0.0, car_kw),
@@ -183,7 +186,7 @@ def _advance(soc: float, decisions: Any, buckets: dict[datetime, Any], battery: 
     kwh = min(battery.max_kwh, max(battery.min_kwh, battery.usable_kwh * soc / 100))
     for decision in decisions:
         bucket = buckets.get(decision.start)
-        if bucket is None or not bucket.covered or bucket.buy is None or bucket.sell is None:
+        if bucket is None or not bucket.covered or bucket.buy is None:
             continue
         slot = shadow._actual_slot(bucket)  # noqa: SLF001 - the review's own measured slot
         power = plan.action_power(slot, battery, kwh, decision.action, decision.battery_kw)

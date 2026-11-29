@@ -135,17 +135,25 @@ class PriceSource:
     write_revision: int = 0
     #: The public holidays the high-load window leaves out (`site/holidays.py`), as read when the source was.
     holidays: frozenset[date] = frozenset()
+    #: Whether the area's prices come from a sensor the person picked (`pricing/providers/price_sensor.py`).
+    price_sensor: bool = False
 
     @property
     def fiscal(self) -> FiscalChoice | None:
-        """The fees resolved for the area exactly as a plan resolves them, or `None` when they cannot be."""
+        """The fees resolved for the area exactly as a plan resolves them, or `None` when they cannot be.
+
+        A picked price sensor without VAT on top is taken as all-in (a household pays VAT): its price says nothing of
+        what a sold kWh earns (`FiscalChoice.spot_price`), as for an area whose `included` holds something."""
         if self.area is None:
             return None
         from ..planning.auto_controller import fiscal_choice_for  # noqa: PLC0415 - the planner imports this module
 
-        return fiscal_choice_for(
+        fiscal = fiscal_choice_for(
             AutoSettings(area_id=self.area_id, overrides=(self.overrides,)), self.area, self.holidays
         )
+        if fiscal is not None and self.price_sensor and not fiscal.vat_enabled:
+            return replace(fiscal, spot_price=False)
+        return fiscal
 
     @property
     def currency(self) -> str | None:
@@ -261,6 +269,11 @@ def _area(hass: HomeAssistant, area_id: str) -> AreaEntry | None:
     return None if repository is None else repository.catalogue_snapshot().area(area_id)
 
 
+def _sensor_picked(hass: HomeAssistant, area_id: str) -> bool:
+    store = domain_data(hass).price_store
+    return store is not None and store.price_sensor(area_id) is not None
+
+
 def _from_entry(hass: HomeAssistant, entry: ConfigEntry, via: str) -> PriceSource:
     area_id = str(entry.data[CONF_PRICE_AREA])
     overrides = fees_from_data(area_id, entry.data)
@@ -273,6 +286,7 @@ def _from_entry(hass: HomeAssistant, entry: ConfigEntry, via: str) -> PriceSourc
         revision=source_revision(overrides),
         write_revision=price_write_revision(entry),
         holidays=holiday_dates(hass),
+        price_sensor=_sensor_picked(hass, area_id),
     )
 
 
@@ -366,6 +380,7 @@ def price_source_for(
         area=_area(hass, settings.area_id),
         revision=source_revision(overrides),
         holidays=holiday_dates(hass),
+        price_sensor=_sensor_picked(hass, settings.area_id),
     )
 
 

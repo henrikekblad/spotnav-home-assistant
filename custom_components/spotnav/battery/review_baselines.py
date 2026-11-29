@@ -57,7 +57,7 @@ def no_battery_cost(buckets: Iterable[Bucket]) -> float:
     total = 0.0
     for bucket in buckets:
         grid = bucket.scaled(bucket.import_kwh - bucket.export_kwh - bucket.battery_ac)
-        total += grid_cost(grid, float(bucket.buy), float(bucket.sell))  # type: ignore[arg-type]
+        total += grid_cost(grid, float(bucket.buy), bucket.sell_counted)  # type: ignore[arg-type]
     return total
 
 
@@ -90,7 +90,7 @@ def sun_gave(buckets: Iterable[Bucket], sun_kwh: Mapping[datetime, float]) -> tu
         if sun is None or sun < 0:
             continue
         grid = bucket.scaled(bucket.import_kwh - bucket.export_kwh - bucket.battery_ac)
-        buy, sell = float(bucket.buy), float(bucket.sell)  # type: ignore[arg-type]
+        buy, sell = float(bucket.buy), bucket.sell_counted  # type: ignore[arg-type]
         total += grid_cost(grid + sun, buy, sell) - grid_cost(grid, buy, sell)
         quarters += 1
     return total, quarters

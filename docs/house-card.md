@@ -519,7 +519,8 @@ Last in the details, without a figure of its own:
 * **Sources**: the weather entity, outdoor temperature, holiday calendar and solar forecast the forecasts read, whether
   temperature is in the house forecast (and why not), the battery, and what is stored in it now with its average cost
   (marked estimated until the first measured energy has been used). A note lists what the plan assumed, such as the
-  battery's lowest level. Where the house's load is measured as the grid less the chargers, a note says that it looks
+  battery's lowest level. On an all-in price another note says that a sold kWh's price is not known, and to set the
+  *Fixed price for sold power* ([Prices](prices.md#the-suppliers-markup-and-what-a-sold-kwh-earns)). Where the house's load is measured as the grid less the chargers, a note says that it looks
   smaller while the battery covers the house.
 
 What the sun gave, under Money, is the day with the sun and no battery against the same day with no sun and no battery
