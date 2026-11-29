@@ -619,9 +619,11 @@ class HeatControl:
         self._safe_follow(dt_util.utcnow())
         if self.raised and self.raise_entity is not None and self._theirs(self.raise_entity):
             self._end_raise(dt_util.utcnow())
+            self.opened[self.raise_entity] = self._lapse(dt_util.utcnow())
         if self.held and self.relay is not None and self._theirs(self.relay):
             # An offset that reads someone else's value is left as it is.
             self._end_lowering(dt_util.utcnow())
+            self.opened[self.relay] = self._lapse(dt_util.utcnow())
         if self.raised and self.raise_entity is not None:
             # B first: opening never makes (1,1), and the pump is back to normal before A is touched.
             try:
@@ -1267,22 +1269,19 @@ class HeatControl:
         known = offset_capability(self.hass, paths.entity_of(key))
         return known is not None and known[1]
 
-    def _their_value(self, key: str) -> float | None:
-        """The value an offset SpotNav moved reads where it is neither the one SpotNav wrote nor the one it found:
-        someone set it meanwhile. `None` where it reads either, or nothing."""
+    def _theirs(self, key: str) -> bool:
+        """Whether an offset SpotNav moved reads a value that is neither the one SpotNav wrote nor the one it found:
+        someone set it meanwhile, and no opening writes over it. (Where that was one odd reading, the value SpotNav
+        wrote reads again soon and is put back then: `opened`.)"""
         snapshot = self.snapshots.get(key)
         if snapshot is None or paths.parse(key)[1] != paths.KIND_OFFSET:
-            return None
+            return False
         state = self.hass.states.get(paths.entity_of(key))
         value = None if state is None else paths.number_of(state.state)
         if value is None:
-            return None
+            return False
         found = paths.RELEASE if snapshot.found is None else snapshot.found
-        return None if paths.same(value, snapshot.written) or paths.same(value, found) else value
-
-    def _theirs(self, key: str) -> bool:
-        """Whether an offset reads someone else's value (`_their_value`): no opening writes over it."""
-        return self._their_value(key) is not None
+        return not paths.same(value, snapshot.written) and not paths.same(value, found)
 
     def _retry_after(self, key: str | None, failures: int) -> timedelta:
         """How long after an opening that failed the next is tried (`OFFSET_RETRY_MAX`: a stored offset's ever more
@@ -1308,16 +1307,6 @@ class HeatControl:
         after `LATE_UNREAD` on end unread)."""
         for lapses, limit in ((self.late, LATE), (self.opened, REOPEN_WITHIN)):
             for key, lapse in list(lapses.items()):
-                theirs = self._their_value(key)
-                snapshot = self.snapshots.get(key)
-                if theirs is not None and snapshot is not None and lapses is self.late and not snapshot.volatile:
-                    # Someone else's value on a stored offset while SpotNav's lowering may still land: theirs is
-                    # the one to put back if it does.
-                    self.snapshots[key] = paths.Snapshot(theirs, snapshot.written, False, snapshot.at)
-                elif theirs is not None:
-                    # Someone else's value meanwhile: theirs stands, and nothing more is waited for.
-                    del lapses[key]
-                    continue
                 if self._read(key) is None:
                     if now - self._late_unread.setdefault(key, now) >= LATE_UNREAD:
                         del lapses[key]
@@ -1985,6 +1974,7 @@ class HeatControl:
             self._log(now, "open_left", why=why)
             self.pending = None
             self._end_lowering(now)
+            self.opened[relay] = self._lapse(now)
             return
         if not closed and ((self._retry_open_at is not None and now < self._retry_open_at) or self._open_waits(relay, self._open_failures, now)):
             return
@@ -2382,6 +2372,7 @@ class HeatControl:
             self._log(now, "raise_end_left", why=why)
             self.pending_b = None
             self._end_raise(now)
+            self.opened[b] = self._lapse(now)
             return
         if not closed and ((self._b_retry_open_at is not None and now < self._b_retry_open_at) or self._open_waits(b, self._b_open_failures, now)):
             return

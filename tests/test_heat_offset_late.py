@@ -192,13 +192,32 @@ async def test_a_value_set_by_hand_while_a_dropped_lowering_is_awaited_is_never_
     pump.ignore.clear()
     _show(hass, 1.0)
     await looks.go(10 * MIN)
-    # Never the value found before (0): what is written at the give-up is their own value, which it reads already.
-    assert pump.calls == [(NIBE, -2.0), (NIBE, 1.0)] and pump.value(NIBE) == "1.0" and not looks.control.held
-    # The lowering lands after all, over their value: theirs is put back, not the one found before.
-    looks.planned = False
-    _show(hass, -2.0)
+    assert pump.calls == [(NIBE, -2.0)] and pump.value(NIBE) == "1.0" and not looks.control.held
+
+
+@pytest.mark.parametrize("then", ["opt_out", "stop"])
+async def test_one_odd_reading_at_the_hand_back_does_not_leave_the_lowering_standing(hass: HomeAssistant, freezer, then: str) -> None:
+    # The look that would put the offset back reads 5 for once: nothing is written over it, but the lowered value
+    # that reads again right after is still SpotNav's to put back.
+    site, looks, pump = await _start(hass, freezer)
+    await looks.look()
+    await looks.go(10 * MIN)
+    _show(hass, 5.0)
+    if then == "stop":
+        await looks.control.async_shutdown()
+        assert pump.calls == [(NIBE, -2.0)]
+        _show(hass, -2.0)
+        looks.restart(looks.control._data())  # noqa: SLF001
+        looks.planned = False
+        looks.at += 3 * MIN
+    else:
+        hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {**site.data[CONF_HEAT], "control_enabled": False}})
+        await looks.go(30 * SEC)
+        assert pump.calls == [(NIBE, -2.0)]
+        _show(hass, -2.0)
     await looks.go(2 * MIN)
-    assert pump.calls[-1] == (NIBE, 1.0) and pump.value(NIBE) == "1.0"
+    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0)] and pump.value(NIBE) == "0.0" and _home(hass, site) == {NIBE: 0.0}
+    looks.control.halt()
 
 
 async def test_a_value_set_by_hand_under_the_raise_is_never_written_over(hass: HomeAssistant, freezer) -> None:
