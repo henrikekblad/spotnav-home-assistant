@@ -141,6 +141,8 @@ from .. import time_zones
 from ..const import CONF_HEAT_OFFSET_HOME, DOMAIN
 from ..loads.entity_ref import EntityRef
 from ..loads.hold import LATE
+from ..loads.hold_part import shown_name
+from ..notifications.safety import CASE_RELAY_LEFT, CASE_RELAY_LOWERED, CASE_RELAY_RAISED, SafetyCase
 from . import optin, paths
 from ..site.shed_order import LOAD_HEAT, REASON_CEILING, Offer
 from .automations import SteeringAutomation, steering_automations
@@ -151,6 +153,8 @@ from .relay_control import (
     closings_ahead as relay_closings_ahead,
     FAILED,
     GOOD_FOR,
+    MAX_RAISE_RUN,
+    MAX_RUN,
     MIN_LOWER,
     NO_LOWER_AT_C,
     PASSED,
@@ -222,6 +226,9 @@ LATE_KEPT_STEP_S: Final = 300
 DEAD_TIME: Final = timedelta(seconds=10)
 #: Openings of a relay no longer chosen that were not read back before SpotNav lets it go.
 OPEN_TRIES: Final = 3
+#: A contact SpotNav held closed and let go (removed, replaced under its id, or it would not open) is told for this
+#: long, unless it reads open sooner: after that SpotNav knows nothing more of it.
+LEFT_TOLD_FOR: Final = timedelta(days=1)
 #: How long a service call may take.
 CALL_TIMEOUT_S: Final = 10.0
 #: How long the shutdown waits for the opening to be read back (s).
@@ -389,6 +396,11 @@ class HeatControl:
         self.opened: dict[str, datetime] = {}
         #: The contacts whose opening in `opened` was sent at the stop and has not been looked at since (kept).
         self.opened_stop: set[str] = set()
+        #: Per contact SpotNav held closed and let go (`_let_go`): when, and the entity id it was known by (kept,
+        #: `LEFT_TOLD_FOR`), for the safety notices.
+        self.left: dict[str, tuple[datetime, str]] = {}
+        #: The entity id a contact gone from the registry was known by, per the id nothing has (memory only).
+        self._gone_from: dict[str, str] = {}
         #: The household's own offset value still to move in the site's entry: `{old id: new id, or None to drop it}`.
         self._home_moves: dict[str, str | None] = {}
         #: The registry id of each entity something is kept by (see the module): `{entity id: registry id}`.
@@ -580,6 +592,11 @@ class HeatControl:
                 self.opened[key] = at
         kept = raw.get("opened_stop")
         self.opened_stop = {key for key in kept if key in self.opened} if isinstance(kept, list) else set()
+        kept = raw.get("left")
+        for key, item in kept.items() if isinstance(kept, dict) else ():
+            at = aware_instant(item.get("at")) if isinstance(item, dict) else None
+            if isinstance(key, str) and at is not None and isinstance(item.get("name"), str):
+                self.left[key] = (at, item["name"])
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -609,6 +626,7 @@ class HeatControl:
             "late": {key: late.stored() for key, late in self.late.items()},
             "opened": {key: sent.isoformat() for key, sent in self.opened.items()},
             "opened_stop": sorted(self.opened_stop),
+            "left": {key: {"at": at.isoformat(), "name": name} for key, (at, name) in self.left.items()},
             "refs": dict(self.refs),
             **{name: part.stored() for name, part in self.parts.items()},
         }
@@ -865,6 +883,7 @@ class HeatControl:
             return
         # Each alone: neither may keep the look from its openings and hand-backs.
         self._guarded("counting the late closings", self._late_look, now)
+        self._guarded("forgetting the contacts let go", self._left_look, now)
         self._guarded("forgetting the offset moves that are over", self._forget, now)
         self._safe_track_home(now)
         # First of all: a contact no longer chosen is opened before either chosen one may close.
@@ -970,6 +989,7 @@ class HeatControl:
                     "SpotNav heat control: %s, held closed, %s; let go", self.relay, "is gone" if gone else "did not open"
                 )
                 self._log(now, "relay_let_go", relay=self.relay)
+                self._let_go(self.relay, now)
                 self.pending = None
                 await self._async_fallback_off(now, "let_go")
                 if gone:
@@ -1303,6 +1323,9 @@ class HeatControl:
 
         _LOGGER.info("SpotNav heat control: %s is %s", old, "gone from the registry; nothing more is written to it" if gone else f"now {new}")
         self._log(now, "entity_gone" if gone else "entity_renamed", old=old, new=new)
+        if gone:
+            self._gone_from[new] = old
+        self.left = {moved(key): value for key, value in self.left.items()}
         self.relay = None if self.relay is None else moved(self.relay)
         self.raise_entity = None if self.raise_entity is None else moved(self.raise_entity)
         if gone:
@@ -1433,6 +1456,46 @@ class HeatControl:
         if state is None or state.state in ("unavailable", "unknown"):
             return None
         return state.state == "on"
+
+    def _let_go(self, key: str, now: datetime) -> None:
+        """A contact SpotNav held closed is let go: nothing more is written to it, and it may still be closed. Kept for
+        the safety notices (`safety_cases`), under the entity id it was known by."""
+        self.left[key] = (now, self._gone_from.get(paths.entity_of(key), paths.entity_of(key)))
+
+    def _left_look(self, now: datetime) -> None:
+        """The contacts let go (`left`): forgotten once one reads open, is held again, or `LEFT_TOLD_FOR` has passed."""
+        held = {key for key, holds in ((self.relay, self.held), (self.raise_entity, self.raised)) if holds}
+        self.left = {
+            key: (at, name)
+            for key, (at, name) in self.left.items()
+            if timedelta(0) <= now - at < LEFT_TOLD_FOR and key not in held and self._read(key) is not False
+        }
+        self._gone_from = {new: old for new, old in self._gone_from.items() if new in self.refs}
+
+    def _not_opened(self, key: str, failures: int, since: datetime | None, longest: timedelta, now: datetime) -> bool:
+        """Whether a contact SpotNav holds closed is still closed past its time with nothing more SpotNav can do now:
+        `OPEN_TRIES` openings in a row were not read back, or it does not read and has been held longer than the
+        longest run its rules allow (plus one `RETRY_OPEN`): a contact that does not read is never written."""
+        if failures >= OPEN_TRIES:
+            return True
+        return self._read(key) is None and since is not None and now - since >= longest + RETRY_OPEN
+
+    def safety_cases(self, now: datetime) -> list[SafetyCase]:
+        """What the heat control cannot verify now, for the safety notices (`notifications/safety_notice.py`): contact
+        A still closed (the heat pump lowered or blocked) or B (raised) past its time (`_not_opened`), and a contact
+        SpotNav held closed and let go (`left`: removed, replaced under its entity id, or it would not open)."""
+        out: list[SafetyCase] = []
+        if self.held and self.relay is not None and self._not_opened(self.relay, self._open_failures, self.held_since, MAX_RUN, now):
+            entity_id = paths.entity_of(self.relay)
+            out.append(SafetyCase(CASE_RELAY_LOWERED, shown_name(self.hass, entity_id), key=entity_id))
+        b = self.raise_entity
+        if self.raised and b is not None and self._not_opened(b, self._b_open_failures, self.raised_since, MAX_RAISE_RUN, now):
+            entity_id = paths.entity_of(b)
+            out.append(SafetyCase(CASE_RELAY_RAISED, shown_name(self.hass, entity_id), key=entity_id))
+        for key, (at, name) in self.left.items():
+            if timedelta(0) <= now - at < LEFT_TOLD_FOR:
+                out.append(SafetyCase(CASE_RELAY_LEFT, shown_name(self.hass, name), key=paths.entity_of(key)))
+        return out
 
     def _late_look(self, now: datetime) -> None:
         """The closings that may still land (`late`) and the openings sent (`opened`), at this look: forgotten once
@@ -2325,6 +2388,7 @@ class HeatControl:
             if self.raised and (self._gone(old) or self._b_open_failures >= OPEN_TRIES):
                 _LOGGER.warning("SpotNav heat control: the raise contact %s, held closed, could not be opened; let go", old)
                 self._log(now, "raise_let_go", relay=old)
+                self._let_go(old, now)
                 self.pending_b = None
                 await self._async_fallback_off(now, "let_go")
                 if self._gone(old):
