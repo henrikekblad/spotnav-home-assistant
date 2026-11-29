@@ -7,6 +7,7 @@ Usage:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -18,8 +19,12 @@ BASELINE = ROOT / "tools" / "pyright_baseline.json"
 
 
 def current_counts() -> Counter[str]:
+    # Pyright looks for imports in the `python` on the PATH, not in the one that runs it: without this, a run outside
+    # an activated virtual environment finds no Home Assistant and counts other errors than CI does.
+    if importlib.util.find_spec("homeassistant") is None:
+        sys.exit("Home Assistant is not installed for this Python: run this with the one that has requirements_test.txt.")
     proc = subprocess.run(
-        [sys.executable, "-m", "pyright", "--outputjson"],
+        [sys.executable, "-m", "pyright", "--pythonpath", sys.executable, "--outputjson"],
         cwd=ROOT,
         capture_output=True,
         text=True,
