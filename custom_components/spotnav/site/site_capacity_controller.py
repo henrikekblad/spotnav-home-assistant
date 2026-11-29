@@ -2496,7 +2496,13 @@ class SiteCapacityController:
         written_a = previous_setpoint
         if is_import_overload(decision):
             on_charger = self._overload_from_charger(
-                charger_entry_id, charger_controller, decision, damper, previous_setpoint, min_current_a
+                charger_entry_id,
+                charger_controller,
+                decision,
+                damper,
+                previous_setpoint,
+                min_current_a,
+                self._phase_read_at(fresh, decision.limiting_phase),
             )
             if on_charger is not None and previous_setpoint is not None:
                 # The proposal never goes above what was written on that account.
@@ -3042,6 +3048,7 @@ class SiteCapacityController:
         damper: RegulatorDamper,
         written_a: float | None,
         min_current_a: float,
+        site_read_at: float | None,
     ) -> float | None:
         """For an overload (by import, or by |I| where the direction is not known): the charger's fresh reading
         when it is a step above `written_a`, what was last written (`charger_above_written`: a limit the charger
@@ -3060,10 +3067,12 @@ class SiteCapacityController:
             measured_a=max(measured) if measured else None,
             charger_read_at=self._charger_read_at(decision),
             written_at=self._written_at.get(charger_entry_id),
+            site_read_at=site_read_at,
         )
         if on_charger is None:
             return None
-        _LOGGER.info(
+        # It may come again at the next look while the charger keeps drawing above what is written: debug.
+        _LOGGER.debug(
             "SpotNav site %s active control: charger %s reads %.1fA, above the %sA written to it; "
             "the overload is lowered from what it draws",
             self.entry_id,
@@ -3124,6 +3133,7 @@ class SiteCapacityController:
             damper,
             previous_setpoint,
             self._min_current_a(charger_entry_id),
+            site_read_at,
         )
         if on_charger is not None and previous_setpoint is not None:
             setpoint = min(setpoint, previous_setpoint)
