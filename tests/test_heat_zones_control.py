@@ -464,3 +464,164 @@ async def test_a_thermostat_in_auto_mode_is_never_written(hass: HomeAssistant, f
     assert thermostat.calls == []
     status = zones.status(FLOOR)
     assert status is None or status.get("held_c") is None
+
+
+# ---- a write shown late
+
+
+async def _late(hass: HomeAssistant, freezer: Any, *, checked: bool) -> tuple[Any, ZonesControl, Thermostat, datetime, float]:
+    """A lowering the thermostat takes but does not show within `READ_BACK`: when it was written, and the value."""
+    plan = {0: "lower", 2: "lower", 3: "lower"} if checked else {0: "lower", 1: "lower"}
+    entry, zones, thermostat, now = await _running(hass, freezer, plan)
+    at = now
+    if checked:  # a prompt lowering first: the check passes, and the next lowering is two hours on
+        for minute in range(0, 130):
+            at = now + minute * MIN
+            zones.shadow.made_at = at
+            thermostat.ignore = minute >= 100
+            await zones.async_look(at)
+            if len(thermostat.calls) == 3:
+                break
+        assert thermostat.calls == [21.0, 22.0, 21.0] and zones.status(FLOOR)["check"] == "passed"  # type: ignore[index]
+    else:
+        thermostat.ignore = True
+        await zones.async_look(at)
+        assert thermostat.calls == [21.0]
+    return entry, zones, thermostat, at, thermostat.calls[-1]
+
+
+async def _look(zones: ZonesControl, at: datetime, *seconds: int) -> None:
+    for second in seconds:
+        zones.shadow.made_at = at + timedelta(seconds=second)
+        await zones.async_look(at + timedelta(seconds=second))
+
+
+@pytest.mark.parametrize("checked", [False, True])
+async def test_a_write_shown_late_is_never_the_person_s_value_and_is_set_back(hass: HomeAssistant, freezer, checked: bool) -> None:
+    """A cloud thermostat takes the write and shows it after SpotNav has stopped waiting: the person's value is
+    written back, and the next day's lowering is from it (not one degree further down)."""
+    _entry, zones, thermostat, at, value = await _late(hass, freezer, checked=checked)
+    before = list(thermostat.calls)
+    await _look(zones, at, 30, 60, 91)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["home_c"], status["held_c"], thermostat.setpoint) == (22.0, None, 22.0)
+    assert thermostat.calls == before, "it still reads the person's value: nothing to write back yet"
+    thermostat.ignore = False
+    thermostat.set_by_hand(value)  # shown late, with no user behind it
+    await _look(zones, at, 120, 150, 180, 600)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["home_c"], status["held_c"], thermostat.setpoint) == (22.0, None, 22.0)
+    assert thermostat.calls == [*before, 22.0] and status["state"] == "waiting"
+    # The next day: a zone that had passed its check lowers from the person's own value again.
+    day = at + 24 * H
+    _plan(zones, day, {0: "lower", 1: "lower"})
+    for minute in range(-15, 5):
+        await _look(zones, day, minute * 60)
+    assert thermostat.calls[len(before) + 1 :] == ([21.0] if checked else [])
+    assert zones.status(FLOOR)["home_c"] == 22.0  # type: ignore[index]
+
+
+async def test_a_write_shown_late_after_a_restart_is_set_back(hass: HomeAssistant, freezer) -> None:
+    """Home Assistant restarts before the write was read back (`written_c` kept, not shown), or after SpotNav gave it
+    up (the late write kept): either way the late value is SpotNav's."""
+    _entry, zones, thermostat, at, value = await _late(hass, freezer, checked=True)
+    await _look(zones, at, 30)
+    pending = zones.stored()
+    await _look(zones, at, 91)
+    given_up = zones.stored()
+    assert given_up["zones"][FLOOR]["late_c"] == value and given_up["zones"][FLOOR]["written_c"] is None
+    thermostat.ignore = False
+    _plan(zones, at, {})  # nothing more to lower: only the late write is judged
+    for stored in (pending, given_up):
+        thermostat.set_by_hand(22.0)
+        zones.restore(stored)
+        calls = len(thermostat.calls)
+        await _look(zones, at, 150, 180)
+        thermostat.set_by_hand(value)
+        await _look(zones, at, 210, 240, 270)
+        status = zones.status(FLOOR)
+        assert status is not None and (status["home_c"], thermostat.setpoint) == (22.0, 22.0)
+        assert thermostat.calls[calls:] == [22.0]
+
+
+async def test_a_late_write_is_set_back_with_the_opt_in_off_and_once_the_thermostat_reads_again(hass: HomeAssistant, freezer) -> None:
+    entry, zones, thermostat, at, value = await _late(hass, freezer, checked=True)
+    await _look(zones, at, 30, 91)
+    heat = {**entry.data[CONF_HEAT], "zones": []}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HEAT: heat})
+    await _look(zones, at, 120)
+    assert FLOOR in zones.zones, "no zone any more, but a write may still show late"
+    hass.states.async_set(FLOOR, "unavailable", {})
+    await _look(zones, at, 1800, 5400)  # away for longer than `LATE`
+    thermostat.ignore = False
+    thermostat.set_by_hand(value)
+    await _look(zones, at, 5430, 5460)
+    assert thermostat.calls[-1] == 22.0 and thermostat.setpoint == 22.0
+    await _look(zones, at, 5490)
+    assert FLOOR not in zones.zones
+
+
+async def test_the_person_s_choice_of_the_same_value_stands(hass: HomeAssistant, freezer) -> None:
+    """Set back once only: the same value chosen after that is the person's. So is one a user set in Home Assistant,
+    one read after `LATE`, and one read after another value has been chosen."""
+    from homeassistant.core import Context
+
+    _entry, zones, thermostat, at, value = await _late(hass, freezer, checked=True)
+    await _look(zones, at, 30, 91)
+    given_up = zones.stored()
+    thermostat.ignore = False
+
+    async def home_after(stored: dict[str, Any], start: int, *steps: Any) -> tuple[float | None, list[float]]:
+        thermostat.set_by_hand(22.0)
+        zones.restore(stored)
+        calls = len(thermostat.calls)
+        await _look(zones, at, start)
+        for index, step in enumerate(steps):
+            step()
+            await _look(zones, at, *(start + 30 + index * 120 + extra for extra in (0, 30, 60, 90)))
+        return zones.status(FLOOR)["home_c"], thermostat.calls[calls:]  # type: ignore[index]
+
+    def by_hand(chosen: float) -> Any:
+        return lambda: thermostat.set_by_hand(chosen)
+
+    def by_user() -> None:
+        attributes = {**thermostat.attributes, "temperature": value}
+        hass.states.async_set(FLOOR, "heat", attributes, context=Context(user_id="someone"))
+
+    assert await home_after(given_up, 120, by_hand(value), by_hand(value)) == (value, [22.0])
+    assert await home_after(given_up, 120, by_user) == (value, [])
+    assert await home_after(given_up, 3 * 3600, by_hand(value)) == (value, [])
+    assert await home_after(given_up, 120, by_hand(23.0), by_hand(value)) == (value, [])
+
+
+async def test_a_refused_write_is_not_waited_for(hass: HomeAssistant, freezer) -> None:
+    from homeassistant.exceptions import ServiceValidationError
+
+    _entry, zones, thermostat, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+
+    async def refuse(call: ServiceCall) -> None:
+        raise ServiceValidationError("not accepted")
+
+    hass.services.async_register("climate", "set_temperature", refuse)
+    await _look(zones, now, 0, 30, 91)
+    assert zones.zones[FLOOR].late_c is None
+    thermostat.set_by_hand(21.0)
+    await _look(zones, now, 120, 150)
+    assert zones.status(FLOOR)["home_c"] == 21.0  # type: ignore[index]
+
+
+async def test_a_thermostat_s_own_rounding_is_no_one_s_change(hass: HomeAssistant, freezer) -> None:
+    """A thermostat on 0.1 degree steps that gives 21.0 back as 20.9 a minute later (HomeKit) is still held, and gets
+    the person's value back at the end; a change of half a degree is someone's."""
+    _entry, zones, thermostat, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    thermostat.attributes["target_temp_step"] = 0.1
+    thermostat.show()
+    await _look(zones, now, 0, 30)
+    thermostat.set_by_hand(20.9)
+    await _look(zones, now, 60, 120, 180, 240)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["state"], status["home_c"], status["held_c"]) == ("running", 22.0, 21.0)
+    thermostat.set_by_hand(20.5)
+    await _look(zones, now, 300, 330, 360, 390)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["reason"], status["home_c"], status["held_c"]) == ("foreign_change", 20.5, None)

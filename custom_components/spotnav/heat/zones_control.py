@@ -9,7 +9,12 @@ written without it.
 
 1. **A write is read back** within `READ_BACK` (the setpoint within one step of the value written). Not seen: the
    person's value is written back and the zone paused to the next local day (`no_read_back`); during the check it is
-   the check's failure.
+   the check's failure. A thermostat that still reads the person's value has nothing to write back, but the write may
+   only be late (a cloud thermostat can show it minutes later): it is kept for `LATE` (counted again from when the
+   thermostat reads, if it did not), over a restart too. If the thermostat shows it then, it is SpotNav's and never
+   the person's: the person's value is written back. Once per write: the same value read again after that is the
+   person's, as is one Home Assistant says a user set. Another value read meanwhile ends it, and a write Home
+   Assistant refused is not waited for.
 2. **The person's value** (`home_c`) is the setpoint read while SpotNav holds nothing, taken again on every change it
    did not make. **Someone else's change wins**: the setpoint reading other than SpotNav's last write for
    `FOREIGN_CONFIRM` while it holds one gives the zone up: nothing written back, the value read becomes the person's,
@@ -54,7 +59,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -93,6 +99,7 @@ from .zone_control import (
     ZoneSituation,
     decide,
     forecast_delta,
+    near,
     qualifies,
     same,
     taken,
@@ -106,6 +113,8 @@ _LOGGER = logging.getLogger(__name__)
 
 LOOK_S: Final = 30.0
 READ_BACK: Final = timedelta(seconds=90)
+#: How long a write that did not show may still show late (see the module).
+LATE: Final = timedelta(hours=1)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
 FRESH_PLAN: Final = timedelta(hours=2)
 EFFECT_GRACE: Final = timedelta(minutes=10)
@@ -141,6 +150,11 @@ CHECK_PASSED: Final = "passed"
 CHECK_FAILED: Final = "failed"
 
 
+def _set_by_user(state: State | None) -> bool:
+    """Whether Home Assistant says a user's own action made the state (a change at the thermostat itself never says)."""
+    return state is not None and state.context is not None and state.context.user_id is not None
+
+
 def _iso(moment: datetime | None) -> str | None:
     return None if moment is None else moment.isoformat()
 
@@ -167,6 +181,11 @@ class ZoneState:
         #: not have taken leaves that one).
         self.written_c: float | None = None
         self.prior_c: float | None = None
+        #: Whether `written_c` has not shown on the thermostat yet (nor been refused).
+        self.unshown = False
+        #: A value SpotNav wrote that never showed, and until when it may show late (`LATE`).
+        self.late_c: float | None = None
+        self.late_until: datetime | None = None
         self.action: str | None = None
         self.since: datetime | None = None
         self.writes: dict[str, int] = {}
@@ -199,6 +218,9 @@ class ZoneState:
             "home_c": self.home_c,
             "written_c": self.written_c,
             "prior_c": self.prior_c,
+            "unshown": self.unshown,
+            "late_c": self.late_c,
+            "late_until": _iso(self.late_until),
             "action": self.action,
             "since": _iso(self.since),
             "writes": dict(self.writes),
@@ -218,6 +240,11 @@ class ZoneState:
         zone.home_c = finite_number(raw.get("home_c"))
         zone.written_c = finite_number(raw.get("written_c"))
         zone.prior_c = finite_number(raw.get("prior_c"))
+        zone.unshown = raw.get("unshown") is True
+        zone.late_c = finite_number(raw.get("late_c"))
+        zone.late_until = aware_instant(raw.get("late_until"))
+        if zone.late_c is None or zone.late_until is None:
+            zone.late_c = zone.late_until = None
         zone.action = raw.get("action") if isinstance(raw.get("action"), str) else None
         zone.since = aware_instant(raw.get("since"))
         writes = raw.get("writes")
@@ -242,7 +269,15 @@ class ZoneState:
 
     def ours(self, read: float | None, limits: Limits) -> bool:
         """Whether the setpoint read is SpotNav's (what it wrote, or the value before a write that may not have taken)."""
-        return same(read, self.written_c, limits) or same(read, self.prior_c, limits)
+        return near(read, self.written_c, limits) or near(read, self.prior_c, limits)
+
+    def await_late(self, now: datetime) -> None:
+        """Keep the value written, which has not shown, for a thermostat that shows it late."""
+        if self.unshown and self.written_c is not None and self.home_c is not None:
+            self.late_c, self.late_until = self.written_c, now + LATE
+
+    def forget_late(self) -> None:
+        self.late_c = self.late_until = None
 
 
 class ZonesControl:
@@ -390,7 +425,7 @@ class ZonesControl:
                     await self._async_exit(zone, now, "error")
                 except Exception:  # noqa: BLE001 - tried again at the next look
                     _LOGGER.warning("SpotNav zones: %s could not be set back", entity_id, exc_info=True)
-            if entity_id not in chosen and not zone.holds() and zone.pending is None:
+            if entity_id not in chosen and not zone.holds() and zone.pending is None and zone.late_c is None:
                 # No longer a zone and nothing of SpotNav's on it: forgotten.
                 del self.zones[entity_id]
         self._trim(now)
@@ -482,6 +517,7 @@ class ZonesControl:
                 zone.pending = None
                 self._log(now, zone, "not_read_back", value=pending.value)
                 if not pending.home:
+                    zone.await_late(now)
                     # A value of SpotNav's that did not show: the person's value back, and no more for the day (the
                     # check's failure on the first write). The person's value that did not show is tried again at the
                     # next look: it is still SpotNav's to give back.
@@ -511,9 +547,13 @@ class ZonesControl:
             else:
                 return
 
+        if zone.late_until is not None and now >= zone.late_until and (available and read is not None):
+            zone.forget_late()
         if not available:
             # Nothing written to a thermostat that does not read: what SpotNav holds is written back at its first
-            # readable look.
+            # readable look, and a late write's time starts there too.
+            if zone.late_until is not None:
+                zone.late_until = now + LATE
             zone.state, zone.reason = (STATE_WAITING, WAIT_UNAVAILABLE) if enabled else (STATE_OFF, None)
             zone.foreign_since = None
             return
@@ -547,6 +587,8 @@ class ZonesControl:
                     _LOGGER.info("SpotNav zones: %s was changed by someone else; given up for the day", zone.entity_id)
                     self._end(zone, now)
                     zone.written_c = zone.prior_c = zone.action = None
+                    zone.unshown = False
+                    zone.forget_late()
                     if read is not None:
                         zone.home_c = read
                     zone.foreign_since = None
@@ -557,6 +599,27 @@ class ZonesControl:
                 return
             zone.foreign_since = None
         elif read is not None and zone.pending is None:
+            if (
+                zone.late_c is not None
+                and near(read, zone.late_c, limits)
+                and not near(read, zone.home_c, limits)
+                and not _set_by_user(state)
+            ):
+                # SpotNav's own write, shown late: held again, and the person's value written back (read back and
+                # tried again as any exit).
+                self._log(now, zone, "late", value=read)
+                _LOGGER.info("SpotNav zones: %s showed %s late; setting it back to %s", zone.entity_id, read, zone.home_c)
+                zone.written_c, zone.prior_c, zone.action = zone.late_c, None, None
+                zone.unshown = False
+                zone.forget_late()
+                if zone.check is not None and zone.check.get("result") != CHECK_FAILED:
+                    self._pause(zone, now, WAIT_NO_READ_BACK)
+                await self._async_exit(zone, now, "late")
+                zone.state, zone.reason = STATE_WAITING, WAIT_CHECK_FAILED if self._check_failed(zone) else WAIT_NO_READ_BACK
+                return
+            if zone.late_c is not None and not near(read, zone.home_c, limits):
+                # Someone else's value wins, and the late write is not waited for any more.
+                zone.forget_late()
             # Holding nothing: what the thermostat reads is the person's value.
             if zone.home_c is None or not same(read, zone.home_c, limits):
                 if zone.home_c is not None:
@@ -693,11 +756,14 @@ class ZonesControl:
         day = self._day(now)
         zone.writes[day] = zone.writes.get(day, 0) + 1
         if not home:
+            was_unshown = zone.unshown
             zone.prior_c = zone.written_c
             zone.written_c = value
+            zone.unshown = True
             if not await self.control.async_keep():
                 # Not kept: nothing is written that an exit could not undo.
                 zone.written_c = zone.prior_c
+                zone.unshown = was_unshown
                 zone.writes[day] -= 1
                 return
         # What the thermostat shows before this write: still showing it afterwards is no read-back (`taken`).
@@ -708,6 +774,9 @@ class ZonesControl:
         try:
             await self._async_set(zone.entity_id, value)
         except Exception as err:  # noqa: BLE001 - not read back: the look after `READ_BACK` gives it up
+            if not home and isinstance(err, ServiceValidationError):
+                # Refused before it was sent: it cannot show late.
+                zone.unshown = False
             _LOGGER.warning("SpotNav zones: setting %s to %s failed: %s", zone.entity_id, value, error_text(err))
 
     def _confirm(self, zone: ZoneState, pending: Pending, now: datetime) -> None:
@@ -724,6 +793,8 @@ class ZonesControl:
             zone.since = now
         zone.action = pending.action
         zone.prior_c = None
+        zone.unshown = False
+        zone.forget_late()
         if zone.check is None and zone.effect is None:
             zone.check = {"result": CHECK_PASSED, "at": now.isoformat(), "why": "read_back"}
             self._log(now, zone, "check_passed", why="read_back")
@@ -735,6 +806,7 @@ class ZonesControl:
         zone.home_retry_at = None
         self._end(zone, now)
         zone.written_c = zone.prior_c = zone.action = None
+        zone.unshown = False
         zone.since = None
 
     def _end(self, zone: ZoneState, at: datetime) -> None:
@@ -759,6 +831,13 @@ class ZonesControl:
         if zone.home_c is None or not zone.ours(read, limits):
             self._log(now, zone, "given_up", why=why, read=read)
             self._end(zone, now)
+            if near(read, zone.home_c, limits):
+                # It still reads the person's value: a write that has not shown may show late (a restart before it
+                # was read back too).
+                zone.await_late(now)
+            else:
+                zone.forget_late()
+            zone.unshown = False
             zone.written_c = zone.prior_c = zone.action = None
             zone.home_c = read if zone.home_c is None or not zone.ours(read, limits) else zone.home_c
             zone.home_failures, zone.home_retry_at = 0, None

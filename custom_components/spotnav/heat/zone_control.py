@@ -52,6 +52,9 @@ LOWER_C: Final = 1.0
 RAISE_C: Final = BAND_C
 #: The zone's own comfort band around the person's value.
 COMFORT_C: Final = BAND_C
+#: How far a thermostat may read beside the value it was given and still hold it (one on HomeKit gives 18.0 back as
+#: 17.9): less than any change SpotNav makes.
+DRIFT_C: Final = 0.15
 #: A thermostat without a step of its own.
 DEFAULT_STEP_C: Final = 0.5
 #: Setpoint writes per zone per local day, the night and away included; at the cap the person's value is written back.
@@ -132,6 +135,11 @@ def same(read: float | None, written: float | None, limits: Limits) -> bool:
     if read is None or written is None:
         return False
     return abs(read - written) < limits.step / 2 + 1e-6
+
+
+def near(read: float | None, value: float | None, limits: Limits) -> bool:
+    """Whether the setpoint read is [value] or drifted from it by a thermostat's own rounding (`DRIFT_C`)."""
+    return same(read, value, limits) or (read is not None and value is not None and abs(read - value) <= DRIFT_C + 1e-6)
 
 
 def read_back(read: float | None, written: float, limits: Limits) -> bool:
