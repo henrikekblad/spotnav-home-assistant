@@ -20,6 +20,10 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
   (Harvia's on time, Saunum's session length, else `SAUNA_MAX_ON`), and never turned on by a restore: an exit only ever
   turns a sauna off.
 
+**Another device, or none, in the settings** (`follow`): the old one is handed back by a part of its own with its own
+family's calls (`async_leave`, run by `pool/control.py`); nothing held, learnt of the floor or written to its dial
+goes on to the new one. The sauna's time already run and the day's budgets stay: choosing again is no way round them.
+
 **Both**: a switching of the plan's own waits for the shared short-cycle guard's minimum on and off times
 (`pool.rules.HEATER_CYCLE`, `loads/short_cycle.py`); a hard rule's write (the floor, a shed step, an off for the lock,
 the longest run or a stale plan) and a person's "now" press never wait.
@@ -32,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from ..core.parse import aware_instant, finite_number, number_from_state
 from ..heat.automations import steering_automations
+from ..loads.entity_ref import Device
 from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, READ_BACK_CLOUD, READ_BACK_LOCAL, Value, same
 from ..loads.hold_part import (
     REASON_AUTOMATION,
@@ -154,6 +159,44 @@ class DeadlinePart:
             self.max_on_for = aware_instant(raw.get("max_on_for"))
             self.floor_heating = raw.get("floor_heating") is True
             self.on_for_floor = raw.get("on_for_floor") is True
+
+    # ---- another device in the settings
+
+    def parts(self) -> tuple[HoldPart, ...]:
+        return (self.part,)
+
+    def follow(self, config: SpaConfig | SaunaConfig | None) -> DeadlinePart | None:
+        """The part that hands the old device back, where the settings name another one or none (see the module)."""
+        device = None if config is None else Device.of(self.hass, config.family, entity_id=config.entity_id)
+        if not self.part.moved(device):
+            return None
+        old = DeadlinePart(self.control, self.kind)
+        old.part = self.part.leave(device)
+        self.dial_written = None
+        self.idle_heating = self.on_for_bath = self.floor_heating = self.on_for_floor = False
+        return old if old.part.owes() else None
+
+    def own_config(self) -> SpaConfig | SaunaConfig | None:
+        """The device held, as settings: its entity as it is named now and its family, nothing else."""
+        device = self.part.device
+        entity_id = None if device is None else device.ids(self.hass).get("entity_id")
+        if device is None or entity_id is None:
+            return None
+        return (SpaConfig if self.kind == "spa" else SaunaConfig)(entity_id, device.how)
+
+    def leaving(self) -> set[str]:
+        """The entities being handed back."""
+        return set(self.part.device.ids(self.hass).values()) if self.part.owes() and self.part.device is not None else set()
+
+    async def async_leave(self, now: datetime) -> bool:
+        """One look at a device no longer chosen: handed back, as at the opt-out. `True` once nothing of SpotNav's is
+        on it or may still show."""
+        config = self.own_config()
+        if config is None:
+            return True
+        self.observe(now, config)
+        await self.async_exit(now, config)
+        return not self.part.owes()
 
     @property
     def shadow(self) -> Any:
