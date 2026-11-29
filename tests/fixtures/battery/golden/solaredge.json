@@ -1632,7 +1632,7 @@
     "rate_changed_at": "2026-11-14T02:02:20+01:00",
     "rate_kw": 0.0,
     "reason": "fuse_headroom",
-    "released_at": "2026-11-14T02:03:30+01:00",
+    "released_at": "2026-11-14T02:03:40+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -1937,7 +1937,7 @@
     "persist_first": false
    },
    {
-    "digest": "5047d9a45776fb12",
+    "digest": "c1cb4b250516001f",
     "events": [
      {
       "at": "2026-11-14T02:03:20+01:00",
@@ -1951,22 +1951,6 @@
       "reason": "command_mode",
       "restore": true,
       "value": "Maximize Self Consumption"
-     },
-     {
-      "at": "2026-11-14T02:03:20+01:00",
-      "entity_id": "number.solaredge_charge_limit",
-      "kind": "write",
-      "reason": "charge_limit",
-      "restore": true,
-      "value": 5000.0
-     },
-     {
-      "at": "2026-11-14T02:03:20+01:00",
-      "entity_id": "number.solaredge_command_timeout",
-      "kind": "write",
-      "reason": "command_timeout",
-      "restore": true,
-      "value": 3600.0
      }
     ],
     "ops": [
@@ -1977,7 +1961,38 @@
       "Maximize Self Consumption",
       true,
       "DEVICE"
-     ],
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fc550933c0d56bc4",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.solaredge_command_mode",
+      "kind": "confirmed",
+      "read": "Maximize Self Consumption",
+      "reason": "command_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solaredge_charge_limit",
+      "kind": "write",
+      "reason": "charge_limit",
+      "restore": true,
+      "value": 5000.0
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solaredge_command_timeout",
+      "kind": "write",
+      "reason": "command_timeout",
+      "restore": true,
+      "value": 3600.0
+     }
+    ],
+    "ops": [
      [
       "charge_limit",
       "number",
@@ -1998,31 +2013,24 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "entity_id": "number.solaredge_command_timeout",
       "kind": "confirmed",
       "read": "3600",
       "reason": "command_timeout"
      },
      {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "entity_id": "number.solaredge_charge_limit",
       "kind": "confirmed",
       "read": "5000",
       "reason": "charge_limit"
      },
      {
-      "at": "2026-11-14T02:03:30+01:00",
-      "entity_id": "select.solaredge_command_mode",
-      "kind": "confirmed",
-      "read": "Maximize Self Consumption",
-      "reason": "command_mode"
-     },
-     {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "fuse_headroom",
@@ -2037,19 +2045,7 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
-    "events": [
-     {
-      "at": "2026-11-14T02:03:40+01:00",
-      "kind": "not_started",
-      "reason": "headroom_too_small"
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
       "at": "2026-11-14T02:03:50+01:00",
@@ -2061,7 +2057,7 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
       "at": "2026-11-14T02:04:00+01:00",
@@ -2073,7 +2069,7 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
       "at": "2026-11-14T02:04:10+01:00",
@@ -2085,7 +2081,7 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
       "at": "2026-11-14T02:04:20+01:00",
@@ -2097,7 +2093,7 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [
      {
       "at": "2026-11-14T02:04:30+01:00",
@@ -2109,61 +2105,61 @@
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a3e65209ce4a8f0f",
+    "digest": "b3e52aadafde5546",
     "events": [],
     "ops": [],
     "persist_first": false

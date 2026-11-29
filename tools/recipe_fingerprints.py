@@ -15,7 +15,8 @@ A brand's fingerprint is made of parts, each hashed on its own:
   that only document or gate a recipe are left out (`SKIPPED`): notes, `field_tested`, `hardware_test_first`, the
   revision itself, the test's length, an expiry's evidence and the firmware it was measured on.
 * each golden scenario that writes to the brand's plant: the writes alone, in order, never the logs, times, events
-  or digests: the executor's ops (`golden/<rig>.json`: role, method, entity, value, restore, device), the control
+  or digests (so a write moved to a later look changes no part; a revision raised for that is named by `--since`
+  as raised with the same writes): the executor's ops (`golden/<rig>.json`: role, method, entity, value, restore, device), the control
   shell's service calls (`control_trace.json`, which is Sigenergy's, and `control_trace_brands.json`), and the
   expiry golden's wanted states and service calls (`expiry_golden.json`).
 
@@ -315,6 +316,11 @@ def differences(old_all: Mapping[str, Any], new_all: Mapping[str, Any]) -> list[
             continue
         changed, removed, added = _part_changes(_kept(old["parts"]), _kept(new["parts"]))
         if not (changed or removed or added):
+            if old["recipe_rev"] != new["recipe_rev"]:
+                # A part is the writes in order, never the look each is made in: a revision raised for when a write
+                # goes out (a raise held back a look) shows in no part.
+                lines.append(f"{key} (recipe_rev {old['recipe_rev']} -> {new['recipe_rev']}):")
+                lines.append("  recipe_rev raised; the same writes in the same order")
             continue
         lines.append(f"{key} (recipe_rev {old['recipe_rev']} -> {new['recipe_rev']}):")
         for part in changed:

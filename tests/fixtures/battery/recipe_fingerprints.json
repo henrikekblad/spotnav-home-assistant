@@ -224,7 +224,7 @@
    "golden/fronius/write_drops": "3d60b2eb78a553fd",
    "recipe": "b08763626f85c378"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "goodwe": {
   "fingerprint": "f4edac063227178e",
@@ -294,7 +294,7 @@
    "golden/kostal/write_drops": "554a2bf4aad1193e",
    "recipe": "6e434ffa6fe8c808"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "marstek": {
   "fingerprint": "bbf99774f490e4d0",
@@ -376,7 +376,7 @@
    "golden/solaredge/write_drops": "f7c2a92745e17f1f",
    "recipe": "7a8f38f92752f3f0"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "solax": {
   "fingerprint": "58170560c96aa4d1",

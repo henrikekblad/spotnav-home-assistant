@@ -178,3 +178,12 @@ def test_a_changed_recipe_field_without_a_new_revision_fails() -> None:
     current["solax"]["parts"]["recipe"] = tool._hash(tool._canon(moved))
     assert current["solax"]["parts"]["recipe"] != CURRENT["solax"]["parts"]["recipe"]
     assert tool.refused(STORED, current) == ["solax: recipe"]
+
+
+def test_since_names_a_brand_whose_revision_was_raised_though_its_writes_are_the_same_in_order() -> None:
+    old, new = _computed(), _computed()
+    new["kostal"]["recipe_rev"] += 1
+    assert tool.differences(old, new) == [
+        f"kostal (recipe_rev {old['kostal']['recipe_rev']} -> {new['kostal']['recipe_rev']}):",
+        "  recipe_rev raised; the same writes in the same order",
+    ]

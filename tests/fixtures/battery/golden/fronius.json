@@ -1670,7 +1670,7 @@
     "rate_changed_at": "2026-11-14T02:02:20+01:00",
     "rate_kw": 0.0,
     "reason": "fuse_headroom",
-    "released_at": "2026-11-14T02:03:30+01:00",
+    "released_at": "2026-11-14T02:03:40+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -2050,7 +2050,7 @@
     "persist_first": false
    },
    {
-    "digest": "4f403c36bd78e41b",
+    "digest": "dec170962fd735ef",
     "events": [
      {
       "at": "2026-11-14T02:03:20+01:00",
@@ -2080,14 +2080,6 @@
       "reason": "discharge_limit",
       "restore": true,
       "value": 100.0
-     },
-     {
-      "at": "2026-11-14T02:03:20+01:00",
-      "entity_id": "number.fronius_charge_limit",
-      "kind": "write",
-      "reason": "charge_limit",
-      "restore": true,
-      "value": 100.0
      }
     ],
     "ops": [
@@ -2114,28 +2106,13 @@
       100.0,
       true,
       "DEVICE"
-     ],
-     [
-      "charge_limit",
-      "number",
-      "number.fronius_charge_limit",
-      100.0,
-      true,
-      "DEVICE"
      ]
     ],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "9db57b19d1529791",
     "events": [
-     {
-      "at": "2026-11-14T02:03:30+01:00",
-      "entity_id": "number.fronius_charge_limit",
-      "kind": "confirmed",
-      "read": "100",
-      "reason": "charge_limit"
-     },
      {
       "at": "2026-11-14T02:03:30+01:00",
       "entity_id": "number.fronius_discharge_limit",
@@ -2159,6 +2136,37 @@
      },
      {
       "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.fronius_charge_limit",
+      "kind": "write",
+      "reason": "charge_limit",
+      "restore": true,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_limit",
+      "number",
+      "number.fronius_charge_limit",
+      100.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bf7f27a782285254",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.fronius_charge_limit",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "charge_limit"
+     },
+     {
+      "at": "2026-11-14T02:03:40+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "fuse_headroom",
@@ -2174,19 +2182,7 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
-    "events": [
-     {
-      "at": "2026-11-14T02:03:40+01:00",
-      "kind": "not_started",
-      "reason": "headroom_too_small"
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [
      {
       "at": "2026-11-14T02:03:50+01:00",
@@ -2198,7 +2194,7 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [
      {
       "at": "2026-11-14T02:04:00+01:00",
@@ -2210,7 +2206,7 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [
      {
       "at": "2026-11-14T02:04:10+01:00",
@@ -2222,7 +2218,7 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [
      {
       "at": "2026-11-14T02:04:20+01:00",
@@ -2234,7 +2230,7 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [
      {
       "at": "2026-11-14T02:04:30+01:00",
@@ -2246,61 +2242,61 @@
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "56b89445564b6868",
+    "digest": "bf7f27a782285254",
     "events": [],
     "ops": [],
     "persist_first": false
