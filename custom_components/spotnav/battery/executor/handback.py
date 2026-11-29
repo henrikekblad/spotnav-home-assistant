@@ -14,6 +14,7 @@ from ..shadow import MIN_DIVERGENCE_S
 from .const import LATE_S, LATE_UNREAD_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
 from .helpers import _blocking, _event, _without
 from .state import ExecInputs, ExecState, LateRow
+from .values import _tolerance
 
 
 class HandBack:
@@ -255,7 +256,7 @@ class HandBack:
                 continue
             shown = None if read is None else read.state
             now_read = reading(role, shown)
-            step = None if read is None else (read.step or role.step)
+            step = None if read is None else _tolerance(role, read)
             if now_read is None:
                 unread = not (role.idle_when and shown in role.idle_when)
                 again = unread and not row.seen and (now - row.since).total_seconds() < LATE_UNREAD_S
@@ -324,7 +325,7 @@ class HandBack:
                 continue
             read = inputs.reads.get(name)
             now_read = reading(role, None if read is None else read.state)
-            step = None if read is None else (read.step or role.step)
+            step = None if read is None else _tolerance(role, read)
             if now_read is None or same(restore, now_read, step):
                 keep[name] = row
             elif same(wrote, now_read, step):

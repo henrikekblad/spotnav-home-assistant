@@ -125,6 +125,11 @@ class Claims:
                         self.state, pending=None if self.state.pending == role.name else self.state.pending,
                         in_flight=_without(self.state.in_flight, role.name), retries=retries,
                     )
+                row = self.state.late.get(role.name)
+                if self.state.phase == "restoring" and row is not None and row.seen and event.intended == row.restore:
+                    # What landed is written over, and reads so: over, also where the role can only be read now (one
+                    # idle as its switch is off).
+                    self.state = replace(self.state, late={k: v for k, v in self.state.late.items() if k != role.name})
                 if self.state.phase == "restoring" and role.name not in self.state.confirmed:
                     self.state = replace(self.state, confirmed=(*self.state.confirmed, role.name))
                 events.append(_event(now, "confirmed", role.name, entity_id=entity_id, read=event.read))

@@ -16,10 +16,12 @@ from custom_components.spotnav.battery.commands import (
     ACTION_CURTAIL_EXPORT,
     HUAWEI_CONTROL,
     SIGENERGY_EXPORT_CONTROL,
+    VICTRON_CONTROL,
     service_call,
 )
-from custom_components.spotnav.battery.executor import CALL_TIMEOUT_BLOCK_S, ExecState, Executor
+from custom_components.spotnav.battery.executor import CALL_TIMEOUT_BLOCK_S, ExecInputs, ExecState, Executor, RoleRead
 from custom_components.spotnav.battery.executor.const import LATE_S, LATE_UNREAD_S
+from custom_components.spotnav.battery.executor.state import LateRow
 from custom_components.spotnav.battery.ledger import READBACK_DEADLINE_S
 from custom_components.spotnav.battery.shadow import MIN_DIVERGENCE_S
 from tests import battery_patch
@@ -255,6 +257,38 @@ def test_what_landed_under_a_long_action_outlasts_a_short_time_unread() -> None:
     battery.states[LIMIT] = "0"
     run(executor, battery, now, 60, None)
     assert battery.states[LIMIT] == "23.04"
+
+
+def _victron_row(found: float, reads_w: str) -> tuple[Executor, ExecInputs]:
+    """Victron's discharge limit (step 50 W, -1 is no limit and 0 none at all), 0 written and never shown."""
+    executor = Executor(VICTRON_CONTROL)
+    read = RoleRead(entity_id="number.victron", state=reads_w, found=True, enabled=True, step=50.0, device_id="DEVICE")
+    row = LateRow(str(found), found, 0.0, "number.victron", T0, T0 + timedelta(seconds=LATE_S))
+    executor.state = replace(executor.state, late={"discharge_power": row})
+    _other, battery = _sigenergy()
+    return executor, replace(inputs(battery, T0 + TICK, None), reads={"discharge_power": read})
+
+
+def test_victrons_no_limit_is_not_a_late_0() -> None:
+    executor, look = _victron_row(-1.0, "-1")
+    assert executor._late(look) == [] and "discharge_power" in executor.state.late, "found, not landed: still watched"
+    executor, look = _victron_row(5000.0, "-1")
+    assert executor._late(look) == [] and not executor.state.holds_snapshot, "someone's -1 is not written over"
+    executor, look = _victron_row(-1.0, "0")
+    assert executor._late(look)[0]["kind"] == "late_write"
+
+
+def test_what_landed_is_over_once_its_restore_reads_back() -> None:
+    """Also for a role that reads only while an action or a hand-back runs (idle as its switch is off): it is never
+    both free and readable, so nothing else would end the watch."""
+    executor, battery, now = _given_up()
+    executor.reset()
+    row = replace(executor.state.late[LIMIT], wrote=5.0, seen=True)
+    now, _results = run(executor, battery, now, 40, "hold")
+    assert executor.state.phase == "active" and LIMIT in executor.state.written
+    executor.state = replace(executor.state, late={LIMIT: row})
+    _now, results = run(executor, battery, now, 40, None)
+    assert events(results, "handed_back")[0]["clean"] is True and executor.state.late == {}
 
 
 def test_a_block_for_a_change_outside_stays_for_the_person() -> None:
