@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.spotnav.loads.hold_part import HARD_TRIES, HOME_RETRY, HoldPart
 from custom_components.spotnav.notifications.safety import CASE_POOL_NO_FLOW, CASE_SAUNA_ON, CASE_SPA_FROST
 
-from .pool_spa_fakes import H, MIN, NOW, S, Devices, looks, make_control
+from .pool_spa_fakes import H, MIN, NOW, S, looks, make_control
 from .test_pool_control import CIRC, PUMP, _devices, _pool
 from .test_spa_control import SAUNA, SPA, _balboa, _bastu, _sauna, _spa
 

@@ -75,10 +75,13 @@ from .automations import SteeringAutomation, steering_automations
 from .config import HeatConfig
 from ..loads.entity_ref import EntityRef
 from ..loads.hold import LATE, Lapse
+from ..loads.hold_part import shown_name
+from ..notifications.safety import CASE_LEGIONELLA, CASE_WATER_HEATER_OFF, SafetyCase
 from ..loads.short_cycle import CycleTrack
 from .water_heater import (
     FULL_DRAW_W,
     HISTORY_DAYS,
+    MAX_OFF,
     MODE_UNMETERED,
     WINDOW_CHEAP,
     WANT_OFF,
@@ -135,6 +138,10 @@ WAIT_NOT_FULL: Final = "not_full"
 CHECK_PASSED: Final = "passed"
 CHECK_FAILED: Final = "failed"
 
+#: Ons in a row not seen, to a switch SpotNav holds off, before it is told as one SpotNav cannot turn on: the first
+#: one and its retry.
+ON_TRIES: Final = 2
+
 #: The note shown while control has stopped for want of full heat.
 NOTE_NOT_FULL: Final = "water_heater_not_full"
 
@@ -157,6 +164,10 @@ class Owed:
     #: It read on after an on written since it last could not be read (kept): from then on a time unreadable or a
     #: restart gives an off no further time to show.
     seen_on: bool = False
+    #: Memory only: the ons written to it, and whether it still read off after `ON_TRIES` of them once it had been
+    #: owed for the longest off stretch (`WaterHeaterControl.safety_cases`).
+    tries: int = 0
+    left_off: bool = False
 
 
 def _still_late(late: Lapse | None, read: bool | None, now: datetime, *, landed: bool) -> Lapse | None:
@@ -185,6 +196,8 @@ class WaterHeaterControl:
         self.held_off = False
         #: An off sent and not seen, which may still land (see the module).
         self.late_off: Lapse | None = None
+        #: Since when SpotNav has held the switch off without a break (kept, `_judge`).
+        self.off_lapse: Lapse | None = None
         #: Switches no longer chosen that are still to be turned on.
         self.owed: list[Owed] = []
         #: The check's verdict per switch: `{entity, result, at, why}`.
@@ -197,6 +210,12 @@ class WaterHeaterControl:
         self.trial: dict[str, Any] | None = None
         self.pending: tuple[bool, datetime, bool] | None = None
         self._retry_on_at: datetime | None = None
+        #: Ons in a row that were not seen while SpotNav holds the switch off, and since when the switch held off
+        #: has not read (`_judge`).
+        self._on_unseen = 0
+        self._unread_since: datetime | None = None
+        #: The switch has been off past the longest off stretch and SpotNav cannot turn it on (`_judge`).
+        self.left_off = False
         self._foreign: tuple[str, datetime] | None = None
         #: The switch read on while control ran (an off then is someone else's).
         self._seen_on = False
@@ -248,6 +267,7 @@ class WaterHeaterControl:
             "entity": self.entity,
             "registry_id": self.registry_id,
             "held_off": self.held_off,
+            "held_off_since": None if self.off_lapse is None else self.off_lapse.since.isoformat(),
             "late_off": self.late_off is not None,
             "owed": [
                 {
@@ -276,6 +296,8 @@ class WaterHeaterControl:
         # Its time counts from the first reading, however long Home Assistant was down.
         late = dt_util.utcnow()
         self.late_off = Lapse(late) if raw.get("late_off") is True and self.entity is not None else None
+        # (A record without it, 3.0.0b10's: held off from now on, so nothing is told sooner than it could be known.)
+        self.off_lapse = Lapse(aware_instant(raw.get("held_off_since")) or late) if self.held_off else None
         self.owed = []
         owed = raw.get("owed")
         for item in owed if isinstance(owed, list) else []:
@@ -432,12 +454,48 @@ class WaterHeaterControl:
         except Exception:  # noqa: BLE001 - the windows' sizes as without history
             _LOGGER.debug("SpotNav water heater: the history could not be read", exc_info=True)
         self.rules.trim(now, self._day(now - timedelta(days=3)))
+        self._judge(now)
         try:
             self.offer = self._offer(now)
         except Exception:  # noqa: BLE001 - nothing offered: the shed order skips the water heater
             _LOGGER.debug("SpotNav water heater: its offer to the shed order could not be made", exc_info=True)
             self.offer = None
         self.control.keep_soon()
+
+    def _judge(self, now: datetime) -> None:
+        """Whether the switch has been off past the longest off stretch (`water_heater.MAX_OFF`) with nothing SpotNav
+        can do about it (`left_off`, for the safety notices): held off that long without a break, and either
+        `ON_TRIES` ons in a row were not seen or the switch has not read for `RETRY_ON`. By the rules it is on five
+        minutes before that, so this is never one lost answer. Over as soon as it reads on or is no longer held."""
+        read = None if self.entity is None else self._read(self.entity)
+        if not self.held_off or read is True:
+            self.off_lapse = None if not self.held_off else self.off_lapse
+            self._on_unseen, self._unread_since, self.left_off = 0, None, False
+            if not self.held_off:
+                return
+        if self.off_lapse is None:
+            self.off_lapse = Lapse(now)
+        self.off_lapse.look(now)
+        self._unread_since = (self._unread_since or now) if read is None else None
+        unreadable = self._unread_since is not None and now - self._unread_since >= RETRY_ON
+        long_off = self.off_lapse.over(now, MAX_OFF, READ_BACK)
+        self.left_off = long_off and read is not True and (self._on_unseen >= ON_TRIES or unreadable)
+
+    def safety_cases(self, _now: datetime) -> list[SafetyCase]:
+        """What the water heater's rules cannot verify, as of the last look (`notifications/safety_notice.py`): the
+        give-up for want of full heat (`not_full`, legionella), the chosen switch left off past the longest off
+        stretch (`_judge`), and a switch no longer chosen that stays off after its owed ons (`_async_owed`)."""
+        out: list[SafetyCase] = []
+        heater = self.shadow.config().water_heater
+        if heater is not None and self.not_full():
+            out.append(SafetyCase(CASE_LEGIONELLA, shown_name(self.hass, heater.entity_id)))
+        if self.left_off and self.entity is not None:
+            out.append(SafetyCase(CASE_WATER_HEATER_OFF, shown_name(self.hass, self.entity), key=self.entity))
+        for item in self.owed:
+            if item.left_off:
+                entity_id = item.ref.where(self.hass) or item.ref.entity_id
+                out.append(SafetyCase(CASE_WATER_HEATER_OFF, shown_name(self.hass, entity_id), key=entity_id))
+        return out
 
     async def _async_look(self, now: datetime) -> None:
         config = self.shadow.config()
@@ -726,6 +784,10 @@ class WaterHeaterControl:
             else:
                 item.late_off = _still_late(item.late_off, read, now, landed=read is False)
             due = item.next_at is None or (not over and read is False and now >= item.next_at)
+            if read is not None:
+                # Off after the owed ons, for as long as the longest off stretch (`safety_cases`); one that does not
+                # read is as it last read.
+                item.left_off = read is False and item.tries >= ON_TRIES and item.lapse.over(now, MAX_OFF, READ_BACK)
             if by_user or (read is True and item.late_off is None):
                 self.owed.remove(item)
                 self._log(now, "owed_user_off" if by_user else "owed_on", entity=entity_id)
@@ -733,6 +795,7 @@ class WaterHeaterControl:
                 # The first one is tried again soon.
                 item.next_at = now + (READ_BACK if item.next_at is None else OWED_RETRY)
                 self._log(now, "write", on=True, why="owed", entity=entity_id)
+                item.tries += 1
                 await self._async_call_safe(entity_id, True)
             elif over:
                 self.owed.remove(item)
@@ -938,6 +1001,7 @@ class WaterHeaterControl:
             self._pause(now, WAIT_NO_READ_BACK)
         self.state, self.reason = STATE_WAITING, WAIT_CHECK_FAILED if self._check_failed() else WAIT_NO_READ_BACK
         if on:
+            self._on_unseen += 1
             self._retry_on_at = now + RETRY_ON
         else:
             await self._async_write(True, now, planned=False, why="not_read_back")
