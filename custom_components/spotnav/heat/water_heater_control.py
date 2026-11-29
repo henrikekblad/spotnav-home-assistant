@@ -37,7 +37,9 @@ without it.
    **An off not seen** (on its way, given up, its call timed out; not one Home Assistant refused) may land for `LATE`
    (`loads/hold.py`: from when the switch reads, again after a restart), kept as `late_off`. The old "on" is no proof it
    is over: an owed on is then written whatever the switch reads, and ends only once the off has landed and been turned
-   on, or that time is over. On the chosen switch an off that lands is SpotNav's and is turned on. A user's off in Home
+   on, or that time is over. On the chosen switch an off that lands is SpotNav's and is turned on. The same holds for
+   a switch held off that reads "on" at its first look after a start or a time unreadable: that may be an old
+   reading, so an off that shows within `LATE` is SpotNav's own. A user's off in Home
    Assistant is theirs (an owed one once its on was seen); one at the switch, in its maker's app or by an automation
    cannot be told from a late off, and is turned on once.
 9. **The ceiling** (`site/shed_order.py`): where the site's shed order pauses the water heater for the ceiling, a
@@ -278,7 +280,8 @@ class WaterHeaterControl:
             ref = EntityRef.from_stored(item.get("entity"), item.get("registry_id"))
             since = aware_instant(item.get("since"))
             if ref is not None and since is not None:
-                self.owed.append(Owed(ref, Lapse(since), Lapse(late) if item.get("late_off") is True else None))
+                # Its first reading may be an old one: an off may show after it.
+                self.owed.append(Owed(ref, Lapse(since), Lapse(late)))
         self.check = raw.get("check") if isinstance(raw.get("check"), dict) else None
         self.paused_until = aware_instant(raw.get("paused_until"))
         self.paused_reason = raw.get("paused_reason") if isinstance(raw.get("paused_reason"), str) else None
@@ -548,6 +551,9 @@ class WaterHeaterControl:
             if self.held_off and read is False:
                 await self._async_exit(now, "restart")
                 return
+            if self.held_off and self.late_off is None:
+                # The first reading after a stop or a time away may be an old one: SpotNav's off may still show.
+                self.late_off = Lapse(now)
             self.held_off = False
 
         if self.held_off and read is False and self._retry_on_at is not None and now >= self._retry_on_at:
@@ -704,6 +710,9 @@ class WaterHeaterControl:
                 item.next_at = now  # the clock stepped back
             by_user = item.seen_on and read is False and entity_id is not None and self._by_user(entity_id)
             item.seen_on = item.seen_on or (read is True and item.next_at is not None)
+            if read is None and item.late_off is None:
+                # Unreadable: the reading it comes back with may be an old one.
+                item.late_off = Lapse(now)
             item.late_off = _still_late(item.late_off, read, now, landed=read is False)
             due = item.next_at is None or (not over and read is False and now >= item.next_at)
             if by_user or (read is True and item.late_off is None):
