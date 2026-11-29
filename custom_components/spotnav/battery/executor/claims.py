@@ -110,10 +110,14 @@ class Claims:
                 events.append(_event(now, "expired", role.name, entity_id=entity_id, read=event.read))
             elif event.kind == "confirmed":
                 if role.name in self.state.unshown and event.intended == self.state.wrote.get(role.name):
-                    # This write took after the one watched from before: that one is over.
+                    # This write took after the one of the same value watched from before: that one is over. One of
+                    # another value may still land.
                     self.state = replace(
                         self.state, unshown=_without(self.state.unshown, role.name),
-                        late={name: row for name, row in self.state.late.items() if name != role.name},
+                        late={
+                            name: row for name, row in self.state.late.items()
+                            if name != role.name or row.wrote != event.intended
+                        },
                     )
                 if self.state.pending == role.name or role.name in self.state.in_flight:
                     retries = {name: row for name, row in self.state.retries.items() if name != role.name}

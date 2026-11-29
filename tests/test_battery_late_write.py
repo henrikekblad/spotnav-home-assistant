@@ -209,6 +209,54 @@ def test_a_newer_write_that_reads_back_ends_the_watch_of_the_older() -> None:
     assert executor.state.phase == "active" and executor.state.late == {} and executor.state.unshown == ()
 
 
+def test_a_newer_write_of_another_value_leaves_the_older_watched() -> None:
+    """The older may still land after it (a cloud that delivers out of order)."""
+    executor, battery, now = _given_up()
+    executor.reset()
+    row = executor.state.late[LIMIT]
+    executor.state = replace(executor.state, late={LIMIT: replace(row, wrote=5.0)})
+    now, _results = run(executor, battery, now, 40, "hold")
+    assert executor.state.phase == "active" and executor.state.late[LIMIT].wrote == 5.0
+    now, _results = run(executor, battery, now, 40, None)
+    battery.states[LIMIT] = "5"
+    run(executor, battery, now, 10, None)
+    assert battery.states[LIMIT] == "23.04" and executor.state.late == {}
+
+
+def _seen_then_unavailable() -> tuple[Executor, FakeBattery, Any]:
+    executor, battery, now = _given_up()
+    executor.reset()
+    now, _results = run(executor, battery, now, 40, "grid_charge", 2.0)
+    battery.states[LIMIT] = "0"
+    now, _results = run(executor, battery, now, 1, "grid_charge", 2.0)
+    assert executor.state.late[LIMIT].seen
+    battery.states[LIMIT] = "unavailable"
+    now, _results = run(executor, battery, now, 40, None)
+    assert executor.state.late[LIMIT].seen
+    return executor, battery, now
+
+
+def test_what_landed_under_an_action_and_then_cannot_be_read_is_watched_a_day_at_most() -> None:
+    executor, battery, now = _seen_then_unavailable()
+    run(executor, battery, now + timedelta(seconds=LATE_UNREAD_S + LATE_S), 1, None)
+    assert executor.state.late == {}
+
+
+def test_what_landed_under_a_long_action_outlasts_a_short_time_unread() -> None:
+    """The day is counted from when the role was last read, not from when it was first watched."""
+    executor, battery, now = _given_up()
+    executor.reset()
+    now, _results = run(executor, battery, now, 40, "grid_charge", 2.0)
+    battery.states[LIMIT] = "0"
+    now, _results = run(executor, battery, now, 1, "grid_charge", 2.0)
+    now += timedelta(seconds=2 * LATE_UNREAD_S)
+    battery.states[LIMIT] = "unavailable"
+    now, _results = run(executor, battery, now, 3, "grid_charge", 2.0)
+    battery.states[LIMIT] = "0"
+    run(executor, battery, now, 60, None)
+    assert battery.states[LIMIT] == "23.04"
+
+
 def test_a_block_for_a_change_outside_stays_for_the_person() -> None:
     executor, battery, now = _given_up()
     executor.state = replace(executor.state, blocked=f"changed_outside_spotnav:{LIMIT}", given_up=(LIMIT,))

@@ -228,8 +228,9 @@ class HandBack:
 
         Any other value than the one handed back is someone else's once it lasts `MIN_DIVERGENCE_S` (one reading may be
         a glitch). A role that cannot be read has its time counted again, for `LATE_UNREAD_S` at most (one idle as its
-        switch is off counts as read, another entity than the one written as neither); one whose restore is watched
-        itself (`settle`) is left to that."""
+        switch is off counts as read, another entity than the one written as neither); one that landed and then cannot
+        be read, in any of these ways, is kept for `LATE_UNREAD_S` on end. One whose restore is watched itself
+        (`settle`) is left to that."""
         state = self.state
         if not state.late:
             return []
@@ -239,29 +240,36 @@ class HandBack:
         landed: dict[str, LateRow] = {}
         for name, row in state.late.items():
             over = now >= row.until and not row.seen
+            # One that landed has no such time, but is not kept for good where it cannot be read.
+            unread_since = row.unread_since or now
+            gone = (now - unread_since).total_seconds() >= LATE_UNREAD_S if row.seen else over
+            away = replace(row, unread_since=unread_since) if row.seen else row
             try:
                 role = self.control.role(name)
             except KeyError:
                 role = None  # another variant's role (`use_variant`): not read while this one runs
             read = inputs.reads.get(name)
             if role is None or (read is not None and read.entity_id is not None and read.entity_id != row.entity_id):
-                if not over:
-                    keep[name] = row
+                if not gone:
+                    keep[name] = away
                 continue
             shown = None if read is None else read.state
             now_read = reading(role, shown)
             step = None if read is None else (read.step or role.step)
             if now_read is None:
                 unread = not (role.idle_when and shown in role.idle_when)
-                again = unread and (now - row.since).total_seconds() < LATE_UNREAD_S
+                again = unread and not row.seen and (now - row.since).total_seconds() < LATE_UNREAD_S
                 if again and (row.until - now).total_seconds() < LATE_S / 2:
                     # Not at every look: each change is stored.
                     keep[name] = replace(row, until=now + timedelta(seconds=LATE_S))
-                elif again or not over:
-                    keep[name] = row
-            elif over:
+                elif again or not gone:
+                    keep[name] = away
                 continue
-            elif name in state.settle:
+            if row.unread_since is not None:
+                row = replace(row, unread_since=None)
+            if over:
+                continue
+            if name in state.settle:
                 keep[name] = row
             elif same(row.wrote, now_read, step):
                 if free:

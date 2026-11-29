@@ -155,6 +155,8 @@ class LateRow:
     seen: bool = False
     #: Since when it reads a value that is neither (someone else's once it lasts `MIN_DIVERGENCE_S`); not stored.
     other_since: datetime | None = None
+    #: Since when one that landed (`seen`) cannot be read (dropped after `LATE_UNREAD_S`); not stored.
+    unread_since: datetime | None = None
 
     def as_list(self) -> list[Any]:
         return [
