@@ -723,6 +723,7 @@ false
 "adapter.current._pause_count": "<fn>",
 "adapter.current._paused": "<fn>",
 "adapter.current._sent_again": false,
+"adapter.current._sent_amps": null,
 "adapter.current._sent_at": null,
 "adapter.current._suspect": false,
 "adapter.current._written_at": null,
