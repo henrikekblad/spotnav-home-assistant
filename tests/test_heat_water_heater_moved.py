@@ -271,10 +271,15 @@ async def test_an_old_switch_that_never_takes_its_on_does_not_hold_the_new_one_u
     devices.add(NEW, "off")
     devices.ignore.add(HEATER)
     _choose(hass, site, NEW)
-    for minute in range(1, 11):
-        await heater.async_look(at + minute * MIN)
-    assert heater.entity == NEW and not heater.held_off
-    assert 3 <= len(devices.writes(HEATER)) <= 5 and devices.writes(NEW) == []
+    await heater.async_look(at + MIN)
+    assert heater.entity == NEW and not heater.held_off, "taken up at once"
+    assert len(devices.writes(HEATER)) == 1
+    await heater.async_look(at + 2 * MIN)
+    assert len(devices.writes(HEATER)) == 1
+    await heater.async_look(at + 3 * MIN)
+    assert len(devices.writes(HEATER)) == 2, "soon tried once more"
+    await heater.async_look(at + 10 * MIN)
+    assert len(devices.writes(HEATER)) == 2
     # Still tried, not at every look, and not for ever.
     moment = at + 11 * MIN
     while moment < at + 8 * DAY:
@@ -284,6 +289,63 @@ async def test_an_old_switch_that_never_takes_its_on_does_not_hold_the_new_one_u
     assert 100 < count < 400 and devices.writes(NEW) == [] and heater.stored()["owed"] == []
     await heater.async_look(moment + H)
     assert len(devices.writes(HEATER)) == count
+
+
+@pytest.mark.parametrize("step", [-3 * DAY, 9 * DAY])
+async def test_a_step_of_the_clock_neither_ends_what_is_owed_nor_holds_it_up(
+    hass: HomeAssistant, freezer: Any, step: timedelta
+) -> None:
+    site, heater, devices, at = await _held_off(hass, freezer)
+    devices.ignore.add(HEATER)
+    _choose(hass, site, None)
+    for minute in range(1, 5):
+        await heater.async_look(at + minute * MIN)
+    devices.set(HEATER, "unavailable")
+    now = at + 5 * MIN + step
+    for minute in range(20):
+        await heater.async_look(now + minute * MIN)
+    assert len(heater.stored()["owed"]) == 1
+    devices.ignore.clear()
+    devices.set(HEATER, "off")
+    count = len(devices.calls)
+    for minute in range(20, 56):
+        await heater.async_look(now + minute * MIN)
+    assert len(devices.calls) == count + 1 and devices.state(HEATER) == "on" and heater.stored()["owed"] == []
+
+
+async def test_an_entity_without_a_registry_entry_replaced_under_its_id_is_taken_for_the_old_one(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A known limit (`loads/entity_ref.py`): the id is all there is to know it by."""
+    site, heater, devices, at = await _held_off(hass, freezer, registered=False)
+    _gone(hass, devices, HEATER)
+    await heater.async_look(at + MIN)
+    devices.add(HEATER, "off")
+    _register(hass, HEATER, "ny")
+    _choose(hass, site, HEATER, control=False)
+    await heater.async_look(at + 2 * MIN)
+    assert devices.calls == [("switch.turn_on", HEATER, "on")]
+    assert heater.rules.kept.last_full is not None and heater.stored()["owed"] == []
+
+
+@pytest.mark.parametrize("control", [True, False])
+async def test_a_state_already_stuck_on_a_lost_id_in_3_0_0b10_lets_the_control_go_on(
+    hass: HomeAssistant, freezer: Any, control: bool
+) -> None:
+    site, heater, devices, at = await _held_off(hass, freezer)
+    kept = heater.stored()
+    fresh = _restarted(hass, heater)
+    fresh.restore({key: kept[key] for key in kept if key not in ("registry_id", "owed")})
+    _gone(hass, devices, HEATER)
+    devices.add(NEW, "off")
+    _register(hass, NEW, "ny")
+    _choose(hass, site, NEW, control=control)
+    for minute in range(1, 26 * 60, 10):
+        await fresh.async_look(at + minute * MIN)
+    assert fresh.entity == NEW and [item["entity"] for item in fresh.stored()["owed"]] == [HEATER]
+    assert devices.writes(HEATER) == []
+    # With control on its own rules turn it on; without, nothing says it is the same one, and it is not written.
+    assert (("switch.turn_on", NEW, "on") in devices.calls) is control and (control or devices.calls == [])
 
 
 async def test_an_on_owed_is_still_tried_after_a_long_time_down(hass: HomeAssistant, freezer: Any) -> None:
