@@ -4,12 +4,14 @@ charge): the answer's shape, the same by the site's own id, and the refusals."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.spotnav.api.plan import websocket_get_plan
+from custom_components.spotnav.api.plan import _house, websocket_get_plan
 from custom_components.spotnav.site.plan_view import HOUR_KEYS, LOAD_KEYS, PLAN_KEYS
 from .helpers import answers_of
 
@@ -147,3 +149,18 @@ async def test_the_plan_steps_back_into_the_decision_history(hass: HomeAssistant
     assert history["schema"] == 1 and len(history["hours"]) == 2 and history["open"]["hour"] == history["hours"][-1][0] + 1
     # The hour of the restart: its plan read at its start (0 minutes late), not after the restart.
     assert history["hours"][-1][history["hour_columns"].index("planned_at_min")] == 0
+
+
+@pytest.mark.parametrize("made", [True, False])
+def test_the_house_is_the_forecast_the_battery_plan_counts_on(made: bool) -> None:
+    """The battery's power is planned on the median, so the house beside it must be too: the shown forecast (p75 with
+    the in-day adjustment) made an import the plan does not have. Until a median is made, both use the shown one."""
+    start = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    shown = SimpleNamespace(by_hour=lambda: {start: 1.14})
+    median = SimpleNamespace(by_hour=lambda: {start: 0.74}) if made else None
+    house = SimpleNamespace(
+        forecast=shown, median=median, heat_delta=lambda _now: {start: 0.1}, basis="gross",
+        history=SimpleNamespace(gross_with_sun=lambda: True),
+    )
+    by_hour, _basis, sun_in_house = _house(SimpleNamespace(house_forecast=house), start)
+    assert by_hour == {start: pytest.approx(0.84 if made else 1.24)} and not sun_in_house
