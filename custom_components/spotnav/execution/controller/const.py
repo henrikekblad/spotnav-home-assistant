@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 # Defined beside the integration's other constants, so the planning reads them without loading the controller.
+from ..charger_outcomes import ASSIGN_RATE_LIMITED, ASSIGN_READ_FAILED, ASSIGN_TARGET_UNAVAILABLE, ASSIGN_WRITE_FAILED
 from ...const import (  # noqa: F401 - the controller's own names for them
     CURRENT_RANGE_DEFAULT_MAX_A,
     CURRENT_RANGE_MIN_A,
@@ -183,6 +184,12 @@ REGULATED_FLOORED = "held_at_floor"
 REGULATED_STOPPING = "stop_in_flight"
 #: The controller has shut down: nothing more is sent to its charger.
 REGULATED_SHUT_DOWN = "shut_down"
+
+#: The outcomes of a session start's current write that leave the charger at whatever it carried: refused by its write
+#: interval, failed, or the charge point or the number could not be read (`Start._capped_start_unlimited`).
+START_WRITE_NOT_TAKEN: Final = frozenset(
+    {ASSIGN_RATE_LIMITED, ASSIGN_WRITE_FAILED, ASSIGN_READ_FAILED, ASSIGN_TARGET_UNAVAILABLE}
+)
 
 #: A refused lowering the fuse needs reads what the charger carries at most this long (s, `_async_known_carried_a`):
 #: on OCPP that read is a service call, and no answer in time is a stop.
