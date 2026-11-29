@@ -154,14 +154,12 @@ class HoldPart:
         return any(held.holds() or held.late is not None for held in self.helds.values())
 
     def moved(self, device: Device | None) -> bool:
-        """Whether the settings no longer name the device the holds are on: another one, or none while something of
-        SpotNav's may be on it. The same one is kept with its entities' ids as they are now."""
-        if device is None:
-            if self.owes():
-                return self.device is not None
-            self.device, self.helds = None, {}
+        """Whether the settings name another device than the one the values here are on, or none. The same one is kept
+        with its entities' ids as they are now."""
+        if self.device is None:
+            self.device = device
             return False
-        same_one = device if self.device is None else self.device.follow(self.hass, device)
+        same_one = None if device is None else self.device.follow(self.hass, device)
         if same_one is not None:
             self.device = same_one
         return same_one is None

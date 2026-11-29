@@ -35,12 +35,16 @@ live step of the shed order (`offers`).
 
 **Another device, or none, in the settings** (`_follow`, before every look and the stop): what SpotNav held on the old
 one goes to a part of its own (`former`, kept), which hands it back at each look as at the opt-out, whatever the
-settings say now. A changed heat pump is handed back alone: the circulation goes on, and runs on for the old pump too
-(`PoolSpaControl.former_runs_on`; a pump no longer chosen that cannot be read holds it on for `PUMP_UNREAD` at most). A
-changed circulation that is held takes the heat pump with it, so the order of the two is kept. Nothing is written to
-the new device for the old one's sake. An entity still being handed back is only watched if it is chosen again, by any
-of the loads (`_watched`). What cannot be handed back (not reachable, or not taken) is tried for `FORMER_FOR`, then
-let go and logged.
+settings say now, for `FORMER_FOR` at most (then let go and logged). Nothing is written to the new device for the old
+one's sake. An entity still being handed back is only watched if it is chosen again, by any of the loads (`_watched`).
+Each of the pool's two devices goes alone, and the one that stays keeps its hold and its rules:
+
+* An old heat pump is never started: where SpotNav holds it off and the person's value is heat, it is left off
+  (logged once). One SpotNav runs is turned off. The circulation that stays runs on for it, also where its heat is the
+  person's own and nothing is written to it (`runs_on_for_another`): until it has been off for the run-on, for
+  `FORMER_FOR` at most, and `PUMP_UNREAD` from its last reading where it cannot be read.
+* An old circulation goes back to the person's value only after the run-on of the heat pump it ran for, within the same
+  limits. The heat pump goes on under the new one, whose interlock protects it.
 
 **The shed order** (`site/shed_order.py`): a live step of the pool's heat pump, the circulation beyond the day's need
 (taking the heat pump with it), the spa's idle heat, a booked bath or a sauna session turns that load off for the step;
@@ -73,7 +77,7 @@ from ..heat.config import HeatConfig
 from ..sauna.config import SaunaConfig
 from ..spa.config import SpaConfig
 from ..loads.entity_ref import Device
-from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, Held, READ_BACK_CLOUD, READ_BACK_LOCAL, Value, same
+from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, Held, Lapse, READ_BACK_CLOUD, READ_BACK_LOCAL, Value, same
 from ..loads.hold_part import (
     HOME_RETRY,
     REASON_AUTOMATION,
@@ -138,8 +142,10 @@ REASON_RESTORE_WAITS: Final = "restore_waits"
 STALE_PLAN: Final = timedelta(minutes=5)
 #: How long a device no longer chosen is handed back (tried again while it cannot be reached, or does not take it).
 FORMER_FOR: Final = timedelta(days=7)
-#: How long a heat pump no longer chosen that cannot be read holds the circulation on.
+#: How long a heat pump no longer chosen that cannot be read holds the circulation on, from its last reading, and at
+#: least how long after a start or a step of the clock.
 PUMP_UNREAD: Final = timedelta(days=1)
+PUMP_GRACE: Final = timedelta(hours=1)
 
 KEY_CIRC: Final = "circulation"
 KEY_HP: Final = "heat_pump"
@@ -248,11 +254,12 @@ class PoolPart:
         self.hp_holds: bool | None = None
         self.hp_idle_at: datetime | None = None
         self.pump_not_ours = False
-        #: Since when the pool is no longer chosen (a `Former`'s part), `None` for the chosen one.
-        self.left_at: datetime | None = None
-        # Kept: the dial last written to the pump (°C), and whether SpotNav controlled the pump (how its running is
-        # told, `_see`).
+        #: No longer chosen (a `Former`'s part).
+        self.left = False
+        # Kept: the dial last written to the pump (°C), since when the pump cannot be read, and whether SpotNav
+        # controlled it (how its running is told, `_see`: one only watched may stand in heat all summer, idle).
         self.dial_written: float | None = None
+        self.hp_unread: Lapse | None = None
         self.controls_pump = False
 
     def stored(self) -> dict[str, Any]:
@@ -261,6 +268,7 @@ class PoolPart:
             "heat_pump": self.hp.stored(),
             "dial_written": self.dial_written,
             "controls_pump": self.controls_pump,
+            "hp_unread": None if self.hp_unread is None else self.hp_unread.since.isoformat(),
         }
 
     def restore(self, raw: Any) -> None:
@@ -270,15 +278,17 @@ class PoolPart:
         self.hp.restore(raw.get("heat_pump"))
         self.dial_written = finite_number(raw.get("dial_written"))
         self.controls_pump = raw.get("controls_pump") is True
+        unread = aware_instant(raw.get("hp_unread"))
+        self.hp_unread = None if unread is None else Lapse(unread)
 
     # ---- another device in the settings
 
     def parts(self) -> tuple[HoldPart, ...]:
         return (self.hp, self.circ)
 
-    def follow(self, pool: PoolConfig | None) -> PoolPart | None:
-        """The part that hands the old device or devices back, where the settings name another one or none (see the
-        module)."""
+    def follow(self, pool: PoolConfig | None, now: datetime) -> PoolPart | None:
+        """The part that hands the old device or devices back, or waits for the old heat pump's run-on, where the
+        settings name another one or none (see the module)."""
         circ = pump = None
         if pool is not None and pool.circulation_id is not None:
             circ = Device.of(self.hass, "switch", entity_id=pool.circulation_id)
@@ -292,21 +302,42 @@ class PoolPart:
         old = None
         if circ_moved or pump_moved:
             old = PoolPart(self.control)
+            old.left = True
             old.controls_pump = self.controls_pump or self.hp.owes()
-            for name in ("hp_on_since", "hp_off_since", "hp_stopped_at", "hp_idle_at", "hp_holds", "has_pump"):
+            for name in ("hp_on_since", "hp_off_since", "hp_stopped_at", "hp_idle_at", "hp_holds", "hp_unread"):
                 setattr(old, name, getattr(self, name))
+            # Each is read for the other's sake, also where it stays.
             old.circ.device, old.hp.device = self.circ.device, self.hp.device
-            if pump_moved or (circ_moved and self.circ.owes()):
-                old.hp = self.hp.leave(pump if pump_moved else self.hp.device)
-                self.dial_written = None
             if pump_moved:
-                self.hp_on_since = self.hp_off_since = None
+                old.hp = self.hp.leave(pump)
+                old._never_start(now)
+                self.dial_written = self.hp_on_since = self.hp_off_since = self.hp_unread = None
             if circ_moved:
                 old.circ = self.circ.leave(circ)
                 self.circ_on_since = self.circ_off_since = self.circ_stopped_at = None
+            found = old.own_config()
+            old._see(found, now)
+            runs_on = pump_moved and not circ_moved and old.pump_runs_on(now, found)
+            if not runs_on and not any(part.owes() for part in old.parts()):
+                old = None
         if pool is not None:
             self.controls_pump = pool.control_heat_pump
-        return old if old is not None and any(part.owes() for part in old.parts()) else None
+        return old
+
+    def _never_start(self, now: datetime) -> None:
+        """A heat pump no longer chosen: off is what it is handed back to, whatever the person's value was, as nothing
+        starts the circulation for it any more."""
+        held = self.hp.helds.get(KEY_HP)
+        if held is None or not (held.holds() or held.late is not None):
+            return
+        if held.person not in (None, "off") and self.hp.device is not None:
+            entities = ", ".join(self.hp.device.ids(self.hass).values())
+            self.control.log(now, self.hp.name, "left_off", person=held.person)
+            _LOGGER.warning("SpotNav pool heat pump: %s is no longer chosen and is not started again", entities)
+        held.person = "off"
+        if held.pending is not None and held.pending.value != "off":
+            # The person's heat was on its way back: turned off if it shows, also late.
+            held.pending.home = False
 
     def circulation_now(self) -> str | None:
         """The id now of the circulation the holds are for."""
@@ -321,14 +352,6 @@ class PoolPart:
                 pump = PoolHeatPump(entity_id, self.hp.device.how, ids.get("switch_id"), ids.get("number_id"))
         return PoolConfig(heat_pump=pump, circulation_id=self.circulation_now(), control_heat_pump=self.controls_pump)
 
-    def leaving(self) -> set[str]:
-        """The entities being handed back: the heat pump too while a circulation held waits for its run-on."""
-        circ = self.circ.owes()
-        found = set() if not circ or self.circ.device is None else set(self.circ.device.ids(self.hass).values())
-        if self.hp.device is not None and (circ or self.hp.owes()):
-            found.update(self.hp.device.ids(self.hass).values())
-        return found
-
     async def async_leave(self, now: datetime) -> bool:
         """One look at devices no longer chosen: handed back, the heat pump first, as at the opt-out. `True` once
         nothing of SpotNav's is on them or may still show, and the heat pump's run-on is over."""
@@ -336,10 +359,14 @@ class PoolPart:
         self._observe(now, pool)
         await self._async_exit(now, pool)
         if not self.hp.owes() and not self.pump_runs_on(now, pool):
-            # Handed back and run on for: what it does from here on (under another circulation) holds nothing here.
+            # Run on for: what it does from here on (under another circulation) holds nothing here.
             self.hp.device, self.hp.helds = None, {}
-        resting = self.hp_off_since is not None and now - self.hp_off_since < timedelta(minutes=RUN_ON_MIN)
-        return not resting and not any(part.owes() for part in self.parts())
+        waited_for = self.hp.device is not None and self.control.shares_circulation(self)
+        return not waited_for and not any(part.owes() for part in self.parts())
+
+    def settling(self, now: datetime) -> bool:
+        """Whether the heat pump just went off: its run-on is never cut short."""
+        return self.hp_off_since is not None and self.pump_runs_on(now, self.own_config())
 
     # ---- reads
 
@@ -433,8 +460,8 @@ class PoolPart:
         `RUN_ON_MIN` ago. A heat pump SpotNav controls runs while its mode is not off; one it does not control runs
         while its `hvac_action` says so, and only a stop seen starts its run-on (review S2). An unreadable pump counts
         as running unless its last reading was off for the run-on (review B4), one no longer chosen for `PUMP_UNREAD`
-        at most. A heat pump no longer chosen that this circulation ran for counts too."""
-        return self.pump_runs_on(now, pool) or self.control.former_runs_on(self, now)
+        from its last reading at most. Another part's heat pump that this circulation runs for counts too."""
+        return self.pump_runs_on(now, pool) or self.control.runs_on_for_another(self, now)
 
     def pump_runs_on(self, now: datetime, pool: PoolConfig | None) -> bool:
         """`_run_on` of this part's own heat pump."""
@@ -444,7 +471,7 @@ class PoolPart:
             return True
         run_on = timedelta(minutes=RUN_ON_MIN)
         if self.hp_holds is None and self.has_pump:
-            if self.left_at is not None and now - self.left_at >= PUMP_UNREAD:
+            if self.left and self.hp_unread is not None and self.hp_unread.over(now, PUMP_UNREAD, PUMP_GRACE):
                 return False
             return not (self.hp_off_since is not None and now - self.hp_off_since >= run_on)
         controlled = pool is not None and pool.control_heat_pump
@@ -469,6 +496,11 @@ class PoolPart:
         self.hp_read = hp_read
         pump = pool.heat_pump
         self.has_pump = pump is not None
+        if hp_read is not None or pump is None:
+            self.hp_unread = None
+        else:
+            self.hp_unread = self.hp_unread or Lapse(now)
+            self.hp_unread.look(now)
         if hp_read is not None and hp_read != "off":
             self.hp_on_since = self.hp_on_since or now
         elif hp_read is not None:
@@ -859,9 +891,7 @@ class Former:
 
     kind: str
     part: PoolPart | DeadlinePart
-    since: datetime
-    #: Memory only: its first look since the start.
-    seen: datetime | None = None
+    lapse: Lapse
 
 
 class PoolSpaControl:
@@ -914,7 +944,7 @@ class PoolSpaControl:
             "spa": self.spa.stored(),
             "sauna": self.sauna.stored(),
             "former": [
-                {"kind": item.kind, "since": item.since.isoformat(), "kept": item.part.stored()} for item in self.former
+                {"kind": item.kind, "since": item.lapse.since.isoformat(), "kept": item.part.stored()} for item in self.former
             ],
         }
 
@@ -988,8 +1018,8 @@ class PoolSpaControl:
                 _LOGGER.warning("SpotNav pool and spa control: a %s no longer chosen could not be told; let go", kind)
                 continue
             if isinstance(part, PoolPart):
-                part.left_at = since
-            self.former.append(Former(kind, part, since))
+                part.left = True
+            self.former.append(Former(kind, part, Lapse(since)))
 
     # ---- devices no longer chosen
 
@@ -999,44 +1029,53 @@ class PoolSpaControl:
         self._followed = config
         for kind, old in (
             ("sauna", self.sauna.follow(config.sauna)),
-            ("pool", self.pool.follow(config.pool)),
+            ("pool", self.pool.follow(config.pool, now)),
             ("spa", self.spa.follow(config.spa)),
         ):
             if old is None:
                 continue
-            if isinstance(old, PoolPart):
-                old.left_at = now
-            self.former.append(Former(kind, old, now))
+            self.former.append(Former(kind, old, Lapse(now)))
             self.log(now, kind, "no_longer_chosen")
-            _LOGGER.info("SpotNav %s: %s is no longer chosen; handing it back", kind, _entities(old))
+            _LOGGER.info("SpotNav %s: no longer chosen; handed back: %s", kind, _entities(old) or "nothing held")
 
     async def _async_former(self, item: Former, now: datetime) -> None:
-        item.seen = item.seen or now
-        # However long Home Assistant was down, its integration has time to come up.
-        over = now - item.since >= FORMER_FOR and now - item.seen >= HOME_RETRY
-        done = False
+        item.lapse.look(now)
+        over = item.lapse.over(now, FORMER_FOR, HOME_RETRY)
+        done, ended = False, over
         try:
             done = await item.part.async_leave(now)
+            # What its last look set off is seen to its end.
+            busy = self._pending(item.part.parts()) or (isinstance(item.part, PoolPart) and item.part.settling(now))
+            ended = done or (over and not busy)
         finally:
-            if done or over:
+            if ended:
                 self.former.remove(item)
         if done:
             self.log(now, item.kind, "handed_back_old")
-        elif over:
+        elif ended and (left := _entities(item.part)):
             _LOGGER.warning(
                 "SpotNav %s: %s, no longer chosen, could not be handed back; check what it is set to",
                 item.kind,
-                _entities(item.part),
+                left,
             )
 
-    def former_runs_on(self, asking: PoolPart, now: datetime) -> bool:
-        """Whether a heat pump no longer chosen still needs the circulation of [asking]."""
-        circulation = asking.circulation_now()
-        for item in self.former:
-            part = item.part
-            if part is asking or not isinstance(part, PoolPart) or part.circulation_now() != circulation:
-                continue
-            pool = part.own_config()
+    def _sharing(self, asking: PoolPart) -> list[tuple[PoolPart, PoolConfig]]:
+        """The other pool parts, chosen or not, on the circulation of [asking], with their settings."""
+        chosen = None if self._followed is None else self._followed.pool
+        former = [(item.part, item.part.own_config()) for item in self.former if isinstance(item.part, PoolPart)]
+        return [
+            (part, pool)
+            for part, pool in ((self.pool, chosen), *former)
+            if part is not asking and pool is not None and part.circulation_now() == asking.circulation_now()
+        ]
+
+    def shares_circulation(self, asking: PoolPart) -> bool:
+        """Whether another part may still turn off the circulation of [asking]."""
+        return any(part is self.pool or part.circ.owes() for part, _pool in self._sharing(asking))
+
+    def runs_on_for_another(self, asking: PoolPart, now: datetime) -> bool:
+        """Whether the heat pump of another part, chosen or not, needs the circulation of [asking]."""
+        for part, pool in self._sharing(asking):
             part._see(pool, now)
             if part.pump_runs_on(now, pool):
                 return True
@@ -1044,19 +1083,22 @@ class PoolSpaControl:
 
     def _watched(self, entities: tuple[str | None, ...]) -> bool:
         """Whether one of `entities` is still being handed back: its load only watches until that is done."""
-        return any(not item.part.leaving().isdisjoint(entities) for item in self.former)
+        return any(
+            entity_id in entities
+            for item in self.former
+            for part in item.part.parts()
+            if part.owes() and part.device is not None
+            for entity_id in part.device.ids(self.hass).values()
+        )
 
     def _deadline_block[T: (SpaConfig, SaunaConfig)](self, block: T | None) -> T | None:
         return replace(block, control=False) if block is not None and self._watched((block.entity_id,)) else block
 
     def _pool_block(self, pool: PoolConfig | None) -> PoolConfig | None:
-        if pool is None:
-            return None
-        if self._watched((pool.circulation_id,)):
-            return replace(pool, control_heat_pump=False, control_circulation=False)
-        pump = pool.heat_pump
-        if pump is not None and self._watched((pump.entity_id, pump.switch_id, pump.number_id)):
-            return replace(pool, control_heat_pump=False)
+        if pool is not None and self._watched((pool.circulation_id,)):
+            pool = replace(pool, control_circulation=False)
+        if pool is not None and (pump := pool.heat_pump) and self._watched((pump.entity_id, pump.switch_id, pump.number_id)):
+            pool = replace(pool, control_heat_pump=False)
         return pool
 
     # ---- life cycle

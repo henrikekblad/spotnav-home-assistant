@@ -184,10 +184,6 @@ class DeadlinePart:
             return None
         return (SpaConfig if self.kind == "spa" else SaunaConfig)(entity_id, device.how)
 
-    def leaving(self) -> set[str]:
-        """The entities being handed back."""
-        return set(self.part.device.ids(self.hass).values()) if self.part.owes() and self.part.device is not None else set()
-
     async def async_leave(self, now: datetime) -> bool:
         """One look at a device no longer chosen: handed back, as at the opt-out. `True` once nothing of SpotNav's is
         on it or may still show."""

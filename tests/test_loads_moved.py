@@ -6,6 +6,7 @@ fake service; nothing reaches a device."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -16,9 +17,11 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav import entity_renames
 from custom_components.spotnav.const import CONF_HEAT
+from custom_components.spotnav.loads import hold_part
 from custom_components.spotnav.loads.hold_part import STATE_OFF
 from custom_components.spotnav.pool.control import PoolSpaControl
 from custom_components.spotnav.runtime import site_controller_for
+from custom_components.spotnav.spa.control import DeadlinePart
 
 from .pool_spa_fakes import H, MIN, NOW, S, Devices, looks, make_control
 from .test_api_pool_spa import _site as _real_site
@@ -453,43 +456,67 @@ async def test_the_circulation_waits_a_day_at_most_for_an_old_heat_pump_that_can
     assert devices.writes(PUMP) == PUMP_HOME
 
 
-async def test_an_old_circulation_out_of_reach_does_not_hold_the_heat_pump_up(hass: HomeAssistant) -> None:
+async def test_an_old_circulation_back_in_reach_does_not_wait_for_a_heat_pump_it_ran_on_for(hass: HomeAssistant) -> None:
     devices, control, shadow, last = await _pool_on(hass)
     devices.add(NEW_CIRC, "on")
     devices.set(CIRC, "unavailable")
     shadow.raw = _pool(circulation_id=NEW_CIRC, control_circulation=False, target_c=28.0)
     await looks(control, last + MIN, last + 5 * MIN)
-    assert devices.calls == PUMP_HOME
+    assert devices.calls == [], "the heat pump goes on"
+    shadow.pool_action("off")
     await looks(control, last + 6 * MIN, last + H, MIN)
-    # Handed back and run on for: started again under the new circulation, and the old one no longer waits for it.
-    assert devices.state(PUMP) == "heat" and control.pool.hp.held("heat_pump").person == "off"
+    shadow.pool_action("heat")
+    await looks(control, last + H + MIN, last + 2 * H, MIN)
+    assert [call[2] for call in devices.writes(PUMP)] == ["off", "heat"]
     control = await _restarted(control)
     devices.set(CIRC, "on")
-    await looks(control, last + H + MIN, last + H + 3 * MIN)
+    await looks(control, last + 2 * H + MIN, last + 2 * H + 3 * MIN)
     assert devices.writes(CIRC) == [("switch.turn_off", CIRC, "off")] and devices.writes(NEW_CIRC) == []
     assert control.former == []
 
 
 @pytest.mark.parametrize("restart", [False, True])
-@pytest.mark.parametrize("on", [False, True])
-async def test_another_circulation_hands_both_back_in_order_and_is_not_written(
-    hass: HomeAssistant, on: bool, restart: bool
+async def test_another_circulation_that_is_off_stops_the_heat_pump_and_the_old_one_runs_on(
+    hass: HomeAssistant, restart: bool
 ) -> None:
     devices, control, shadow, last = await _pool_on(hass)
-    devices.add(NEW_CIRC, "on" if on else "off")
+    devices.add(NEW_CIRC, "off")
     # As the settings write it: another circulation starts watched, the heat pump's opt-in stays.
     shadow.raw = _pool(circulation_id=NEW_CIRC, control_circulation=False, target_c=28.0)
     if restart:
         control = await _restarted(control)
     await control.async_look(last + MIN)
-    assert devices.calls == PUMP_HOME
+    assert devices.calls[0] == PUMP_HOME[0], "the new circulation's interlock (a restart hands it all back)"
     await looks(control, last + 90 * S, last + 5 * MIN + 30 * S)
     assert devices.writes(CIRC) == [], "the old circulation runs on for its heat pump"
     await looks(control, last + 6 * MIN, last + 9 * MIN)
     assert devices.writes(CIRC) == [("switch.turn_off", CIRC, "off")] and devices.writes(NEW_CIRC) == []
-    if not on:
-        assert devices.state(PUMP) == "off", "no heat without the new circulation"
-    assert control.former == []
+    assert devices.state(PUMP) == "off" and control.former == []
+
+
+async def test_a_circulation_chosen_again_before_it_is_handed_back_waits_for_the_chosen_heat_pump(
+    hass: HomeAssistant
+) -> None:
+    devices, control, shadow, last = await _pool_on(hass)
+    devices.add(NEW_CIRC, "on")
+    devices.ignore.add(CIRC)  # its off does not take
+    shadow.raw = _pool(circulation_id=NEW_CIRC, control_circulation=False, target_c=28.0)
+    shadow.pool_action("off")
+    last = await looks(control, last + MIN, last + 30 * MIN)
+    assert devices.writes(CIRC) and control.former[0].part.hp.device is None  # type: ignore[union-attr]
+    shadow.raw = _pool(target_c=28.0)
+    shadow.pool_action("heat")
+    last = await looks(control, last + 30 * S, last + 30 * MIN)
+    assert devices.state(PUMP) == "heat" and devices.state(CIRC) == "on"
+    devices.ignore.clear()
+    count = len(devices.writes(CIRC))
+    last = await looks(control, last + 30 * S, last + H)
+    assert len(devices.writes(CIRC)) == count, "never off under the heat pump"
+    shadow.pool_action("off")
+    await looks(control, last + 30 * S, last + 5 * MIN)
+    assert len(devices.writes(CIRC)) == count and devices.state(PUMP) == "off"
+    await looks(control, last + 6 * MIN, last + 20 * MIN)
+    assert devices.state(CIRC) == "off" and control.former == []
 
 
 async def test_a_heat_pump_no_longer_chosen_for_long_does_not_hold_the_circulation(hass: HomeAssistant) -> None:
@@ -504,20 +531,12 @@ async def test_a_heat_pump_no_longer_chosen_for_long_does_not_hold_the_circulati
     assert devices.calls == [*PUMP_HOME, ("switch.turn_off", CIRC, "off")] and control.former == []
 
 
-async def test_the_person_s_heat_waits_for_the_old_circulation(hass: HomeAssistant) -> None:
-    """The person had both on and SpotNav turned them off: at the hand-back the water moves first."""
-    devices = _devices(hass, mode="heat", circ="on", setpoint=27.0)
-    control, shadow, _order = make_control(hass, _pool())
-    shadow.pool_action("heat")
-    last = await looks(control, NOW, NOW + 40 * MIN)
-    shadow.pool_action("off")
-    last = await looks(control, last + MIN, last + 20 * MIN)
-    assert devices.state(PUMP) == "off" and devices.state(CIRC) == "off"
-    devices.calls.clear()
+async def test_a_removed_pool_s_circulation_comes_back_and_its_heat_pump_is_left_off(hass: HomeAssistant) -> None:
+    """The person had both on and SpotNav turned them off."""
+    devices, control, shadow, last = await _pool_off(hass, "off")
     shadow.raw = {}
     await looks(control, last + MIN, last + 5 * MIN)
-    assert devices.calls == [("switch.turn_on", CIRC, "on"), ("climate.set_hvac_mode", PUMP, "heat")]
-    assert not control.holds_any()
+    assert devices.calls == [("switch.turn_on", CIRC, "on")] and control.former == []
 
 
 async def test_a_person_s_change_to_the_old_pool_is_left_alone(hass: HomeAssistant) -> None:
@@ -528,6 +547,256 @@ async def test_a_person_s_change_to_the_old_pool_is_left_alone(hass: HomeAssista
     await looks(control, last + MIN, last + 20 * MIN)
     assert devices.calls == [("climate.set_temperature", PUMP, 26.0)], "only the setpoint still read SpotNav's"
     assert control.former == []
+
+
+async def _pool_off(hass: HomeAssistant, plan: str) -> tuple[Devices, PoolSpaControl, Any, datetime]:
+    """The person had the heat pump and the circulation on; SpotNav turned off what [plan] does not run."""
+    devices = _devices(hass, mode="heat", circ="on", setpoint=27.0)
+    _register(hass, PUMP, "pump")
+    _register(hass, CIRC, "cirk")
+    control, shadow, _order = make_control(hass, _pool())
+    shadow.pool_action("heat")
+    last = await looks(control, NOW, NOW + 40 * MIN)
+    assert devices.calls == []
+    if plan != "heat":
+        shadow.pool_action(plan)
+        last = await looks(control, last + MIN, last + 20 * MIN)
+        assert devices.state(PUMP) == "off" and control.pool.hp.held("heat_pump").person == "heat"
+    assert devices.state(CIRC) == ("off" if plan == "off" else "on")
+    devices.calls.clear()
+    return devices, control, shadow, last
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("how", ["removed", "another"])
+async def test_the_person_s_heat_is_never_started_on_a_heat_pump_no_longer_chosen(
+    hass: HomeAssistant, caplog: Any, how: str, restart: bool
+) -> None:
+    devices, control, shadow, last = await _pool_off(hass, "filter")
+    _new_pump(devices)
+    devices.set(NEW_PUMP, hvac_action="off")
+    pump = None if how == "removed" else {"entity_id": NEW_PUMP}
+    shadow.raw = _pool(heat_pump=pump, control_heat_pump=False)
+    if restart:
+        control = await _restarted(control)
+    await looks(control, last + MIN, last + 10 * MIN)
+    shadow.pool_action("off")
+    await looks(control, last + 11 * MIN, last + 90 * MIN)
+    assert devices.calls == [("switch.turn_off", CIRC, "off")], "never off under a heat pump it started"
+    assert devices.state(PUMP) == "off" and control.former == []
+    assert caplog.text.count("is not started again") == 1
+
+
+@pytest.mark.parametrize("person", ["heat", "off"])
+async def test_a_heat_pump_spotnav_runs_is_turned_off_whatever_the_person_s_value(
+    hass: HomeAssistant, person: str
+) -> None:
+    devices, control, shadow, last = await (_pool_off(hass, "filter") if person == "heat" else _pool_on(hass))
+    shadow.pool_action("heat")
+    last = await looks(control, last + MIN, last + 40 * MIN)
+    assert devices.state(PUMP) == "heat" and control.pool.hp.held("heat_pump").person == person
+    devices.calls.clear()
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    shadow.pool_action("off")
+    await looks(control, last + MIN, last + 5 * MIN + 30 * S)
+    assert devices.writes(PUMP)[0] == ("climate.set_hvac_mode", PUMP, "off") and devices.state(PUMP) == "off"
+    assert devices.writes(CIRC) == []
+    await looks(control, last + 7 * MIN, last + 9 * MIN)
+    assert devices.writes(CIRC) == [("switch.turn_off", CIRC, "off")] and devices.state(PUMP) == "off"
+
+
+async def test_the_person_s_heat_on_its_way_back_when_another_is_chosen_is_turned_off_where_it_shows(
+    hass: HomeAssistant
+) -> None:
+    devices, control, shadow, last = await _pool_off(hass, "filter")
+    devices.ignore.add(PUMP)
+    shadow.raw = _pool(control_heat_pump=False)
+    await control.async_look(last + MIN)
+    assert devices.calls == [("climate.set_hvac_mode", PUMP, "heat")]
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    await looks(control, last + 90 * S, last + 10 * MIN)
+    devices.ignore.clear()
+    devices.set(PUMP, "heat")
+    await looks(control, last + 11 * MIN, last + 12 * MIN)
+    assert [call[2] for call in devices.writes(PUMP)] == ["heat", "off"] and devices.state(PUMP) == "off"
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_the_heat_pump_goes_on_under_the_new_circulation_while_the_old_one_is_out_of_reach(
+    hass: HomeAssistant, restart: bool
+) -> None:
+    devices, control, shadow, last = await _pool_off(hass, "off")
+    devices.add(NEW_CIRC, "on")
+    devices.set(CIRC, "unavailable")
+    shadow.raw = _pool(circulation_id=NEW_CIRC, control_circulation=False)
+    if restart:
+        control = await _restarted(control)
+    shadow.pool_action("heat")
+    await looks(control, last + MIN, last + H, MIN)
+    assert devices.state(PUMP) == "heat", "its hold and its control stay with the chosen pool"
+    assert devices.writes(CIRC) == [] and devices.writes(NEW_CIRC) == []
+    devices.set(NEW_CIRC, "off")
+    await control.async_look(last + H + MIN)
+    assert devices.state(PUMP) == "off", "the interlock is the new circulation's"
+    assert control.pool.hp.held("heat_pump").person == "heat"
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_the_old_circulation_waits_for_the_heat_pump_that_stays(hass: HomeAssistant, restart: bool) -> None:
+    """The person's value is heat, SpotNav holds it on again, and only the circulation changes."""
+    devices, control, shadow, last = await _pool_off(hass, "off")
+    # The person has the circulation off by now, and SpotNav runs both.
+    devices.set(CIRC, "off")
+    control.pool.circ.helds.clear()
+    shadow.pool_action("heat")
+    last = await looks(control, last + MIN, last + 40 * MIN)
+    assert devices.state(PUMP) == "heat" and control.pool.circ.held("circulation").person == "off"
+    devices.calls.clear()
+    devices.add(NEW_CIRC, "on")
+    shadow.raw = _pool(circulation_id=NEW_CIRC, control_circulation=False)
+    if restart:
+        control = await _restarted(control)
+    await looks(control, last + MIN, last + 60 * MIN)
+    assert devices.calls == [], "the heat pump runs on, and so does the old circulation"
+    shadow.pool_action("off")
+    off = last + 61 * MIN
+    await looks(control, off, off + 5 * MIN)
+    assert devices.calls == [("climate.set_hvac_mode", PUMP, "off")]
+    await looks(control, off + 6 * MIN, off + 8 * MIN)
+    assert devices.calls[1:] == [("switch.turn_off", CIRC, "off")] and control.former == []
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("how", ["removed", "another"])
+async def test_the_circulation_runs_on_for_the_person_s_own_heat_on_the_old_heat_pump(
+    hass: HomeAssistant, how: str, restart: bool
+) -> None:
+    devices, control, shadow, last = await _pool_off(hass, "heat")
+    assert not control.holds_any()
+    _new_pump(devices)
+    devices.set(NEW_PUMP, hvac_action="off")
+    pump = None if how == "removed" else {"entity_id": NEW_PUMP}
+    if restart:
+        await control.async_save()
+    shadow.raw = _pool(heat_pump=pump, control_heat_pump=False)
+    if restart:
+        control = await _restarted(control)
+    shadow.pool_action("off")
+    await looks(control, last + MIN, last + 3 * H, MIN)
+    assert devices.calls == [], "the old heat pump heats: its water still moves"
+    devices.set(PUMP, "off")
+    off = last + 3 * H + MIN
+    await looks(control, off, off + 4 * MIN + 30 * S)
+    assert devices.calls == []
+    await looks(control, off + 5 * MIN, off + 7 * MIN)
+    assert devices.calls == [("switch.turn_off", CIRC, "off")] and control.former == []
+
+
+async def test_a_heat_pump_of_the_person_s_holds_the_circulation_a_week_at_most(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    devices, control, shadow, last = await _pool_off(hass, "heat")
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    shadow.pool_action("off")
+    await looks(control, last + MIN, last + 7 * DAY - H, 30 * MIN)
+    assert devices.calls == []
+    await looks(control, last + 7 * DAY, last + 7 * DAY + 2 * H, 30 * MIN)
+    assert devices.calls == [("switch.turn_off", CIRC, "off")] and control.former == []
+    assert "could not be handed back" not in caplog.text, "nothing of SpotNav's was on it"
+
+
+async def test_the_day_for_an_unreadable_old_heat_pump_counts_from_its_last_reading_not_from_the_change(
+    hass: HomeAssistant
+) -> None:
+    devices, control, shadow, last = await _pool_on(hass)
+    devices.set(PUMP, "unavailable")
+    await looks(control, last + MIN, last + 10 * H, 10 * MIN)
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    shadow.pool_action("off")
+    await looks(control, last + 10 * H + MIN, last + 23 * H, 10 * MIN)
+    control = await _restarted(control)
+    await looks(control, last + 23 * H, last + 24 * H, 10 * MIN)
+    assert devices.calls == []
+    await looks(control, last + 24 * H + 10 * MIN, last + 26 * H, 10 * MIN)
+    assert devices.calls == [("switch.turn_off", CIRC, "off")]
+
+
+async def test_an_old_heat_pump_that_read_until_now_still_has_its_whole_day(hass: HomeAssistant) -> None:
+    devices, control, shadow, last = await _pool_on(hass)
+    devices.ignore.add(PUMP)  # its off does not take
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    shadow.pool_action("off")
+    await looks(control, last + MIN, last + 30 * H, 10 * MIN)
+    assert devices.writes(CIRC) == []
+    devices.set(PUMP, "unavailable")
+    await looks(control, last + 30 * H, last + 53 * H, 10 * MIN)
+    assert devices.writes(CIRC) == []
+    await looks(control, last + 54 * H, last + 56 * H, 10 * MIN)
+    assert devices.writes(CIRC) == [("switch.turn_off", CIRC, "off")]
+
+
+@pytest.mark.parametrize("step", [-3 * DAY, 9 * DAY])
+async def test_a_step_of_the_clock_neither_ends_the_hand_back_nor_holds_it_up(hass: HomeAssistant, step: timedelta) -> None:
+    """A forward step (a machine without a clock of its own) is no time passed; after one back nothing waits for it."""
+    devices, control, shadow, last = await _pool_on(hass)
+    devices.set(PUMP, "unavailable")
+    shadow.raw = _pool(heat_pump=None, control_heat_pump=False)
+    shadow.pool_action("off")
+    await looks(control, last + MIN, last + 5 * MIN)
+    now = last + 5 * MIN + step
+    await looks(control, now, now + 9 * MIN)
+    assert devices.calls == [] and len(control.former) == 1, "its whole time again for its integration to come up"
+    devices.set(PUMP, "heat")
+    await looks(control, now + 10 * MIN, now + 12 * MIN)
+    assert devices.calls == PUMP_HOME
+    await looks(control, now + 13 * MIN, now + 18 * MIN)
+    assert control.former == [] and devices.state(PUMP) == "off"
+    # Known (not changed here): after a step back the circulation's own shortest run waits for the clock.
+    assert devices.writes(CIRC) == ([] if step < timedelta(0) else [("switch.turn_off", CIRC, "off")])
+
+
+async def test_a_step_back_of_the_clock_does_not_put_the_week_off(hass: HomeAssistant) -> None:
+    devices, control, shadow = await _sauna_on(hass)
+    devices.set(SAUNA, "unavailable")
+    shadow.raw = {}
+    await control.async_look(NOW + 5 * MIN)
+    start = NOW - 30 * DAY
+    await looks(control, start, start + 7 * DAY + 2 * H, 30 * MIN)
+    assert control.former == []
+
+
+@pytest.mark.parametrize("how", ["hangs", "fails"])
+async def test_an_old_device_that_fails_does_not_hold_the_pool_and_the_spa_up(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    devices = _balboa(hass)
+    devices.add(SAUNA, "off", temperature=80, current_temperature=22, min_temp=40, max_temp=110, hvac_modes=["off", "heat"])
+    devices.add(CIRC, "off")
+    pool = _pool(heat_pump=None, control_heat_pump=False)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=22.0, session=NOW + 5 * H)
+    await looks(control, NOW, NOW + 2 * MIN)
+    assert devices.state(SAUNA) == "heat"
+    shadow.raw = {**pool, **_spa()}
+    shadow.pool_action("filter")
+    shadow.spa.set("heat", current=33.0)
+    tries: list[Any] = []
+
+    async def bad(*args: Any) -> Any:
+        tries.append(args)
+        if how == "fails":
+            raise ValueError("broken")
+        await asyncio.sleep(60)
+
+    if how == "hangs":
+        monkeypatch.setattr(hold_part, "CALL_TIMEOUT_S", 0.05)
+        hass.services.async_register("climate", "set_hvac_mode", bad)
+    else:
+        monkeypatch.setattr(DeadlinePart, "async_leave", bad)
+    async with asyncio.timeout(5):
+        await looks(control, NOW + 3 * MIN, NOW + 4 * MIN)
+    assert tries and devices.state(CIRC) == "on" and devices.attr(SPA, "preset_mode") == "ready"
+    assert len(control.former) == 1, "still to be handed back"
 
 
 async def test_core_tuya_s_pump_is_handed_back_by_its_switch_and_number(hass: HomeAssistant) -> None:
@@ -557,6 +826,21 @@ async def test_the_stop_hands_back_a_pool_removed_since_the_last_look(hass: Home
     again = await _restarted(control)
     await looks(again, later, later + 8 * MIN)
     assert devices.calls == [*PUMP_HOME, ("switch.turn_off", CIRC, "off")]
+
+
+async def test_a_sauna_without_a_registry_entry_replaced_under_its_id_is_taken_for_the_old_one(hass: HomeAssistant) -> None:
+    """A known limit (`loads/entity_ref.py`): the id is all there is to know it by."""
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=22.0, session=NOW + 5 * H)
+    await looks(control, NOW, NOW + 2 * MIN)
+    hass.states.async_remove(SAUNA)
+    await control.async_look(NOW + 3 * MIN)
+    devices.add(SAUNA, "heat", temperature=80, min_temp=40, max_temp=110, hvac_modes=["off", "heat"])
+    _register(hass, SAUNA, "ny")
+    shadow.raw = _sauna("tylo_sauna", control=False)
+    await control.async_look(NOW + 4 * MIN)
+    assert devices.writes() == [HEAT, OFF] and control.former == []
 
 
 # ---------------------------------------------------------------------------------------------- what is stored
