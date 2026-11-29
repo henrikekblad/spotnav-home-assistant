@@ -359,7 +359,9 @@ class Unread(_Host):
                 return
             # One reading of the phase that exports, one step: its room was reckoned with the charger's draw before
             # the last step, and a second step on the same reading would count that room twice.
-            exporting = [phase for phase, basis in decision.basis.items() if basis.direction == "net_export"]
+            exporting: list[PhaseName] = [
+                phase for phase, basis in decision.basis.items() if basis.direction == "net_export"
+            ]
             export_read_at = min(
                 (at for at in (self._phase_read_at(fresh, phase) for phase in exporting) if at is not None), default=None
             )
