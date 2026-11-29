@@ -59,7 +59,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "read_plant_entity": ("control.caps", "control.import_limit"),
     "read_role_reads": ("control.exec_inputs", "control.look", "control.per_phase", "control.status", "control.stored"),
     "recipe_field_tested": ("control.report",),
-    "service_call": ("control.write_path",),
+    "service_call": ("control.io", "control.write_path"),
 }
 
 
