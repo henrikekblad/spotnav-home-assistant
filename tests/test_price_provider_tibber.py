@@ -231,7 +231,7 @@ async def test_the_router_and_notice_follow_the_integration(world: World) -> Non
     await world.start(register=False)
     world.home("Villan", "SEK/kWh", "home-1")
     assert world.router.provider_for("SE-TIBBER") is None
-    assert world.router.source_status("SE-TIBBER").notice.code == "source_missing"
+    assert world.router.source_status("SE-TIBBER").notice.code == "add_supplier"
     world.hass.services.async_register("tibber", "get_prices", world.service.handle, supports_response=SupportsResponse.ONLY)
     status = world.router.source_status("SE-TIBBER")
     assert (status.key, status.notice) == ("tibber", None)

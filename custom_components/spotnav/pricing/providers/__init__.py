@@ -465,6 +465,10 @@ class ProviderRouter:
         key_state = None if self._entsoe is None else self._entsoe.key_state()
         zonneplan = self._zonneplan
         zonneplan_entry = self._zonneplan_entry()
+        suppliers = ((self._easyenergy, EASYENERGY_DOMAIN), (self._tibber, TIBBER_DOMAIN))
+        supplier = next(
+            ((item, domain) for item, domain in suppliers if item is not None and item.has_route(area_id)), None
+        )
         return SourceFacts(
             nordpool_route=self._nordpool is not None and self._nordpool.serves(area_id),
             nordpool_entry=self._entry_state("nordpool"),
@@ -486,12 +490,9 @@ class ProviderRouter:
             omie_ready=self._omie is not None and self._omie.serves(area_id),
             energyzero_ready=self._energyzero is not None and self._energyzero.serves(area_id),
             price_sensor=self._price_sensor is not None and self._price_sensor.serves(area_id),
-            supplier_route=any(
-                supplier is not None and supplier.has_route(area_id) for supplier in (self._easyenergy, self._tibber)
-            ),
-            supplier_ready=any(
-                supplier is not None and supplier.serves(area_id) for supplier in (self._easyenergy, self._tibber)
-            ),
+            supplier=None if supplier is None else (supplier[0].name, supplier[1]),
+            supplier_entry="none" if supplier is None else self._entry_state(supplier[1]),
+            supplier_ready=supplier is not None and supplier[0].serves(area_id),
         )
 
     def _entry_state(self, domain: str) -> EntryState:

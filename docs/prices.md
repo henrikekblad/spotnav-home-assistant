@@ -125,7 +125,7 @@ source an area uses follows from what you have set up; there is no setting to ch
 
 An area with no source of its own shows a notice in the card (**Settings → Electricity price**) with the
 one step that gives it one ("Add Nord Pool", "Add your ENTSO-E key", "Add PVPC", "Add Octopus Energy",
-"Add Zonneplan"),
+"Add Zonneplan", "Add easyEnergy", "Add Tibber"),
 and the electricity price device names it as its problem. Prices it already holds keep showing. Once
 there is nothing priced for today, Home Assistant also raises a Repairs issue; it goes away by itself
 when prices arrive. See [Troubleshooting](troubleshooting.md#prices-are-missing).
