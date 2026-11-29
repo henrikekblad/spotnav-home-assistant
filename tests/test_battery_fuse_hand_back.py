@@ -259,7 +259,7 @@ def test_a_hand_back_with_nothing_lost_writes_each_role_once_under_a_near_fuse()
     executor, battery, now = _charging(SOLAREDGE_CONTROL, SOLAREDGE_STATES)
     _now, results = run(executor, battery, now, 12, None, **NEAR)
     assert written(results) == [("command_mode", SELF_USE), ("charge_limit", 5000.0), ("command_timeout", 3600.0)]
-    assert _times(results) == [0], "all in the first look, the stop first"
+    assert _times(results) == [0, 10], "the stop in the first look, the limit and the timeout once it has read back"
     assert executor.state.phase == "idle" and events(results, "handed_back")[0]["reason"] == "no_plan_now"
     assert not events(results, "fuse_near")
 
@@ -410,10 +410,11 @@ def test_solaredge_sends_the_mode_that_stops_the_charge_before_it_raises_the_cha
     assert battery.took()["command_mode"] == (CHARGE_MODE if late else SELF_USE)
     now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
     assert events(results, "hand_back")[0]["reason"] == "fuse_headroom"
-    assert written(results) == [("command_mode", SELF_USE), ("charge_limit", 5000.0), ("command_timeout", 3600.0)]
-    assert battery.took()["command_mode"] == SELF_USE, "the plant is out of its charge mode before the limit is up"
+    assert written(results) == [("command_mode", SELF_USE)]
+    assert battery.took()["command_mode"] == SELF_USE and battery.took()["charge_limit"] == "2000"
+    # The limit goes up only once the mode has read back (`test_battery_fuse_raise_waits.py`).
     now, results = run(executor, battery, now, 4, "self_consume")
-    assert written(results) == [] and executor.state.phase == "idle"
+    assert written(results) == [("charge_limit", 5000.0), ("command_timeout", 3600.0)] and executor.state.phase == "idle"
     assert battery.states["command_mode"] == SELF_USE and battery.states["charge_limit"] == "5000"
     # The write for the charge never read back as SpotNav's own: it may land yet, so it is watched.
     assert [event["clean"] for event in events(results, "handed_back")] == [False]
@@ -513,6 +514,8 @@ def _fuse_look_after_write(rig: Rig, index: int) -> tuple[Session, list[str], di
         awaited = [op[0] for op in ops]
         session.mask = {name: seen["reads"][name].state for name in awaited}
         session.run(1, "grid_charge", 3.0, headroom_a=0.5, phase_headroom_a=(0.5, 10.0, 10.0), **more)
+        #: What every role showed in the fuse look (the awaited ones: their value before the write).
+        session.shown = {name: read.state for name, read in seen["reads"].items()} | session.mask  # type: ignore[attr-defined]
         return session, awaited, {op[0]: op[3] for op in ops}
     return None
 

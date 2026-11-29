@@ -8,15 +8,19 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from ..commands import Native, reading
+from ..commands import BrandControl, Native, reading
 from ..plan_model import ACTION_GRID_CHARGE
-from .helpers import _event, _owed
+from .helpers import _event, _for_fuse, _owed
+from .const import _FUSE_REASONS
 from .state import ExecInputs, ExecState
-from .values import _rises, restore_order
+from .values import _rises, raises, restore_order
 
 
 class Ordering:
     """The order of the writes. A mixin of `Executor`, on its state and control."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
 
     def _lead(
         self, previous: str | None, before: Mapping[str, Native] | None = None,
@@ -114,6 +118,42 @@ class Ordering:
                 renewals.append(name)
         return renewals[0] if renewals else None
 
+    def _raise_waits(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
+        """In a hand-back written as one for the fuse (its roles at once), whether a write that can raise the power
+        (`values.raises`) must wait: until every role the hand-back writes ahead of it reads back what it should.
+        Were the stop ahead of it lost while the raise landed, the plant would run its command at more than it did
+        (SolarEdge: the charge limit back at 5000 W with the charge mode still set). The roles that stop the action
+        (`BrandControl.peak_first`) never wait, nor does a write that lowers or stops; a role ahead that waits
+        itself, or is someone else's, is not waited for.
+
+        One form goes out as before, since every recipe's writes are recorded look by look: in a hand-back begun
+        for the fuse, a role ahead that is written in this same look over a value SpotNav had read back
+        (`ExecState.fresh`) is not waited for. A stop sent again, one sent over a write still awaited (`_owed`) and
+        every hand-back a near fuse only hurries are waited for."""
+        if not _for_fuse(state):
+            return False
+        ran = state.leaving or state.action
+        if name in self.control.peak_first.get(ran or "", ()):
+            return False
+        if not raises(self.control.role(name), state.target[name], inputs.reads.get(name)):
+            return False
+        recorded = state.reason in _FUSE_REASONS
+        for before in restore_order(self.control, ran):
+            if before == name:
+                return False
+            if before not in state.target or before in state.given_up or (recorded and before in state.fresh):
+                continue
+            role, read = self.control.role(before), inputs.reads.get(before)
+            if raises(role, state.target[before], read):
+                continue
+            if _owed(state, role, read) or not self._satisfied(role, state.target[before], read, restoring=True):
+                if before in state.unrestored and name not in state.unrestored:
+                    # The role it waits for will not be written again here: left as it is (low), and counted as not
+                    # handed back, so the hand-back ends and is tried again (`_limit_waits`).
+                    self.state = replace(self.state, unrestored=(*self.state.unrestored, name))
+                return True
+        return False
+
     def _limit_waits(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """In a hand-back, whether a limit that acts in the plant's modes (`BrandControl.mode_limits`) must wait before
         it is raised: until every role the hand-back writes before it (the mode, the switch) reads back what it
@@ -122,7 +162,7 @@ class Ordering:
         raised limit landed, Sigenergy would sit in Command Charging (PV First) at its full charge limit just as the
         fuse is closest. Waiting, the limit stays where the hold left it (0) and the next look tries again."""
         if name not in self.control.mode_limits:
-            return False
+            return self._raise_waits(state, inputs, name)
         role = self.control.role(name)
         wanted = state.target[name]
         read = inputs.reads.get(name)
