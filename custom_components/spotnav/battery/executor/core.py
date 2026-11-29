@@ -218,7 +218,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # the test's to judge, never a lasting block of the control (the hand-back itself goes on).
             self.state = replace(self.state, blocked=None)
         persist_first = False
-        unshown = set(self.state.unshown)
+        written = set(self.state.written)
         if self.state.phase == "idle" and inputs.stopping is None:
             started, start_events = self._try_start(inputs)
             events += start_events
@@ -238,8 +238,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 break
         events += [_event(now, "write", op.role, entity_id=op.entity_id, value=op.value, restore=op.restore)
                    for op in ops]
-        if set(self.state.unshown) - unshown:
-            # Before a role's first write of a kind that may land late: a crash before it reads back must know it.
+        if set(self.state.unshown) & (set(self.state.written) - written):
+            # Before a role's first write for the holding (a crash before it reads back must know it may land), never
+            # before a later one: a charge lowered for the fuse does not wait for the disk.
             persist_first = True
         if not ops:
             events += self._finish(inputs)

@@ -37,6 +37,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -64,6 +65,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -73,17 +86,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -91,7 +93,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -289,6 +292,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -324,6 +328,8 @@
     "state.blocked",
     "state.device_id",
     "state.entities",
+    "state.late",
+    "state.late_until",
     "state.pending",
     "state.phase",
     "state.reason",
@@ -333,6 +339,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.written",
     "state.wrote"
    ]
@@ -463,6 +470,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -490,6 +498,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -499,17 +519,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -517,7 +526,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -662,6 +672,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -681,6 +692,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -690,17 +713,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -708,7 +720,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -735,6 +748,7 @@
     "state.retake",
     "state.sent",
     "state.target",
+    "state.unshown",
     "state.writes_today",
     "state.wrote"
    ]
@@ -747,7 +761,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -803,6 +818,7 @@
     "state.pending",
     "state.rate_changed_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.wrote"
@@ -817,7 +833,8 @@
    [
     "ledger",
     "state.pending",
-    "state.retake"
+    "state.retake",
+    "state.unshown"
    ]
   ],
   [
@@ -934,6 +951,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -953,6 +971,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "number",
    "set_value",
@@ -962,19 +992,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
-    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -986,17 +1017,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -1005,7 +1025,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -1151,6 +1172,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -1173,7 +1195,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -1517,6 +1540,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -1544,6 +1568,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -1553,17 +1589,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -1571,7 +1596,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -1716,6 +1742,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -1735,6 +1762,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -1744,17 +1783,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -1762,7 +1790,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -1789,6 +1818,7 @@
     "state.retake",
     "state.sent",
     "state.target",
+    "state.unshown",
     "state.writes_today",
     "state.wrote"
    ]
@@ -1801,7 +1831,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -1857,6 +1888,7 @@
     "state.pending",
     "state.rate_changed_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.wrote"
@@ -1871,7 +1903,8 @@
    [
     "ledger",
     "state.pending",
-    "state.retake"
+    "state.retake",
+    "state.unshown"
    ]
   ],
   [
@@ -1995,6 +2028,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -2017,7 +2051,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -2196,6 +2231,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -2223,6 +2259,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -2232,17 +2280,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -2250,7 +2287,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -2438,6 +2476,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -2465,6 +2504,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -2474,17 +2525,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -2492,7 +2532,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -2675,6 +2716,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -2702,6 +2744,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -2711,17 +2765,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -2729,7 +2772,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -2887,6 +2931,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -2906,6 +2951,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -2915,17 +2972,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -2933,7 +2979,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -3393,6 +3440,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -3412,6 +3460,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "number",
    "set_value",
@@ -3421,19 +3481,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
-    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -3445,17 +3506,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -3464,7 +3514,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -3909,6 +3960,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -3931,7 +3983,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -4501,6 +4554,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -4528,6 +4582,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -4537,17 +4603,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -4555,7 +4610,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -4679,6 +4735,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -4706,6 +4763,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -4715,17 +4784,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -4733,7 +4791,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -4952,6 +5011,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -4969,6 +5029,18 @@
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
   ],
   [
    "call",
@@ -4980,17 +5052,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -4998,7 +5059,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -5322,6 +5384,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -5339,6 +5402,18 @@
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
   ],
   [
    "call",
@@ -5350,19 +5425,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
-    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -5374,17 +5450,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -5393,7 +5458,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -5717,6 +5783,7 @@
     "state.settle_misses",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -5739,7 +5806,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -6048,6 +6116,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -6075,6 +6144,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "select",
    "select_option",
@@ -6084,17 +6165,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -6102,7 +6172,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -6322,6 +6393,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -6350,6 +6422,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -6358,19 +6442,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -6382,17 +6467,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -6400,7 +6474,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -7036,6 +7111,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -7064,6 +7140,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -7072,19 +7160,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -7096,17 +7185,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -7114,7 +7192,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -7285,6 +7364,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -7305,6 +7385,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -7313,19 +7405,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -7337,17 +7430,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -7356,7 +7438,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -7527,6 +7610,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -7547,6 +7631,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -7555,19 +7651,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -7579,17 +7676,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -7597,7 +7683,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -7950,6 +8037,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -7978,6 +8066,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -7986,19 +8086,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -8010,17 +8111,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -8028,7 +8118,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -8199,6 +8290,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -8219,6 +8311,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -8227,19 +8331,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -8249,17 +8354,6 @@
     "entity_id": "select.sigen_plant_remote_ems_control_mode",
     "option": "Command Charging (Grid First)"
    }
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "--",
@@ -8293,7 +8387,8 @@
     "state.phase",
     "state.reason",
     "state.sent",
-    "state.target"
+    "state.target",
+    "state.unshown"
    ]
   ],
   [
@@ -8435,6 +8530,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -8455,6 +8551,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "number",
    "set_value",
@@ -8464,19 +8572,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -8487,19 +8596,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -8509,17 +8619,6 @@
     "entity_id": "select.sigen_plant_remote_ems_control_mode",
     "option": "Maximum Self Consumption"
    }
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "--",
@@ -8541,6 +8640,7 @@
     "state.pending",
     "state.sent",
     "state.target",
+    "state.unshown",
     "state.unsure",
     "state.writes_today",
     "state.wrote"
@@ -8554,7 +8654,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -8772,6 +8873,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -8800,6 +8902,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -8808,19 +8922,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -8832,17 +8947,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -8850,7 +8954,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -9036,6 +9141,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -9064,6 +9170,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -9072,19 +9190,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -9096,17 +9215,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -9114,7 +9222,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -9293,6 +9402,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -9313,6 +9423,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -9321,19 +9443,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -9345,17 +9468,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -9363,7 +9475,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -9840,6 +9953,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -9860,6 +9974,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -9868,19 +9994,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -9892,17 +10019,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -9911,7 +10027,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -10383,6 +10500,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -10403,6 +10521,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -10411,19 +10541,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -10435,17 +10566,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -10453,7 +10573,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -11057,6 +11178,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.variant",
     "state.watchdog_at",
@@ -11085,6 +11207,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -11093,19 +11227,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -11117,17 +11252,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -11135,7 +11259,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -11377,6 +11502,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -11397,6 +11523,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -11405,19 +11543,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -11429,17 +11568,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -11447,7 +11575,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -11796,6 +11925,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -11816,6 +11946,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -11824,19 +11966,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -11848,17 +11991,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -11867,7 +11999,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -12216,6 +12349,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.writes_today",
     "state.written",
@@ -12236,6 +12370,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.unshown",
+    "state.writes_today",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "switch",
    "turn_on",
@@ -12244,19 +12390,20 @@
    }
   ],
   [
+   "--",
+   "look"
+  ],
+  [
    "save",
    [
     "ledger",
     "state.pending",
     "state.sent",
+    "state.unshown",
     "state.writes_today",
     "state.written",
     "state.wrote"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "call",
@@ -12268,17 +12415,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -12286,7 +12422,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -12695,6 +12832,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -12722,6 +12860,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -12731,17 +12881,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -12749,7 +12888,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -12978,6 +13118,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -13230,6 +13371,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -13257,6 +13399,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -13266,17 +13420,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -13284,7 +13427,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -13433,6 +13577,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -13455,7 +13600,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -13752,6 +13898,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -13771,6 +13918,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -13778,17 +13937,6 @@
     "duration_minutes": 5,
     "power_watts": 1310
    }
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "--",
@@ -13799,7 +13947,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -14243,6 +14392,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -14270,6 +14420,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -14279,17 +14441,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -14297,7 +14448,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -14446,6 +14598,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -14468,7 +14621,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -14911,6 +15065,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -14938,6 +15093,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -14947,17 +15114,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -14965,7 +15121,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -15156,6 +15313,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -15183,6 +15341,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -15192,17 +15362,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -15210,7 +15369,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -15395,6 +15555,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -15422,6 +15583,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -15431,17 +15604,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -15449,7 +15611,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -15611,6 +15774,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -15633,7 +15797,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -16188,6 +16353,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -16207,6 +16373,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -16214,17 +16392,6 @@
     "duration_minutes": 5,
     "power_watts": 1310
    }
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "--",
@@ -16235,7 +16402,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -17385,6 +17553,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -17412,6 +17581,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -17421,17 +17602,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -17439,7 +17609,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -17541,6 +17712,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -17568,6 +17740,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -17577,17 +17761,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -17595,7 +17768,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -17818,6 +17992,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -17840,7 +18015,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -18215,6 +18391,7 @@
     "state.snapshot",
     "state.snapshot_at",
     "state.target",
+    "state.unshown",
     "state.watchdog_at",
     "state.written",
     "state.wrote"
@@ -18234,6 +18411,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -18241,17 +18430,6 @@
     "duration_minutes": 5,
     "power_watts": 1310
    }
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "--",
@@ -18262,7 +18440,8 @@
    [
     "ledger",
     "reaction",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
@@ -19004,6 +19183,7 @@
     "state.snapshot_at",
     "state.target",
     "state.unrestored",
+    "state.unshown",
     "state.unsure",
     "state.watchdog_at",
     "state.writes_today",
@@ -19031,6 +19211,18 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.pending",
+    "state.sent",
+    "state.setpoint_writes_today",
+    "state.unshown",
+    "state.written",
+    "state.wrote"
+   ]
+  ],
+  [
    "call",
    "solis_modbus",
    "solis_force_battery_charge",
@@ -19040,17 +19232,6 @@
    }
   ],
   [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.setpoint_writes_today",
-    "state.written",
-    "state.wrote"
-   ]
-  ],
-  [
    "--",
    "look"
   ],
@@ -19058,7 +19239,8 @@
    "save",
    [
     "ledger",
-    "state.pending"
+    "state.pending",
+    "state.unshown"
    ]
   ],
   [
