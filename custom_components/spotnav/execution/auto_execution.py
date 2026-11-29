@@ -479,6 +479,32 @@ def application_from_plan(plan: ChargingPlan) -> AutoApplication | None:
     )
 
 
+def asks_otherwise(settings: AutoSettings, plan: ChargingPlan) -> bool:
+    """Whether the plan was made for another need than the settings state: a target in place of an amount (or the
+    other way), another target or another car. Such a plan's own end (its target, or the car's limit) says nothing of
+    what is asked for now."""
+    if settings.driver == DRIVER_TARGET_SOC and settings.target.target_percent is not None:
+        return (
+            plan.target_soc_percent != float(settings.target.target_percent)
+            or plan.vehicle_id != settings.target.vehicle_id
+        )
+    return plan.target_soc_percent is not None
+
+
+def drops_superseded(settings: AutoSettings, snapshot: Any, plan: ChargingPlan) -> bool:
+    """Whether this answer for changed settings drops a plan made from the old ones: it says to wait for prices, or
+    that the need now asked for is met, where the plan was made for another (`asks_otherwise`)."""
+    state = getattr(snapshot, "state", None)
+    if state == "waiting_for_publication":
+        return True
+    return (
+        state == "nothing_to_charge"
+        and getattr(snapshot, "reason", None) == "already_at_target"
+        and not getattr(snapshot, "room_limited", False)
+        and asks_otherwise(settings, plan)
+    )
+
+
 def application_for(settings: AutoSettings, snapshot: Any, phases: int = 3) -> AutoApplication | None:
     """The application one snapshot describes, or `None` if not usable to execute: a proposal
     must be ready (or unpriced) and exist, and the settings must carry the current and phases
@@ -676,11 +702,11 @@ class AutoExecutor:
         return kind == AUTOMATIC_STOP
 
     def superseded_by_wait(self) -> bool:
-        """Whether the plan in force is superseded by a wait: it was built from settings the person has since changed
-        (`_superseded_by_settings`), and the answer for the settings stored now is to wait (`waiting_for_publication`),
-        or that answer already marked it for clearing. Nothing of such a plan starts a charge (`automatic_allowed`,
-        `ChargingController._superseded_holds_start`); stops are always allowed. Read without the lock and without side
-        effects: a restore's re-arm asks it before the first reconcile of the restored plan."""
+        """Whether the plan in force is superseded by a wait, or by a need already met: it was built from settings the
+        person has since changed (`_superseded_by_settings`), and the answer for the settings stored now drops it
+        (`drops_superseded`), or that answer already marked it for clearing. Nothing of such a plan starts a charge
+        (`automatic_allowed`, `ChargingController._superseded_holds_start`); stops are always allowed. Read without
+        the lock and without side effects: a restore's re-arm asks it before the first reconcile of the restored plan."""
         if self._shutdown:
             return False
         applied = self.applied
@@ -689,9 +715,10 @@ class AutoExecutor:
         if self._clear_waiting is not None:
             return True
         snapshot = None if self._live_snapshot is None else self._live_snapshot()
+        settings = self._store.settings(self._entry_id)
         return (
-            getattr(snapshot, "state", None) == "waiting_for_publication"
-            and getattr(snapshot, "settings_revision", None) == self._store.settings(self._entry_id).revision
+            getattr(snapshot, "settings_revision", None) == settings.revision
+            and drops_superseded(settings, snapshot, applied.plan)
         )
 
     def holds_charger_off(self) -> bool:
@@ -1007,6 +1034,26 @@ class AutoExecutor:
             if (
                 applied is not None
                 and self.current(attempt)
+                and self._superseded_by_settings(applied)
+                and drops_superseded(settings, snapshot, applied.plan)
+            ):
+                # The person changed what they want and the answer for it is to wait for prices still to be published
+                # (or for a cheaper night the history shows), or that the new need is met (a manual amount charging to
+                # the car's limit became a target the car is already past; a target was lowered below its level): the
+                # plan built from their old settings must not run, whatever its own target or the car's limit says. Its
+                # own charge that runs now is stopped and the plan cleared at once; a charge it does not own (a
+                # person's Start, the car's minimum level, the sun's) goes on (`_clear_superseded_locked`). Only its
+                # top-off and a guest car's charge run to their end, the plan cleared then. Only those answers: one that
+                # says nothing about the settings (prices not in yet after a start, stale or unavailable prices,
+                # incomplete settings) leaves the plan alone, as ever.
+                if self._superseded_runs_to_end():
+                    self._clear_waiting = attempt
+                    await self._notify_change()
+                    return applied
+                return await self._clear_superseded_locked(attempt)
+            if (
+                applied is not None
+                and self.current(attempt)
                 and getattr(snapshot, "state", None) == "nothing_to_charge"
                 and not getattr(snapshot, "room_limited", False)
                 # The sun is expected to cover the need: hybrid's own hand-off decides, not this.
@@ -1033,24 +1080,6 @@ class AutoExecutor:
                 self._applied = applied
                 await self._notify_change()
                 return None
-            if (
-                applied is not None
-                and self.current(attempt)
-                and getattr(snapshot, "state", None) == "waiting_for_publication"
-                and self._superseded_by_settings(applied)
-            ):
-                # The person changed what they want and the answer for it is to wait for prices still to be published
-                # (or for a cheaper night the history shows): the plan built from their old settings must not run. Its
-                # own charge that runs now is stopped and the plan cleared at once; a charge it does not own (a
-                # person's Start, the car's minimum level, the sun's) goes on (`_clear_superseded_locked`). Only its
-                # top-off and a guest car's charge run to their end, the plan cleared then. Only that answer: one that
-                # says nothing about the settings (prices not in yet after a start, stale or unavailable prices,
-                # incomplete settings) leaves the plan alone, as ever.
-                if self._superseded_runs_to_end():
-                    self._clear_waiting = attempt
-                    await self._notify_change()
-                    return applied
-                return await self._clear_superseded_locked(attempt)
             return applied
         if not self._may_apply(application, attempt):
             # Nothing installs and a waiting change is superseded by this attempt's answer, but a
@@ -1143,7 +1172,7 @@ class AutoExecutor:
             await self._notify_change()
             return self.applied
         _LOGGER.info(
-            "SpotNav charger %s: the settings changed and the answer for them is to wait; the earlier plan is cleared",
+            "SpotNav charger %s: the settings changed and need no charge now; the earlier plan is cleared",
             self._entry_id,
         )
         self._applied = None
