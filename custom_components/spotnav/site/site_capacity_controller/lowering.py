@@ -570,24 +570,32 @@ class Lowering(_Host):
         *,
         site_read_at: float | None = None,
         target_pause: bool = False,
+        refused: str | None = None,
     ) -> RegulatedWrite:
         """The write of one charger's regulated current and what it means for its damper and the log; returns what
         the charger's write path said. `target_pause`: the import target pauses a switch-only charger, whose
-        current is never on record (`_target_lowering` cannot tell): no fuse matter either."""
-        # The charger's own write path owns the OCPP read-modify-write and stays best-effort; any
-        # other adapter may refuse by policy, and then the fuse decides (stop or hold).
-        write = await charger_controller.async_apply_regulated_current(
-            setpoint,
-            # The import target's urgent lowering is no fuse matter: a write the charger refuses is retried, never a stop.
-            must_lower=write_must_lower(
-                decision=decision,
-                damping_reason=damping.reason,
-                target_pause=target_pause,
-                target_lowering=damping.reason == "urgent"
-                and not target_pause
-                and self._target_lowering(decision, previous_setpoint),
-            ),
-        )
+        current is never on record (`_target_lowering` cannot tell): no fuse matter either. `refused`: why the site
+        takes a lowering the fuse needs as refused though the charger's write path did not say so: nothing is
+        written, the charge is stopped as that path stops a refused lowering
+        (`ChargingController.async_stop_refused_lowering`)."""
+        if refused is not None:
+            write = await charger_controller.async_stop_refused_lowering(refused)
+        else:
+            # The charger's own write path owns the OCPP read-modify-write and stays best-effort; any
+            # other adapter may refuse by policy, and then the fuse decides (stop or hold).
+            write = await charger_controller.async_apply_regulated_current(
+                setpoint,
+                # The import target's urgent lowering is no fuse matter: a write the charger refuses is retried,
+                # never a stop.
+                must_lower=write_must_lower(
+                    decision=decision,
+                    damping_reason=damping.reason,
+                    target_pause=target_pause,
+                    target_lowering=damping.reason == "urgent"
+                    and not target_pause
+                    and self._target_lowering(decision, previous_setpoint),
+                ),
+            )
         if not write.written:
             if write.outcome == REGULATED_STOPPED and decision.reason == REASON_IMPORT_TARGET_PAUSED:
                 # The import target's pause went out: it holds to the hour's end from here, whatever the charger's
@@ -619,7 +627,13 @@ class Lowering(_Host):
                 charger_entry_id,
                 decision,
                 outcome="held",
-                detail=f"adapter_{write.code}" if write.outcome == "held" else write.code,
+                detail=(
+                    f"adapter_{write.code}"
+                    if write.outcome == "held"
+                    else write.code
+                    if refused is None
+                    else f"{write.code}_{refused}"
+                ),
                 yield_verdict=yield_verdict,
             )
             return write

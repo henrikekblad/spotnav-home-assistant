@@ -229,6 +229,16 @@ class Balancing(ChargerHost):
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
         return await self._regulated_stop("safety_stop", cause=outcome)
 
+    async def async_stop_refused_lowering(self, cause: str) -> RegulatedWrite:
+        """Stop the charge as a refused lowering the fuse needs is stopped (`safety_stop`), on the site's word: it
+        sees what this charger's write path cannot. A lowering the charger reports as taken while the car goes on
+        drawing above it, with the site still over the limit; or a charger whose own reading cannot be used, at its
+        minimum with the site still over. `cause` names which, for the log. The core holds the charge back for the
+        regulator's resume, as after any safety stop."""
+        if self._shut_down:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        return await self._regulated_stop("safety_stop", cause=cause)
+
     async def _async_known_carried_a(self) -> float | None:
         """The highest current the charger may carry, for a refused lowering the fuse needs; `None` when unknown.
 

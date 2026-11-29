@@ -995,6 +995,10 @@
     "single_phase_site_charger_on_several_phases": {
       "title": "{site} est configuré en monophasé, mais une borne consomme sur plusieurs phases",
       "description": "**{site}** est configuré en monophasé (L1 seulement), mais **{charger}** est mesurée en train de consommer sur plus d'une phase. La maison a donc des phases que SpotNav ne surveille pas, et SpotNav a cessé de réguler ce site : ses bornes sont maintenues à leur courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Si la maison a trois phases : ouvrez les réglages du site dans la carte SpotNav et ajoutez les capteurs du compteur pour L2 et L3. Si elle n'a vraiment qu'une phase : le courant mesuré de la borne est faux sur L2 et L3, corrigez-le dans le câblage de la borne, dans les réglages du site. Ce message disparaît de lui-même une fois que c'est fait."
+    },
+    "charger_current_unread": {
+      "title": "Le courant de {charger} ne peut pas être lu",
+      "description": "SpotNav ne peut pas lire ce que **{charger}** consomme pendant la charge : son capteur de courant ne donne aucune valeur utilisable ({sensor}). L'équilibrage de charge ne peut pas réguler la borne pendant ce temps. Si le fusible principal est surchargé, la borne est abaissée à son courant le plus bas, puis mise en pause si cela ne suffit pas. Vérifiez que l'intégration du capteur fonctionne, ou choisissez un autre capteur pour le courant de la borne dans les réglages du site, dans la carte SpotNav. Ce message disparaît de lui-même dès que le capteur lit de nouveau ou que la charge se termine."
     }
   },
   "exceptions": {

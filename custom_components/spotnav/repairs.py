@@ -34,6 +34,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
+    CHARGER_CURRENT_UNREAD_ISSUE,
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
     PRICE_SOURCE_MISSING_ISSUE,
     SINGLE_PHASE_SITE_CONFLICT_ISSUE,
@@ -165,6 +166,10 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_"):
             # A single-phase site's conflict (`site/site_capacity_controller/phases.py`): raised and deleted by the
             # site, kept through a reload.
+            continue
+        if issue_id.startswith(f"{CHARGER_CURRENT_UNREAD_ISSUE}_"):
+            # A charger's current that cannot be read (`site/site_capacity_controller/unread.py`): raised and deleted
+            # by the charger's site.
             continue
         if issue_id not in wanted:
             ir.async_delete_issue(hass, DOMAIN, issue_id)

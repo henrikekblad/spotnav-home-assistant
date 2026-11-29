@@ -10,7 +10,7 @@ from ..import_target import ACTION_UNHELD
 from .decide.reasons import (  # noqa: F401 - the regulator's reasons the decisions read live beside them
     DIRECTION_UNKNOWN_REASONS, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_HELD_STILL_NO_RAISE,
     REASON_IMPORT_TARGET_HELD, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE,
-    RELEASE_END_CHARGE_ENDED, RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON,
+    REASON_UNREAD_LOWERING, RELEASE_END_CHARGE_ENDED, RELEASE_END_DEPARTURE_CHANGED, RELEASE_END_DEPARTURE_PASSED, RELEASE_END_NOON,
     RELEASE_END_TARGET_REMOVED, RELEASE_END_UNPLUGGED,
 )
 
@@ -209,6 +209,20 @@ ENABLE_UNAVAILABLE = "active_control_unavailable"
 
 #: How long the hour tracker's clock (`SiteCapacityController.demand_zone`) is kept before it is resolved again.
 _DEMAND_ZONE_TTL_S = 300.0
+
+#: How long (s) a charger's own reading must have been silent in a charge before its Repairs notice names the sensor
+#: (`unread.py`): a sensor's integration reloading, or a charge point slow with its first meter values, tells nothing.
+UNREAD_TOLD_AFTER_S = 300.0
+
+#: Why the site stops a charge as a refused lowering is stopped (`ChargingController.async_stop_refused_lowering`): a
+#: charger whose own reading cannot be used, at its minimum with the site still over the limit; and a charger that
+#: reports its lowered limit as taken while the car goes on drawing above it.
+UNREAD_STOP_CAUSE = "unread_still_over"
+DRAWN_ABOVE_STOP_CAUSE = "drawn_above_written"
+
+#: How far (A) below the reading a wait began on a newer reading must be for the car to count as on its way down
+#: (`decide.overload.drawn_above_written`): more than a meter's flicker at a steady current.
+DRAWN_ABOVE_FALLING_A = 0.5
 
 #: How often a charger still held at its minimum on a lost measurement is warned of again (s): it is noticed, and
 #: never more than hourly.
