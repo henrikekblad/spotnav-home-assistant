@@ -184,7 +184,7 @@
   "custom_components/spotnav/site/site_capacity_controller/lowering.py": 5,
   "custom_components/spotnav/site/site_capacity_controller/readings.py": 1,
   "custom_components/spotnav/site/site_capacity_controller/regulation.py": 7,
-  "custom_components/spotnav/site/site_capacity_controller/resume.py": 4,
+  "custom_components/spotnav/site/site_capacity_controller/resume.py": 3,
   "custom_components/spotnav/site/site_capacity_controller/sign_check.py": 1,
   "custom_components/spotnav/site/site_capacity_controller/stepping.py": 3,
   "custom_components/spotnav/site/site_capacity_controller/switched.py": 5,
