@@ -12,8 +12,23 @@ from typing import Any
 from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
-from .const import LATE_S, LATE_UNREAD_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
-from .helpers import _blocking, _event, _owed, _without
+from ..plan_model import ACTION_EXPORT_DISCHARGE
+from .const import (
+    FUSE_AWAIT_S,
+    FUSE_SEND_GAP_S,
+    FUSE_SENDS,
+    LATE_S,
+    LATE_UNREAD_S,
+    RESTORE_ATTEMPTS,
+    RESTORE_HEADROOM_A,
+    RESTORE_READ_WAIT_S,
+    RESTORE_RETRY_S,
+    SETTLE_ATTEMPTS,
+    _FUSE_HANDED_BACK,
+    _FUSE_REASONS,
+)
+from .fuse import _import_headroom_a
+from .helpers import _blocking, _event, _for_fuse, _idle, _owed, _without
 from .state import ExecInputs, ExecState, LateRow
 from .values import _tolerance
 
@@ -88,12 +103,18 @@ class HandBack:
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
         blocked = reason if _blocking(reason) else state.blocked
-        if reason in _FUSE_REASONS:
+        fuse = reason in _FUSE_REASONS
+        if fuse:
             state = self._await_own(state, target)
+        # A restore given up and tried again is the same hand-back: what a near fuse already sent again for it counts
+        # on (`_hurry`). A hand-back begun for the fuse has its first write counted.
+        again = state.phase == "blocked" and (state.blocked or "").startswith("restore_failed")
         self.state = replace(
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
             charging_since=None, over_since=None, priming=False, confirmed=(), phase_bad=(), house_kw=None,
+            fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
+            fuse_sent_at=state.fuse_sent_at if again else (now if fuse else None),
         )
         self._release_unset()
         # A new hand-back waits for its own first readings (`_restore_unread`), never on an earlier one's wait.
@@ -116,6 +137,101 @@ class HandBack:
             if claim is not None and claim.owned is None and name in target and claim.intended == target[name]:
                 own.append(name)
         return replace(state, pending=None, in_flight=tuple(own))
+
+    def _near_fuse(self, inputs: ExecInputs) -> bool:
+        """Whether a hand-back that is not done stands under a near fuse: one running, or one whose restore was given
+        up and waits to be tried again, of an action that is handed back at once under `RESTORE_HEADROOM_A` while it
+        runs (`_FUSE_HANDED_BACK`, judged on the same headroom), or of a write that landed late or a restore that
+        did not hold (no action: what stands at the plant is SpotNav's own value from one). The stop it owes may
+        not have been taken, so the command may still run. Never without the site's measurement or with the
+        headroom unknown, off the grid, or for the export limit (its hand-back adds no import)."""
+        state = self.state
+        if state.phase == "blocked":
+            unfinished = state.holds_snapshot and (state.blocked or "").startswith("restore_failed")
+        else:
+            unfinished = state.phase == "restoring"
+        if not unfinished or self.control.kind == "export" or not inputs.measurement_ok or inputs.facts.on_grid is False:
+            return False
+        action = state.action
+        if action is not None and action not in _FUSE_HANDED_BACK:
+            return False
+        headroom = _import_headroom_a(inputs) if action == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
+        return headroom is not None and headroom < RESTORE_HEADROOM_A
+
+    def _send_due(self, now: datetime) -> bool:
+        """Whether this hand-back may send its lost writes again for the fuse now (`FUSE_SENDS`, `FUSE_SEND_GAP_S`; a
+        clock that stepped back does not hold it)."""
+        state = self.state
+        if state.fuse_sends >= FUSE_SENDS:
+            return False
+        return state.fuse_sent_at is None or not 0.0 <= (now - state.fuse_sent_at).total_seconds() < FUSE_SEND_GAP_S
+
+    def _lost(self, state: ExecState, inputs: ExecInputs) -> tuple[str, ...]:
+        """The running hand-back's writes that count as lost near the fuse: a restore given up, one waiting for its
+        retry (its call failed, or its read-back time ran out), and one awaited whose call failed in the last look
+        (`ExecInputs.failed`, where the look has not been told yet) or that has not shown for `FUSE_AWAIT_S`. Not one
+        awaited whose role is idle as its switch is off (`Role.idle_when`: it never reads back, and the plant is out
+        of the command): it ends by its own read-back time as before."""
+        now = inputs.now
+        awaited = tuple(name for name in (state.pending, *state.in_flight) if name is not None)
+        lost = [*state.unrestored]
+        lost += [name for name, (_count, at) in state.retries.items() if name not in awaited and now < at]
+        for name in awaited:
+            entity_id = state.entities.get(name)
+            claim = None if entity_id is None else self.ledger.claim(entity_id)
+            wanted = state.target.get(name)
+            if name in inputs.failed:
+                lost.append(name)
+            elif (
+                claim is not None and wanted is not None and claim.intended == wanted
+                and (now - claim.at).total_seconds() >= FUSE_AWAIT_S
+                and not _idle(self.control.role(name), inputs.reads.get(name))
+            ):
+                lost.append(name)
+        return tuple(dict.fromkeys(lost))
+
+    def fuse_send_due(self, inputs: ExecInputs) -> bool:
+        """For the fuse watch (`control/fuse_watch.py`): whether a look now would write something a look without the
+        near fuse would not: a hand-back not yet written as one for the fuse, or one with a lost write to send again
+        (`_hurry`)."""
+        if not self._near_fuse(inputs):
+            return False
+        state = self.state
+        if state.phase == "blocked":
+            return self._send_due(inputs.now)
+        return not _for_fuse(state) or (
+            self._send_due(inputs.now) and bool(self._lost(state, inputs))
+        )
+
+    def _hurry(self, inputs: ExecInputs) -> tuple[bool, list[dict[str, Any]]]:
+        """A near fuse against a hand-back that is not done (`_near_fuse`): the write that stops the command must not
+        wait. The hand-back is written from now on as one begun for the fuse: every role at once in the hand-back's
+        order (the stop first), over a write of the action still awaited, and without the wait for a first reading
+        after a restart. What it has lost (`_lost`) is sent again now instead of after the restore's own retry (30 s
+        to 10 minutes, then every 15), and a restore given up is tried again now. Sent again at most `FUSE_SENDS`
+        times for one hand-back, no closer than `FUSE_SEND_GAP_S`; after that the restore's own retries go on, and
+        what the fuse sent again is not counted among their attempts. Whether something lost is sent again in this
+        look (counted in `step` once it is written), and the events."""
+        if not self._near_fuse(inputs):
+            return False, []
+        now = inputs.now
+        due = self._send_due(now)
+        events: list[dict[str, Any]] = []
+        if self.state.phase == "blocked":
+            if not due:
+                return False, []
+            events = self._begin_restore(now, "restore_again")
+        state = self.state
+        if state.phase != "restoring":
+            return False, events
+        state = self._await_own(replace(state, fuse_near=True), state.target)
+        lost = self._lost(state, inputs) if due else ()
+        if lost:
+            state = replace(
+                state, in_flight=tuple(name for name in state.in_flight if name not in lost), retries={}, unrestored=(),
+            )
+        self.state = state
+        return bool(lost or events), events
 
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""
@@ -416,9 +532,9 @@ class HandBack:
     def _restore_unread(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the hand-back waits for a first reading of `name` before writing it back
         (`BrandControl.restore_own_only`): after a restart the integration may not have read the inverter yet, and a
-        value found then may be someone else's (`_precheck` judges it once it reads). Never for the fuse; at most
-        `RESTORE_READ_WAIT_S`, then written as before."""
-        if state.reason in _FUSE_REASONS:
+        value found then may be someone else's (`_precheck` judges it once it reads). Never for the fuse, nor once a
+        near fuse hurries the hand-back; at most `RESTORE_READ_WAIT_S`, then written as before."""
+        if _for_fuse(state):
             self.restore_wait_since = {}
             return False
         waits: dict[str, datetime] = {}

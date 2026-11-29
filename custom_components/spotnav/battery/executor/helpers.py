@@ -20,8 +20,9 @@ def _blocking(reason: str) -> bool:
 
 
 def _for_fuse(state: ExecState) -> bool:
-    """Whether a hand-back is one for the fuse (`_FUSE_REASONS`): its roles are written at once."""
-    return state.reason in _FUSE_REASONS
+    """Whether a hand-back is written as one for the fuse, its roles at once: begun for it (`_FUSE_REASONS`), or
+    hurried by a fuse that got near while it ran (`ExecState.fuse_near`)."""
+    return state.reason in _FUSE_REASONS or state.fuse_near
 
 
 def _idle(role: Role, read: RoleRead | None) -> bool:

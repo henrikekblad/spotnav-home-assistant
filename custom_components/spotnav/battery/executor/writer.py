@@ -8,8 +8,7 @@ from dataclasses import replace
 
 from ..commands import Native, Role, reading
 from ..ledger import READBACK_DEADLINE_S, same
-from .const import _FUSE_REASONS
-from .helpers import _writes_today
+from .helpers import _for_fuse, _writes_today
 from .state import ExecInputs, ExecState, Op, RoleRead
 from .values import _tolerance
 
@@ -116,5 +115,6 @@ class Writer:
         return wait
 
     def _fuse_hand_back(self) -> bool:
-        """A hand-back for the fuse: its roles are written at once, each read back afterwards."""
-        return self.state.phase == "restoring" and self.state.reason in _FUSE_REASONS
+        """A hand-back for the fuse, or one a near fuse hurries: its roles are written at once, each read back
+        afterwards."""
+        return self.state.phase == "restoring" and _for_fuse(self.state)

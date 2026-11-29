@@ -10,6 +10,10 @@ the hand-back: their steps count readings in the timer's looks, and their comman
 builds its inputs from. A look that left the executor's state as it was is not started again for the same why until
 that state changes (the timer's looks go on).
 
+A hand-back that is not done is watched too (`Executor.fuse_send_due`): one running, or one whose restore was given up.
+Under a near fuse its look is run at once where it has something to send that the stop may hang on (a lost write sent
+again, the roles written at once), within the executor's own bound (`FUSE_SENDS`, `FUSE_SEND_GAP_S`).
+
 What a reading costs the event loop: a timestamp and, while no check is due, nothing else; a check is a read of the
 states the look itself reads, never a service call. A rate written by such a look is timed for the reaction margin
 from the reading that asked for it (`reaction_watch`)."""
@@ -24,6 +28,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from ..executor import fuse_look_needed
+from ..executor.fuse_check import NEED_HAND_BACK
 
 #: The least time between two checks (s); readings in between are taken together in the next one.
 FUSE_GAP_S: Final = 1.0
@@ -87,7 +92,11 @@ class FuseWatch:
         if self._closed or self._halted or not self._started:
             return None
         executor = self.executor
-        if executor is None or executor.state.phase != "active":
+        if executor is None:
+            return None
+        state = executor.state
+        # A running command, or a hand-back of one that is not done.
+        if state.phase not in ("active", "restoring") and not (state.phase == "blocked" and state.holds_snapshot):
             return None
         try:
             now = now or dt_util.now()
@@ -100,10 +109,13 @@ class FuseWatch:
             # A verification or test step holds its own command (a probe, a trial's slot): the plan's slot the
             # inputs are built from would read it as a charge to lower, and its readings are counted in looks.
             testing = self.trial is not None or (self.verification is not None and not self.verification.done)
+            inputs = self.inputs(now, control)
             why = fuse_look_needed(
-                executor.state, self.inputs(now, control),
+                executor.state, inputs,
                 grid_targets=spec is not None and spec.target_kind == "grid", slow=control.slow or testing,
             )
+            if why is None and executor.fuse_send_due(inputs):
+                why = NEED_HAND_BACK
         except Exception:  # noqa: BLE001 - the timer's looks go on
             self._look_failed("fuse_check")
             return None

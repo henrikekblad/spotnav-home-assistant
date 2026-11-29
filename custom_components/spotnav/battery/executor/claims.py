@@ -10,8 +10,8 @@ from typing import Any
 
 from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
-from .const import LAPSES_A_DAY, _FUSE_REASONS
-from .helpers import _event, _without
+from .const import LAPSES_A_DAY
+from .helpers import _event, _for_fuse, _without
 from .state import ExecInputs
 from .values import _tolerance
 
@@ -218,13 +218,14 @@ class Claims:
     def _command_unread(self, inputs: ExecInputs) -> bool:
         """Whether a hand-back waits for a first reading of the command role (`BrandControl.command_role`) before it
         writes anything: after a restart the integration may not have read the plant yet, and a command found then
-        may be another system's (`_foreign` judges it once it reads). Never for the fuse. Bounded by the command's
+        may be another system's (`_foreign` judges it once it reads). Never for the fuse, nor once a near fuse
+        hurries the hand-back. Bounded by the command's
         own expiry window (SpotNav's own command has ended by then): past it, the command and its limits are left as
         they are (`left_alone`), nothing written blind."""
         state = self.state
         name = self.control.command_role
         if (
-            name is None or name in state.given_up or name not in state.target or state.reason in _FUSE_REASONS
+            name is None or name in state.given_up or name not in state.target or _for_fuse(state)
         ):
             self.command_wait_since = None
             return False

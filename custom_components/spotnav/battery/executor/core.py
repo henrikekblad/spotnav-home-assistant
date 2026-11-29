@@ -215,6 +215,8 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             reason = self._exit_reason(inputs)
             if reason is not None:
                 events += self._begin_restore(now, reason)
+        hurried, hurry_events = self._hurry(inputs)
+        events += hurry_events
         if probing and self.state.phase == "restoring" and (self.state.blocked or "").startswith(_PROBE_UNBLOCKED):
             # Handed back in the expiry test's silence for what the plant did after nothing more was written: that is
             # the test's to judge, never a lasting block of the control (the hand-back itself goes on).
@@ -238,6 +240,11 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # A fuse hand-back writes all its roles in one look; so does a round of a fast watchdog's renewals.
             if not batch or not (self._fuse_hand_back() or (self._fast_renewal() and self.state.renew)):
                 break
+        if hurried and ops:
+            # What a near fuse sent again, counted once it is written (`FUSE_SENDS`).
+            sends = self.state.fuse_sends + 1
+            self.state = replace(self.state, fuse_sends=sends, fuse_sent_at=now)
+            events.append(_event(now, "fuse_near", ",".join(dict.fromkeys(op.role for op in ops)), sends=sends))
         events += [_event(now, "write", op.role, entity_id=op.entity_id, value=op.value, restore=op.restore)
                    for op in ops]
         if set(self.state.unshown) & (set(self.state.written) - written):

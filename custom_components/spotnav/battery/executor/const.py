@@ -115,6 +115,18 @@ RESTORE_ATTEMPTS: Final = len(RESTORE_RETRY_S)
 #: A restore given up after every retry is tried again this often while the control is blocked (s): Remote EMS or a
 #: limit left set must not wait for a restart.
 BLOCKED_RESTORE_S: Final = 900.0
+#: While the fuse is near (under `RESTORE_HEADROOM_A`) a hand-back's write that is lost is sent again without waiting
+#: for the restore's own retry (`HandBack._hurry`): at most this many times for one hand-back, the first write of a
+#: hand-back begun for the fuse counted, and no closer than `FUSE_SEND_GAP_S` (s; a little under the timer's look, so
+#: each look sends once and the fuse watch's readings in between send nothing more). A write whose call failed, whose
+#: read-back time ran out or whose restore was given up is lost; one only still awaited counts as lost once it has
+#: not shown for `FUSE_AWAIT_S` (s, two looks: one look late is a slow poll, no fault). Six sends span the minute a
+#: write may take to read back (`READBACK_DEADLINE_S`): a call that failed, a write the link dropped and a slow poll
+#: are all past by then, and a plant that took none of the six is not helped by a seventh. After them the restore's
+#: own retries go on as they do without the fuse.
+FUSE_SENDS: Final = 6
+FUSE_SEND_GAP_S: Final = 8.0
+FUSE_AWAIT_S: Final = 20.0
 #: A restore read back only by Home Assistant's echo that shows SpotNav's value again within the recipe's
 #: `settle_s` is written again this many times; then the control blocks (`restore_not_held:<roles>`) until the role
 #: reads the value found again (set back by hand) or someone else's.

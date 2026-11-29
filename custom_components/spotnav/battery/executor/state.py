@@ -280,6 +280,12 @@ class ExecState:
     #: After a hand-back, those roles, kept through the next actions: a role that reads SpotNav's value is written
     #: back first, so that value is never taken for the plant's own (`_late`).
     late: dict[str, LateRow] = field(default_factory=dict)
+    #: A near fuse hurries the running hand-back (`HandBack._hurry`): written from then on as one begun for the fuse,
+    #: whatever it began for. How many times its lost writes were sent again for the fuse, and when last
+    #: (`FUSE_SENDS`, `FUSE_SEND_GAP_S`). Not stored: a restart hands back afresh.
+    fuse_near: bool = False
+    fuse_sends: int = 0
+    fuse_sent_at: datetime | None = None
     #: The house's net load the running action's values were written for (`BrandControl.house_states`); the load
     #: behind each phase's point in the targets written (a `grid` target per phase) and the one before the last
     #: change. Not stored: a restart hands back.

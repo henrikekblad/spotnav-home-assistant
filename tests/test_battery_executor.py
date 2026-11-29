@@ -622,13 +622,14 @@ def test_a_fuse_hand_back_writes_every_role_at_once_and_a_lift_not_read_back_nev
     now, results = run(executor, battery, now, 1, "hold", headroom_a=0.5)
     assert [(op.role, op.value) for op in results[0].ops] == [("discharge_limit", 23.04), ("remote_ems", False)]
     assert battery.states["remote_ems"] == "off"
-    # Each is still read back: Remote EMS off is confirmed, the dropped limit is retried as any restore.
-    now, results = run(executor, battery, now, _looks(READBACK_DEADLINE_S) + 1, "hold", headroom_a=0.5)
+    # Each is still read back: Remote EMS off is confirmed, the dropped limit is retried as any restore once the
+    # fuse has room again (while it is near, the limit is sent again sooner: `test_battery_fuse_hand_back.py`).
+    now, results = run(executor, battery, now, _looks(READBACK_DEADLINE_S) + 1, "hold")
     assert [event["reason"] for event in events(results, "confirmed")] == ["remote_ems"]
     assert events(results, "not_taken")[0]["reason"] == "discharge_limit"
     assert "discharge_limit" in executor.state.retries and executor.state.phase == "restoring"
     battery.drops.clear()
-    _now, results = run(executor, battery, now, _looks(60.0), "hold", headroom_a=0.5)
+    _now, results = run(executor, battery, now, _looks(60.0), "hold")
     assert written(results) == [("discharge_limit", 23.04)]
     assert executor.state.phase == "idle" and battery.states["discharge_limit"] == "23.04"
 
