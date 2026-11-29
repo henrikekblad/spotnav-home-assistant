@@ -722,6 +722,9 @@ false
 "adapter.current._on_status": "<fn>",
 "adapter.current._pause_count": "<fn>",
 "adapter.current._paused": "<fn>",
+"adapter.current._sent_again": false,
+"adapter.current._sent_amps": null,
+"adapter.current._sent_at": null,
 "adapter.current._suspect": false,
 "adapter.current._written_at": null,
 "adapter.current.device.__type": "EaseeDevice",
@@ -1127,6 +1130,8 @@ null
 "adapter._last_current.in_effect": true,
 "adapter._last_current.outcome": "assigned",
 "adapter._last_current.reason": "session_start",
+"adapter.current._sent_amps": 16,
+"adapter.current._sent_at": "2026-11-20T09:00:00+00:00",
 "adapter.current._written_at": "2026-11-20T09:00:00+00:00",
 "adapter.current.last_written_a": 16
 }

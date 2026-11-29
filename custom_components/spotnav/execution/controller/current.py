@@ -179,6 +179,8 @@ class Current(ChargerHost):
             return held
         if capped:
             amps = self._site_capped_amps(amps)
+        if reason == WRITE_SESSION_START:
+            self.adapter.current.new_charge()
         # Everything below is the adapter's: for an OCPP charger the very same read, rewrite and
         # write of `AssignedCurrent` it has always been (`OcppAssignedCurrent`); for any other, a
         # write under the platform's policy.

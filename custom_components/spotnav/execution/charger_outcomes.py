@@ -56,7 +56,10 @@ WRITE_SETTING: Final = "setting"
 #: The one write that gives a charger back the current it had before SpotNav when its SpotNav entry is deleted for
 #: good (`execution/charger_handback.py`): written once, so a flash-stored setting takes it too.
 WRITE_HANDBACK: Final = "handback"
+#: The regulator's lowering for the fuse, sent again as nothing shows that the charger took it
+#: (`CurrentPath.lowering_doubt`): what was sent before does not stop it.
+WRITE_LOWER_AGAIN: Final = "lower_again"
 #: The writes that modulate a running charge, again and again: each obeys a charger's policy for repeated writes
 #: (no flash-stored setting, the Easee's start floor held, the same value not sent twice) and never lands while a
 #: stop is on its way.
-MODULATION_WRITES: Final = frozenset({WRITE_REGULATOR, WRITE_SOLAR, WRITE_SETTING})
+MODULATION_WRITES: Final = frozenset({WRITE_REGULATOR, WRITE_LOWER_AGAIN, WRITE_SOLAR, WRITE_SETTING})

@@ -273,7 +273,7 @@ class Apply(_Host):
                 route, charger_entry_id, charger_controller, decision, fresh, max_age_s, margin_by_charger
             )
             return True
-        start = self._regulation_start(charger_entry_id, charger_controller, decision)
+        start = self._regulation_start(charger_entry_id, charger_controller, decision, fresh)
         # A grid-charging battery that may give way to the car: start the car at its minimum as
         # a probe (only where nothing else would start it; see `site/battery_probe.py`). Never in place of a
         # lowering that is due; a charger the overload has already stopped may still be resumed or probed.
@@ -395,7 +395,7 @@ class Apply(_Host):
             )
 
     def _regulation_start(
-        self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision
+        self, charger_entry_id: str, charger_controller: Any, decision: RegulatorDecision, fresh: SiteCapacityResult
     ) -> RegulationStart:
         """A regulated step up to the resume and the battery probe: what was written, what is on the charger, the
         overload's proposal capped at what was written, and whether a lowering is due."""
@@ -421,7 +421,13 @@ class Apply(_Host):
         overload = is_import_overload(decision)
         on_charger = (
             self._overload_from_charger(
-                charger_entry_id, charger_controller, decision, damper, previous_setpoint, min_current_a
+                charger_entry_id,
+                charger_controller,
+                decision,
+                damper,
+                previous_setpoint,
+                min_current_a,
+                self._phase_read_at(fresh, decision.limiting_phase),
             )
             if overload
             else None

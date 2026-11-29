@@ -15,8 +15,10 @@ from ...const import CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
 from ...util import amps_at_floor
 from ..chargers.base import (
     ASSIGN_NO_TARGET,
+    ASSIGN_UNCONFIRMED,
     ASSIGN_UNSUPPORTED,
     STOP_HELD_AT_FLOOR,
+    WRITE_LOWER_AGAIN,
     WRITE_REGULATOR,
     WRITE_RESTORE,
 )
@@ -177,6 +179,9 @@ class Balancing(ChargerHost):
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
+        * a `must_lower` write asked for again, of a value already sent that the charger does not report (it reports
+          none, or a higher one), is sent again once, and the charge is **stopped** when that does not help
+          (`CurrentPath.lowering_doubt`);
         * any other refusal just holds; the damper's state is kept at what is really on the
           charger and the next pass tries again.
 
@@ -195,7 +200,13 @@ class Balancing(ChargerHost):
         # command). What it must not do is lift a pause, so the state is read again, with no wait in between,
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
         confirm = must_lower and self.adapter.current.confirms_must_lower
-        outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
+        doubt = self.adapter.current.lowering_doubt(int(amps)) if must_lower else "trust"
+        if doubt == "refused" and not self._stop_in_flight:
+            # Sent twice, and still asked for while the charger shows nothing of it: what was last sent, or is
+            # reported, is no reason to hold (`refused_lowering`).
+            return await self._regulated_stop("safety_stop", cause=ASSIGN_UNCONFIRMED)
+        reason = WRITE_LOWER_AGAIN if doubt == "again" else WRITE_REGULATOR
+        outcome = await self._async_assign_current_outcome(amps, reason=reason, verify=confirm)
         judged = decide.judge_regulated_write(outcome, must_lower=must_lower, confirm=confirm)
         if judged.answer is not None:
             return judged.answer
