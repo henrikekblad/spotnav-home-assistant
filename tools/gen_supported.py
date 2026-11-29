@@ -1904,7 +1904,9 @@ def prices_section() -> list[str]:
         "the GSP groups), in half-hours that SpotNav plans on quarter-hours.",
         "- **What a sold kWh earns.** With an export meter in the integration (Agile Outgoing, Flux export, "
         "Outgoing fixed), its rate for each half-hour is the sell price of that half-hour, in place of the "
-        "price plus *Extra for sold power*. Without one a sold kWh earns the import rate plus that figure.",
+        "price plus *Extra for sold power*. Without one, or in a half-hour it does not cover, what a sold kWh earns is "
+        "not known until you set *Fixed price for sold power*: the battery then never sells "
+        "([Prices](prices.md#the-suppliers-markup-and-what-a-sold-kwh-earns)).",
         "- **All-in.** The unit rate already contains VAT, levies and network charges, so VAT, energy "
         "tax and grid transfer are locked as *Included in the price* and nothing is added. The daily "
         "standing charge is not part of a plan or a session's cost.",
@@ -1966,9 +1968,10 @@ def prices_section() -> list[str]:
         "",
         "- **For Tibber customers.** One area per country (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), "
         "priced at your home's own Tibber price in quarter-hours. The country's spot areas stay as they are.",
-        "- **All-in.** Tibber's price already holds VAT, and in Sweden and the Netherlands the energy tax; in Germany "
-        "also the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per kWh "
-        "yourself.",
+        "- **All-in.** Tibber's price already holds VAT, in the Netherlands also the energy tax, and in Germany the "
+        "taxes and the grid fees. Those are locked as *Included in the price*; add what your grid bill charges per "
+        "kWh yourself, with VAT. In Sweden the energy tax is suggested at 45 öre (with VAT): sources disagree on "
+        "whether Tibber's price holds it, so check your grid bill ([Prices](prices.md#where-prices-come-from)).",
         "- **Your prices.** They are read from Home Assistant's built-in "
         "[Tibber](https://www.home-assistant.io/integrations/tibber/) integration (its action `tibber.get_prices`); "
         "the home is the one whose *Electricity price* sensor is in the area's currency. Tibber holds only today and "
