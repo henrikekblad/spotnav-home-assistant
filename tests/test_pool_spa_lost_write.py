@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.spotnav.loads.hold import OBSERVED_FAILED, OBSERVED_FOREIGN, READ_BACK_LOCAL, Held
 from custom_components.spotnav.loads.hold_part import HARD_TRIES, HOME_RETRY, STATE_HANDED_BACK
@@ -45,6 +45,8 @@ class Scripted(Devices):
             self.ignore.discard(entity)
             if how == "raise":
                 raise HomeAssistantError("no answer")
+            if how == "refuse":
+                raise ServiceValidationError("not now")
 
         return handle
 
@@ -187,6 +189,21 @@ async def test_nothing_more_is_written_to_a_pump_no_longer_controlled(hass: Home
     shadow.raw = _pool(control_circulation=False, control_heat_pump=False) if change == "control_off" else {}
     await looks(control, NOW + 11 * MIN + 30 * S, NOW + H)
     assert len(devices.writes(PUMP)) == 1 and devices.state(PUMP) == "heat"
+
+
+async def test_the_tries_start_over_once_the_pump_has_read_off_whoever_turned_it_off(hass: HomeAssistant) -> None:
+    """Three refused offs; then the person turns the pump off at its panel, and on again without circulation."""
+    devices, control, _shadow = await _pump_found_heating(hass)
+    devices.always[PUMP] = "refuse"
+    devices.set(CIRC, "off")
+    end = await looks(control, NOW + 11 * MIN, NOW + 13 * MIN)
+    assert len(devices.writes(PUMP)) == HARD_TRIES
+    devices.set(PUMP, "off")
+    end = await looks(control, end + 30 * S, end + MIN)
+    del devices.always[PUMP]
+    devices.set(PUMP, "heat")
+    await looks(control, end + 30 * S, end + MIN)
+    assert devices.state(PUMP) == "off" and len(devices.writes(PUMP)) == HARD_TRIES + 1
 
 
 # ---- the spa's floor

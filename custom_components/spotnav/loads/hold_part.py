@@ -36,7 +36,6 @@ from .. import time_zones
 from ..core.parse import aware_instant
 from .entity_ref import Device
 from .hold import (
-    OBSERVED_CONFIRMED,
     OBSERVED_FAILED,
     OBSERVED_FOREIGN,
     OBSERVED_LATE,
@@ -106,8 +105,9 @@ class HoldPart:
         self.automation: Any = None
         #: Held at the last stop (or a crash): the person's values are written back before anything else.
         self.restart_restore = False
-        #: A hard rule's writes to a setting that have not shown: how many in a row, and the last one (memory only).
-        self._hard: dict[str, tuple[int, datetime]] = {}
+        #: A hard rule's writes to a setting that have not shown: how many in a row, the last one and its value
+        #: (memory only).
+        self._hard: dict[str, tuple[int, datetime, Value]] = {}
 
     # ---- kept
 
@@ -197,15 +197,16 @@ class HoldPart:
             self.paused_until = self.paused_reason = None
         return self.paused_until is not None
 
-    def hard_due(self, key: str, now: datetime) -> bool:
-        """Whether a hard rule may write `key` now, counted as made: one that does not show is made again until it
-        does, the first `HARD_TRIES` at once and then every `HOME_RETRY`."""
-        tries, last = self._hard.get(key, (0, now))
-        if not timedelta(0) <= now - last < 2 * HOME_RETRY:
+    def hard_due(self, key: str, value: Value, now: datetime) -> bool:
+        """Whether a hard rule may write `value` to `key` now, counted as made: one that does not show is made again
+        until it does, the first `HARD_TRIES` at once and then every `HOME_RETRY`. The count starts over once the
+        setting reads that value, whoever set it (`observe`), and for another value."""
+        tries, last, wanted = self._hard.get(key, (0, now, value))
+        if not same(wanted, value) or not timedelta(0) <= now - last < 2 * HOME_RETRY:
             tries = 0
         if tries >= HARD_TRIES and now - last < HOME_RETRY:
             return False
-        self._hard[key] = (tries + 1, now)
+        self._hard[key] = (tries + 1, now, value)
         return True
 
     def count_failure(self, now: datetime) -> None:
@@ -227,9 +228,9 @@ class HoldPart:
         (`restart_restore`)."""
         held = self.held(key)
         found = held.observe(read, now, read_back)
-        if found == OBSERVED_CONFIRMED:
-            self._hard.pop(key, None)
-        elif found == OBSERVED_FAILED:
+        if key in self._hard and same(read, self._hard[key][2]):
+            self._hard.pop(key)
+        if found == OBSERVED_FAILED:
             self.count_failure(now)
             self._log(now, self.name, "not_read_back", key=key)
             _LOGGER.info("SpotNav %s: a write to %s did not read back; paused to the next day", self.name, key)
@@ -326,7 +327,7 @@ class HoldPart:
             # Never written back (a value SpotNav never writes): left as SpotNav's last write.
             held.drop(read)
             return True
-        if hard and not self.hard_due(key, now):
+        if hard and not self.hard_due(key, held.person, now):
             return False
         await self.async_write(key, made, held.person, now, kind="home", limit=None, home=True)
         return False

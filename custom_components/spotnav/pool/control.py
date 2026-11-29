@@ -695,7 +695,7 @@ class PoolPart:
         faulted = self._faulted(pool, now)
         if not faulted and self.circ_read == "on" and self._flow_ok(pool):
             return False
-        if (held.pending is None or held.pending.value != "off") and part.hard_due(KEY_HP, now):
+        if (held.pending is None or held.pending.value != "off") and part.hard_due(KEY_HP, "off", now):
             await part.async_write(KEY_HP, self._hp_call(pool, "off"), "off", now, kind=KIND_SWITCH, limit=None)  # type: ignore[arg-type]
         part.reason = REASON_FAULT if faulted else REASON_INTERLOCK
         return True

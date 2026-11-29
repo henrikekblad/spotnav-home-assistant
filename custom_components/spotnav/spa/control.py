@@ -489,7 +489,7 @@ class DeadlinePart:
         if not exempt and self._cycle.held_back(value == route.on, now, HEATER_CYCLE, override=override) is not None:
             # The minimum on and off times of the heater's contactor: the next look switches it.
             return
-        if exempt and not part.hard_due(KEY_HEAT, now):
+        if exempt and not part.hard_due(KEY_HEAT, value, now):
             # A hard rule's write that has not shown is made again until it does, soon not at every look.
             return
         kind = KIND_SETTING if route.heat == HEAT_PRESET or route.cloud else KIND_SWITCH
@@ -522,7 +522,7 @@ class DeadlinePart:
         if low is not None and value < low:
             return
         call = setpoint_call(route, config.entity_id, value)
-        if call is None or (exempt and not part.hard_due(KEY_SET, now)):
+        if call is None or (exempt and not part.hard_due(KEY_SET, value, now)):
             return
         if not await part.async_write(KEY_SET, call, value, now, kind=KIND_SETTING, limit=None if exempt else SETPOINT_WRITES_DAY):
             part.reason = REASON_WRITE_CAP
