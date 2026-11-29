@@ -207,6 +207,20 @@ class HandBack:
                 lost.append(name)
         return tuple(dict.fromkeys(lost))
 
+    def fuse_may_send(self, now: datetime) -> bool:
+        """For the fuse watch, before it reads anything of the site: whether a near fuse could make a look now write
+        something (`fuse_send_due`, which needs the look's inputs, says whether it would). Only the state, the
+        count and the gap are read."""
+        state = self.state
+        if self.control.kind == "export":
+            return False
+        if state.phase == "restoring":
+            return not _for_fuse(state) or self._send_due(now)
+        return (
+            state.phase == "blocked" and state.holds_snapshot and (state.blocked or "").startswith("restore_failed")
+            and self._send_due(now)
+        )
+
     def fuse_send_due(self, inputs: ExecInputs) -> bool:
         """For the fuse watch (`control/fuse_watch.py`): whether a look now would write something a look without the
         near fuse would not: a hand-back not yet written as one for the fuse, or one with a lost write to send again

@@ -22,6 +22,7 @@ from custom_components.spotnav.battery.commands import (
     SOLIS_RC_STOP,
     BrandControl,
 )
+from custom_components.spotnav.battery.control import BatteryControl
 from custom_components.spotnav.battery.executor import (
     BLOCKED_RESTORE_S,
     DAILY_WRITE_CAP,
@@ -354,6 +355,34 @@ async def test_a_reading_near_the_fuse_starts_a_look_for_a_hand_back_whose_stop_
     headroom["a"] = 20.0
     freezer.move_to(start + timedelta(seconds=60))
     assert control._fuse_check() is None
+    control._stop_fuse_watch()
+
+
+async def test_the_fuse_watch_reads_nothing_for_a_hand_back_that_may_send_nothing_now(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], freezer: Any
+) -> None:
+    """Within the gap after a send (and once the sends are spent) a reading costs the watch no look at the site."""
+    control, _controller, plant, headroom = await watch._charging(hass, monkeypatch, hass_storage)
+    start = dt_util.now() + timedelta(hours=2)
+    freezer.move_to(start)
+    plant.raises = True
+    headroom["a"] = 0.0
+    assert control._fuse_check() == "hand_back"
+    await control._look_task
+    assert control.executor.state.phase == "restoring"
+    built: list[int] = []
+    inner = BatteryControl.inputs
+
+    def counted(self: BatteryControl, *args: Any, **kwargs: Any) -> Any:
+        built.append(1)
+        return inner(self, *args, **kwargs)
+
+    monkeypatch.setattr(BatteryControl, "inputs", counted)
+    freezer.move_to(start + timedelta(seconds=2))
+    assert control._fuse_check() is None and built == []
+    freezer.move_to(start + timedelta(seconds=FUSE_SEND_GAP_S + 1))
+    assert control._fuse_check() == "hand_back" and built
+    await control._look_task
     control._stop_fuse_watch()
 
 

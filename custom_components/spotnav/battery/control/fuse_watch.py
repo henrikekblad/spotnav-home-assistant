@@ -12,7 +12,9 @@ that state changes (the timer's looks go on).
 
 A hand-back that is not done is watched too (`Executor.fuse_send_due`): one running, or one whose restore was given up.
 Under a near fuse its look is run at once where it has something to send that the stop may hang on (a lost write sent
-again, the roles written at once), within the executor's own bound (`FUSE_SENDS`, `FUSE_SEND_GAP_S`).
+again, the roles written at once), within the executor's own bound (`FUSE_SENDS`, `FUSE_SEND_GAP_S`). Whether
+it could send anything now is asked first (`Executor.fuse_may_send`: the state, the count and the gap), so a reading
+within the gap, or after the sends are spent, builds no inputs.
 
 What a reading costs the event loop: a timestamp and, while no check is due, nothing else; a check is a read of the
 states the look itself reads, never a service call. A rate written by such a look is timed for the reaction margin
@@ -94,12 +96,12 @@ class FuseWatch:
         executor = self.executor
         if executor is None:
             return None
-        state = executor.state
-        # A running command, or a hand-back of one that is not done.
-        if state.phase not in ("active", "restoring") and not (state.phase == "blocked" and state.holds_snapshot):
+        now = now or dt_util.now()
+        # A running command, or a hand-back that a near fuse could make send something now: asked of the executor's
+        # own state before anything of the site is read (most readings come while nothing is held).
+        if executor.state.phase != "active" and not executor.fuse_may_send(now):
             return None
         try:
-            now = now or dt_util.now()
             power_kw, age_s = self._battery_power()
             self._observe_response(now, power_kw, age_s)
             if self._look_task is not None and not self._look_task.done() or self._lock.locked():
