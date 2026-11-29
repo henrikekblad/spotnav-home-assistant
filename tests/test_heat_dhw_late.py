@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
@@ -478,3 +478,85 @@ async def test_a_look_while_a_pulse_is_being_kept_does_not_end_what_its_switch_i
             hass.states.async_set(PULSE_SWITCH, "on")
         await _look(hass, freezer, hot_water, now + minute * MIN)
     assert pump.real[PULSE_SWITCH] == "off"
+
+
+# ---- a pulse's on that lands late
+
+
+async def _pulse(hass: HomeAssistant, freezer: Any, monkeypatch: Any, *, seen: bool) -> tuple[Any, Pump, Any]:
+    """A pulse from the button. Not `seen`: its on did not show when it was sent (kept in `pump.late`); a look then
+    reads the switch off."""
+    site, controller = await _site(hass, freezer, monkeypatch, hot_water_entity=PULSE_SWITCH)
+    hot_water = controller.heat_shadow.hot_water
+    hass.states.async_set(PULSE_SWITCH, "off")
+    pump = Pump(hass)
+    pump.how = [] if seen else ["late"]
+    assert (await press(hass, "start", site_id=site.entry_id))["result"]["ok"] is True
+    now = hot_water.ledger.last().at
+    await _look(hass, freezer, hot_water, now + MIN)
+    assert hass.states.get(PULSE_SWITCH).state == "off" and hot_water.pulse_owed == {}
+    return hot_water, pump, now
+
+
+async def _on_at(hass: HomeAssistant, freezer: Any, hot_water: Any, now: Any, minute: int, *, by_user: bool = False) -> None:
+    """The switch reads on from `minute` after the pulse; looks for five minutes."""
+    freezer.move_to(now + minute * MIN)
+    hass.states.async_set(PULSE_SWITCH, "on", context=Context(user_id="someone") if by_user else None)
+    for later in range(minute + 1, minute + 6):
+        await _look(hass, freezer, hot_water, now + later * MIN)
+
+
+@pytest.mark.parametrize("minute", [5, 12, 55])
+async def test_an_on_within_the_hour_after_a_pulse_whose_on_was_never_seen_is_the_pulse_s(
+    hass: HomeAssistant, freezer: Any, monkeypatch: Any, minute: int
+) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    await _on_at(hass, freezer, hot_water, now, minute)
+    assert hass.states.get(PULSE_SWITCH).state == "off" and pump.values(PULSE_SWITCH) == ["on", "off", "off"]
+
+
+@pytest.mark.parametrize("minute", [5, 12])
+async def test_an_on_after_a_pulse_that_was_seen_on_and_off_is_the_person_s_at_once(
+    hass: HomeAssistant, freezer: Any, monkeypatch: Any, minute: int
+) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=True)
+    assert hot_water.pulse_unseen == {}
+    await _on_at(hass, freezer, hot_water, now, minute)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off"]
+
+
+async def test_a_user_s_own_on_is_theirs_also_after_a_pulse_never_seen(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    await _on_at(hass, freezer, hot_water, now, 12, by_user=True)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off"]
+    assert hot_water.pulse_unseen == {}
+
+
+async def test_an_on_after_a_pulse_whose_run_read_back_is_the_person_s(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    hot_water.ledger.update(hot_water.ledger.last(), read_back=True)
+    await _on_at(hass, freezer, hot_water, now, 12)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off"]
+
+
+async def test_an_on_over_an_hour_after_a_pulse_never_seen_is_the_person_s(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    await _on_at(hass, freezer, hot_water, now, 65)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off"]
+
+
+async def test_a_pulse_never_seen_counts_for_one_late_on_only(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    await _on_at(hass, freezer, hot_water, now, 12)
+    assert hass.states.get(PULSE_SWITCH).state == "off"
+    await _on_at(hass, freezer, hot_water, now, 25)
+    assert hass.states.get(PULSE_SWITCH).state == "on" and pump.values(PULSE_SWITCH) == ["on", "off", "off"]
+
+
+async def test_the_pulse_never_seen_is_kept_over_a_restart(hass: HomeAssistant, freezer: Any, monkeypatch: Any) -> None:
+    hot_water, pump, now = await _pulse(hass, freezer, monkeypatch, seen=False)
+    again = dhw_runtime.HotWater(hass, hot_water.shadow)
+    again.restore(json.loads(json.dumps(hot_water.stored())))
+    hot_water.shadow.hot_water = again
+    await _on_at(hass, freezer, again, now, 12)
+    assert hass.states.get(PULSE_SWITCH).state == "off"

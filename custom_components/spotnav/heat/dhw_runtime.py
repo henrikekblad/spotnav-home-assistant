@@ -125,9 +125,6 @@ SHUTDOWN_WAIT_S: Final = 10.0
 PULSE_LEFT_ON: Final = timedelta(minutes=1)
 PULSE_WATCH: Final = timedelta(hours=2)
 PULSE_RETRY: Final = timedelta(minutes=10)
-#: A switch that has read off since its pulse is the pulse's own again only when its "on" began this soon after the
-#: pulse: one turned on by hand later is left alone.
-PULSE_LANDED: Final = timedelta(minutes=10)
 #: A boost that reads on again this soon after the look that read it off (the next look), within its run's length,
 #: is the same boost (one odd reading), unless SpotNav sent a stop of its own since it was started.
 OFF_BLIP: Final = timedelta(seconds=90)
@@ -240,6 +237,9 @@ class HotWater:
         #: Pulse switches SpotNav turned on from off, and when (kept): each is owed an off whenever it reads on, until
         #: a look reads it off (`_pulse_left_on`), whatever input the settings name now.
         self.pulse_owed: dict[str, datetime] = {}
+        #: Pulse switches whose on did not show when SpotNav sent it, and when (kept): an on that shows later is that
+        #: pulse's (`_pulse_left_on`).
+        self.pulse_unseen: dict[str, datetime] = {}
         self._pulse_off_at: dict[str, datetime] = {}
         self._pulse_tasks: dict[str, asyncio.Task[bool]] = {}
         #: The boost entity whose writes a look ended on an off reading, and when (`OFF_BLIP`); and whether SpotNav
@@ -279,18 +279,20 @@ class HotWater:
             "a_backed_off": self.a_backed_off,
             "a_strict_since": self.a_strict_since,
             "pulse_owed": {entity_id: at.isoformat() for entity_id, at in self.pulse_owed.items()},
+            "pulse_unseen": {entity_id: at.isoformat() for entity_id, at in self.pulse_unseen.items()},
         }
 
     def restore(self, raw: Any) -> None:
         if not isinstance(raw, dict):
             return
         self.ledger = Ledger.from_stored(raw.get("ledger"))
-        owed = raw.get("pulse_owed")
-        self.pulse_owed = {
-            entity_id: at
-            for entity_id, item in (owed.items() if isinstance(owed, dict) else ())
-            if isinstance(entity_id, str) and (at := aware_instant(item)) is not None
-        }
+        for name in ("pulse_owed", "pulse_unseen"):
+            kept = raw.get(name)
+            setattr(self, name, {
+                entity_id: at
+                for entity_id, item in (kept.items() if isinstance(kept, dict) else ())
+                if isinstance(entity_id, str) and (at := aware_instant(item)) is not None
+            })
         runs = [run for item in raw.get("runs") or [] if (run := _run_of(item)) is not None]
         self.runs = {run.start.isoformat(): run for run in runs}
         night = [run for item in raw.get("night_runs") or [] if (run := _run_of(item)) is not None]
@@ -1018,22 +1020,20 @@ class HotWater:
         hot-water input is never held (`async_start` does the same at the start). A switch is owed an off from when
         SpotNav's own pulse turns it on from off (`Entry.found_off`) until a look reads it off: an off that was
         lost, a switch that was away meanwhile (however long) and an input no longer chosen are all opened. After
-        that only an "on" that began within `PULSE_LANDED` of the pulse is the pulse's own (a turn-on that landed
-        after it was given up on), and owed an off again. A switch found on, or turned on by hand later, may power
-        a load (a water heater picked here by mistake) and is never turned off."""
-        route = self.route(config)
-        if route is not None and route.kind == "pulse" and route.domain in ("switch", "input_boolean") and route.entity_id not in self.pulse_owed:
-            state = self.hass.states.get(route.entity_id)
-            last = self._last_pulse(route)
-            if (
-                state is not None
-                and state.state == "on"
-                and last is not None
-                and last.found_off
-                and now - last.at <= PULSE_WATCH
-                and state.last_changed - last.at <= PULSE_LANDED
-            ):
-                self.pulse_owed[route.entity_id] = last.at
+        that an "on" is the pulse's own, and owed an off again, only where the pulse's on never showed when it was
+        sent (`pulse_unseen`: a turn-on that lands late), within `LATE` of the pulse, once per pulse, and not
+        where its run was read back or a user of Home Assistant made the on. A pulse seen on and off is over: a
+        switch turned on by hand after it, or found on before it, may power a load (a water heater picked here by
+        mistake) and is never turned off."""
+        for entity_id, at in list(self.pulse_unseen.items()):
+            state = self.hass.states.get(entity_id)
+            sent = next((entry for entry in reversed(self.ledger.entries) if entry.entity_id == entity_id and entry.value != NOT_WRITTEN), None)
+            on = state is not None and state.state == "on"
+            if on or now - at > LATE or (sent is not None and sent.read_back is True):
+                # Once per pulse: its on shows now, its run was read back, or its time is over.
+                del self.pulse_unseen[entity_id]
+                if on and now - at <= LATE and (sent is None or sent.read_back is not True) and state is not None and state.context.user_id is None:
+                    self.pulse_owed.setdefault(entity_id, at)
                 self.shadow.save()
         for entity_id, at in list(self.pulse_owed.items()):
             state = self.hass.states.get(entity_id)
@@ -1404,8 +1404,9 @@ class HotWater:
             return False
         self._stopped = False
         owed_before = self.pulse_owed.get(route.entity_id)
+        unseen_before = self.pulse_unseen.get(route.entity_id)
         if pulse:
-            self.pulse_owed[route.entity_id] = now
+            self.pulse_owed[route.entity_id] = self.pulse_unseen[route.entity_id] = now
         if not await self.shadow.async_keep():
             # Not kept, so not sent: after a crash a boost it started would be the household's (no shed, no
             # backstop, outside the day's budget) and a pulse's switch no one's to open.
@@ -1415,6 +1416,10 @@ class HotWater:
                 self.pulse_owed[route.entity_id] = owed_before
             elif pulse:
                 del self.pulse_owed[route.entity_id]
+            if pulse and unseen_before is not None:
+                self.pulse_unseen[route.entity_id] = unseen_before
+            elif pulse:
+                del self.pulse_unseen[route.entity_id]
             return False
         domain, service, data = call
         try:
@@ -1432,6 +1437,10 @@ class HotWater:
                 _LOGGER.info("SpotNav hot water: starting the boost through %s did not answer in time; reading it back",
                              route.entity_id)
             if pulse:
+                shown = self.hass.states.get(route.entity_id)
+                if shown is not None and shown.state == "on":
+                    # Its on was seen: once its off is too, the pulse is over.
+                    self.pulse_unseen.pop(route.entity_id, None)
                 try:
                     await _pause(PULSE.total_seconds())
                 finally:
