@@ -105,3 +105,76 @@ def test_the_recipe_part_sees_what_a_role_writes_and_not_its_note() -> None:
     states = dict(commands.SIGENERGY_CONTROL.states)
     states["hold"] = lambda rate, wd: ()
     assert tool._canon(replace(commands.SIGENERGY_CONTROL, states=states)) != base
+
+
+# --- scenarios of failed calls are left out -----------------------------------------------------------------------------
+
+LEFT_OUT = ("write_raises", "write_raises_on_hand_back", "write_times_out", "failing_calls")
+
+
+def _with_failed_calls(rows: dict) -> dict:
+    """The rows as a file from before the scenarios of failed calls were left out: each brand with such parts."""
+    old = copy.deepcopy(rows)
+    for key, row in old.items():
+        rig = key.replace("export:", "export_")
+        for name in LEFT_OUT[:3]:
+            row["parts"][f"golden/{rig}/{name}"] = "a" * 16
+    old["sigenergy"]["parts"]["control_trace/failing_calls"] = "b" * 16
+    old["solis"]["parts"]["control_trace_brands/solis/failing_calls"] = "c" * 16
+    return old
+
+
+def test_scenarios_of_failed_calls_are_in_no_fingerprint_and_every_other_kind_is() -> None:
+    names = {part.rsplit("/", 1)[-1] for row in CURRENT.values() for part in row["parts"] if "/" in part}
+    assert not names & set(LEFT_OUT)
+    # Dropped writes, restarts, someone else's value, the fuse and the day's cap stay.
+    assert {"write_drops", "restart", "restart_not_taken", "foreign", "fuse_charge", "day_cap", "stored_start"} <= names
+    assert tool.left_out("golden/solax/write_raises_on_hand_back") and tool.left_out("control_trace/failing_calls")
+    assert not tool.left_out("golden/solax/write_drops") and not tool.left_out("recipe")
+    assert all("recipe" in row["parts"] for row in CURRENT.values())
+
+
+def test_a_file_from_before_they_were_left_out_needs_a_refresh_and_no_new_revision() -> None:
+    old = _with_failed_calls(STORED)
+    for row in old.values():
+        row["fingerprint"] = tool._hash(row["parts"])  # as that file had it: over the parts it named
+    assert tool.refused(old, CURRENT) == []
+    found = tool.problems(old, CURRENT)
+    assert len(found) == len(CURRENT) and all("fingerprint is stale" in line for line in found)
+    # A write that changed in a scenario that is kept is still refused, also against such a file.
+    current = copy.deepcopy(CURRENT)
+    current["solax"]["parts"] = _changed(current["solax"]["parts"], "golden/solax/write_drops")
+    assert tool.refused(old, current) == ["solax: golden/solax/write_drops"]
+
+
+def _computed() -> dict:
+    return {key: {"recipe_rev": row["recipe_rev"], "parts": dict(row["parts"]), "data": {"recipe": {}}}
+            for key, row in CURRENT.items()}
+
+
+def test_since_reports_nothing_for_a_checkout_that_differs_only_in_scenarios_of_failed_calls() -> None:
+    old = _with_failed_calls(_computed())
+    assert tool.differences(old, _computed()) == []
+    # Nor where such a scenario's writes changed between the two.
+    new = _computed()
+    new["solax"]["parts"]["golden/solax/write_raises"] = "d" * 16
+    assert tool.differences(old, new) == []
+
+
+def test_since_still_reports_a_changed_write_in_a_kept_scenario_and_a_changed_recipe_field() -> None:
+    old, new = _with_failed_calls(_computed()), _computed()
+    new["solax"]["parts"] = _changed(new["solax"]["parts"], "golden/solax/fuse_charge")
+    assert tool.differences(old, new) == ["solax (recipe_rev 2 -> 2):", "  golden/solax/fuse_charge changed"]
+    new = _computed()
+    new["deye"]["parts"] = _changed(new["deye"]["parts"], "recipe")
+    new["deye"]["data"] = {"recipe": {"enter_order": ["b", "a"]}}
+    old["deye"]["data"] = {"recipe": {"enter_order": ["a", "b"]}}
+    assert tool.differences(old, new) == ["deye (recipe_rev 1 -> 1):", "  recipe changed: enter_order"]
+
+
+def test_a_changed_recipe_field_without_a_new_revision_fails() -> None:
+    moved = replace(commands.SOLAX_CONTROL, restore_order=tuple(reversed(commands.SOLAX_CONTROL.restore_order)))
+    current = copy.deepcopy(CURRENT)
+    current["solax"]["parts"]["recipe"] = tool._hash(tool._canon(moved))
+    assert current["solax"]["parts"]["recipe"] != CURRENT["solax"]["parts"]["recipe"]
+    assert tool.refused(STORED, current) == ["solax: recipe"]

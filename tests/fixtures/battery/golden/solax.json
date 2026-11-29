@@ -8688,8 +8688,8 @@
       0.0,
       1800.0,
       "number.solax_autorepeat",
-      "2026-11-14T02:00:20+01:00",
-      "2026-11-14T03:00:20+01:00",
+      "2026-11-14T02:23:40+01:00",
+      "2026-11-14T03:23:40+01:00",
       false
      ]
     },
@@ -8702,7 +8702,7 @@
     "rate_changed_at": "2026-11-14T02:00:00+01:00",
     "rate_kw": 0.0,
     "reason": "write_not_taken:autorepeat:service_failed",
-    "released_at": "2026-11-14T02:00:20+01:00",
+    "released_at": "2026-11-14T02:23:40+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -8803,10 +8803,205 @@
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "3f1265ad470a442d",
     "events": [
      {
       "at": "2026-11-14T02:00:20+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "service_failed"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1265ad470a442d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1265ad470a442d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6ad2c0cabb04ac1",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d499c41bde271f77",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "service_failed"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d499c41bde271f77",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "892dd2c33fd53335",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "service_failed"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2926d6431ca8d197",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cf530a1197f32e5a",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:50+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9aaff6e28b34ae77",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
       "clean": false,
       "kind": "handed_back",
       "reason": "write_not_taken:autorepeat:service_failed",
@@ -8820,223 +9015,103 @@
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "cf81f7a69e0689ce",
+    "digest": "9aaff6e28b34ae77",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -9086,7 +9161,7 @@
     "rate_changed_at": "2026-11-14T02:00:00+01:00",
     "rate_kw": 0.0,
     "reason": "plan_self_consume",
-    "released_at": "2026-11-14T02:02:00+01:00",
+    "released_at": "2026-11-14T02:02:20+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -9329,8 +9404,14 @@
     "persist_first": false
    },
    {
-    "digest": "05587242af213c0d",
+    "digest": "f718f79d6baf5299",
     "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "service_failed"
+     },
      {
       "at": "2026-11-14T02:01:40+01:00",
       "entity_id": "number.solax_active_power",
@@ -9353,7 +9434,7 @@
     "persist_first": false
    },
    {
-    "digest": "49fa15477fddd4fc",
+    "digest": "e14482b80f4ec5ac",
     "events": [
      {
       "at": "2026-11-14T02:01:50+01:00",
@@ -9384,7 +9465,7 @@
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "14e20cbdce18b56a",
     "events": [
      {
       "at": "2026-11-14T02:02:00+01:00",
@@ -9392,9 +9473,40 @@
       "kind": "confirmed",
       "read": "0",
       "reason": "autorepeat"
-     },
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "57a2ab46905705e2",
+    "events": [
      {
-      "at": "2026-11-14T02:02:00+01:00",
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9de27cf1b220e7c4",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "plan_self_consume",
@@ -9410,55 +9522,43 @@
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "df321d8984d9e669",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "df321d8984d9e669",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "df321d8984d9e669",
+    "digest": "9de27cf1b220e7c4",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -9469,46 +9569,50 @@
   "end": {
    "ledger": {
     "claims": {},
-    "counters": {
-     "2026-11-14": {
-      "confirmed": 6,
-      "external": 0,
-      "shadow_external": 0,
-      "unconfirmed": 0
-     }
-    }
+    "counters": {}
    },
    "monitor": {
     "counters": {
      "2026-11-14": {
       "no_effect": 0,
       "partial": 0,
-      "writes": 2
+      "writes": 1
      }
     },
     "watch": null
    },
    "state": {
     "action": null,
-    "blocked": null,
+    "blocked": "call_timeout:autorepeat",
     "brand": "solax",
     "covered_at": null,
     "day": "2026-11-14",
     "device_id": null,
-    "entered_at": "2026-11-14T02:23:40+01:00",
+    "entered_at": "2026-11-14T02:00:00+01:00",
     "entities": {},
     "given_up": [],
     "in_flight": [],
+    "late": {
+     "autorepeat": [
+      "0",
+      0.0,
+      1800.0,
+      "number.solax_autorepeat",
+      "2026-11-14T02:23:40+01:00",
+      "2026-11-14T03:23:40+01:00",
+      false
+     ]
+    },
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
-    "phase": "idle",
+    "phase": "blocked",
     "phase_kw": null,
     "phased": false,
-    "rate_changed_at": "2026-11-14T02:23:40+01:00",
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
     "rate_kw": 0.0,
-    "reason": "plan_self_consume",
-    "released_at": "2026-11-14T02:25:40+01:00",
+    "reason": "call_timeout:autorepeat",
+    "released_at": "2026-11-14T02:23:40+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -9521,8 +9625,8 @@
     "unrestored": [],
     "unsure": [],
     "variant": null,
-    "watchdog_at": "2026-11-14T02:23:40+01:00",
-    "writes_today": 5,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
     "written": []
    },
    "unstored": {
@@ -9609,10 +9713,205 @@
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "cd1abac96447b61c",
     "events": [
      {
       "at": "2026-11-14T02:00:20+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "call_timeout"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cd1abac96447b61c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cd1abac96447b61c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7405e7046c946af7",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4afbc78398734d88",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "call_timeout"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4afbc78398734d88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f425d023f9547f36",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "not_taken",
+      "reason": "trigger",
+      "why": "call_timeout"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99edbd9ff07e39db",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3303d3c1e3999029",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:50+01:00",
+      "entity_id": "button.solax_trigger",
+      "kind": "write",
+      "reason": "trigger",
+      "restore": true,
+      "value": true
+     }
+    ],
+    "ops": [
+     [
+      "trigger",
+      "button",
+      "button.solax_trigger",
+      true,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4d265b6151233b8d",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
       "clean": false,
       "kind": "handed_back",
       "reason": "call_timeout:autorepeat",
@@ -9626,443 +9925,103 @@
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f39dba27981fbf74",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "f39dba27981fbf74",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "f39dba27981fbf74",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "b97cb62c2854f6f7",
-    "events": [
-     {
-      "at": "2026-11-14T02:23:40+01:00",
-      "kind": "unblocked",
-      "reason": "call_timeout:autorepeat"
-     },
-     {
-      "at": "2026-11-14T02:23:40+01:00",
-      "kind": "enter",
-      "rate_kw": 3.0,
-      "reason": "grid_charge",
-      "snapshot": {
-       "active_power": "0",
-       "autorepeat": "0",
-       "power_control": "Disabled"
-      }
-     },
-     {
-      "at": "2026-11-14T02:23:40+01:00",
-      "entity_id": "number.solax_autorepeat",
-      "kind": "write",
-      "reason": "autorepeat",
-      "restore": false,
-      "value": 1800.0
-     }
-    ],
-    "ops": [
-     [
-      "autorepeat",
-      "number",
-      "number.solax_autorepeat",
-      1800.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": true
-   },
-   {
-    "digest": "b63eacce806f6292",
-    "events": [
-     {
-      "at": "2026-11-14T02:23:50+01:00",
-      "entity_id": "number.solax_autorepeat",
-      "kind": "confirmed",
-      "read": "1800",
-      "reason": "autorepeat"
-     },
-     {
-      "at": "2026-11-14T02:23:50+01:00",
-      "entity_id": "number.solax_active_power",
-      "kind": "write",
-      "reason": "active_power",
-      "restore": false,
-      "value": 3000.0
-     }
-    ],
-    "ops": [
-     [
-      "active_power",
-      "number",
-      "number.solax_active_power",
-      3000.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": true
-   },
-   {
-    "digest": "9dd318ed19420128",
-    "events": [
-     {
-      "at": "2026-11-14T02:24:00+01:00",
-      "entity_id": "number.solax_active_power",
-      "kind": "confirmed",
-      "read": "3000",
-      "reason": "active_power"
-     },
-     {
-      "at": "2026-11-14T02:24:00+01:00",
-      "entity_id": "select.solax_power_control",
-      "kind": "write",
-      "reason": "power_control",
-      "restore": false,
-      "value": "Enabled Battery Control"
-     }
-    ],
-    "ops": [
-     [
-      "power_control",
-      "select",
-      "select.solax_power_control",
-      "Enabled Battery Control",
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": true
-   },
-   {
-    "digest": "7e99d63832b969f3",
-    "events": [
-     {
-      "at": "2026-11-14T02:24:10+01:00",
-      "entity_id": "select.solax_power_control",
-      "kind": "confirmed",
-      "read": "Enabled Battery Control",
-      "reason": "power_control"
-     },
-     {
-      "at": "2026-11-14T02:24:10+01:00",
-      "entity_id": "button.solax_trigger",
-      "kind": "write",
-      "reason": "trigger",
-      "restore": false,
-      "value": true
-     }
-    ],
-    "ops": [
-     [
-      "trigger",
-      "button",
-      "button.solax_trigger",
-      true,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "7e99d63832b969f3",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "7e99d63832b969f3",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "7e99d63832b969f3",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "7e99d63832b969f3",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "048d9fbfef0ca8a9",
-    "events": [
-     {
-      "at": "2026-11-14T02:25:00+01:00",
-      "kind": "hand_back",
-      "reason": "plan_self_consume"
-     },
-     {
-      "at": "2026-11-14T02:25:00+01:00",
-      "entity_id": "select.solax_power_control",
-      "kind": "write",
-      "reason": "power_control",
-      "restore": true,
-      "value": "Disabled"
-     }
-    ],
-    "ops": [
-     [
-      "power_control",
-      "select",
-      "select.solax_power_control",
-      "Disabled",
-      true,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "8f002e0aab97f832",
-    "events": [
-     {
-      "at": "2026-11-14T02:25:10+01:00",
-      "entity_id": "select.solax_power_control",
-      "kind": "confirmed",
-      "read": "Disabled",
-      "reason": "power_control"
-     },
-     {
-      "at": "2026-11-14T02:25:10+01:00",
-      "entity_id": "button.solax_trigger",
-      "kind": "write",
-      "reason": "trigger",
-      "restore": true,
-      "value": true
-     }
-    ],
-    "ops": [
-     [
-      "trigger",
-      "button",
-      "button.solax_trigger",
-      true,
-      true,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "d2489b722c25c12f",
-    "events": [
-     {
-      "at": "2026-11-14T02:25:20+01:00",
-      "entity_id": "number.solax_active_power",
-      "kind": "write",
-      "reason": "active_power",
-      "restore": true,
-      "value": 0.0
-     }
-    ],
-    "ops": [
-     [
-      "active_power",
-      "number",
-      "number.solax_active_power",
-      0.0,
-      true,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "b55d391feadc2f36",
-    "events": [
-     {
-      "at": "2026-11-14T02:25:30+01:00",
-      "entity_id": "number.solax_active_power",
-      "kind": "confirmed",
-      "read": "0",
-      "reason": "active_power"
-     },
-     {
-      "at": "2026-11-14T02:25:30+01:00",
-      "entity_id": "number.solax_autorepeat",
-      "kind": "write",
-      "reason": "autorepeat",
-      "restore": true,
-      "value": 0.0
-     }
-    ],
-    "ops": [
-     [
-      "autorepeat",
-      "number",
-      "number.solax_autorepeat",
-      0.0,
-      true,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
-    "events": [
-     {
-      "at": "2026-11-14T02:25:40+01:00",
-      "entity_id": "number.solax_autorepeat",
-      "kind": "confirmed",
-      "read": "0",
-      "reason": "autorepeat"
-     },
-     {
-      "at": "2026-11-14T02:25:40+01:00",
-      "clean": true,
-      "kind": "handed_back",
-      "reason": "plan_self_consume",
-      "written": [
-       "autorepeat",
-       "active_power",
-       "power_control",
-       "trigger"
-      ]
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "47a6a6e9583d05ef",
+    "digest": "4d265b6151233b8d",
     "events": [],
     "ops": [],
     "persist_first": false

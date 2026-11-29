@@ -19,6 +19,17 @@ A brand's fingerprint is made of parts, each hashed on its own:
   shell's service calls (`control_trace.json`, which is Sigenergy's, and `control_trace_brands.json`), and the
   expiry golden's wanted states and service calls (`expiry_golden.json`).
 
+Left out of every brand's fingerprint: the scenarios whose disturbance is a call that failed or was given up on
+(`FAILED_CALL_SCENARIOS`: the golden rigs' `write_raises`, `write_raises_on_hand_back` and `write_times_out`, and the
+control shell's `failing_calls`, Sigenergy's and each brand's). They record how the executor reacts to a failed call
+(what it retries, when it gives up), not what the recipe writes, and a re-check on a plant never makes a call fail:
+a change there is the executor's, tested as such, and no reason for every plant of the brand to check its recipe
+again. Every other disturbance stays in: a write the integration drops without an error (`write_drops`), a read-back
+that never shows, a device's refusal, a restart (`restart*`, and the shell's `stored_start` and `removed_site`,
+which only use a failing call to leave a snapshot in the store), someone else's value, the fuse, the day's cap. The
+expiry golden has no scenario of the kind. A stored file from before, which still names such parts, is read
+without them (`_kept`).
+
 The battery recipe of a brand is keyed by its name (`sigenergy`), its export-limit control by `export:<brand>`.
 
 Usage:
@@ -69,6 +80,21 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("AutonomousImport", "why"),
     ("ImportLimitPhases", "field_tested"),
 })
+
+#: The scenarios left out of the fingerprint, by the start of their name (the last part of a part's key): those
+#: whose disturbance is a failed or timed-out call (see the module).
+FAILED_CALL_SCENARIOS: tuple[str, ...] = ("write_raises", "write_times_out", "failing_calls")
+
+
+def left_out(part: str) -> bool:
+    """Whether a part is a scenario of failed calls (`FAILED_CALL_SCENARIOS`); never the recipe itself."""
+    return "/" in part and part.rsplit("/", 1)[-1].startswith(FAILED_CALL_SCENARIOS)
+
+
+def _kept(parts: Mapping[str, str]) -> dict[str, str]:
+    """A stored row's parts without those now left out (a file written before they were)."""
+    return {part: value for part, value in parts.items() if not left_out(part)}
+
 
 #: The inputs a recipe's functions are read at.
 RATES_KW = (0.0, 0.5, 1.0, 2.5, 5.0, 10.0)
@@ -144,7 +170,8 @@ def _golden_writes(fixtures: Path) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
 
     def put(brand: str, part: str, writes: Any) -> None:
-        out.setdefault(brand, {})[part] = writes
+        if not left_out(part):
+            out.setdefault(brand, {})[part] = writes
 
     for path in sorted((fixtures / "golden").glob("*.json")):
         rig = path.stem
@@ -218,7 +245,7 @@ def problems(stored: Mapping[str, Mapping[str, Any]], current: Mapping[str, Mapp
             out.append(f"{key} is a new recipe: refresh with `{UPDATE}`")
             continue
         rev, old_rev = row["recipe_rev"], old["recipe_rev"]
-        changed, removed, added = _part_changes(old["parts"], row["parts"])
+        changed, removed, added = _part_changes(_kept(old["parts"]), row["parts"])
         if rev < old_rev:
             out.append(f"{key}'s recipe_rev went down ({old_rev} -> {rev}): a revision only rises")
         elif rev > old_rev:
@@ -242,7 +269,7 @@ def refused(stored: Mapping[str, Mapping[str, Any]], current: Mapping[str, Mappi
     for key, row in sorted(current.items()):
         old = stored.get(key)
         if old is not None and row["recipe_rev"] == old["recipe_rev"]:
-            changed, removed, _added = _part_changes(old["parts"], row["parts"])
+            changed, removed, _added = _part_changes(_kept(old["parts"]), row["parts"])
             if changed or removed:
                 out.append(f"{key}: {', '.join(changed + removed)}")
     return out
@@ -274,15 +301,19 @@ def since(other_root: Path) -> list[str]:
         [sys.executable, str(Path(__file__).resolve()), "--root", str(other_root), "--dump"],
         check=True, capture_output=True, text=True, cwd=other_root,
     ).stdout
-    old_all = json.loads(dumped)
-    new_all = compute(ROOT)
+    return differences(json.loads(dumped), compute(ROOT))
+
+
+def differences(old_all: Mapping[str, Any], new_all: Mapping[str, Any]) -> list[str]:
+    """What differs between two computed sets of parts (`compute`), per brand key. Parts left out of the fingerprint
+    (`left_out`) are not compared, on either side: a dump that still has them differs in nothing for that."""
     lines: list[str] = []
     for key in sorted(old_all.keys() | new_all.keys()):
         old, new = old_all.get(key), new_all.get(key)
         if old is None or new is None:
             lines.append(f"{key}: {'new' if old is None else 'gone'}")
             continue
-        changed, removed, added = _part_changes(old["parts"], new["parts"])
+        changed, removed, added = _part_changes(_kept(old["parts"]), _kept(new["parts"]))
         if not (changed or removed or added):
             continue
         lines.append(f"{key} (recipe_rev {old['recipe_rev']} -> {new['recipe_rev']}):")
