@@ -578,11 +578,11 @@ def _management(
                 unknown.append(f"{rule.label}:not_found")
                 settings[rule.label] = None
             continue
-        settings[rule.label] = entity.state
+        state = settings[rule.label] = rule.named(entity.state)
         if not entity.available:
             unknown.append(f"{rule.label}:unavailable")
-        elif entity.state not in rule.free:
-            managed.append(f"{rule.label}:{entity.state}")
+        elif state not in rule.free:
+            managed.append(f"{rule.label}:{state}")
     if managed:
         return Management("self_managed", ", ".join(managed), settings)
     if unknown:

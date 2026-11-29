@@ -16,6 +16,7 @@ import pytest
 from custom_components.spotnav.battery.adapters import ADAPTERS, adapter_for
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts, to_kw, to_kwh
 from custom_components.spotnav.battery.gate import firmware_key, firmware_known
+from custom_components.spotnav.battery.plan_runtime import house_deficit_kw
 
 BRANDS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).parent / "fixtures" / "battery" / "brands.json").read_text(encoding="utf-8")
@@ -704,3 +705,54 @@ def test_solax_without_the_bms_currents_or_with_them_disabled_reads_no_rated_pow
         _solax_entity("battery_voltage_charge", "200", "V"),
     )
     assert disabled.rated_charge_kw is None and disabled.rated_discharge_kw is None
+
+
+def _victron_modes(ess: str, dess: str | None, domain: str = "sensor") -> Any:
+    """hass-victron's two mode registers: sensors with the raw number without its advanced options."""
+    brand = BRANDS["victron_modbus"]
+    entities = _entities(brand) + [
+        EntityFact(f"{domain}.victron_ess_mode", "victron", "100_settings_ess_mode", device_id="system", state=ess),
+    ]
+    if dess is not None:
+        entities.append(
+            EntityFact(f"{domain}.victron_dess", "victron", "100_settings_dynamicess_mode", device_id="system", state=dess)
+        )
+    battery = next(entity for entity in entities if entity.entity_id == brand["battery"])
+    return battery_facts(battery, entities).management
+
+
+@pytest.mark.parametrize(
+    ("ess", "dess", "state", "reason"),
+    [
+        ("1", "4", "self_managed", "Dynamic ESS:NODE_RED"),
+        ("1.0", "1.0", "self_managed", "Dynamic ESS:AUTO"),
+        ("0", "0", "free", "self_consumption"),
+        ("1", None, "free", "self_consumption"),
+        ("3", "0", "self_managed", "ESS mode:EXTERNAL_CONTROL"),
+        ("2", "0", "self_managed", "ESS mode:KEEP_CHARGED"),
+        ("7", "0", "self_managed", "ESS mode:7"),
+        ("unavailable", "4", "self_managed", "Dynamic ESS:NODE_RED"),
+        ("unavailable", "0", "unknown", "ESS mode:unavailable"),
+    ],
+)
+def test_hass_victrons_modes_are_read_from_its_read_only_sensors_too(
+    ess: str, dess: str | None, state: str, reason: str
+) -> None:
+    management = _victron_modes(ess, dess)
+    assert (management.state, management.reason) == (state, reason)
+
+
+def test_hass_victrons_select_modes_read_as_before() -> None:
+    assert _victron_modes("SELF_CONSUMPTION", "OFF", "select").state == "free"
+    assert _victron_modes("SELF_CONSUMPTION", "AUTO", "select").reason == "Dynamic ESS:AUTO"
+
+
+def test_no_discharge_limit_is_learnt_while_dynamic_ess_runs_the_battery() -> None:
+    """A schedule may hold the battery back, which must not pass for the Multi's own limit."""
+    entities = _entities(BRANDS["victron_modbus"])
+    battery = next(entity for entity in entities if entity.entity_id == BRANDS["victron_modbus"]["battery"])
+    modes = [EntityFact("sensor.victron_ess_mode", "victron", "100_settings_ess_mode", device_id="system", state="1")]
+    for dess, learns in (("0", True), ("4", False)):
+        fact = EntityFact("sensor.victron_dess", "victron", "100_settings_dynamicess_mode", device_id="system", state=dess)
+        facts = battery_facts(battery, [*entities, *modes, fact])
+        assert facts is not None and (house_deficit_kw(facts, -3.0, 2.0, 0.0) is not None) is learns
