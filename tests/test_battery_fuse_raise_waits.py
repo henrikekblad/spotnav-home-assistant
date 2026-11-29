@@ -112,3 +112,18 @@ def test_no_recipe_raises_a_number_in_the_look_that_sends_the_stop_over_an_await
             read = session.shown.get(op[0])
             assert not _raises(op[3], read), f"{rig.name}: {op[0]} raised to {op[3]} (reads {read}) with {stops[0]} not read back"
     assert seen_stop or not control.peak_first.get("grid_charge")
+
+
+def test_a_raise_is_left_low_when_the_stop_ahead_of_it_became_someone_elses() -> None:
+    """The mode read back, then someone sets another: it is given up, never written again. The charge limit is not
+    raised under it; it is left where the charge put it and named as not handed back."""
+    executor, battery, now = _solaredge_charging()
+    battery.raises = {"charge_limit"}
+    now, _results = run(executor, battery, now, 2, "grid_charge", 2.0, **NEAR)
+    assert "command_mode" in executor.state.confirmed and battery.states["charge_limit"] == "2000"
+    battery.states["command_mode"] = "Charge from Clipped Solar Power"
+    battery.raises = set()
+    _now, results = run(executor, battery, now, 30, "self_consume", failed=battery.failed, **NEAR)
+    assert events(results, "external") and "command_mode" in executor.state.given_up
+    assert "charge_limit" not in [role for role, _value in written(results)] and battery.states["charge_limit"] == "2000"
+    assert executor.state.phase == "blocked" and "charge_limit" in (executor.state.blocked or "")

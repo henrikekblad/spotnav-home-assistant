@@ -246,8 +246,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             if not batch or not (self._fuse_hand_back() or (self._fast_renewal() and self.state.renew)):
                 break
         self._left(inputs, ops)
-        if hurried and ops:
-            # What a near fuse sent again, counted once it is written (`FUSE_SENDS`).
+        if hurried and (ops or hurry_events):
+            # What a near fuse sent again, counted once it is written (`FUSE_SENDS`); a restore given up that was
+            # tried again counts though it wrote nothing (a raise that still waits), so it is not tried at every look.
             sends = self.state.fuse_sends + 1
             self.state = replace(self.state, fuse_sends=sends, fuse_sent_at=now)
             events.append(_event(now, "fuse_near", ",".join(dict.fromkeys(op.role for op in ops)), sends=sends))

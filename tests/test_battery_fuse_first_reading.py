@@ -80,3 +80,14 @@ def test_deye_near_the_fuse_a_limit_set_by_someone_else_while_home_assistant_was
     plant.states["discharge_current"] = "50"
     _now, results = run(again, plant, now, 6, None, **NEAR)
     assert written(results) == [] and plant.states["discharge_current"] == "50" and events(results, "external")
+
+
+def test_a_hold_counts_as_standing_while_the_battery_does_not_discharge() -> None:
+    """Deye's hold after a restart, its limit not read yet: a battery that discharges shows the hold is gone and the
+    first reading is waited for; one that does not may still be held, and is handed back at once near the fuse."""
+    again, plant, now = deye._restarted(found_after="unavailable")
+    _now, results = run(again, plant, now, 1, None, stopping="restart", power_kw=-2.0, **NEAR)
+    assert written(results) == []
+    again, plant, now = deye._restarted(found_after="unavailable")
+    _now, results = run(again, plant, now, 1, None, stopping="restart", power_kw=0.0, **NEAR)
+    assert written(results) == [("discharge_current", 120.0)]

@@ -12,7 +12,7 @@ from typing import Any
 from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
-from ..plan_model import ACTION_EXPORT_DISCHARGE
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_HOLD
 from .const import (
     BATTERY_MAX_AGE_S,
     DAILY_WRITE_CAP,
@@ -167,12 +167,16 @@ class HandBack:
 
     def _still_runs(self, inputs: ExecInputs) -> bool:
         """Whether the battery's own power shows that the command handed back may still run: it charges (or, for a
-        sale, discharges), by more than the rate's tolerance, or its power is not known or stale."""
+        sale, discharges) by more than the rate's tolerance; for a hold, it does not discharge by more than that (a
+        hold that stands shows as a battery that does not cover the house); or its power is not known or stale."""
         power, age = inputs.facts.power_kw, inputs.battery_age_s
         if power is None or age is None or age > BATTERY_MAX_AGE_S:
             return True
-        if (self.state.leaving or self.state.action) == ACTION_EXPORT_DISCHARGE:
+        ran = self.state.leaving or self.state.action
+        if ran == ACTION_EXPORT_DISCHARGE:
             return power < -RATE_TOLERANCE_KW
+        if ran == ACTION_HOLD:
+            return power > -RATE_TOLERANCE_KW
         return power > RATE_TOLERANCE_KW
 
     def _send_due(self, now: datetime) -> bool:
@@ -333,13 +337,16 @@ class HandBack:
                 # of the hand-back is kept, so each is read first and written again where it no longer reads as
                 # handed back (SolaX's remote control must read Disabled before the trigger is pressed).
                 kept = set(state.entities)
+            # One given up to someone else that a raise waits for is kept too, so the next try still knows what it
+            # must read before the raise is made (`Ordering._raise_waits`).
+            kept |= set(state.given_up) & set(state.entities)
             self.state = replace(
                 state, phase="blocked", blocked=f"restore_failed:{','.join(state.unrestored)}", target={},
                 snapshot={k: v for k, v in state.snapshot.items() if k in kept},
                 restore_values={k: v for k, v in state.restore_values.items() if k in kept},
                 entities={k: v for k, v in state.entities.items() if k in kept},
                 written=tuple(name for name in state.written if name in kept),
-                sent=(), renew=(), released_at=now, phase_kw=None,
+                sent=(), renew=(), released_at=now, phase_kw=None, leaving=None,
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
         blocked = state.blocked
@@ -369,7 +376,7 @@ class HandBack:
             released_at=now, given_up=state.given_up if blocked else (), written=(), confirmed=(),
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},
             settle=settle, settle_until=now + timedelta(seconds=self.control.settle_s) if settle else None,
-            settle_misses=state.settle_misses if settle else 0,
+            settle_misses=state.settle_misses if settle else 0, leaving=None,
         )
         # Whether this hand-back shows the plant restored (`gate.plan_proved`'s `normal`): something was written, every
         # role was written back or read as found (`_next_role` left none, none was given up to another writer or
@@ -471,7 +478,7 @@ class HandBack:
             (read.device_id for name in landed if (read := inputs.reads.get(name)) is not None and read.device_id), None
         )
         self.state = replace(
-            state, action=None, snapshot={name: row.found for name, row in landed.items()},
+            state, action=None, leaving=None, snapshot={name: row.found for name, row in landed.items()},
             restore_values={name: row.restore for name, row in landed.items()},
             entities={name: row.entity_id for name, row in landed.items()}, device_id=device_id,
             wrote={name: row.wrote for name, row in landed.items()}, written=tuple(landed), unshown=(),
@@ -533,7 +540,7 @@ class HandBack:
             return events
         rows = {name: keep[name] for name in not_held}
         self.state = replace(
-            state, action=None, snapshot={name: row[0] for name, row in rows.items()},
+            state, action=None, leaving=None, snapshot={name: row[0] for name, row in rows.items()},
             restore_values={name: row[1] for name, row in rows.items()},
             entities={name: row[3] for name, row in rows.items()},
             wrote={name: row[2] for name, row in rows.items()}, written=tuple(not_held),

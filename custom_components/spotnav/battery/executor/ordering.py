@@ -123,7 +123,9 @@ class Ordering:
         Were the stop ahead of it lost while the raise landed, the plant would run its command at more than it did
         (SolarEdge: the charge limit back at 5000 W with the charge mode still set). The roles that stop the action
         (`BrandControl.peak_first`) never wait, nor does a write that lowers or stops; a role ahead that waits
-        itself, or is someone else's, is not waited for.
+        itself is not waited for. One that will not be written again here (its restore given up, or given up to
+        someone else who changed it, also after it had read back) and does not read what the hand-back wants
+        leaves the raise unmade, counted as not handed back, as a limit of the plant's modes is (`_limit_waits`).
 
         A stop written in this same look is waited for as well: the shell makes every write of a look, also after
         one whose call failed, so the raise goes out in the next look at the soonest."""
@@ -137,13 +139,18 @@ class Ordering:
         for before in restore_order(self.control, ran):
             if before == name:
                 return False
-            if before not in state.target or before in state.given_up:
+            # One given up before this hand-back (or this try of it) began is not in its target: judged against
+            # what a hand-back would write to it.
+            wanted = state.target.get(before)
+            if wanted is None and before in state.given_up:
+                wanted = self._normal_value(before)
+            if wanted is None:
                 continue
             role, read = self.control.role(before), inputs.reads.get(before)
-            if raises(role, state.target[before], read):
+            if raises(role, wanted, read):
                 continue
-            if _owed(state, role, read) or not self._satisfied(role, state.target[before], read, restoring=True):
-                if before in state.unrestored and name not in state.unrestored:
+            if _owed(state, role, read) or not self._satisfied(role, wanted, read, restoring=True):
+                if (before in state.unrestored or before in state.given_up) and name not in state.unrestored:
                     # The role it waits for will not be written again here: left as it is (low), and counted as not
                     # handed back, so the hand-back ends and is tried again (`_limit_waits`).
                     self.state = replace(self.state, unrestored=(*self.state.unrestored, name))

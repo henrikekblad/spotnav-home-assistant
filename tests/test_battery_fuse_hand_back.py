@@ -236,9 +236,10 @@ def test_after_a_restart_a_lost_stop_is_sent_again_when_the_fuse_is_near() -> No
     assert _times(results) == [0] and written(results) == [STOP] and again.state.phase == "idle"
 
 
-def test_after_a_restart_a_near_fuse_still_waits_for_the_command_to_read_while_the_battery_does_not_charge() -> None:
+def test_after_a_restart_a_near_fuse_does_not_wait_for_the_command_to_read_while_a_hold_may_still_stand() -> None:
     """Solis after a restart waits for a first reading before it writes anything (it may be another system's force).
-    A hold's battery does not charge, so a near fuse does not end the wait (`test_battery_fuse_first_reading.py`)."""
+    Not with the fuse near while the battery does not discharge: the hold may still stand
+    (`test_battery_fuse_first_reading.py`)."""
     executor, plant = solis._plant()
     now, _results = solis._run(executor, plant, T0, 8, "hold")
     stored = executor.as_dict()
@@ -248,10 +249,9 @@ def test_after_a_restart_a_near_fuse_still_waits_for_the_command_to_read_while_t
     )
     again.restart(now)
     plant.unread = True
-    now, results = solis._run(again, plant, now, 3, None, stopping="restart", **NEAR)
+    now, results = solis._run(again, plant, now, 2, None, stopping="restart")
     assert written(results) == []
-    plant.unread = False
-    _now, results = solis._run(again, plant, now, 2, None, stopping="restart", **NEAR)
+    _now, results = solis._run(again, plant, now, 1, None, stopping="restart", **NEAR)
     assert written(results)[0] == ("rc_force", SOLIS_RC_STOP) and plant.reg[43135] == 0
 
 

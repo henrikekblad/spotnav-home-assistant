@@ -105,3 +105,13 @@ def test_a_near_fuse_hurries_the_hand_back_of_the_next_action_whose_stop_was_los
     _now, results = run(executor, battery, now, 3, "discharge_house", **NEAR)
     assert stop in [role for role, _value in written(results)], "sent again at once, not at the restore's retry"
     assert events(results, "fuse_near")
+
+
+@pytest.mark.parametrize(("control", "states"), BRANDS)
+def test_the_action_left_is_forgotten_when_its_hand_back_ends(control: BrandControl, states: dict[str, str]) -> None:
+    executor, battery, now, _stop = _stop_of_the_change_lost(control, states)
+    assert executor.state.leaving == "grid_charge"
+    battery.drops = set()
+    now, _results = run(executor, battery, now, 2, "discharge_house", **NEAR)
+    _now, _results = run(executor, battery, now, 8, "self_consume")
+    assert executor.state.phase == "idle" and executor.state.leaving is None
