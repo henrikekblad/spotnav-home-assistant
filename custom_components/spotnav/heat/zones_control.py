@@ -115,6 +115,8 @@ LOOK_S: Final = 30.0
 READ_BACK: Final = timedelta(seconds=90)
 #: How long a write that did not show may still show late (see the module).
 LATE: Final = timedelta(hours=1)
+#: How long on end a thermostat that cannot be read is waited for before such a write is forgotten.
+LATE_UNREAD: Final = timedelta(days=1)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
 FRESH_PLAN: Final = timedelta(hours=2)
 EFFECT_GRACE: Final = timedelta(minutes=10)
@@ -186,6 +188,8 @@ class ZoneState:
         #: A value SpotNav wrote that never showed, and until when it may show late (`LATE`).
         self.late_c: float | None = None
         self.late_until: datetime | None = None
+        #: Since when the thermostat has not been readable while one is awaited; not stored.
+        self.late_unread: datetime | None = None
         self.action: str | None = None
         self.since: datetime | None = None
         self.writes: dict[str, int] = {}
@@ -277,7 +281,7 @@ class ZoneState:
             self.late_c, self.late_until = self.written_c, now + LATE
 
     def forget_late(self) -> None:
-        self.late_c = self.late_until = None
+        self.late_c = self.late_until = self.late_unread = None
 
 
 class ZonesControl:
@@ -551,13 +555,19 @@ class ZonesControl:
             zone.forget_late()
         if not available:
             # Nothing written to a thermostat that does not read: what SpotNav holds is written back at its first
-            # readable look, and a late write's time starts there too.
+            # readable look, and a late write has at least half its time left there (`LATE_UNREAD` on end at most).
             if zone.late_until is not None:
-                zone.late_until = now + LATE
+                zone.late_unread = zone.late_unread or now
+                if now - zone.late_unread >= LATE_UNREAD:
+                    zone.forget_late()
+                elif zone.late_until - now < LATE / 2:
+                    # Not at every look: each change is stored.
+                    zone.late_until = now + LATE
             zone.state, zone.reason = (STATE_WAITING, WAIT_UNAVAILABLE) if enabled else (STATE_OFF, None)
             zone.foreign_since = None
             return
 
+        zone.late_unread = None
         if zone.restore:
             # Held at the last stop: written back before anything else (only where it still reads SpotNav's value).
             zone.restore = False
