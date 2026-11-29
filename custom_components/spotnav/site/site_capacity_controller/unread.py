@@ -164,7 +164,7 @@ class Unread(_Host):
                 self._unread_since.pop(charger_entry_id, None)
                 continue
             # Silent as its entities say, not only unchanged: a value its sensor keeps reporting is no fault to find.
-            silent = [
+            silent: list[PhaseName] = [
                 phase
                 for phase in phases
                 if (value := measured.get(phase)).value is None
@@ -194,7 +194,7 @@ class Unread(_Host):
         if source is None or delivered is None:
             return
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-        unusable = [phase for phase in PHASES if reading_unusable(delivered.get(phase), max_age_s)]
+        unusable: list[PhaseName] = [phase for phase in PHASES if reading_unusable(delivered.get(phase), max_age_s)]
         self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, unusable))
 
     def _raise_unread_issue(self, charger_entry_id: str, entity_ids: list[str]) -> None:
