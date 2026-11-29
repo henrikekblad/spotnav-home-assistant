@@ -1048,6 +1048,61 @@ async def test_with_the_acknowledgement_ai_mode_is_taken_over_and_turning_off_le
     assert control.status()["notes"] == []
 
 
+async def test_a_takeover_from_ai_mode_that_lands_late_still_leaves_the_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # Remote EMS on is written and never shows: handed back with the plant still in AI mode. It lands within the
+    # hour and is turned off again, which leaves the plant in Maximum Self Consumption: out of AI mode by SpotNav.
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+    turn_on = plant._handler("switch", "turn_on")
+    dropped: list[dict[str, Any]] = []
+
+    async def drop(call: ServiceCall) -> None:
+        dropped.append(dict(call.data))
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    assert dropped and control.executor.state.phase == "blocked" and "remote_ems" in control.executor.state.late
+    assert hass.states.get(WORK_MODE).state == "ai_mode" and hass.states.get(SWITCH).state == "off"
+    assert control.took_from_ai, "kept while the takeover's switch may still land"
+    await turn_on(ServiceCall(hass, "switch", "turn_on", {"entity_id": SWITCH}))  # it lands
+    assert hass.states.get(WORK_MODE).state == "remote_ems"
+    now = await _looks(control, now, 6)
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(WORK_MODE).state == "max_self_consumption"
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert [note["code"] for note in status["notes"]] == ["ai_mode_back"]
+    # The person sets AI mode again in the app: the reminder is done.
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    await _looks(control, now + timedelta(minutes=1), 1)
+    assert control.status()["notes"] == [] and not control.took_from_ai
+
+
+async def test_a_takeover_from_ai_mode_that_never_lands_leaves_no_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+
+    async def drop(_call: ServiceCall) -> None:
+        return
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    assert control.executor.state.late and control.took_from_ai
+    # Turned off while it is only watched, the plant still in AI mode: no reminder to set what is set.
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
+    # Past the time it may land in (`executor.LATE_S`), watched with control off too: the plant never left AI mode.
+    await _looks(control, now + timedelta(hours=1, minutes=1), 2)
+    assert not control.executor.state.late and not control.took_from_ai
+    assert control.status()["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
+
+
 async def test_withdrawing_the_acknowledgement_hands_an_ai_mode_takeover_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
