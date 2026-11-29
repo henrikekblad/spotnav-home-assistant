@@ -52,6 +52,7 @@ from tests.battery_control_fakes import (
 from tests.test_battery_control import SWITCH
 from tests.test_battery_executor import _held, _sigenergy
 from tests.test_battery_golden_traces import RIGS, Rig, Session
+from tests.test_battery_solax_control import _presses, _solax_charging
 
 STOP = ("forcible", "stop")
 NEAR = {"headroom_a": 0.5}
@@ -524,3 +525,25 @@ def test_a_start_that_lands_after_its_stop_read_back_while_the_hand_back_still_r
     assert ("command_mode", SELF_USE) in written(results), "SpotNav's own write, landed late: not someone else's change"
     assert battery.states["command_mode"] == SELF_USE and "command_mode" not in executor.state.given_up
     assert [event["reason"] for event in events(results, "late_write")] == ["command_mode"]
+
+
+# --- SolaX's trigger near the fuse (its own tests: `test_battery_solax_control.py`) -----------------------------------------
+
+
+def test_a_trigger_that_fails_in_a_fuse_hand_back_is_pressed_again_at_the_next_look() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"trigger"}
+    now, results = run(executor, battery, now, 1, "grid_charge", 5.0, **NEAR)
+    assert written(results)[:2] == [("power_control", "Disabled"), ("trigger", True)]
+    battery.raises = set()
+    now, results = run(executor, battery, now, 1, "grid_charge", 5.0, failed=battery.failed, **NEAR)
+    assert written(results) == [("trigger", True)] and battery.sent["power_control"] == "Disabled"
+    _now, results = run(executor, battery, now, 3, "self_consume")
+    assert written(results) == [] and executor.state.phase == "idle"
+
+
+def test_a_trigger_that_keeps_failing_near_the_fuse_is_pressed_a_few_times_and_then_as_any_restore() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"trigger"}
+    _now, results = run(executor, battery, now, FUSE_SENDS + 2, "grid_charge", 5.0, **NEAR)
+    assert _presses(results) == FUSE_SENDS and not events(results, "handed_back")

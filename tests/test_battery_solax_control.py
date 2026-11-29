@@ -1,12 +1,18 @@
 """SolaX Modbus's recipe against field reports: "Enabled No Discharge" in solax_modbus 2026.11.04 can import about the
 sun's power from the grid while the battery charges (wills106/homeassistant-solax-modbus#2510, the loop targets the
-house's load, not the grid's balance), so a hold seen charging from the grid is handed back."""
+house's load, not the grid's balance), so a hold seen charging from the grid is handed back. And the trigger: the integration holds the values and sends
+them on a button press, which has no read-back, so a press whose call failed is pressed again before a hand-back may
+end."""
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
 from custom_components.spotnav.battery.commands import SOLAX_CONTROL
-from custom_components.spotnav.battery.executor import Executor
-from tests.battery_control_fakes import SOLAX_STATES, T0, FakeBattery, events, run
+from custom_components.spotnav.battery.executor import BLOCKED_RESTORE_S, RESTORE_ATTEMPTS, RESTORE_RETRY_S, Executor
+from tests.battery_control_fakes import SOLAX_STATES, T0, TICK, FakeBattery, events, run, written
 
 
 def _solax() -> tuple[Executor, FakeBattery]:
@@ -34,3 +40,85 @@ def test_a_solax_hold_that_stores_the_sun_is_kept() -> None:
     # The battery charges 3 kW while the site exports: the sun's surplus, as No Discharge allows.
     _now, results = run(executor, battery, now, 12, "hold", power_kw=3.0, grid_import_kw=-0.5)
     assert not events(results, "hand_back") and executor.state.phase == "active"
+
+
+# --- the trigger ---------------------------------------------------------------------------------------------------
+
+
+def _looks(seconds: float) -> int:
+    return int(seconds / TICK.total_seconds())
+
+
+def _solax_charging() -> tuple[Executor, FakeBattery, Any]:
+    """A 5 kW grid charge that runs: the inverter got it on the trigger."""
+    executor, battery = _solax()
+    now, _results = run(executor, battery, T0, 20, "grid_charge", 5.0)
+    assert executor.state.phase == "active" and executor.state.pending is None
+    assert battery.sent["power_control"] == "Enabled Battery Control" and battery.sent["active_power"] == "5000"
+    return executor, battery, now
+
+
+def _presses(results: list[Any]) -> int:
+    return sum(1 for role, _value in written(results) if role == "trigger")
+
+
+@pytest.mark.parametrize("how", ["raises", "times_out"])
+def test_a_trigger_press_that_fails_in_a_hand_back_is_pressed_again_before_the_hand_back_ends(how: str) -> None:
+    executor, battery, now = _solax_charging()
+    setattr(battery, how, {"trigger"})
+    now, results = run(executor, battery, now, 5, None)
+    assert written(results)[:2] == [("power_control", "Disabled"), ("trigger", True)] and _presses(results) == 1
+    assert battery.sent["power_control"] == "Enabled Battery Control", "the inverter never got the stop"
+    assert not events(results, "handed_back") and executor.state.phase == "restoring"
+    assert [event["why"] for event in events(results, "not_taken")] == ["call_timeout" if how == "times_out" else "service_failed"]
+    setattr(battery, how, set())
+    _now, results = run(executor, battery, now, 3, None)
+    assert written(results) == [("trigger", True)], f"{RESTORE_RETRY_S[0]:.0f} s after the press that failed"
+    assert battery.sent["power_control"] == "Disabled" and battery.sent["active_power"] == "0"
+    assert [event["clean"] for event in events(results, "handed_back")] == [True]
+
+
+def test_a_trigger_that_keeps_failing_is_pressed_as_often_as_any_restore_and_the_hand_back_never_ends_clean() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"trigger"}
+    results: list[Any] = []
+    while executor.state.phase != "blocked":
+        now, more = run(executor, battery, now, 1, None, failed=battery.failed)
+        results += more
+    assert _presses(results) == RESTORE_ATTEMPTS + 1 and len(results) <= _looks(sum(RESTORE_RETRY_S)) + 12
+    assert executor.state.blocked == "restore_failed:trigger" and battery.sent["power_control"] == "Enabled Battery Control"
+    assert not events(results, "handed_back") and executor.state.holds_snapshot
+    now, results = run(executor, battery, now, _looks(BLOCKED_RESTORE_S) - 3, None)
+    assert written(results) == []
+    battery.raises = set()
+    _now, results = run(executor, battery, now, 6, None)
+    assert written(results) == [("trigger", True)] and battery.sent["power_control"] == "Disabled"
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
+
+
+@pytest.mark.parametrize(("how", "reason"), [
+    ("raises", "write_not_taken:trigger:service_failed"), ("times_out", "call_timeout:trigger"),
+])
+def test_a_start_whose_trigger_press_fails_is_a_call_that_failed_not_a_plant_that_did_nothing(how: str, reason: str) -> None:
+    battery = FakeBattery(SOLAX_CONTROL, dict(SOLAX_STATES), **{how: {"trigger"}})
+    executor = Executor(SOLAX_CONTROL)
+    now, results = run(executor, battery, T0, 6, "grid_charge", 5.0)
+    assert [event["reason"] for event in events(results, "hand_back")] == [reason]
+    starts = [op for result in results for op in result.ops if op.role == "trigger" and not op.restore]
+    assert len(starts) == 1, "a start is never repeated"
+    setattr(battery, how, set())
+    _now, results = run(
+        executor, battery, now, _looks(RESTORE_RETRY_S[0]) + 6, "grid_charge", 5.0, failed=battery.failed,
+        timed_out=battery.timed_out,
+    )
+    assert battery.sent["power_control"] == "Disabled" and executor.state.blocked == reason
+    assert not any(event["reason"].startswith("no_effect") for event in events(results, "hand_back"))
+
+
+def test_a_solax_hand_back_whose_presses_are_taken_presses_once() -> None:
+    executor, battery, now = _solax_charging()
+    _now, results = run(executor, battery, now, 8, None)
+    assert written(results) == [
+        ("power_control", "Disabled"), ("trigger", True), ("active_power", 0.0), ("autorepeat", 0.0),
+    ]
+    assert [event["clean"] for event in events(results, "handed_back")] == [True]

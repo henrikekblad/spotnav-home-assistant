@@ -24,16 +24,21 @@ class Claims:
     ledger: Ledger
 
     def _observe_failed_calls(self, inputs: ExecInputs) -> list[dict[str, Any]]:
-        """The last look's writes whose service call failed or was given up on: not taken."""
+        """The last look's writes whose service call failed or was given up on: not taken. A button has no read-back
+        and is never awaited, so its failed press is known only from here: it is no longer pressed for the target
+        (`ExecState.sent`) and counts as any write not taken, so a hand-back presses it again as it retries a restore
+        and does not end before a press is taken, and a start is handed back as a call that failed."""
         now = inputs.now
         events: list[dict[str, Any]] = []
         for role_name in inputs.failed:
-            if self.state.pending == role_name or role_name in self.state.in_flight:
+            pressed = self._pressed(role_name)
+            if self.state.pending == role_name or role_name in self.state.in_flight or pressed:
                 entity_id = self.state.entities.get(role_name)
                 if entity_id is not None:
                     self.ledger.release(entity_id)
                 self.state = replace(self.state, pending=None if self.state.pending == role_name else self.state.pending,
-                                     in_flight=_without(self.state.in_flight, role_name))
+                                     in_flight=_without(self.state.in_flight, role_name),
+                                     sent=_without(self.state.sent, role_name) if pressed else self.state.sent)
                 why = "call_timeout" if role_name in inputs.timed_out else "service_failed"
                 if why == "service_failed" and self._silent_since(inputs, None):
                     # A call that failed while the plant says nothing at all: no finding about the control.
@@ -41,6 +46,12 @@ class Claims:
                 else:
                     events += self._not_taken(now, role_name, why)
         return events
+
+    def _pressed(self, name: str) -> bool:
+        """Whether `name` is a button pressed for the target now, by a running action or hand-back."""
+        if self.state.phase not in ("active", "restoring") or name not in self.state.sent:
+            return False
+        return any(role.name == name and role.method == "button" for role in self.control.roles)
 
     def _observe_claims(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """Each role SpotNav has a claim on, read against it: someone else's command, a command that lapsed, the
