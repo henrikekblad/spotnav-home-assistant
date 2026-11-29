@@ -172,7 +172,10 @@ def _install(controller: SiteCapacityController, sc: _Scenario, charger: Any, st
             return None if previous is None else max(0.0, previous - 1.0)
         return previous
 
-    def overload_from_charger(cid: str, cc: Any, decision: Any, damper: Any, previous: Any, minimum: float) -> Any:
+    def overload_from_charger(
+        cid: str, cc: Any, decision: Any, damper: Any, previous: Any, minimum: float, site_read_at: Any
+    ) -> Any:
+        # When the site's reading was taken only lets an older charger reading count: not part of the record.
         sc.ev("overload_from_charger", _d(decision), _dm(damper), previous, minimum)
         r = rng.random()
         if r < 0.5:
