@@ -285,6 +285,10 @@ class ExecState:
     #: read back: until they have, the plant may still run the action left, so the fuse is judged as for it, and a
     #: hand-back is written in its order (its stop first). Not stored: a restart hands back.
     leaving: str | None = None
+    #: Roles of the running hand-back whose last call failed or was given up on (`Claims._observe_failed_calls`),
+    #: until they are written again: a button after such a role is then pressed again (`Writer._progress`). Not
+    #: stored.
+    call_failed: tuple[str, ...] = ()
     #: The buttons pressed for a renewal in the last look (its failed calls are told in this one), and the tries
     #: such a press has failed in a row (`RENEW_PRESS_TRIES`). Not stored.
     press_out: tuple[str, ...] = ()

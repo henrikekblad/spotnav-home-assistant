@@ -117,7 +117,7 @@ class HandBack:
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
             charging_since=None, over_since=None, priming=False, confirmed=(), phase_bad=(), house_kw=None,
-            fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
+            call_failed=(), fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
             fuse_sent_at=state.fuse_sent_at if again else (now if fuse else None),
         )
         self._release_unset()

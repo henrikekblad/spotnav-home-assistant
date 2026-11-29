@@ -55,6 +55,8 @@ class Claims:
                 self.state = replace(self.state, pending=None if self.state.pending == role_name else self.state.pending,
                                      in_flight=_without(self.state.in_flight, role_name),
                                      sent=_without(self.state.sent, role_name) if pressed else self.state.sent)
+                if not pressed and self.state.phase == "restoring" and role_name not in self.state.call_failed:
+                    self.state = replace(self.state, call_failed=(*self.state.call_failed, role_name))
                 why = "call_timeout" if role_name in inputs.timed_out else "service_failed"
                 if why == "service_failed" and self._silent_since(inputs, None):
                     # A call that failed while the plant says nothing at all: no finding about the control.

@@ -188,3 +188,57 @@ def test_after_the_trigger_was_given_up_the_later_tries_send_disabled_whatever_t
     assert written(results) == [("power_control", "Disabled"), ("trigger", True)]
     assert battery.sent["power_control"] == "Disabled" and battery.sent["active_power"] == "0"
     assert executor.state.phase == "idle" and not executor.state.holds_snapshot
+
+
+# --- the press and the values it sends -------------------------------------------------------------------------------
+
+NEAR = {"headroom_a": 0.5}
+
+
+@pytest.mark.xfail(strict=True, reason="moves the press in three recorded SolaX scenarios (fuse_charge, restart_not_taken, restart_unread): the owner decides")
+def test_in_a_fuse_hand_back_the_trigger_is_not_pressed_with_the_write_of_disabled() -> None:
+    """The press sends what the integration holds. Pressed in the look that writes Disabled, it would send the charge
+    again, for another half hour, where that write's call failed."""
+    executor, battery, now = _solax_charging()
+    battery.raises = {"power_control"}
+    _now, results = run(executor, battery, now, 1, "grid_charge", 5.0, **NEAR)
+    assert events(results, "hand_back")[0]["reason"] == "fuse_headroom"
+    assert ("power_control", "Disabled") in written(results) and _presses(results) == 0
+    assert [op.role for op in battery.writes].count("trigger") == 1, "the start's own press only"
+
+
+def test_disabled_written_again_after_its_call_failed_is_sent_by_a_new_press() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"power_control"}
+    now, _results = run(executor, battery, now, 1, "grid_charge", 5.0, **NEAR)
+    battery.raises = set()
+    _now, results = run(executor, battery, now, 8, "self_consume", failed=battery.failed, **NEAR)
+    assert ("power_control", "Disabled") in written(results) and _presses(results) >= 1
+    assert battery.sent["power_control"] == "Disabled", "the inverter got the stop"
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
+
+
+@pytest.mark.xfail(strict=True, reason="moves the press in three recorded SolaX scenarios (fuse_charge, restart_not_taken, restart_unread): the owner decides")
+def test_a_normal_hand_back_whose_disabled_fails_does_not_press_before_it_is_written_again() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"power_control"}
+    now, results = run(executor, battery, now, 3, None)
+    assert _presses(results) == 0
+    battery.raises = set()
+    _now, results = run(executor, battery, now, _looks(RESTORE_RETRY_S[0]) + 6, None, failed=battery.failed)
+    assert written(results) == [
+        ("power_control", "Disabled"), ("trigger", True), ("active_power", 0.0), ("autorepeat", 0.0),
+    ]
+    assert battery.sent["power_control"] == "Disabled" and executor.state.phase == "idle"
+
+
+def test_a_normal_hand_back_whose_disabled_failed_presses_again_once_it_is_written_again() -> None:
+    executor, battery, now = _solax_charging()
+    battery.raises = {"power_control"}
+    now, _results = run(executor, battery, now, 1, None)
+    battery.raises = set()
+    _now, results = run(executor, battery, now, _looks(RESTORE_RETRY_S[0]) + 8, None, failed=battery.failed)
+    roles = [role for role, _value in written(results)]
+    assert roles.index("power_control") < len(roles) - 1 - roles[::-1].index("trigger"), "a press after Disabled"
+    assert battery.sent["power_control"] == "Disabled" and executor.state.phase == "idle"
+    assert [event["clean"] for event in events(results, "handed_back")] == [True]

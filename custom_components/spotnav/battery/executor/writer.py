@@ -11,7 +11,7 @@ from ..ledger import READBACK_DEADLINE_S, same
 from .const import FUSE_AWAIT_S
 from .helpers import _for_fuse, _writes_today
 from .state import ExecInputs, ExecState, Op, RoleRead
-from .values import _tolerance
+from .values import _tolerance, restore_order
 
 
 class Writer:
@@ -69,6 +69,14 @@ class Writer:
         read = inputs.reads.get(name)
         renew = tuple(item for item in state.renew if item != name)
         sent = state.sent if name in state.sent else (*state.sent, name)
+        if restoring and name in state.call_failed:
+            # Written again after its call failed: a button after it in the hand-back's order was pressed, if at
+            # all, while the integration still held the value before (SolaX: the charge, not Disabled), and sent
+            # that. It is pressed again once this write has read back.
+            order = self.control.enter_order if state.retake else restore_order(self.control, state.leaving or state.action)
+            after = order[order.index(name) + 1:] if name in order else ()
+            sent = tuple(item for item in sent if item not in after or self.control.role(item).method != "button")
+            state = replace(state, call_failed=tuple(item for item in state.call_failed if item != name))
         # A restore and a watchdog renewal are not counted: the renewal is the brand's dead-man, on a fixed timer
         # (`WATCHDOG_RENEW_S`, at most a few roles), never a change of the wanted state.
         renewing = self._is_renewal(state, name, role, value, read)
