@@ -1,0 +1,311 @@
+"""A closing of SpotNav's that lands late on relay A or on SG Ready's contact B (`heat/control.py`, the module's rule
+4): never taken for someone else's and left closed. The closing is kept for `LATE` while its contact reads, over a
+restart and with control off, and so is a hold that ended on an "open" reading nobody answered for. A and B are never
+closed together meanwhile. Every write goes to a fake switch service in the test; nothing reaches a device."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+
+from custom_components.spotnav.const import CONF_HEAT
+from custom_components.spotnav.heat.control import LATE_UNREAD, OPEN_TRIES, READ_BACK, HeatControl
+from custom_components.spotnav.loads.hold import LATE
+
+from .test_heat_control_sg_ready import A, B, Contacts, _plan, _running
+
+pytestmark = pytest.mark.usefixtures("offline_relay")
+
+SEC = timedelta(seconds=1)
+MIN = timedelta(minutes=1)
+H = timedelta(hours=1)
+
+#: Each contact with the plan's action that closes it.
+ROLES = pytest.mark.parametrize(("contact", "action"), [(A, "lower"), (B, "preheat")], ids=["A", "B"])
+
+
+class Looks:
+    """Looks every 30 s from `at`, the plan made anew at each: `action` in the running hour while `planned`."""
+
+    def __init__(self, control: HeatControl, at: datetime, action: str) -> None:
+        self.control, self.at, self.action, self.planned = control, at, action, True
+
+    async def look(self) -> None:
+        _plan(self.control, self.at, {0: self.action, 1: self.action} if self.planned else {})
+        await self.control.async_look(self.at)
+
+    async def go(self, for_: timedelta, step: timedelta = 30 * SEC) -> None:
+        end = self.at + for_
+        while self.at < end:
+            self.at += step
+            await self.look()
+
+    def restart(self, kept: Any) -> None:
+        """Home Assistant starts again with `kept` as the store held it."""
+        self.control.halt()
+        fresh = HeatControl(self.control.hass, self.control.shadow)
+        fresh._restore(json.loads(json.dumps(kept)))  # noqa: SLF001
+        fresh._loaded = True  # noqa: SLF001
+        self.control = fresh
+
+
+async def _unseen_closing(hass: HomeAssistant, freezer: Any, contact: str, action: str) -> tuple[Any, Looks, Contacts]:
+    """The closing is written and never shows; SpotNav gives it up and its opening is not seen either (the contact
+    reads open all along). The plan has no lowered or raised hour after that."""
+    site, control, contacts, now = await _running(hass, freezer, {0: action, 1: action})
+    looks = Looks(control, now, action)
+    contacts.ignore.add(contact)
+    await looks.look()
+    assert contacts.calls == [(contact, "on")]
+    await looks.go(READ_BACK + MIN)
+    assert contacts.calls == [(contact, "on"), (contact, "off")] and not control.held and not control.raised
+    looks.planned = False
+    contacts.ignore.clear()
+    return site, looks, contacts
+
+
+def _held(control: HeatControl, contact: str) -> bool:
+    return control.held if contact == A else control.raised
+
+
+@ROLES
+@pytest.mark.parametrize("away", [8 * MIN, 30 * MIN])
+async def test_a_closing_that_lands_long_after_it_was_given_up_is_opened(
+    hass: HomeAssistant, freezer, contact: str, action: str, away: timedelta
+) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, contact, action)
+    await looks.go(away)
+    hass.states.async_set(contact, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(contact, "on"), (contact, "off"), (contact, "off")] and contacts.pair == (0, 0)
+    assert not _held(looks.control, contact) and not contacts.both_on
+    assert f"own_late_close{'' if contact == A else '_b'}" in [item["what"] for item in looks.control.log]
+
+
+async def test_a_late_closing_is_opened_with_control_turned_off(hass: HomeAssistant, freezer) -> None:
+    site, control, contacts, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    looks = Looks(control, now, "lower")
+    contacts.ignore.add(A)
+    await looks.look()
+    await looks.go(MIN)
+    hass.config_entries.async_update_entry(site, data={**site.data, CONF_HEAT: {**site.data[CONF_HEAT], "control_enabled": False}})
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off")] and not control.held
+    contacts.ignore.clear()
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0) and not control.held
+    assert control.status()["state"] == "off"
+
+
+@ROLES
+async def test_a_late_closing_is_kept_over_the_stop_and_opened_after_the_start(
+    hass: HomeAssistant, freezer, contact: str, action: str
+) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: action, 1: action})
+    looks = Looks(control, now, action)
+    contacts.ignore.add(contact)
+    await looks.look()
+    looks.at += MIN
+    # The stop's opening is not seen either: the contact reads open, as it has all along.
+    await control.async_shutdown()
+    kept = control._data()  # noqa: SLF001
+    assert kept["held" if contact == A else "raised"] is False and list(kept["late"]) == [contact]
+    looks.restart(kept)
+    looks.planned = False
+    contacts.ignore.clear()
+    await looks.go(2 * MIN)
+    hass.states.async_set(contact, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls[-1] == (contact, "off") and contacts.pair == (0, 0) and not _held(looks.control, contact)
+    looks.control.halt()
+
+
+@ROLES
+async def test_an_old_open_as_the_first_reading_after_a_crash_is_not_the_closings_end(
+    hass: HomeAssistant, freezer, contact: str, action: str
+) -> None:
+    # Home Assistant is killed right after the closing went out. At the start the contact first shows its old
+    # "off", and the closing 45 s later.
+    _site_, control, contacts, now = await _running(hass, freezer, {0: action, 1: action})
+    looks = Looks(control, now, action)
+    contacts.ignore.add(contact)
+    await looks.look()
+    kept = control._data()  # noqa: SLF001
+    assert kept["held" if contact == A else "raised"] is True
+    looks.restart(kept)
+    looks.planned = False
+    contacts.ignore.clear()
+    looks.at += 2 * MIN
+    await looks.look()
+    assert not _held(looks.control, contact) and contacts.calls == [(contact, "on")]
+    await looks.go(30 * SEC)
+    hass.states.async_set(contact, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(contact, "on"), (contact, "off")] and contacts.pair == (0, 0)
+    assert not _held(looks.control, contact)
+    looks.control.halt()
+
+
+@ROLES
+async def test_an_old_open_after_the_contact_did_not_read_is_not_the_holds_end(
+    hass: HomeAssistant, freezer, contact: str, action: str
+) -> None:
+    # Held and read back; the contact is unavailable for five minutes and comes back with a stale "off" before it
+    # shows what it is. No command of SpotNav's is lost.
+    _site_, control, contacts, now = await _running(hass, freezer, {0: action, 1: action})
+    looks = Looks(control, now, action)
+    await looks.look()
+    await looks.go(5 * MIN)
+    assert _held(control, contact) and contacts.calls == [(contact, "on")]
+    hass.states.async_set(contact, "unavailable")
+    await looks.go(5 * MIN)
+    hass.states.async_set(contact, "off")
+    await looks.go(30 * SEC)
+    assert not _held(control, contact)
+    looks.planned = False
+    hass.states.async_set(contact, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(contact, "on"), (contact, "off")] and contacts.pair == (0, 0) and not contacts.both_on
+
+
+@ROLES
+async def test_a_late_closings_time_counts_from_when_the_contact_reads_again(
+    hass: HomeAssistant, freezer, contact: str, action: str
+) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, contact, action)
+    hass.states.async_set(contact, "unavailable")
+    await looks.go(LATE + 30 * MIN, 5 * MIN)
+    kept = looks.control._data()["late"]  # noqa: SLF001
+    assert list(kept) == [contact]
+    hass.states.async_set(contact, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls[-1] == (contact, "off") and contacts.calls.count((contact, "off")) == 2 and contacts.pair == (0, 0)
+    # Nothing was stored anew at each look while it did not read.
+    assert kept[contact] == (looks.at - LATE - 32 * MIN - READ_BACK - MIN).isoformat()
+
+
+@ROLES
+async def test_a_late_closing_is_forgotten_after_its_time_and_after_a_day_unread(
+    hass: HomeAssistant, freezer, contact: str, action: str
+) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, contact, action)
+    await looks.go(LATE + MIN, MIN)
+    assert looks.control.late == {}
+    # A closed contact after that is someone else's, as it always was: never opened.
+    hass.states.async_set(contact, "on")
+    await looks.go(5 * MIN)
+    assert contacts.calls == [(contact, "on"), (contact, "off")] and contacts.state(contact) == "on"
+
+
+async def test_a_late_closing_whose_contact_stays_away_for_a_day_is_forgotten(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    hass.states.async_set(A, "unavailable")
+    await looks.go(LATE_UNREAD - 10 * MIN, 10 * MIN)
+    assert list(looks.control.late) == [A]
+    await looks.go(20 * MIN, 10 * MIN)
+    assert looks.control.late == {}
+
+
+async def test_b_never_closes_while_a_closing_of_a_may_still_land(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    # The plan raises now; raising waits, and A's closing lands under it.
+    looks.action, looks.planned = "preheat", True
+    await looks.go(10 * MIN)
+    assert (B, "on") not in contacts.calls
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and not contacts.both_on
+
+
+async def test_a_never_closes_while_a_closing_of_b_may_still_land(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, B, "preheat")
+    looks.action, looks.planned = "lower", True
+    await looks.go(10 * MIN)
+    assert (A, "on") not in contacts.calls
+    hass.states.async_set(B, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls[:3] == [(B, "on"), (B, "off"), (B, "off")] and not contacts.both_on
+
+
+async def test_the_opening_of_a_late_closing_is_tried_again_and_then_it_is_someone_elses(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    await looks.go(8 * MIN)
+    # It lands, and something holds it closed against every opening (an automation, a wall switch).
+    contacts.ignore.add(A)
+    hass.states.async_set(A, "on")
+    await looks.go(40 * MIN)
+    assert contacts.calls.count((A, "off")) == 1 + OPEN_TRIES and contacts.state(A) == "on"
+    control = looks.control
+    assert not control.held and control.paused_reason in ("no_read_back", "foreign_change")
+    assert "foreign_close" in [item["what"] for item in control.log]
+
+
+async def test_one_lost_opening_of_a_late_closing_does_not_leave_it_closed(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    await looks.go(8 * MIN)
+    contacts.ignore.add(A)
+    hass.states.async_set(A, "on")
+    await looks.go(MIN)
+    contacts.ignore.clear()
+    await looks.go(10 * MIN)
+    assert contacts.pair == (0, 0) and not looks.control.held
+
+
+async def test_a_closing_by_an_automation_after_the_late_one_was_opened_is_not_fought(hass: HomeAssistant, freezer) -> None:
+    _site_, looks, contacts = await _unseen_closing(hass, freezer, A, "lower")
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": [
+                {
+                    "id": "own_relay",
+                    "alias": "Eget relä efter pris",
+                    "triggers": [{"trigger": "state", "entity_id": "binary_sensor.dyrt"}],
+                    "actions": [{"action": "switch.turn_on", "target": {"entity_id": A}}],
+                }
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    # SpotNav's own closing, late: opened, automation or not.
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
+    # The automation's own closing after that is never touched.
+    hass.states.async_set(A, "on")
+    await looks.go(10 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.state(A) == "on"
+
+
+async def test_a_checks_closing_that_lands_late_is_opened(hass: HomeAssistant, freezer) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {})
+    looks = Looks(control, now, "lower")
+    looks.planned = False
+    # The check closes A by the same write as the plan does.
+    contacts.ignore.add(A)
+    await control._async_write(True, now, why="check")  # noqa: SLF001
+    await looks.go(READ_BACK + MIN)
+    assert contacts.calls == [(A, "on"), (A, "off")] and not control.held
+    contacts.ignore.clear()
+    await looks.go(8 * MIN)
+    hass.states.async_set(A, "on")
+    await looks.go(2 * MIN)
+    assert contacts.calls == [(A, "on"), (A, "off"), (A, "off")] and contacts.pair == (0, 0)
+
+
+async def test_a_closing_that_read_back_and_was_opened_keeps_nothing(hass: HomeAssistant, freezer) -> None:
+    _site_, control, contacts, now = await _running(hass, freezer, {0: "lower"})
+    looks = Looks(control, now, "lower")
+    await looks.look()
+    assert control.held and control.late == {} and control._data()["late"] == {}  # noqa: SLF001
+    looks.at += 50 * MIN
+    looks.planned = False
+    await looks.look()
+    assert contacts.calls == [(A, "on"), (A, "off")] and control.late == {}

@@ -23,6 +23,7 @@ from custom_components.spotnav.heat.relay_control import (
     decide_raise,
 )
 from custom_components.spotnav.heat.shadow_rule import BandHour
+from custom_components.spotnav.loads.hold import Lapse
 from custom_components.spotnav.runtime import site_controller_for
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -478,12 +479,14 @@ async def test_a_closed_by_hand_after_spotnavs_confirmed_opening_is_not_taken_as
 
 
 async def test_b_waits_while_a_closing_that_was_not_seen_could_still_land(hass: HomeAssistant, freezer) -> None:
+    # A closing of A that never read closed may land for `LATE` (`loads/hold.py`), counted while A reads.
     _site_, control, contacts, now = await _running(hass, freezer, {0: "normal"})
-    control._a_close_unseen_at = now - MIN  # noqa: SLF001
-    assert not control._a_clear(now)  # noqa: SLF001
-    assert not control._a_clear(now + 3 * MIN)  # noqa: SLF001
-    assert control._a_clear(now + 5 * MIN)  # noqa: SLF001
-    assert control._a_close_unseen_at is None  # noqa: SLF001
+    control.late[A] = Lapse(now - MIN)
+    for minute in range(0, 59):
+        await _look(control, now + minute * MIN)
+        assert not control._a_clear(now + minute * MIN)  # noqa: SLF001
+    await _look(control, now + 61 * MIN)
+    assert control._a_clear(now + 61 * MIN) and control.late == {}  # noqa: SLF001
 
 
 async def test_a_closing_of_a_that_raised_keeps_b_open_through_the_plans_raise(hass: HomeAssistant, freezer) -> None:
