@@ -58,6 +58,9 @@ async def test_the_pilot_site_is_answered(hass: HomeAssistant, freezer) -> None:
         expected = None if hour.house_kw is None else round(hour.house_kw, 3)
         assert by_start[hour.start.isoformat()] == expected
     assert result["sources"]["solar_forecasts"] == []
+    # The chargers are loaded and plan nothing: 0 ahead (not `null`), nothing in the past.
+    assert all(row["car_planned_kw"] is None for row in hours[:PAST_HOURS])
+    assert all(row["car_planned_kw"] == 0.0 for row in hours[PAST_HOURS:])
     assert (await ask(hass, 2, api_version=1, site_id=site.entry_id))["result"] == result
 
 

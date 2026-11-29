@@ -70,6 +70,16 @@ It shows what the site diagnostics already carry, cut to what a card draws:
 
 Each hour also has `car_kw`: the cars' measured energy in the past hour (kWh = mean kW; the energy flow's own figures,
 the chargers' registers else the battery plan's measure), `null` ahead and where the cars could not be measured.
+Beside it, `car_planned_kw` (added 3.0 beta): the cars' planned charge, never mixed into the measured `car_kw`. It is
+the chargers' installed plans' windows (`battery/plan_runtime.site_car_windows`, the very windows the Plan tab draws,
+`site/plan_view._car`) as the mean kW over the hour (`plan_shadow.car_kw_in`: each window's power for its share of the
+hour, the windows of every charger added, a quarter-hour window is a quarter of its power). `null` in a past hour, on
+a past day, and where no plan can be known (the site has no charger, or none is loaded); `0` where the chargers are
+known and plan nothing in the hour. The running hour has no measured `car_kw` (only completed hours are measured), so
+there is nothing to count twice: its `car_planned_kw` is the whole hour's mean of the windows, as the Plan tab's first
+hour, and the card stacks it on the house forecast. Were the running hour ever measured in part, the planned figure
+would have to be only the windows' remainder from now, as a mean over the whole hour. The house figure in a row is the
+house without the cars, so the sum of the two is what the grid is planned to carry from them.
 
 Money is in the area's minor unit (öre), as the battery plan reckons it; `money` names the units.
 Everything here is shadow: nothing in it controls a charger or a battery.
@@ -97,6 +107,7 @@ from ..battery.plan_shadow import (
     DayReview,
     PlannedSlot,
     PriceSlot,
+    car_kw_in,
     day_quarters,
     soc_by_hour_end,
 )
@@ -170,6 +181,7 @@ HOUR_KEYS: Final = (
     "heat_band_low_kw",
     "heat_band_high_kw",
     "car_kw",
+    "car_planned_kw",
 )
 HEAT_KEYS: Final = (
     "status",
@@ -316,6 +328,9 @@ class HouseInputs:
     #: (`site/forecast_band.py`, `None` while it learns).
     median: LoadForecast | None = None
     house_band: ErrorBand | None = None
+    #: The chargers' installed plans' windows `(start, end, kW)` (`site_car_windows`); `None` where no plan can be known
+    #: (no charger, or none loaded): the hours then say `null`, not `0`.
+    car_windows: Sequence[tuple[datetime, datetime, float]] | None = None
 
 
 def _round(value: float | None, digits: int = 3) -> float | None:
@@ -536,6 +551,9 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
             "heat_band_low_kw": None,
             "heat_band_high_kw": None,
             "car_kw": _round(inputs.car_actual.get(start)) if past else None,
+            "car_planned_kw": None
+            if past or inputs.day is not None or inputs.car_windows is None
+            else _round(car_kw_in(start, start + timedelta(hours=1), inputs.car_windows)),
         }
         if heat is not None:
             row["heat_kw"] = _round(heat.actual.get(start)) if past else None

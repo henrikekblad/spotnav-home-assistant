@@ -36,6 +36,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback, HomeAssistant
 
 from ..battery.plan_model import DEFAULT_MODE
+from ..battery.plan_runtime import site_car_windows
 from .. import time_zones
 from ..const import CONF_CHARGER_ENTRY_IDS, CONF_SOLAR_FORECAST_ENTRIES, DOMAIN
 from ..core.electric import site_fuse_kw
@@ -924,12 +925,26 @@ def house_answer(
             day=day,
             soc_recorded=soc or {},
             car_actual=car or {},
+            car_windows=_car_windows(hass, controller),
             heat=_heat(hass, controller, heat or {}),
             learning=_learning(controller, demand.now()),
             saving=saving,
             demand_ceiling=_demand_ceiling(controller),
         )
     )
+
+
+def _car_windows(hass: HomeAssistant, controller: Any) -> tuple[tuple[datetime, datetime, float], ...] | None:
+    """The chargers' installed plans' windows, the ones the Plan tab draws (`site_car_windows`; memory only); `None`
+    where no plan can be known: the site has no charger, or none of them is loaded."""
+    ids = controller.config.get(CONF_CHARGER_ENTRY_IDS) or []
+    if not any(controller_for(hass, charger_id) is not None for charger_id in ids):
+        return None
+    try:
+        return tuple(site_car_windows(hass, controller))
+    except Exception:  # noqa: BLE001 - the planned charge is left out, never the whole view
+        _LOGGER.debug("house_answer: the cars' plans could not be read", exc_info=True)
+        return None
 
 
 def _demand_ceiling(controller: Any) -> dict[str, Any] | None:

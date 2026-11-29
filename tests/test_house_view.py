@@ -350,6 +350,12 @@ def full_inputs(now: datetime = NOW) -> HouseInputs:
             days_left=2,
         ),
         learning=({"what": "phase_peaks", "days_left": 13, "cap_kw": 0.0},),
+        # Two chargers' installed plans: one 7.4 kW from two to five hours ahead, one 3.7 kW for a quarter hour in the
+        # fourth of those hours.
+        car_windows=(
+            (current + timedelta(hours=2), current + timedelta(hours=5), 7.4),
+            (current + timedelta(hours=4, minutes=15), current + timedelta(hours=4, minutes=30), 3.7),
+        ),
         battery=BatteryInputs(
             brand="sigenergy",
             label="Sigenergy SigenStor",
@@ -523,6 +529,9 @@ def test_the_full_site_and_its_fixture() -> None:
     # The car: the cars' measured energy in the past hours it charged, never ahead.
     assert [row["car_kw"] for row in past if row["car_kw"]] == [2.1, 4.67, 8.56, 10.13]
     assert all(row["car_kw"] is None for row in ahead)
+    # The planned charge only ahead (the running hour included), a mean over the hour, never in `car_kw`.
+    assert all(row["car_planned_kw"] is None for row in past)
+    assert [row["car_planned_kw"] for row in ahead[:6]] == [0.0, 0.0, 7.4, 7.4, 8.325, 0.0]
     heat = view["heat"]
     assert tuple(heat) == HEAT_KEYS
     assert heat["status"] == "found" and heat["entity_id"] == "sensor.varme_effekt" and heat["setting_offered"] is True
