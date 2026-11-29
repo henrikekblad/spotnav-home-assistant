@@ -174,6 +174,30 @@ def test_the_battery_sells_only_in_the_slots_the_export_rates_cover(
     assert _sells(plan) == [False, False, False, True, False, False]
 
 
+@pytest.mark.parametrize("house_first", [False, True])
+def test_the_stored_energy_is_valued_the_same_with_numpy_where_only_some_slots_may_sell(
+    monkeypatch: pytest.MonkeyPatch, house_first: bool
+) -> None:
+    """A sale that is not open must be out of the value of stored energy too, not only out of the plan's own steps."""
+    half = timedelta(minutes=30)
+    export = ExportRates({T0 + HOUR * 2: 90.0, T0 + HOUR * 2 + half: 90.0})
+    # An unknown slot whose sell price a plan must not read: high, so that a sale valued there would show.
+    slots = tuple(
+        slot if slot.sell_known else replace(slot, sell=500.0)
+        for slot in _request(_prices(ALL_IN, [0.30] * 6, export)).slots
+    )
+    request = PlanRequest(
+        slots=slots, battery=BATTERY, soc_now_pct=90.0, allow_export_discharge=True, export_reserve=house_first
+    )
+    with_numpy = plan_battery(request)
+    grid = plan_module._Grid(BATTERY, request.soc_steps)
+    reserves = plan_module._reserves(request)
+    values = plan_module._values_to_go(request, 0.0, grid, reserves)
+    monkeypatch.setattr(plan_module, "_numpy", lambda: None)
+    assert values == plan_module._values_to_go(request, 0.0, grid, reserves)
+    assert with_numpy == plan_battery(request)
+
+
 def test_the_sun_is_stored_first_where_the_sell_price_is_unknown() -> None:
     request = _request(_prices(ALL_IN, [0.30] * 6), sun=2.0, soc=10.0)
     plan = plan_mode(request, MODE_DEFS["max_profit"], 1.4)

@@ -414,6 +414,15 @@ async def test_picking_changing_and_dropping_a_sensor_never_leaves_another_sourc
     assert await prices.get() == 0.05
 
 
+async def test_a_held_day_is_judged_by_the_choice_at_the_moment_it_is_read(world) -> None:
+    """Also before anything has heard that the choice moved."""
+    hass, bundled, _choices, _provider = world
+    prices = Prices(hass, bundled)
+    assert await prices.get() == 0.05
+    prices.choices._price_sensors = {"NL": SENSOR_A}  # noqa: SLF001 - moved, with no listener told
+    assert prices.shown() is None and prices.repository.holds_file("NL", TODAY) is False
+
+
 async def test_a_fetch_under_way_when_the_choice_moves_is_not_kept(world) -> None:
     hass, bundled, _choices, _provider = world
     prices = Prices(hass, bundled)
@@ -476,6 +485,11 @@ async def test_a_restart_keeps_only_the_present_choices_days(world) -> None:
     # A choice that moved without its write: neither source's days stand in for the other's.
     for payload, sensors in ((spot_days, {"NL": SENSOR_A}), (sensor_days, {"NL": SENSOR_B}), (sensor_days, {})):
         assert (await after(payload, sensors)).shown() is None
+
+    # Nor do they come back with the next write: what the choice does not cover leaves the store too.
+    moved = await after(spot_days, {"NL": SENSOR_A})
+    await moved.repository.async_persist_history()
+    assert moved.store.payload["days"] == {}
 
     # A picked sensor missing at the start: the area waits for it, the spot source is never asked.
     hass.states.async_remove(SENSOR_A)
