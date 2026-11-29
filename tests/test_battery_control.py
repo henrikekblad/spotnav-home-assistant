@@ -2663,6 +2663,26 @@ async def test_a_hardware_test_stopped_hands_the_plant_back_at_once(
     assert control.hardware_report is not None and control.hardware_report["completed"] is False
 
 
+async def test_turning_control_off_under_a_hardware_test_hands_the_plant_back_before_the_answer(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # A person's test runs under shadow only too, so the options did not allow writes before either: the opt-out
+    # still ends the test and hands back all of it, not one role at the next looks.
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = BatteryControl(hass, controller, plan_source=_hold)
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=True)
+    control.facts = control._read_facts()
+    assert await control.async_hardware_test_start() is None
+    await _looks(control, dt_util.now() + timedelta(seconds=10), 3)
+    assert hass.states.get(SWITCH).state == "on"
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(DISCHARGE).state == "23.04"
+    assert hass.states.get(CHARGE).state == "20.6" and not control.executor.state.holds_snapshot
+    assert not control.hardware_test_progress()["running"] and status["state"] == "off"
+    assert control.hardware_report is not None and control.hardware_report["completed"] is False
+
+
 async def test_a_field_tested_recipe_or_a_beta_tester_leaves_shadow_only_off_by_default(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:

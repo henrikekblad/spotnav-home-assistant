@@ -287,8 +287,9 @@ class Report:
                 try:
                     if (before.writes and not after.writes) or (
                         trial is not None and not self._trial_allowed(trial, after)
-                    ):
-                        # A test action ends with the options that no longer allow it, forced or not.
+                    ) or (self._hw_run and before.enabled and not after.enabled):
+                        # A test action ends with the options that no longer allow it, forced or not; so does a
+                        # person's hardware test, which runs under shadow only too (the opt-in is what it needs).
                         # The export limit has its own switch: while that runs it, it is not handed back here.
                         await self._async_stop(
                             "disabled" if not after.enabled else "shadow_only", export=self.export.state(after) != "on"
