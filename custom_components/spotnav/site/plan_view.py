@@ -25,7 +25,7 @@ zones' lowerings, the house forecast, the sun's forecast, the prices); nothing i
   published), at most `MAX_HOURS`; `MIN_HOURS` from the running hour without prices. Never a calendar day.
 * **`hours`**: `price` and `sell` the hour's mean buy (every fee) and sell price (minor per kWh, `null` unpriced; `sell` also
   where it is not known, on an all-in price: the cost then counts what goes out at 0);
-  `house_kw` the house forecast (the whole house without the cars and the battery: heat and the water heater are in
+  `house_kw` the house forecast, the median the battery plan counts on (the whole house without the cars and the battery: heat and the water heater are in
   it) less what it has learned of the pool, the spa and the sauna in the hours they are planned (below), `sun_kw` the sun's forecast as the plans count on it (`null` without a solar forecast); `net_kw` from the grid
   (export negative): the house, the cars, the pool, the spa, the sauna and the battery's power (+ charging), less the
   sun unless the house figure already has it taken off (`house.sun_in_house`). Every load counts in it as planned, also one only watched

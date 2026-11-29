@@ -93,10 +93,11 @@ def _prices(controller: Any, now: datetime) -> tuple[PriceHour, ...]:
 
 
 def _house(controller: Any, now: datetime) -> tuple[dict[datetime, float], str, bool]:
-    """The house forecast per hour with the heat plan's change (as the plans count on it), its basis, and whether
-    its hours have the sun's production taken off."""
+    """The house forecast per hour as the battery plan counts on it (the median, the shown forecast until one is made;
+    another figure would draw an import or an export the plan does not have) with the heat plan's change, its basis,
+    and whether its hours have the sun's production taken off."""
     forecast = controller.house_forecast
-    held = forecast.forecast
+    held = forecast.median if forecast.median is not None else forecast.forecast
     by_hour = {} if held is None else dict(held.by_hour())
     delta = forecast.heat_delta
     if delta is not None and by_hour:
