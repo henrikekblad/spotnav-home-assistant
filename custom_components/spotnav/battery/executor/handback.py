@@ -112,7 +112,7 @@ class HandBack:
             state = self._await_own(state, target)
         # A restore given up and tried again is the same hand-back: what a near fuse already sent again for it counts
         # on (`_hurry`). A hand-back begun for the fuse has its first write counted.
-        again = state.phase == "blocked" and (state.blocked or "").startswith("restore_failed")
+        again = state.phase == "blocked" and (state.blocked or "").startswith(("restore_failed", "restore_not_held"))
         self.state = replace(
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
@@ -150,20 +150,29 @@ class HandBack:
         """Whether a hand-back that is not done stands under a near fuse: one running, or one whose restore was given
         up and waits to be tried again, whatever action it hands back (one the fuse does not hand back while it runs,
         covering the house, may have followed a charge whose stop never took, and the stored state after a restart
-        does not tell), and one of a write that landed late or a restore that did not hold. The stop it owes may
+        does not tell), one of a write that landed late or a restore that did not hold, and one blocked with a
+        restore the plant did not keep (`_left_standing`). The stop it owes may
         not have been taken, so a command may still run. Judged on the headroom its action is handed back on while
         it runs (a sale's: the phases that import). Never without the site's measurement or with the headroom
         unknown, off the grid, or for the export limit (its hand-back adds no import)."""
         state = self.state
-        if state.phase == "blocked":
-            unfinished = state.holds_snapshot and (state.blocked or "").startswith("restore_failed")
-        else:
-            unfinished = state.phase == "restoring"
+        unfinished = state.phase == "restoring" or self._left_standing(state)
         if not unfinished or self.control.kind == "export" or not inputs.measurement_ok or inputs.facts.on_grid is False:
             return False
         ran = state.leaving or state.action
         headroom = _import_headroom_a(inputs) if ran == ACTION_EXPORT_DISCHARGE else inputs.headroom_a
         return headroom is not None and headroom < RESTORE_HEADROOM_A
+
+    @staticmethod
+    def _left_standing(state: ExecState) -> bool:
+        """Whether the control is blocked with a value of SpotNav's that may still stand at the plant: a restore
+        given up (its snapshot kept), or one the plant did not keep (`restore_not_held`, still watched)."""
+        if state.phase != "blocked":
+            return False
+        blocked = state.blocked or ""
+        if blocked.startswith("restore_failed"):
+            return state.holds_snapshot
+        return blocked.startswith("restore_not_held") and bool(state.settle) and not state.holds_snapshot
 
     def _still_runs(self, inputs: ExecInputs) -> bool:
         """Whether the battery's own power shows that the command handed back may still run: it charges (or, for a
@@ -224,10 +233,7 @@ class HandBack:
             return False
         if state.phase == "restoring":
             return not _for_fuse(state) or self._send_due(now)
-        return (
-            state.phase == "blocked" and state.holds_snapshot and (state.blocked or "").startswith("restore_failed")
-            and self._send_due(now)
-        )
+        return self._left_standing(state) and self._send_due(now)
 
     def fuse_send_due(self, inputs: ExecInputs) -> bool:
         """For the fuse watch (`control/fuse_watch.py`): whether a look now would write something a look without the
@@ -261,7 +267,25 @@ class HandBack:
         if self.state.phase == "blocked":
             if not due:
                 return False, []
-            events = self._begin_restore(now, "restore_again")
+            if (self.state.blocked or "").startswith("restore_not_held"):
+                # A restore the plant did not keep, given up after `SETTLE_ATTEMPTS`: SpotNav's value may stand, so
+                # it is written again, within the fuse's own bound, and watched again after (`_settle`).
+                state = self.state
+                named = (state.blocked or "").partition(":")[2].split(",")
+                rows = {name: row for name, row in state.settle.items() if name in named}
+                if not rows:
+                    return False, []
+                self.state = replace(
+                    state, action=None, leaving=None, snapshot={name: row[0] for name, row in rows.items()},
+                    restore_values={name: row[1] for name, row in rows.items()},
+                    entities={name: row[3] for name, row in rows.items()},
+                    wrote={name: row[2] for name, row in rows.items()}, written=tuple(rows),
+                    settle={name: row for name, row in state.settle.items() if name not in rows}, settle_until=None,
+                    released_at=now,
+                )
+                events = self._begin_restore(now, "restore_not_held")
+            else:
+                events = self._begin_restore(now, "restore_again")
         state = self.state
         if state.phase != "restoring":
             return False, events
@@ -330,6 +354,20 @@ class HandBack:
             if name not in state.unrestored:
                 self.ledger.release(entity_id)
         state = self._await_late(state, now)
+        if state.unrestored and (state.blocked or "").startswith("restore_not_held"):
+            # A restore the plant did not keep, written again for the fuse (`_hurry`) and not taken now either: back
+            # to its block and its watch as they were, never a restore tried again every quarter of an hour.
+            rows = {
+                name: (state.snapshot[name], state.restore_values[name], state.wrote[name], state.entities[name])
+                for name in state.entities
+                if name in state.snapshot and name in state.restore_values and name in state.wrote
+            }
+            self.state = replace(
+                state, phase="blocked", target={}, snapshot={}, restore_values={}, entities={}, device_id=None,
+                snapshot_at=None, written=(), sent=(), renew=(), unrestored=(), confirmed=(), released_at=now,
+                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None,
+            )
+            return [_event(now, "restore_failed", ",".join(state.unrestored))]
         if state.unrestored:
             kept = set(state.unrestored)
             if any(role.method == "button" and role.name in kept for role in self.control.roles):
