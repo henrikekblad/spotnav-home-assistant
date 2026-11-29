@@ -586,8 +586,11 @@ def test_a_start_that_lands_after_its_stop_read_back_while_the_hand_back_still_r
 def test_a_trigger_that_fails_in_a_fuse_hand_back_is_pressed_again_at_the_next_look() -> None:
     executor, battery, now = _solax_charging()
     battery.raises = {"trigger"}
-    now, results = run(executor, battery, now, 1, "grid_charge", 5.0, **NEAR)
-    assert written(results)[:2] == [("power_control", "Disabled"), ("trigger", True)]
+    now, results = run(executor, battery, now, 2, "grid_charge", 5.0, **NEAR)
+    # Disabled and the values at 0 in the first look; the press once they have read back, in the next.
+    assert [[op.role for op in result.ops] for result in results] == [
+        ["power_control", "active_power", "autorepeat"], ["trigger"],
+    ]
     battery.raises = set()
     now, results = run(executor, battery, now, 1, "grid_charge", 5.0, failed=battery.failed, **NEAR)
     assert written(results) == [("trigger", True)] and battery.sent["power_control"] == "Disabled"

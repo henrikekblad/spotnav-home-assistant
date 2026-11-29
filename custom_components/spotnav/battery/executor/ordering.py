@@ -91,8 +91,20 @@ class Ordering:
         # A role whose value must change goes before a role that is only renewed: renewals never hold back a write
         # the action owes (an action that flips at every look must still write its command, and be counted).
         renewals: list[str] = []
+        #: In a hand-back, a role ahead in the order has not read back (awaited, waiting for its retry, or given up):
+        #: a button after it waits. Its press sends what the integration holds, which is then not known to be what
+        #: the hand-back wrote (SolaX: pressed with Disabled not taken, it would send the charge again for half an
+        #: hour). A role ahead that still owes its write is returned before the button is reached.
+        open_ahead = False
         for name in order:
+            if restoring and name in state.target and name not in state.given_up and (
+                name in state.unrestored or name in state.in_flight
+                or ((retry := state.retries.get(name)) is not None and inputs.now < retry[1])
+            ):
+                open_ahead = True
             if name not in state.target or name in state.given_up or name in state.unrestored or name in state.in_flight:
+                continue
+            if restoring and open_ahead and self.control.role(name).method == "button":
                 continue
             if not restoring and name in self.expired and not self._covering(state, name):
                 # Expired in the running expiry test: writing it would renew the command the test watches end.

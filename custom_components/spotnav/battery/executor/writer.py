@@ -72,14 +72,13 @@ class Writer:
         read = inputs.reads.get(name)
         renew = tuple(item for item in state.renew if item != name)
         sent = state.sent if name in state.sent else (*state.sent, name)
-        if restoring and name in state.call_failed:
-            # Written again after its call failed: a button after it in the hand-back's order was pressed, if at
-            # all, while the integration still held the value before (SolaX: the charge, not Disabled), and sent
-            # that. It is pressed again once this write has read back.
+        if restoring and role.method != "button":
+            # A role written in a hand-back: a button after it in the order sends it, so one pressed before this
+            # write (the role written again: a retry, a late value written back) is pressed again once it has read
+            # back. What is written after the last press is otherwise never sent.
             order = self.control.enter_order if state.retake else restore_order(self.control, state.leaving or state.action)
             after = order[order.index(name) + 1:] if name in order else ()
             sent = tuple(item for item in sent if item not in after or self.control.role(item).method != "button")
-            state = replace(state, call_failed=tuple(item for item in state.call_failed if item != name))
         # A restore and a watchdog renewal are not counted: the renewal is the brand's dead-man, on a fixed timer
         # (`WATCHDOG_RENEW_S`, at most a few roles), never a change of the wanted state.
         renewing = self._is_renewal(state, name, role, value, read)

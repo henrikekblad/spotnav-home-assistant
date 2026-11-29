@@ -1940,8 +1940,9 @@ SOLAX_CONTROL: Final = BrandControl(
     # about the sun's power from the grid while the battery charges (wills106/homeassistant-solax-modbus#2510, the
     # maintainer agrees; fix PR #2524 untested). A hold seen charging from the grid is handed back.
     hold_grid_guard=True,
-    # 2: the hold's grid guard (2026-11-28).
-    recipe_rev=2,
+    # 2: the hold's grid guard (2026-11-28). 3: in a hand-back the trigger is pressed only once every value ahead of
+    # it has read back, so in a hand-back for the fuse after the power and the autorepeat (2026-11-29).
+    recipe_rev=3,
     note="The integration holds the values and sends them on the trigger; only the battery's power shows the"
     " effect.",
 )

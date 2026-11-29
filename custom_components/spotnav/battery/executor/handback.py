@@ -117,7 +117,7 @@ class HandBack:
             state, phase="restoring", target=target, reason=reason, blocked=blocked, sent=(), renew=(),
             retries={}, unrestored=(), management_unknown_since=None, silent_since=None, covered_at=None, peak_low_since=None,
             charging_since=None, over_since=None, priming=False, confirmed=(), phase_bad=(), house_kw=None,
-            call_failed=(), fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
+            fuse_near=False, fuse_sends=state.fuse_sends if again else int(fuse),
             fuse_sent_at=state.fuse_sent_at if again else (now if fuse else None),
         )
         self._release_unset()
@@ -353,6 +353,15 @@ class HandBack:
         for name, entity_id in state.entities.items():
             if name not in state.unrestored:
                 self.ledger.release(entity_id)
+        waiting = tuple(
+            role.name for role in self.control.roles
+            if role.method == "button" and role.name in state.target and role.name not in state.sent
+            and role.name not in state.given_up and role.name not in state.unrestored
+        )
+        if state.unrestored and waiting:
+            # A button that waited for a role whose restore was given up was never pressed: not handed back either
+            # (kept with every role of the hand-back, and pressed once they read as handed back).
+            state = replace(state, unrestored=(*state.unrestored, *waiting))
         state = self._await_late(state, now)
         if state.unrestored and (state.blocked or "").startswith("restore_not_held"):
             # A restore the plant did not keep, written again for the fuse (`_hurry`) and not taken now either: back

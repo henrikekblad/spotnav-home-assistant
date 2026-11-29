@@ -65,12 +65,11 @@ def test_a_raise_in_the_batch_of_a_stop_whose_call_fails_is_not_sent() -> None:
 
 
 def test_a_write_that_lowers_or_stops_goes_out_with_the_stop() -> None:
-    """SolaX: the power and the autorepeat go to 0 in the look that disables the remote control."""
+    """SolaX: the power and the autorepeat go to 0 in the look that disables the remote control. The trigger, which
+    sends them, waits for Disabled to read back (`test_battery_solax_control.py`)."""
     executor, battery, now = _awaiting(SOLAX_CONTROL, SOLAX_STATES, "power_control", drops={"power_control"})
     _now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
-    assert written(results) == [
-        ("power_control", "Disabled"), ("trigger", True), ("active_power", 0.0), ("autorepeat", 0.0),
-    ]
+    assert written(results) == [("power_control", "Disabled"), ("active_power", 0.0), ("autorepeat", 0.0)]
 
 
 def _raises(value: Any, shown: str | None) -> bool:
