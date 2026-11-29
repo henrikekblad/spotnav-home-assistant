@@ -92,7 +92,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 #: The states of a sensor that is not there to read.
-_NOT_THERE: Final = (STATE_UNAVAILABLE, STATE_UNKNOWN)
+NOT_THERE: Final = (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 #: Which provider a file came from, as stored beside it (`"provider"` in the store's day entries). Files kept from
 #: before 2.0, when the SpotNav relay delivered prices, carry `"relay"`; no provider has that key any more.
@@ -628,9 +628,9 @@ class ProviderRouter:
                 # poll; its ordinary updates are not.
                 old, new = event_data.get("old_state"), event_data.get("new_state")
                 return (
-                    (old is None or old.state in _NOT_THERE)
+                    (old is None or old.state in NOT_THERE)
                     and new is not None
-                    and new.state not in _NOT_THERE
+                    and new.state not in NOT_THERE
                     and event_data.get("entity_id") in sensor.picked().values()
                 )
 

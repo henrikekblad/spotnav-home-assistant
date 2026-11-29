@@ -30,7 +30,7 @@ also while it is not there: the area then waits for it, and the files of another
 (`pricing/price_repository.py`). A sensor that is not there, or holds today only from now on, gives no day and is no
 failure: nothing was asked over the network, so nothing backs off (`price_sensor_unavailable`,
 `price_sensor_partial_day`, as `zonneplan_partial_day`). A sensor is picked only if it holds the whole of today, and
-never one of SpotNav's own ([readable]).
+never one of SpotNav's own ([readable], `flows/price.py`).
 `src` is `sensor`. Nothing about the prices or the entity is logged.
 """
 
@@ -43,17 +43,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any, Final, Protocol
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ... import time_zones
-from ...const import DOMAIN
 from ..area_catalogue import BundledCatalogue
 from ..day_document import build_day_document
 from ..relay_contract import AreaEntry, AreaPublication, PriceDocument
-from . import DayFetch, market_today, ProviderKey
+from . import DayFetch, market_today, NOT_THERE, ProviderKey
 from .actions import instant, Refusal, Slot, whole_day
 from .rates import DayRate, FX_SRC, RateSource
 
@@ -220,7 +217,7 @@ def day_prices(state: State | None, area: AreaEntry, day: date, today: date) -> 
     found = read_curve(state.attributes)
     if found is None:
         # A sensor that is down has lost its attributes: not another shape, nothing to read yet.
-        down = state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        down = state.state in NOT_THERE
         raise Refusal("price_sensor_unavailable" if down else "provider_refused")
     scale = unit_scale(state.attributes.get("unit_of_measurement"), area, per_kwh=found[1])
     if scale is None:
@@ -236,16 +233,12 @@ def day_prices(state: State | None, area: AreaEntry, day: date, today: date) -> 
     return res, [value * scale for value in prices]
 
 
-def readable(hass: HomeAssistant, entity_id: str, area: AreaEntry, now: datetime) -> bool:
-    """Whether a sensor can be the area's price source (the flow's check): a shape and a unit SpotNav reads, holding
-    the whole of the area's today, and not one of SpotNav's own sensors, which show the prices SpotNav holds and
-    would wait for themselves."""
-    entry = er.async_get(hass).async_get(entity_id)
-    if entry is not None and entry.platform == DOMAIN:
-        return False
-    today = market_today(now, area.tz)
+def readable(state: State | None, area: AreaEntry, now: datetime | None = None) -> bool:
+    """Whether a sensor's state can be the area's price source (the flow's check, beside that it is not one of
+    SpotNav's own): a shape and a unit SpotNav reads, holding the whole of the area's today."""
+    today = market_today(now or dt_util.utcnow(), area.tz)
     try:
-        day_prices(hass.states.get(entity_id), area, today, today)
+        day_prices(state, area, today, today)
     except Refusal:
         return False
     return True

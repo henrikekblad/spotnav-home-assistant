@@ -1446,7 +1446,7 @@ def review_day(
             exported = bucket.scaled(bucket.export_kwh)
             curtail_kwh += exported
             curtail_saving += would_save(exported, float(bucket.sell))  # type: ignore[arg-type]
-        actual_cost += bucket.scaled(bucket.import_kwh) * bucket.buy - bucket.scaled(bucket.export_kwh) * bucket.sell_counted
+        actual_cost += bucket.scaled(bucket.import_kwh) * (bucket.buy or 0.0) - bucket.scaled(bucket.export_kwh) * bucket.sell_counted
         actual_grid.append((bucket.start, (bucket.scaled(bucket.import_kwh) - bucket.scaled(bucket.export_kwh)) / (BUCKET.total_seconds() / 3600)))
         slot = _actual_slot(bucket)
         if bucket.ran_action is None:

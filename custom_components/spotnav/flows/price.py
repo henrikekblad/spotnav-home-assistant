@@ -11,7 +11,7 @@ removes it. The key is never shown back, never put in the entry's data or option
 
 Its fees step also holds the area's price sensor (an optional field), so it is the one of the area just chosen and
 its VAT and fees, on or off by what its price holds, are answered beside it. It is stored with the fees when the flow
-ends, never before: a flow left half-way changes nothing. A new sensor must be readable for the area (`readable`); the
+ends, never before: a flow left half-way changes nothing. A new sensor must be one that may be picked (`sensor_allowed`); the
 one already picked is kept without a check, as it may only be down for now.
 """
 
@@ -24,9 +24,8 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.setup import async_setup_component
-from homeassistant.util import dt as dt_util
 
 from ..const import CONF_ENTRY_TYPE, CONF_PRICE_AREA, DOMAIN, ENTRY_TYPE_PRICE
 from ..planning.auto_settings import AutoSettingsError, FiscalOverride
@@ -174,6 +173,15 @@ def options_fees_schema(
     field = vol.Optional(CONF_PRICE_SENSOR, description={"suggested_value": sensor})
     picker = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
     return vol.Schema({field: picker, **fees_schema(area, defaults).schema})
+
+
+def sensor_allowed(hass: HomeAssistant, entity_id: str, area: AreaEntry) -> bool:
+    """Whether a sensor may be picked for the area: readable, and not one of SpotNav's own, which show the prices
+    SpotNav holds and would wait for themselves."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.platform == DOMAIN:
+        return False
+    return readable(hass.states.get(entity_id), area)
 
 
 def parse_fees(area: AreaEntry, user_input: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -347,7 +355,7 @@ class PriceOptionsFlow(config_entries.OptionsFlow):
             # An empty field drops the sensor (also where the form comes back with an error).
             sensor = user_input.get(CONF_PRICE_SENSOR) or None
             fees, errors = parse_fees(area, user_input)
-            if sensor not in (None, picked) and not readable(self.hass, sensor, area, dt_util.utcnow()):
+            if sensor not in (None, picked) and not sensor_allowed(self.hass, sensor, area):
                 errors[CONF_PRICE_SENSOR] = ERROR_PRICE_SENSOR_UNREADABLE
             if not errors:
                 async_write_price_entry(self.hass, self._entry, overrides_from_data(area.id, fees))

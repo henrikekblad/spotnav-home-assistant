@@ -26,6 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.spotnav import time_zones
+from custom_components.spotnav.flows.price import sensor_allowed
 from custom_components.spotnav.pricing.area_catalogue import async_load_bundled
 from custom_components.spotnav.pricing.day_document import build_day_document
 from custom_components.spotnav.pricing.price_refresh import PriceRefreshManager
@@ -166,15 +167,15 @@ async def test_the_picked_sensor_comes_first_also_while_it_is_not_there(world) -
     assert router.provider_for("NL") is provider
     assert router.source_status("NL").key == "price_sensor" and router.source_status("NL").notice is None
     assert router.provider_for("BE") is None
-    assert readable(hass, ENTITY, bundled.catalogue.area("NL"), NOW)
-    assert not readable(hass, ENTITY, bundled.catalogue.area("SE3"), NOW)
-    assert not readable(hass, "sensor.gone", bundled.catalogue.area("NL"), NOW)
+    assert readable(hass.states.get(ENTITY), bundled.catalogue.area("NL"), NOW)
+    assert not readable(hass.states.get(ENTITY), bundled.catalogue.area("SE3"), NOW)
+    assert not readable(hass.states.get("sensor.gone"), bundled.catalogue.area("NL"), NOW)
 
 
 # ------------------------------------------------------------------ what may be picked
 
 
-async def test_spotnavs_own_sensors_and_a_partial_today_are_refused(world) -> None:
+async def test_spotnavs_own_sensors_and_a_partial_today_are_refused(world, freezer) -> None:
     hass, bundled, choices, provider = world
     nl = bundled.catalogue.area("NL")
     own = er.async_get(hass).async_get_or_create("sensor", "spotnav", "price_now", suggested_object_id="price_now")
@@ -182,13 +183,16 @@ async def test_spotnavs_own_sensors_and_a_partial_today_are_refused(world) -> No
     unit = {"unit_of_measurement": "€/kWh"}
     for entity_id in (own.entity_id, other.entity_id):
         hass.states.async_set(entity_id, "0.25", {**unit, "prices": frank(TODAY)})
-    assert not readable(hass, own.entity_id, nl, NOW)
-    assert readable(hass, other.entity_id, nl, NOW)
+    # Both hold the whole of today; SpotNav's own is told apart by the registry.
+    freezer.move_to(NOW)
+    assert readable(hass.states.get(own.entity_id), nl, NOW)
+    assert not sensor_allowed(hass, own.entity_id, nl)
+    assert sensor_allowed(hass, other.entity_id, nl)
 
     # A list that starts now, as a forecast does: not the whole of today, whatever it holds of tomorrow.
     ahead = [row for row in frank(TODAY) if row["till"] > NOW] + frank(TOMORROW)
     hass.states.async_set(other.entity_id, "0.25", {**unit, "forecast": ahead})
-    assert not readable(hass, other.entity_id, nl, NOW)
+    assert not readable(hass.states.get(other.entity_id), nl, NOW)
     choices.picked["NL"] = other.entity_id
     fetch = await provider.async_fetch_day("NL", TODAY)
     assert (fetch.outcome, fetch.code) == ("not_published", "price_sensor_partial_day")
@@ -197,7 +201,7 @@ async def test_spotnavs_own_sensors_and_a_partial_today_are_refused(world) -> No
     assert not {"price_sensor_partial_day", "price_sensor_unavailable"} & TRANSPORT_CODES
     # One position list that ends early is no whole day either.
     hass.states.async_set(other.entity_id, "0.25", {**unit, "today": [0.2] * 10})
-    assert not readable(hass, other.entity_id, nl, NOW)
+    assert not readable(hass.states.get(other.entity_id), nl, NOW)
 
 
 @pytest.mark.parametrize("state", ["partial", "missing"])
