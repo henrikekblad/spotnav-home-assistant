@@ -203,7 +203,9 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   and block it (`not_obeyed`), and so do three readings importing where the site exported before
   (`not_obeyed:curtail_export:import_rose`: a limit that caps the inverter's output, not the export).
 
-Pure: no Home Assistant import; times are aware datetimes from the caller. State survives a restart
+Pure: no Home Assistant import; times are aware datetimes from the caller, counted as moments (`step` gives a local
+time a fixed offset, `core/clock.fixed_offset`, so no wait is an hour long or short when the local hour changes; the
+day's counters follow the local date). State survives a restart
 (`ExecState.as_dict`, `from_dict`); the ledger and the monitor keep their own.
 
 The package's parts (every name is imported from the package itself, as when it was one module):

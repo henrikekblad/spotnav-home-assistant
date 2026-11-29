@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ...core.clock import stamp_after_step_back
+from ...core.clock import fixed_offset, stamp_after_step_back
 from ..commands import WATCHDOG_S, BrandControl, Native
 from ..learned import SOURCE_LEARNED
 from ..ledger import Ledger
@@ -171,6 +171,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
     # --- one look ---
 
     def step(self, inputs: ExecInputs) -> StepResult:
+        # Every wait is counted in real time: the shell's local time would count an hour too much or too little over
+        # a change of the local hour (`fixed_offset`). The day and the times logged and stored stay the local ones.
+        inputs = replace(inputs, now=fixed_offset(inputs.now))
         now = inputs.now
         released = stamp_after_step_back(self.state.released_at, now, self.rearm_s)
         if released != self.state.released_at:

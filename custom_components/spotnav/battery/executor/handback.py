@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from ...core.clock import fixed_offset
 from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
@@ -48,6 +49,7 @@ class HandBack:
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
         time counted again: it may have landed while Home Assistant was down."""
+        now = fixed_offset(now)
         if self.state.late:
             until = now + timedelta(seconds=LATE_S)
             self.state = replace(
