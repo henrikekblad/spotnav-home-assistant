@@ -107,7 +107,7 @@ the beta tester box, and the pictures for the banner are taken by a driver of th
 theme (`DRIVER=v3shots.mjs tools/docs_screenshots/run.sh [--keep-ha] [shot-name ...]`; the older `shots.mjs` still
 takes the 2.x pictures of the charger flow, in the dark theme). Written: `house-card-now`, one per other tab of the
 house card (`house-card-plan` with **Per load** and **In words** opened, `house-card-flow`, `house-card-chart` and
-`house-card-earnings` on the month, `house-card-price`), `house-card-plan-past` (the Plan tab stepped back to
+`house-card-earnings` on the month, `house-card-price`), `house-card-chart-day` (the Energy chart on today with the car turned on), `house-card-plan-past` (the Plan tab stepped back to
 yesterday, planned against what ran), `heat-card-now`, `heat-card-plan`, `heat-card-use`, `heat-card-hot-water`,
 `heat-card-pool`, `heat-card-spa`, `heat-card-sauna` (the Pool tab waits until the water counts, five minutes of
 circulation after the start), `settings-home-battery`, `settings-beta`, `settings-priority` (the priority list's editor),

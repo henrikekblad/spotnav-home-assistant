@@ -145,6 +145,25 @@ if (HOUSE_TAB_SHOTS.some(([name]) => wanted(name))) {
     await shot(name, CARD(TAGS.house));
   }
 }
+// The Energy chart on the day, the car turned on in the legend: the forecast's line (and its band, once learnt) and the
+// car's planned charge on the hours ahead.
+if (wanted("house-card-chart-day")) {
+  for (let i = 0; i < 60; i++) {
+    const house = await api.ws({ type: "spotnav/get_house", api_version: 1, site_id: ids.site }).catch(() => null);
+    if ((house?.hours ?? []).some((hour) => (hour.car_planned_kw ?? 0) > 0)) break;
+    await sleep(3000);
+  }
+  await open("v3-house", TAGS.house, 700, 2400);
+  await tab(TAGS.house, "graph");
+  await b.eval(`[...${CARD(TAGS.house)}.shadowRoot.querySelectorAll("button")].find((e) => (e.innerText || "").trim() === "Day")?.click()`);
+  await sleep(2500);
+  const car = `[...${CARD(TAGS.house)}.shadowRoot.querySelectorAll("button[aria-pressed]")].find((e) => (e.innerText || "").trim() === "Car")`;
+  await b.eval(`${car}?.getAttribute("aria-pressed") === "false" && ${car}.click()`);
+  await sleep(1500);
+  await shot("house-card-chart-day", CARD(TAGS.house));
+  // The card remembers the legend in the browser: off again for the pictures after it.
+  await b.eval(`${car}?.getAttribute("aria-pressed") === "true" && ${car}.click()`);
+}
 // The Plan tab stepped back to yesterday: planned against what ran, from the decision history seed_house.py gives.
 if (wanted("house-card-plan-past")) {
   await open("v3-house", TAGS.house, 700, 2400);
@@ -209,12 +228,12 @@ if (wanted("readme-hero") || wanted("docs-home")) {
     parts.push(file);
   }
   const imgs = parts.map((f) => `<img src="data:image/png;base64,${fs.readFileSync(f).toString("base64")}">`).join("");
-  const html = `<!doctype html><meta charset=utf-8><style>html{background:#f6f6f6}body{margin:0;width:1600px;height:660px;display:flex;gap:28px;
+  const html = `<!doctype html><meta charset=utf-8><style>html{background:#f6f6f6}body{margin:0;width:1600px;height:704px;display:flex;gap:28px;
     justify-content:center;align-items:flex-start;padding-top:40px;box-sizing:border-box}img{display:block}</style>${imgs}`;
-  await b.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 660, deviceScaleFactor: 1, mobile: false });
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 704, deviceScaleFactor: 1, mobile: false });
   await b.goto("data:text/html;base64," + Buffer.from(html).toString("base64"), 1500);
   if (wanted("readme-hero")) {
-    await b.shotRect(path.join(OUT, "readme-hero.png"), { x: 0, y: 0, w: 1600, h: 660 });
+    await b.shotRect(path.join(OUT, "readme-hero.png"), { x: 0, y: 0, w: 1600, h: 704 });
     done.push("readme-hero");
   }
   if (wanted("docs-home")) {
@@ -360,13 +379,13 @@ if (only.has("readme-hero-dark")) {
     parts.push(file);
   }
   const imgs = parts.map((f) => `<img src="data:image/png;base64,${fs.readFileSync(f).toString("base64")}">`).join("");
-  const html = `<!doctype html><meta charset=utf-8><style>html{background:transparent}body{margin:0;width:1600px;height:660px;display:flex;gap:28px;
+  const html = `<!doctype html><meta charset=utf-8><style>html{background:transparent}body{margin:0;width:1600px;height:704px;display:flex;gap:28px;
     justify-content:center;align-items:flex-start;padding-top:40px;box-sizing:border-box}img{display:block}</style>${imgs}`;
-  await b.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 660, deviceScaleFactor: 1, mobile: false });
+  await b.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 704, deviceScaleFactor: 1, mobile: false });
   await b.goto("data:text/html;base64," + Buffer.from(html).toString("base64"), 1500);
   // A transparent background, so the cards sit on the page's own colour (GitHub's, the website's) without a grey box.
   await b.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
-  await b.shotRect(path.join(OUT, "readme-hero-dark.png"), { x: 0, y: 0, w: 1600, h: 660 });
+  await b.shotRect(path.join(OUT, "readme-hero-dark.png"), { x: 0, y: 0, w: 1600, h: 704 });
   await b.send("Emulation.setDefaultBackgroundColorOverride", {});
   done.push("readme-hero-dark");
   for (const f of parts) fs.rmSync(f, { force: true });

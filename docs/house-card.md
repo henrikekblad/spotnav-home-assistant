@@ -245,6 +245,8 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   The car's planner counts on a more cautious figure, the 75th percentile with the day's own adjustment (a car left
   short is worse than a slightly dearer plan), so that figure sits above the outcome more often than not and is not
   drawn here; the [API](api.md) still carries it as `house_forecast_kw`.
+  ![The house card's Energy chart tab on today with the car turned on: measured bars before now, then the forecast bars under the forecast's line, with the car's planned charge as a lighter bar on top](images/house-card-chart-day.png)
+
   Hide *House* and keep *Heat* to see the heat pump alone: the line and the band then become the heat forecast's own
   (*Heat forecast* in the legend), so heat bars are never set against the whole house's forecast.
 
