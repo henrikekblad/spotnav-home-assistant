@@ -13,7 +13,7 @@ from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
 from .const import LATE_S, LATE_UNREAD_S, RESTORE_ATTEMPTS, RESTORE_READ_WAIT_S, RESTORE_RETRY_S, SETTLE_ATTEMPTS, _FUSE_REASONS
-from .helpers import _blocking, _event, _without
+from .helpers import _blocking, _event, _owed, _without
 from .state import ExecInputs, ExecState, LateRow
 from .values import _tolerance
 
@@ -143,8 +143,9 @@ class HandBack:
             if name == state.pending or name in state.in_flight:
                 continue
             wanted = state.target.get(name)
-            if wanted is not None and name not in state.given_up and not self._satisfied(
-                self.control.role(name), wanted, inputs.reads.get(name), restoring=True
+            role, read = self.control.role(name), inputs.reads.get(name)
+            if wanted is not None and name not in state.given_up and (
+                _owed(state, role, read) or not self._satisfied(role, wanted, read, restoring=True)
             ):
                 continue
             del retries[name]

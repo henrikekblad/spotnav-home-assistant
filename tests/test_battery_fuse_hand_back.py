@@ -9,14 +9,23 @@ from typing import Any
 
 import pytest
 
-from custom_components.spotnav.battery.commands import FERROAMP_CONTROL, HUAWEI_CONTROL, SOLAREDGE_CONTROL, BrandControl
-from custom_components.spotnav.battery.executor import Executor
+from custom_components.spotnav.battery.commands import (
+    FERROAMP_CONTROL,
+    HUAWEI_CONTROL,
+    SIGENERGY_CONTROL,
+    SOLAREDGE_CONTROL,
+    BrandControl,
+)
+from custom_components.spotnav.battery.executor import RESTORE_RETRY_S, Executor
 from custom_components.spotnav.battery.executor.values import restore_order
+from custom_components.spotnav.battery.ledger import READBACK_DEADLINE_S
 from tests.battery_control_fakes import (
     FERROAMP_STATES,
     HUAWEI_STATES,
+    SIGENERGY_STATES,
     SOLAREDGE_STATES,
     T0,
+    TICK,
     FakeBattery,
     events,
     run,
@@ -28,6 +37,10 @@ STOP = ("forcible", "stop")
 NEAR = {"headroom_a": 0.5}
 SELF_USE = "Maximize Self Consumption"
 CHARGE_MODE = "Charge from Solar Power and Grid"
+
+
+def _looks(seconds: float) -> int:
+    return int(seconds / TICK.total_seconds())
 
 
 # --- the stop goes out first, also over a write still awaited ----------------------------------------------------------
@@ -72,6 +85,31 @@ def test_huawei_sends_the_stop_though_the_start_is_still_awaited(how: str) -> No
     assert written(results) == [STOP] and battery.took()["forcible"] == "Stopped"
     _now, results = run(executor, battery, now, 4, "self_consume")
     assert written(results) == [] and executor.state.phase == "idle" and battery.states["forcible"] == "Stopped"
+
+
+def test_a_stop_sent_over_an_awaited_start_whose_own_call_fails_is_sent_again() -> None:
+    """The role reads stopped all along (the start has not shown), so only the failed call tells that the stop is
+    still owed."""
+    executor, battery, now = _awaiting(HUAWEI_CONTROL, HUAWEI_STATES, "forcible", shows_late={"forcible"})
+    battery.raises = {"forcible"}
+    now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
+    assert written(results) == [STOP] and battery.took()["forcible"].startswith("Charging")
+    battery.raises = set()
+    _now, results = run(executor, battery, now, 6, "self_consume", failed=battery.failed)
+    assert written(results) == [STOP] and [bool(result.ops) for result in results].index(True) == _looks(RESTORE_RETRY_S[0])
+    assert battery.took()["forcible"] == "Stopped" and executor.state.phase == "idle"
+
+
+def test_sigenergys_mode_is_sent_over_the_awaited_one_and_once_idle_is_not_sent_again() -> None:
+    """Remote EMS off makes the mode select unavailable: the plant is out of its command modes, and the mode's
+    write never reads back. It is not owed again."""
+    executor, battery, now = _awaiting(SIGENERGY_CONTROL, SIGENERGY_STATES, "control_mode", drops={"control_mode"})
+    now, results = run(executor, battery, now, 1, "grid_charge", 2.0, **NEAR)
+    assert written(results) == [("control_mode", "Maximum Self Consumption"), ("remote_ems", False)]
+    assert battery.states["remote_ems"] == "off"
+    _now, results = run(executor, battery, now, _looks(READBACK_DEADLINE_S + sum(RESTORE_RETRY_S[:2])), "grid_charge", 2.0, **NEAR)
+    assert {role for role, _value in written(results)} <= {"charge_limit", "discharge_limit"}
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
 
 
 def test_ferroamp_sends_auto_though_the_charge_request_is_still_awaited() -> None:

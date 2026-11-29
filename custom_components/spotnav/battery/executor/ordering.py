@@ -10,7 +10,7 @@ from typing import Any
 
 from ..commands import Native, reading
 from ..plan_model import ACTION_GRID_CHARGE
-from .helpers import _event, _for_fuse
+from .helpers import _event, _owed
 from .state import ExecInputs, ExecState
 from .values import _rises, restore_order
 
@@ -105,17 +105,10 @@ class Ordering:
                 if name in state.renew:
                     renewals.append(name)
                 continue
-            if (
-                restoring and _for_fuse(state) and name in state.unshown and state.wrote.get(name) != state.target[name]
-                and (name not in state.sent or name in state.retries)
-            ):
-                # In a hand-back for the fuse a role whose write for the action never read back is written back
-                # whatever it reads (once, and again as its retry falls due): the plant may have taken that write
-                # already, or may take it yet, and what it reads now does not tell.
+            role, read = self.control.role(name), inputs.reads.get(name)
+            if _owed(state, role, read):
                 return name
-            if not self._satisfied(
-                self.control.role(name), state.target[name], inputs.reads.get(name), restoring=restoring and not retaking
-            ):
+            if not self._satisfied(role, state.target[name], read, restoring=restoring and not retaking):
                 return name
             if name in state.renew:
                 renewals.append(name)
