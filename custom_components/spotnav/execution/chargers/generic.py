@@ -11,6 +11,7 @@ from typing import Any
 
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_NUMBER, DEFAULT_MIN_CURRENT_A
 from ..charger_profiles import PATH_BUTTONS, PATH_SELECT, PATH_SWITCH, WritePolicy
@@ -40,6 +41,8 @@ from .base import (
     path_description,
     StartStopPath,
     MODULATION_WRITES,
+    WRITE_LOWER_AGAIN,
+    LoweringDoubt,
     WriteRateLimiter,
 )
 from .registry import (
@@ -328,6 +331,7 @@ class NumberCurrent(CurrentPath):
             # skipped, and only from the regulator.
             if (
                 reason in MODULATION_WRITES
+                and reason != WRITE_LOWER_AGAIN
                 and self.last_written_a is not None
                 and self.last_written_a == int(math.floor(native / factor + 1e-9))
             ):
@@ -358,13 +362,25 @@ class NumberCurrent(CurrentPath):
                 "the request is recorded but not applied"
             )
             return ASSIGN_WRITE_FAILED
-        self.last_written_a = int(math.floor(native / factor + 1e-9))
+        written = int(math.floor(native / factor + 1e-9))
+        self._note_sent(dt_util.utcnow(), amps, reason)
+        self.last_written_a = written
         if verify:
             after = self.hass.states.get(self.entity_id)
             read = None if after is None else _finite(after.state)
             if read is None or abs(read - native) > 1e-9:
                 return ASSIGN_UNCONFIRMED
         return ASSIGN_ASSIGNED
+
+    def _reported_a(self) -> float | None:
+        state = self.hass.states.get(self.entity_id)
+        factor = _amps_factor(state)
+        if self.policy.state_is_not_setpoint or state is None or factor is None:
+            return None
+        return self._present_amps(state, factor)
+
+    def lowering_doubt(self, amps: int) -> LoweringDoubt:
+        return self._doubt(amps, dt_util.utcnow())
 
     def describe(self) -> dict[str, Any]:
         return current_description(self.kind, entity_id=self.entity_id, service="number.set_value")

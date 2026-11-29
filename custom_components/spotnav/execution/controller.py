@@ -86,6 +86,7 @@ from .chargers.base import (
     IN_EFFECT_OUTCOMES,
     MODULATION_WRITES,
     STOP_HELD_AT_FLOOR,
+    WRITE_LOWER_AGAIN,
     WRITE_REGULATOR,
     WRITE_RESEND,
     WRITE_RESTORE,
@@ -4268,6 +4269,8 @@ class ChargingController:
             return REGULATED_STOPPING
         if capped:
             amps = self._site_capped_amps(amps)
+        if reason == WRITE_SESSION_START:
+            self.adapter.current.new_charge()
         # Everything below is the adapter's: for an OCPP charger the very same read, rewrite and
         # write of `AssignedCurrent` it has always been (`OcppAssignedCurrent`); for any other, a
         # write under the platform's policy.
@@ -4279,7 +4282,7 @@ class ChargingController:
                 # The charger's integration has not loaded its current service or entity: the session's current is
                 # owed, and written once it has (a session-bound number has its own wait, `_start_write_pending`).
                 self._owe("the charge's current", current=True)
-        if reason != WRITE_REGULATOR and outcome in IN_EFFECT_OUTCOMES:
+        if reason not in (WRITE_REGULATOR, WRITE_LOWER_AGAIN) and outcome in IN_EFFECT_OUTCOMES:
             # The regulator knows its own writes; every other one the site must be told.
             self._tell_site(self._written_amps(amps, outcome), reason)
         return outcome
@@ -4298,6 +4301,9 @@ class ChargingController:
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
+        * a `must_lower` write asked for again, of a value already sent that the charger does not report (it reports
+          none, or a higher one), is sent again once, and the charge is **stopped** when that does not help or
+          cannot be sent (`CurrentPath.lowering_doubt`);
         * any other refusal just holds; the damper's state is kept at what is really on the
           charger and the next pass tries again.
 
@@ -4315,7 +4321,16 @@ class ChargingController:
         # command). What it must not do is lift a pause, so the state is read again, with no wait in between,
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
         confirm = must_lower and self.adapter.current.confirms_must_lower
-        outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
+        doubt = self.adapter.current.lowering_doubt(int(amps)) if must_lower else "trust"
+        if doubt == "refused" and not self._stop_in_flight:
+            # Sent twice, and still asked for while the charger shows nothing of it.
+            return await self._regulated_stop("safety_stop", cause=ASSIGN_UNCONFIRMED)
+        reason = WRITE_LOWER_AGAIN if doubt == "again" else WRITE_REGULATOR
+        outcome = await self._async_assign_current_outcome(amps, reason=reason, verify=confirm)
+        if doubt == "again" and outcome not in (*IN_EFFECT_OUTCOMES, REGULATED_STOPPING, REGULATED_SHUT_DOWN):
+            # It could not be sent again: what was last sent is no evidence of what the charger carries, so the
+            # lowering is not compared with it as below.
+            return await self._regulated_stop("safety_stop", cause=outcome)
         if outcome == REGULATED_STOPPING:
             # A stop is on its way: it gives the car less than any current would, and a current written
             # while it lands would lift it on a charger that pauses by its limit.

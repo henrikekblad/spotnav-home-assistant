@@ -63,6 +63,9 @@ IN_FLIGHT_S = 90.0
 
 # How long (s) after a write the charger is given to reach it before its reading counts.
 CATCH_UP_S = 10.0
+#: How long after a lowering the site's own meter must still show the overload for the charger's older reading to count
+#: (`charger_above_written`): a car at a steady current reports no new reading at all.
+STILL_OVER_S = 30.0
 
 # How long (s) a level that overshot is not tried again.
 OVERSHOOT_BACKOFF_S = 600.0
@@ -278,14 +281,21 @@ def charger_above_written(
     measured_a: float | None,
     charger_read_at: float | None,
     written_at: float | None,
+    site_read_at: float | None = None,
 ) -> float | None:
     """For an overload only: the charger's measured current when it is at least a step (`UP_MARGIN_A`) above
     `written_a`, what was last written to it, on a reading taken at least `CATCH_UP_S` after that write (the
     charger had time to follow it), else `None`. The charger is then at more than anybody wrote, and a
-    lowering must be measured from there, not from the value written. Times are epoch seconds."""
+    lowering must be measured from there, not from the value written. An older reading counts too once the site's
+    own reading of the phase over the limit (`site_read_at`) was taken `STILL_OVER_S` or more after the write: a car
+    at a steady current reports nothing new, and a lowering it followed would have. Times are epoch seconds."""
     if written_a is None or measured_a is None or charger_read_at is None:
         return None
-    if written_at is not None and charger_read_at < written_at + CATCH_UP_S:
+    if (
+        written_at is not None
+        and charger_read_at < written_at + CATCH_UP_S
+        and (site_read_at is None or site_read_at < written_at + STILL_OVER_S)
+    ):
         return None
     if measured_a < written_a + UP_MARGIN_A:
         return None
