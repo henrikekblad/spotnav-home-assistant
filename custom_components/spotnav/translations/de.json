@@ -483,12 +483,10 @@
         "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone?",
         "data": {
           "area_id": "Preiszone",
-          "price_sensor": "Preissensor (optional)",
           "entsoe_key": "ENTSO-E-Schlüssel (ganze Installation, optional)",
           "entsoe_key_remove": "ENTSO-E-Schlüssel entfernen"
         },
         "data_description": {
-          "price_sensor": "Ein Sensor, dessen Attribute die kommenden Preise dieser Zone auflisten, aus einer Integration, die SpotNav nicht direkt liest (Frank Energie, Nord Pool aus HACS, EPEX Spot, …). Er geht allen anderen Quellen dieser Zone vor. Enthält sein Preis schon Mehrwertsteuer und Abgaben, schalte die Abgaben der Zone im nächsten Schritt aus. Leer lassen für die übliche Quelle der Zone.",
           "entsoe_key": "Dein eigener Sicherheitsschlüssel für die Transparency Platform von ENTSO-E. Damit erhalten Preiszonen, die Nord Pool nicht handelt, ihre Preise von ENTSO-E. Ein Schlüssel für die ganze Installation; leer lassen, um den gespeicherten zu behalten. Er wird nie wieder angezeigt. Mit Nord Pool aus HACS, das das eingebaute ersetzt, gibst du den Schlüssel ein und die Preise kommen von ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Abgaben und MwSt.",
         "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt.",
         "data": {
+          "price_sensor": "Preissensor (optional)",
           "vat_mode": "MwSt.",
           "vat_value": "MwSt., eigener Wert",
           "tax_mode": "Stromsteuer",
           "tax_value": "Stromsteuer, eigener Wert",
           "transfer_mode": "Netzentgelt",
           "transfer_value": "Netzentgelt, eigener Wert"
+        },
+        "data_description": {
+          "price_sensor": "Ein Sensor, dessen Attribute die kommenden Preise dieser Zone auflisten, aus einer Integration, die SpotNav nicht direkt liest (Frank Energie, Nord Pool aus HACS, EPEX Spot, …). Er geht allen anderen Quellen dieser Zone vor. Enthält sein Preis schon Mehrwertsteuer und Abgaben, schalte die Abgaben der Zone unten aus. Leer lassen für die übliche Quelle der Zone."
         }
       }
     },

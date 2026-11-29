@@ -483,12 +483,10 @@
         "description": "Des prix pour les automatisations qui ne concernent pas une voiture, comme un plancher chauffant ou un lave-linge. Quelle zone de prix ?",
         "data": {
           "area_id": "Zone de prix",
-          "price_sensor": "Capteur de prix (facultatif)",
           "entsoe_key": "Clé ENTSO-E (toute l'installation, facultative)",
           "entsoe_key_remove": "Supprimer la clé ENTSO-E"
         },
         "data_description": {
-          "price_sensor": "Un capteur dont les attributs listent les prix à venir de cette zone, venant d'une intégration que SpotNav ne lit pas directement (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Il passe avant toutes les autres sources de cette zone. Si son prix inclut déjà la TVA et les taxes, désactivez les frais de la zone à l'étape suivante. Laissez vide pour la source habituelle de la zone.",
           "entsoe_key": "Votre propre jeton de sécurité pour la Transparency Platform d'ENTSO-E. Avec lui, les zones que Nord Pool ne négocie pas obtiennent leurs prix d'ENTSO-E. Une clé pour toute l'installation ; laissez vide pour garder celle enregistrée. Elle n'est plus jamais affichée. Avec Nord Pool de HACS, qui remplace celui intégré, saisissez la clé et les prix viennent d'ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Taxes et TVA",
         "description": "Zone de prix {area}. Ses suggestions : TVA {vat_suggestion}, taxe sur l'électricité {tax_suggestion}, frais de réseau {transfer_suggestion}. Pour chacune, utilisez la suggestion, votre propre montant ou rien. Un ✓ signifie que le prix publié l'inclut déjà et que rien n'est ajouté.",
         "data": {
+          "price_sensor": "Capteur de prix (facultatif)",
           "vat_mode": "TVA",
           "vat_value": "TVA, mon propre montant",
           "tax_mode": "Taxe sur l'électricité",
           "tax_value": "Taxe sur l'électricité, mon propre montant",
           "transfer_mode": "Frais de réseau",
           "transfer_value": "Frais de réseau, mon propre montant"
+        },
+        "data_description": {
+          "price_sensor": "Un capteur dont les attributs listent les prix à venir de cette zone, venant d'une intégration que SpotNav ne lit pas directement (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Il passe avant toutes les autres sources de cette zone. Si son prix inclut déjà la TVA et les taxes, désactivez les frais de la zone ci-dessous. Laissez vide pour la source habituelle de la zone."
         }
       }
     },

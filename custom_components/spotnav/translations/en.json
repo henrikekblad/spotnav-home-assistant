@@ -483,12 +483,10 @@
         "description": "Prices for automations that are not about a car, such as floor heating or a washing machine. Which price area?",
         "data": {
           "area_id": "Price area",
-          "price_sensor": "Price sensor (optional)",
           "entsoe_key": "ENTSO-E key (whole installation, optional)",
           "entsoe_key_remove": "Remove the ENTSO-E key"
         },
         "data_description": {
-          "price_sensor": "A sensor whose attributes list this area's prices ahead, from an integration SpotNav does not read directly (Frank Energie, Nord Pool from HACS, EPEX Spot, …). It comes before every other source for this area. If its price already includes VAT and fees, turn this area's fees off in the next step. Leave empty to use the area's usual source.",
           "entsoe_key": "Your own security token for ENTSO-E's Transparency Platform. With it, areas Nord Pool does not trade get their prices from ENTSO-E. One key for the whole installation; leave empty to keep the one saved. It is never shown again. With Nord Pool from HACS, which replaces the built-in one, add the key and the prices come from ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Fees and VAT",
         "description": "Price area {area}. Its suggestions: VAT {vat_suggestion}, energy tax {tax_suggestion}, grid fee {transfer_suggestion}. For each, use the suggestion, a figure of your own, or nothing. A ✓ means the published price already includes it and nothing is added.",
         "data": {
+          "price_sensor": "Price sensor (optional)",
           "vat_mode": "VAT",
           "vat_value": "VAT, my own figure",
           "tax_mode": "Energy tax",
           "tax_value": "Energy tax, my own figure",
           "transfer_mode": "Grid fee",
           "transfer_value": "Grid fee, my own figure"
+        },
+        "data_description": {
+          "price_sensor": "A sensor whose attributes list this area's prices ahead, from an integration SpotNav does not read directly (Frank Energie, Nord Pool from HACS, EPEX Spot, …). It comes before every other source for this area. If its price already includes VAT and fees, turn this area's fees off below. Leave empty to use the area's usual source."
         }
       }
     },

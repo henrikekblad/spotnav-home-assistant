@@ -483,12 +483,10 @@
         "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios?",
         "data": {
           "area_id": "Zona de precios",
-          "price_sensor": "Sensor de precios (opcional)",
           "entsoe_key": "Clave de ENTSO-E (toda la instalación, opcional)",
           "entsoe_key_remove": "Eliminar la clave de ENTSO-E"
         },
         "data_description": {
-          "price_sensor": "Un sensor cuyos atributos listan los próximos precios de esta zona, de una integración que SpotNav no lee directamente (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Va antes que cualquier otra fuente de esta zona. Si su precio ya incluye el IVA y los cargos, desactiva los cargos de la zona en el paso siguiente. Déjalo vacío para usar la fuente habitual de la zona.",
           "entsoe_key": "Tu propia clave de seguridad para la Transparency Platform de ENTSO-E. Con ella, las zonas que Nord Pool no negocia obtienen sus precios de ENTSO-E. Una clave para toda la instalación; déjalo vacío para conservar la guardada. No se vuelve a mostrar. Con Nord Pool de HACS, que sustituye al integrado, introduce la clave y los precios vendrán de ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Cargos e IVA",
         "description": "Zona de precios {area}. Sus sugerencias: IVA {vat_suggestion}, impuesto sobre la electricidad {tax_suggestion}, peaje de acceso {transfer_suggestion}. Para cada uno, usa la sugerencia, una cifra propia o nada. Un ✓ significa que el precio publicado ya lo incluye y no se añade nada.",
         "data": {
+          "price_sensor": "Sensor de precios (opcional)",
           "vat_mode": "IVA",
           "vat_value": "IVA, mi propia cifra",
           "tax_mode": "Impuesto sobre la electricidad",
           "tax_value": "Impuesto sobre la electricidad, mi propia cifra",
           "transfer_mode": "Peaje de acceso",
           "transfer_value": "Peaje de acceso, mi propia cifra"
+        },
+        "data_description": {
+          "price_sensor": "Un sensor cuyos atributos listan los próximos precios de esta zona, de una integración que SpotNav no lee directamente (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Va antes que cualquier otra fuente de esta zona. Si su precio ya incluye el IVA y los cargos, desactiva los cargos de la zona más abajo. Déjalo vacío para usar la fuente habitual de la zona."
         }
       }
     },

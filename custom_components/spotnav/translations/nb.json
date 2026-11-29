@@ -483,12 +483,10 @@
         "description": "Priser for automasjoner som ikke handler om en bil, for eksempel gulvvarme eller vaskemaskin. Hvilket prisområde?",
         "data": {
           "area_id": "Prisområde",
-          "price_sensor": "Prissensor (valgfri)",
           "entsoe_key": "ENTSO-E-nøkkel (hele installasjonen, valgfri)",
           "entsoe_key_remove": "Fjern ENTSO-E-nøkkelen"
         },
         "data_description": {
-          "price_sensor": "En sensor der attributtene viser områdets kommende priser, fra en integrasjon SpotNav ikke leser direkte (Frank Energie, Nord Pool fra HACS, EPEX Spot, …). Den går foran alle andre kilder for området. Hvis prisen allerede inneholder mva. og avgifter, slå av områdets avgifter i neste steg. La feltet stå tomt for områdets vanlige kilde.",
           "entsoe_key": "Din egen sikkerhetsnøkkel for ENTSO-Es Transparency Platform. Med den henter områder som Nord Pool ikke handler, prisene sine fra ENTSO-E. Én nøkkel for hele installasjonen; la feltet stå tomt for å beholde den lagrede. Den vises aldri igjen. Med Nord Pool fra HACS, som erstatter den innebygde, skriver du inn nøkkelen, så kommer prisene fra ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Avgifter og MVA",
         "description": "Prisområde {area}. Forslagene: MVA {vat_suggestion}, energiavgift {tax_suggestion}, nettleie {transfer_suggestion}. Velg for hver forslaget, ditt eget tall eller ingenting. En ✓ betyr at den publiserte prisen allerede inneholder den, og at ingenting legges til.",
         "data": {
+          "price_sensor": "Prissensor (valgfri)",
           "vat_mode": "MVA",
           "vat_value": "MVA, mitt eget tall",
           "tax_mode": "Energiavgift",
           "tax_value": "Energiavgift, mitt eget tall",
           "transfer_mode": "Nettleie",
           "transfer_value": "Nettleie, mitt eget tall"
+        },
+        "data_description": {
+          "price_sensor": "En sensor der attributtene viser områdets kommende priser, fra en integrasjon SpotNav ikke leser direkte (Frank Energie, Nord Pool fra HACS, EPEX Spot, …). Den går foran alle andre kilder for området. Hvis prisen allerede inneholder mva. og avgifter, slå av områdets avgifter nedenfor. La feltet stå tomt for områdets vanlige kilde."
         }
       }
     },

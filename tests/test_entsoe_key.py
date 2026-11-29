@@ -152,7 +152,7 @@ async def test_configure_offers_the_key_and_stores_an_accepted_one(hass: HomeAss
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     fields = [str(key) for key in result["data_schema"].schema]
-    assert fields == ["area_id", "price_sensor", "entsoe_key"]
+    assert fields == ["area_id", "entsoe_key"]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"area_id": "SE4", "entsoe_key": SECRET}
     )
@@ -192,7 +192,7 @@ async def test_configure_leaves_the_key_alone_when_empty_and_removes_it_on_reque
     await store(hass).async_set_entsoe_key(EntsoeToken(SECRET), "ok")
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert [str(key) for key in result["data_schema"].schema] == ["area_id", "price_sensor", "entsoe_key", "entsoe_key_remove"]
+    assert [str(key) for key in result["data_schema"].schema] == ["area_id", "entsoe_key", "entsoe_key_remove"]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"area_id": "SE4"})
     assert result["step_id"] == "price_fees" and store(hass).entsoe_key_state == "ok"
     assert platform.requests == []
@@ -357,36 +357,89 @@ async def test_the_token_is_nowhere_after_any_failure(
 # ------------------------------------------------------------------ the price sensor
 
 
+FEES_OFF = {"vat_mode": "off", "tax_mode": "off", "transfer_mode": "off"}
+
+
+def _sek_sensor(hass: HomeAssistant, entity_id: str = "sensor.prices", **attributes: Any) -> None:
+    hass.states.async_set(entity_id, "1.2", {"unit_of_measurement": "SEK/kWh", "today": [1.2] * 24, **attributes})
+
+
+async def _to_fees(hass: HomeAssistant, entry_id: str, area: str) -> Any:
+    result = await hass.config_entries.options.async_init(entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"area_id": area})
+    assert result["step_id"] == "price_fees"
+    return result
+
+
+def _shown_sensor(result: Any) -> Any:
+    key = next(key for key in result["data_schema"].schema if str(key) == "price_sensor")
+    return key.description["suggested_value"]
+
+
 async def test_configure_picks_a_readable_price_sensor_and_refuses_one_it_cannot_read(
     hass: HomeAssistant, platform, freezer
 ) -> None:
     freezer.move_to(NOW)
     entry = await add_price(hass)
     hass.states.async_set("sensor.odd", "1", {"unit_of_measurement": "W"})
-    hass.states.async_set(
-        "sensor.prices",
-        "1.2",
-        {
-            "unit_of_measurement": "SEK/kWh",
-            "today": [1.2] * 24,
-        },
-    )
+    _sek_sensor(hass)
+    _sek_sensor(hass, "sensor.part", today=[1.2] * 10)
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"area_id": "SE4", "price_sensor": "sensor.odd"}
-    )
-    assert result["step_id"] == "price_init" and result["errors"] == {"price_sensor": "price_sensor_unreadable"}
-    assert store(hass).price_sensor("SE4") is None
+    result = await _to_fees(hass, entry.entry_id, "SE4")
+    assert _shown_sensor(result) is None
+    for refused in ("sensor.odd", "sensor.part", "sensor.electricity_price_se4_price_now"):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"price_sensor": refused, **FEES_OFF}
+        )
+        assert result["step_id"] == "price_fees" and result["errors"] == {"price_sensor": "price_sensor_unreadable"}
+        assert store(hass).price_sensor("SE4") is None and entry.data["vat"]["enabled"] is True
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"area_id": "SE4", "price_sensor": "sensor.prices"}
+        result["flow_id"], {"price_sensor": "sensor.prices", **FEES_OFF}
     )
-    assert result["step_id"] == "price_fees" and store(hass).price_sensor("SE4") == "sensor.prices"
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert store(hass).price_sensor("SE4") == "sensor.prices" and entry.data["vat"]["enabled"] is False
 
-    # Shown again for the area, and an empty field drops it.
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    key = next(key for key in result["data_schema"].schema if str(key) == "price_sensor")
-    assert key.description == {"suggested_value": "sensor.prices"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"area_id": "SE4"})
-    assert result["step_id"] == "price_fees" and store(hass).price_sensor("SE4") is None
+    # Shown again for the area, and an empty field drops it, also after the form came back with another field's error.
+    result = await _to_fees(hass, entry.entry_id, "SE4")
+    assert _shown_sensor(result) == "sensor.prices"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**FEES_OFF, "tax_mode": "manual"})
+    assert result["errors"] == {"tax_value": "fee_value_required"} and _shown_sensor(result) is None
+    assert store(hass).price_sensor("SE4") == "sensor.prices"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], FEES_OFF)
+    assert result["type"] is FlowResultType.CREATE_ENTRY and store(hass).price_sensor("SE4") is None
+
+
+async def test_the_price_sensor_is_the_one_of_the_area_chosen_and_is_saved_only_with_the_fees(
+    hass: HomeAssistant, platform, freezer
+) -> None:
+    freezer.move_to(NOW)
+    entry = await add_price(hass)
+    _sek_sensor(hass)
+    await store(hass).async_set_price_sensor("SE4", "sensor.prices")
+
+    # Another area: its own sensor (none), not the one of the area before.
+    result = await _to_fees(hass, entry.entry_id, "SE3")
+    assert _shown_sensor(result) is None
+    # A flow left here has changed nothing.
+    assert store(hass).price_sensors() == {"SE4": "sensor.prices"} and entry.data["area_id"] == "SE4"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], FEES_OFF)
+    assert result["type"] is FlowResultType.CREATE_ENTRY and entry.data["area_id"] == "SE3"
+    assert store(hass).price_sensor("SE3") is None
+
+
+async def test_an_unchanged_price_sensor_that_is_down_does_not_block_the_fees(
+    hass: HomeAssistant, platform, freezer
+) -> None:
+    freezer.move_to(NOW)
+    entry = await add_price(hass)
+    _sek_sensor(hass)
+    await store(hass).async_set_price_sensor("SE4", "sensor.prices")
+    hass.states.async_set("sensor.prices", "unavailable")
+
+    result = await _to_fees(hass, entry.entry_id, "SE4")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"price_sensor": "sensor.prices", **FEES_OFF, "tax_mode": "manual", "tax_value": 12.0}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data["tax"] == {"enabled": True, "value": 12.0} and store(hass).price_sensor("SE4") == "sensor.prices"

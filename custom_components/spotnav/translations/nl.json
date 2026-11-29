@@ -483,12 +483,10 @@
         "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied?",
         "data": {
           "area_id": "Prijsgebied",
-          "price_sensor": "Prijssensor (optioneel)",
           "entsoe_key": "ENTSO-E-sleutel (hele installatie, optioneel)",
           "entsoe_key_remove": "ENTSO-E-sleutel verwijderen"
         },
         "data_description": {
-          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan in de volgende stap de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied.",
           "entsoe_key": "Je eigen beveiligingssleutel voor het Transparency Platform van ENTSO-E. Daarmee halen prijsgebieden die Nord Pool niet verhandelt hun prijzen bij ENTSO-E. Eén sleutel voor de hele installatie; laat leeg om de opgeslagen sleutel te houden. Hij wordt nooit meer getoond. Met Nord Pool uit HACS, dat de ingebouwde vervangt, vul je de sleutel in en komen de prijzen van ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Heffingen en btw",
         "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt.",
         "data": {
+          "price_sensor": "Prijssensor (optioneel)",
           "vat_mode": "Btw",
           "vat_value": "Btw, eigen bedrag",
           "tax_mode": "Energiebelasting",
           "tax_value": "Energiebelasting, eigen bedrag",
           "transfer_mode": "Nettarief",
           "transfer_value": "Nettarief, eigen bedrag"
+        },
+        "data_description": {
+          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan hieronder de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied."
         }
       }
     },

@@ -483,12 +483,10 @@
         "description": "Priser för automationer som inte handlar om en bil, till exempel golvvärme eller tvättmaskin. Vilket elområde?",
         "data": {
           "area_id": "Elområde",
-          "price_sensor": "Prissensor (valfri)",
           "entsoe_key": "ENTSO-E-nyckel (hela installationen, valfri)",
           "entsoe_key_remove": "Ta bort ENTSO-E-nyckeln"
         },
         "data_description": {
-          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter i nästa steg. Lämna tomt för områdets vanliga källa.",
           "entsoe_key": "Din egen säkerhetsnyckel för ENTSO-E:s Transparency Platform. Med den hämtar områden som Nord Pool inte handlar sina priser från ENTSO-E. En nyckel för hela installationen; lämna tomt för att behålla den sparade. Den visas aldrig igen. Med Nord Pool från HACS, som ersätter den inbyggda, lägger du in nyckeln så kommer priserna från ENTSO-E."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Avgifter och moms",
         "description": "Elområde {area}. Dess förslag: moms {vat_suggestion}, energiskatt {tax_suggestion}, nätavgift {transfer_suggestion}. Välj för var och en förslaget, en egen siffra eller inget. En ✓ betyder att det publicerade priset redan innehåller den och att inget läggs till.",
         "data": {
+          "price_sensor": "Prissensor (valfri)",
           "vat_mode": "Moms",
           "vat_value": "Moms, egen siffra",
           "tax_mode": "Energiskatt",
           "tax_value": "Energiskatt, egen siffra",
           "transfer_mode": "Nätavgift",
           "transfer_value": "Nätavgift, egen siffra"
+        },
+        "data_description": {
+          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter nedan. Lämna tomt för områdets vanliga källa."
         }
       }
     },

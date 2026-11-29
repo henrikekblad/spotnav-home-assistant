@@ -483,12 +483,10 @@
         "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue?",
         "data": {
           "area_id": "Hinta-alue",
-          "price_sensor": "Hintasensori (valinnainen)",
           "entsoe_key": "ENTSO-E-avain (koko asennus, valinnainen)",
           "entsoe_key_remove": "Poista ENTSO-E-avain"
         },
         "data_description": {
-          "price_sensor": "Sensori, jonka attribuutit listaavat alueen tulevat hinnat integraatiosta, jota SpotNav ei lue suoraan (Frank Energie, HACS:n Nord Pool, EPEX Spot, …). Se menee alueen kaikkien muiden lähteiden edelle. Jos sen hinta sisältää jo arvonlisäveron ja maksut, poista alueen maksut käytöstä seuraavassa vaiheessa. Jätä tyhjäksi, jos haluat alueen tavallisen lähteen.",
           "entsoe_key": "Oma suojausavaimesi ENTSO-E:n Transparency Platformiin. Sen avulla alueet, joilla Nord Pool ei käy kauppaa, saavat hintansa ENTSO-E:ltä. Yksi avain koko asennukselle; jätä tyhjäksi, niin tallennettu avain säilyy. Avainta ei näytetä enää. Jos käytät HACS:n Nord Poolia, joka korvaa sisäänrakennetun, anna avain, niin hinnat tulevat ENTSO-E:ltä."
         }
       },
@@ -496,12 +494,16 @@
         "title": "Maksut ja ALV",
         "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä.",
         "data": {
+          "price_sensor": "Hintasensori (valinnainen)",
           "vat_mode": "ALV",
           "vat_value": "ALV, oma luku",
           "tax_mode": "Sähkövero",
           "tax_value": "Sähkövero, oma luku",
           "transfer_mode": "Siirtomaksu",
           "transfer_value": "Siirtomaksu, oma luku"
+        },
+        "data_description": {
+          "price_sensor": "Sensori, jonka attribuutit listaavat alueen tulevat hinnat integraatiosta, jota SpotNav ei lue suoraan (Frank Energie, HACS:n Nord Pool, EPEX Spot, …). Se menee alueen kaikkien muiden lähteiden edelle. Jos sen hinta sisältää jo arvonlisäveron ja maksut, poista alueen maksut käytöstä alla. Jätä tyhjäksi, jos haluat alueen tavallisen lähteen."
         }
       }
     },

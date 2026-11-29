@@ -115,7 +115,7 @@ source an area uses follows from what you have set up; there is no setting to ch
   Denmark, penny) per kWh or MWh. A sensor with two different such lists, another unit, or less than the whole of
   today (a list that starts now) is refused when you pick it, and so are SpotNav's own sensors. SpotNav cannot tell from the attributes whether the price
   is the spot price or already all-in: for an all-in sensor (Frank Energie's *current electricity price*), turn the
-  area's VAT, tax and grid fee off in the next step, or they are added twice.
+  area's VAT, tax and grid fee off below it in the same step, or they are added twice.
 
 An area with no source of its own shows a notice in the card (**Settings → Electricity price**) with the
 one step that gives it one ("Add Nord Pool", "Add your ENTSO-E key", "Add PVPC", "Add Octopus Energy",
