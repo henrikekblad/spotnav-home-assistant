@@ -1396,10 +1396,10 @@ class HotWater:
             # backstop, outside the day's budget) and a pulse's switch no one's to open.
             _LOGGER.warning("SpotNav hot water: the boost through %s could not be kept first; not started", route.entity_id)
             self.ledger.update(entry, value=NOT_WRITTEN, read_back=False)
-            if pulse and owed_before is None:
-                del self.pulse_owed[route.entity_id]
-            elif pulse:
+            if pulse and owed_before is not None:
                 self.pulse_owed[route.entity_id] = owed_before
+            elif pulse:
+                del self.pulse_owed[route.entity_id]
             return False
         domain, service, data = call
         try:
