@@ -14,7 +14,7 @@ from homeassistant.core import CoreState, HomeAssistant, ServiceCall
 from homeassistant.setup import async_setup_component
 
 from custom_components.spotnav.const import CONF_HEAT
-from custom_components.spotnav.heat.control import READ_BACK, REOPEN_TRIES, REOPEN_WITHIN, HeatControl
+from custom_components.spotnav.heat.control import READ_BACK, HeatControl
 from custom_components.spotnav.heat.relay_control import Sample
 from custom_components.spotnav.heat.runtime import SOURCE_SPOTNAV
 from custom_components.spotnav.heat.shadow_rule import BandHour
@@ -30,6 +30,9 @@ OUTDOOR = "sensor.ute"
 ROOM = "sensor.vardagsrum"
 MIN = timedelta(minutes=1)
 H = timedelta(hours=1)
+#: The control's `REOPEN_WITHIN` and `REOPEN_TRIES`, written out so that the tests run on a version without them.
+REOPEN_WITHIN = timedelta(minutes=5)
+REOPEN_TRIES = 3
 
 
 class Relay:
@@ -730,11 +733,11 @@ async def test_a_closing_pending_while_the_relay_is_unavailable_starts_no_pause(
     hass.states.async_set(RELAY, "unavailable")
     await control.async_look(now + READ_BACK + MIN)
     assert relay.calls == ["on"] and control.paused_until is None and control.pending is None
-    # Back open: nothing more to do.
+    # Back open: one opening is sent all the same (since 2026-11-29: that reading may be an old one), and no pause.
     relay.ignore = False
     hass.states.async_set(RELAY, "off")
     await control.async_look(now + READ_BACK + 2 * MIN)
-    assert relay.calls == ["on"] and not control.held and control.paused_until is None
+    assert relay.calls == ["on", "off"] and not control.held and control.paused_until is None
 
 
 async def test_the_store_is_saved_only_when_its_data_changed(hass: HomeAssistant, freezer) -> None:

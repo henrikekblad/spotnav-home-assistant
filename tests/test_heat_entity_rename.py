@@ -260,7 +260,9 @@ async def test_what_is_kept_by_the_sg_ready_api_s_entities_moves_with_them(hass:
     control = site.heat
     await site.go(MIN)
     control.activation = {"entity": B, "mode": NIBE}
-    control.late[NIBE_A] = control._lapse(site.at)  # noqa: SLF001
+    from custom_components.spotnav.heat.control import Late  # noqa: PLC0415 - only the fixed control has it
+
+    control.late[NIBE_A] = Late(site.at)
     control._note_refs()  # noqa: SLF001
     assert set(control.refs) == {A, B, NIBE}
     for old, new in ((B, "switch.api"), (NIBE, "number.sg_mode")):
@@ -412,4 +414,81 @@ async def test_zone_state_kept_without_a_registry_id_is_the_thermostat_of_its_id
     site.until = site.at
     await site.go(5 * MIN)
     assert site.written(FLOOR) == [22.0] and fresh.zones[FLOOR].registry_id == er.async_get(hass).async_get(FLOOR).id  # type: ignore[union-attr]
+    fresh.halt()
+
+
+# ------------------------------------------------------------------------------------------------ what could go wrong
+
+
+async def test_a_renamed_offset_is_followed_though_the_site_s_entry_cannot_be_written_at_first(
+    hass: HomeAssistant, freezer, expected_lingering_timers: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError  # noqa: PLC0415
+
+    site = await _site(hass, freezer, OFFSET)
+    _pass(site, NIBE_A)
+    await site.hold("lower", _held(site, A))
+    kept = json.loads(json.dumps(site.heat._data()))  # noqa: SLF001
+    site.heat.halt()
+    new = "number.varmekurva"
+    site.rename(NIBE, new)
+    data, _changed = replace_entity_id(dict(site.entry.data), NIBE, new)
+    hass.config_entries.async_update_entry(site.entry, data=data)
+    fresh = HeatControl(hass, site.heat.shadow)
+    fresh._restore(kept)  # noqa: SLF001
+    fresh._loaded = True  # noqa: SLF001
+    site.own_heat = fresh
+    real, failed = hass.config_entries.async_update_entry, []
+
+    def once(entry: Any, **changed: Any) -> Any:
+        if not failed and new in (changed.get("data") or {}).get(CONF_HEAT_OFFSET_HOME, {}):
+            failed.append(True)
+            raise HomeAssistantError("the entry cannot be written now")
+        return real(entry, **changed)
+
+    monkeypatch.setattr(hass.config_entries, "async_update_entry", once)
+    site.until = site.at
+    await site.go(5 * MIN)
+    # Followed all the same: put back under the new id, never let go under the old one; its own value moved at a
+    # later look.
+    assert failed and site.written(new) == [0.0] and site.devices.state(new) == "0.0" and not fresh.held
+    assert site.entry.data[CONF_HEAT_OFFSET_HOME] == {new: 0.0} and fresh.offset_home is None
+    fresh.halt()
+
+
+async def test_an_offset_deleted_while_lowered_leaves_no_own_value_under_a_made_up_id(
+    hass: HomeAssistant, freezer, expected_lingering_timers: bool
+) -> None:
+    site = await _site(hass, freezer, OFFSET)
+    _pass(site, NIBE_A)
+    await site.hold("lower", _held(site, A))
+    site.remove(NIBE)
+    site.until = site.at
+    await site.go(5 * MIN)
+    assert site.entry.data[CONF_HEAT_OFFSET_HOME] == {} and site.devices.calls == [] and not site.heat.held
+    # Another number under the old id is read anew: its value is its own.
+    _register(hass, NIBE, "another")
+    site.devices.add(NIBE, "-1.0", min=-10.0, max=10.0, step=1.0)
+    await site.go(5 * MIN)
+    assert site.entry.data[CONF_HEAT_OFFSET_HOME] == {NIBE: -1.0} and site.written(NIBE) == []
+
+
+async def test_a_zone_kept_under_a_made_up_id_without_its_registry_id_is_forgotten_after_a_day(
+    hass: HomeAssistant, freezer, expected_lingering_timers: bool
+) -> None:
+    # As an older version writes the store back: the made-up id of a thermostat that was deleted, without the
+    # registry id that says so.
+    site = await _site(hass, freezer, ZONE)
+    await site.go(MIN)
+    made_up = "climate.52c0abb6c58ce20d98ae46c46f63f289"
+    kept = {"zones": {made_up: {"home_c": 22.0, "written_c": 21.0, "action": "lower"}}}
+    site.zones.halt()
+    fresh = ZonesControl(hass, site.heat.shadow, site.heat)
+    fresh.restore(kept)
+    fresh._started = True  # noqa: SLF001
+    site.own_zones = fresh
+    await site.go(23 * H, 30 * MIN)
+    assert made_up in fresh.zones
+    await site.go(2 * H, 30 * MIN)
+    assert made_up not in fresh.zones and site.devices.calls == []
     fresh.halt()

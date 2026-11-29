@@ -28,10 +28,14 @@ H = timedelta(hours=1)
 class Looks:
     """Looks every 30 s from `at`, the plan made anew at each: `action` in the running hours while `planned`."""
 
-    def __init__(self, control: HeatControl, at: datetime, action: str = "lower") -> None:
+    def __init__(self, control: HeatControl, at: datetime, action: str = "lower", freezer: Any = None) -> None:
         self.control, self.at, self.action, self.planned = control, at, action, True
+        #: Where given, Home Assistant's own clock follows the looks (the stop reads that one).
+        self.freezer = freezer
 
     async def look(self) -> None:
+        if self.freezer is not None:
+            self.freezer.move_to(self.at)
         _plan(self.control, self.at, {0: self.action, 1: self.action, 2: self.action} if self.planned else {})
         await self.control.async_look(self.at)
 
@@ -60,7 +64,7 @@ def _home(hass: HomeAssistant, site: Any) -> Any:
 async def _start(hass: HomeAssistant, freezer: Any, action: str = "lower") -> tuple[Any, Looks, Pump]:
     site, control, pump, now = await _running(hass, freezer, _nibe(hass, "0"), {})
     assert _home(hass, site) == {NIBE: 0.0}
-    return site, Looks(control, now, action), pump
+    return site, Looks(control, now, action, freezer), pump
 
 
 # ------------------------------------------------------------------------------------------------ a late lowering
@@ -93,11 +97,13 @@ async def test_a_lowering_on_its_way_at_a_crash_is_put_back_when_it_lands_after_
     pump.ignore.clear()
     looks.at += 2 * MIN
     await looks.look()
-    assert pump.calls == [(NIBE, -2.0)] and not looks.control.held
+    # The value found is written all the same: the old value it reads may be an old reading.
+    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0)] and not looks.control.held
     await looks.go(30 * SEC)
     _show(hass, -2.0)
     await looks.go(10 * MIN)
-    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0)] and pump.value(NIBE) == "0.0" and _home(hass, site) == {NIBE: 0.0}
+    assert pump.calls == [(NIBE, -2.0), (NIBE, 0.0), (NIBE, 0.0)] and pump.value(NIBE) == "0.0"
+    assert _home(hass, site) == {NIBE: 0.0}
     looks.control.halt()
 
 
