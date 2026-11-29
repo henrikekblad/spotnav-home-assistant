@@ -3071,7 +3071,8 @@ class SiteCapacityController:
         )
         if on_charger is None:
             return None
-        _LOGGER.info(
+        # It may come again at the next look while the charger keeps drawing above what is written: debug.
+        _LOGGER.debug(
             "SpotNav site %s active control: charger %s reads %.1fA, above the %sA written to it; "
             "the overload is lowered from what it draws",
             self.entry_id,
