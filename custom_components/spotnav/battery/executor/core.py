@@ -225,6 +225,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._fuse_blind = False
         hurried, hurry_events = self._hurry(inputs)
         events += hurry_events
+        self._unload_at_once(inputs)
         if probing and self.state.phase == "restoring" and (self.state.blocked or "").startswith(_PROBE_UNBLOCKED):
             # Handed back in the expiry test's silence for what the plant did after nothing more was written: that is
             # the test's to judge, never a lasting block of the control (the hand-back itself goes on).

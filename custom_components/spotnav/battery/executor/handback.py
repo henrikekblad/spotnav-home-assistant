@@ -301,6 +301,20 @@ class HandBack:
         self.state = state
         return bool(lost or events), events
 
+    def _unload_at_once(self, inputs: ExecInputs) -> None:
+        """Home Assistant stops or the site's entry unloads (`ExecInputs.stopping` "unload") while a write for the
+        action has not read back (`ExecState.unshown`): nothing looks after the unload, and its hand-back has half a
+        minute, less than a read-back may take. So that hand-back is written as one a near fuse hurries
+        (`ExecState.fuse_near`, `_for_fuse`): every role at once in the hand-back's order, the stop first, over the
+        write still awaited and whatever such a role reads (`_owed`), while a write that raises the power waits for
+        the stop to read back (`Ordering._raise_waits`). What it wrote over may still land, and is watched
+        (`_await_late`; a restart counts its time again). An unload with every write read back, and any other stop
+        (control turned off: the looks go on), is handed back one write a look as before."""
+        state = self.state
+        if inputs.stopping != "unload" or state.phase != "restoring" or _for_fuse(state) or not state.unshown:
+            return
+        self.state = self._await_own(replace(state, fuse_near=True), state.target)
+
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""
         target: dict[str, Native] = {}
