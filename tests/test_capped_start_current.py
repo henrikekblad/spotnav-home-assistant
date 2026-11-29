@@ -251,3 +251,28 @@ async def test_a_held_start_is_asked_again_no_more_often_than_a_resume_and_said_
         if halo.turn_on:
             break
     assert len(halo.turn_on) == 1 and halo.written()[-1] in ("1.7,2.10", "1.8,2.10")
+
+
+async def test_a_held_start_is_said_again_at_the_next_plug_in(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Said once while it lasts; a new plug-in is another charge, and is told of it anew."""
+    import logging
+
+    charger = _Charger(hass, "wallbox")
+    controller = await charger.setup("wallbox", freezer, fault="write_fails", cap=8.0)
+    caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.execution.controller.start")
+
+    def said() -> int:
+        return sum(
+            1 for r in caplog.records if r.levelno == logging.INFO and "its current could not be set" in r.getMessage()
+        )
+
+    for _ in range(3):
+        assert await controller.async_start(16, cause="plan_window") is False
+    assert said() == 1
+    controller._connection_changed(True, False)  # noqa: SLF001 - the car is unplugged
+    controller._connection_changed(False, True)  # noqa: SLF001 - and plugged in again
+    assert await controller.async_start(16, cause="plan_window") is False
+    assert said() == 2
+    await controller.async_shutdown()
