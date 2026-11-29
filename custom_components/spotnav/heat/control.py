@@ -609,7 +609,9 @@ class HeatControl:
             else {}
         )
         heater = kept.get("water_heater") if isinstance(kept, dict) else None
-        heater_off = heater.get("entity") if isinstance(heater, dict) and heater.get("held_off") else None
+        owed = heater.get("owed") if isinstance(heater, dict) else None
+        heater_off = [heater.get("entity")] if isinstance(heater, dict) and heater.get("held_off") else []
+        heater_off += [item.get("entity") for item in owed if isinstance(item, dict)] if isinstance(owed, list) else []
         if isinstance(kept, dict) and (
             kept.get("held") or kept.get("raised") or kept.get("snapshots") or kept.get("activation") or held_zones or heater_off
         ):

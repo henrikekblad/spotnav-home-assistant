@@ -29,7 +29,13 @@ without it.
 7. **Control**: `water_heater.Rules.want` on the windows (`water_heater.plan_windows`, made again every look from the
    prices with their fees and the heat plan's tight hours; a window that has begun is kept as it is). Without prices
    for the running hour the switch is on (`no_plan`).
-8. **The ceiling** (`site/shed_order.py`): where the site's shed order pauses the water heater for the ceiling, a
+8. **Which switch is held** is known by its registry id (`loads/entity_ref.py`). A renamed switch is the same one: what
+   is kept goes on under its new id. Another one chosen, or another device under the old id, is taken up with rules of
+   its own once the old one is on: at once where the old one cannot be reached, after `RELEASE_TRIES` lost ons where it
+   can. An on not yet seen then is owed (`owed`, kept): written when the old one reads off, every `OWED_RETRY`, until
+   it has read on or for `OWED_FOR`, whatever the opt-in says, never to another device. Chosen again, it is the control's
+   again.
+9. **The ceiling** (`site/shed_order.py`): where the site's shed order pauses the water heater for the ceiling, a
    cheap window is paused until the period's end (`ceiling`), after every hard rule, and only where the window left
    after the pause still covers the heater's need (its energy at the element's power, less the time it was seen
    drawing in it: `_until_max`). What it could give is offered at each look (`shed_offer`): what its trusted meter
@@ -43,7 +49,7 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
@@ -58,6 +64,7 @@ from ..const import DOMAIN
 from ..site.shed_order import LOAD_WATER_HEATER, Offer
 from .automations import SteeringAutomation, steering_automations
 from .config import HeatConfig
+from ..loads.entity_ref import EntityRef
 from ..loads.short_cycle import CycleTrack
 from .water_heater import (
     FULL_DRAW_W,
@@ -87,6 +94,11 @@ _LOGGER = logging.getLogger(__name__)
 LOOK_S: Final = 30.0
 READ_BACK: Final = timedelta(seconds=90)
 RETRY_ON: Final = timedelta(minutes=5)
+#: Ons of a switch no longer chosen that were not read back before the new one is taken up.
+RELEASE_TRIES: Final = 3
+#: How long an on is owed to a switch no longer chosen, and how often it is written while that reads off.
+OWED_FOR: Final = timedelta(days=7)
+OWED_RETRY: Final = timedelta(minutes=30)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
 #: The check: an off that cuts the element brings its power under this within this long.
 CUT_W: Final = 100.0
@@ -123,6 +135,17 @@ def _iso(moment: datetime | None) -> str | None:
     return None if moment is None else moment.isoformat()
 
 
+@dataclass(slots=True)
+class Owed:
+    """A switch no longer chosen that SpotNav held off and has not seen on since."""
+
+    ref: EntityRef
+    since: datetime
+    #: Memory only: its first look since the start, and the last on written.
+    seen: datetime | None = None
+    tried: datetime | None = None
+
+
 class WaterHeaterControl:
     """The site's water heater (see the module). Never raises into the site."""
 
@@ -135,7 +158,10 @@ class WaterHeaterControl:
         # Kept.
         #: The switch SpotNav may hold, and whether it holds it off.
         self.entity: str | None = None
+        self.registry_id: str | None = None
         self.held_off = False
+        #: Switches no longer chosen that are still to be turned on.
+        self.owed: list[Owed] = []
         #: The check's verdict per switch: `{entity, result, at, why}`.
         self.check: dict[str, Any] | None = None
         self.paused_until: datetime | None = None
@@ -150,6 +176,8 @@ class WaterHeaterControl:
         #: The switch read on while control ran (an off then is someone else's).
         self._seen_on = False
         self._restore_on = False
+        #: Ons in a row of a switch no longer chosen that were not read back.
+        self._release_tries = 0
         self._was_enabled: bool | None = None
         self.state = STATE_OFF
         self.reason: str | None = None
@@ -195,7 +223,12 @@ class WaterHeaterControl:
     def stored(self) -> dict[str, Any]:
         return {
             "entity": self.entity,
+            "registry_id": self.registry_id,
             "held_off": self.held_off,
+            "owed": [
+                {"entity": item.ref.entity_id, "registry_id": item.ref.registry_id, "since": item.since.isoformat()}
+                for item in self.owed
+            ],
             "check": None if self.check is None else dict(self.check),
             "paused_until": _iso(self.paused_until),
             "paused_reason": self.paused_reason,
@@ -208,7 +241,17 @@ class WaterHeaterControl:
         if not isinstance(raw, dict):
             return
         self.entity = raw.get("entity") if isinstance(raw.get("entity"), str) else None
+        self.registry_id = raw.get("registry_id") if isinstance(raw.get("registry_id"), str) else None
         self.held_off = raw.get("held_off") is True and self.entity is not None
+        self.owed = []
+        owed = raw.get("owed")
+        for item in owed if isinstance(owed, list) else []:
+            if not isinstance(item, dict):
+                continue
+            ref = EntityRef.from_stored(item.get("entity"), item.get("registry_id"))
+            since = aware_instant(item.get("since"))
+            if ref is not None and since is not None:
+                self.owed.append(Owed(ref, since))
         self.check = raw.get("check") if isinstance(raw.get("check"), dict) else None
         self.paused_until = aware_instant(raw.get("paused_until"))
         self.paused_reason = raw.get("paused_reason") if isinstance(raw.get("paused_reason"), str) else None
@@ -250,6 +293,9 @@ class WaterHeaterControl:
             except TimeoutError:
                 _LOGGER.warning("SpotNav water heater: a look did not end at the stop")
         if not self._started or not self.held_off or self.entity is None:
+            return
+        if not self._find_held():
+            _LOGGER.warning("SpotNav water heater: %s, held off, is gone; kept for the next start", self.entity)
             return
         try:
             await self._async_call(self.entity, True)
@@ -355,17 +401,35 @@ class WaterHeaterControl:
         switch = None if heater is None else heater.entity_id
         enabled = heater is not None and heater.control
 
-        if self.entity is not None and switch != self.entity:
-            # Another switch (or none): the old one is turned on first where SpotNav holds it off.
-            if not await self._async_release(now, "switch_changed"):
-                return
-            self.entity, self.pending, self.trial, self._foreign, self._seen_on = None, None, None, None, False
-            self.meter_seen = None
-            self.rules = Rules(Kept(last_full=None))
-        if switch is None:
+        await self._async_owed(now, switch)
+        held = None if self.entity is None else EntityRef(self.entity, self.registry_id)
+        chosen = None if switch is None else EntityRef.of(self.hass, switch)
+        if held is not None:
+            followed = None if switch is None else held.follow(self.hass, switch)
+            if followed is None:
+                # Another switch (or none): the old one is turned on first where SpotNav holds it off and can.
+                if not await self._async_release(now, "switch_changed"):
+                    reads = self._find_held() and self.entity is not None and self._read(self.entity) is not None
+                    if reads and self._release_tries < RELEASE_TRIES:
+                        return
+                    self._owe(now)
+                if self.check is not None and self.check.get("entity") == switch:
+                    # Another device under the same id: checked itself.
+                    self.check = None
+                self._forget_switch()
+            else:
+                self._renamed(followed.entity_id)
+                self._release_tries = 0
+                chosen = followed
+        if switch is None or chosen is None:
             self.state, self.reason, self.want = STATE_OFF, None, None
             return
-        self.entity = switch
+        if self.entity is None:
+            # Chosen again while its on is owed: held off, and turned on as after a stop.
+            mine = [item for item in self.owed if item.ref.follow(self.hass, switch) is not None]
+            self.owed = [item for item in self.owed if item not in mine]
+            self.held_off = self._restore_on = bool(mine)
+        self.entity, self.registry_id = chosen.entity_id, chosen.registry_id
 
         read = self._read(switch)
         self._cycle.see(read, now)
@@ -547,6 +611,77 @@ class WaterHeaterControl:
             return
         await self._async_write(want.on, now, planned=planned, why=want.reason, power=power)
 
+    # ---- which switch (`loads/entity_ref.py`)
+
+    def _find_held(self) -> bool:
+        """Whether the switch SpotNav holds is in Home Assistant, under its id now (a rename is followed). Never true
+        for another device under its old id."""
+        if self.entity is None:
+            return False
+        found = EntityRef(self.entity, self.registry_id).where(self.hass)
+        if found is not None:
+            self._renamed(found)
+        return found is not None
+
+    def _renamed(self, entity_id: str) -> None:
+        """The switch's id now; what is kept of it goes on under that."""
+        old = self.entity
+        if old is None or entity_id == old:
+            return
+        _LOGGER.info("SpotNav water heater: %s is now %s", old, entity_id)
+        self.entity = entity_id
+        for kept in (self.check, self.meter_seen):
+            if kept is not None and kept.get("entity") == old:
+                kept["entity"] = entity_id
+
+    def _forget_switch(self) -> None:
+        """Nothing of the old switch counts for another one, its pause neither."""
+        self.entity = self.registry_id = None
+        self.pending, self.trial, self._foreign, self._seen_on = None, None, None, False
+        self.held_off = self._restore_on = False
+        self._retry_on_at, self._release_tries = None, 0
+        self.meter_seen = None
+        self.paused_until = self.paused_reason = None
+        self.rules = Rules(Kept(last_full=None))
+
+    def _owe(self, now: datetime) -> None:
+        """The switch held off is no longer chosen and cannot be turned on now: its on is owed, and it no longer
+        holds the new one up."""
+        if self.entity is None:
+            return
+        self._log(now, "owed", entity=self.entity)
+        _LOGGER.warning(
+            "SpotNav water heater: %s, held off and no longer chosen, could not be turned on; tried again for %d days",
+            self.entity,
+            OWED_FOR.days,
+        )
+        self.owed.append(Owed(EntityRef(self.entity, self.registry_id), now))
+        self.held_off = False
+
+    async def _async_owed(self, now: datetime, switch: str | None) -> None:
+        """The ons owed to switches no longer chosen (see the module). One chosen again is left to the look."""
+        for item in list(self.owed):
+            if switch is not None and item.ref.follow(self.hass, switch) is not None:
+                continue
+            entity_id = item.ref.where(self.hass)
+            read = None if entity_id is None else self._read(entity_id)
+            # However long Home Assistant was down, its integration has time to come up.
+            item.seen = item.seen or now
+            over = now - item.since >= OWED_FOR and now - item.seen >= OWED_RETRY
+            due = item.tried is None or (not over and now - item.tried >= OWED_RETRY)
+            if read is True:
+                self.owed.remove(item)
+                self._log(now, "owed_on", entity=entity_id)
+            elif entity_id is not None and read is False and due:
+                item.tried = now
+                self._log(now, "write", on=True, why="owed", entity=entity_id)
+                await self._async_call_safe(entity_id, True)
+            elif over:
+                self.owed.remove(item)
+                _LOGGER.warning(
+                    "SpotNav water heater: %s was never seen on again; turn it on by hand", item.ref.entity_id
+                )
+
     # ---- the shed order (`site/shed_order.py`)
 
     def _shed_until(self, now: datetime) -> datetime | None:
@@ -652,10 +787,13 @@ class WaterHeaterControl:
         self._power_at_write = self._last_power
         self._retry_on_at = None
         self._log(now, "write", on=on, why=why)
+        await self._async_call_safe(self.entity, on)
+
+    async def _async_call_safe(self, entity_id: str, on: bool) -> None:
         try:
-            await self._async_call(self.entity, on)
-        except Exception as err:  # noqa: BLE001 - not read back: the look after `READ_BACK` gives it up
-            _LOGGER.warning("SpotNav water heater: switching %s %s failed: %s", self.entity, "on" if on else "off", error_text(err))
+            await self._async_call(entity_id, on)
+        except Exception as err:  # noqa: BLE001 - not read back: given up or tried again at a later look
+            _LOGGER.warning("SpotNav water heater: switching %s %s failed: %s", entity_id, "on" if on else "off", error_text(err))
 
     def _judge_meter(self, now: datetime, switch: str, power: float | None) -> None:
         """Whether the meter on the switch's device is the element's (`meter_seen`, see `_watch_meter`): trusted once
@@ -764,9 +902,11 @@ class WaterHeaterControl:
     async def _async_release(self, now: datetime, why: str) -> bool:
         """Turn on the switch SpotNav holds off where the look's own read-back does not run (another switch was chosen
         in the settings, a look failed): an on that has not shown within `READ_BACK` is written again, an off still
-        awaited is overruled. `True` once nothing is held off."""
+        awaited is overruled. `True` once nothing is held off. One gone from Home Assistant is not written."""
         if not self.held_off or self.entity is None:
             return True
+        if not self._find_held():
+            return False
         if self._read(self.entity) is True:
             self.held_off, self.pending, self._restore_on = False, None, False
             return True
@@ -774,6 +914,8 @@ class WaterHeaterControl:
             on, at, _planned = self.pending
             if on and now - at <= READ_BACK:
                 return False
+            if on:
+                self._release_tries += 1
             self.pending = None
         await self._async_exit(now, why)
         return not self.held_off
