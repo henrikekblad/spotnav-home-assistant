@@ -261,9 +261,10 @@ class PoolPart:
         # `_see`: one only watched may stand in heat all summer, idle).
         self.dial_written: float | None = None
         self.controls_pump = False
-        #: The interlock's off has not shown after its tries (`unverified`), until a reading says it is over (memory
-        #: only: after a restart the tries are made again first).
+        #: The interlock's off has not shown after its tries, or the pump does not answer (`unverified`), until a
+        #: reading says it is over (kept: a restart says the same); and since when the pump has not read (memory).
         self._unverified = False
+        self._unread_since: datetime | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -271,6 +272,7 @@ class PoolPart:
             "heat_pump": self.hp.stored(),
             "dial_written": self.dial_written,
             "controls_pump": self.controls_pump,
+            "unverified": self._unverified,
         }
 
     def restore(self, raw: Any) -> None:
@@ -280,6 +282,7 @@ class PoolPart:
         self.hp.restore(raw.get("heat_pump"))
         self.dial_written = finite_number(raw.get("dial_written"))
         self.controls_pump = raw.get("controls_pump") is True
+        self._unverified = raw.get("unverified") is True
 
     # ---- another device in the settings
 
@@ -896,23 +899,28 @@ class PoolPart:
     def unverified(self, now: datetime, pool: PoolConfig | None) -> SafetyCase | None:
         """The heat pump may run without circulation and cannot be turned off, for the safety notices
         (`notifications/safety.py`): the interlock's off (`_async_interlock`) has not shown after its tries
-        (`HoldPart.hard_failed`) and the pump still reads on. `None` while all is well, also after one lost answer.
-        Once it stands it stays until the pump reads off or the water moves again with no fault, so a pump that then
-        drops out is still told."""
+        (`HoldPart.hard_failed`) and the pump still reads on; or the pump SpotNav controls read on last, with the
+        circulation not on when last read, and has not read for `HOME_RETRY`. `None` while all is well, also after
+        one lost answer or a short time unreadable. Once it stands it stays (kept, so a restart says the same) until
+        the pump reads off or the water moves again with no fault, or the pump is no longer chosen."""
         pump = None if pool is None else pool.heat_pump
         if pool is None or pump is None:
-            self._unverified = False
+            self._unverified, self._unread_since = False, None
             return None
+        self._unread_since = None if self.hp_read is not None else (self._unread_since or now)
+        away = self._unread_since is not None and now - self._unread_since >= HOME_RETRY
         if self.hp_read == "off" or (
             self.hp_read is not None and self.circ_read == "on" and self._flow_ok(pool) and not self._faulted(pool, now)
         ):
             self._unverified = False
         elif self.hp_read not in (None, "off") and self.hp.hard_failed(KEY_HP, now) == "off":
             self._unverified = True
+        elif away and pool.control_heat_pump and self.hp_on_since is not None and self.circ_on_since is None and self.circ_read != "on":
+            self._unverified = True
         if not self._unverified:
             return None
         entity_id = pump.switch_id or pump.entity_id
-        return SafetyCase(CASE_POOL_NO_FLOW, shown_name(self.hass, entity_id), key=entity_id)
+        return SafetyCase(CASE_POOL_NO_FLOW, shown_name(self.hass, entity_id), key=entity_id, unreachable=self.hp_read is None)
 
     def status(self, now: datetime, pool: PoolConfig) -> dict[str, dict[str, Any]]:
         return {
@@ -944,8 +952,8 @@ class PoolSpaControl:
         self.spa = DeadlinePart(self, "spa")
         self.sauna = DeadlinePart(self, "sauna")
         self.former: list[Former] = []
-        #: What cannot be verified now, as of the last look (`safety_cases`).
-        self._unverified: tuple[SafetyCase, ...] = ()
+        #: What cannot be verified now, as of the last look that judged it (`safety_cases`; `None`: none has yet).
+        self._unverified: tuple[SafetyCase, ...] | None = None
         #: The settings the parts follow now (`_follow`).
         self._followed: HeatConfig | None = None
         self._closed = False
@@ -1321,8 +1329,9 @@ class PoolSpaControl:
                 found.append(part.unverified(now, part.own_config()))
         self._unverified = tuple(case for case in found if case is not None)
 
-    def safety_cases(self, _now: datetime) -> tuple[SafetyCase, ...]:
-        """What the pool, the spa and the sauna cannot verify, as of the last look (`notifications/safety_notice.py`)."""
+    def safety_cases(self, _now: datetime) -> tuple[SafetyCase, ...] | None:
+        """What the pool, the spa and the sauna cannot verify, as of the last look (`notifications/safety_notice.py`);
+        `None` until a look has judged it after the start: what was told before then stands."""
         return self._unverified
 
     # ---- what the shadow, the shed order and the card read

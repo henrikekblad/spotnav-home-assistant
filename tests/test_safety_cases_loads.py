@@ -9,6 +9,8 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
+import json
+
 from custom_components.spotnav.loads.hold_part import HARD_TRIES, HOME_RETRY, HoldPart
 from custom_components.spotnav.notifications.safety import CASE_POOL_NO_FLOW, CASE_SAUNA_ON, CASE_SPA_FROST
 
@@ -22,7 +24,7 @@ PUMP_OFF = ("climate.set_hvac_mode", PUMP, "off")
 
 
 def _codes(control: Any, now: datetime) -> list[str]:
-    return [case.code for case in control.safety_cases(now)]
+    return [case.code for case in control.safety_cases(now) or ()]
 
 
 # ----------------------------------------------------------------------------------------- the tries, pure
@@ -182,3 +184,126 @@ async def test_a_heat_pump_that_takes_the_interlock_s_off_is_never_told(hass: Ho
         assert _codes(control, moment) == []
         moment += 30 * S
     assert devices.writes() == [PUMP_OFF]
+
+
+# ------------------------------------------------------------------ a device that does not answer, and a restart
+
+
+def _restarted(hass: HomeAssistant, control: Any, heat: dict[str, Any], entry_id: str) -> Any:
+    """Home Assistant restarted: a new control on what the old one kept."""
+    kept = json.loads(json.dumps(control._data()))  # noqa: SLF001
+    fresh, shadow, _order = make_control(hass, heat, entry_id=entry_id)
+    fresh.pool.restore(kept["pool"])
+    fresh.spa.restore(kept["spa"])
+    fresh.sauna.restore(kept["sauna"])
+    return fresh, shadow
+
+
+async def test_a_spa_below_its_floor_that_stops_answering_is_told_after_a_while_not_for_a_short_outage(hass: HomeAssistant) -> None:
+    devices = _balboa(hass)
+    devices.ignore.add(SPA)
+    control, shadow, _order = make_control(hass, _spa())
+    shadow.spa.set("idle", current=9.5)
+    await control.async_look(NOW)
+    # It drops out before the tries have failed.
+    devices.set(SPA, "unavailable")
+    at = await looks(control, NOW + 30 * S, NOW + 5 * MIN)
+    assert _codes(control, at) == [], "a short outage tells nothing"
+    devices.set(SPA, "off", preset_mode="rest")
+    await control.async_look(at + 30 * S)
+    devices.set(SPA, "unavailable")
+    gone = at + MIN
+    at = await looks(control, gone, gone + HOME_RETRY - MIN)
+    assert _codes(control, at) == []
+    at = await looks(control, at + 30 * S, gone + HOME_RETRY + MIN)
+    (case,) = control.safety_cases(at)
+    assert case.code == CASE_SPA_FROST and case.unreachable
+    # A restart says the same before and after its first look.
+    fresh, fresh_shadow = _restarted(hass, control, _spa(), "site_c")
+    assert fresh.safety_cases(at) is None, "not judged yet"
+    fresh_shadow.spa.set("idle", current=None)
+    await fresh.async_look(at + MIN)
+    assert _codes(fresh, at + MIN) == [CASE_SPA_FROST]
+    devices.ignore.discard(SPA)
+    devices.set(SPA, "heat", preset_mode="ready")
+    await fresh.async_look(at + 2 * MIN)
+    assert _codes(fresh, at + 2 * MIN) == []
+
+
+async def test_a_spa_whose_heat_was_on_when_it_stopped_answering_is_not_told(hass: HomeAssistant) -> None:
+    devices = _balboa(hass)
+    control, shadow, _order = make_control(hass, _spa())
+    shadow.spa.set("idle", current=9.5)
+    at = await looks(control, NOW, NOW + 3 * MIN)
+    assert devices.attr(SPA, "preset_mode") == "ready"
+    devices.set(SPA, "unavailable")
+    at = await looks(control, at + 30 * S, at + 3 * HOME_RETRY)
+    assert _codes(control, at) == [], "its heat was on: the floor works as far as SpotNav knows"
+
+
+async def test_a_sauna_spotnav_started_that_stops_answering_past_its_lock_or_longest_run_is_told(hass: HomeAssistant) -> None:
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=60.0, session=NOW + 5 * H, max_on=40 * MIN, locked=False)
+    at = await looks(control, NOW, NOW + 10 * MIN)
+    devices.set(SAUNA, "unavailable")
+    gone = at
+    at = await looks(control, at + 30 * S, gone + 25 * MIN)
+    assert _codes(control, at) == [], "within its longest run: it may be on"
+    at = await looks(control, at + 30 * S, gone + 32 * MIN)
+    (case,) = control.safety_cases(at)
+    assert case.code == CASE_SAUNA_ON and case.unreachable, "past its longest run and not answering"
+    fresh, _shadow = _restarted(hass, control, _sauna("tylo_sauna"), "site_d")
+    assert fresh.safety_cases(at) is None
+    await fresh.async_look(at + MIN)
+    assert _codes(fresh, at + MIN) == [CASE_SAUNA_ON]
+    devices.set(SAUNA, "off")
+    await fresh.async_look(at + 2 * MIN)
+    assert _codes(fresh, at + 2 * MIN) == []
+
+
+async def test_a_sauna_whose_lock_closes_while_it_does_not_answer_is_told_after_a_while(hass: HomeAssistant) -> None:
+    devices = _bastu(hass)
+    control, shadow, _order = make_control(hass, _sauna("tylo_sauna"))
+    shadow.sauna.set("hold", current=60.0, session=NOW + 5 * H, max_on=3 * H, locked=False)
+    at = await looks(control, NOW, NOW + 10 * MIN)
+    devices.set(SAUNA, "unavailable")
+    shadow.sauna.set("hold", current=60.0, session=NOW + 5 * H, max_on=3 * H, locked=True)
+    gone = at
+    at = await looks(control, at + 30 * S, gone + HOME_RETRY - MIN)
+    assert _codes(control, at) == []
+    at = await looks(control, at + 30 * S, gone + HOME_RETRY + MIN)
+    assert _codes(control, at) == [CASE_SAUNA_ON]
+
+
+async def test_a_pool_heat_pump_last_read_on_without_circulation_that_stops_answering_is_told(hass: HomeAssistant) -> None:
+    devices = _devices(hass, mode="heat", circ="on")
+    control, shadow, _order = make_control(hass, _pool(control_circulation=False))
+    shadow.pool_action("heat")
+    at = await looks(control, NOW, NOW + 2 * MIN)
+    devices.set(PUMP, "unavailable")
+    devices.set(CIRC, "off")
+    gone = at
+    at = await looks(control, at + 30 * S, gone + HOME_RETRY - MIN)
+    assert _codes(control, at) == [], "a short outage tells nothing"
+    at = await looks(control, at + 30 * S, gone + HOME_RETRY + MIN)
+    (case,) = control.safety_cases(at)
+    assert case.code == CASE_POOL_NO_FLOW and case.unreachable
+    fresh, fresh_shadow = _restarted(hass, control, _pool(control_circulation=False), "site_e")
+    assert fresh.safety_cases(at) is None
+    fresh_shadow.pool_action("heat")
+    await fresh.async_look(at + MIN)
+    assert _codes(fresh, at + MIN) == [CASE_POOL_NO_FLOW]
+    devices.set(PUMP, "off")
+    await fresh.async_look(at + 2 * MIN)
+    assert _codes(fresh, at + 2 * MIN) == []
+
+
+async def test_a_pool_heat_pump_that_stops_answering_while_the_water_moves_is_not_told(hass: HomeAssistant) -> None:
+    devices = _devices(hass, mode="heat", circ="on")
+    control, shadow, _order = make_control(hass, _pool(control_circulation=False))
+    shadow.pool_action("heat")
+    at = await looks(control, NOW, NOW + 2 * MIN)
+    devices.set(PUMP, "unavailable")
+    at = await looks(control, at + 30 * S, at + 3 * HOME_RETRY)
+    assert _codes(control, at) == []
