@@ -888,18 +888,21 @@ async def test_a_look_writes_nothing_once_the_opt_in_is_turned_off_under_it(
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
     control = await _started(hass, site, controller, plan_source=_hold)
     flipped = {"done": False}
-    original = BatteryControl._read_facts
+    original = BatteryControl._control_slot
 
-    def flip(self):
-        # Another path writes the entry just after the look read the options.
-        if not flipped["done"] and self._lock.locked():
+    def flip(self, now, options):
+        # Another path writes the entry after the look read the options and found control on (the slot is asked for
+        # only then): the step's own gate reads them again before it writes.
+        assert options.enabled and self._lock.locked()
+        if not flipped["done"]:
             flipped["done"] = True
             _options(hass, site, enabled=False)
-        return original(self)
+        return original(self, now, options)
 
-    monkeypatch.setattr(BatteryControl, "_read_facts", flip)
+    monkeypatch.setattr(BatteryControl, "_control_slot", flip)
     await control.async_look(dt_util.now())
     assert flipped["done"] and plant.calls == []
+    assert not any(row["kind"] in ("enter", "write") for row in control.log)
 
 
 async def test_a_settings_write_waits_for_the_look_in_progress(
