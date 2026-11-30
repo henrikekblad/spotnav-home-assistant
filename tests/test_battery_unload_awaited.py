@@ -14,12 +14,22 @@ import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
-from custom_components.spotnav.battery.commands import HUAWEI_CONTROL, SIGENERGY_CONTROL
+from custom_components.spotnav.battery.commands import (
+    ACTION_CURTAIL_EXPORT,
+    DEYE_CONTROL,
+    HUAWEI_CONTROL,
+    SIGENERGY_CONTROL,
+    SIGENERGY_EXPORT_CONTROL,
+    SOLIS_EXPORT_CONTROL,
+    SOLIS_RC_STOP,
+    SUNGROW_EXPORT_CONTROL,
+)
 from custom_components.spotnav.battery.control import BatteryControl
 from custom_components.spotnav.battery.control.const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
 from custom_components.spotnav.battery.executor import ExecState, Executor, StepResult
 from tests import battery_patch
-from tests.battery_control_fakes import HUAWEI_STATES, SIGENERGY_STATES, T0, FakeBattery, inputs, run, written
+from tests import test_battery_deye_control as deye, test_battery_export_brands as export, test_battery_solis_control as solis
+from tests.battery_control_fakes import HUAWEI_STATES, SIGENERGY_STATES, T0, FakeBattery, events, inputs, run, written
 from tests.test_battery_control import CHARGE, SWITCH, _looks, _site, _started
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
@@ -169,3 +179,139 @@ async def test_home_assistants_stop_turns_remote_ems_off_though_the_charge_mode_
     again = BatteryControl(hass, controller, plan_source=lambda _now: None)
     await again.async_start()
     assert len(plant.calls) == calls and not again.executor.state.holds_snapshot
+
+
+# --- recipes that restore only their own values, a command role, and the export limit's instance --------------------
+
+
+def _unload_plant(executor: Executor, plant: Any, now: Any, **overrides: Any) -> list[StepResult]:
+    """`_unload` for a recipe's own fake plant: one whose state follows the time (`at`) is given it, with its power."""
+    results: list[StepResult] = []
+    stopping: str | None = "unload"
+    failed: tuple[str, ...] = ()
+    for _ in range(int(HAND_BACK_DEADLINE_S / HAND_BACK_LOOK_S)):
+        timed = hasattr(plant, "at")
+        extra = {"power_kw": plant.power_kw()} if timed else {}
+        result = executor.step(inputs(
+            plant.at(now) if timed else plant, now, None, stopping=stopping, failed=failed, **extra, **overrides
+        ))
+        results.append(result)
+        failed = tuple(op.role for op in result.ops if plant.apply(op) is False)
+        stopping = None if executor.state.phase == "restoring" else stopping
+        if executor.state.phase in ("idle", "blocked"):
+            break
+        now += timedelta(seconds=HAND_BACK_LOOK_S)
+    return results
+
+
+def _solis_force_awaited(lose: str | None) -> tuple[Executor, Any, Any]:
+    """Solis's grid charge with the power read back and the force's call made in the last look; `lose`: how much of
+    that call the link dropped (`Hybrid.lose_next`)."""
+    executor, plant = solis._plant(bms_kw=10.0)
+    now, results = solis._run(executor, plant, T0, 1, "grid_charge", 2.0)
+    assert written(results) == [("charge_power", 2000.0)]
+    plant.lose_next = lose
+    now, results = solis._run(executor, plant, now, 1, "grid_charge", 2.0)
+    assert written(results) == [("rc_force", "charge:2000")] and executor.state.pending == "rc_force"
+    return executor, plant, now - timedelta(seconds=8)
+
+
+@pytest.mark.parametrize("lose", [None, "all", "after_first"])
+def test_an_unload_stops_solis_force_whatever_became_of_its_call(lose: str | None) -> None:
+    executor, plant, now = _solis_force_awaited(lose)
+    results = _unload_plant(executor, plant, now)
+    # The stop goes out however the force reads (taken, lost, or its register written and the rest not), and the
+    # force powers go to 0 as in every hand-back of Solis's.
+    assert ("rc_force", SOLIS_RC_STOP) in written(results[:2])
+    assert set(written(results)) >= {("rc_force", SOLIS_RC_STOP), ("charge_power", 0.0), ("discharge_power", 0.0)}
+    assert plant.reg[43135] == 0 and plant.reg[43136] == 0 and plant.reg[43129] == 0
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot and max(plant.charged[-3:]) == 0.0
+
+
+def test_an_unload_leaves_another_systems_force_that_took_the_place_of_solis_awaited_one() -> None:
+    executor, plant, now = _solis_force_awaited("all")
+    plant.reg[43135], plant.reg[43129] = 2, 300  # an outside EMS forces a discharge of 3 kW meanwhile
+    results = _unload_plant(executor, plant, now)
+    assert written(results) == [] and plant.reg[43135] == 2 and plant.reg[43129] == 300
+    assert [event["reason"] for event in events(results, "left_alone")] == ["rc_force"]
+
+
+@pytest.mark.parametrize("how", ["drops", "shows_late"])
+def test_an_unload_writes_deyes_limit_back_at_once_though_its_0_has_not_read_back(how: str) -> None:
+    executor, plant = deye._plant(**{how: {"discharge_current"}})
+    now, results = run(executor, plant, T0, 1, "hold")
+    assert written(results) == [("discharge_current", 0.0)] and executor.state.pending == "discharge_current"
+    plant.drops = set()
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8))
+    assert written(results[:1]) == [("discharge_current", 120.0)] and plant.took()["discharge_current"] == "120"
+    assert executor.state.phase == "idle" and "discharge_current" in executor.state.late, "watched: it may still land"
+    assert executor.state.writes_today == 2, "counted, as every write of Deye's"
+
+
+def test_an_unload_leaves_a_limit_someone_else_set_while_deyes_write_was_awaited() -> None:
+    executor, plant = deye._plant(drops={"discharge_current"})
+    now, _results = run(executor, plant, T0, 1, "hold")
+    plant.drops = set()
+    plant.states["discharge_current"] = "80"  # set in the inverter's app; neither SpotNav's 0 nor the 120 found
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8))
+    assert written(results) == [] and plant.states["discharge_current"] == "80"
+    assert [event["reason"] for event in events(results, "external")] == ["discharge_current"]
+
+
+def test_an_unload_writes_nothing_blind_to_a_deye_limit_that_cannot_be_read() -> None:
+    # Unread, the value may be someone else's (`restore_own_only`): the unload's half minute ends with the snapshot
+    # kept, and the next start hands it back once the limit reads.
+    executor, plant = deye._plant(drops={"discharge_current"})
+    now, _results = run(executor, plant, T0, 1, "hold")
+    plant.drops = set()
+    plant.states["discharge_current"] = "unavailable"
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8))
+    assert written(results) == [] and executor.state.phase == "restoring" and executor.state.holds_snapshot
+    again = Executor(DEYE_CONTROL, state=ExecState.from_dict(executor.state.as_dict()))
+    again.restart(now + timedelta(minutes=5))
+    plant.states["discharge_current"] = "0"  # it had landed
+    _now, later = run(again, plant, now + timedelta(minutes=5), 4, None)
+    assert written(later) == [("discharge_current", 120.0)] and again.state.phase == "idle"
+
+
+EXPORTING = {"grid_import_kw": -2.0}
+SUNGROW = {"export_limit": "5000", "export_enable": "off", "limit_min": "0"}
+
+
+@pytest.mark.parametrize("how", ["drops", "shows_late"])
+def test_an_unload_hands_the_export_limit_back_at_once_though_its_0_has_not_read_back(how: str) -> None:
+    executor, plant = export._plant(SIGENERGY_EXPORT_CONTROL, {"export_limit": "10"}, **{how: {"export_limit"}})
+    now, results = export._run(executor, plant, T0, 1, ACTION_CURTAIL_EXPORT, **EXPORTING)
+    assert written(results) == [("export_limit", 0.0)] and executor.state.pending == "export_limit"
+    plant.drops = set()
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8), **EXPORTING)
+    assert written(results[:1]) == [("export_limit", 10.0)] and plant.took()["export_limit"] == "10"
+    assert executor.state.phase == "idle" and "export_limit" in executor.state.late
+
+
+def test_an_unload_turns_an_export_limits_switch_off_at_once_and_then_puts_the_value_back() -> None:
+    executor, plant = export._plant(SUNGROW_EXPORT_CONTROL, SUNGROW, shows_late={"export_enable"})
+    now, results = export._run(executor, plant, T0, 3, ACTION_CURTAIL_EXPORT, **EXPORTING)
+    assert written(results) == [("export_limit", 0.0), ("export_enable", True)]
+    assert executor.state.pending == "export_enable"
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8), **EXPORTING)
+    # The switch first, as in every hand-back of the brand's; the value once the switch reads off.
+    assert [written([result]) for result in results[:2]] == [[("export_enable", "off")], [("export_limit", 5000.0)]]
+    assert plant.took() == SUNGROW and executor.state.phase == "idle"
+
+
+def test_an_unload_leaves_an_export_limit_someone_else_set_while_the_write_was_awaited() -> None:
+    executor, plant = export._plant(SUNGROW_EXPORT_CONTROL, SUNGROW, drops={"export_limit"})
+    now, _results = export._run(executor, plant, T0, 1, ACTION_CURTAIL_EXPORT, **EXPORTING)
+    plant.drops = set()
+    plant.states["export_limit"] = "3000"
+    results = _unload_plant(executor, plant, now - timedelta(seconds=8), **EXPORTING)
+    assert written(results) == [] and plant.states["export_limit"] == "3000"
+
+
+def test_an_unload_of_an_export_limit_that_has_read_back_is_one_write_as_before() -> None:
+    executor, plant = export._plant(SOLIS_EXPORT_CONTROL, {"export_limit": "8000", "export_enable": "on"})
+    now, _results = export._run(executor, plant, T0, 5, ACTION_CURTAIL_EXPORT, **EXPORTING)
+    results = _unload_plant(executor, plant, now, **EXPORTING)
+    assert written(results) == [("export_limit", 8000.0)] and not executor.state.fuse_near
+    assert executor.state.phase == "idle" and not executor.state.late
