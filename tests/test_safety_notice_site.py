@@ -49,6 +49,7 @@ def test_a_charger_the_unread_rule_holds_is_a_case_for_the_phones_that_follow_it
     entries = {"garage": SimpleNamespace(title="Garage")}
     site = SimpleNamespace(
         _unread_held={"garage", "gone"},
+        _unread_judged=True,
         hass=SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=entries.get)),
     )
     cases = Unread.unread_safety_cases(site, dt_util.utcnow())  # type: ignore[arg-type]
