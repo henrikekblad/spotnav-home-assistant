@@ -9,12 +9,14 @@ import logging
 from dataclasses import replace
 from datetime import datetime
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..commands import service_call
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
 from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
+from . import follow
 from .io import _async_service, _error_text, _failure, resolve_follows_max
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -22,6 +24,13 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class WritePath:
     """The steps, the writes and the hand-back. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    _started: bool
+    _uids: dict[str, list[str]]
+    executor: Executor | None
+    export_executor: Executor | None
 
     async def async_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:
         """One look of control as it runs the plan: refused unless control is on (the routine passed)."""
@@ -69,6 +78,7 @@ class WritePath:
         inputs, allowed = self._gated(inputs, allowed, export=True)
         result = executor.step(inputs)
         self._log(result.events)
+        self._follow_renames()
         if result.persist_first:
             await self._async_save()
         self._export_failed, self._export_timed_out = await self._async_writes(result, executor, allowed=allowed)
@@ -130,6 +140,8 @@ class WritePath:
         result = executor.step(inputs)
         self._failed = self._timed_out = ()
         self._log(result.events)
+        # Where the registry has what was just taken, before the snapshot is stored and anything is written.
+        self._follow_renames()
         self._log_expiry(executor, result.events)
         try:
             safety.watch(self, executor, inputs, result.events)
@@ -139,6 +151,7 @@ class WritePath:
         if any(event["kind"] == "enter" for event in result.events) and taken_over(inputs.facts, executor.control):
             # Taken over from the plant's own optimiser: turning control off reminds the person to set it again.
             self.took_from_ai = True
+            self.ai_reminder_owed = False
         self._withdraw_per_phase(result, inputs.now)
         if result.persist_first:
             # The snapshot is on disk before the first write, so a crash in between still restores it.
@@ -147,6 +160,16 @@ class WritePath:
         self._note_step(before, executor, inputs, result, self._failed)
         await self._async_save()
         return result
+
+    def _follow_renames(self) -> None:
+        """Every held entity that was renamed is held under its new id from now on (`follow.py`), and where the
+        registry has each held entity is noted. Before a look's reads, and after a step that took new ones. Rows of
+        entities no executor holds are dropped only once the start is done: before that, the export limit's executor
+        may not be made from the store yet, and its row is what follows a rename made while the site was not loaded."""
+        renamed = follow.follow(self.hass, (self.executor, self.export_executor), self._uids, prune=self._started)
+        for old, new in renamed:
+            _LOGGER.info("SpotNav battery control: %s is now %s; what was held under it is handed back there", old, new)
+            self._log([{"at": dt_util.now().isoformat(), "kind": "renamed", "reason": new, "was": old}])
 
     async def _async_until_handed_back(self, reason: str) -> None:
         executor = self.executor

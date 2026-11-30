@@ -47,7 +47,9 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   is written back, once, before anything new is taken over, so SpotNav's value never becomes the one found
   (`ExecState.late`). A
   restore given up is tried again every `BLOCKED_RESTORE_S`, or the recipe's longer `restore_retry_s` where each
-  write is a billed cloud command.
+  write is a billed cloud command. Once the restore writes of a role that the plant did not take reach the day's
+  writes for a setting (`ExecState.restore_misses`, stored), that role is tried once an hour only, a single write,
+  for as long as it takes (`RESTORE_PACED_S`, also over midnight); the fuse's own sends are not held to that.
 * **Fuse safety.** A grid charge is clamped by the site's live headroom: what the battery already draws from the
   grid (at most its charge, the commanded rate and the site's import) plus the least phase's headroom (the fuse less
   the site's own safety margin less the load) less the charge margin (`ExecInputs.charge_margin_a`:
@@ -62,7 +64,8 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   A hand-back for the fuse writes over a write of the action that is still awaited, the stop first. A fuse that gets
   near while a hand-back of a hold, a grid charge or a sale is not done hurries it (`HandBack._hurry`): it is written
   as one begun for the fuse, and a write it lost is sent again at once, at most `FUSE_SENDS` times, instead of after
-  the restore's own retry.
+  the restore's own retry. An unload (Home Assistant stops, the entry unloads) with a write of the action still
+  awaited is written the same way, at once and over that write (`HandBack._unload_at_once`): nothing looks after it.
   Unlike evcc, the battery's charge counts against the main fuse. With the site's solar priority "car first" a
   charger held below what it asked makes the battery yield (`YIELD_STEP_KW` below its measured grid charge, one step
   per `RATE_UP_DWELL_S`, so the car's regulator has time to follow); with "battery first" the
@@ -203,7 +206,9 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   and block it (`not_obeyed`), and so do three readings importing where the site exported before
   (`not_obeyed:curtail_export:import_rose`: a limit that caps the inverter's output, not the export).
 
-Pure: no Home Assistant import; times are aware datetimes from the caller. State survives a restart
+Pure: no Home Assistant import; times are aware datetimes from the caller, counted as moments (`step` gives a local
+time a fixed offset, `core/clock.fixed_offset`, so no wait is an hour long or short when the local hour changes; the
+day's counters follow the local date). State survives a restart
 (`ExecState.as_dict`, `from_dict`); the ledger and the monitor keep their own.
 
 The package's parts (every name is imported from the package itself, as when it was one module):

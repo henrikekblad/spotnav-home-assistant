@@ -19,6 +19,7 @@ class Writer:
 
     # `Executor`'s own, which this mixin works on.
     control: BrandControl
+    answers_lost: tuple[str, ...]
 
     def _capped(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the day's write cap holds this write back (a restore, a peak cover and a watchdog renewal never
@@ -51,7 +52,15 @@ class Writer:
             # Never written and still as found (a never-set limit reads "unknown"): nothing to write back. A role
             # SpotNav wrote is restored by writing its snapshot and reading it back, whatever it reads now.
             return True
+        if restoring and self._answer_owed(role):
+            return False
         return bool(same(wanted, reading(role, state), None if read is None else _tolerance(role, read)))
+
+    def _answer_owed(self, role: Role) -> bool:
+        """In a hand-back after a restart, whether a role read by the device's answer (`Role.answer`) is written back
+        whatever it reads (`HandBack._answers_lost`): until the hand-back's own request has been answered. The
+        sensor's state alone proves only that some request was published, or what was saved before one."""
+        return role.name in self.answers_lost and role.name not in self.state.confirmed
 
     def _progress(self, inputs: ExecInputs) -> list[Op]:
         state = self.state

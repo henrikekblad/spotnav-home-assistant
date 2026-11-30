@@ -122,6 +122,8 @@ RULE_NO_GRID_CHARGE: Final = "no_grid_charge"
 #: The plan's cap rule where the battery's own charge power entity holds the charge below the fuse's cap
 #: (`BrandControl.charge_power_bound`).
 RULE_CHARGE_POWER_ENTITY: Final = "charge_power_entity"
+#: Why a planned sale does not run (the log's `restricted`): SpotNav's own export limit is not handed back yet.
+RULE_EXPORT_LIMIT_HELD: Final = "export_limit_held"
 
 #: Refusals of the per-phase import-limit rule that leave it a way for the person (`BatteryControl._phase_path_open`):
 #: none, a step they can take (enable the Output Type or the grid sensor status, turn the phase switch on), or the

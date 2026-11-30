@@ -1,4 +1,5 @@
-"""A stamp of a gap after a clock step back: the one bound, so no gap holds for as long as the step.
+"""A stamp of a gap after a clock step back: the one bound, so no gap holds for as long as the step. Also a local
+time made safe to count with over a change of the local hour (`fixed_offset`).
 
 A gap measured from a stamp (a safety stop's, the battery's hand-back) counts a stamp after now as not yet elapsed:
 a small step back (an NTP correction) neither skips nor shortens the gap. A big one (the clock back to 1970 after an
@@ -16,7 +17,7 @@ observes afresh, which only holds longer): the one state of this module, bounded
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Final
 
 #: How far past its gap a stamp may lie in the future and still count strictly (seconds).
@@ -54,6 +55,18 @@ def stamp_after_step_back(stamp: datetime | None, now: datetime, gap_s: float) -
     # stamp stays (several stamps of one value are rebased in one pass) until the clock passes it or newer stamps push
     # it out.
     return now
+
+
+def fixed_offset(now: datetime) -> datetime:
+    """`now` as the same moment and the same local reading with a fixed offset from UTC. Two local times of one zone
+    (`dt_util.now()`) are subtracted and compared by the clock on the wall, so a wait counted between them is an hour
+    long or short over a change of the local hour; times with fixed offsets are subtracted and compared as moments.
+    The date and the text (`isoformat`) stay the local ones. One that has a fixed offset already, or none at all, is
+    returned as it is."""
+    offset = now.utcoffset()
+    if offset is None or isinstance(now.tzinfo, timezone):
+        return now
+    return now.astimezone(timezone(offset))
 
 
 def forget_step_backs() -> None:

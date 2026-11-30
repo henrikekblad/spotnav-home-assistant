@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final
 
+from ..core.clock import fixed_offset
 from .commands import READBACK_STALL_S, BrandControl
 from .tick import TICK_S
 
@@ -116,7 +117,8 @@ class ResponseLog:
             return
         if abs(target_kw - from_kw) < MIN_STEP_KW:
             return
-        self.pending = _Pending(at, float(target_kw), float(from_kw))
+        # Timed in real seconds, also over a change of the local hour (`core/clock.fixed_offset`).
+        self.pending = _Pending(fixed_offset(at), float(target_kw), float(from_kw))
 
     def cancel(self) -> None:
         """The command ended (a hand-back, another action): what is pending says nothing."""
@@ -130,7 +132,7 @@ class ResponseLog:
         pending = self.pending
         if pending is None:
             return None
-        elapsed = (now - pending.at).total_seconds()
+        elapsed = (fixed_offset(now) - pending.at).total_seconds()
         if elapsed > MAX_WAIT_S:
             self.cancel()
             return None

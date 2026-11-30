@@ -4,11 +4,12 @@ snapshot back first."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from ...core.clock import fixed_offset
 from ..commands import NORMAL, BrandControl, Native, reading
 from ..ledger import Ledger, same
 from ..shadow import MIN_DIVERGENCE_S
@@ -25,6 +26,7 @@ from .const import (
     RATE_TOLERANCE_KW,
     RESTORE_ATTEMPTS,
     RESTORE_HEADROOM_A,
+    RESTORE_PACED_S,
     RESTORE_READ_WAIT_S,
     RESTORE_RETRY_S,
     SETTLE_ATTEMPTS,
@@ -44,10 +46,14 @@ class HandBack:
     control: BrandControl
     ledger: Ledger
     _fuse_blind: bool
+    answers_lost: tuple[str, ...]
+    _daily_cap: int
+    _next_role: Callable[[ExecState, ExecInputs], str | None]
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
         time counted again: it may have landed while Home Assistant was down."""
+        now = fixed_offset(now)
         if self.state.late:
             until = now + timedelta(seconds=LATE_S)
             self.state = replace(
@@ -63,7 +69,24 @@ class HandBack:
         self.state = replace(
             state, pending=None, in_flight=(), retries={}, unrestored=(), retake=state.retake and self._can_retake()
         )
+        self.answers_lost = self._answers_lost(state)
         return self._begin_restore(now, "restart")
+
+    def _answers_lost(self, state: ExecState) -> tuple[str, ...]:
+        """The roles SpotNav wrote that are read by the device's answer to each request (`Role.answer`, Ferroamp's
+        last request): after a restart their sensor shows what Home Assistant last saved of it, without the answer,
+        and that may be older than SpotNav's request (the saved states are a quarter of an hour old after a power
+        cut) or nothing at all. The hand-back ends such a role with a request of its own that the device answers,
+        whatever the sensor shows (`Writer._answer_owed`)."""
+        lost: list[str] = []
+        for name in state.written:
+            try:
+                role = self.control.role(name)
+            except KeyError:
+                continue  # a stored role this version no longer has
+            if role.answer is not None:
+                lost.append(name)
+        return tuple(lost)
 
     def reset(self) -> None:
         """Lift a block (the part's next explicit decision); never while a snapshot waits to be restored."""
@@ -75,8 +98,12 @@ class HandBack:
         events = [_event(now, "not_taken", role, why=why, **detail)]
         state = self.state
         if state.phase == "restoring":
+            misses = state.restore_misses.get(role, (0, now))[0] + 1
+            self.state = state = replace(state, restore_misses=state.restore_misses | {role: (misses, now)})
             attempts = state.retries.get(role, (0, now))[0] + 1
-            if attempts > RESTORE_ATTEMPTS:
+            # One whose misses have reached the day's writes is given up at once, and tried again once an hour
+            # (`restore_paced`); never in a hand-back written for the fuse, which has its own bound (`_send_due`).
+            if attempts > RESTORE_ATTEMPTS or (self._restore_spent(role) and not _for_fuse(state)):
                 # Every retry spent: the role is left; its snapshot stays and is tried again after a restart.
                 retries = {name: row for name, row in state.retries.items() if name != role}
                 self.state = replace(state, retries=retries, unrestored=(*state.unrestored, role))
@@ -125,6 +152,45 @@ class HandBack:
         self.restore_wait_since = {}
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
+
+    def follow_rename(self, old: str, new: str) -> bool:
+        """An entity SpotNav holds, or watches after a hand-back, was renamed (the shell knows it by its unique id,
+        `control/follow.py`): everything kept under the old id goes on under the new one, so the hand-back writes the
+        entity that is there. Whether anything was kept under it."""
+        state = self.state
+        entities = {name: new if entity_id == old else entity_id for name, entity_id in state.entities.items()}
+        late = {name: replace(row, entity_id=new) if row.entity_id == old else row for name, row in state.late.items()}
+        settle = {
+            name: (row[0], row[1], row[2], new) if row[3] == old else row for name, row in state.settle.items()
+        }
+        if (entities, late, settle) == (state.entities, state.late, state.settle):
+            return False
+        self.state = replace(state, entities=entities, late=late, settle=settle)
+        self.ledger.rename(old, new)
+        return True
+
+    def held_entities(self) -> tuple[str, ...]:
+        """Every entity id the state keeps something under: held, watched for a late write or for a restore."""
+        state = self.state
+        return tuple(dict.fromkeys((
+            *state.entities.values(), *(row.entity_id for row in state.late.values()),
+            *(row[3] for row in state.settle.values() if row[3]),
+        )))
+
+    def _restore_spent(self, name: str) -> bool:
+        """Whether the restore writes of `name` that the plant did not take have reached the day's writes for a
+        setting (`ExecState.restore_misses`)."""
+        return self.state.restore_misses.get(name, (0, None))[0] >= self._daily_cap
+
+    def restore_paced(self, now: datetime) -> tuple[str, ...]:
+        """The roles given up (`ExecState.unrestored`) that are not tried again yet: spent (`_restore_spent`) and
+        last found not taken less than `RESTORE_PACED_S` ago. A clock that stepped back does not hold one."""
+        state = self.state
+        return tuple(
+            name for name in state.unrestored
+            if self._restore_spent(name)
+            and 0.0 <= (now - state.restore_misses[name][1]).total_seconds() < RESTORE_PACED_S
+        )
 
     def _await_own(self, state: ExecState, target: Mapping[str, Native]) -> ExecState:
         """For a hand-back for the fuse: no write still awaited holds the rest back. One awaited with the value the
@@ -299,6 +365,44 @@ class HandBack:
         self.state = state
         return bool(lost or events), events
 
+    def _unload_at_once(self, inputs: ExecInputs) -> None:
+        """Home Assistant stops or the site's entry unloads (`ExecInputs.stopping` "unload") while a write for the
+        action has not read back (`ExecState.unshown`): nothing looks after the unload, and its hand-back has half a
+        minute, less than a read-back may take. So that hand-back is written as one a near fuse hurries
+        (`ExecState.fuse_near`, `_for_fuse`): every role at once in the hand-back's order, the stop first, over the
+        write still awaited and whatever such a role reads (`_owed`), while a write that raises the power waits for
+        the stop to read back (`Ordering._raise_waits`). What it wrote over may still land, and is watched
+        (`_await_late`; a restart counts its time again). An unload with every write read back, and any other stop
+        (control turned off: the looks go on), is handed back one write a look as before."""
+        state = self.state
+        if inputs.stopping != "unload" or state.phase != "restoring" or _for_fuse(state) or not state.unshown:
+            return
+        self.state = self._await_own(replace(state, fuse_near=True), state.target)
+
+    def _unload_idle_done(self, inputs: ExecInputs) -> None:
+        """In a hand-back begun by an unload and written at once (`_unload_at_once`): a role still awaited that reads
+        idle as its switch is off (`Role.idle_when`, Sigenergy's mode select) is no longer waited for once it is the
+        only thing left, so every other role has read back, the switch among them. It can never read back, the plant
+        is out of the command the role belongs to, and the unload has half a minute. It is not counted as read back:
+        `_finish` keeps it as unsure (`ExecState.unsure`), so the next start writes the recipe's safe values before
+        the switch, as after a fuse hand-back. With the switch not read back (a plant that answers nothing) it waits
+        as before."""
+        state = self.state
+        if state.phase != "restoring" or state.reason != "unload" or not state.fuse_near or not state.in_flight:
+            return
+        if state.pending is not None or state.retries or state.unrestored:
+            return
+        if not all(_idle(self.control.role(name), inputs.reads.get(name)) for name in state.in_flight):
+            return
+        rest = replace(state, in_flight=())
+        if self._next_role(rest, inputs) is not None:
+            return
+        for name in state.in_flight:
+            entity_id = state.entities.get(name)
+            if entity_id is not None:
+                self.ledger.release(entity_id)
+        self.state = rest
+
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""
         target: dict[str, Native] = {}
@@ -394,8 +498,10 @@ class HandBack:
                 entities={k: v for k, v in state.entities.items() if k in kept},
                 written=tuple(name for name in state.written if name in kept),
                 sent=(), renew=(), released_at=now, phase_kw=None, leaving=None,
+                restore_misses={name: row for name, row in state.restore_misses.items() if name in kept},
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
+        self.answers_lost = ()
         blocked = state.blocked
         if blocked is not None and blocked.startswith("restore_failed"):
             blocked = None
@@ -424,6 +530,8 @@ class HandBack:
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},
             settle=settle, settle_until=now + timedelta(seconds=self.control.settle_s) if settle else None,
             settle_misses=state.settle_misses if settle else 0, leaving=None,
+            # Every role is handed back: the plant takes its writes again, and no count is kept against it.
+            restore_misses={},
         )
         # Whether this hand-back shows the plant restored (`gate.plan_proved`'s `normal`): something was written, every
         # role was written back or read as found (`_next_role` left none, none was given up to another writer or

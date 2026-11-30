@@ -9,21 +9,36 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .. import gate
-from ..commands import ACTION_CURTAIL_EXPORT, control_for, fixed_rate_kw
+from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, control_for, fixed_rate_kw
 from ..executor import Executor, StepResult, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
 from ..plan_shadow import slot_at
 from ..runtime import read_role_reads
-from .const import FAILED_LOOKS_HAND_BACK, NOTE_AI_MODE_BACK, RULE_CHARGE_POWER_ENTITY, _PLAN_ACTIONS
+from . import by_hand
+from .const import (
+    FAILED_LOOKS_HAND_BACK,
+    NOTE_AI_MODE_BACK,
+    RULE_CHARGE_POWER_ENTITY,
+    RULE_EXPORT_LIMIT_HELD,
+    _PLAN_ACTIONS,
+)
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
 class Look:
     """The look and what it runs. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    _by_hand_told: bool
+    ai_reminder_owed: bool
+    executor: Executor | None
+    export_executor: Executor | None
 
     # ---- one look
 
@@ -135,6 +150,9 @@ class Look:
             self._shadow_look(now, options)
         self._note_stopped(now)
         await self._async_save()
+        if self._by_hand_told and not self._holds_anything():
+            self._by_hand_told = False
+            by_hand.clear(self.hass, self.site.entry_id)
 
     def _start_wait(self) -> bool:
         """Whether the start-up wait runs (`runtime.START_GRACE`): right after a start a battery planner may not show
@@ -176,9 +194,43 @@ class Look:
         running = not self._takeover_withdrawn(options) and (
             self.trial is not None or self.state(options) in ("on", "verifying")
         )
+        control = control_for(self.facts.control_brand)
+        in_ai_mode = control is not None and taken_over(self.facts, control)
         if self._running and not running and self.took_from_ai:
-            self._add_note(NOTE_AI_MODE_BACK, now)
+            if in_ai_mode:
+                # Still in AI mode (a takeover whose write never showed, only watched yet): nothing to set again
+                # now, but the reminder is owed should that write land and be turned off again.
+                self.ai_reminder_owed = True
+            else:
+                self._add_note(NOTE_AI_MODE_BACK, now)
+        elif self.ai_reminder_owed and not running and self.took_from_ai:
+            executor = self.executor
+            watched = executor is not None and (bool(executor.state.late) or self._holding(executor))
+            # The write landed and was handed back: the plant is out of AI mode by SpotNav's doing. Only on a mode
+            # that is read (an unread one says nothing); one that reads AI mode again ends it in `_transitions`. A
+            # mode the person chose meanwhile is theirs: the reminder is dropped, never said about it.
+            if not watched and not in_ai_mode and self.facts.management.state != "unknown":
+                self.ai_reminder_owed = False
+                if control is not None and self._mode_left_by_spotnav(control):
+                    self._add_note(NOTE_AI_MODE_BACK, now)
+        if running or not self.took_from_ai:
+            self.ai_reminder_owed = False
         self._running = running
+
+    def _mode_left_by_spotnav(self, control: BrandControl) -> bool:
+        """Whether every mode setting the plant shows reads one SpotNav set: the one its own write runs in
+        (`BrandControl.own_states`) or the one its release lands in (the mode rule's `free`: Remote EMS off lands in
+        Maximum Self Consumption). A mode the person chose reads neither."""
+        settings = self.facts.management.settings
+        seen = False
+        for rule in control.adapter.modes:
+            if rule.label not in settings:
+                continue
+            state = settings[rule.label]
+            if state is None or not (state in rule.free or state in control.own_states.get(rule.label, frozenset())):
+                return False
+            seen = True
+        return seen
 
     def _transitions(self, options: gate.Options, now: datetime) -> None:
         """The opt-in turned on (blocks lifted, a failed check forgotten so it runs again, the reminder dropped) or
@@ -202,9 +254,13 @@ class Look:
         handed_back = executor is None or (executor.state.phase in ("idle", "blocked") and not executor.state.holds_snapshot)
         if control is not None and handed_back and taken_over(self.facts, control):
             # The person set AI mode again (not a takeover still being written): the reminder is done, and the plant
-            # is no longer SpotNav's takeover.
+            # is no longer SpotNav's takeover. Unless a write of the takeover that never showed may still land
+            # (`ExecState.late`): it would take the plant out of AI mode after all, and is then handed back to Maximum
+            # Self Consumption, so the takeover is remembered for as long as that write is watched.
             self.notes = [note for note in self.notes if note.get("code") != NOTE_AI_MODE_BACK]
-            self.took_from_ai = False
+            if executor is None or not executor.state.late:
+                self.took_from_ai = False
+                self.ai_reminder_owed = False
 
     async def _async_release(self, now: datetime, reason: str) -> None:
         """Hand back whatever the battery's executor holds, or a write of its that landed late (`ExecState.late`); only
@@ -298,6 +354,11 @@ class Look:
         )
         if why == "grid_charge_cap" and cap is not None and (fuse_cap is None or cap < fuse_cap):
             why = RULE_CHARGE_POWER_ENTITY  # the battery's own charge power entity, not the fuse
+        if slot is not None and slot[0] == ACTION_EXPORT_DISCHARGE and self._export_limit_held():
+            # SpotNav's own export limit is not handed back yet: under it a sale could only cover the house, which
+            # reads as a command without effect and would block every battery action. The sale waits (the battery
+            # covers the house as in any other slot) and starts at the look that finds the limit handed back.
+            slot, why = (ACTION_SELF_CONSUME, 0.0, slot[2]), RULE_EXPORT_LIMIT_HELD
         if why != self._restricted:
             # Logged when it changes: an action the report does not allow, or the grid charge cap.
             self._restricted = why
@@ -305,6 +366,13 @@ class Look:
                 self._log([{"at": now.isoformat(), "kind": "restricted", "reason": why,
                             "rate_kw": None if slot is None else slot[1]}])
         return slot
+
+    def _export_limit_held(self) -> bool:
+        """Whether SpotNav itself still holds the site's export limit: its own instance curtails, is handing the
+        limit back, or keeps a value it could not write back (`restore_failed`). A limit a person or another system
+        set is none of this: the instance holds nothing then."""
+        export = self.export_executor
+        return export is not None and self._holding(export)
 
     def _plan_now(self, now: datetime) -> tuple[str, float, datetime | None] | None:
         plan = self.site.battery_shadow.plan

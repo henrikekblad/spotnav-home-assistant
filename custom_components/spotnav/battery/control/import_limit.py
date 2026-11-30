@@ -34,6 +34,7 @@ from .const import (
     SOURCES_REFRESH_S,
 )
 from .helpers import _card_refusal, _float
+from .io import _async_service
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -223,7 +224,7 @@ class ImportLimit:
         field-tested per-phase hold here), the site's own refusals of the rule (`_import_limit_refusal`,
         `output_type_not_supported`), `no_value` (no value guards the fuse), `entity_missing` (the limit's entity is
         not there or disabled), `unit_unknown` (it is not in kW), `out_of_range` (the target is outside the entity's
-        own range), `write_failed` (the integration refused) and `not_read_back` (it did not read the target back
+        own range), `write_failed` (the integration refused, or did not answer in `CALL_TIMEOUT_S`) and `not_read_back` (it did not read the target back
         within `IMPORT_LIMIT_READ_BACK_S`). Every write is logged."""
         if not self.options().enabled:
             return "not_enabled"  # nothing is written to the plant while battery control is off
@@ -252,9 +253,8 @@ class ImportLimit:
                 return "out_of_range"
             now = dt_util.now()
             try:
-                await self.hass.services.async_call(
-                    "number", "set_value", {"entity_id": entity_id, "value": target}, blocking=True
-                )
+                # Given up on after the usual time (`CALL_TIMEOUT_S`), as every battery write: the card gets an answer.
+                await _async_service(self.hass, "number", "set_value", {"entity_id": entity_id, "value": target})
             except Exception:  # noqa: BLE001 - the answer says so; nothing else changes
                 _LOGGER.warning("SpotNav battery: setting the plant's import limit to %s kW failed", target, exc_info=True)
                 self._log([{"at": now.isoformat(), "kind": "import_limit_write_failed", "reason": str(target)}])
@@ -274,7 +274,10 @@ class ImportLimit:
                                 read, target, current)
             if read is None or read > target + 1e-6:
                 return "not_read_back"
-        if not self.options().import_limit_acts:
+        options = self.options()
+        if not options.enabled:
+            return "not_enabled"  # turned off while the write was under way: nothing is said to act
+        if not options.import_limit_acts:
             await self.async_update_options({gate.CONF_IMPORT_LIMIT_ACTS: True})
         return None
 

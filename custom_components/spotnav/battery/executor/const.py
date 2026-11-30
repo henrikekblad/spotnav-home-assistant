@@ -112,6 +112,12 @@ RESTORE_READ_WAIT_S: Final = 180.0
 #: A restore write that does not read back is retried after these delays (s), then given up.
 RESTORE_RETRY_S: Final = (30.0, 60.0, 120.0, 300.0, 600.0)
 RESTORE_ATTEMPTS: Final = len(RESTORE_RETRY_S)
+#: A role whose restore writes the plant did not take have reached the day's writes for a setting
+#: (`BrandControl.write_cap`: 96, Deye 48, Tesla 24) is from then on tried once in this long only (s), a single write
+#: each time, for as long as it takes: a register that may be kept in flash, or a cloud command that may be billed,
+#: is not written hundreds of times a day for a plant that takes nothing. Never the fuse's own sends
+#: (`HandBack._hurry`), an unload's hand-back or a restart's.
+RESTORE_PACED_S: Final = 3600.0
 #: A restore given up after every retry is tried again this often while the control is blocked (s): Remote EMS or a
 #: limit left set must not wait for a restart.
 BLOCKED_RESTORE_S: Final = 900.0

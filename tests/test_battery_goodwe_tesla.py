@@ -671,9 +671,13 @@ def test_every_other_recipe_keeps_the_quick_tests_timing_and_ten_minutes() -> No
     from custom_components.spotnav.battery.commands import CONTROLS  # noqa: PLC0415
 
     for control in CONTROLS:
-        if control is not TESLA_CONTROL:
+        if control not in (TESLA_CONTROL, GOODWE_CONTROL):
             assert not control.slow and quick_for(control) == Timing.quick(), control.brand
             assert control.test_total_s is None, control.brand
+    # GoodWe: the quick test's settle and readings, with a command's wait that covers its re-arm.
+    timing = quick_for(GOODWE_CONTROL)
+    assert not GOODWE_CONTROL.slow and timing.command_timeout_s >= GOODWE_CONTROL.rearm_s + 4 * READBACK_DEADLINE_S
+    assert replace(timing, command_timeout_s=Timing.quick().command_timeout_s) == Timing.quick()
 
 
 def test_a_fixed_charge_that_does_not_fit_is_not_applicable_and_the_test_still_passes_without_a_charge() -> None:
@@ -706,7 +710,10 @@ def test_the_hardware_tests_deadline_is_the_slow_recipes_own_and_ten_minutes_for
         return runner._max_test()
 
     assert deadline(TESLA_CONTROL) == timedelta(minutes=75)
-    assert deadline(GOODWE_CONTROL) == hardware_test.MAX_TEST == timedelta(minutes=10)
+    assert deadline(GOODWE_CONTROL) == timedelta(minutes=60)
+    from custom_components.spotnav.battery.commands import SOLAREDGE_CONTROL  # noqa: PLC0415
+
+    assert deadline(SOLAREDGE_CONTROL) == hardware_test.MAX_TEST == timedelta(minutes=10)
 
 
 def test_a_charge_step_not_applicable_shows_as_skipped_and_leaves_the_test_passed() -> None:
@@ -744,3 +751,121 @@ def test_a_restore_that_did_not_hold_is_written_again_near_the_fuse_a_few_times(
     battery.states["reserve"] = "20"
     _now, results = run(executor, battery, now, 2, "self_consume")
     assert executor.state.phase == "idle" and events(results, "unblocked")
+
+
+# --- GoodWe: no new action while a hand-back is watched ------------------------------------------------------------
+
+
+def _goodwe_held_and_handed_back() -> tuple[Executor, _Fake, datetime, str]:
+    """A hold whose hand-back Home Assistant echoed: the depth reads 80 again and is watched."""
+    executor, battery = _goodwe(capacity_kwh=10.0)
+    now, _results = run(executor, battery, T0, 12, "hold")
+    own = battery.states["depth_of_discharge"]
+    assert executor.state.phase == "active" and own != "80"
+    now, results = run(executor, battery, now, 13, "self_consume")
+    assert written(results) == [("depth_of_discharge", 80.0)] and executor.state.phase == "idle"
+    assert "depth_of_discharge" in executor.state.settle
+    return executor, battery, now, own
+
+
+def test_goodwe_starts_nothing_new_while_its_hand_back_is_watched() -> None:
+    assert GOODWE_CONTROL.rearm_s == GOODWE_CONTROL.settle_s == TESLA_CONTROL.rearm_s == 900.0
+    executor, battery, now, _own = _goodwe_held_and_handed_back()
+    # Two minutes and a little after the hand-back, where any other recipe starts again.
+    now, results = run(executor, battery, now + timedelta(seconds=REARM_S), 6, "grid_charge", 2.0)
+    assert written(results) == [] and executor.state.phase == "idle" and executor.state.settle
+    # Once the watch is over the charge starts.
+    _now, results = run(executor, battery, now + timedelta(seconds=GOODWE_CONTROL.settle_s), 12, "grid_charge", 2.0)
+    assert executor.state.phase == "active" and ("operation_mode", "eco_charge") in written(results)
+
+
+def test_a_goodwe_restore_the_inverter_did_not_keep_is_written_again_though_a_charge_is_asked_for() -> None:
+    executor, battery, now, own = _goodwe_held_and_handed_back()
+    now, results = run(executor, battery, now + timedelta(seconds=REARM_S), 6, "grid_charge", 2.0)
+    assert written(results) == []
+    battery.states["depth_of_discharge"] = own  # a reload shows what the inverter really holds: SpotNav's depth
+    _now, results = run(executor, battery, now, 8, "grid_charge", 2.0)
+    assert written(results) == [("depth_of_discharge", 80.0)] and battery.states["depth_of_discharge"] == "80"
+    assert [event["attempt"] for event in events(results, "restore_not_held")] == [1]
+    assert executor.state.restore_values == {} and not (executor.state.blocked or "").startswith("changed_outside")
+
+
+@dataclass
+class _Reverting(_Fake):
+    """GoodWe's entities echo a write at once. With `kept` false the inverter did not keep a hand-back: `undo_s`
+    later (a reload) the entity shows SpotNav's value again."""
+
+    kept: bool = True
+    undo_s: float = 600.0
+    now: datetime = T0
+    undo: list[tuple[datetime, str, str]] = field(default_factory=list)
+
+    def apply(self, op):  # type: ignore[no-untyped-def]
+        before = self.states.get(op.role)
+        taken = super().apply(op)
+        if op.restore and not self.kept and before is not None and before != self.states.get(op.role):
+            self.undo.append((self.now + timedelta(seconds=self.undo_s), op.role, before))
+        return taken
+
+    def tick(self, now: datetime) -> None:
+        self.now = now
+        for row in list(self.undo):
+            if row[0] <= now:
+                self.states[row[1]] = row[2]
+                self.undo.remove(row)
+
+
+def _goodwe_hardware_test(kept: bool) -> tuple[dict[str, str | None], float, Executor, _Reverting]:
+    """The hardware test's modes on GoodWe's fake: the outcomes, the minutes to the test's end, and the plant 20
+    minutes after it."""
+    executor = Executor(GOODWE_CONTROL)
+    battery = _Reverting(GOODWE_CONTROL, dict(GOODWE_STATES), soc_pct=42.7, rated_kw=5.0, capacity_kwh=13.5, kept=kept)
+    now = T0
+    verification = Verification(
+        executor, now, firmware="x", timing=quick_for(GOODWE_CONTROL), stop_on_fail=True,
+        charge_soc_max_pct=TEST_CHARGE_SOC_MAX_PCT,
+    )
+    capability = Capability(rated_charge_kw=5.0, rated_discharge_kw=5.0)
+    failed: tuple[str, ...] = ()
+    done_at: datetime | None = None
+    for _ in range(8000):
+        battery.tick(now)
+        state = executor.state
+        battery.action = state.action if state.phase == "active" else None
+        battery.rate_kw = state.rate_kw
+        sample = Sample(battery.power_kw(battery.action, battery.rate_kw), 5.0, battery.soc_pct, 2.0)
+        if verification.done:
+            done_at = done_at or now
+            result = executor.step(inputs(battery, now, None, failed=failed, headroom_a=40.0, charge_phases=1))
+        else:
+            action, rate = verification.command(now, sample, 10.0)
+            result = executor.step(
+                inputs(battery, now, action, rate, failed=failed, house_deficit_kw=2.0, headroom_a=40.0, charge_phases=1)
+            )
+            verification.after(now, result, sample, capability)
+        failed = tuple(op.role for op in result.ops if not battery.apply(op))
+        now += TICK
+        if done_at is not None and now - done_at > timedelta(minutes=20):
+            break
+    assert done_at is not None
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    return outcomes, (done_at - T0).total_seconds() / 60.0, executor, battery
+
+
+def test_a_goodwe_hardware_test_waits_for_each_re_arm_and_passes_within_its_deadline() -> None:
+    outcomes, minutes, executor, battery = _goodwe_hardware_test(kept=True)
+    assert outcomes == {"hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"}
+    assert 2 * GOODWE_CONTROL.rearm_s < minutes * 60.0 < GOODWE_CONTROL.test_total_s - 600.0
+    assert battery.states == GOODWE_STATES and executor.state.phase == "idle"
+    assert hardware_test_passed(
+        {"modes": {name: {"outcome": outcome} for name, outcome in outcomes.items()}}, supported_modes(GOODWE_CONTROL)
+    )
+
+
+def test_a_goodwe_hardware_test_whose_hand_backs_the_inverter_did_not_keep_does_not_pass() -> None:
+    outcomes, _minutes, executor, battery = _goodwe_hardware_test(kept=False)
+    assert not hardware_test_passed(
+        {"modes": {name: {"outcome": outcome} for name, outcome in outcomes.items()}}, supported_modes(GOODWE_CONTROL)
+    )
+    # Never left as a pass with the forced charge still set: blocked until the values read as found again.
+    assert (executor.state.blocked or "").startswith("restore_not_held")

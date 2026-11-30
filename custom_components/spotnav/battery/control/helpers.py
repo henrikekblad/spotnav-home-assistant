@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.core import State
 
-from ..commands import BrandControl, Expiry, answered
+from ..commands import BrandControl, Expiry, answer_seen, answered
 from ..plan_model import ACTION_GRID_CHARGE
 
 
@@ -38,6 +38,17 @@ def _state_of(control: BrandControl, name: str, state: State | None) -> str | No
         # Read back from its parts too (`commands.Role.parts`), which only the registry lookup finds: no evidence.
         return None
     return answered(role, state.state, state.attributes)
+
+
+def _answer_seen(control: BrandControl, name: str, state: State | None) -> bool:
+    """Whether a stored control's state carries the device's answer to a request (`commands.answer_seen`)."""
+    if state is None:
+        return False
+    try:
+        role = control.role(name)
+    except KeyError:
+        return False
+    return answer_seen(role, state.attributes)
 
 
 def _card_refusal(refusal: str | None) -> str | None:

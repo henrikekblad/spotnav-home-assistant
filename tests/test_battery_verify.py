@@ -5,7 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from custom_components.spotnav.battery.commands import CONTROLS, SIGENERGY_CONTROL, SOLAREDGE_CONTROL, BrandControl
 from custom_components.spotnav.battery.executor import Executor
@@ -34,8 +37,11 @@ def _verify(
     executor: Executor, battery: FakeBattery, *, looks: int = 400, house_kw: float = 2.0,
     modes: tuple[str, ...] | None = None, headroom: Callable[[str | None], float] = lambda _mode: 20.0,
     quick: bool = False, capability: Capability = _RATED, cap_kw: float | None = None,
+    start: datetime = T0, local: tzinfo | None = None,
 ) -> Verification:
-    now = T0
+    """`local`: the looks' times are given as that zone's local ones, ten real seconds apart from `start`."""
+    real = start
+    now = real if local is None else real.astimezone(local)
     verification = Verification(
         executor, now, firmware="V100R001C21SPC117", modes=modes,
         timing=Timing.quick() if quick else None, stop_on_fail=quick,
@@ -60,7 +66,8 @@ def _verify(
         battery.action = state.action if state.phase == "active" else None
         battery.rate_kw = state.rate_kw
         verification.after(now, result, sample, capability)
-        now += TICK
+        real += TICK
+        now = real if local is None else real.astimezone(local)
         if verification.done and state.phase in ("idle", "blocked") and not result.ops:
             break
     return verification
@@ -397,7 +404,7 @@ def test_the_hardware_test_s_charge_step_is_tried_up_to_98_percent_and_a_short_o
 
 def _expiry_run(
     *, fallback_after_s: float | None, window_s: float = 60.0, renew_s: int = 20, silent_headroom_a: float = 20.0,
-    charge_in_silence: bool = False, looks: int = 400,
+    charge_in_silence: bool = False, looks: int = 400, start: datetime = T0, local: tzinfo | None = None,
 ) -> tuple[Verification, Executor, list[dict]]:
     """A SolarEdge hold whose command timeout is a 60 s dead-man SpotNav renews every 20 s (a recipe made up for the
     test: SolarEdge's own is 1800 s and never tried), with a plant that leaves the hold `fallback_after_s` after the
@@ -410,16 +417,17 @@ def _expiry_run(
     control = replace(SOLAREDGE_CONTROL, expiry=expiry)
     executor = Executor(control)
     battery = FakeBattery(control, dict(SOLAREDGE_STATES))
-    now = T0
+    real = start
+    now = real if local is None else real.astimezone(local)
     verification = Verification(executor, now, firmware="V1", modes=("hold", "expiry"), expiry=expiry)
     capability = Capability(rated_charge_kw=10.0, rated_discharge_kw=10.0)
     house_kw = 2.0
     silent_at: datetime | None = None
-    last_write = now
+    last_write = real
     probes: list[dict] = []
     for _ in range(looks):
         power = battery.power_kw(battery.action, battery.rate_kw)
-        if silent_at is not None and fallback_after_s is not None and (now - last_write).total_seconds() >= fallback_after_s:
+        if silent_at is not None and fallback_after_s is not None and (real - last_write).total_seconds() >= fallback_after_s:
             power = -house_kw  # back in its own mode: the battery covers the house
         if silent_at is not None and charge_in_silence:
             power = 1.5
@@ -439,11 +447,12 @@ def _expiry_run(
         for op in result.ops:
             battery.apply(op)
             if op.role in expiry.renewed_roles:
-                last_write = now
+                last_write = real
         state = executor.state
         battery.action = state.action if state.phase == "active" else None
         verification.after(now, result, sample, capability)
-        now += TICK
+        real += TICK
+        now = real if local is None else real.astimezone(local)
         if verification.done and state.phase in ("idle", "blocked") and not result.ops:
             break
     return verification, executor, probes
@@ -535,3 +544,63 @@ def test_a_recipe_without_a_grid_charge_skips_the_charge_step_and_its_routine_ne
     # Without the recipe's modes the routine would keep trying the charge (every other brand: unchanged).
     assert modes_to_run(report) == ("charge",)
     assert supported_modes(SIGENERGY_CONTROL) >= {"hold", "charge", "discharge_house", "normal"}
+
+
+# --- the routine's own times over a change of the local hour ----------------------------------------------------------
+
+STOCKHOLM = ZoneInfo("Europe/Stockholm")
+#: The hour changes at 01:00 UTC on both days; the night before is the ordinary one.
+AUTUMN = datetime(2027, 10, 31, 1, 0, tzinfo=timezone.utc)
+SPRING = datetime(2027, 3, 28, 1, 0, tzinfo=timezone.utc)
+NIGHTS = pytest.mark.parametrize(
+    "edge", [AUTUMN - timedelta(days=1), AUTUMN, SPRING], ids=["an_ordinary_night", "autumn", "spring"]
+)
+
+
+@NIGHTS
+@pytest.mark.parametrize("before_s", [15, 45, 125])
+def test_a_test_run_over_the_change_of_the_hour_takes_as_long_and_ends_as_on_any_night(
+    edge: datetime, before_s: int
+) -> None:
+    # Started so that the change falls in one step or another: every settle, reading gap and time allowed for a
+    # command is real time.
+    battery = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES))
+    executor = Executor(SIGENERGY_CONTROL)
+    start = edge - timedelta(seconds=before_s)
+    verification = _verify(executor, battery, quick=True, looks=2000, start=start, local=STOCKHOLM)
+    assert _outcomes(verification) == {
+        "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored",
+    }
+    assert verification.finished_at is not None
+    took = verification.finished_at.astimezone(timezone.utc) - start
+    plain = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES))
+    usual = _verify(Executor(SIGENERGY_CONTROL), plain, quick=True, looks=2000)
+    assert usual.finished_at is not None and took == usual.finished_at - T0, "as long as on any night"
+    assert battery.states == plain.states and executor.state.phase == "idle"
+
+
+@NIGHTS
+def test_a_dead_man_is_timed_in_real_seconds_over_the_change_of_the_hour(edge: datetime) -> None:
+    # The silence begins a little before the change and the plant falls back 55 real seconds after the last write.
+    verification, executor, _looks = _expiry_run(
+        fallback_after_s=55.0, start=edge - timedelta(seconds=100), local=STOCKHOLM
+    )
+    row = verification.report()["modes"]["expiry"]
+    assert row["outcome"] == "obeyed" and 55.0 <= row["fallback_s"] <= 65.0
+    assert executor.state.phase == "idle" and executor.state.blocked is None
+
+
+@NIGHTS
+def test_a_dead_man_that_never_acts_is_given_up_after_its_window_over_the_change_of_the_hour(edge: datetime) -> None:
+    verification, _executor, looks = _expiry_run(
+        fallback_after_s=None, start=edge - timedelta(seconds=100), local=STOCKHOLM
+    )
+    assert _outcomes(verification)["expiry"] == "ignored"
+    assert 6 <= sum(look["probe"] for look in looks) <= 10, "60 s and its margin, not an hour more or none"
+
+
+def test_the_routines_times_read_as_the_local_ones_given() -> None:
+    battery = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES))
+    start = datetime(2027, 6, 1, 10, 0, tzinfo=timezone.utc)
+    verification = _verify(Executor(SIGENERGY_CONTROL), battery, quick=True, looks=2000, start=start, local=STOCKHOLM)
+    assert verification.report()["started_at"] == "2027-06-01T12:00:00+02:00"

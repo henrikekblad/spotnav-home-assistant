@@ -81,6 +81,7 @@ from homeassistant.util import dt as dt_util
 
 from .battery.gate import mode_verdict
 from .const import DOMAIN
+from .core.clock import fixed_offset
 from .texts import language_of
 
 if TYPE_CHECKING:
@@ -315,7 +316,7 @@ class HardwareTest:
         self._told: tuple[str, ...] = ()
         #: When this runner loaded its store (`LOAD_GRACE`), and whether a wait began or ended since (written at the
         #: unload).
-        self._loaded_at = dt_util.now()
+        self._loaded_at = fixed_offset(dt_util.now())
         self._wait_touched = False
         self._unsubscribe: Any = None
         self._closed = False
@@ -601,7 +602,7 @@ class HardwareTest:
         _LOGGER.info("SpotNav hardware test: started (%s)", ", ".join(f"{k}: {v or 'runs'}" for k, v in parts.items()))
         if parts.get("battery", "absent") is None:
             # Held from now until the run's end, by any path (`_async_run`'s `finally`), and never past the deadline.
-            self._hold().begin(now + self._max_test() + HOLD_SLACK)
+            self._hold().begin(fixed_offset(now) + self._max_test() + HOLD_SLACK)
         try:
             self._task = self.hass.async_create_background_task(self._async_run(now), f"{DOMAIN} hardware test")
         except BaseException:
@@ -726,7 +727,8 @@ class HardwareTest:
         return MAX_TEST + max(DEADMAN_EXTRA, long_extra)
 
     async def _async_run(self, started: datetime) -> None:
-        deadline = started + self._max_test()
+        # Counted in real time: a local time added to runs an hour long or short over a change of the local hour.
+        deadline = fixed_offset(started) + self._max_test()
         running = self._running
         assert running is not None
         parts: dict[str, str | None] = running["parts"]
@@ -841,8 +843,12 @@ class HardwareTest:
             self._running["heat"] = heat.test_view()
 
     async def _async_hand_back(self, why: str) -> None:
+        # At an unload (Home Assistant stops, the site reloads) the battery is told so: nothing looks after it, so a
+        # step's write still awaited is written over at once (`HandBack._unload_at_once`) instead of waited for,
+        # which would use up most of the stop's time. A person's stop waits for the write to show, as before.
+        reason = "unload" if self._unloading else f"hardware_test_{why}"
         with contextlib.suppress(Exception):
-            await self.site.battery_control.async_hardware_test_stop(f"hardware_test_{why}")
+            await self.site.battery_control.async_hardware_test_stop(reason)
         with contextlib.suppress(Exception):
             self.site.heat_control.async_test_stop(why)
 

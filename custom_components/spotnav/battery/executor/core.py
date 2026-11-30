@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ...core.clock import stamp_after_step_back
+from ...core.clock import fixed_offset, stamp_after_step_back
 from ..commands import WATCHDOG_S, BrandControl, Native
 from ..learned import SOURCE_LEARNED
 from ..ledger import Ledger
@@ -89,6 +89,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: In this look a near fuse ends a hurried hand-back's wait for a first reading after a restart
         #: (`HandBack._hurry`, `_command_unread`, `_restore_unread`); never kept from one look to the next.
         self._fuse_blind = False
+        #: After a restart, the roles read by the device's answer that the hand-back writes back whatever they read
+        #: (`HandBack._answers_lost`), until it ends; not stored: the next restart finds them again.
+        self.answers_lost: tuple[str, ...] = ()
         self._absent: frozenset[str] = frozenset()
         #: When a hold's surplus follow last raised its limit (`_follow_surplus`); not stored, and cleared on entering,
         #: on a change of action and on a hand-back, like the per-phase raise (`ExecState.phase_raised_at`).
@@ -171,6 +174,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
     # --- one look ---
 
     def step(self, inputs: ExecInputs) -> StepResult:
+        # Every wait is counted in real time: the shell's local time would count an hour too much or too little over
+        # a change of the local hour (`fixed_offset`). The day and the times logged and stored stay the local ones.
+        inputs = replace(inputs, now=fixed_offset(inputs.now))
         now = inputs.now
         released = stamp_after_step_back(self.state.released_at, now, self.rearm_s)
         if released != self.state.released_at:
@@ -189,6 +195,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         if self.state.day != today:
             self.state = replace(
                 self.state, day=today, writes_today=0, setpoint_writes_today=0, renewals_today=0, lapses_today=0,
+                # A role still not handed back that was down to one try an hour stays so over midnight (a new day
+                # must not bring a new day's worth of writes to a plant that takes none); every other count ends.
+                restore_misses={
+                    name: row for name, row in self.state.restore_misses.items()
+                    if name in self.state.entities and self._restore_spent(name)
+                },
             )
             if self.state.phase == "blocked" and self.state.blocked == "daily_write_cap" and not self.state.holds_snapshot:
                 self.state = replace(self.state, phase="idle", blocked=None)
@@ -209,7 +221,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 or (now - state.released_at).total_seconds() >= max(BLOCKED_RESTORE_S, self.control.restore_retry_s or 0.0)
             )
         ):
-            events += self._begin_restore(now, "restore_again")
+            # Not the roles tried once an hour only (`restore_paced`): they stay given up through this try, and with
+            # none other left nothing is tried.
+            paced = self.restore_paced(now)
+            if len(paced) < len(state.unrestored):
+                events += self._begin_restore(now, "restore_again")
+                self.state = replace(self.state, unrestored=paced)
         events += self._settle(inputs)
         events += self._late(inputs)
         self._retaken(inputs)
@@ -222,6 +239,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._fuse_blind = False
         hurried, hurry_events = self._hurry(inputs)
         events += hurry_events
+        self._unload_at_once(inputs)
         if probing and self.state.phase == "restoring" and (self.state.blocked or "").startswith(_PROBE_UNBLOCKED):
             # Handed back in the expiry test's silence for what the plant did after nothing more was written: that is
             # the test's to judge, never a lasting block of the control (the hand-back itself goes on).
@@ -259,6 +277,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # before a later one: a charge lowered for the fuse does not wait for the disk.
             persist_first = True
         if not ops:
+            self._unload_idle_done(inputs)
             events += self._finish(inputs)
         return StepResult(self.state, tuple(ops), tuple(events), persist_first)
 
