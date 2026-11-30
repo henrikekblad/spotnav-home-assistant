@@ -13,8 +13,8 @@ from .. import gate, optin
 from ..commands import FOLLOWS_MAX, NORMAL, control_for
 from ..executor import restore_order, Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
-from ...notifications.safety import BATTERY_CASES, CASE_BATTERY_CONTACT, CASE_BATTERY_STOP, SafetyCase
-from ..plan_model import ACTION_GRID_CHARGE, DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
+from ...notifications.safety import SafetyCase
+from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
 from .const import (
     NEED_HARDWARE_TEST_FIRST,
@@ -22,8 +22,8 @@ from .const import (
     NEED_RESTORE_BY_HAND,
     NEED_TESTER_SIGNUP,
     ORPHANED,
-    RESTORE_TOLD_TRIES,
 )
+from . import safety
 from .helpers import _float
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -185,28 +185,11 @@ class Status:
         lost with the battery still answering: the charge is stopped at once), or where the plant's own import limit
         guards the fuse. A command left alone because its own role does not read (`Claims._command_unread`, a
         recipe with a lease) has ended by its own expiry and is not told either. No notice can be sent if Home Assistant itself stops."""
-        executor = self.executor
-        if executor is None:
-            return []
-        state = executor.state
-        if state.action != ACTION_GRID_CHARGE or state.phase not in ("restoring", "blocked"):
-            return []
-        stop = state.phase == "blocked" and bool(state.unrestored)
-        contact = state.phase == "restoring" and any(
-            attempts >= RESTORE_TOLD_TRIES for attempts, _at in state.retries.values()
-        )
-        if not stop and not contact:
-            return []
-        options = self.options()
-        cap = self._charge_limits(now, options, phased=executor.control.phased)[0]
-        if self._cap_rule(options, cap, False, None) != "accepted":
-            return []
-        return [SafetyCase(CASE_BATTERY_STOP if stop else CASE_BATTERY_CONTACT)]
+        return safety.cases(self, now)
 
     def _safety_view(self) -> list[dict[str, Any]]:
         """The battery's safety cases standing now, with the words the phones got (`SafetyNotice.view`)."""
-        notice = getattr(self.site, "safety_notice", None)
-        return [] if notice is None else notice.view(codes=BATTERY_CASES)
+        return safety.view(self)
 
     def _restore_by_hand(self) -> str | None:
         """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and

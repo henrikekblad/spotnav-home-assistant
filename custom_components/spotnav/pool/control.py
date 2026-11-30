@@ -1312,8 +1312,13 @@ class PoolSpaControl:
             self.sauna.unverified(now, self._deadline_block(config.sauna)),
             self.pool.unverified(now, self._pool_block(config.pool)),
             self.spa.unverified(now, self._deadline_block(config.spa)),
-            *(item.part.unverified(now, item.part.own_config()) for item in self.former),
         ]
+        for item in self.former:
+            part = item.part
+            if isinstance(part, PoolPart):
+                found.append(part.unverified(now, part.own_config()))
+            else:
+                found.append(part.unverified(now, part.own_config()))
         self._unverified = tuple(case for case in found if case is not None)
 
     def safety_cases(self, _now: datetime) -> tuple[SafetyCase, ...]:
