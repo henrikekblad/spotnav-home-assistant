@@ -6,10 +6,11 @@
 // * The parts are legend toggles (pressed: drawn), each with its period sum; the headline is the sum of the parts
 //   drawn. Which are hidden is remembered per card in this browser, guarded like the chart preferences.
 // * Before SpotNav controls the battery (test, or the battery's own optimiser), the battery has two parts of its own
-//   in place of SpotNav's: what the battery's own control earned (`own`, counted in the headline: it is money the
-//   house got) and, beside it in a lane of its own and hatched, what SpotNav's plan would have earned on the same days
-//   (`would`, never in the headline: nothing was done). The plan's figure is the nightly review's, a whole day's, so a
-//   day's hours have the battery's own bars and the plan's figure in words.
+//   in place of SpotNav's: what the battery's own control saved against no battery (`own`, the nightly review's,
+//   the same measure as "batteriet sparade", over the reviewed days with their count; counted in the headline: it is
+//   money the house got) and, beside it in a lane of its own and hatched, what SpotNav's plan would have saved on the
+//   same days (`would`, never in the headline: nothing was done). Both are a whole day's, so a day's hours have the
+//   battery's trade before losses as bars, the day's total is the saving, and a note says so.
 // * Where the nightly reviews value the sun, the sun has a part of its own (`sun`): the same figure as Details → Money's
 //   (each reviewed day's `sun_value`: the sun's energy the house used at the price then, plus what was sold). It is
 //   money the house got, so it is in the headline, but it is not SpotNav's doing. On a battery site it is a whole
@@ -160,7 +161,13 @@ export function earnLegend(
     swatch.setAttribute("aria-hidden", "true");
     const total = partTotal(answer, part);
     const words = translate(language, PART_WORDS[part]);
-    button.append(swatch, element(doc, "span", undefined, total === null ? words : `${words} ${money(total)}`));
+    let said = total === null ? words : `${words} ${money(total)}`;
+    // The battery's own saving counts reviewed days only: a month or a year says over how many, as its period line.
+    const control = answer.own_control;
+    if (part === "own" && total !== null && control !== null && answer.period !== "day") {
+      said = translate(language, "house.periodLine.days", { part: said, days: String(control.days) });
+    }
+    button.append(swatch, element(doc, "span", undefined, said));
     button.addEventListener("click", () => {
       const next = new Set(hidden);
       if (!next.delete(part)) {
@@ -215,11 +222,13 @@ export function earnBars(input: EarnBarsInput): HTMLElement | null {
       lanes.push([{ series: "earn-would", value: bucket.would_battery }]);
       slots.push(1);
     }
-    // The battery's figure explained (what the maker's cash flow can be compared with) in place of its two parts,
-    // where the backend kept it; a charge-only hour says what it charged.
+    // The battery's figure explained (what the maker's cash flow can be compared with) in place of its parts that
+    // are that trade, where the backend kept it; a charge-only hour says what it charged. A month's or a year's own
+    // part is the saving against no battery, not the trade, so it is said beside it.
     const flow = bucket.battery_flow === null || !(drawn.includes("battery") || drawn.includes("own")) ? null : flowWords(language, bucket.battery_flow, money);
+    const day = answer.period === "day";
     const said = figures
-      .filter(([part]) => flow === null || (part !== "battery" && part !== "own"))
+      .filter(([part]) => flow === null || (part !== "battery" && (part !== "own" || !day)))
       .map(([part, value]) => `${translate(language, PART_WORDS[part])} ${money(value)}`);
     if (flow !== null) {
       said.unshift(flow);
@@ -259,15 +268,19 @@ export function earnNotes(language: Language, answer: HouseHistory, hidden: Read
     notes.push(translate(language, "house.earn.note.noHours"));
   }
   if (parts.includes("own")) {
+    // The battery's own part is the review's saving against no battery, a whole day's: a day's hours show its trade.
     const control = answer.own_control;
-    if (control !== null && control.would !== null) {
-      if (day) {
+    if (day && answer.buckets.some((bucket) => bucket.own_battery !== null)) {
+      notes.push(translate(language, "house.earn.note.ownHours"));
+    }
+    if (control === null) {
+      notes.push(translate(language, running && day ? "house.earn.note.ownTonight" : "house.earn.note.ownNone"));
+    } else if (day) {
+      if (control.would !== null) {
         notes.push(translate(language, "house.earn.note.wouldDay", { amount: money(control.would) }));
-      } else if (control.would_days < control.days) {
-        notes.push(translate(language, "house.earn.note.wouldDays", { reviewed: String(control.would_days), days: String(control.days) }));
       }
-    } else if (control !== null) {
-      notes.push(translate(language, running && day ? "house.earn.note.wouldTonight" : "house.earn.note.wouldNone"));
+    } else {
+      notes.push(translate(language, "house.earn.note.ownDays", { days: String(control.days) }));
     }
   }
   if (parts.includes("car")) {
