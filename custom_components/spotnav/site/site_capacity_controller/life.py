@@ -164,6 +164,7 @@ class Life(_Host):
             ("pool and spa", self.pool_spa.async_shutdown),
             ("grid sign", self._async_save_grid_sign),
             ("charger test hold", self.charger_test_hold.async_close),
+            ("safety notices", self.safety_notice.async_close),
         )
         for name, close in parts:
             try:

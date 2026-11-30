@@ -584,3 +584,21 @@ async def test_a_case_no_phone_is_set_to_hear_is_logged_once(hass: HomeAssistant
     for minutes in range(30):
         await world.look(_DAY + timedelta(minutes=minutes))
     assert caplog.text.count("no phone is set to be told of it") == 1
+
+
+async def test_a_save_pending_at_the_stop_is_written_and_nothing_comes_back_after_a_removal(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    world = await _world(hass)
+    world.cases = [_SPA]
+    await world.look(_DAY)  # told: a save is pending for a second
+    await world.notice.async_close()
+    assert hass_storage[store_key(_SITE)]["data"]["rows"], "written at the stop"
+    await SafetyNotice.async_remove_stored(hass, _SITE)
+    world.notice.update(_DAY + _MIN)  # a late look after the close writes nothing
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=10))
+    await hass.async_block_till_done()
+    assert store_key(_SITE) not in hass_storage

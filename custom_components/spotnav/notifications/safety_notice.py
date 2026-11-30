@@ -122,6 +122,8 @@ class SafetyNotice:
         self._backoff: dict[tuple[str, str], tuple[timedelta, datetime]] = {}
         self._timer: CALLBACK_TYPE | None = None
         self._closed = False
+        self._flushed = False
+        self._save_pending = False
 
     def tag(self, case: SafetyCase) -> str:
         return f"spotnav_site_{self._entry_id}_safety_{case.id}"
@@ -164,8 +166,24 @@ class SafetyNotice:
         """Forget the record when the site is removed."""
         await Store(hass, STORE_VERSION, store_key(entry_id)).async_remove()
 
+    def _stored(self) -> dict[str, Any]:
+        return {"rows": [row.stored() for row in self._rows.values()]}
+
     def _save(self) -> None:
-        self._store.async_delay_save(lambda: {"rows": [row.stored() for row in self._rows.values()]}, 1.0)
+        if self._flushed:
+            return  # closed: nothing may write the record again (a removal must not see it come back)
+        self._save_pending = True
+        self._store.async_delay_save(self._stored, 1.0)
+
+    async def async_close(self) -> None:
+        """Write a save still pending at the stop now (a store's own save cancels its delayed one), and write
+        nothing after it: an unload is followed by a load of a new instance, or by the record's removal."""
+        self.async_shutdown()
+        if self._flushed:
+            return
+        self._flushed = True
+        if self._save_pending:
+            await self._store.async_save(self._stored())
 
     def diagnostics(self) -> dict[str, Any]:
         return {
