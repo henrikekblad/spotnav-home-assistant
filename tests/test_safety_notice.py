@@ -554,3 +554,33 @@ async def test_the_hourly_limit_never_holds_back_an_urgent_cases_first_telling(h
     world.cases = [_SPA]
     await world.look(_DAY + _MIN)
     assert len(_sent(world.pixel)) == HOURLY_LIMIT + 1, "frost waited for room in the hour"
+
+
+async def test_an_app_woken_reads_the_telling_it_is_woken_for(hass: HomeAssistant, monkeypatch: Any) -> None:
+    """When it was told is in what the app reads as it wakes, not set after: an app that read the old one would post
+    its notice twice. Taken back where no app's wake-up was taken."""
+    seen: list[str | None] = []
+    state = {"up": True}
+
+    async def wake(_hass: HomeAssistant, refs: tuple[str, ...]) -> tuple[str, ...] | None:
+        seen.append(world.notice.view()[0]["told_at"])
+        return refs if state["up"] else None
+
+    monkeypatch.setattr("custom_components.spotnav.notifications.safety_notice.async_wake_refs", wake)
+    app = replace(_phone("mobile_app_pixel"), app=AppLink(key="a" * 64, push_ref="r" * 20, shows=("safety",)))
+    world = await _world(hass, app)
+    world.cases = [_SPA]
+    state["up"] = False
+    await world.look(_DAY)
+    assert seen == [_DAY.isoformat()] and world.notice.view()[0]["told_at"] is None, "not taken: not told"
+    state["up"] = True
+    await world.look(_DAY + RETRY)
+    assert seen[-1] == (_DAY + RETRY).isoformat() and world.notice.view()[0]["told_at"] == (_DAY + RETRY).isoformat()
+
+
+async def test_a_case_no_phone_is_set_to_hear_is_logged_once(hass: HomeAssistant, caplog: Any) -> None:
+    world = await _world(hass, _phone("mobile_app_pixel", events=("plan_at_risk",)))
+    world.cases = [_SPA]
+    for minutes in range(30):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert caplog.text.count("no phone is set to be told of it") == 1

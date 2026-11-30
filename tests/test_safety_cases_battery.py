@@ -368,3 +368,23 @@ async def test_the_case_ends_once_when_its_battery_or_plant_is_gone_from_the_reg
         if gone == "battery":
             battery = registry.async_get_or_create("sensor", "sigen", "battery_power_new", config_entry=plant)
     assert caplog.text.count("is gone from Home Assistant") == 2, "once each"
+
+
+async def test_a_watch_that_raises_anything_never_drops_the_steps_writes(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], caplog: Any
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    def broken(*_args: Any) -> None:
+        raise HomeAssistantError("a registry that cannot be read")
+
+    monkeypatch.setattr(safety_module, "watch", broken)
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage, main_fuse_a=20.0)
+    control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    _accept_ha_down(hass, site)
+    await _looks(control, dt_util.now(), 6)
+    assert control.executor.state.phase == "active" and control.executor.state.action == "grid_charge"
+    assert control._look_failures == {"safety_watch"}  # noqa: SLF001
+    # Said once per control (the site's own and this one), never at each step.
+    assert sum("the safety_watch failed" in r.getMessage() for r in caplog.records if r.levelname == "WARNING") <= 2
+    await control.async_stop()

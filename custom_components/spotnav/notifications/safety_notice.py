@@ -111,6 +111,8 @@ class SafetyNotice:
         self._failing: dict[str, str] = {}
         #: The sources whose cases are standing unchecked (logged once).
         self._unchecked: set[str] = set()
+        #: The cases standing with no phone set to be told of them (logged once).
+        self._nobody: set[str] = set()
         #: The cases a delivery is on its way for, and when one that nobody took may be tried again.
         self._busy: set[str] = set()
         self._retry_at: dict[str, datetime] = {}
@@ -263,10 +265,19 @@ class SafetyNotice:
         if joined:
             phones = tuple(phone for phone in phones if phone not in row.phones)
             refs = tuple(ref for ref in refs if _app(ref) not in row.apps)
+        if not phones and not refs:
+            # Nobody to tell: the card shows it, and it is tried at every look until a phone wants it.
+            if not joined and key not in self._nobody:
+                self._nobody.add(key)
+                _LOGGER.warning(
+                    "SpotNav site %s: %s: %s (no phone is set to be told of it; the card shows it)", self._entry_id,
+                    key, safety_text("en", case.code, case.name, case.unreachable, case.unchecked)[1],
+                )
+            return
+        self._nobody.discard(key)
         # A Companion service that raised waits out its back-off for this case.
         phones = tuple(phone for phone in phones if self._due(key, phone, now))
         if not phones and not refs:
-            # Nobody to tell: the card shows it, and it is tried at every look until a phone wants it.
             return
         first_urgent = case.code in URGENT and row.told_at is None
         if phones and not first_urgent and not self._within_limit(now):
@@ -312,7 +323,7 @@ class SafetyNotice:
                 else:
                     self._back_off(key, target, now)
             if refs:
-                woken = tuple(await async_wake_refs(self._hass, refs) or ())
+                woken = await self._async_wake(case, told_at, taken, refs)
         finally:
             self._busy.discard(key)
         if phones and not taken and now in self._sent:
@@ -336,6 +347,29 @@ class SafetyNotice:
         self._rows = told(self._rows, case, told_at, taken, [_app(ref) for ref in woken])
         self._save()
 
+    async def _async_wake(
+        self, case: SafetyCase, told_at: datetime | None, taken: list[str], refs: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """Wake the apps, with when it was told already in what they read (`view`): an app that read the telling
+        before would post its notice again once it changed. Taken back if neither a phone nor the relay took it."""
+        key = case.id
+        before = self._rows.get(key)
+        if before is not None:
+            self._rows = told(self._rows, case, told_at, taken)
+        woken: tuple[str, ...] = ()
+        try:
+            woken = tuple(await async_wake_refs(self._hass, refs) or ())
+        finally:
+            current = self._rows.get(key)
+            if not taken and not woken and before is not None and current is not None:
+                self._rows = {
+                    **self._rows,
+                    key: replace(
+                        current, told_at=before.told_at, told_code=before.told_code, told_unchecked=before.told_unchecked
+                    ),
+                }
+        return woken
+
     def _back_off(self, key: str, target: str, now: datetime) -> None:
         """A Companion service raised for this case: its next try waits twice as long as the last, up to an hour."""
         wait = self._backoff.get((key, target))
@@ -350,6 +384,7 @@ class SafetyNotice:
     def _clear(self, row: Row) -> None:
         _LOGGER.info("SpotNav site %s: %s no longer stands", self._entry_id, row.case.id)
         self._retry_at.pop(row.case.id, None)
+        self._nobody.discard(row.case.id)
         for pair in [pair for pair in self._backoff if pair[0] == row.case.id]:
             del self._backoff[pair]
         self._undelivered.discard(row.case.id)
