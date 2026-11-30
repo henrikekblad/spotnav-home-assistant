@@ -828,8 +828,8 @@
   },
   "own_control": {
     "days": 1,
-    "earned": 375.0,
-    "would": 475.0,
+    "earned": 400.0,
+    "would": 500.0,
     "would_days": 1
   },
   "period": "day",
