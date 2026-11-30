@@ -32,6 +32,7 @@
     "enable_entities": null,
     "enable_facts": null,
     "notes": [{"code": "ai_mode_back", "at": "2026-11-15T21:10:00+01:00"}],
+    "safety": [],
     "preheat": null,
     "trial": null,
     "grid_charge_cap": {

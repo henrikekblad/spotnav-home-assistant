@@ -476,6 +476,20 @@ class SiteCapacityController(
             notifier_of=self._notifier_of,
             recheck=self._tell_target_risk,
         )
+        # The safety notices (`notifications/safety_notice.py`): what each control cannot verify after its own retries.
+        from ...notifications.safety_notice import SafetyNotice  # noqa: PLC0415 - the notifier imports the planner
+
+        self.safety_notice = SafetyNotice(
+            hass,
+            entry_id,
+            {
+                "heat control": self.heat_control.safety_cases,
+                "water heater": self.water_heater_control.safety_cases,
+                "pool and spa control": self.pool_spa_control.safety_cases,
+                "battery control": self.battery_control.safety_cases,
+                "load balancing": self.unread_safety_cases,
+            },
+        )
         # A person's hardware test of the battery and the heat path (`hardware_test.py`), through their own engines;
         # never on a timer. Shut down first, before the battery and the heat control.
         self.hardware_test = HardwareTest(hass, self)

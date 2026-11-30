@@ -126,16 +126,20 @@ describe("the phones' listing", () => {
     expect(eventGroups(LOADS).map((group) => [group.key, group.events.length])).toEqual([
       ["charging", 8],
       ["pool", 1],
+      ["safety", 1],
     ]);
-    expect(eventGroups({ chargers: 0, pool: false, spa: true, sauna: true })).toEqual([{ key: "spa", events: ["plan_at_risk"] }]);
-    expect(eventGroups({ chargers: 0, pool: false, spa: false, sauna: true })).toEqual([{ key: "sauna", events: ["plan_at_risk"] }]);
-    expect(eventGroups({ chargers: 0, pool: false, spa: false, sauna: false })).toEqual([]);
+    const safety = { key: "safety", events: ["safety"] };
+    expect(eventGroups({ chargers: 0, pool: false, spa: true, sauna: true })).toEqual([{ key: "spa", events: ["plan_at_risk"] }, safety]);
+    expect(eventGroups({ chargers: 0, pool: false, spa: false, sauna: true })).toEqual([{ key: "sauna", events: ["plan_at_risk"] }, safety]);
+    // The safety notices are every site's: a protection SpotNav runs may be the battery's or a charger's.
+    expect(eventGroups({ chargers: 0, pool: false, spa: false, sauna: false })).toEqual([safety]);
+    expect(decodePhonesAnswer({ ...answer(), phones: [{ ...(answer().phones as object[])[0], events: ["plan_at_risk", "safety"] }] })).not.toBeNull();
   });
 
   it("summarises a phone as off, or how many of the shown events are on", () => {
     expect(phoneSummary("en", phone({ on: false }), LOADS)).toBe(translate("en", "settings.value.off"));
-    expect(phoneSummary("en", phone(), LOADS)).toBe("5 of 9 on");
-    expect(phoneSummary("en", phone(), { chargers: 0, pool: true, spa: true, sauna: false })).toBe("2 of 2 on");
+    expect(phoneSummary("en", phone(), LOADS)).toBe("5 of 10 on");
+    expect(phoneSummary("en", phone(), { chargers: 0, pool: true, spa: true, sauna: false })).toBe("2 of 3 on");
   });
 
   it("offers to join a Companion phone only with an app that has none, and back", () => {
@@ -242,6 +246,7 @@ describe("the Notifications section", () => {
     expect(Array.from(form.querySelectorAll<HTMLElement>("[data-value-group]")).map((node) => node.dataset["valueGroup"])).toEqual([
       "charging",
       "pool",
+      "safety",
       "chargers",
     ]);
     expect(form.querySelector("[data-phone-link]")).not.toBeNull();

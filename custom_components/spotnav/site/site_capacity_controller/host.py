@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from ...heat.water_heater_control import WaterHeaterControl
     from ...heat.zones_control import ZonesControl
     from ...loads.runtime import SwitchLoadShadow
+    from ...notifications.safety import SafetyCase
+    from ...notifications.safety_notice import SafetyNotice
     from ...notifications.site_notice import SiteNotice
     from ...pool.control import PoolSpaControl
     from ...pool.runtime import PoolSpaShadow
@@ -232,6 +234,7 @@ class SiteHost(Protocol):
     pool_spa_control: PoolSpaControl
     regulator_decisions: dict[str, RegulatorDecision]
     result: SiteCapacityResult
+    safety_notice: SafetyNotice
     shed_order: ShedOrder
     site_notice: SiteNotice
     solar_correction: SiteSolarCorrection
@@ -1220,6 +1223,9 @@ class SiteHost(Protocol):
         ...
 
     def target_quarter(self, now: datetime) -> bool:
+        ...
+
+    def unread_safety_cases(self, _now: datetime) -> list[SafetyCase]:
         ...
 
     @property

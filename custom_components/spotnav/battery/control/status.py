@@ -13,7 +13,7 @@ from .. import gate, optin
 from ..commands import FOLLOWS_MAX, NORMAL, control_for
 from ..executor import restore_order, Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
-from ...notifications.safety import CASE_BATTERY_CONTACT, CASE_BATTERY_STOP, SafetyCase
+from ...notifications.safety import BATTERY_CASES, CASE_BATTERY_CONTACT, CASE_BATTERY_STOP, SafetyCase
 from ..plan_model import ACTION_GRID_CHARGE, DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
 from .const import (
@@ -203,6 +203,11 @@ class Status:
             return []
         return [SafetyCase(CASE_BATTERY_STOP if stop else CASE_BATTERY_CONTACT)]
 
+    def _safety_view(self) -> list[dict[str, Any]]:
+        """The battery's safety cases standing now, with the words the phones got (`SafetyNotice.view`)."""
+        notice = getattr(self.site, "safety_notice", None)
+        return [] if notice is None else notice.view(codes=BATTERY_CASES)
+
     def _restore_by_hand(self) -> str | None:
         """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and
         the value to set by hand, in the hand-back's order (`restore_by_hand:<entity_id>=<value>|...`). It clears by
@@ -335,6 +340,7 @@ class Status:
             "device_id": self._settings_device(),
             "enable_entities": self.enable_entities(),
             "enable_facts": self.enable_facts(),
+            "safety": self._safety_view(),
             "notes": [dict(note) for note in self.notes],
             "preheat": self.preheat.status(self.facts),
             "trial": None if self.trial is None else self.trial.as_dict(),

@@ -70,8 +70,8 @@
     "safety.relay_lowered": "Värmepumpen är fortfarande sänkt längre än den ska: SpotNav kan inte återställa {name}. Återställ den för hand (av, eller dess normala värde) så att värmepumpen värmer som vanligt.",
     "safety.relay_raised": "Värmepumpen är fortfarande höjd längre än den ska: SpotNav kan inte återställa {name}. Återställ den för hand (av, eller dess normala värde).",
     "safety.relay_left": "SpotNav når inte längre ett relä som det har slutit: {name} har tagits bort eller bytts ut i Home Assistant, eller öppnar inte. Kontrollera att värmepumpens relä är öppet (av).",
-    "safety.battery_contact": "SpotNav tappade kontakten med batteriet eller elmätaren under en nätladdning och kan inte bekräfta att laddningen har stoppats. Stoppa laddningen i växelriktarens app och kontrollera att dess integration är igång.",
-    "safety.battery_stop": "SpotNav når inte batteriet för att stoppa nätladdningen. Stoppa laddningen i växelriktarens app.",
+    "safety.battery_contact": "SpotNav tappade kontakten med batteriet eller elmätaren under en nätladdning av husbatteriet och kan inte bekräfta att laddningen har stoppats. Stoppa laddningen i växelriktarens app och kontrollera att dess integration är igång.",
+    "safety.battery_stop": "SpotNav når inte batteriet för att stoppa nätladdningen av husbatteriet. Stoppa laddningen i växelriktarens app.",
     "safety.charger_unread": "{name}: SpotNav kan inte läsa laddarens ström, så laddningen hålls på lägsta ström eller är pausad. Kontrollera laddarens strömsensor och dess integration."
   },
   "add_charger": {

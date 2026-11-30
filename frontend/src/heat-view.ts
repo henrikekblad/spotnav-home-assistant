@@ -1237,7 +1237,15 @@ export function noteLines(language: Language, answer: HeatAnswer): { code: strin
         ? "heat.note.automation_blocks"
         : params["relay"] === true ? "heat.note.automation_relay" : "heat.note.automation_zone";
       out.push({ code: note.code, text: translate(language, key, { name, targets: targets.join(", ") }) });
+    } else if (note.code === "safety") {
+      // A protection that cannot be verified (`notifications/safety.py`), in the words the phones got.
+      if (typeof params["message"] === "string" && params["message"] !== "") {
+        out.push({ code: note.code, text: params["message"] });
+      }
     } else if (note.code === "water_heater_not_full") {
+      if (answer.notes.some((other) => other.code === "safety" && other.params["case"] === "legionella")) {
+        continue; // said by the safety note
+      }
       out.push({ code: note.code, text: translate(language, "heat.note.water_heater_not_full") });
     }
   }
@@ -1465,10 +1473,18 @@ function nowPanel(input: HeatRenderInput, answer: HeatAnswer, panel: HTMLElement
     line.dataset["line"] = "today";
     panel.append(line);
   }
+  const notes = noteLines(language, answer);
+  for (const note of notes.filter((item) => item.code === "safety")) {
+    // Shown in a box of fixed height too: something to act on now.
+    const line = element(doc, "p", `${H.note} ${C.entityWarning}`, note.text);
+    line.dataset["note"] = note.code;
+    line.setAttribute("role", "alert");
+    panel.append(line);
+  }
   if (boxed(input)) {
     return;
   }
-  for (const note of noteLines(language, answer)) {
+  for (const note of notes.filter((item) => item.code !== "safety")) {
     const line = element(doc, "p", `${H.note} ${C.muted}`, note.text);
     line.dataset["note"] = note.code;
     panel.append(line);

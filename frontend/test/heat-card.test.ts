@@ -1087,6 +1087,28 @@ describe("the zones and the water heater SpotNav controls", () => {
     expect(offered("waterHeater")).toEqual(["", heater]);
   });
 
+  it("shows a protection that cannot be verified as a warning, in the words the phones got, and decodes it", () => {
+    const value = answer("controlled.json");
+    const params = (kind: string, message: string) => ({ case: kind, key: kind, title: "SpotNav · Säkerhet", message, since: "2026-11-30T12:00:00+00:00", urgent: true });
+    const notes = [
+      { code: "safety", params: params("spa_frost", "Spabadets vatten är 10 °C eller kallare och värmen går inte igång.") },
+      { code: "safety", params: params("legionella", "Varmvattenberedaren har inte nått full värme på två dygn.") },
+      { code: "water_heater_not_full", params: { name: "Varmvattenberedare" } },
+      { code: "safety", params: { case: "later" } },
+    ];
+    const noted = { ...value, notes };
+    expect(decodeHeat(JSON.parse(JSON.stringify({ ...read("controlled.json"), notes }))).ok).toBe(true);
+    expect(noteLines("sv", noted)).toEqual([
+      { code: "safety", text: "Spabadets vatten är 10 °C eller kallare och värmen går inte igång." },
+      { code: "safety", text: "Varmvattenberedaren har inte nått full värme på två dygn." },
+    ]);
+    const shown = body(noted);
+    const lines = [...shown.querySelectorAll<HTMLElement>("[data-note='safety']")];
+    expect(lines.map((line) => line.getAttribute("role"))).toEqual(["alert", "alert"]);
+    expect(lines[0]!.textContent).toContain("Spabadets vatten");
+    expect(shown.querySelector("[data-note='water_heater_not_full']")).toBeNull();
+  });
+
   it("words the water heater's note", () => {
     const value = answer("controlled.json");
     const noted = { ...value, notes: [{ code: "water_heater_not_full", params: { name: "Varmvattenberedare" } }] };

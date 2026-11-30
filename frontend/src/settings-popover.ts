@@ -1016,7 +1016,7 @@ export class SiteSections {
       const editor = shell(doc, language, "battery-ha-down", handlers);
       editor.body.append(element(doc, "p", C.settingRowHelp, translate(language, "battery.haDown.text")));
       const list = element(doc, "ul", C.settingRowHelp);
-      for (const key of ["battery.haDown.worst", "battery.haDown.needs", "battery.haDown.without"] as const) {
+      for (const key of ["battery.haDown.worst", "battery.haDown.needs", "battery.haDown.without", "battery.haDown.notice"] as const) {
         list.append(element(doc, "li", undefined, translate(language, key)));
       }
       editor.body.append(list);
@@ -1406,6 +1406,13 @@ export class SiteSections {
     );
     if (admin && status.tester !== null) {
       section.append(...this.testerRow(status.tester));
+    }
+    for (const item of status.safety) {
+      // A grid charge that cannot be confirmed stopped (`notifications/safety.py`), in the words the phones got.
+      const line = element(doc, "p", C.entityWarning, item.message);
+      line.dataset["batterySafety"] = item.case;
+      line.setAttribute("role", "alert");
+      section.append(line);
     }
     const facts = this.factsNotice(status, admin);
     if (facts !== null) {

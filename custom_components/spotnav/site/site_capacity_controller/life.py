@@ -80,6 +80,8 @@ class Life(_Host):
         await self.water_heater_control.async_start()
         await self.site_notice.async_load()
         self.site_notice.async_start()
+        await self.safety_notice.async_load()
+        self.safety_notice.async_start()
         await self.pool_spa.async_start()
         await self.pool_spa_control.async_start()
         await self.hardware_test.async_load()
@@ -201,6 +203,7 @@ class Life(_Host):
             ("pool and spa", self.pool_spa.halt),
             ("pool and spa control", self.pool_spa_control.halt),
             ("combined notice", self.site_notice.async_shutdown),
+            ("safety notices", self.safety_notice.async_shutdown),
             ("house forecast", self.house_forecast.halt),
             ("sun review", self.sun_review.halt),
         )

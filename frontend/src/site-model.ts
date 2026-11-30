@@ -153,6 +153,8 @@ export interface BatteryStatus {
    * Assistant that does not send it yet. */
   enable_facts: { integration: string; entities: { entity_id: string; name: string }[]; needs: string[] } | null;
   notes: { code: string; at: string }[];
+  /** What cannot be verified of a grid charge now (`notifications/safety.py`), in the words the phones got. */
+  safety: { case: string; key: string; title: string; message: string; since: string; urgent: boolean }[];
   /** A cold battery whose own preheating is off (`off`) or whose switch is disabled in Home Assistant (`disabled`),
    * while SpotNav runs it; `null` otherwise, and from a Home Assistant that does not send it yet. */
   preheat: BatteryPreheat | null;
@@ -445,6 +447,7 @@ const STATUS: Spec = O({
   enable_entities: N(O({ integration: "string", entities: A(O({ entity_id: "string", name: "string" })) })),
   enable_facts: N(O({ integration: "string", entities: A(O({ entity_id: "string", name: "string" })), needs: A("string") })),
   notes: A(O({ code: "string", at: "string" })),
+  safety: A(O({ case: "string", key: "string", title: "string", message: "string", since: "string", urgent: "boolean" })),
   preheat: N(O({ code: "string", cell_c: N("number"), entity_id: "string", device_id: N("string") })),
   trial: "any",
   grid_charge_cap: GRID_CHARGE_CAP,
@@ -551,7 +554,7 @@ function decodeSiteBlock(raw: unknown): Site | null | undefined {
 
 /** The answer with the blocks a Home Assistant before them does not send read as `null` (the payload only grows):
  * `status.per_phase`, `status.plan_costs`, `status.preheat`, `status.enable_facts`, `status.battery_found` (`true`),
- * `status.battery_read_only` (`null`),
+ * `status.battery_read_only` (`null`), `status.safety` (none),
  * `status.grid_charge_cap.import_limit`, its `per_phase` (also absent for a brand without) and that block's
  * `entity_id`, `status.grid_charge_cap.ha_down`, `status.options.battery_control_accept_ha_down` (`false`),
  * `status.options.battery_wear_minor_per_kwh` and `status.plan_costs.wear_default_minor_per_kwh` (`null`),
@@ -579,6 +582,7 @@ function withLaterBlocks(raw: unknown): unknown {
       plan_costs: isPlain(costs) ? { wear_default_minor_per_kwh: null, ...costs } : (costs ?? null),
       preheat: block["preheat"] ?? null,
       enable_facts: block["enable_facts"] ?? null,
+      safety: block["safety"] ?? [],
       battery_found: block["battery_found"] ?? true,
       battery_read_only: block["battery_read_only"] ?? null,
       tester: block["tester"] ?? null,
