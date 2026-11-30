@@ -16,7 +16,9 @@ from custom_components.spotnav.notifications import safety
 from custom_components.spotnav.notifications.phone_store import PhoneStore
 from custom_components.spotnav.notifications.phones import AppLink, Phone
 from custom_components.spotnav.notifications.safety import CLEAR_AFTER, REMIND, Row, SafetyCase, step, told
-from custom_components.spotnav.notifications.safety_notice import HOURLY_LIMIT, RETRY, UNJUDGED_FOR, SafetyNotice, store_key
+from custom_components.spotnav.notifications.safety_notice import (
+    HOURLY_LIMIT, MAX_BACKOFF, RETRY, UNJUDGED_FOR, SafetyNotice, store_key,
+)
 from custom_components.spotnav.runtime import domain_data
 
 #: 2026-11-30 in Stockholm (UTC+1): 13:00, 23:30 and the next morning's 07:00.
@@ -259,7 +261,7 @@ async def test_the_app_is_woken_where_it_shows_safety_and_companion_is_used_wher
 
 async def test_the_hourly_limit_holds_a_case_back_until_there_is_room(hass: HomeAssistant) -> None:
     world = await _world(hass)
-    world.cases = [SafetyCase(safety.CASE_RELAY_LEFT, f"switch.r{n}", key=f"switch.r{n}") for n in range(HOURLY_LIMIT + 1)]
+    world.cases = [SafetyCase(safety.CASE_RELAY_RAISED, f"switch.r{n}", key=f"switch.r{n}") for n in range(HOURLY_LIMIT + 1)]
     world.notice.update(_DAY)
     await hass.async_block_till_done()
     assert len(_sent(world.pixel)) == HOURLY_LIMIT
@@ -395,9 +397,13 @@ async def test_a_case_is_told_only_once_a_phone_took_it(hass: HomeAssistant, cap
     assert len(calls) == 1 and world.notice.view()[0]["told_at"] is None, "not told: nobody took it"
     await world.look(_DAY + RETRY)
     await world.look(_DAY + 2 * RETRY)
-    assert len(calls) == 3 and caplog.text.count("no phone could be told of spa_frost") == 1
+    await world.look(_DAY + 3 * RETRY)
+    assert len(calls) == 3, "after RETRY, then twice as long"
+    assert caplog.text.count("no phone could be told of spa_frost") == 1
     state["up"] = True
-    at = _DAY + 3 * RETRY
+    at = _DAY + 7 * RETRY
+    await world.look(at - _MIN)
+    assert len(calls) == 3
     await world.look(at)
     assert len(calls) == 4 and world.notice.view()[0]["told_at"] == at.isoformat()
     await world.look(at + _MIN)
@@ -475,3 +481,49 @@ async def test_changed_words_no_phone_took_are_told_again_until_one_does(hass: H
     # And a row kept by the release before (no told_code) counts its own words as told.
     row = Row.from_stored({**world.notice._rows["battery"].stored(), "told_code": None})  # noqa: SLF001
     assert row is not None and row.told_code == safety.CASE_BATTERY_STOP
+
+
+async def test_a_phone_that_keeps_failing_backs_off_is_logged_once_and_does_not_use_up_the_limit(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    """A Companion service that raises for hours: tried after 5 minutes, then twice as long each time up to an hour,
+    said once in the log, and its tries never count toward the hourly limit, so a new case to a working phone goes at
+    once."""
+    world = await _world(
+        hass,
+        _phone("mobile_app_broken", events=("charger_unread",), chargers=("garage",)),
+        _phone("mobile_app_pixel", events=("safety",)),
+    )
+    calls: list[Any] = []
+
+    async def broken(call: Any) -> None:
+        calls.append(call)
+        raise HomeAssistantError("the phone's service is gone")
+
+    hass.services.async_register("notify", "mobile_app_broken", broken)
+    world.cases = [SafetyCase(safety.CASE_CHARGER_UNREAD, "Garage", key="garage", charger="garage")]
+    for minutes in range(0, 59):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert len(calls) == 4, "at 0, 5, 15 and 35 minutes"
+    world.other = [_HEATER]
+    await world.look(_DAY + 59 * _MIN)
+    assert len(_sent(world.pixel)) == 1, "held back by the failing phone's tries"
+    for minutes in range(60, 6 * 60):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    tries = len(calls)
+    assert tries <= 4 + 5 + 1, "no more often than hourly"
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert sum("mobile_app_broken could not be told of charger_unread:garage" in line for line in warnings) == 1
+    assert not any("SpotNav could not notify" in line for line in warnings)
+    assert sum("cannot read the charger's current" in line for line in warnings) == 1, "the case's words once"
+    assert MAX_BACKOFF == timedelta(hours=1)
+
+
+async def test_the_hourly_limit_never_holds_back_an_urgent_cases_first_telling(hass: HomeAssistant) -> None:
+    world = await _world(hass)
+    world.other = [SafetyCase(safety.CASE_RELAY_RAISED, f"switch.r{n}", key=f"switch.r{n}") for n in range(HOURLY_LIMIT)]
+    await world.look(_DAY)
+    assert len(_sent(world.pixel)) == HOURLY_LIMIT
+    world.cases = [_SPA]
+    await world.look(_DAY + _MIN)
+    assert len(_sent(world.pixel)) == HOURLY_LIMIT + 1, "frost waited for room in the hour"

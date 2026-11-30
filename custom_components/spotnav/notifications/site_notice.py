@@ -136,13 +136,16 @@ def _key(item: Mapping[str, Any]) -> str:
     return f"{item['load_id']}@{item['deadline']}"
 
 
-async def async_send(hass: HomeAssistant, target: str, payload: dict[str, Any]) -> bool:
+async def async_send(hass: HomeAssistant, target: str, payload: dict[str, Any], *, log_failure: bool = True) -> bool:
     """One of the site's notices to one Companion service (also the safety notices', `safety_notice.py`); whether it
-    went out."""
+    went out. `log_failure` `False`: the caller logs a failure itself (once, not at every try)."""
     try:
         await hass.services.async_call(NOTIFY_DOMAIN, target, payload, blocking=True)
     except Exception as err:  # noqa: BLE001 - a phone that cannot be reached must not stop the site
-        _LOGGER.warning("SpotNav could not notify %s: %s", target, type(err).__name__)
+        if log_failure:
+            _LOGGER.warning("SpotNav could not notify %s: %s", target, type(err).__name__)
+        else:
+            _LOGGER.debug("SpotNav could not notify %s: %s", target, type(err).__name__)
         return False
     return True
 

@@ -18,13 +18,15 @@ the same.
 **To whom.** The phones that are on and want the case's event (`SafetyCase.event`: `safety`, or `charger_unread` for
 a charger's unread current, which only the phones that follow that charger hear; `phone_store.py`), each by one route: its SpotNav app where the app shows `safety` (woken, it reads the cases from the heat
 answer's notes), else its Companion service, under the tag `spotnav_site_<site>_safety_<case>` in the channel
-"SpotNav". At most `HOURLY_LIMIT` an hour on the Companion route; a case not told for that is tried at the next look.
+"SpotNav". At most `HOURLY_LIMIT` tellings a phone took an hour on the Companion route (a case's first telling where
+it is urgent is never held back); a case not told for that is tried at the next look.
 
 **Told means taken.** A case counts as told (its reminder's day starts) only once a Companion service took the
 notification or the relay took an app's wake-up; neither proves that the phone showed it. While none does (no phone
 wants the event, the notify service is not up yet, the relay cannot be reached) the case is tried again: at each look
-while no phone wants it, every `RETRY` after a delivery that failed (logged once). A phone that turns the event on
-while a case stands hears of it at the next look.
+while no phone wants it, every `RETRY` after a delivery that failed (logged once). A Companion service that raises is
+tried again for that case after `RETRY`, then after twice as long each time up to `MAX_BACKOFF` (logged once per case
+and phone). A phone that turns the event on while a case stands hears of it at the next look.
 
 **The card and the app** read the same cases (`view`): the heat answer's notes and the house answer carry each as
 `{case, event, key, title, message, since, told_at, urgent}` and the battery's status its own, with the words the phones got,
@@ -68,6 +70,8 @@ SAFETY_LOOK_S: Final = 60.0
 HOURLY_LIMIT: Final = 12
 #: A delivery nobody took is tried again this often.
 RETRY: Final = timedelta(minutes=5)
+#: A Companion service that keeps raising is tried for a case at most this seldom (`RETRY`, doubled at each failure).
+MAX_BACKOFF: Final = timedelta(hours=1)
 #: A source that has not judged for this long since the start is taken as saying nothing.
 UNJUDGED_FOR: Final = timedelta(hours=1)
 
@@ -108,6 +112,8 @@ class SafetyNotice:
         self._retry_at: dict[str, datetime] = {}
         self._undelivered: set[str] = set()
         self._sent: deque[datetime] = deque()
+        #: Per case and Companion service that raised: the wait before the next try and when it is over.
+        self._backoff: dict[tuple[str, str], tuple[timedelta, datetime]] = {}
         self._timer: CALLBACK_TYPE | None = None
         self._closed = False
 
@@ -229,6 +235,11 @@ class SafetyNotice:
             self._sent.popleft()
         return len(self._sent) < HOURLY_LIMIT
 
+    def _due(self, key: str, target: str, now: datetime) -> bool:
+        """Whether a Companion service that raised for this case may be tried again (`MAX_BACKOFF`)."""
+        wait = self._backoff.get((key, target))
+        return wait is None or not timedelta(0) < wait[1] - now <= MAX_BACKOFF
+
     def _tell(self, case: SafetyCase, now: datetime, *, reminder: bool, joined: bool = False) -> None:
         key = case.id
         row = self._rows.get(key)
@@ -242,18 +253,23 @@ class SafetyNotice:
         if joined:
             phones = tuple(phone for phone in phones if phone not in row.phones)
             refs = tuple(ref for ref in refs if _app(ref) not in row.apps)
+        # A Companion service that raised waits out its back-off for this case.
+        phones = tuple(phone for phone in phones if self._due(key, phone, now))
         if not phones and not refs:
             # Nobody to tell: the card shows it, and it is tried at every look until a phone wants it.
             return
-        if phones and not self._within_limit(now):
+        first_urgent = case.code in URGENT and row.told_at is None
+        if phones and not first_urgent and not self._within_limit(now):
             _LOGGER.debug("SpotNav site %s: hourly limit of the safety notices reached", self._entry_id)
             return
-        if not joined:
+        if not joined and key not in self._undelivered:
+            # (Said once per telling: not again at each try of one no phone took.)
             _LOGGER.warning(
                 "SpotNav site %s: %s%s: %s", self._entry_id, "still " if reminder else "", key,
                 safety_text("en", case.code, case.name, case.unreachable)[1],
             )
         if phones:
+            # Counted now so one look cannot pass the limit; given back where no phone took it.
             self._sent.append(now)
         title, message = safety_text(language_of(self._hass.config.language), case.code, case.name, case.unreachable)
         url = (None if store is None else store.url) or DEFAULT_URL
@@ -278,19 +294,24 @@ class SafetyNotice:
         woken: tuple[str, ...] = ()
         try:
             for target in phones:
-                if await async_send(self._hass, target, payload):
+                if await async_send(self._hass, target, payload, log_failure=False):
                     taken.append(target)
+                    self._backoff.pop((key, target), None)
+                else:
+                    self._back_off(key, target, now)
             if refs:
                 woken = tuple(await async_wake_refs(self._hass, refs) or ())
         finally:
             self._busy.discard(key)
+        if phones and not taken and now in self._sent:
+            # Only a telling a phone took counts toward the hourly limit.
+            self._sent.remove(now)
         if not taken and not woken:
             self._retry_at[key] = now + RETRY
             if key not in self._undelivered:
                 self._undelivered.add(key)
                 _LOGGER.warning(
-                    "SpotNav site %s: no phone could be told of %s; it is tried again every %d minutes",
-                    self._entry_id, key, RETRY.total_seconds() // 60,
+                    "SpotNav site %s: no phone could be told of %s; it is tried again", self._entry_id, key,
                 )
             return
         self._retry_at.pop(key, None)
@@ -303,9 +324,22 @@ class SafetyNotice:
         self._rows = told(self._rows, case, told_at, taken, [_app(ref) for ref in woken])
         self._save()
 
+    def _back_off(self, key: str, target: str, now: datetime) -> None:
+        """A Companion service raised for this case: its next try waits twice as long as the last, up to an hour."""
+        wait = self._backoff.get((key, target))
+        if wait is None:
+            _LOGGER.warning(
+                "SpotNav site %s: %s could not be told of %s; it is tried again less and less often, at least hourly",
+                self._entry_id, target, key,
+            )
+        delay = RETRY if wait is None else min(2 * wait[0], MAX_BACKOFF)
+        self._backoff[(key, target)] = (delay, now + delay)
+
     def _clear(self, row: Row) -> None:
         _LOGGER.info("SpotNav site %s: %s no longer stands", self._entry_id, row.case.id)
         self._retry_at.pop(row.case.id, None)
+        for pair in [pair for pair in self._backoff if pair[0] == row.case.id]:
+            del self._backoff[pair]
         self._undelivered.discard(row.case.id)
         store = phone_store(self._hass)
         if store is not None and row.apps:
