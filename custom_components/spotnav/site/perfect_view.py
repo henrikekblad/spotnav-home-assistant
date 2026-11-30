@@ -7,7 +7,7 @@ One block, the same in `spotnav/get_house` (the week's reviewed days, and a past
      savings: {own, self_consumption, balanced, max_profit}, clamped: [name],
      work: {own, self_consumption, balanced, max_profit, perfect: {discharged_kwh, cycles, switches, grid_charge_kwh,
             to_grid_kwh} | null},
-     temperature: {days, mean_c, max_c, minutes_above} | null} | null
+     temperature: {days, mean_c, max_c, minutes_above} | null, best_days, best_needs} | null
 
 * `days`: the whole days that have a perfect plan (at least 90 % of their quarter hours measured, `hindsight.py`);
   only they count in every figure below. `provisional` of them valued the energy left at midnight at the day's own
@@ -25,6 +25,11 @@ One block, the same in `spotnav/get_house` (the week's reviewed days, and a past
   day counts the energy left at midnight (`hindsight.py`).
 * `work`: the battery's work summed over the days, per way and for the perfect plan (the yardstick).
 * `temperature`: the cells' temperature over the days that have it (mean weighted by the minutes read).
+* `best_days`: of `days`, those whose SpotNav modes were planned under the best grid charge rule the plant's brand
+  can reach (`DayReview.modes_basis`, `plan_runtime`'s best plans), not under the cap the site had; the others were
+  planned under the site's cap. `best_needs`: what the site needs for control to run that rule
+  (`BEST_PHASE_HOLD`: the plant's per-phase import limit, `BEST_ACCEPTED`: the HA-down risk accepted), `None` where it
+  runs it already or it is not known.
 
 `None` when no day has a perfect plan (whole or partial) nor a cell temperature.
 """
@@ -35,9 +40,13 @@ from collections.abc import Sequence
 from typing import Any, Final
 
 from ..battery.hindsight import BASIS_DAY, CANDIDATES, MIN_PERFECT_SAVING, PERFECT, Work, share_of
-from ..battery.plan_shadow import DayReview
+from ..battery.gate import BEST_ACCEPTED, BEST_PHASE_HOLD
+from ..battery.plan_shadow import MODES_BEST, DayReview
 
-PERFECT_KEYS: Final = ("days", "provisional", "partial", "mode", "rules", "saving", "shares", "savings", "clamped", "work", "temperature")
+PERFECT_KEYS: Final = (
+    "days", "provisional", "partial", "mode", "rules", "saving", "shares", "savings", "clamped", "work", "temperature",
+    "best_days", "best_needs",
+)
 WORK_WAYS: Final = (*CANDIDATES, PERFECT)
 WORK_KEYS: Final = ("discharged_kwh", "cycles", "switches", "grid_charge_kwh", "to_grid_kwh")
 TEMPERATURE_KEYS: Final = ("days", "mean_c", "max_c", "minutes_above")
@@ -68,10 +77,15 @@ def _temperature(reviews: Sequence[DayReview]) -> dict[str, Any] | None:
     }
 
 
-def perfect_block(reviews: Sequence[DayReview]) -> dict[str, Any] | None:
-    """The block (see the module) over [reviews]."""
+def perfect_block(reviews: Sequence[DayReview], needs: str | None = None) -> dict[str, Any] | None:
+    """The block (see the module) over [reviews]; [needs] is `best_needs`."""
     made = [review.facit for review in reviews if review.facit is not None and review.facit.saving is not None]
     facits = [facit for facit in made if facit.whole]
+    best_days = sum(
+        1 for review in reviews
+        if review.facit is not None and review.facit.saving is not None and review.facit.whole
+        and review.modes_basis == MODES_BEST
+    )
     temperature = _temperature(reviews)
     if not made and temperature is None:
         return None
@@ -107,4 +121,6 @@ def perfect_block(reviews: Sequence[DayReview]) -> dict[str, Any] | None:
         "clamped": clamped,
         "work": work,
         "temperature": temperature,
+        "best_days": best_days,
+        "best_needs": needs if needs in (BEST_PHASE_HOLD, BEST_ACCEPTED) else None,
     }

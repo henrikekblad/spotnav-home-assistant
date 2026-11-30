@@ -826,6 +826,7 @@
     "major_unit": "kr",
     "minor_unit": "öre"
   },
+  "safety": [],
   "saving": null,
   "site_id": "site_villa",
   "sources": {
@@ -841,6 +842,5 @@
   "state": "shadow",
   "sun": null,
   "time_zone": "Europe/Stockholm",
-  "today": null,
-  "safety": []
+  "today": null
 }

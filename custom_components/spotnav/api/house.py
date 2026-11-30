@@ -183,6 +183,7 @@ def _battery(controller: Any) -> BatteryInputs | None:
         plan=plan.plan,
         mode_views=dict(plan.mode_views),
         reviews=tuple(plan.reviews),
+        best_needs=plan.best_needs,
         estimates=tuple(inputs.get("estimates") or ()),
         quarters=tuple(plan.actuals.buckets.values()),
         prices=tuple(plan._prices),  # noqa: SLF001 - the slots the plan read, held between its runs

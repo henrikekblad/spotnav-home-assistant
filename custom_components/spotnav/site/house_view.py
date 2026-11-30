@@ -244,6 +244,9 @@ class BatteryInputs:
     #: Each mode's view as last planned (`savings` in minor units), `None` for one the CPU budget skipped.
     mode_views: Mapping[str, Mapping[str, Any] | None] = field(default_factory=dict)
     reviews: Sequence[DayReview] = ()
+    #: What the site needs for control to run the best grid charge rule the modes' rows are planned under
+    #: (`BatteryPlanShadow.best_needs`).
+    best_needs: str | None = None
     estimates: tuple[str, ...] = ()
     #: The quarter hours measured (`PlanActuals.buckets`): energies, the battery's signed (+ charging), and prices.
     quarters: Sequence[Bucket] = ()
@@ -656,7 +659,7 @@ def _battery_block(battery: BatteryInputs, log: ForecastLog) -> dict[str, Any]:
             "battery_saving": _money(sum(item.battery_saving or 0.0 for item in reviews)),
             "sun_gave": _money(sum(item.sun_value or 0.0 for item in reviews)),
             # The same days against their perfect plans in hindsight (`site/perfect_view.py`).
-            "perfect": perfect_block(reviews),
+            "perfect": perfect_block(reviews, battery.best_needs),
         }
     return {
         "brand": battery.brand,
@@ -758,7 +761,7 @@ def day_review_block(inputs: HouseInputs) -> dict[str, Any] | None:
         "day_quarters": day_quarters(review.day, inputs.tz),
         "sun_quarters": review.sun_quarters or 0,
         # The day against its perfect plan, the energy left at midnight counted (`site/perfect_view.py`).
-        "perfect": perfect_block([review]),
+        "perfect": perfect_block([review], battery.best_needs),
     }
 
 

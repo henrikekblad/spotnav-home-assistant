@@ -200,6 +200,9 @@ class HouseHistoryInputs:
     money: tuple[str, str | None, str | None] | None = None
     #: The battery's reviewed days (memory and archive), `None` without a battery.
     reviews: Sequence[DayReview] | None = None
+    #: What the site needs for control to run the best grid charge rule the modes' rows are planned under
+    #: (`BatteryPlanShadow.best_needs`, `site/perfect_view.py`'s `best_needs`).
+    best_needs: str | None = None
     #: The days of `reviews` read from the day archive.
     archived: frozenset[date] = frozenset()
     #: Per forecast kind (`forecast_log`'s), each reviewed day's mean absolute error.
@@ -608,7 +611,7 @@ def review_block(inputs: HouseHistoryInputs) -> dict[str, Any] | None:
         ],
         "by_month": _by_month(inputs, reviews, today) if period.kind == PERIOD_YEAR else None,
         # The days against their perfect plans in hindsight (`site/perfect_view.py`).
-        "perfect": perfect_block(reviews),
+        "perfect": perfect_block(reviews, inputs.best_needs),
     }
 
 
@@ -638,9 +641,15 @@ def _day_against_none(review: DayReview) -> dict[str, Any]:
         return {"real_vs_none": None, "plan_vs_none": None, "perfect_vs_none": None}
     return {
         "real_vs_none": _r(base - review.net(review.actual)),
-        "plan_vs_none": _r(base - review.net(review.plan)),
+        # The site's mode as the comparison rows plan it (`DayReview.modes_basis`), as the perfect plan's figure is.
+        "plan_vs_none": _r(base - review.net(_mode_run(review))),
         "perfect_vs_none": None,
     }
+
+
+def _mode_run(review: DayReview) -> Any:
+    """The site's mode's run as the comparison rows plan it (its best plan's, `DayReview.modes_basis`), else the plan's."""
+    return review.modes.get(review.mode, review.plan) if review.mode is not None else review.plan
 
 
 def _by_month(inputs: HouseHistoryInputs, reviews: Sequence[DayReview], today: date) -> list[dict[str, Any]]:
