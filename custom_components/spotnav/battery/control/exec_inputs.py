@@ -23,7 +23,7 @@ from ..facts import BatteryFacts
 from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
 from ..runtime import read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w
 from .const import ACTING_GRACE_S, _UNSET
-from .helpers import _float, _state_of
+from .helpers import _answer_seen, _float, _state_of
 from .io import stored_reads
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -162,7 +162,8 @@ class Inputs:
             reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
                                    found=state is not None, enabled=state is not None,
                                    step=None if state is None else _float(state.attributes.get("step")),
-                                   device_id=executor.state.device_id)
+                                   device_id=executor.state.device_id,
+                                   answer_seen=_answer_seen(executor.control, name, state))
 
     def inputs(
         self, now: datetime, control: BrandControl, *, stopping: str | None = None, slot: Any = _UNSET,

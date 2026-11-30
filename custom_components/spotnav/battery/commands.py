@@ -1555,6 +1555,14 @@ def answered(role: Role, state: str | None, attributes: Mapping[str, Any] | None
     return state if isinstance(answer, str) and answer.strip().lower() in spec.taken else "unavailable"
 
 
+def answer_seen(role: Role, attributes: Mapping[str, Any] | None) -> bool:
+    """Whether a role read by the device's answer (`Role.answer`) shows a request the device answered since the
+    integration started: a transaction in the attributes (a restart does not restore them). Only then does its state
+    say whose request runs; a restored state alone may be an older one of anyone's, SpotNav's too."""
+    spec = role.answer
+    return spec is not None and bool(attributes) and attributes.get(spec.transaction) is not None  # type: ignore[union-attr]
+
+
 # --- Huawei's summary sensor ---------------------------------------------------------------------------------
 
 _HUAWEI_RUN: Final = re.compile(r"^(Charging|Discharging) at (\d+)W")

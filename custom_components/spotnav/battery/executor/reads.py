@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ..commands import BrandControl, answered
+from ..commands import BrandControl, answer_seen, answered
 from ..facts import SHARED_PLATFORMS, EntityFact, find_entity
 from .state import RoleRead
 
@@ -27,6 +27,6 @@ def role_reads(control: BrandControl, entities: Sequence[EntityFact], battery: E
         reads[role.name] = RoleRead(
             entity_id=found.entity_id, state=state, found=True,
             enabled=not found.disabled, step=found.step,
-            device_id=found.device_id,
+            device_id=found.device_id, answer_seen=answer_seen(role, found.attributes),
         )
     return reads

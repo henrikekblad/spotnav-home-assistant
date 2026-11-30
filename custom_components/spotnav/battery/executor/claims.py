@@ -13,7 +13,7 @@ from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
 from .const import LAPSES_A_DAY, RENEW_PRESS_TRIES, _FUSE_REASONS
 from .helpers import _event, _without
-from .state import ExecInputs
+from .state import ExecInputs, RoleRead
 from .values import _tolerance
 
 
@@ -71,6 +71,12 @@ class Claims:
             return False
         return any(role.name == name and role.method == "button" for role in self.control.roles)
 
+    def _unanswered_after_restart(self, role: Role, read: RoleRead | None) -> bool:
+        """In a hand-back after a restart, a role read by the device's answer whose state no answer since the start
+        backs (`commands.answer_seen`): what it shows may be an older request of SpotNav's own, saved before the
+        stop, so it is no evidence of anyone else's and the hand-back's own request is sent (`_answer_owed`)."""
+        return self.state.phase == "restoring" and self._answer_owed(role) and (read is None or not read.answer_seen)
+
     def _observe_claims(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """Each role SpotNav has a claim on, read against it: someone else's command, a command that lapsed, the
         expiry test's fallback, and the ledger's verdict (confirmed, not read back, changed outside)."""
@@ -82,6 +88,8 @@ class Claims:
             if entity_id is None or claim is None:
                 continue
             read = inputs.reads.get(role.name)
+            if self._unanswered_after_restart(role, read):
+                continue
             now_read = reading(role, None if read is None else read.state)
             expiring = False
             command = role.name == self.control.command_role
@@ -313,6 +321,8 @@ class Claims:
             read = inputs.reads.get(name)
             entity_id = state.entities.get(name)
             if role.method == "button" or read is None or entity_id is None:
+                break
+            if self._unanswered_after_restart(role, read):
                 break
             claim = self.ledger.claim(entity_id)
             if claim is not None and claim.owned is not None:

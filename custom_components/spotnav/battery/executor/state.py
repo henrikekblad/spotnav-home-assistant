@@ -28,6 +28,9 @@ class RoleRead:
     step: float | None = None
     #: The device a service is called for (Huawei's battery).
     device_id: str | None = None
+    #: A role read by the device's answer (`Role.answer`) shows an answered request since the integration started
+    #: (`commands.answer_seen`): its state is evidence of whose request runs.
+    answer_seen: bool = False
 
 
 @dataclass(frozen=True, slots=True)

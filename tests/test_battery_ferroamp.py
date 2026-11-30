@@ -238,10 +238,22 @@ def test_after_a_restart_with_the_request_shown_it_is_ended_with_one_auto_as_bef
 
 def test_after_a_restart_a_request_someone_else_sent_meanwhile_is_left_alone() -> None:
     # Ferroamp's own app, or an automation, while Home Assistant was down: never written over.
+    # The hub answered it since the start (a transaction in the attributes, which a restart does not restore).
     executor, battery, now = _after_a_crash("grid_charge", "discharge (2000)")
+    battery.attributes = {"command": {"transId": "x", "status": "ack"}}
     _now, results = run(executor, battery, now, 12, None)
     assert written(results) == [] and battery.states["command"] == "discharge (2000)"
     assert [event["reason"] for event in events(results, "external")] == ["command"]
+
+
+@pytest.mark.parametrize("shown", ["charge (2000)", "discharge (2000)"])
+def test_after_a_restart_an_unanswered_request_saved_before_the_stop_is_ended_with_one_auto(shown: str) -> None:
+    # The restored state may be an older request of SpotNav's own (another power, saved before the stop): with no
+    # answer since the start it is no one else's, and a charge left running would have nothing guarding the fuse.
+    executor, battery, now = _after_a_crash("grid_charge", shown)
+    _now, results = run(executor, battery, now, 12, None)
+    assert written(results) == [("command", "auto")] and executor.state.phase == "idle"
+    assert events(results, "external") == []
 
 
 def test_after_a_restart_an_auto_that_the_hub_refuses_is_sent_again() -> None:

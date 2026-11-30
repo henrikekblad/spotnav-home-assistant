@@ -14,7 +14,7 @@ from ...util import error_text
 from ..commands import FOLLOWS_MAX, service_call
 from ..executor import Executor, Op, RoleRead
 from .const import CALL_TIMEOUT_S
-from .helpers import _float, _state_of
+from .helpers import _answer_seen, _float, _state_of
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -25,7 +25,8 @@ def stored_reads(hass: HomeAssistant, executor: Executor) -> dict[str, RoleRead]
     for name, entity_id in executor.state.entities.items():
         state = hass.states.get(entity_id)
         reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
-                               found=state is not None, enabled=state is not None, device_id=executor.state.device_id)
+                               found=state is not None, enabled=state is not None, device_id=executor.state.device_id,
+                               answer_seen=_answer_seen(executor.control, name, state))
     return reads
 
 
