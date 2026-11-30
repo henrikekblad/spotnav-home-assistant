@@ -17,6 +17,7 @@ from ..executor import Executor, StepResult, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
 from ..plan_shadow import slot_at
 from ..runtime import read_role_reads
+from . import by_hand
 from .const import (
     FAILED_LOOKS_HAND_BACK,
     NOTE_AI_MODE_BACK,
@@ -141,6 +142,9 @@ class Look:
             self._shadow_look(now, options)
         self._note_stopped(now)
         await self._async_save()
+        if self._by_hand_told and not self._holds_anything():
+            self._by_hand_told = False
+            by_hand.clear(self.hass, self.site.entry_id)
 
     def _start_wait(self) -> bool:
         """Whether the start-up wait runs (`runtime.START_GRACE`): right after a start a battery planner may not show

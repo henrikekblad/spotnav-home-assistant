@@ -9,7 +9,8 @@ same `valid_*_entity_id` and records through the same store calls as the service
 One more, not a decision: a charger whose charging decisions keep failing (`CoreFailureRepairs`), raised
 only when they repeat and gone after a day without one. An electricity price whose area has no source and whose
 prices have stopped raises and deletes its own (`price_device.py`), and so does a site whose battery another system
-drives (`battery/runtime.py`); the sync here leaves both alone.
+drives (`battery/runtime.py`), and a site turned off while its home battery was still held
+(`battery/control/by_hand.py`); the sync here leaves them alone.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BATTERY_SET_BY_HAND_ISSUE,
     DOMAIN,
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
     PRICE_SOURCE_MISSING_ISSUE,
@@ -161,6 +163,10 @@ async def async_sync_resolution_repairs(
             continue
         if issue_id.startswith(f"{HARDWARE_TEST_OUT_OF_SERVICE_ISSUE}_"):
             # A hardware test's own (`site/charger_test_hold.py`): raised and deleted by the site's hold.
+            continue
+        if issue_id.startswith(f"{BATTERY_SET_BY_HAND_ISSUE}_"):
+            # A site turned off with its home battery still held (`battery/control/by_hand.py`): raised at its
+            # unload and deleted by its next start, kept while its entry is disabled and when another entry changes.
             continue
         if issue_id.startswith(f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_"):
             # A single-phase site's conflict (`site/site_capacity_controller/phases.py`): raised and deleted by the

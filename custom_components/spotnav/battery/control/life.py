@@ -34,6 +34,7 @@ from .const import (
     STORE_VERSION,
     _METHOD_SERVICES,
 )
+from . import by_hand
 from .stored import _orphans, async_hand_back_stored, store_key
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -141,6 +142,11 @@ class Life:
                 await self._async_until_handed_back("restart")
         await self._async_start_export()
         self._started = True
+        if not self._holds_anything():
+            # Whatever a disabled site was left holding is handed back: its message is done.
+            by_hand.clear(self.hass, self.site.entry_id)
+        else:
+            self._by_hand_told = True
 
     def _set_aside(self, key: str, recipe: Callable[[str | None], BrandControl | None], part: dict[str, Any]) -> None:
         """A stored snapshot whose brand has no recipe in this release (removed or renamed) is taken out of `part`
@@ -277,6 +283,20 @@ class Life:
             # Never before the store was read (a start cancelled early): its snapshot stays for the next start.
             with contextlib.suppress(Exception):
                 await self._async_save()
+        with contextlib.suppress(Exception):
+            self._tell_by_hand_if_disabled()
+
+    def _tell_by_hand_if_disabled(self) -> None:
+        """The unload ended with something still held and the site's entry is disabled: no start follows, so the
+        person is told what to set by hand, lastingly (`by_hand.py`). Home Assistant sets an entry disabled before
+        it unloads it; a reload or Home Assistant's own stop is followed by a start, which hands back first."""
+        entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
+        if entry is None or entry.disabled_by is None or not self._holds_anything():
+            return
+        by_hand.tell(
+            self.hass, entry.entry_id, entry.title,
+            by_hand.held_rows(self.hass, (self.executor, self.export_executor)),
+        )
 
     @staticmethod
     async def async_remove_stored(hass: HomeAssistant, entry_id: str, config: dict[str, Any] | None = None) -> None:
@@ -295,6 +315,8 @@ class Life:
         except Exception:  # noqa: BLE001
             _LOGGER.warning("SpotNav battery control: the hand-back of a removed site failed", exc_info=True)
             held = True
+        if not held:
+            by_hand.clear(hass, entry_id)
         if held:
             _LOGGER.warning(
                 "SpotNav battery control: the removed site's home battery could not be handed back; its stored"

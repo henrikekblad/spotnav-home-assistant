@@ -10,13 +10,13 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .. import gate, optin
-from ..commands import FOLLOWS_MAX, NORMAL, control_for
-from ..executor import restore_order, Executor, taken_over
+from ..commands import control_for
+from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
+from .by_hand import by_hand_rows
 from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
-from .helpers import _float
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -168,25 +168,7 @@ class Status:
         executor = self.executor
         if executor is None or executor.state.phase != "blocked" or not executor.state.unrestored:
             return None
-        state = executor.state
-        normal = NORMAL.get(executor.control.brand, {})
-        order = [name for name in restore_order(executor.control, state.action) if name in state.unrestored]
-        order += [name for name in state.unrestored if name not in order]
-        rows = []
-        for name in order:
-            entity_id = state.entities.get(name)
-            value = state.restore_values.get(name, normal.get(name))
-            if entity_id is not None and value == FOLLOWS_MAX:
-                # Found following its own maximum (`Role.follows_max`): the number to set is that maximum, as the
-                # hand-back writes it (`resolve_follows_max`); the recipe's word stays only where none is shown.
-                shown = self.hass.states.get(entity_id)
-                maximum = None if shown is None else _float(shown.attributes.get("max"))
-                value = value if maximum is None else maximum
-            if entity_id is not None and value is not None:
-                text = ("on" if value else "off") if isinstance(value, bool) else (
-                    f"{value:g}" if isinstance(value, float) else str(value)
-                )
-                rows.append(f"{entity_id}={text}")
+        rows = by_hand_rows(self.hass, executor, executor.state.unrestored)
         return f"{NEED_RESTORE_BY_HAND}:{'|'.join(rows)}" if rows else None
 
     def _settings_device(self) -> str | None:

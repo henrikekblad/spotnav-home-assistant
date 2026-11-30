@@ -3581,3 +3581,117 @@ async def test_an_export_limit_someone_else_holds_at_0_does_not_hold_a_sale_back
     assert control.export_executor is None or not control._holding(control.export_executor)
     assert hass.states.get(MODE).state == "Command Discharging (PV First)" and hass.states.get(EXPORT).state == "0"
     assert not any(row["kind"] == "restricted" for row in control.log)
+
+
+# --- a site turned off while its plant is still held: the lasting message -----------------------------------------
+
+
+def _by_hand_issue(hass: HomeAssistant, site: MockConfigEntry):
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+    return ir.async_get(hass).async_get_issue("spotnav", f"battery_set_back_by_hand_{site.entry_id}")
+
+
+async def _held_own(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]):
+    """A site whose own battery control (the entry's) holds the plant under a hold, with short stop times."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage, own=True)
+    control = controller.battery_control
+    for _ in range(200):
+        if control._started:
+            break
+        await asyncio.sleep(0.01)
+    control._plan_source = _hold
+    _on(hass, site, control)
+    await _looks(control, dt_util.now(), 6)
+    assert control.executor.state.phase == "active" and hass.states.get(CHARGE).state == "0"
+    battery_patch.patch(monkeypatch, "CALL_TIMEOUT_S", 0.05)
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 0.2)
+    battery_patch.patch(monkeypatch, "HAND_BACK_LOOK_S", 0.02)
+    return site, plant
+
+
+async def test_a_site_turned_off_while_the_plant_cannot_be_handed_back_says_lastingly_what_to_set_by_hand(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    from homeassistant.config_entries import ConfigEntryDisabler  # noqa: PLC0415
+
+    site, plant = await _held_own(hass, monkeypatch, hass_storage)
+    plant.hangs = True
+    await hass.config_entries.async_set_disabled_by(site.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    issue = _by_hand_issue(hass, site)
+    assert issue is not None and issue.is_persistent and not issue.is_fixable, "kept by Home Assistant over a restart"
+    assert issue.translation_key == "battery_set_back_by_hand"
+    values = issue.translation_placeholders["values"]
+    # Each entity with the value to set, in the hand-back's order; the charge limit never set is the rating.
+    assert values == f"{MODE}=Maximum Self Consumption, {SWITCH}=off, {CHARGE}=20.6, {DISCHARGE}=23.04"
+    # Another entry's change (the Repairs sync) leaves it.
+    from custom_components.spotnav.repairs import async_sync_resolution_repairs  # noqa: PLC0415
+
+    await async_sync_resolution_repairs(hass)
+    assert _by_hand_issue(hass, site) is not None
+    assert issue.translation_placeholders["site"] == site.title
+    # Enabled again with the plant answering: the start hands back, and the message goes.
+    plant.hangs = False
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 30.0)
+    await hass.config_entries.async_set_disabled_by(site.entry_id, None)
+    await hass.async_block_till_done()
+    control = site_controller_for(hass, site.entry_id).battery_control
+    for _ in range(300):
+        if control._started:
+            break
+        await asyncio.sleep(0.01)
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(CHARGE).state == "20.6"
+    assert _by_hand_issue(hass, site) is None
+    await control.async_shutdown()
+
+
+async def test_a_site_enabled_again_with_the_plant_still_away_keeps_the_message_until_it_is_handed_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    from homeassistant.config_entries import ConfigEntryDisabler  # noqa: PLC0415
+
+    site, plant = await _held_own(hass, monkeypatch, hass_storage)
+    plant.hangs = True
+    await hass.config_entries.async_set_disabled_by(site.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _by_hand_issue(hass, site) is not None
+    await hass.config_entries.async_set_disabled_by(site.entry_id, None)
+    await hass.async_block_till_done()
+    control = site_controller_for(hass, site.entry_id).battery_control
+    for _ in range(300):
+        if control._started:
+            break
+        await asyncio.sleep(0.01)
+    assert control._started and control.executor.state.holds_snapshot and _by_hand_issue(hass, site) is not None
+    plant.hangs = False
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 30.0)
+    await _looks(control, dt_util.now() + timedelta(minutes=20), 8)
+    assert not control.executor.state.holds_snapshot and hass.states.get(SWITCH).state == "off"
+    assert _by_hand_issue(hass, site) is None
+    await control.async_shutdown()
+
+
+@pytest.mark.parametrize("how", ["disabled_and_handed_back", "reloaded_plant_away", "home_assistant_stops_plant_away"])
+async def test_no_lasting_message_where_the_hand_back_is_done_or_a_start_follows(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], how: str
+) -> None:
+    from homeassistant.config_entries import ConfigEntryDisabler  # noqa: PLC0415
+
+    site, plant = await _held_own(hass, monkeypatch, hass_storage)
+    control = site_controller_for(hass, site.entry_id).battery_control
+    if how == "disabled_and_handed_back":
+        battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 30.0)
+        await hass.config_entries.async_set_disabled_by(site.entry_id, ConfigEntryDisabler.USER)
+        assert hass.states.get(SWITCH).state == "off" and hass.states.get(CHARGE).state == "20.6"
+    elif how == "reloaded_plant_away":
+        plant.hangs = True
+        await hass.config_entries.async_unload(site.entry_id)
+        assert control.executor.state.holds_snapshot
+    else:
+        plant.hangs = True
+        await control.async_shutdown()
+        assert control.executor.state.holds_snapshot
+    await hass.async_block_till_done()
+    assert _by_hand_issue(hass, site) is None
+    plant.hangs = False

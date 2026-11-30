@@ -129,6 +129,9 @@ class BatteryControl(
         self.waiting_for: str | None = None
         self._would_do: tuple[Any, ...] | None = None
         self._restricted: str | None = None
+        #: A start ended with something still held: once a look finds nothing held, a disabled site's lasting message
+        #: (`by_hand.py`), if there is one, is cleared.
+        self._by_hand_told = False
         self._failed: tuple[str, ...] = ()
         self._timed_out: tuple[str, ...] = ()
         self._stored: dict[str, Any] = {}

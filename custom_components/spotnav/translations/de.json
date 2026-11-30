@@ -992,6 +992,10 @@
       "title": "Eine OCPP-Ladestation ist nach dem Hardwaretest weiterhin nicht verfügbar",
       "description": "SpotNav hat **{switches}** für den Hardwaretest auf nicht verfügbar gesetzt und konnte sie nicht wieder verfügbar machen. Schalten Sie diesen Availability-Schalter selbst ein (Einstellungen → Geräte & Dienste → OCPP). Bis dahin lädt die Ladestation nicht. Diese Meldung verschwindet, sobald er eingeschaltet ist."
     },
+    "battery_set_back_by_hand": {
+      "title": "Einstellungen der Hausbatterie für {site} zurücksetzen",
+      "description": "SpotNav für **{site}** wurde ausgeschaltet, bevor die eigenen Einstellungen der Hausbatterie zurückgesetzt waren, und solange es aus ist, kann nichts sie schreiben. Stelle diese Werte selbst in Home Assistant ein: {values}. Diese Meldung verschwindet, sobald SpotNav für den Standort wieder eingeschaltet ist und sie zurückgesetzt hat."
+    },
     "single_phase_site_charger_on_several_phases": {
       "title": "{site} ist als einphasig eingerichtet, aber eine Ladestation zieht Strom auf mehreren Phasen",
       "description": "**{site}** ist als einphasig eingerichtet (nur L1), aber bei **{charger}** wird Strom auf mehr als einer Phase gemessen. Das Haus hat dann Phasen, die SpotNav nicht überwacht, deshalb regelt SpotNav diesen Standort nicht mehr: Die Ladestationen werden auf ihrem niedrigsten Strom gehalten, und Hausbatterie und andere Verbraucher bekommen nichts aus dem Netz. Hat das Haus drei Phasen: Öffne die Einstellungen des Standorts in der SpotNav-Karte und füge die Sensoren des Zählers für L2 und L3 hinzu. Hat es wirklich nur eine Phase: Der gemessene Strom der Ladestation ist auf L2 und L3 falsch, korrigiere ihn im Anschluss der Ladestation in den Einstellungen des Standorts. Diese Meldung verschwindet von selbst, sobald das erledigt ist."

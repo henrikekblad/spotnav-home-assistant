@@ -992,6 +992,10 @@
       "title": "Une borne OCPP est toujours indisponible après le test matériel",
       "description": "SpotNav a rendu **{switches}** indisponible pour le test matériel et n'a pas pu la rendre de nouveau disponible. Activez vous-même cet interrupteur Availability (Paramètres → Appareils et services → OCPP). D'ici là, la borne ne charge pas. Ce message disparaît dès qu'il est activé."
     },
+    "battery_set_back_by_hand": {
+      "title": "Remettez les réglages de la batterie domestique pour {site}",
+      "description": "SpotNav pour **{site}** a été désactivé avant d'avoir pu remettre les réglages propres de la batterie domestique, et rien ne peut les écrire tant qu'il est désactivé. Réglez vous-même ces valeurs dans Home Assistant : {values}. Ce message disparaît dès que SpotNav pour le site est réactivé et les a remis."
+    },
     "single_phase_site_charger_on_several_phases": {
       "title": "{site} est configuré en monophasé, mais une borne consomme sur plusieurs phases",
       "description": "**{site}** est configuré en monophasé (L1 seulement), mais **{charger}** est mesurée en train de consommer sur plus d'une phase. La maison a donc des phases que SpotNav ne surveille pas, et SpotNav a cessé de réguler ce site : ses bornes sont maintenues à leur courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Si la maison a trois phases : ouvrez les réglages du site dans la carte SpotNav et ajoutez les capteurs du compteur pour L2 et L3. Si elle n'a vraiment qu'une phase : le courant mesuré de la borne est faux sur L2 et L3, corrigez-le dans le câblage de la borne, dans les réglages du site. Ce message disparaît de lui-même une fois que c'est fait."
