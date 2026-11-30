@@ -1989,7 +1989,7 @@
   "battery.haDown.worst": "Het ergste dat normaal gebeurt, is dat de hoofdzekering springt en het huis zonder stroom zit tot je haar herstelt of vervangt.",
   "battery.haDown.needs": "Daarvoor moet Home Assistant tijdens het laden van de thuisbatterij uit het net stoppen of het contact met de batterij of de elektriciteitsmeter verliezen, en moet het huis veel vragen voordat dat voorbij is.",
   "battery.haDown.without": "Zonder deze acceptatie laadt SpotNav de thuisbatterij alleen zoveel uit het net dat het ook in het ergste geval houdt – op een zekering van 16–20 A vaak bijna niets.",
-  "battery.haDown.notice": "SpotNav meldt je telefoon wanneer het contact met de batterij of de stroommeter tijdens het laden van het net enkele minuten weg is, of wanneer het laden niet kan worden gestopt, zodat je het in de app van de omvormer kunt stoppen. Als Home Assistant zelf stopt, kan er geen melding worden verstuurd.",
+  "battery.haDown.notice": "SpotNav meldt je telefoon wanneer het contact met de batterij of de stroommeter tijdens het laden vanaf het net enkele minuten weg is, of wanneer het laden niet kan worden gestopt, zodat je het in de app van de omvormer kunt stoppen. Als Home Assistant zelf stopt, kan er geen melding worden verstuurd.",
   "battery.haDown.check": "Ik begrijp en accepteer dat een zekering kan springen als Home Assistant stopt of het contact met de batterij of de elektriciteitsmeter verliest tijdens het laden van de thuisbatterij uit het net.",
   "battery.cap.zero": "Niet laden uit het net: het huis haalt de zekering zelf al ({rule}).",
   "battery.cap.importLimit": "De eigen importlimiet van de installatie beschermt de zekering bij laden uit het net.",
