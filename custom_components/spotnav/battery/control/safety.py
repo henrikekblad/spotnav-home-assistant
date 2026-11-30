@@ -92,8 +92,7 @@ def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
         elif kind == "unblocked" and str(event.get("reason") or "").startswith("restore_not_held"):
             kept["ended"], kept["clean"] = now.isoformat(), True
     power, age = inputs.facts.power_kw, inputs.battery_age_s
-    read = power is not None and age is not None and age < SILENCE_GRACE_S
-    kept["quiet"] = bool(read and power < MIN_RATE_KW)
+    kept["quiet"] = power is not None and age is not None and age < SILENCE_GRACE_S and power < MIN_RATE_KW
     control.uncapped_charge = kept
     cases(control, now)
 
@@ -127,6 +126,17 @@ def cases(control: Any, now: datetime) -> list[SafetyCase]:
         stage = found
         control.uncapped_charge = {**kept, "stage": stage}
     return [] if stage is None else [SafetyCase(stage, group=GROUP)]
+
+
+def stored(control: Any) -> dict[str, Any] | None:
+    """The watch as kept in the gate's record."""
+    kept = control.uncapped_charge
+    return None if kept is None else dict(kept)
+
+
+def failed(control: Any) -> None:
+    """The watch could not be followed at a step: said once, never in the way of the step's writes."""
+    control._look_failed("safety_watch")  # noqa: SLF001
 
 
 def view(control: Any) -> list[dict[str, Any]]:

@@ -147,7 +147,7 @@ class WritePath:
             safety.watch(self, executor, inputs, result.events)
         except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
             # Words only: never in the way of the step's writes.
-            self._look_failed("safety_watch")
+            safety.failed(self)
         if any(event["kind"] == "enter" for event in result.events) and taken_over(inputs.facts, executor.control):
             # Taken over from the plant's own optimiser: turning control off reminds the person to set it again.
             self.took_from_ai = True

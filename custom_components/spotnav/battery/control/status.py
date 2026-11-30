@@ -83,7 +83,7 @@ class Status:
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),
                      "tester": None if self.tester is None else dict(self.tester),
-                     "uncapped_charge": None if self.uncapped_charge is None else dict(self.uncapped_charge),
+                     "uncapped_charge": safety.stored(self),
                      "control_codes": {brand: dict(code) for brand, code in self.control_codes.items()}},
         }
         if self.ai_reminder_owed:
