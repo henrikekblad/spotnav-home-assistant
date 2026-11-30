@@ -3741,6 +3741,25 @@ async def test_a_site_turned_off_while_the_plant_cannot_be_handed_back_says_last
     await control.async_shutdown()
 
 
+async def test_a_disabled_site_removed_while_the_plant_cannot_be_handed_back_takes_its_message_with_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    from homeassistant.config_entries import ConfigEntryDisabler  # noqa: PLC0415
+
+    site, plant = await _held_own(hass, monkeypatch, hass_storage)
+    plant.hangs = True
+    await hass.config_entries.async_set_disabled_by(site.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _by_hand_issue(hass, site) is not None
+    await hass.config_entries.async_remove(site.entry_id)
+    await hass.async_block_till_done()
+    # The stored hand-back failed again: the store is kept (its restore values are the only record), but the
+    # message names a site that is gone and would never clear.
+    assert hass_storage[store_key(site.entry_id)]["data"]["state"]["snapshot"]
+    assert hass.states.get(CHARGE).state == "0"
+    assert _by_hand_issue(hass, site) is None
+
+
 async def test_a_site_enabled_again_with_the_plant_still_away_keeps_the_message_until_it_is_handed_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:

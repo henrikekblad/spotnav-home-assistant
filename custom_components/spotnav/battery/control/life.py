@@ -323,8 +323,9 @@ class Life:
         except Exception:  # noqa: BLE001
             _LOGGER.warning("SpotNav battery control: the hand-back of a removed site failed", exc_info=True)
             held = True
-        if not held:
-            by_hand.clear(hass, entry_id)
+        # The message names a site that is gone: nothing could act on it or clear it any more, held or not. What
+        # is still held stays in the log below and in the kept store.
+        by_hand.clear(hass, entry_id)
         if held:
             _LOGGER.warning(
                 "SpotNav battery control: the removed site's home battery could not be handed back; its stored"

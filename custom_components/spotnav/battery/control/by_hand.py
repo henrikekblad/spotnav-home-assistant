@@ -3,8 +3,8 @@ off (its entry disabled) while SpotNav still held the plant's settings.
 
 A disabled entry has no next start, so nothing writes the values back until it is enabled again. The message is a
 Repairs issue kept by Home Assistant itself (`is_persistent`): it shows while the entry is disabled, also after a
-restart, and is deleted once a start of the site has handed everything back (or the removed site's stored snapshot
-was). It is not made when Home Assistant stops or the entry is reloaded: the start that follows hands back before
+restart, and is deleted once a start of the site has handed everything back, or with the site's entry when it is
+removed (handed back or not: the kept store and the log still say what is held). It is not made when Home Assistant stops or the entry is reloaded: the start that follows hands back before
 anything else, and where that fails the card's checklist says what to set (`Status._restore_by_hand`)."""
 
 from __future__ import annotations
