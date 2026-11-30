@@ -3320,6 +3320,33 @@ async def test_roles_a_hand_back_could_not_write_are_named_with_what_to_set_by_h
     await control.async_stop()
 
 
+async def test_an_export_limit_a_hand_back_could_not_write_is_named_with_what_to_set_by_hand_until_handed_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    _export_limit(hass)
+    sell = {"now": -12.0}
+    control = await _started(hass, site, controller, plan_source=lambda _now: None, sell_source=lambda _now: sell["now"])
+    now = await _looks(control, dt_util.now(), 4)
+    assert hass.states.get(EXPORT).state == "0" and control.export_executor.state.phase == "active"
+    plant.read_only = True  # the integration takes the write and changes nothing
+    sell["now"] = 3.0
+    now += timedelta(minutes=5)
+    for _ in range(200):
+        if control.export_executor.state.phase == "blocked":
+            break
+        now = await _looks(control, now, 1, step_s=60.0)
+    export = control.export_executor.state
+    assert export.phase == "blocked" and (export.blocked or "").startswith("restore_failed")
+    # Every sale waits under it; the person is told what to set, as for the battery's own roles.
+    assert f"restore_by_hand:{EXPORT}=11.5" in control.status()["needs"]
+    plant.read_only = False
+    await _looks(control, now + timedelta(hours=2), 6)
+    assert hass.states.get(EXPORT).state == "11.5" and control.export_executor.state.phase == "idle"
+    assert not any(need.startswith("restore_by_hand") for need in control.status()["needs"])
+    await control.async_stop()
+
+
 async def test_a_restore_that_follows_the_maximum_is_named_by_hand_as_the_entitys_maximum(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
