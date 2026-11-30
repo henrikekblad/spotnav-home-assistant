@@ -85,9 +85,14 @@ def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
         kind = event.get("kind")
         if kind == "handed_back":
             # Read back in full: the executor's own `clean`, or all of it written back with only its watch left
-            # (`settle`, `late`), which `cases` waits out.
+            # (`settle`, `late`), which `cases` waits out, or every role read back and only the day's write cap
+            # blocking what comes next (the executor's `clean` counts no block, but that one says nothing of the
+            # hand-back). Whichever action's hand-back it is: one that replaced the grid charge ends the watch too.
             watched = bool(state.settle) or bool(state.late)
-            whole = watched and not kept["gave_up"] and state.phase == "idle"
+            capped = state.phase == "blocked" and state.blocked == "daily_write_cap"
+            whole = (watched or capped) and not kept["gave_up"] and not state.given_up and (
+                state.phase == "idle" or capped
+            )
             kept["ended"], kept["clean"] = now.isoformat(), event.get("clean") is True or whole
         elif kind == "unblocked" and str(event.get("reason") or "").startswith("restore_not_held"):
             kept["ended"], kept["clean"] = now.isoformat(), True

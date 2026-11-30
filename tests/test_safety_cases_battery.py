@@ -270,3 +270,39 @@ async def test_the_battery_answers_not_judged_until_its_store_is_read(
     await control.async_start()
     assert control.safety_cases(dt_util.now()) == []
     await control.async_stop()
+
+
+def _look_at(now: Any, power_kw: float | None) -> Any:
+    from types import SimpleNamespace
+
+    return SimpleNamespace(now=now, facts=SimpleNamespace(power_kw=power_kw), battery_age_s=5.0)
+
+
+@pytest.mark.parametrize("control", [c for c in commands.CONTROLS if c.supports("grid_charge")][:1], ids=lambda c: c.brand)
+def test_a_hand_back_read_back_in_full_but_blocked_by_the_days_write_cap_is_clean(control: Any) -> None:
+    """Every role read back, and the day's write cap blocks what comes next: the watch ends. A later solar charge
+    above the rate that counts as charging is never told as contact lost."""
+    executor = Executor(control)
+    shell = _Shell(executor)
+    executor.state = replace(executor.state, phase="active", action="grid_charge")
+    safety_module.watch(shell, executor, _look_at(T0, 3.0), [])
+    assert shell.uncapped_charge is not None
+    executor.state = replace(executor.state, phase="blocked", blocked="daily_write_cap", action=None)
+    safety_module.watch(shell, executor, _look_at(T0 + timedelta(minutes=1), 3.0), [{"kind": "handed_back", "clean": False}])
+    for minutes in range(2, 30):
+        assert safety_module.cases(shell, T0 + timedelta(minutes=minutes)) == [], "a false contact lost"
+    assert shell.uncapped_charge is None
+
+
+@pytest.mark.parametrize("control", [c for c in commands.CONTROLS if c.supports("grid_charge")][:1], ids=lambda c: c.brand)
+def test_the_watch_ends_when_another_action_that_replaced_the_grid_charge_is_handed_back_clean(control: Any) -> None:
+    executor = Executor(control)
+    shell = _Shell(executor)
+    executor.state = replace(executor.state, phase="active", action="grid_charge")
+    safety_module.watch(shell, executor, _look_at(T0, 3.0), [])
+    executor.state = replace(executor.state, action="hold")
+    safety_module.watch(shell, executor, _look_at(T0 + timedelta(minutes=1), 2.0), [])
+    assert shell.uncapped_charge is not None
+    executor.state = replace(executor.state, phase="idle", action=None)
+    safety_module.watch(shell, executor, _look_at(T0 + timedelta(minutes=2), 2.0), [{"kind": "handed_back", "clean": True}])
+    assert safety_module.cases(shell, T0 + timedelta(minutes=30)) == [] and shell.uncapped_charge is None
