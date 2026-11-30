@@ -268,4 +268,6 @@ def safety_text(language: str, code: str, name: str | None, unreachable: bool = 
     words)."""
     text = table(language, NAMESPACE)
     key = f"safety.{code}.unreachable" if unreachable and f"safety.{code}.unreachable" in text else f"safety.{code}"
-    return text["safety.title"], text[key].replace("{name}", name or "")
+    # (A charger's notice is titled with the charger, as its other notices are.)
+    title = f"SpotNav · {name}" if code == "charger_unread" and name else text["safety.title"]
+    return title, text[key].replace("{name}", name or "")

@@ -17,7 +17,8 @@
     "plan_installed",
     "vehicle_identify",
     "pool_season",
-    "safety"
+    "safety",
+    "charger_unread"
   ],
   "loads": {
     "chargers": 1,
@@ -38,7 +39,8 @@
       "charge_complete",
       "vehicle_identify",
       "pool_season",
-      "safety"
+      "safety",
+      "charger_unread"
     ],
     "id": "ph_00000000a001",
     "instant": false,

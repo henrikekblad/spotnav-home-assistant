@@ -15,8 +15,8 @@ is not running, and a case nobody watches must not stand for ever. A case of a s
 dropped at the start. A failing source is logged once and shown in the diagnostics; the other sources are asked all
 the same.
 
-**To whom.** The phones that are on and want `safety` (`phone_store.py`; a charger's case only those that follow that
-charger), each by one route: its SpotNav app where the app shows `safety` (woken, it reads the cases from the heat
+**To whom.** The phones that are on and want the case's event (`SafetyCase.event`: `safety`, or `charger_unread` for
+a charger's unread current, which only the phones that follow that charger hear; `phone_store.py`), each by one route: its SpotNav app where the app shows `safety` (woken, it reads the cases from the heat
 answer's notes), else its Companion service, under the tag `spotnav_site_<site>_safety_<case>` in the channel
 "SpotNav". At most `HOURLY_LIMIT` an hour on the Companion route; a case not told for that is tried at the next look.
 
@@ -27,7 +27,7 @@ while no phone wants it, every `RETRY` after a delivery that failed (logged once
 while a case stands hears of it at the next look.
 
 **The card and the app** read the same cases (`view`): the heat answer's notes and the house answer carry each as
-`{case, key, title, message, since, told_at, urgent}` and the battery's status its own, with the words the phones got,
+`{case, event, key, title, message, since, told_at, urgent}` and the battery's status its own, with the words the phones got,
 in Home Assistant's language.
 
 Kept across a restart (`spotnav.safety_notice.<site>`): each case, its source, since when, when it was last told and
@@ -55,7 +55,6 @@ from ..texts import language_of
 from .messages import safety_text
 from .notifier import DEFAULT_URL, is_quiet
 from .phone_store import phone_store
-from .phones import EVENT_SAFETY
 from .push import async_wake_refs
 from .safety import URGENT, Row, SafetyCase, step, told
 from .site_notice import async_send
@@ -240,7 +239,7 @@ class SafetyNotice:
         if retry is not None and timedelta(0) < retry - now <= RETRY:
             return
         store = phone_store(self._hass)
-        phones, refs = ((), ()) if store is None else store.recipients(EVENT_SAFETY, charger=case.charger)
+        phones, refs = ((), ()) if store is None else store.recipients(case.event, charger=case.charger)
         if joined:
             phones = tuple(phone for phone in phones if phone not in row.phones)
             refs = tuple(ref for ref in refs if _app(ref) not in row.apps)
@@ -312,7 +311,7 @@ class SafetyNotice:
         store = phone_store(self._hass)
         if store is not None and row.apps:
             # The apps take their own notice off when they read that it is gone.
-            refs = store.recipients(EVENT_SAFETY, charger=row.case.charger)[1]
+            refs = store.recipients(row.case.event, charger=row.case.charger)[1]
             if refs:
                 entry_task(self._hass, self._entry_id, async_wake_refs(self._hass, refs), "spotnav site app wake")
         payload = {"message": "clear_notification", "data": {"tag": self.tag(row.case)}}
@@ -334,6 +333,7 @@ class SafetyNotice:
             out.append(
                 {
                     "case": row.case.code,
+                    "event": row.case.event,
                     "key": row.case.id,
                     "title": title,
                     "message": message,

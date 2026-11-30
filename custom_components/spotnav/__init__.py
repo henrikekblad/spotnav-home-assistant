@@ -168,6 +168,7 @@ from .loads.runtime import SwitchLoadShadow
 from .site.solar_correction_shadow import SiteSolarCorrection
 from .site.solar_shadow import SiteSolarShadow
 from .pool.runtime import PoolSpaShadow
+from .notifications.safety_notice import SafetyNotice
 from .pool.control import PoolSpaControl
 from .heat.control import HeatControl
 from .heat.runtime import HeatShadow
@@ -1132,6 +1133,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await HeatControl.async_remove_stored(hass, entry.entry_id)
         await PoolSpaShadow.async_remove_stored(hass, entry.entry_id)
         await PoolSpaControl.async_remove_stored(hass, entry.entry_id)
+        await SafetyNotice.async_remove_stored(hass, entry.entry_id)
         await HardwareTest.async_remove_stored(hass, entry.entry_id)
         await ChargerTestHold.async_remove_stored(hass, entry.entry_id)
         return

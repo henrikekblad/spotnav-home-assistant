@@ -197,13 +197,24 @@ async def test_not_told_to_a_phone_that_turned_the_event_off_or_is_off(hass: Hom
 
 
 async def test_a_chargers_case_goes_to_the_phones_that_follow_that_charger(hass: HomeAssistant) -> None:
-    world = await _world(hass, _phone("mobile_app_pixel", chargers=("garage",)), _phone("mobile_app_ipad", chargers=("carport",)))
+    both = ("safety", "charger_unread")
+    world = await _world(
+        hass, _phone("mobile_app_pixel", events=both, chargers=("garage",)), _phone("mobile_app_ipad", events=both, chargers=("carport",))
+    )
     world.cases = [SafetyCase(safety.CASE_CHARGER_UNREAD, "Garage", key="garage", charger="garage"), _SPA]
     world.notice.update(_DAY)
     await hass.async_block_till_done()
     assert sorted(item["message"][:6] for item in _sent(world.pixel)) == ["Garage", "The sp"]
     assert [item["message"][:6] for item in _sent(world.ipad)] == ["The sp"]
-    assert "priority" not in next(item for item in _sent(world.pixel) if item["message"].startswith("Garage"))["data"]
+    garage = next(item for item in _sent(world.pixel) if item["message"].startswith("Garage"))
+    assert "priority" not in garage["data"] and garage["title"] == "SpotNav · Garage", "titled as the charger's notices"
+    # It is the charger's own event, not a safety notice: a phone hears it by that switch alone.
+    assert [(item["case"], item["event"]) for item in world.notice.view()] == [("charger_unread", "charger_unread"), ("spa_frost", "safety")]
+    only = await _world(hass, _phone("mobile_app_pixel", events=("safety",)))
+    only.cases = [SafetyCase(safety.CASE_CHARGER_UNREAD, "Garage", key="garage", charger="garage")]
+    await only.look(_DAY)
+    assert not _sent(only.pixel)
+    assert safety.CASE_CHARGER_UNREAD not in safety.URGENT, "in the daytime only"
 
 
 async def test_the_night_holds_what_can_wait(hass: HomeAssistant) -> None:
@@ -277,6 +288,7 @@ async def test_the_view_and_what_is_kept_across_a_restart(hass: HomeAssistant, h
     assert view == [
         {
             "case": "spa_frost",
+            "event": "safety",
             "key": "spa_frost",
             "title": "SpotNav · Safety",
             "message": view[0]["message"],

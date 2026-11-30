@@ -45,7 +45,8 @@ CASE_RELAY_LEFT: Final = "relay_left"
 CASE_BATTERY_CONTACT: Final = "battery_contact"
 #: A grid charge under the accepted HA-down risk whose hand-back was given up.
 CASE_BATTERY_STOP: Final = "battery_stop"
-#: A charger whose own current cannot be read and that load balancing therefore lowered or paused.
+#: A charger whose own current cannot be read and that load balancing therefore lowered or paused. Told with the same
+#: rules, in the daytime, but as the charger's own phone event (`SafetyCase.event`), not as a safety notice.
 CASE_CHARGER_UNREAD: Final = "charger_unread"
 
 CASES: Final = (
@@ -88,6 +89,12 @@ class SafetyCase:
     charger: str | None = None
     unreachable: bool = False
     group: str | None = None
+
+    @property
+    def event(self) -> str:
+        """The phone event that tells it (`phones.PHONE_EVENTS`): `safety`, but the charger's own for its unread
+        current (the owner's decision of 2026-12-01)."""
+        return "charger_unread" if self.code == CASE_CHARGER_UNREAD else "safety"
 
     @property
     def id(self) -> str:

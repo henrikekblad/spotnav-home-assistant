@@ -40,7 +40,7 @@ async def test_every_control_is_asked_and_the_card_reads_what_stands(hass: HomeA
     notes = [note for note in (await heat_answer(hass, site, writable=True))["notes"] if note["code"] == "safety"]
     assert sorted(note["params"]["case"] for note in notes) == ["battery_stop", "spa_frost"], "every case of the site"
     notes.sort(key=lambda note: note["params"]["case"], reverse=True)
-    assert set(notes[0]["params"]) == {"case", "key", "title", "message", "since", "told_at", "urgent"}
+    assert set(notes[0]["params"]) == {"case", "event", "key", "title", "message", "since", "told_at", "urgent"}
     assert "Hot tub" in notes[0]["params"]["message"]
     assert [item["case"] for item in controller.battery_control.status()["safety"]] == ["battery_stop"]
 
@@ -58,3 +58,26 @@ def test_a_charger_the_unread_rule_holds_is_a_case_for_the_phones_that_follow_it
     ]
     site._unread_held.clear()
     assert Unread.unread_safety_cases(site, dt_util.utcnow()) == []  # type: ignore[arg-type]
+
+
+async def test_the_diagnostics_carry_the_notices_and_a_removed_site_leaves_no_record(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    from custom_components.spotnav.diagnostics import _site_diagnostics
+    from custom_components.spotnav.notifications.safety_notice import SafetyNotice, store_key
+
+    site = await pilot_site(hass, freezer)
+    assert _site_diagnostics(hass, site)["safety_notice"] == {"rows": [], "failing": {}, "not_judged": {}, "undelivered": []}
+    hass_storage[store_key(site.entry_id)] = {"version": 1, "key": store_key(site.entry_id), "data": {"rows": []}}
+    await SafetyNotice.async_remove_stored(hass, site.entry_id)
+    assert store_key(site.entry_id) not in hass_storage
+
+
+def test_an_older_clients_removal_of_a_charger_keeps_a_phone_that_hears_only_of_a_protection() -> None:
+    from custom_components.spotnav.notifications.phones import Phone, apply_charger_write, charger_view
+    from custom_components.spotnav.notifications.settings import NotificationSettings
+
+    phone = Phone(id="ph_000000000001", name="Pixel", notify="mobile_app_pixel", on=True, events=("plan_stopped", "safety"), chargers=("a",))
+    before = charger_view([phone], "a", None)
+    (left,) = apply_charger_write([phone], "a", before, NotificationSettings(targets=(), events=before.events), ("a", "b"), lambda service: phone)
+    assert left.on and left.chargers == () and "safety" in left.events, "still told of a protection, following no charger"
