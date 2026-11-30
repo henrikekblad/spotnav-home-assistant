@@ -90,6 +90,10 @@ Where more than this car will not be ready in time (another car, a spa's bath, a
 notice (`site_notice.py`) tells it instead: this charger's own notice is taken off, its departure counts as told
 (`mark_fit_told`) and its `plan_at_risk` is held back behind the site's as behind its own (`hold_for_site`).
 
+While Auto asks the car for its level after a plan's window it drew nothing in (`planning/no_draw_wake.py`: a car full
+by its own limit on a level read before the window), no `plan_stopped` and no `plan_at_risk` is told on the old level:
+both are judged again once the plan made with the answer is in, and told then if they still hold.
+
 No notice about the plan is told while a person's Stop holds (the core's person intent, `held_off_by_person`): no
 `plan_installed` (nor counted), no `plan_at_risk` (nor the import target's in its place) and no `plan_stopped`, but
 for `charger_ignores_stop`, which is about the person's Stop itself. A departure at risk that arose under the Stop is
@@ -430,6 +434,10 @@ class ChargerNotifier:
         self._fit_recheck: Callable[[], None] | None = None
         #: Shut down (`async_shutdown`): no timer is armed any more.
         self._closed = False
+        # Auto's preview (`async_start`), and a `plan_at_risk` that arose while the car was asked for its level after
+        # a window it drew nothing in (`reading_awaited`): told once the answer is in, if it still holds.
+        self._preview: Any = None
+        self._at_risk_behind_reading: dict[str, Any] | None = None
         # A `plan_at_risk` held back behind the "does not fit" notice.
         self._at_risk_behind_target: dict[str, Any] | None = None
         # The site's combined "not ready in time" notice (`site_notice.py`) holds this car's departure on the phones,
@@ -533,6 +541,7 @@ class ChargerNotifier:
         self._unsubscribe.append(self._controller.add_listener(self._observe))
         self._unsubscribe.append(self._controller.add_charge_state_listener(self._observe))
         self._unsubscribe.append(self._hass.bus.async_listen(NOTIFICATION_ACTION_EVENT, self._on_action))
+        self._preview = preview
         if preview is not None:
             self._unsubscribe.append(preview.add_listener(self._on_snapshot))
         # A plan judgement under way at a restart.
@@ -569,8 +578,14 @@ class ChargerNotifier:
         facts = charger_facts(self._hass, controller, self._snapshot, settings)
         at_risk_told = self._at_risk_told
         held = self._person_stop_holds()
+        awaited = self._reading_awaited()
         for kind, attributes in self._tracker.observe(facts):
             if kind == EVENT_PLAN_AT_RISK:
+                if awaited:
+                    # On a level read before a window the car drew nothing in: judged again with the level asked.
+                    _LOGGER.debug("SpotNav charger %s: plan_at_risk waits for the car's level", self._entry_id)
+                    self._at_risk_behind_reading = attributes
+                    continue
                 if held:
                     # A person's Stop holds: nothing is told about the plan; told once the person ends it, if it holds.
                     _LOGGER.debug("SpotNav charger %s: plan_at_risk not told under a person's Stop", self._entry_id)
@@ -594,6 +609,19 @@ class ChargerNotifier:
                 self._mark_at_risk_told(attributes, now)
             if kind in _TRACKED:
                 events.append((kind, attributes))
+        if not awaited and self._at_risk_behind_reading is not None:
+            owed, self._at_risk_behind_reading = self._at_risk_behind_reading, None
+            if facts.at_risk:
+                # Still at risk with the car's level in: told as it would have been then.
+                if held:
+                    self._at_risk_under_stop = owed
+                elif self._fit_holds_back():
+                    self._at_risk_behind_target = owed
+                elif not self._at_risk_told_for(owed, now):
+                    self._at_risk_owed = owed if away else None
+                    if not away:
+                        self._mark_at_risk_told(owed, now)
+                        events.append((EVENT_PLAN_AT_RISK, owed))
         self._at_risk_now = facts.at_risk
         if not facts.at_risk and self._snapshot is not None:
             # Read from a snapshot (before the first one after a start, nothing is known either way).
@@ -730,7 +758,13 @@ class ChargerNotifier:
             charger_disabled=controller.charger_disabled,
             vehicle_unknown=controller.adapter.reports_connection and controller.adapter.vehicle_connected() is None,
             at_vehicle_limit=self._at_vehicle_limit(),
+            reading_awaited=self._reading_awaited(),
         )
+
+    def _reading_awaited(self) -> bool:
+        """Whether Auto asked the car for its level after a window it drew nothing in and has not planned with the
+        answer yet (`AutoPlannerController.reading_awaited`)."""
+        return getattr(self._preview, "reading_awaited", False) is True
 
     def _at_vehicle_limit(self) -> bool:
         """Whether the car takes no current rightly: the plan charges to the car's own limit (the car ends
