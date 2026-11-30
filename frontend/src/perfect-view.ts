@@ -146,6 +146,18 @@ export function perfectNotes(doc: Document, language: Language, perfect: Perfect
     return notes;
   }
   add("perfect-explain", translate(language, explainKey(perfect.rules), { mode: translate(language, "house.mode.max_profit") }));
+  // SpotNav's rows are planned under the best grid charge rule the battery's brand can reach, not the site's own cap;
+  // where the site does not run that rule yet, one line says what it takes.
+  const spotnavRows = PERFECT_WAYS.some((way) => way !== "own" && way !== "self_consumption" && perfect.savings[way] !== null);
+  if (spotnavRows && perfect.best_days > 0) {
+    add(
+      "perfect-best",
+      perfect.best_days >= perfect.days ? translate(language, "perfect.best") : translate(language, "perfect.bestSome", { days: dayCount(language, perfect.best_days) }),
+    );
+    if (perfect.best_needs !== null) {
+      add("perfect-best-needs", translate(language, `perfect.needs.${perfect.best_needs}`));
+    }
+  }
   if (singleDay) {
     add("perfect-midnight", translate(language, "perfect.midnight"));
   }

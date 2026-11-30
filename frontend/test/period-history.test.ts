@@ -326,6 +326,29 @@ describe("the house history", () => {
     expect(none.querySelector("[data-line='perfect-differs']")).toBeNull();
   });
 
+  it("says SpotNav's rows are worked out with the best settings for the battery, and what the site needs for them", () => {
+    const answer = house("house_history/villa_month.json");
+    const perfect = answer.review!.perfect!;
+    const shown = (over: Partial<typeof perfect>): HTMLElement =>
+      houseHistoryBody({ doc: document, language: "sv", state: { kind: "ready", answer: { ...answer, review: { ...answer.review!, perfect: { ...perfect, ...over } } } }, ui: ui(), handlers: handlers(), width: 330, idPrefix: "t", today: "2026-11-16" }).querySelector<HTMLElement>("[data-part='perfect']")!;
+    const before = shown({ best_days: 0, best_needs: "accepted" });
+    expect(before.querySelector("[data-line='perfect-best']")).toBeNull();
+    expect(before.querySelector("[data-line='perfect-best-needs']")).toBeNull();
+    const all = shown({ best_days: perfect.days, best_needs: null });
+    expect(all.querySelector("[data-line='perfect-best']")?.textContent).toBe("SpotNavs rader räknas med bästa möjliga inställningar för ditt batteri.");
+    expect(all.querySelector("[data-line='perfect-best-needs']")).toBeNull();
+    const some = shown({ best_days: 1, best_needs: "phase_hold" });
+    expect(some.querySelector("[data-line='perfect-best']")?.textContent).toBe(
+      "SpotNavs rader räknas med bästa möjliga inställningar för ditt batteri för 1 av dygnen, de andra med inställningarna som gällde då.",
+    );
+    expect(some.querySelector("[data-line='perfect-best-needs']")?.textContent).toBe(
+      "För att SpotNav ska ladda så på riktigt behöver anläggningens egen importgräns skydda säkringen: slå på ”Importgränsen verkar” i batteriinställningarna.",
+    );
+    expect(shown({ best_days: perfect.days, best_needs: "accepted" }).querySelector("[data-line='perfect-best-needs']")?.textContent).toBe(
+      "För att SpotNav ska ladda så på riktigt behöver du godkänna risken om Home Assistant stannar, i batteriinställningarna.",
+    );
+  });
+
   it("stands back for the modes against self-consumption while only incomplete days have a perfect plan", () => {
     const answer = house("house_history/villa_month.json");
     const none = { own: null, self_consumption: null, balanced: null, max_profit: null };
