@@ -2268,6 +2268,14 @@ GOODWE_CONTROL: Final = BrandControl(
     hacs_repo="mletenay/home-assistant-goodwe-inverter",
     # Unconfirmed whether the inverter charges from the grid to a cut-off at the SoC: a hold that does is handed back.
     hold_grid_guard=True,
+    # No new action for as long as a hand-back is watched (`settle_s` of every role): the entities show a restore the
+    # inverter refused only after a reload, and a start drops that watch (the value SpotNav left would then be taken
+    # as the one found).
+    rearm_s=900.0,
+    # The hardware test: each mode after the first waits for that re-arm (`verify.quick_for`); about 40 minutes.
+    test_total_s=60 * 60.0,
+    # 2: a new action starts no sooner than 15 minutes after a hand-back, where it was 2 (2026-11-30).
+    recipe_rev=2,
     note="Needs the HACS integration (mletenay/home-assistant-goodwe-inverter): core has no eco charge mode or eco"
     " numbers. The eco SoC ceiling is ignored on some firmwares, so a charge is judged by the battery's power.",
 )

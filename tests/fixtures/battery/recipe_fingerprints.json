@@ -227,7 +227,7 @@
   "recipe_rev": 2
  },
  "goodwe": {
-  "fingerprint": "f4edac063227178e",
+  "fingerprint": "60d9bf19adcb5365",
   "parts": {
    "expiry/goodwe/-/balanced": "0e62c66ff48b7454",
    "golden/goodwe/day_cap": "ca1c17ec1904b725",
@@ -245,9 +245,9 @@
    "golden/goodwe/start_grid_charge": "ca1c17ec1904b725",
    "golden/goodwe/start_hold": "83182cfbbc947d1c",
    "golden/goodwe/write_drops": "8daa4265fdc0827a",
-   "recipe": "845e89480b45f75b"
+   "recipe": "80d49fe375478de4"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "huawei": {
   "fingerprint": "44fec50b3f50d921",
