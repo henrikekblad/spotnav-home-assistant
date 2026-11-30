@@ -18,15 +18,23 @@ action, one whose write landed late too, and a restart or a person turning contr
 
 **It ends** when the hand-back was read back in full with nothing left watched (the executor's own `clean`, or its
 `unblocked` once a role not kept reads as found), or when the executor holds nothing any more (a person reset the
-block) and the battery reads as not charging. Nothing is told for one write not taken, or where the plant's own import
-limit guards the fuse. No notice can be sent if Home Assistant itself stops.
+block) and the battery reads as not charging. With control turned off or the acceptance withdrawn (no step follows the
+watch then) it stands until the battery reads as not charging, read at each look: nothing says the charge stopped
+before that. It also ends, said once in the log, when the battery entity it watched or the plant whose controls the
+grid charge held is gone from Home Assistant's registries (removed or replaced): nothing is left to read or to tell
+about. Nothing is told for one write not taken, or where the plant's own import limit guards the fuse. No notice can
+be sent if Home Assistant itself stops.
 """
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.helpers import entity_registry as er
+
+from ...const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 from ...core.parse import aware_instant
 from ...notifications.safety import BATTERY_CASES, CASE_BATTERY_CONTACT, CASE_BATTERY_STOP, SafetyCase
 from ..executor.const import SILENCE_GRACE_S
@@ -38,6 +46,12 @@ from .const import RESTORE_TOLD_TRIES
 GROUP = "battery"
 _STAGES = (None, CASE_BATTERY_CONTACT, CASE_BATTERY_STOP)
 _STANDING = ("restore_failed", "restore_not_held")
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _texts(raw: Any) -> list[str] | None:
+    return [item for item in raw if isinstance(item, str)] if isinstance(raw, list) else None
 
 
 def read_watch(raw: Any) -> dict[str, Any] | None:
@@ -52,7 +66,53 @@ def read_watch(raw: Any) -> dict[str, Any] | None:
         "clean": raw.get("clean") is True,
         "quiet": raw.get("quiet") is True,
         "gave_up": raw.get("gave_up") is True,
+        # The battery entity watched (entity id, domain, platform, unique id) and the plant's config entries.
+        "battery": battery if (battery := _texts(raw.get("battery"))) is not None and len(battery) == 4 else None,
+        "plant": _texts(raw.get("plant")) or [],
     }
+
+
+def _watched(control: Any, executor: Any) -> tuple[list[str] | None, list[str]]:
+    """Where the registries have the battery entity the watch reads and the plant whose controls the charge holds."""
+    hass = getattr(control, "hass", None)
+    site = getattr(control, "site", None)
+    if hass is None or site is None:
+        return None, []
+    registry = er.async_get(hass)
+    entity_id = site.config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
+    entry = registry.async_get(entity_id) if isinstance(entity_id, str) else None
+    battery = None if entry is None else [entry.entity_id, entry.domain, entry.platform, entry.unique_id]
+    plant = sorted({
+        held.config_entry_id for entity_id in executor.state.entities.values()
+        if (held := registry.async_get(entity_id)) is not None and held.config_entry_id
+    })
+    return battery, plant
+
+
+def _gone(control: Any, kept: dict[str, Any]) -> str | None:
+    """What the watch rests on that is gone from the registries (the battery entity, or every config entry of the
+    plant), or `None`."""
+    hass = getattr(control, "hass", None)
+    if hass is None:
+        return None
+    battery = kept.get("battery")
+    if battery and er.async_get(hass).async_get_entity_id(battery[1], battery[2], battery[3]) is None:
+        return battery[0]
+    plant = kept.get("plant") or []
+    if plant and all(hass.config_entries.async_get_entry(entry_id) is None for entry_id in plant):
+        return "the plant"
+    return None
+
+
+def _released(control: Any, executor: Any, now: datetime) -> bool:
+    """Control turned off, or the HA-down acceptance withdrawn: no step follows the watch any more."""
+    return not getattr(control.options(), "enabled", True) or not _accepted(control, executor, now)
+
+
+def _not_charging(control: Any) -> bool:
+    """The battery reads as not charging now, on a fresh reading."""
+    power, age = control._battery_power()  # noqa: SLF001
+    return power is not None and age is not None and age < SILENCE_GRACE_S and power < MIN_RATE_KW
 
 
 def _accepted(control: Any, executor: Any, now: datetime) -> bool:
@@ -67,9 +127,12 @@ def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
     kept = control.uncapped_charge
     if state.phase == "active" and state.action == ACTION_GRID_CHARGE:
         if _accepted(control, executor, now):
+            battery, plant = _watched(control, executor)
             control.uncapped_charge = {
                 "since": now.isoformat() if kept is None else kept["since"], "stage": None if kept is None else kept["stage"],
                 "ended": None, "clean": False, "quiet": False, "gave_up": False,
+                "battery": battery or (None if kept is None else kept.get("battery")),
+                "plant": plant or ([] if kept is None else kept.get("plant") or []),
             }
         elif kept is not None and kept["stage"] is None:
             # The acceptance was taken back while it ran: the charge is capped for the house again.
@@ -111,10 +174,23 @@ def cases(control: Any, now: datetime) -> list[SafetyCase] | None:
     executor = control.executor
     if kept is None or executor is None:
         return []
+    gone = _gone(control, kept)
+    if gone is not None:
+        _LOGGER.warning(
+            "SpotNav battery control: %s, which the grid charge's safety notice watched, is gone from Home Assistant;"
+            " the notice ends", gone,
+        )
+        control.uncapped_charge = None
+        return []
     state = executor.state
     stage = kept["stage"]
     blocked = state.blocked or ""
-    if state.phase == "active" and state.action == ACTION_GRID_CHARGE:
+    running = state.phase == "active" and state.action == ACTION_GRID_CHARGE
+    if not running and _released(control, executor, now) and _not_charging(control):
+        # No step follows the watch any more: it ends once the battery reads as not charging, and only then.
+        control.uncapped_charge = None
+        return []
+    if running:
         found = None  # running and watched again
     elif state.phase == "blocked" and blocked.startswith(_STANDING):
         found = CASE_BATTERY_STOP

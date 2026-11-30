@@ -162,9 +162,15 @@ class _Shell:
     def __init__(self, executor: Any) -> None:
         self.executor, self.uncapped_charge, self.accepted = executor, None, True
         self._started = True
+        self.enabled, self.power = True, (None, None)
 
-    def options(self) -> None:
-        return None
+    def _battery_power(self) -> tuple[float | None, float | None]:
+        return self.power
+
+    def options(self) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(enabled=self.enabled)
 
     def _charge_limits(self, _now: Any, _options: Any, *, phased: bool) -> tuple[float, None]:
         return 5.0, None
@@ -306,3 +312,59 @@ def test_the_watch_ends_when_another_action_that_replaced_the_grid_charge_is_han
     executor.state = replace(executor.state, phase="idle", action=None)
     safety_module.watch(shell, executor, _look_at(T0 + timedelta(minutes=2), 2.0), [{"kind": "handed_back", "clean": True}])
     assert safety_module.cases(shell, T0 + timedelta(minutes=30)) == [] and shell.uncapped_charge is None
+
+
+@pytest.mark.parametrize("how", ["control_off", "acceptance_withdrawn"])
+def test_turning_control_off_or_withdrawing_the_acceptance_keeps_the_case_until_the_battery_reads_not_charging(how: str) -> None:
+    control = next(c for c in commands.CONTROLS if c.supports("grid_charge"))
+    executor = Executor(control)
+    shell = _Shell(executor)
+    shell.uncapped_charge = safety_module.read_watch({"since": T0.isoformat(), "stage": CASE_BATTERY_CONTACT})
+    executor.state = replace(executor.state, phase="idle", action=None)
+    if how == "control_off":
+        shell.enabled = False
+    else:
+        shell.accepted = False
+    shell.power = (3.0, 5.0)
+    for minutes in range(1, 60):
+        assert [case.code for case in safety_module.cases(shell, T0 + timedelta(minutes=minutes))] == [CASE_BATTERY_CONTACT]
+    shell.power = (2.0, 600.0)
+    assert safety_module.cases(shell, T0 + timedelta(hours=1)) != [], "an old reading says nothing"
+    shell.power = (0.0, 5.0)
+    assert safety_module.cases(shell, T0 + timedelta(hours=1)) == [] and shell.uncapped_charge is None
+
+
+async def test_the_case_ends_once_when_its_battery_or_plant_is_gone_from_the_registry(hass: HomeAssistant, caplog: Any) -> None:
+    from types import SimpleNamespace
+
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.spotnav.const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
+
+    control = next(c for c in commands.CONTROLS if c.supports("grid_charge"))
+    plant = MockConfigEntry(domain="sigen")
+    plant.add_to_hass(hass)
+    registry = er.async_get(hass)
+    battery = registry.async_get_or_create("sensor", "sigen", "battery_power", config_entry=plant)
+    mode = registry.async_get_or_create("select", "sigen", "ems_mode", config_entry=plant)
+    for gone in ("battery", "plant"):
+        executor = Executor(control)
+        shell = _Shell(executor)
+        shell.hass, shell.site = hass, SimpleNamespace(config={CONF_BATTERY_AGGREGATE_POWER_ENTITY: battery.entity_id})
+        executor.state = replace(executor.state, phase="active", action="grid_charge", entities={"mode": mode.entity_id})
+        safety_module.watch(shell, executor, _look_at(T0, 3.0), [])
+        assert shell.uncapped_charge["battery"][0] == battery.entity_id and shell.uncapped_charge["plant"] == [plant.entry_id]
+        kept = safety_module.read_watch(json.loads(json.dumps({**shell.uncapped_charge, "stage": CASE_BATTERY_STOP})))
+        shell.uncapped_charge = kept
+        executor.state = replace(executor.state, phase="blocked", action=None, blocked="restore_failed:mode")
+        shell.power = (3.0, 5.0)
+        assert [case.code for case in safety_module.cases(shell, T0 + timedelta(minutes=5))] == [CASE_BATTERY_STOP]
+        if gone == "battery":
+            registry.async_remove(battery.entity_id)
+        else:
+            await hass.config_entries.async_remove(plant.entry_id)
+        assert safety_module.cases(shell, T0 + timedelta(minutes=6)) == [] and shell.uncapped_charge is None
+        assert safety_module.cases(shell, T0 + timedelta(minutes=7)) == []
+        if gone == "battery":
+            battery = registry.async_get_or_create("sensor", "sigen", "battery_power_new", config_entry=plant)
+    assert caplog.text.count("is gone from Home Assistant") == 2, "once each"
