@@ -30,6 +30,8 @@ class Status:
     hass: HomeAssistant
     ai_reminder_owed: bool
     _uids: dict[str, list[str]]
+    executor: Executor | None
+    export_executor: Executor | None
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""

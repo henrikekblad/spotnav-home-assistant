@@ -58,7 +58,7 @@
   "custom_components/spotnav/battery/control/plan_proof.py": 30,
   "custom_components/spotnav/battery/control/reaction_watch.py": 12,
   "custom_components/spotnav/battery/control/report.py": 61,
-  "custom_components/spotnav/battery/control/status.py": 105,
+  "custom_components/spotnav/battery/control/status.py": 95,
   "custom_components/spotnav/battery/control/trial_run.py": 39,
   "custom_components/spotnav/battery/control/verify_driver.py": 49,
   "custom_components/spotnav/battery/control/write_path.py": 35,
