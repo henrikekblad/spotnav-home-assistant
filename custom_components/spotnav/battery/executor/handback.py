@@ -378,6 +378,30 @@ class HandBack:
             return
         self.state = self._await_own(replace(state, fuse_near=True), state.target)
 
+    def _unload_idle_done(self, inputs: ExecInputs) -> None:
+        """In a hand-back begun by an unload and written at once (`_unload_at_once`): a role still awaited that reads
+        idle as its switch is off (`Role.idle_when`, Sigenergy's mode select) is no longer waited for once it is the
+        only thing left, so every other role has read back, the switch among them. It can never read back, the plant
+        is out of the command the role belongs to, and the unload has half a minute. It is not counted as read back:
+        `_finish` keeps it as unsure (`ExecState.unsure`), so the next start writes the recipe's safe values before
+        the switch, as after a fuse hand-back. With the switch not read back (a plant that answers nothing) it waits
+        as before."""
+        state = self.state
+        if state.phase != "restoring" or state.reason != "unload" or not state.fuse_near or not state.in_flight:
+            return
+        if state.pending is not None or state.retries or state.unrestored:
+            return
+        if not all(_idle(self.control.role(name), inputs.reads.get(name)) for name in state.in_flight):
+            return
+        rest = replace(state, in_flight=())
+        if self._next_role(rest, inputs) is not None:
+            return
+        for name in state.in_flight:
+            entity_id = state.entities.get(name)
+            if entity_id is not None:
+                self.ledger.release(entity_id)
+        self.state = rest
+
     def _restore_target(self, state: ExecState) -> dict[str, Native]:
         """What a hand-back writes: each role's value as found, or the brand's normal one for a role without one."""
         target: dict[str, Native] = {}

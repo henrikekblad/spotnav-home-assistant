@@ -277,6 +277,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # before a later one: a charge lowered for the fuse does not wait for the disk.
             persist_first = True
         if not ops:
+            self._unload_idle_done(inputs)
             events += self._finish(inputs)
         return StepResult(self.state, tuple(ops), tuple(events), persist_first)
 

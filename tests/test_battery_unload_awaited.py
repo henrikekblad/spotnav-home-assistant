@@ -79,13 +79,29 @@ def test_an_unload_writes_the_stop_at_once_over_a_mode_that_has_not_read_back() 
     assert battery.states["remote_ems"] == "off"
     # The charge limit goes back up only once Remote EMS reads off: it never acts in a charge mode still set.
     assert written(results[1:]) == [("charge_limit", 10.0)] and battery.states["charge_limit"] == "10"
-    # The mode's own write cannot read back once Remote EMS is off, and has its minute: the unload's half minute ends
-    # with the hand-back's record still open. The next start finds everything as handed back and writes nothing.
-    assert executor.state.phase == "restoring" and executor.state.reason == "unload"
-    again = Executor(SIGENERGY_CONTROL, state=ExecState.from_dict(executor.state.as_dict()))
-    again.restart(now + timedelta(minutes=5))
-    _now, later = run(again, battery, now + timedelta(minutes=5), 4, None)
-    assert written(later) == [] and again.state.phase == "idle" and not again.state.holds_snapshot
+    # The mode's own write cannot read back once Remote EMS is off: with everything else read back it is not waited
+    # for, so the unload ends in a few looks, not its half minute. It is kept as unsure, never as read back.
+    assert len(results) <= 4 and executor.state.phase == "idle" and not executor.state.holds_snapshot
+    assert executor.state.unsure == ("control_mode",)
+    # Not a clean hand-back either: the charge mode written over may still land, and is watched.
+    assert [event["clean"] for event in events(results, "handed_back")] == [False] and executor.state.late
+
+
+def test_an_unload_still_waits_for_the_mode_while_remote_ems_has_not_read_off() -> None:
+    # A plant that answers nothing: the switch's off does not show, so nothing counts as handed back.
+    executor, battery, now = _sigenergy_mode_awaited()
+    battery.drops = {"control_mode", "remote_ems"}
+    battery.states["control_mode"] = "unavailable"
+    results = _unload(executor, battery, now)
+    assert len(results) == int(HAND_BACK_DEADLINE_S / HAND_BACK_LOOK_S), "the whole half minute"
+    assert executor.state.phase == "restoring" and executor.state.holds_snapshot
+
+
+def test_a_fuse_hand_back_waits_for_an_idle_mode_as_before() -> None:
+    executor, battery, now = _sigenergy_mode_awaited()
+    _now, results = run(executor, battery, now + timedelta(seconds=8), 3, "grid_charge", 2.0, headroom_a=0.5)
+    assert battery.states["remote_ems"] == "off" and executor.state.phase == "restoring"
+    assert "control_mode" in executor.state.in_flight
 
 
 @pytest.mark.parametrize("how", ["drops", "shows_late"])
