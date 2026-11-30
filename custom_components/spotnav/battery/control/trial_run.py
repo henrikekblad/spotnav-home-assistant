@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from ...core.clock import fixed_offset
 from .. import gate
 from ..commands import ACTION_CURTAIL_EXPORT
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
@@ -95,7 +96,8 @@ class TrialRun:
                 raise TrialRefused("starting")
             if self.verification is not None and not self.verification.done:
                 raise TrialRefused("verifying")
-            self.trial = Trial(action, round(rate, 3), now, now + timedelta(minutes=minutes), force)
+            # Its end in real time: minutes added to a local time are an hour off over a change of the local hour.
+            self.trial = Trial(action, round(rate, 3), now, fixed_offset(now) + timedelta(minutes=minutes), force)
             self._log([{"at": now.isoformat(), "kind": "trial", "reason": action, "rate_kw": round(rate, 3),
                         "minutes": minutes, "force_test": force}])
             _LOGGER.warning("SpotNav battery control: test action %s for %s min (%s kW)", action, minutes, rate)

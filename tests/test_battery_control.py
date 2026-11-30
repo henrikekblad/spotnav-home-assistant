@@ -2286,6 +2286,28 @@ async def test_the_test_action_ends_by_itself_and_hands_back(
     assert any(row["kind"] == "trial_ended" for row in control.log)
 
 
+@pytest.mark.parametrize(
+    "start", ["2027-10-30 00:57:00+00:00", "2027-10-31 00:57:00+00:00", "2027-03-28 00:57:00+00:00"],
+    ids=["an_ordinary_night", "autumn", "spring"],
+)
+async def test_a_test_action_lasts_its_real_minutes_over_a_change_of_the_local_hour(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], freezer: Any, start: str
+) -> None:
+    # Five minutes asked for, three minutes before the hour changes (01:00 UTC).
+    await hass.config.async_set_time_zone("Europe/Stockholm")
+    freezer.move_to(start)
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=lambda _now: None)
+    await control.async_trial("grid_charge", 3.0, 5, force=False)
+    began = dt_util.utcnow()
+    assert control.trial is not None and control.trial.until - began == timedelta(minutes=5)
+    for minute, running in ((1, True), (4, True), (6, False)):
+        freezer.move_to(began + timedelta(minutes=minute))
+        await _looks(control, dt_util.now(), 4)
+        assert (control.trial is not None) is running, f"{minute} real minutes after its start"
+    assert hass.states.get(SWITCH).state == "off"
+
+
 async def test_the_test_action_s_grid_charge_follows_the_cap_at_each_look_and_its_power_the_rating(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
