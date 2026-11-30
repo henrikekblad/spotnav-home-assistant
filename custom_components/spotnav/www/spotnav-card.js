@@ -1703,6 +1703,10 @@ ${Sf("dark")}
     border-top: 1px solid var(--divider-color, #e0e0e0);
     margin: 8px 0;
   }
+  /* The divider already draws the line above the row after it. */
+  .${c.settingsDivider} + .${c.settingRow}[data-tappable] {
+    border-top: 0;
+  }
   .${c.settingRowSuggestion} {
     display: block;
     margin: 4px 0;

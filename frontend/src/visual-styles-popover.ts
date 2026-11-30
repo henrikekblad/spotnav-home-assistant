@@ -140,6 +140,10 @@ export const POPOVER_STYLES = `\
     border-top: 1px solid var(--divider-color, #e0e0e0);
     margin: 8px 0;
   }
+  /* The divider already draws the line above the row after it. */
+  .${VISUAL_CLASSES.settingsDivider} + .${VISUAL_CLASSES.settingRow}[data-tappable] {
+    border-top: 0;
+  }
   .${VISUAL_CLASSES.settingRowSuggestion} {
     display: block;
     margin: 4px 0;
