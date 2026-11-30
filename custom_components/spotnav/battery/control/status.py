@@ -15,6 +15,7 @@ from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
+from . import follow
 from .by_hand import by_hand_rows
 from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
@@ -97,6 +98,8 @@ class Status:
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
+        if self._uids:
+            data[follow.ENTITY_UIDS] = {entity_id: list(row) for entity_id, row in self._uids.items()}
         if self._loaded and (self.response.latencies or self.response.dropped):
             # Only once something was timed: a store with nothing timed reads the same as one from before.
             data["reaction"] = self.response.as_dict()

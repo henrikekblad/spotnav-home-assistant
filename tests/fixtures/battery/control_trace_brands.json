@@ -7,6 +7,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -193,6 +194,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -262,6 +264,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -322,6 +325,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -439,6 +443,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -589,6 +594,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -656,6 +662,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -866,6 +873,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -934,6 +942,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -1088,6 +1097,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -1156,6 +1166,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -1232,6 +1243,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -1509,6 +1521,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -1659,6 +1672,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -1726,6 +1740,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -1936,6 +1951,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -2012,6 +2028,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -2088,6 +2105,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -2200,6 +2218,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -2338,6 +2357,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -2445,6 +2465,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -2603,6 +2624,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -2685,6 +2707,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -2844,6 +2867,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -2915,6 +2939,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -3346,6 +3371,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -3423,6 +3449,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -3871,6 +3898,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -3943,6 +3971,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -4326,6 +4355,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -4523,6 +4553,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -4706,6 +4737,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -4924,6 +4956,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -4997,6 +5030,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -5302,6 +5336,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -5369,6 +5404,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -5701,6 +5737,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -5769,6 +5806,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -5967,6 +6005,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -6087,6 +6126,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -6277,6 +6317,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -6367,6 +6408,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -6501,6 +6543,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export"
    ]
   ],
@@ -6684,6 +6727,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -6784,6 +6828,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export"
    ]
   ],
@@ -6872,6 +6917,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export"
    ]
   ],
@@ -6908,6 +6954,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export"
    ]
   ],
@@ -7085,6 +7132,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -7281,6 +7329,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -7350,6 +7399,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -7527,6 +7577,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -7597,6 +7648,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -7751,6 +7803,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -8011,6 +8064,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -8207,6 +8261,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -8276,6 +8331,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -8446,6 +8502,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -8517,6 +8574,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -8722,6 +8780,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -8847,6 +8906,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -9023,6 +9083,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -9115,6 +9176,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -9316,6 +9378,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -9389,6 +9452,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -9860,6 +9924,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -9939,6 +10004,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -10412,6 +10478,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -10486,6 +10553,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -10937,6 +11005,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -11152,6 +11221,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -11414,6 +11484,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -11489,6 +11560,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -11842,6 +11914,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -11911,6 +11984,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -12266,6 +12340,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -12336,6 +12411,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -12668,6 +12744,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -12806,6 +12883,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -13016,6 +13094,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -13092,6 +13171,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -13348,6 +13428,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -13497,6 +13578,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -13566,6 +13648,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -13817,6 +13900,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -13886,6 +13970,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -14016,6 +14101,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -14086,6 +14172,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -14116,6 +14203,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -14369,6 +14457,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -14518,6 +14607,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -14587,6 +14677,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -14838,6 +14929,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -14915,6 +15007,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -14945,6 +15038,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -15042,6 +15136,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -15179,6 +15274,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -15290,6 +15386,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -15447,6 +15544,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -15532,6 +15630,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -15690,6 +15789,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -15763,6 +15863,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -16262,6 +16363,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -16341,6 +16443,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -16889,6 +16992,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -16963,6 +17067,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -17306,6 +17411,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -17530,6 +17636,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -17690,6 +17797,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -17907,6 +18015,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -17982,6 +18091,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -18311,6 +18421,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -18380,6 +18491,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "monitor",
     "state.action",
@@ -18758,6 +18870,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -18828,6 +18941,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -19036,6 +19150,7 @@
   [
    "save",
    [
+    "entity_uids",
     "monitor",
     "state.action",
     "state.device_id",
@@ -19161,6 +19276,7 @@
   [
    "save",
    [
+    "entity_uids",
     "export",
     "gate",
     "ledger",
@@ -19330,6 +19446,7 @@
   [
    "save",
    [
+    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",

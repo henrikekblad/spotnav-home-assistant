@@ -241,6 +241,12 @@ class Ledger:
         )
         return True
 
+    def rename(self, old: str, new: str) -> None:
+        """The control's entity was renamed: its claim goes on under the new id."""
+        claim = self._claims.pop(old, None)
+        if claim is not None:
+            self._claims[new] = replace(claim, entity_id=new)
+
     def release(self, entity_id: str) -> Claim | None:
         """The part's next decision gives the control back (a restore, the part stops): the claim ends."""
         return self._claims.pop(entity_id, None)

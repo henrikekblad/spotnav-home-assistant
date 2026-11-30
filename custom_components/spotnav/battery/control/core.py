@@ -132,6 +132,8 @@ class BatteryControl(
         #: A start ended with something still held: once a look finds nothing held, a disabled site's lasting message
         #: (`by_hand.py`), if there is one, is cleared.
         self._by_hand_told = False
+        #: Where the registry has each held entity (`follow.py`), stored, so a rename while held is followed.
+        self._uids: dict[str, list[str]] = {}
         self._failed: tuple[str, ...] = ()
         self._timed_out: tuple[str, ...] = ()
         self._stored: dict[str, Any] = {}

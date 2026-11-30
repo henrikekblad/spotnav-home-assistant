@@ -152,6 +152,30 @@ class HandBack:
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
 
+    def follow_rename(self, old: str, new: str) -> bool:
+        """An entity SpotNav holds, or watches after a hand-back, was renamed (the shell knows it by its unique id,
+        `control/follow.py`): everything kept under the old id goes on under the new one, so the hand-back writes the
+        entity that is there. Whether anything was kept under it."""
+        state = self.state
+        entities = {name: new if entity_id == old else entity_id for name, entity_id in state.entities.items()}
+        late = {name: replace(row, entity_id=new) if row.entity_id == old else row for name, row in state.late.items()}
+        settle = {
+            name: (row[0], row[1], row[2], new) if row[3] == old else row for name, row in state.settle.items()
+        }
+        if (entities, late, settle) == (state.entities, state.late, state.settle):
+            return False
+        self.state = replace(state, entities=entities, late=late, settle=settle)
+        self.ledger.rename(old, new)
+        return True
+
+    def held_entities(self) -> tuple[str, ...]:
+        """Every entity id the state keeps something under: held, watched for a late write or for a restore."""
+        state = self.state
+        return tuple(dict.fromkeys((
+            *state.entities.values(), *(row.entity_id for row in state.late.values()),
+            *(row[3] for row in state.settle.values() if row[3]),
+        )))
+
     def _restore_spent(self, name: str) -> bool:
         """Whether the restore writes of `name` that the plant did not take have reached the day's writes for a
         setting (`ExecState.restore_misses`)."""

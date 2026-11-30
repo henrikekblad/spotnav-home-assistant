@@ -22,7 +22,7 @@ from ..facts import BatteryFacts
 from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
 from ..runtime import read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w
 from .const import ACTING_GRACE_S, _UNSET
-from .helpers import _state_of
+from .helpers import _float, _state_of
 from .io import stored_reads
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -96,15 +96,11 @@ class Inputs:
     ) -> ExecInputs:
         """The export limit's look: the plant's facts and control, the site's measurement, the action (`action`, or
         from the sell price now), and the battery path's writes today (the cap is shared)."""
+        self._follow_renames()
         facts, reads, _control = read_export_facts(self.hass, self.site.config)
         executor = self.export_executor
         if executor is not None:
-            for name, entity_id in executor.state.entities.items():
-                if name not in reads:
-                    state = self.hass.states.get(entity_id)
-                    reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
-                                           found=state is not None, enabled=state is not None,
-                                           device_id=executor.state.device_id)
+            self._held_reads(executor, reads)
         result = self.site.result
         headrooms = [value for value in result.phase_headroom_a.values() if value is not None]
         battery = self.executor
@@ -142,17 +138,27 @@ class Inputs:
         return sum(signed) / 1000.0  # type: ignore[arg-type]
 
     def _reads(self, control: BrandControl) -> dict[str, RoleRead]:
+        self._follow_renames()
         reads = read_role_reads(self.hass, self.site.config, control)
         executor = self.executor
         if executor is not None:
-            # After a restart the stored entities are read even if the registry lookup fails.
-            for name, entity_id in executor.state.entities.items():
-                if name not in reads:
-                    state = self.hass.states.get(entity_id)
-                    reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
-                                           found=state is not None, enabled=state is not None,
-                                           device_id=executor.state.device_id)
+            self._held_reads(executor, reads)
         return reads
+
+    def _held_reads(self, executor: Executor, reads: dict[str, RoleRead]) -> None:
+        """Each control the executor holds is read by the entity it holds (`ExecState.entities`), which is the one it
+        writes: after a restart also where the registry lookup finds nothing, and where the lookup finds another
+        entity for the role (another plant of the brand chosen while the first is still held), so the first plant is
+        never taken for handed back on the second one's reading."""
+        for name, entity_id in executor.state.entities.items():
+            found = reads.get(name)
+            if found is not None and found.entity_id == entity_id:
+                continue
+            state = self.hass.states.get(entity_id)
+            reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
+                                   found=state is not None, enabled=state is not None,
+                                   step=None if state is None else _float(state.attributes.get("step")),
+                                   device_id=executor.state.device_id)
 
     def inputs(
         self, now: datetime, control: BrandControl, *, stopping: str | None = None, slot: Any = _UNSET,

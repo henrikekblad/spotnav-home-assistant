@@ -34,7 +34,7 @@ from .const import (
     STORE_VERSION,
     _METHOD_SERVICES,
 )
-from . import by_hand
+from . import by_hand, follow
 from .stored import _orphans, async_hand_back_stored, store_key
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -122,6 +122,7 @@ class Life:
         } if isinstance(reports, dict) else {}
         self._load_gate(self._stored.get("gate"))
         self.response = ResponseLog.from_dict(self._stored.get("reaction"))
+        self._uids = follow.load(self._stored.get(follow.ENTITY_UIDS))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
         self._set_aside("battery", control_for, self._stored)
@@ -135,6 +136,7 @@ class Life:
                 control, Ledger.from_dict(self._stored.get("ledger")), Monitor.from_dict(self._stored.get("monitor")),
                 state, watchdog_s=self._watchdog_s,
             )
+            self._follow_renames()
             if state.holds_snapshot:
                 await self._async_wait_for_controls(self.executor)
             self._log(self.executor.restart(dt_util.now()))
@@ -192,6 +194,7 @@ class Life:
             control, Ledger.from_dict(stored.get("ledger")), Monitor.from_dict(stored.get("monitor")), state=state,
             watchdog_s=self._watchdog_s,
         )
+        self._follow_renames()
         if state.holds_snapshot:
             await self._async_wait_for_controls(self.export_executor)
         self._log(self.export_executor.restart(dt_util.now()))
