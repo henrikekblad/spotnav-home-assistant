@@ -4,23 +4,39 @@
 **What it tells.** Every `SAFETY_LOOK_S` each control of the site is asked what it cannot verify now (`sources`: the
 heat control's contacts, the water heater, the pool, the spa and the sauna, the battery, load balancing's unread
 charger). Each case is told once when it first stands, again once a day while it lasts, and taken off the phones when
-it no longer stands. A source that fails is asked again at the next look: what it said last stands meanwhile.
+it no longer stands.
+
+**A source answers one of three things.** Its cases (none: all is well); `None`: it has **not judged yet** (a control
+before its first look after a start); or it fails. Not judged and failing both keep what the source said last, which
+after a restart is what was kept: a restart never clears a case, tells it anew or loses its daily reminder. Each
+control keeps what its case rests on (the tries that failed, since when a switch is held off) and so says the same
+from its first look. A source that has not judged for `UNJUDGED_FOR` is taken as saying nothing (logged): its control
+is not running, and a case nobody watches must not stand for ever. A case of a source this release does not have is
+dropped at the start. A failing source is logged once and shown in the diagnostics; the other sources are asked all
+the same.
 
 **To whom.** The phones that are on and want `safety` (`phone_store.py`; a charger's case only those that follow that
 charger), each by one route: its SpotNav app where the app shows `safety` (woken, it reads the cases from the heat
 answer's notes), else its Companion service, under the tag `spotnav_site_<site>_safety_<case>` in the channel
 "SpotNav". At most `HOURLY_LIMIT` an hour on the Companion route; a case not told for that is tried at the next look.
 
-**The card and the app** read the same cases (`view`): the heat answer's notes carry each as `{code: "safety", params:
-{case, key, title, message, since, urgent}}` and the battery's status its own as `safety`, with the words the phones
-got, in Home Assistant's language.
+**Told means taken.** A case counts as told (its reminder's day starts) only once a Companion service took the
+notification or the relay took an app's wake-up; neither proves that the phone showed it. While none does (no phone
+wants the event, the notify service is not up yet, the relay cannot be reached) the case is tried again: at each look
+while no phone wants it, every `RETRY` after a delivery that failed (logged once). A phone that turns the event on
+while a case stands hears of it at the next look.
 
-Kept across a restart (`spotnav.safety_notice.<site>`): each case, since when, when it was last told and the phones it
-is on. Nothing is kept that an earlier release reads.
+**The card and the app** read the same cases (`view`): the heat answer's notes and the house answer carry each as
+`{case, key, title, message, since, told_at, urgent}` and the battery's status its own, with the words the phones got,
+in Home Assistant's language.
+
+Kept across a restart (`spotnav.safety_notice.<site>`): each case, its source, since when, when it was last told and
+the phones it is on. Nothing is kept that an earlier release reads.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections import deque
 from collections.abc import Callable, Iterable
@@ -50,13 +66,27 @@ STORE_VERSION: Final = 1
 #: How often the controls are asked.
 SAFETY_LOOK_S: Final = 60.0
 HOURLY_LIMIT: Final = 12
+#: A delivery nobody took is tried again this often.
+RETRY: Final = timedelta(minutes=5)
+#: A source that has not judged for this long since the start is taken as saying nothing.
+UNJUDGED_FOR: Final = timedelta(hours=1)
 
-#: One source: what a control cannot verify now.
-Source = Callable[[datetime], Iterable[SafetyCase]]
+#: One source: what a control cannot verify now; `None` while it has not judged yet.
+Source = Callable[[datetime], Iterable[SafetyCase] | None]
+#: What a source may raise without the others going unasked (every kind a control's own code raises).
+_SOURCE_ERRORS: Final = (
+    ArithmeticError, AssertionError, AttributeError, HomeAssistantError, LookupError, OSError, RuntimeError, TypeError,
+    ValueError,
+)
 
 
 def store_key(entry_id: str) -> str:
     return f"{DOMAIN}.safety_notice.{entry_id}"
+
+
+def _app(ref: str) -> str:
+    """A wake-up reference as kept: a short hash, never the reference."""
+    return hashlib.sha256(ref.encode()).hexdigest()[:16]
 
 
 class SafetyNotice:
@@ -68,8 +98,15 @@ class SafetyNotice:
         self._sources = sources
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, store_key(site_entry_id))
         self._rows: dict[str, Row] = {}
-        #: What each source said last (a source that fails keeps its last answer).
+        #: What each source said last (kept through a look at which it has not judged or failed).
         self._said: dict[str, tuple[SafetyCase, ...]] = {}
+        #: Per source: since when it has not judged (since the first look), and the failure logged for it.
+        self._unjudged: dict[str, datetime] = {}
+        self._failing: dict[str, str] = {}
+        #: The cases a delivery is on its way for, and when one that nobody took may be tried again.
+        self._busy: set[str] = set()
+        self._retry_at: dict[str, datetime] = {}
+        self._undelivered: set[str] = set()
         self._sent: deque[datetime] = deque()
         self._timer: CALLBACK_TYPE | None = None
         self._closed = False
@@ -87,8 +124,13 @@ class SafetyNotice:
         rows = raw.get("rows") if isinstance(raw, dict) else None
         for item in rows if isinstance(rows, list) else ():
             row = Row.from_stored(item)
-            if row is not None:
+            # (A case whose source this release does not have is nobody's to end: dropped.)
+            if row is not None and row.source in self._sources:
                 self._rows[row.case.id] = row
+        for name in self._sources:
+            kept = tuple(row.case for row in self._rows.values() if row.source == name)
+            if kept:
+                self._said[name] = kept
 
     @callback
     def async_start(self) -> None:
@@ -105,25 +147,58 @@ class SafetyNotice:
             self._timer()
             self._timer = None
 
+    @staticmethod
+    async def async_remove_stored(hass: HomeAssistant, entry_id: str) -> None:
+        """Forget the record when the site is removed."""
+        await Store(hass, STORE_VERSION, store_key(entry_id)).async_remove()
+
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"rows": [row.stored() for row in self._rows.values()]}, 1.0)
 
     def diagnostics(self) -> dict[str, Any]:
-        return {"rows": [row.stored() for row in self._rows.values()]}
+        return {
+            "rows": [{**row.stored(), "apps": len(row.apps), "phones": len(row.phones)} for row in self._rows.values()],
+            "failing": dict(self._failing),
+            "not_judged": {name: since.isoformat() for name, since in self._unjudged.items()},
+            "undelivered": sorted(self._undelivered),
+        }
 
     # ------------------------------------------------------------------ deciding
 
-    def _standing(self, now: datetime) -> list[SafetyCase]:
-        cases: dict[str, SafetyCase] = {}
+    def _ask(self, name: str, source: Source, now: datetime) -> tuple[SafetyCase, ...]:
+        """One source's cases now: its answer, or what it said last while it has not judged or fails."""
+        try:
+            answer = source(now)
+            found = None if answer is None else tuple(answer)
+        except _SOURCE_ERRORS as err:
+            if name not in self._failing:
+                _LOGGER.warning(
+                    "SpotNav site %s: the %s could not be asked for its safety cases; what it said last stands",
+                    self._entry_id, name, exc_info=True,
+                )
+            self._failing[name] = type(err).__name__
+            found = None
+        else:
+            self._failing.pop(name, None)
+        if found is not None:
+            self._unjudged.pop(name, None)
+            self._said[name] = found
+            return found
+        since = self._unjudged.setdefault(name, now)
+        if self._said.get(name) and not timedelta(0) <= now - since < UNJUDGED_FOR:
+            _LOGGER.warning(
+                "SpotNav site %s: the %s has not judged its safety cases for an hour; they are taken off",
+                self._entry_id, name,
+            )
+            self._said[name] = ()
+        return self._said.get(name, ())
+
+    def _standing(self, now: datetime) -> dict[str, tuple[str, SafetyCase]]:
+        cases: dict[str, tuple[str, SafetyCase]] = {}
         for name, source in self._sources.items():
-            try:
-                self._said[name] = tuple(source(now))
-            except (AttributeError, HomeAssistantError, KeyError, LookupError, TypeError, ValueError):
-                # Asked again at the next look; what it said last stands (never cleared by a look that failed).
-                _LOGGER.debug("SpotNav site %s: the %s could not be asked for its safety cases", self._entry_id, name, exc_info=True)
-            for case in self._said.get(name, ()):
-                cases.setdefault(case.id, case)
-        return list(cases.values())
+            for case in self._ask(name, source, now):
+                cases.setdefault(case.id, (name, case))
+        return cases
 
     @callback
     def update(self, now: datetime) -> None:
@@ -131,12 +206,23 @@ class SafetyNotice:
         if self._closed:
             return
         before = {key: row.stored() for key, row in self._rows.items()}
-        found = step(self._rows, self._standing(now), now, quiet=is_quiet(now))
-        self._rows = found.rows
+        standing = self._standing(now)
+        found = step(self._rows, [case for _name, case in standing.values()], now, quiet=is_quiet(now))
+        self._rows = {
+            key: row if key not in standing or row.source == standing[key][0] else Row(
+                row.case, row.since, row.told_at, row.gone_since, row.phones, row.apps, standing[key][0]
+            )
+            for key, row in found.rows.items()
+        }
         for row in found.clear:
             self._clear(row)
+        due = {case.id for case, _reminder in found.tell}
         for case, reminder in found.tell:
             self._tell(case, now, reminder=reminder)
+        for key, row in self._rows.items():
+            if key not in due and row.told_at is not None and row.gone_since is None:
+                # A phone that turned the event on since: told at this look, not at the next reminder.
+                self._tell(row.case, now, reminder=False, joined=True)
         if {key: row.stored() for key, row in self._rows.items()} != before:
             self._save()
 
@@ -145,38 +231,86 @@ class SafetyNotice:
             self._sent.popleft()
         return len(self._sent) < HOURLY_LIMIT
 
-    def _tell(self, case: SafetyCase, now: datetime, *, reminder: bool) -> None:
+    def _tell(self, case: SafetyCase, now: datetime, *, reminder: bool, joined: bool = False) -> None:
+        key = case.id
+        row = self._rows.get(key)
+        if row is None or key in self._busy:
+            return
+        retry = self._retry_at.get(key)
+        if retry is not None and timedelta(0) < retry - now <= RETRY:
+            return
         store = phone_store(self._hass)
         phones, refs = ((), ()) if store is None else store.recipients(EVENT_SAFETY, charger=case.charger)
+        if joined:
+            phones = tuple(phone for phone in phones if phone not in row.phones)
+            refs = tuple(ref for ref in refs if _app(ref) not in row.apps)
+        if not phones and not refs:
+            # Nobody to tell: the card shows it, and it is tried at every look until a phone wants it.
+            return
         if phones and not self._within_limit(now):
             _LOGGER.debug("SpotNav site %s: hourly limit of the safety notices reached", self._entry_id)
             return
-        # Told from here on, also where no phone wants it: the card and the app show it, and a phone that turns the
-        # event on later hears of it at the next reminder.
-        self._rows = told(self._rows, case, now, phones)
-        _LOGGER.warning(
-            "SpotNav site %s: %s%s: %s", self._entry_id, "still " if reminder else "", case.id,
-            safety_text("en", case.code, case.name)[1],
-        )
-        if refs:
-            entry_task(self._hass, self._entry_id, async_wake_refs(self._hass, refs), "spotnav site app wake")
-        if not phones:
-            return
-        self._sent.append(now)
-        title, message = safety_text(language_of(self._hass.config.language), case.code, case.name)
+        if not joined:
+            _LOGGER.warning(
+                "SpotNav site %s: %s%s: %s", self._entry_id, "still " if reminder else "", key,
+                safety_text("en", case.code, case.name, case.unreachable)[1],
+            )
+        if phones:
+            self._sent.append(now)
+        title, message = safety_text(language_of(self._hass.config.language), case.code, case.name, case.unreachable)
         url = (None if store is None else store.url) or DEFAULT_URL
         data: dict[str, Any] = {"url": url, "clickAction": url, "tag": self.tag(case), "group": "spotnav", "channel": "SpotNav"}
         if case.code in URGENT:
             # Delivered at once, also to a phone that sleeps.
             data |= {"ttl": 0, "priority": "high"}
         payload = {"title": title, "message": message, "data": data}
-        for target in phones:
-            entry_task(self._hass, self._entry_id, async_send(self._hass, target, payload), "spotnav safety notification")
+        self._busy.add(key)
+        entry_task(
+            self._hass, self._entry_id,
+            self._async_deliver(case, None if joined else now, now, phones, refs, payload), "spotnav safety notification",
+        )
+
+    async def _async_deliver(
+        self, case: SafetyCase, told_at: datetime | None, now: datetime, phones: tuple[str, ...], refs: tuple[str, ...],
+        payload: dict[str, Any],
+    ) -> None:
+        """Send one case; it is told only where a Companion service or the relay took it (see the module)."""
+        key = case.id
+        taken: list[str] = []
+        woken: tuple[str, ...] = ()
+        try:
+            for target in phones:
+                if await async_send(self._hass, target, payload):
+                    taken.append(target)
+            if refs:
+                woken = tuple(await async_wake_refs(self._hass, refs) or ())
+        finally:
+            self._busy.discard(key)
+        if not taken and not woken:
+            self._retry_at[key] = now + RETRY
+            if key not in self._undelivered:
+                self._undelivered.add(key)
+                _LOGGER.warning(
+                    "SpotNav site %s: no phone could be told of %s; it is tried again every %d minutes",
+                    self._entry_id, key, RETRY.total_seconds() // 60,
+                )
+            return
+        self._retry_at.pop(key, None)
+        self._undelivered.discard(key)
+        if key not in self._rows:
+            # Over while it was on its way: taken off again.
+            for target in taken:
+                await async_send(self._hass, target, {"message": "clear_notification", "data": {"tag": self.tag(case)}})
+            return
+        self._rows = told(self._rows, case, told_at, taken, [_app(ref) for ref in woken])
+        self._save()
 
     def _clear(self, row: Row) -> None:
         _LOGGER.info("SpotNav site %s: %s no longer stands", self._entry_id, row.case.id)
+        self._retry_at.pop(row.case.id, None)
+        self._undelivered.discard(row.case.id)
         store = phone_store(self._hass)
-        if store is not None and row.told_at is not None:
+        if store is not None and row.apps:
             # The apps take their own notice off when they read that it is gone.
             refs = store.recipients(EVENT_SAFETY, charger=row.case.charger)[1]
             if refs:
@@ -188,14 +322,15 @@ class SafetyNotice:
     # ------------------------------------------------------------------ what the card and the app read
 
     def view(self, *, codes: Iterable[str] | None = None) -> list[dict[str, Any]]:
-        """The cases standing now, oldest first, with the words the phones got (`codes`: only those)."""
+        """The cases standing now, oldest first, with the words the phones got (`codes`: only those). `told_at`: when
+        the phones were last told (`None` until one took it); a client shows its own notice again when it changes."""
         wanted = None if codes is None else frozenset(codes)
         language = language_of(self._hass.config.language)
         out = []
         for row in sorted(self._rows.values(), key=lambda item: item.since):
             if row.gone_since is not None or (wanted is not None and row.case.code not in wanted):
                 continue
-            title, message = safety_text(language, row.case.code, row.case.name)
+            title, message = safety_text(language, row.case.code, row.case.name, row.case.unreachable)
             out.append(
                 {
                     "case": row.case.code,
@@ -203,6 +338,7 @@ class SafetyNotice:
                     "title": title,
                     "message": message,
                     "since": row.since.isoformat(),
+                    "told_at": None if row.told_at is None else row.told_at.isoformat(),
                     "urgent": row.case.code in URGENT,
                 }
             )

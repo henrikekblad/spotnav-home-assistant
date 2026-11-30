@@ -9,13 +9,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.spotnav.notifications import safety
 from custom_components.spotnav.notifications.phone_store import PhoneStore
 from custom_components.spotnav.notifications.phones import AppLink, Phone
 from custom_components.spotnav.notifications.safety import CLEAR_AFTER, REMIND, Row, SafetyCase, step, told
-from custom_components.spotnav.notifications.safety_notice import HOURLY_LIMIT, SafetyNotice, store_key
+from custom_components.spotnav.notifications.safety_notice import HOURLY_LIMIT, RETRY, UNJUDGED_FOR, SafetyNotice, store_key
 from custom_components.spotnav.runtime import domain_data
 
 #: 2026-11-30 in Stockholm (UTC+1): 13:00, 23:30 and the next morning's 07:00.
@@ -72,6 +73,10 @@ def test_a_case_that_can_wait_is_not_told_at_night_and_an_urgent_one_is() -> Non
     assert not step(rows, [_SPA, _HEATER], _NIGHT + _MIN, quiet=True).tell
     morning = step(rows, [_SPA, _HEATER], _MORNING, quiet=False)
     assert morning.tell == ((_HEATER, False),), "told in the morning if it still stands"
+    # A reminder is never sent at night, an urgent case's neither: at the first look after 07:00.
+    old = told(step({}, [_SPA], _NIGHT - REMIND, quiet=True).rows, _SPA, _NIGHT - REMIND, ())
+    assert not step(old, [_SPA], _NIGHT + _MIN, quiet=True).tell
+    assert step(old, [_SPA], _MORNING, quiet=False).tell == ((_SPA, True),)
     assert not step(rows, [_SPA], _MORNING, quiet=False).tell, "gone by the morning: never told"
 
 
@@ -102,17 +107,30 @@ def _phone(service: str, *, events: tuple[str, ...] = ("safety",), chargers: tup
 
 class _World:
     def __init__(self, hass: HomeAssistant, phones: tuple[Phone, ...]) -> None:
-        self.cases: list[SafetyCase] = []
+        self.cases: list[SafetyCase] | None = []
+        self.other: list[SafetyCase] = []
         self.fails = False
         domain_data(hass).phones = _Phones(hass, phones)
-        self.notice = SafetyNotice(hass, _SITE, {"spa": self._source})
+        self.hass = hass
+        self.notice = SafetyNotice(hass, _SITE, {"spa": self._source, "heater": lambda _now: list(self.other)})
         self.pixel = async_mock_service(hass, "notify", "mobile_app_pixel")
         self.ipad = async_mock_service(hass, "notify", "mobile_app_ipad")
 
     def _source(self, _now: datetime) -> list[SafetyCase]:
         if self.fails:
             raise ValueError("a control that cannot be asked")
-        return list(self.cases)
+        return None if self.cases is None else list(self.cases)
+
+    async def look(self, now: datetime) -> None:
+        self.notice.update(now)
+        await self.hass.async_block_till_done()
+
+    async def restart(self) -> SafetyNotice:
+        """Home Assistant restarted: a new notice on what the old one kept."""
+        await self.notice._store.async_save({"rows": [row.stored() for row in self.notice._rows.values()]})  # noqa: SLF001
+        self.notice.async_shutdown()
+        self.notice = SafetyNotice(self.hass, _SITE, {"spa": self._source, "heater": lambda _now: list(self.other)})
+        return self.notice
 
 
 def _sent(calls: list[Any]) -> list[dict]:
@@ -243,7 +261,11 @@ async def test_the_view_and_what_is_kept_across_a_restart(hass: HomeAssistant, h
     hass_storage[store_key(_SITE)] = {
         "version": 1,
         "key": store_key(_SITE),
-        "data": {"rows": [Row(_SPA, _DAY, _DAY, None, ("mobile_app_pixel",)).stored(), {"code": "unknown", "since": _DAY.isoformat()}, 7]},
+        "data": {"rows": [
+            Row(_SPA, _DAY, _DAY, None, ("mobile_app_pixel",), (), "spa").stored(),
+            Row(_HEATER, _DAY, _DAY, None, ("mobile_app_pixel",), (), "a source this release does not have").stored(),
+            {"code": "unknown", "since": _DAY.isoformat()}, 7,
+        ]},
     }
     world = await _world(hass)
     await world.notice.async_load()
@@ -259,6 +281,7 @@ async def test_the_view_and_what_is_kept_across_a_restart(hass: HomeAssistant, h
             "title": "SpotNav · Safety",
             "message": view[0]["message"],
             "since": _DAY.isoformat(),
+            "told_at": _DAY.isoformat(),
             "urgent": True,
         }
     ]
@@ -283,3 +306,126 @@ async def test_every_case_has_its_words_in_every_language(hass: HomeAssistant) -
             named = "{name}" in file["notifications"][f"safety.{code}"]
             assert named == (code not in safety.BATTERY_CASES), f"{language} {code}"
         assert "smart" not in " ".join(file["notifications"][f"safety.{code}"] for code in safety.CASES).lower()
+
+
+# ------------------------------------------------------------------------------------ a restart, and who was told
+
+
+async def test_a_restart_neither_clears_nor_tells_again_nor_loses_the_reminder(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    world = await _world(hass)
+    world.cases = [_SPA]
+    await world.look(_DAY)
+    assert len(_sent(world.pixel)) == 1
+    notice = await world.restart()
+    assert hass_storage[store_key(_SITE)]["data"]["rows"][0]["source"] == "spa"
+    await notice.async_load()
+    world.cases = None
+    for minutes in range(1, 40):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert len(_sent(world.pixel)) == 1 and not _cleared(world.pixel), "not judged is not the same as fine"
+    assert [item["case"] for item in notice.view()] == ["spa_frost"] and "spa" in notice.diagnostics()["not_judged"]
+    # It judges again and says the same: one occurrence, its reminder a day after the first telling.
+    world.cases = [_SPA]
+    await world.look(_DAY + timedelta(minutes=41))
+    await world.look(_DAY + REMIND - _MIN)
+    assert len(_sent(world.pixel)) == 1
+    await world.look(_DAY + REMIND)
+    assert len(_sent(world.pixel)) == 2, "the reminder survived the restart"
+    # And once it says all is well, the normal rule clears it.
+    world.cases = []
+    await world.look(_DAY + REMIND + _MIN)
+    await world.look(_DAY + REMIND + _MIN + CLEAR_AFTER)
+    assert len(_cleared(world.pixel)) == 1 and notice.view() == []
+
+
+async def test_a_source_that_never_judges_again_does_not_leave_its_case_for_ever(hass: HomeAssistant, caplog: Any) -> None:
+    world = await _world(hass)
+    world.cases = [_SPA]
+    await world.look(_DAY)
+    world.cases = None
+    await world.look(_DAY + _MIN)
+    await world.look(_DAY + _MIN + UNJUDGED_FOR - _MIN)
+    assert not _cleared(world.pixel)
+    await world.look(_DAY + _MIN + UNJUDGED_FOR)
+    await world.look(_DAY + _MIN + UNJUDGED_FOR + CLEAR_AFTER)
+    assert len(_cleared(world.pixel)) == 1, "ended on purpose, and said in the log"
+    assert "has not judged its safety cases" in caplog.text
+
+
+async def test_one_failing_source_is_logged_once_and_does_not_silence_the_others(hass: HomeAssistant, caplog: Any) -> None:
+    world = await _world(hass)
+    world.fails = True
+    world.other = [_HEATER]
+    for minutes in range(3):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert [item["message"][:16] for item in _sent(world.pixel)] == ["The water heater"]
+    assert caplog.text.count("could not be asked for its safety cases") == 1
+    assert world.notice.diagnostics()["failing"] == {"spa": "ValueError"}
+    world.fails = False
+    await world.look(_DAY + 5 * _MIN)
+    assert world.notice.diagnostics()["failing"] == {}
+
+
+async def test_a_case_is_told_only_once_a_phone_took_it(hass: HomeAssistant, caplog: Any) -> None:
+    world = await _world(hass, _phone("mobile_app_broken"))
+    calls: list[datetime] = []
+    state = {"up": False}
+
+    async def notify(call: Any) -> None:
+        calls.append(call)
+        if not state["up"]:
+            raise HomeAssistantError("the phone's service is not ready")
+
+    hass.services.async_register("notify", "mobile_app_broken", notify)
+    world.cases = [_SPA]
+    await world.look(_DAY)
+    await world.look(_DAY + _MIN)
+    assert len(calls) == 1 and world.notice.view()[0]["told_at"] is None, "not told: nobody took it"
+    await world.look(_DAY + RETRY)
+    await world.look(_DAY + 2 * RETRY)
+    assert len(calls) == 3 and caplog.text.count("no phone could be told of spa_frost") == 1
+    state["up"] = True
+    at = _DAY + 3 * RETRY
+    await world.look(at)
+    assert len(calls) == 4 and world.notice.view()[0]["told_at"] == at.isoformat()
+    await world.look(at + _MIN)
+    await world.look(at + REMIND - _MIN)
+    assert len(calls) == 4
+    await world.look(at + REMIND)
+    assert len(calls) == 5, "its day counts from when a phone took it"
+
+
+async def test_a_phone_that_turns_the_event_on_later_hears_of_it_at_the_next_look(hass: HomeAssistant) -> None:
+    world = await _world(hass, _phone("mobile_app_pixel", events=("plan_at_risk",)), _phone("mobile_app_ipad", events=()))
+    store = domain_data(hass).phones
+    world.cases = [_SPA]
+    await world.look(_DAY)
+    await world.look(_DAY + 30 * _MIN)
+    assert not world.pixel and not world.ipad and world.notice.view()[0]["told_at"] is None
+    store._phones = (_phone("mobile_app_pixel"), _phone("mobile_app_ipad", events=()))  # noqa: SLF001
+    await world.look(_DAY + 31 * _MIN)
+    assert len(_sent(world.pixel)) == 1, "at its next look, not a day later"
+    # Another phone joins while it stands and was told: it hears of it too, the first one not again.
+    store._phones = (_phone("mobile_app_pixel"), _phone("mobile_app_ipad"))  # noqa: SLF001
+    await world.look(_DAY + 40 * _MIN)
+    await world.look(_DAY + 41 * _MIN)
+    assert len(_sent(world.pixel)) == 1 and len(_sent(world.ipad)) == 1
+    world.cases = []
+    await world.look(_DAY + 50 * _MIN)
+    await world.look(_DAY + 50 * _MIN + CLEAR_AFTER)
+    assert len(_cleared(world.pixel)) == 1 and len(_cleared(world.ipad)) == 1
+
+
+async def test_two_cases_of_one_occurrence_are_told_once_each_and_share_the_reminder(hass: HomeAssistant) -> None:
+    contact = SafetyCase(safety.CASE_BATTERY_CONTACT, group="battery")
+    stop = SafetyCase(safety.CASE_BATTERY_STOP, group="battery")
+    world = await _world(hass)
+    world.cases = [contact]
+    await world.look(_DAY)
+    world.cases = [stop]
+    for minutes in range(20, 600, 15):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    sent = _sent(world.pixel)
+    assert [item["message"][:22] for item in sent] == ["SpotNav lost contact w", "SpotNav cannot reach t"]
+    assert sent[0]["data"]["tag"] == sent[1]["data"]["tag"], "the second replaces the first on the phone"
+    assert [item["case"] for item in world.notice.view()] == ["battery_stop"]

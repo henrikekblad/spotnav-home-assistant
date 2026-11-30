@@ -261,8 +261,11 @@ def hardware_test_text(language: str, minutes: int) -> tuple[str, str, str]:
     )
 
 
-def safety_text(language: str, code: str, name: str | None) -> tuple[str, str]:
+def safety_text(language: str, code: str, name: str | None, unreachable: bool = False) -> tuple[str, str]:
     """A safety notice's title and message (`notifications/safety.py`): what cannot be verified and what to check or
-    do. `name` is the device's name where the message names one."""
+    do. `name` is the device's name where the message names one. `unreachable`: the device does not answer, so the
+    words say what SpotNav last did and to look on site, never what the device does now (where the case has such
+    words)."""
     text = table(language, NAMESPACE)
-    return text["safety.title"], text[f"safety.{code}"].replace("{name}", name or "")
+    key = f"safety.{code}.unreachable" if unreachable and f"safety.{code}.unreachable" in text else f"safety.{code}"
+    return text["safety.title"], text[key].replace("{name}", name or "")

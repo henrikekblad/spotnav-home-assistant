@@ -9,8 +9,10 @@ told (`notifications/safety_notice.py` sends it):
 * **a reminder once a day** while it lasts (`REMIND`);
 * **it clears itself**: a case that has not stood for `CLEAR_AFTER` is taken off the phones and forgotten (a case that
   blinks between two of a control's retries is one occurrence, not two);
+* two cases of one `group` (the battery's "contact lost" and "cannot stop") are one occurrence: the words are told
+  once more when the case changes, and the daily reminder goes on from there;
 * a case that can wait (`URGENT` does not name it) is not told at night: it is told at the first look in the daytime
-  if it still stands.
+  if it still stands. An urgent case is told at once, day or night; no reminder is sent at night, whatever the case.
 
 The codes are also the card's and the app's (`{case}` in the heat answer's `safety` notes).
 """
@@ -76,28 +78,37 @@ CLEAR_AFTER: Final = timedelta(minutes=3)
 @dataclass(frozen=True, slots=True)
 class SafetyCase:
     """One protection that cannot be verified now. `key` tells two of one code apart (two relays); `name` is the
-    device's name for the message; `charger` the charger it is about (only the phones that follow it are told)."""
+    device's name for the message; `charger` the charger it is about (only the phones that follow it are told).
+    `unreachable`: the device does not answer, so what it does is not known (its own words, `messages.safety_text`).
+    `group`: the occurrence it belongs to where two codes are one (see the module)."""
 
     code: str
     name: str | None = None
     key: str | None = None
     charger: str | None = None
+    unreachable: bool = False
+    group: str | None = None
 
     @property
     def id(self) -> str:
+        if self.group is not None:
+            return self.group
         return self.code if self.key is None else f"{self.code}:{self.key}"
 
 
 @dataclass(frozen=True, slots=True)
 class Row:
-    """A case as kept: since when it stands, when it was last told, since when it has not stood, and the Companion
-    services it is on (where it is taken off)."""
+    """A case as kept: since when it stands, when it was last told (`None` until a phone took it), since when it has
+    not stood, the Companion services it is on (where it is taken off), the apps woken for it (a short hash of each
+    wake-up reference, never the reference) and the source that said it (`safety_notice.py`)."""
 
     case: SafetyCase
     since: datetime
     told_at: datetime | None = None
     gone_since: datetime | None = None
     phones: tuple[str, ...] = ()
+    apps: tuple[str, ...] = ()
+    source: str | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -105,6 +116,10 @@ class Row:
             "name": self.case.name,
             "key": self.case.key,
             "charger": self.case.charger,
+            "unreachable": self.case.unreachable,
+            "group": self.case.group,
+            "source": self.source,
+            "apps": list(self.apps),
             "since": self.since.isoformat(),
             "told_at": None if self.told_at is None else self.told_at.isoformat(),
             "phones": list(self.phones),
@@ -123,13 +138,18 @@ class Row:
             value = raw.get(key)
             return value if isinstance(value, str) and value else None
 
-        phones = raw.get("phones")
+        def texts(key: str) -> tuple[str, ...]:
+            value = raw.get(key)
+            return tuple(item for item in value if isinstance(item, str)) if isinstance(value, list) else ()
+
         return cls(
-            SafetyCase(code, text("name"), text("key"), text("charger")),
+            SafetyCase(code, text("name"), text("key"), text("charger"), raw.get("unreachable") is True, text("group")),
             since,
             aware_instant(raw.get("told_at")),
             None,
-            tuple(item for item in phones if isinstance(item, str)) if isinstance(phones, list) else (),
+            texts("phones"),
+            texts("apps"),
+            text("source"),
         )
 
 
@@ -160,21 +180,32 @@ def step(rows: Mapping[str, Row], cases: Iterable[SafetyCase], now: datetime, *,
     for key, case in standing.items():
         row = rows.get(key)
         # The name may change while it stands (a renamed entity); when it began does not.
+        changed = row is not None and row.case.code != case.code
         row = Row(case, now) if row is None else replace(row, case=case, gone_since=None)
         kept[key] = row
         waits = quiet and case.code not in URGENT
-        if row.told_at is None:
+        if row.told_at is None or changed:
+            # (Another case of the same occurrence: its words are told once, as a first telling.)
             if not waits:
                 tell.append((case, False))
-        elif not timedelta(0) <= now - row.told_at < REMIND and not waits:
+        elif not timedelta(0) <= now - row.told_at < REMIND and not quiet:
+            # A reminder is never sent at night, an urgent case's neither (the owner's decision of 2026-12-01).
             tell.append((case, True))
     return Step(kept, tuple(tell), tuple(clear))
 
 
-def told(rows: Mapping[str, Row], case: SafetyCase, now: datetime, phones: tuple[str, ...]) -> dict[str, Row]:
-    """`rows` with `case` told at `now` on `phones` (the ones it was on before stay: each is taken off at the end)."""
+def told(
+    rows: Mapping[str, Row], case: SafetyCase, now: datetime | None, phones: Iterable[str], apps: Iterable[str] = ()
+) -> dict[str, Row]:
+    """`rows` with `case` taken at `now` by `phones` and `apps` (the ones it was on before stay: each is taken off at
+    the end). `now` `None`: a phone that joined later heard of it; when it was told stays."""
     out = dict(rows)
     row = out.get(case.id)
     if row is not None:
-        out[case.id] = replace(row, told_at=now, phones=tuple(dict.fromkeys((*row.phones, *phones))))
+        out[case.id] = replace(
+            row,
+            told_at=row.told_at if now is None else now,
+            phones=tuple(dict.fromkeys((*row.phones, *phones))),
+            apps=tuple(dict.fromkeys((*row.apps, *apps))),
+        )
     return out
