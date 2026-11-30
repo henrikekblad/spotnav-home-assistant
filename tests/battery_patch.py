@@ -28,6 +28,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "CALL_TIMEOUT_S": ("control.io",),
     "GATED_AFTER_RUNNING": ("control.gate_record", "control.hardware_run"),
     "HAND_BACK_DEADLINE_S": ("control.life", "control.stored", "control.write_path"),
+    "safety": ("control.gate_record", "control.status", "control.write_path"),
     "HAND_BACK_LOOK_S": ("control.stored", "control.write_path"),
     "IMPORT_LIMIT_READ_BACK_S": ("control.import_limit",),
     "IMPORT_LIMIT_READ_BACK_STEP_S": ("control.import_limit",),

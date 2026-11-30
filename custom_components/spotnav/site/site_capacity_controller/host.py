@@ -204,8 +204,8 @@ class SiteHost(Protocol):
     _target_write_wait: dict[str, float]
     _timer_cancel: Callable[[], None] | None
     _unread_held: set[str]
-    _unread_judged: bool
     _unread_issues: set[str]
+    _unread_judged: bool
     _unread_lowered_at: dict[str, float]
     _unread_over_seen_at: dict[str, float]
     _unread_since: dict[str, float]

@@ -378,7 +378,12 @@ async def test_a_watch_that_raises_anything_never_drops_the_steps_writes(
     def broken(*_args: Any) -> None:
         raise HomeAssistantError("a registry that cannot be read")
 
-    monkeypatch.setattr(safety_module, "watch", broken)
+    from types import SimpleNamespace
+
+    from tests.battery_patch import patch  # noqa: PLC0415
+
+    # The shell reaches the watch through its `safety` global: replace that, with every other name kept.
+    patch(monkeypatch, "safety", SimpleNamespace(**{**vars(safety_module), "watch": broken}))
     site, controller, _plant = await _site(hass, monkeypatch, hass_storage, main_fuse_a=20.0)
     control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
     _accept_ha_down(hass, site)
