@@ -1263,3 +1263,30 @@ async def test_the_deadline_is_ten_real_minutes_over_a_change_of_the_local_hour(
     assert battery.stopped == ["hardware_test_deadline"]
     assert battery.stopped_after is not None
     assert hardware_test.MAX_TEST <= battery.stopped_after <= hardware_test.MAX_TEST + timedelta(minutes=1), night
+
+
+@pytest.mark.parametrize(
+    "start", ["2027-10-30 00:55:00+00:00", "2027-10-31 00:55:00+00:00", "2027-03-28 00:55:00+00:00"],
+    ids=["an_ordinary_night", "autumn", "spring"],
+)
+async def test_a_wait_kept_for_a_battery_that_loads_later_is_a_quarter_of_a_real_hour(
+    hass: HomeAssistant, freezer: Any, start: str
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Stockholm")
+    freezer.move_to(start)
+    battery = _FakeBattery()
+    battery.moment = "battery_not_discharging"
+    runner = await _runner(hass, battery, _FakeHeat())
+    assert await runner.async_start() is None
+    await runner.async_shutdown()
+    await hass.async_block_till_done()
+    again = await _runner(hass, _FakeBattery(refusal="no_battery_control"), _FakeHeat(refusal="no_battery_control"))
+    began = dt_util.utcnow()
+    # Ten real minutes on, over the change of the hour: still within the quarter. Sixteen: given up.
+    freezer.move_to(began + timedelta(minutes=10))
+    again.look_waiting(dt_util.now())
+    assert again.waiting is not None and again.waiting["why"] == "starting"
+    freezer.move_to(began + timedelta(minutes=16))
+    again.look_waiting(dt_util.now())
+    assert again.waiting is None
+    await again.async_shutdown()

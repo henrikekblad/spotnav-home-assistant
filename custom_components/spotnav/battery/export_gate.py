@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
 
+from ..core.clock import fixed_offset
 from .export_curtail import curtails
 from .shadow import parse_aware_datetime
 
@@ -57,7 +58,11 @@ def bridges(
 ) -> bool:
     """Whether a curtail that runs stays through a positive price now: the price was negative at most `BRIDGE_GAP_S`
     ago and turns negative again no later than `BRIDGE_GAP_S` after it last was."""
-    if last_negative_at is None or now < last_negative_at:
+    if last_negative_at is None:
+        return False
+    # Real time, also over a change of the local hour: both are local times of the shell's (`fixed_offset`).
+    now, last_negative_at = fixed_offset(now), fixed_offset(last_negative_at)
+    if now < last_negative_at:
         return False
     # The last look that saw a negative price is up to a look before the gap began.
     until = last_negative_at + timedelta(seconds=BRIDGE_GAP_S + _LOOK_SLACK_S)
@@ -120,7 +125,7 @@ class ExportGate:
             return False
         if self._bridge_for != last:
             self._bridge_for, self._bridge = last, bridges(now, last, sell_at)
-        return self._bridge and now <= last + timedelta(seconds=BRIDGE_GAP_S + _LOOK_SLACK_S)
+        return self._bridge and fixed_offset(now) <= fixed_offset(last) + timedelta(seconds=BRIDGE_GAP_S + _LOOK_SLACK_S)
 
     # --- the check ---
 

@@ -316,7 +316,7 @@ class HardwareTest:
         self._told: tuple[str, ...] = ()
         #: When this runner loaded its store (`LOAD_GRACE`), and whether a wait began or ended since (written at the
         #: unload).
-        self._loaded_at = dt_util.now()
+        self._loaded_at = fixed_offset(dt_util.now())
         self._wait_touched = False
         self._unsubscribe: Any = None
         self._closed = False
