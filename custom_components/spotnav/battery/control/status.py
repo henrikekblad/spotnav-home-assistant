@@ -176,7 +176,7 @@ class Status:
                 needs.append(due)
         return needs
 
-    def safety_cases(self, now: datetime) -> list[SafetyCase]:
+    def safety_cases(self, now: datetime) -> list[SafetyCase] | None:
         """What cannot be verified of a grid charge run with the HA-down risk accepted (`safety.py`, which says when
         each is told), for the safety notices (`notifications/safety_notice.py`)."""
         return safety.cases(self, now)

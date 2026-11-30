@@ -97,8 +97,11 @@ def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
     cases(control, now)
 
 
-def cases(control: Any, now: datetime) -> list[SafetyCase]:
-    """The battery's case now (`control`: the `BatteryControl`), from the watch and the executor's state."""
+def cases(control: Any, now: datetime) -> list[SafetyCase] | None:
+    """The battery's case now (`control`: the `BatteryControl`), from the watch and the executor's state; `None` (not
+    judged) until the control has started: the watch is in its store, not read yet."""
+    if not control._started:  # noqa: SLF001
+        return None
     kept = control.uncapped_charge
     executor = control.executor
     if kept is None or executor is None:

@@ -161,6 +161,7 @@ class _Shell:
 
     def __init__(self, executor: Any) -> None:
         self.executor, self.uncapped_charge, self.accepted = executor, None, True
+        self._started = True
 
     def options(self) -> None:
         return None
@@ -255,4 +256,17 @@ async def test_a_plant_silent_for_a_minute_and_a_half_in_a_grid_charge_tells_not
             back()
         now = await _looks(control, now, 1)
         assert control.safety_cases(now) == []
+    await control.async_stop()
+
+
+async def test_the_battery_answers_not_judged_until_its_store_is_read(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """Before the start has read the gate's record, the watch is not known: "not judged", so a case told before the
+    restart stands, never an empty answer that takes it off."""
+    _site_entry, controller, _plant = await _site(hass, monkeypatch, hass_storage, main_fuse_a=20.0)
+    control = BatteryControl(hass, controller)
+    assert control.safety_cases(dt_util.now()) is None
+    await control.async_start()
+    assert control.safety_cases(dt_util.now()) == []
     await control.async_stop()
