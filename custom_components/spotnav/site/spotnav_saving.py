@@ -7,8 +7,8 @@ sum these days; the charger card's history shows the car's figure per session fr
 gave back earned over its stored cost, the house card's headline "Batteriet har tjänat", the measure Sigenergy's app
 shows), in the share of the day's counted quarter hours SpotNav controlled the battery (`DayMoney.controlled`: the
 battery control `on` when the quarter hour was counted). A day the battery ran under its own control (SpotNav off,
-in test or still checking it; Sigenergy's AI mode) has no battery part: what it earned is the battery's own and the
-card's headline says so ("egen styrning"), never inside SpotNav's total.
+in test or still checking it; Sigenergy's AI mode) has no battery part: what it saved is the battery's own (`own_control`,
+the card's "egen styrning"), never inside SpotNav's total.
 
 **The car** (`session_savings`): against charging at once on plug-in. A plug-in is the sessions of one charger with
 the same `plugged_in_at`. Its counterfactual delivers the same kWh from the plug-in on at the plug-in's measured power
@@ -38,11 +38,13 @@ would have done in shadow (`review.plan`) never counts: nothing was done. An est
 known the night after (the review needs the rebound's hours), so today has no heat part yet.
 
 **Before SpotNav controls the battery** (`own_control`): on a day (or the share of one) the battery ran under its
-own control, what it earned is the battery's own (`own`: its arbitrage in that share), and beside it stands what
-SpotNav's plan would have earned on the same measured day (`would`): the same figure plus what the nightly review
-(`battery/plan_shadow.DayReview`) says the plan's day would have cost less than the day as it went (the plan's saving
-less the battery's own, both against plain self-consumption), in the same share. The review comes the night after, so
-a day without one has no `would`. Never inside SpotNav's total: nothing was done.
+own control, what it saved is the battery's own (`own`): the nightly review's saving against the same day with no
+battery (`battery/plan_shadow.DayReview.battery_saving`, the inverter's standing use and the battery's losses in it,
+the history's "batteriet sparade"), in that share, not its arbitrage (which counts before losses). Beside it stands
+what SpotNav's plan would have saved on the same measured day (`would`): the same figure plus what the review says the
+plan's day would have cost less than the day as it went (the plan's saving less the battery's own, both against plain
+self-consumption), in the same share. The review comes the night after, so a day without one has neither figure. Never
+inside SpotNav's total: nothing was done.
 
 A part a site does not have, or not yet for the day, is `None` and left out of the total, never shown as 0. A day's
 car part is 0 both where SpotNav started a charge that saved nothing and where it started none; `car_planned` says
@@ -358,14 +360,15 @@ def period_sums(savings: Mapping[date, DaySaving]) -> dict[str, Any] | None:
 
 
 
-def own_control(arbitrage: float | None, share: float | None, review: Any = None) -> tuple[float | None, float | None]:
-    """A day's `(own, would)` (see the module) from its arbitrage and the share of it SpotNav controlled: what the
-    battery earned in the share of the day it ran under its own control, and what SpotNav's plan would have earned
-    there (`None` without the day's review); `(None, None)` on a day SpotNav controlled throughout or without the
-    battery's day."""
-    if arbitrage is None or share is None or share >= 1.0:
+def own_control(review: Any, share: float | None) -> tuple[float | None, float | None]:
+    """A day's `(own, would)` (see the module) from its nightly review and the share of it SpotNav controlled: what the
+    battery saved against no battery in the share of the day it ran under its own control, and what SpotNav's plan
+    would have saved there; `(None, None)` on a day SpotNav controlled throughout, without the day's review or with a
+    review from before the no-battery figure."""
+    if review is None or share is None or share >= 1.0:
         return None, None
-    own = arbitrage * (1.0 - share)
-    if review is None:
-        return own, None
+    saving = review.battery_saving
+    if saving is None:
+        return None, None
+    own = saving * (1.0 - share)
     return own, own + (review.saving - review.actual_saving) * (1.0 - share)

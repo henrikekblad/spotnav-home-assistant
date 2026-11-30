@@ -94,13 +94,17 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
   own figure (none where only the day's figure is kept). `sun`: `{gave, days, period_days, estimated_days}` over the
   period's valued days, `period_days` the period's days before today; `null` on a battery site (its `review` has the
   sun's value), without the sun or with no valued day.
-* **Before SpotNav controls the battery** (`own_control`, `site/spotnav_saving.own_control`): over the days (or the
-  share of a day) the battery ran under its own control, what it earned (`earned`, over `days`) and what SpotNav's
-  plan would have earned on the same days (`would`: `earned` plus what the nightly reviews say the plan would have
-  done better or worse, known for `would_days` of them; `null` with none reviewed); `null` where SpotNav controlled
-  throughout or without a battery. A bucket has the same two (`own_battery`, `would_battery`; a day without its
-  review counts as it went in both, so the two are over the same days; an hour of a day has `own_battery` alone, the
-  review being a whole day's). Never inside `saving`: nothing was done.
+* **Before SpotNav controls the battery** (`own_control`, `site/spotnav_saving.own_control`): over the reviewed days
+  (or the share of a day) the battery ran under its own control, what it saved against the same day with no battery
+  (`earned`, over `days`: the review's `battery_saving`, the inverter's standing use and the battery's losses in it, so
+  over the same days it is the period's "batteriet sparade", not the arbitrage) and what SpotNav's plan would have
+  saved on the same days (`would`: `earned` plus what the nightly reviews say the plan would have done better or
+  worse; `would_days` equals `days`, kept for the answer's shape). A day without its review is left out of both, as
+  "batteriet sparade" leaves it out; `null` with no such reviewed day, where SpotNav controlled throughout or without a
+  battery. A month's or a year's bucket has the same two over its reviewed days (`own_battery`, `would_battery`;
+  `null` on a bucket without one). An hour of a day has `own_battery` alone: the hour's arbitrage in the day's own
+  share (the battery's trade before losses, the review being a whole day's), so a day's hours need not add up to its
+  `own_control.earned`. Never inside `saving`: nothing was done.
 * **The forecasts** (`forecast`): the mean of each forecast's daily mean absolute error over the period's reviewed
   days (the forecast log keeps 30 days of reviews), with the days counted; `null` per forecast without one.
 
@@ -426,19 +430,13 @@ def energy_and_cost(
                         target["battery_flow"] = _flow_sum(target["battery_flow"], flow)
         for key in broken:
             buckets[key]["battery_flow"] = None
-        # A day without its review counts as it went, so a bucket's two sums are over the same days; a bucket with
-        # no reviewed day has no `would_battery`.
-        reviewed: set[str] = set()
+        # Only reviewed days have the battery's own saving and the plan's beside it, so a bucket's two sums are over
+        # the same days and an unreviewed day's bar has neither (as its `battery_saving`).
         for day, (own, would) in own_control_days(inputs).items():
             target = buckets.get(bucket_key(period, midnight_utc(day, tz) + timedelta(hours=12), tz))
             if target is not None:
                 _add(target, "own_battery", own)
-                target["would_battery"] = (target["would_battery"] or 0.0) + (own if would is None else would)
-                if would is not None:
-                    reviewed.add(target["key"])
-        for bucket in buckets.values():
-            if bucket["key"] not in reviewed:
-                bucket["would_battery"] = None
+                _add(target, "would_battery", would)
     # The car's saving in the hour its charge started (a day's hours; the day must have the car's figure at all).
     if period.kind == PERIOD_DAY:
         day_saving = inputs.savings.get(period.first)
@@ -530,36 +528,34 @@ def _sun_days(inputs: HouseHistoryInputs) -> dict[date, float]:
     return {review.day: review.sun_value for review in _period_reviews(inputs) if review.sun_value is not None}
 
 
-def own_control_days(inputs: HouseHistoryInputs) -> dict[date, tuple[float, float | None]]:
-    """Per day of the period the battery ran (in part) under its own control: what it earned there and what SpotNav's
-    plan would have (`site/spotnav_saving.own_control`; `None` without the day's review)."""
+def own_control_days(inputs: HouseHistoryInputs) -> dict[date, tuple[float, float]]:
+    """Per reviewed day of the period the battery ran (in part) under its own control: what it saved there against no
+    battery and what SpotNav's plan would have (`site/spotnav_saving.own_control`). A day without its review is left
+    out, as "batteriet sparade" (the review's `battery_saving`) leaves it out."""
     if not inputs.has_battery:
         return {}
-    reviews = {review.day: review for review in inputs.reviews or ()}
-    out: dict[date, tuple[float, float | None]] = {}
-    for day, value in inputs.arbitrage_days.items():
-        saving = inputs.savings.get(day)
-        if not inputs.period.contains(day) or saving is None:
+    out: dict[date, tuple[float, float]] = {}
+    for review in _period_reviews(inputs):
+        saving = inputs.savings.get(review.day)
+        if saving is None:
             continue
-        own, would = own_control(value, saving.battery_share, reviews.get(day))
-        if own is not None:
-            out[day] = (own, would)
+        own, would = own_control(review, saving.battery_share)
+        if own is not None and would is not None:
+            out[review.day] = (own, would)
     return out
 
 
 def own_control_block(inputs: HouseHistoryInputs) -> dict[str, Any] | None:
-    """The period's `own_control` (see the module); `None` without a day under the battery's own control."""
+    """The period's `own_control` (see the module); `None` without a reviewed day under the battery's own control."""
     days = own_control_days(inputs)
     if not days:
         return None
-    known = [would for _own, would in days.values() if would is not None]
-    # A day without its review counts as it went, so the two sums are over the same days.
-    would = sum(own if would is None else would for own, would in days.values())
+    # Both sums are over the same reviewed days; `would_days` stays for the answer's shape and equals `days`.
     return {
         "earned": _r(sum(own for own, _would in days.values())),
-        "would": _r(would) if known else None,
+        "would": _r(sum(would for _own, would in days.values())),
         "days": len(days),
-        "would_days": len(known),
+        "would_days": len(days),
     }
 
 
