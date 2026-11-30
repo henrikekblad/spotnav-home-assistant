@@ -60,7 +60,26 @@
     "pool_season.close": "Seizoen sluiten",
     "hardware_test.title": "SpotNav · Batterij",
     "hardware_test.message": "De hardwaretest van de batterij loopt nu (ongeveer {minutes} min).",
-    "hardware_test.stop": "Test stoppen"
+    "hardware_test.stop": "Test stoppen",
+    "safety.title": "SpotNav · Veiligheid",
+    "safety.spa_frost": "Het water van de spa is 10 °C of kouder en de verwarming gaat niet aan, hoewel SpotNav het heeft geprobeerd. Controleer of {name} stroom heeft en bereikbaar is, en zet de verwarming met de hand aan.",
+    "safety.spa_frost.unreachable": "Het water van de spa was 10 °C of kouder en SpotNav kan de spa niet bereiken, dus de verwarming kan uit staan. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of de verwarming aan staat.",
+    "safety.legionella": "De boiler heeft al twee dagen niet de volle warmte bereikt. SpotNav schakelt hem niet meer en heeft hem aan gelaten. Controleer of {name} verwarmt en of de thermostaat op minstens 60 °C staat.",
+    "safety.pool_no_flow": "De warmtepomp van het zwembad draait mogelijk zonder circulatie en SpotNav kan hem niet uitzetten. Zet {name} met de hand uit en controleer de circulatiepomp.",
+    "safety.pool_no_flow.unreachable": "De warmtepomp van het zwembad stond aan zonder circulatie en SpotNav kan hem niet bereiken, dus hij draait mogelijk nog. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of de warmtepomp uit staat of het water circuleert.",
+    "safety.sauna_on": "De sauna staat nog aan terwijl hij uit moet zijn (het slot of de langste looptijd) en SpotNav kan hem niet uitzetten. Zet {name} met de hand uit.",
+    "safety.sauna_on.unreachable": "SpotNav had de sauna aangezet en kan hem niet bereiken, dus hij kan nog aan staan terwijl hij uit moet zijn (het slot of de langste looptijd). Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of de sauna uit staat.",
+    "safety.water_heater_off": "De boiler staat al meer dan 8 uur uit en SpotNav kan hem niet aanzetten. Zet {name} met de hand aan en controleer de schakelaar.",
+    "safety.water_heater_off.unreachable": "SpotNav had de boiler uitgezet en kan de schakelaar niet bereiken, dus hij kan nog uit staan. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of de boiler aan staat.",
+    "safety.relay_lowered": "De warmtepomp is langer verlaagd dan de bedoeling is: SpotNav kan {name} niet terugzetten. Zet het met de hand terug (uit, of de normale waarde), zodat de warmtepomp weer gewoon verwarmt.",
+    "safety.relay_lowered.unreachable": "SpotNav had de warmtepomp verlaagd en kan {name} niet bereiken, dus de warmtepomp kan nog verlaagd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of {name} uit staat (of op de normale waarde).",
+    "safety.relay_raised": "De warmtepomp is langer verhoogd dan de bedoeling is: SpotNav kan {name} niet terugzetten. Zet het met de hand terug (uit, of de normale waarde).",
+    "safety.relay_raised.unreachable": "SpotNav had de warmtepomp verhoogd en kan {name} niet bereiken, dus de warmtepomp kan nog verhoogd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of {name} uit staat (of op de normale waarde).",
+    "safety.relay_left": "SpotNav kan een relais dat het heeft gesloten niet meer bereiken: {name} is in Home Assistant verwijderd of vervangen, of gaat niet open. Controleer of het relais van de warmtepomp open (uit) is.",
+    "safety.battery_contact": "SpotNav verloor tijdens het laden vanaf het net het contact met de batterij of de stroommeter en kan niet bevestigen dat het laden is gestopt. Stop het laden in de app van de omvormer en controleer of de integratie draait.",
+    "safety.battery_stop": "SpotNav kan niet bevestigen dat het laden van de batterij vanaf het net is gestopt. Stop het laden in de app van de omvormer.",
+    "safety.charger_unread": "SpotNav kan de stroom van de lader niet lezen, dus het laden blijft op de laagste stroom of is gepauzeerd. Controleer de stroomsensor van de lader en de integratie.",
+    "safety.unchecked": "SpotNav kan dit niet meer controleren."
   },
   "add_charger": {
     "hint": "Voeg een laadpaal toe: Instellingen → Apparaten & diensten → SpotNav → Item toevoegen → Laadpaal; je krijgt dan de vraag of hij aan deze locatie moet worden toegevoegd."

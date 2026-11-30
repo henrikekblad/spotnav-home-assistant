@@ -40,6 +40,7 @@ from custom_components.spotnav.notifications.phones import (
 from custom_components.spotnav.notifications.settings import DEFAULT_EVENTS, NotificationSettings
 from custom_components.spotnav.runtime import charger_data, domain_data
 
+from custom_components.spotnav.notifications import phones as phones_module
 from .test_push import REF, FakeRelay, _pinned
 from .world import setup_charger, ws_call
 
@@ -60,7 +61,7 @@ def _ids() -> Any:
 
 def test_a_new_phone_starts_with_the_defaults_and_off() -> None:
     phone = Phone(id="ph_000000000001", name="Pixel", notify="mobile_app_pixel")
-    assert phone.events == DEFAULT_PHONE_EVENTS == (*DEFAULT_EVENTS, "pool_season")
+    assert phone.events == DEFAULT_PHONE_EVENTS == (*DEFAULT_EVENTS, "pool_season", "safety", "charger_unread")
     assert phone.on is False and phone.chargers is None
     assert not phone.wants("plan_stopped"), "off until someone turns it on"
 
@@ -125,11 +126,11 @@ def test_an_older_clients_write_is_the_change_it_makes() -> None:
     def make(service: str) -> Phone:
         return Phone(id="ph_000000000009", name=service, notify=service)
 
-    # Events changed: the remaining phone's charger events become them, its pool event kept.
+    # Events changed: the remaining phone's charger events become them, its pool event and the safety notices kept.
     (changed,) = apply_charger_write(
         [pixel], "a", before, NotificationSettings(targets=("mobile_app_pixel",), events=("plugged_in",)), every, make
     )
-    assert changed.events == ("plugged_in", "pool_season") and changed.chargers is None
+    assert changed.events == ("plugged_in", "pool_season", "safety", "charger_unread") and changed.chargers is None
     # A phone taken off follows the other charger only; a new one follows this one.
     out = apply_charger_write(
         [pixel], "a", before, NotificationSettings(targets=("mobile_app_ipad",), events=DEFAULT_EVENTS), every, make
@@ -196,13 +197,63 @@ async def test_the_chargers_and_their_app_registration_migrate_once(
     phones._migrated = False  # noqa: SLF001 - as an installation from before this release starts
     await phones.async_migrate()
     companion, app = phones.phones
-    assert companion.notify == "mobile_app_pixel" and companion.on and companion.events == ("plan_stopped",)
+    assert companion.notify == "mobile_app_pixel" and companion.on and companion.events == ("plan_stopped", "charger_unread")
     assert app.app is not None and app.app.push_ref == REF and app.events == ("charge_complete",)
     assert hass_storage["spotnav.notification_phones"]["data"]["migrated"] is True
     # The charger's own record is left as it was, for a downgrade.
     assert store.settings(entry.entry_id).notifications.targets == ("mobile_app_pixel",)
     await phones.async_migrate()
     assert len(phones.phones) == 2, "once"
+
+
+async def test_phones_stored_before_the_safety_notices_get_them_where_they_hear_a_heat_event(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    def stored(n: int, events: list[str], on: bool = True) -> dict[str, Any]:
+        return {"id": f"ph_{n:012x}", "name": f"Phone {n}", "notify": f"mobile_app_p{n}", "app": None, "on": on,
+                "events": events, "chargers": None, "apart": False}
+
+    # As 3.0.0b10 wrote it: no marker of the event list.
+    hass_storage["spotnav.notification_phones"] = {
+        "version": 1, "key": "spotnav.notification_phones",
+        "data": {"migrated": True, "url": None, "view_revisions": {}, "phones": [
+            stored(1, ["plan_stopped", "plan_at_risk"]),
+            stored(2, ["pool_season"]),
+            stored(3, ["plan_stopped", "charge_complete"]),
+            stored(4, ["plan_at_risk"], on=False),
+        ]},
+    }
+    phones = phone_store_module.PhoneStore(hass)
+    await phones.async_load()
+    by_name = {phone.name: phone.events for phone in phones.phones}
+    assert by_name == {
+        "Phone 1": ("plan_stopped", "plan_at_risk", "safety", "charger_unread"),
+        "Phone 2": ("pool_season", "safety"),
+        "Phone 3": ("plan_stopped", "charge_complete", "charger_unread"),
+        "Phone 4": ("plan_at_risk", "safety"),
+    }, "safety where it hears Not ready in time or Pool season; the charger's unread current where it hears of a stopped charge"
+    # A phone with the charger defaults (as nearly every phone has them) gets both.
+    assert phones_module.with_safety(Phone(id="ph_00000000000a", name="P", notify="mobile_app_p", events=(*DEFAULT_EVENTS, "pool_season"))).events == DEFAULT_PHONE_EVENTS
+    # A person turns it off: kept off at the next start (the marker says the choice was made with it).
+    await phones.async_update("ph_000000000001", {"events": ["plan_stopped", "plan_at_risk"]})
+    assert hass_storage["spotnav.notification_phones"]["data"]["event_set"] == 2
+    again = phone_store_module.PhoneStore(hass)
+    await again.async_load()
+    assert again.phones[0].events == ("plan_stopped", "plan_at_risk")
+    assert again.phones[1].events == ("pool_season", "safety")
+
+
+def test_what_this_release_stores_still_reads_in_3_0_0b10() -> None:
+    """3.0.0b10's `read_phone` keeps the events it knows and reads past the others (`event in PHONE_EVENTS`), and its
+    store reads `phones`, `migrated`, `view_revisions` and `url` by name: the marker and the event are read past."""
+    b10_events = (*DEFAULT_EVENTS, "charge_started", "plugged_in", "unplugged", "plan_installed", "pool_season")
+    phone = Phone(id="ph_000000000001", name="Pixel", notify="mobile_app_pixel", on=True, events=DEFAULT_PHONE_EVENTS)
+    raw = phone.as_dict()
+    assert set(raw) == {"id", "name", "notify", "app", "on", "events", "chargers", "apart"}, "no new field on a phone"
+    assert [event for event in raw["events"] if event in b10_events] == [*DEFAULT_EVENTS, "pool_season"]
+    # (A person's "off" for a new event is lost by a downgrade to 3.0.0b10 and a new upgrade: b10 saves neither the
+    # event nor the marker, so the next start of this release gives the event its default again. Known, not fixed.)
+    assert phones_module.read_phone({**raw, "events": [*raw["events"], "a_later_release's"]}) == phone
 
 
 async def test_a_store_that_could_not_be_read_is_never_migrated_or_written_over(

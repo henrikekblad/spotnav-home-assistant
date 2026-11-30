@@ -14,9 +14,10 @@ from .. import gate, optin
 from ..commands import control_for
 from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
+from ...notifications.safety import SafetyCase
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
-from . import follow
+from . import follow, safety
 from .by_hand import by_hand_rows
 from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
@@ -82,6 +83,7 @@ class Status:
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),
                      "tester": None if self.tester is None else dict(self.tester),
+                     "uncapped_charge": safety.stored(self),
                      "control_codes": {brand: dict(code) for brand, code in self.control_codes.items()}},
         }
         if self.ai_reminder_owed:
@@ -173,6 +175,15 @@ class Status:
             if due is not None:
                 needs.append(due)
         return needs
+
+    def safety_cases(self, now: datetime) -> list[SafetyCase] | None:
+        """What cannot be verified of a grid charge run with the HA-down risk accepted (`safety.py`, which says when
+        each is told), for the safety notices (`notifications/safety_notice.py`)."""
+        return safety.cases(self, now)
+
+    def _safety_view(self) -> list[dict[str, Any]]:
+        """The battery's safety cases standing now, with the words the phones got (`SafetyNotice.view`)."""
+        return safety.view(self)
 
     def _restore_by_hand(self) -> str | None:
         """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and
@@ -289,6 +300,7 @@ class Status:
             "device_id": self._settings_device(),
             "enable_entities": self.enable_entities(),
             "enable_facts": self.enable_facts(),
+            "safety": self._safety_view(),
             "notes": [dict(note) for note in self.notes],
             "preheat": self.preheat.status(self.facts),
             "trial": None if self.trial is None else self.trial.as_dict(),

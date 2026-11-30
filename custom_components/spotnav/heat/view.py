@@ -155,7 +155,9 @@ price control is on; `{label, where}`), `readings_disabled` (readings SpotNav ne
 enabled automation of the household's references the relay or a zone, `heat/automations.py`; `{entity_id, name,
 targets: [names], relay, blocks}`, `relay` when the relay is among them, `blocks` when that keeps SpotNav's heat
 control, a zone's or the water heater's from starting: one note per automation). A thing the household
-cannot change (no writable control path) is no note: `pump.capabilities` says it.
+cannot change (no writable control path) is no note: `pump.capabilities` says it. The API adds one `safety` note per
+protection of the site that cannot be verified (`notifications/safety_notice.py`; an answer of a release before them carries none): `{case, key, title,
+message, since, urgent}`, `title` and `message` in Home Assistant's language as the phones got them.
 """
 
 from __future__ import annotations

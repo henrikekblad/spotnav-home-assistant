@@ -42,6 +42,7 @@ from ..heat.automations import steering_automations
 from ..loads.entity_ref import Device
 from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, READ_BACK_CLOUD, READ_BACK_LOCAL, Value, same
 from ..loads.hold_part import (
+    HOME_RETRY,
     REASON_AUTOMATION,
     REASON_CLOUD,
     REASON_FOREIGN_CHANGE,
@@ -53,8 +54,10 @@ from ..loads.hold_part import (
     STATE_OFF,
     STATE_PAUSED,
     HoldPart,
+    shown_name,
 )
 from ..loads.short_cycle import CycleTrack
+from ..notifications.safety import CASE_SAUNA_ON, CASE_SPA_FROST, SafetyCase
 from ..pool.rules import HEATER_CYCLE, LOAD_SAUNA, LOAD_SPA, ON_OFF_WRITES_DAY, SETPOINT_WRITES_DAY
 from ..sauna.config import FAMILY_SAUNUM, SaunaConfig
 from .adapters import (
@@ -137,6 +140,10 @@ class DeadlinePart:
         self.dial_written: float | None = None
         #: The heater as read at each look, for the short-cycle guard (memory only: a restart holds nothing back).
         self._cycle = CycleTrack()
+        #: A hard rule's write has not shown after its tries, or the device does not answer (`unverified`), until a
+        #: reading says it is over (kept: a restart says the same); and since when the device has not read (memory).
+        self._unverified = False
+        self._unread_since: datetime | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -148,6 +155,7 @@ class DeadlinePart:
             "max_on_for": None if self.max_on_for is None else self.max_on_for.isoformat(),
             "floor_heating": self.floor_heating,
             "on_for_floor": self.on_for_floor,
+            "unverified": self._unverified,
         }
 
     def restore(self, raw: Any) -> None:
@@ -160,6 +168,7 @@ class DeadlinePart:
             self.max_on_for = aware_instant(raw.get("max_on_for"))
             self.floor_heating = raw.get("floor_heating") is True
             self.on_for_floor = raw.get("on_for_floor") is True
+            self._unverified = raw.get("unverified") is True
 
     # ---- another device in the settings
 
@@ -630,6 +639,63 @@ class DeadlinePart:
             else:
                 out[LOAD_SPA_IDLE] = Offer(live=True, ready=on and warm, give_w=give if on else 0.0, drawing=on, why=None if on and warm else ("floor" if on else "off"))
         return out
+
+    def unverified(self, now: datetime, config: SpaConfig | SaunaConfig | None) -> SafetyCase | None:
+        """What SpotNav cannot verify on this device, for the safety notices (`notifications/safety.py`); `None` while
+        all is well, also after one lost answer or a short time unreadable.
+
+        * **The spa**: the water was at or below the floor when last read (`floor_heating`) and either the floor's
+          write (its heat on, or its setpoint where that is the handle) has not shown after the tries
+          (`HoldPart.hard_failed`), or the spa has not read for `HOME_RETRY` and its heat was not seen on before.
+        * **The sauna**: SpotNav started it, and either its off (the lock's, the longest run's, a stale plan's, a
+          hand-back's) has not shown after the tries while it reads on, or it read on last, has not read for
+          `HOME_RETRY` and is past its lock or its longest run (`_past`).
+
+        Once it stands it stays (kept, so a restart says the same) until a reading says it is over (the heat reads on
+        or the water is past the floor's margin; the sauna reads off or is no longer SpotNav's), or the device or its
+        opt-in is gone. A spa whose heat reads on while its water stays cold is not told: the heat is on."""
+        route = None if config is None else route_of(config.family, config.entity_id)
+        if config is None or route is None:
+            self._unverified, self._unread_since = False, None
+            return None
+        part = self.part
+        reads = self.readable and (self.heat_read is not None or route.heat is None)
+        self._unread_since = None if reads else (self._unread_since or now)
+        away = self._unread_since is not None and now - self._unread_since >= HOME_RETRY
+        name = shown_name(self.hass, config.entity_id)
+        if isinstance(config, SpaConfig):
+            key = KEY_HEAT if route.heat is not None else KEY_SET
+            failed = part.hard_failed(key, now)
+            shows = reads and (self.heat_read == route.on if route.heat is not None else key not in part._hard)  # noqa: SLF001
+            # Its heat as SpotNav last saw it: on where its own on read back (a write never seen is none) and nothing
+            # is on its way.
+            held = part.held(KEY_HEAT)
+            was_on = route.heat is not None and held.pending is None and not held.unseen and same(held.written, route.on)
+            if not config.control or not self.floor_heating or shows:
+                self._unverified = False
+            elif (failed is not None and (route.heat is None or failed == route.on)) or (away and not was_on):
+                self._unverified = True
+            return SafetyCase(CASE_SPA_FROST, name, unreachable=not reads) if self._unverified else None
+        held = part.held(KEY_HEAT)
+        if (reads and self.heat_read != route.on) or not held.holds():
+            self._unverified = False
+        elif reads and part.hard_failed(KEY_HEAT, now) == route.off:
+            self._unverified = True
+        elif away and self.last_on_look is not None and self._past(now, config):
+            self._unverified = True
+        if not self._unverified:
+            return None
+        return SafetyCase(CASE_SAUNA_ON, name, key=config.entity_id, unreachable=not reads)
+
+    def _past(self, now: datetime, config: SaunaConfig) -> bool:
+        """Whether a sauna that read on last should be off by now: its lock, its longest run already taken, or its
+        on time with the time since it last read past its longest run."""
+        reading = getattr(self.shadow, "reading", None)
+        locked = reading is not None and (reading.locked or (config.lock_id is not None and reading.locked is None))
+        away = timedelta(0) if self.last_on_look is None else max(now - self.last_on_look, timedelta(0))
+        return bool(locked) or self.max_on_for is not None or (
+            self.on_seconds + away.total_seconds() >= self._device_max_on(config).total_seconds()
+        )
 
     def status(self, now: datetime, config: SpaConfig | SaunaConfig) -> dict[str, Any]:
         route = route_of(config.family, config.entity_id)

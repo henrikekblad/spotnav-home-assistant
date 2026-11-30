@@ -16,6 +16,7 @@ from ...beta import beta_on
 from .. import codes, gate
 from ..commands import GATED_AFTER_RUNNING, BrandControl, control_for, blocked
 from ..verify import MAX_REPORTS
+from . import safety
 from .const import NEED_CONTROL_CODE, NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -38,6 +39,7 @@ class GateRecord:
         self.hardware_failed = (
             [key for key in failed if isinstance(key, str)][-MAX_REPORTS:] if isinstance(failed, list) else []
         )
+        self.uncapped_charge = safety.read_watch(data.get("uncapped_charge"))
         carry_after = data.get("carry_after")
         self.carry_after = carry_after if isinstance(carry_after, str) else None
         since = data.get("key_since")

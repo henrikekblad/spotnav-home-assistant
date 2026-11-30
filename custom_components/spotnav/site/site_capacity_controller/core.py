@@ -418,6 +418,9 @@ class SiteCapacityController(
         # The reading of a phase that nets to export (when it was taken) the last step of such a charger was made on.
         self._unread_stepped_on: dict[str, float] = {}
         self._unread_held: set[str] = set()
+        # Whether load balancing has made a decision since this start: until then nothing says which chargers it
+        # holds (`_unread_held` is not kept), so the safety notices hear "not judged" (`unread_safety_cases`).
+        self._unread_judged = False
         # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
         self._drawn_above: dict[str, DrawnAbove] = {}
         self._measurement_lost_last_step_at: datetime | None = None
@@ -475,6 +478,20 @@ class SiteCapacityController(
             site=self,
             notifier_of=self._notifier_of,
             recheck=self._tell_target_risk,
+        )
+        # The safety notices (`notifications/safety_notice.py`): what each control cannot verify after its own retries.
+        from ...notifications.safety_notice import SafetyNotice  # noqa: PLC0415 - the notifier imports the planner
+
+        self.safety_notice = SafetyNotice(
+            hass,
+            entry_id,
+            {
+                "heat control": self.heat_control.safety_cases,
+                "water heater": self.water_heater_control.safety_cases,
+                "pool and spa control": self.pool_spa_control.safety_cases,
+                "battery control": self.battery_control.safety_cases,
+                "load balancing": self.unread_safety_cases,
+            },
         )
         # A person's hardware test of the battery and the heat path (`hardware_test.py`), through their own engines;
         # never on a timer. Shut down first, before the battery and the heat control.
@@ -560,6 +577,7 @@ class SiteCapacityController(
         self._sync_phase_conflict_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
+        self._unread_judged = True
         self._forget_ended_waits()
         _log_transitions(self.entry_id, previous, self.result)
         _log_membership_conflicts(self.entry_id, previous_conflicts, current_conflicts)

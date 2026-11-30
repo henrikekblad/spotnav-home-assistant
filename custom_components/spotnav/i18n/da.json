@@ -60,7 +60,26 @@
     "pool_season.close": "Luk sæsonen",
     "hardware_test.title": "SpotNav · Batteri",
     "hardware_test.message": "Hardwaretesten af batteriet kører nu (cirka {minutes} min).",
-    "hardware_test.stop": "Stop testen"
+    "hardware_test.stop": "Stop testen",
+    "safety.title": "SpotNav · Sikkerhed",
+    "safety.spa_frost": "Spaens vand er 10 °C eller koldere, og varmen går ikke i gang, selvom SpotNav har forsøgt. Kontrollér at {name} har strøm og kan nås, og tænd varmen med hånden.",
+    "safety.spa_frost.unreachable": "Spaens vand var 10 °C eller koldere, og SpotNav kan ikke nå spaen, så varmen kan være slukket. Kontrollér at {name} har strøm og netværk, og se på stedet, at varmen er tændt.",
+    "safety.legionella": "Varmtvandsbeholderen har ikke nået fuld varme i to døgn. SpotNav er holdt op med at styre den og har ladet den være tændt. Kontrollér at {name} varmer, og at termostaten står på mindst 60 °C.",
+    "safety.pool_no_flow": "Poolens varmepumpe kører måske uden cirkulation, og SpotNav kan ikke slukke den. Sluk {name} med hånden og kontrollér cirkulationspumpen.",
+    "safety.pool_no_flow.unreachable": "Poolens varmepumpe var tændt uden cirkulation, og SpotNav kan ikke nå den, så den kører måske stadig. Kontrollér at {name} har strøm og netværk, og se på stedet, at varmepumpen er slukket, eller at vandet cirkulerer.",
+    "safety.sauna_on": "Saunaen er stadig tændt, selvom den skal være slukket (låsen eller den længste køretid), og SpotNav kan ikke slukke den. Sluk {name} med hånden.",
+    "safety.sauna_on.unreachable": "SpotNav havde tændt saunaen og kan ikke nå den, så den kan stadig være tændt, selvom den skal være slukket (låsen eller den længste køretid). Kontrollér at {name} har strøm og netværk, og se på stedet, at saunaen er slukket.",
+    "safety.water_heater_off": "Varmtvandsbeholderen har været slukket i mere end 8 timer, og SpotNav kan ikke tænde den. Tænd {name} med hånden og kontrollér kontakten.",
+    "safety.water_heater_off.unreachable": "SpotNav havde slukket varmtvandsbeholderen og kan ikke nå kontakten, så den kan stadig være slukket. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at varmtvandsbeholderen er tændt.",
+    "safety.relay_lowered": "Varmepumpen er stadig sænket længere end den skal: SpotNav kan ikke stille {name} tilbage. Stil den tilbage med hånden (slukket, eller dens normale værdi), så varmepumpen varmer som normalt.",
+    "safety.relay_lowered.unreachable": "SpotNav havde sænket varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være sænket. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at {name} er slukket (eller på sin normale værdi).",
+    "safety.relay_raised": "Varmepumpen er stadig hævet længere end den skal: SpotNav kan ikke stille {name} tilbage. Stil den tilbage med hånden (slukket, eller dens normale værdi).",
+    "safety.relay_raised.unreachable": "SpotNav havde hævet varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være hævet. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at {name} er slukket (eller på sin normale værdi).",
+    "safety.relay_left": "SpotNav kan ikke længere nå et relæ, som det har sluttet: {name} er fjernet eller udskiftet i Home Assistant, eller åbner ikke. Kontrollér at varmepumpens relæ er åbent (slukket).",
+    "safety.battery_contact": "SpotNav mistede kontakten med batteriet eller elmåleren under en opladning fra nettet og kan ikke bekræfte, at opladningen er stoppet. Stop opladningen i inverterens app, og kontrollér at dens integration kører.",
+    "safety.battery_stop": "SpotNav kan ikke bekræfte, at batteriets opladning fra nettet er stoppet. Stop opladningen i inverterens app.",
+    "safety.charger_unread": "SpotNav kan ikke aflæse laderens strøm, så opladningen holdes på laveste strøm eller er sat på pause. Kontrollér laderens strømsensor og dens integration.",
+    "safety.unchecked": "SpotNav kan ikke længere kontrollere dette."
   },
   "add_charger": {
     "hint": "Tilføj en lader: Indstillinger → Enheder og tjenester → SpotNav → Tilføj post → Lader; den tilbyder at blive en del af dette anlæg."

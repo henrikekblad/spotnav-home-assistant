@@ -60,7 +60,26 @@
     "pool_season.close": "Steng sesongen",
     "hardware_test.title": "SpotNav · Batteri",
     "hardware_test.message": "Maskinvaretesten av batteriet kjører nå (omtrent {minutes} min).",
-    "hardware_test.stop": "Stopp testen"
+    "hardware_test.stop": "Stopp testen",
+    "safety.title": "SpotNav · Sikkerhet",
+    "safety.spa_frost": "Vannet i spaet er 10 °C eller kaldere, og varmen starter ikke selv om SpotNav har forsøkt. Sjekk at {name} har strøm og kan nås, og slå på varmen for hånd.",
+    "safety.spa_frost.unreachable": "Vannet i spaet var 10 °C eller kaldere, og SpotNav når ikke spaet, så varmen kan være av. Sjekk at {name} har strøm og nettverk, og se på stedet at varmen er på.",
+    "safety.legionella": "Varmtvannsberederen har ikke nådd full varme på to døgn. SpotNav har sluttet å styre den og latt den stå på. Sjekk at {name} varmer, og at termostaten står på minst 60 °C.",
+    "safety.pool_no_flow": "Bassengets varmepumpe kan gå uten sirkulasjon, og SpotNav kan ikke slå den av. Slå av {name} for hånd og sjekk sirkulasjonspumpen.",
+    "safety.pool_no_flow.unreachable": "Bassengets varmepumpe var på uten sirkulasjon, og SpotNav når den ikke, så den kan fortsatt gå. Sjekk at {name} har strøm og nettverk, og se på stedet at varmepumpen er av eller at vannet sirkulerer.",
+    "safety.sauna_on": "Badstuen er fortsatt på selv om den skal være av (låsen eller den lengste gangtiden), og SpotNav kan ikke slå den av. Slå av {name} for hånd.",
+    "safety.sauna_on.unreachable": "SpotNav hadde slått på badstuen og når den ikke, så den kan fortsatt være på selv om den skal være av (låsen eller den lengste gangtiden). Sjekk at {name} har strøm og nettverk, og se på stedet at badstuen er av.",
+    "safety.water_heater_off": "Varmtvannsberederen har vært av i mer enn 8 timer, og SpotNav kan ikke slå den på. Slå på {name} for hånd og sjekk bryteren.",
+    "safety.water_heater_off.unreachable": "SpotNav hadde slått av varmtvannsberederen og når ikke bryteren, så den kan fortsatt være av. Sjekk at {name} har strøm og nettverk, og se på stedet eller i enhetens egen app at varmtvannsberederen er på.",
+    "safety.relay_lowered": "Varmepumpen er fortsatt senket lenger enn den skal: SpotNav kan ikke stille {name} tilbake. Still den tilbake for hånd (av, eller den normale verdien) slik at varmepumpen varmer som vanlig.",
+    "safety.relay_lowered.unreachable": "SpotNav hadde senket varmepumpen og når ikke {name}, så varmepumpen kan fortsatt være senket. Sjekk at {name} har strøm og nettverk, og se på stedet eller i enhetens egen app at {name} er av (eller på den normale verdien).",
+    "safety.relay_raised": "Varmepumpen er fortsatt hevet lenger enn den skal: SpotNav kan ikke stille {name} tilbake. Still den tilbake for hånd (av, eller den normale verdien).",
+    "safety.relay_raised.unreachable": "SpotNav hadde hevet varmepumpen og når ikke {name}, så varmepumpen kan fortsatt være hevet. Sjekk at {name} har strøm og nettverk, og se på stedet eller i enhetens egen app at {name} er av (eller på den normale verdien).",
+    "safety.relay_left": "SpotNav når ikke lenger et relé det har sluttet: {name} er fjernet eller byttet ut i Home Assistant, eller åpner ikke. Sjekk at varmepumpens relé er åpent (av).",
+    "safety.battery_contact": "SpotNav mistet kontakten med batteriet eller strømmåleren under en lading fra nettet og kan ikke bekrefte at ladingen er stoppet. Stopp ladingen i vekselretterens app, og sjekk at integrasjonen kjører.",
+    "safety.battery_stop": "SpotNav kan ikke bekrefte at batteriets lading fra nettet er stoppet. Stopp ladingen i vekselretterens app.",
+    "safety.charger_unread": "SpotNav kan ikke lese laderens strøm, så ladingen holdes på laveste strøm eller er satt på pause. Sjekk laderens strømsensor og integrasjonen.",
+    "safety.unchecked": "SpotNav kan ikke lenger kontrollere dette."
   },
   "add_charger": {
     "hint": "Legg til en lader: Innstillinger → Enheter og tjenester → SpotNav → Legg til oppføring → Lader; den tilbyr å bli med i dette anlegget."

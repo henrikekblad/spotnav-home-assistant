@@ -25,6 +25,8 @@ export const PHONE_EVENTS = [
   "plan_installed",
   "vehicle_identify",
   "pool_season",
+  "safety",
+  "charger_unread",
 ] as const;
 export type PhoneEvent = (typeof PHONE_EVENTS)[number];
 
@@ -67,6 +69,8 @@ const EVENT_KEYS: Record<PhoneEvent, TranslationKey> = {
   plan_installed: "notifications.event.planInstalled",
   vehicle_identify: "notifications.event.vehicleIdentify",
   pool_season: "notifications.event.poolSeason",
+  safety: "notifications.event.safety",
+  charger_unread: "notifications.event.chargerUnread",
 };
 
 const ROUTE_KEYS: Record<PhoneRoute, TranslationKey> = {
@@ -182,7 +186,7 @@ export function decodePhonesAnswer(raw: unknown): PhonesDecoded | null {
 }
 
 export interface EventGroup {
-  key: "charging" | "pool" | "spa" | "sauna";
+  key: "charging" | "pool" | "spa" | "sauna" | "safety";
   events: PhoneEvent[];
 }
 
@@ -194,7 +198,7 @@ export interface EventGroup {
 export function eventGroups(loads: PhoneLoads): EventGroup[] {
   const groups: EventGroup[] = [];
   if (loads.chargers > 0) {
-    groups.push({ key: "charging", events: PHONE_EVENTS.filter((event) => event !== "pool_season") });
+    groups.push({ key: "charging", events: PHONE_EVENTS.filter((event) => event !== "pool_season" && event !== "safety") });
   }
   if (loads.pool) {
     groups.push({ key: "pool", events: ["pool_season"] });
@@ -204,6 +208,8 @@ export function eventGroups(loads: PhoneLoads): EventGroup[] {
   } else if (loads.chargers === 0 && loads.sauna) {
     groups.push({ key: "sauna", events: ["plan_at_risk"] });
   }
+  // A protection SpotNav runs that cannot be verified (`notifications/safety.py`): every site may have one.
+  groups.push({ key: "safety", events: ["safety"] });
   return groups;
 }
 
@@ -461,6 +467,11 @@ export class NotificationPhones {
         fieldset.append(label);
         if (event === "plan_at_risk" && answer.loads.chargers > 0 && (answer.loads.spa || answer.loads.sauna)) {
           fieldset.append(element(doc, "p", C.entityHelp, t("notifications.atRiskHelp")));
+        }
+        if (event === "safety") {
+          const help = element(doc, "p", C.entityHelp, t("notifications.safetyHelp"));
+          help.dataset["help"] = "safety";
+          fieldset.append(help);
         }
         eventBoxes.push([event, box]);
       }

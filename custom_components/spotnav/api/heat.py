@@ -1104,6 +1104,15 @@ async def heat_answer(hass: HomeAssistant, site: ConfigEntry, *, writable: bool)
             sauna=sauna_status,
         )
     )
+    # What a protection cannot verify now (`notifications/safety_notice.py`), as the phones were told: one note each,
+    # `{code: "safety", params: {case, key, title, message, since, urgent}}`. Every case of the site, so the paired
+    # app reads them in one place; the battery's are in its own status too.
+    notice = getattr(controller, "safety_notice", None)
+    if notice is not None:
+        answer["notes"] = [
+            *({"code": "safety", "params": item} for item in notice.view()),
+            *answer["notes"],
+        ]
     return answer
 
 

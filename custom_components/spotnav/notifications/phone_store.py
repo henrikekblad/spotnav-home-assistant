@@ -26,6 +26,7 @@ from .phones import (
     APP_SHOWS,
     AppLink,
     DEFAULT_PHONE_EVENTS,
+    EVENT_SET,
     LegacyCharger,
     LegacyHeat,
     MAX_PHONES,
@@ -48,6 +49,7 @@ from .phones import (
     read_phones,
     route_of,
     valid_ref,
+    with_safety,
 )
 from .settings import _PATH, MOBILE_APP_PREFIX, NOTIFY_DOMAIN, NotificationSettings
 from .targets import available_targets, companion_devices, companion_names, slug_name
@@ -118,6 +120,11 @@ class PhoneStore:
         self._load_failed = False
         if isinstance(raw, dict):
             self._phones = read_phones(raw.get("phones"))
+            marker = raw.get("event_set")
+            if not (type(marker) is int and marker >= EVENT_SET):
+                # Chosen before the safety notices existed (3.0.0b10 and older, which also drops the marker when it
+                # saves): on for the phones that hear a heat event. Kept at the next save.
+                self._phones = tuple(with_safety(phone) for phone in self._phones)
             self._saved_phones = self._phones
             self._migrated = raw.get("migrated") is True
             revisions = raw.get("view_revisions")
@@ -159,6 +166,7 @@ class PhoneStore:
             await self._store.async_save(
                 {
                     "migrated": self._migrated,
+                    "event_set": EVENT_SET,
                     "url": self._url,
                     "phones": [phone.as_dict() for phone in self._phones],
                     "view_revisions": dict(self._view_revisions),
@@ -191,7 +199,8 @@ class PhoneStore:
         # The Companion app's own names, also for a phone whose service is not there yet at the start.
         names = {**companion_names(self._hass), **dict(available_targets(self._hass))}
         async with self._lock:
-            migrated = migrate(chargers, heats, names, every_charger(self._hass))
+            # (A phone the heat card chose hears the safety notices too, as one stored before them does.)
+            migrated = tuple(with_safety(phone) for phone in migrate(chargers, heats, names, every_charger(self._hass)))
             self._phones = (*self._phones, *migrated)[:MAX_PHONES]
             # What the chargers' views were before: an older client read the same from the charger's own settings.
             self._saved_phones = self._phones

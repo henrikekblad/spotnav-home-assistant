@@ -73,6 +73,12 @@ REASON_CLOUD: Final = "cloud_slow"
 Call = tuple[str, str, dict[str, Any]]
 
 
+def shown_name(hass: HomeAssistant, entity_id: str) -> str:
+    """An entity's name as Home Assistant shows it, its id where it has no state (a notice's words)."""
+    state = hass.states.get(entity_id)
+    return entity_id if state is None else state.name
+
+
 class HoldPart:
     """One load's control state (see the module). `tz` gives the site's time zone, `log` records a line, `keep` stores
     everything at once (`False`: it could not)."""
@@ -208,6 +214,18 @@ class HoldPart:
             return False
         self._hard[key] = (tries + 1, now, value)
         return True
+
+    def hard_failed(self, key: str, now: datetime) -> Value | None:
+        """The value a hard rule's writes to `key` have not made show: `HARD_TRIES` of them were made and judged (the
+        last one too, where it is the `HARD_TRIES`-th) and the rule still asks (its last write is younger than
+        `2 * HOME_RETRY`). `None` otherwise: after one lost answer, while a try is awaited, once it shows."""
+        tries, last, wanted = self._hard.get(key, (0, now, None))
+        if wanted is None or tries < HARD_TRIES or not timedelta(0) <= now - last < 2 * HOME_RETRY:
+            return None
+        held = self.helds.get(key)
+        if tries == HARD_TRIES and held is not None and held.pending is not None:
+            return None
+        return wanted
 
     def count_failure(self, now: datetime) -> None:
         self.failures += 1

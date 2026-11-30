@@ -71,6 +71,7 @@
     },
     "enable_facts": null,
     "notes": [],
+    "safety": [],
     "preheat": null,
     "trial": null,
     "grid_charge_cap": {

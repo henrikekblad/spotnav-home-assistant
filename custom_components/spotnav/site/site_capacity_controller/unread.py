@@ -22,6 +22,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import replace
+from datetime import datetime
 from collections.abc import Sequence
 from typing import Any, TYPE_CHECKING
 
@@ -37,6 +38,7 @@ from ...const import (
     DEFAULT_MAX_AGE_S,
     DOMAIN,
 )
+from ...notifications.safety import CASE_CHARGER_UNREAD, SafetyCase
 from ...execution.controller import ChargingController, REGULATED_SHUT_DOWN, REGULATED_STOPPED, REGULATED_STOPPING
 from ...runtime import controller_for
 from ..measurement_source import PhaseMeasurementSource, source_from_dict
@@ -221,6 +223,21 @@ class Unread(_Host):
             if (measured.get(phase).value is None if no_number else reading_unusable(measured.get(phase), max_age_s))
         ]
         self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, failing))
+
+    def unread_safety_cases(self, _now: datetime) -> list[SafetyCase] | None:
+        """The chargers this rule holds lowered or paused (`_unread_held`), for the safety notices
+        (`notifications/safety_notice.py`): each to the phones that follow that charger. A reading only missing, with
+        no overload and nothing lowered, stays the Repairs notice alone: nothing was changed for the person. `None`
+        (not judged) until load balancing has made its first decision after a start: what it holds is not kept, so
+        what was told before then stands."""
+        if not self._unread_judged:
+            return None
+        out = []
+        for charger_entry_id in sorted(self._unread_held):
+            charger = self.hass.config_entries.async_get_entry(charger_entry_id)
+            name = charger_entry_id if charger is None else charger.title
+            out.append(SafetyCase(CASE_CHARGER_UNREAD, name, key=charger_entry_id, charger=charger_entry_id))
+        return out
 
     def _raise_unread_issue(self, charger_entry_id: str, entity_ids: list[str]) -> None:
         charger = self.hass.config_entries.async_get_entry(charger_entry_id)

@@ -461,6 +461,9 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # The shed order under the ceiling (`site/shed_order.py`): the steps taken (paused or would), the projection
         # they were taken on, what holds a step back, and its log.
         "shed_order": None if controller is None else _part_snapshot(controller.shed_order.snapshot),
+        # The safety notices (`notifications/safety_notice.py`): the cases standing, a source that fails or has not
+        # judged, and what no phone took.
+        "safety_notice": None if controller is None else _part_snapshot(controller.safety_notice.diagnostics),
     }
 
 

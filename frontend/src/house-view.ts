@@ -1235,6 +1235,12 @@ export function houseBody(input: HouseRenderInput): HTMLElement {
       ),
     );
   }
+  for (const item of answer.safety) {
+    // On the card's face, whatever the tab: a protection that cannot be verified, in the words the phones got.
+    const line = element(doc, "p", C.entityWarning, item.message);
+    line.dataset["safety"] = item.case;
+    card.append(line);
+  }
   const panel = tabPanel(doc, tab, input.idPrefix, locked === null);
   card.append(panel);
   const today = input.tabs?.today ?? (answer.day?.today === true ? answer.day.date : localDate(answer.time_zone, input.nowMs));

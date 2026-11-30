@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from ..commands import service_call
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
+from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
 from . import follow
 from .io import _async_service, _error_text, _failure, resolve_follows_max
@@ -142,6 +143,10 @@ class WritePath:
         # Where the registry has what was just taken, before the snapshot is stored and anything is written.
         self._follow_renames()
         self._log_expiry(executor, result.events)
+        try:
+            safety.watch(self, executor, inputs, result.events)
+        except Exception:  # noqa: BLE001 - words only: never in the way of the step's writes
+            safety.failed(self)
         if any(event["kind"] == "enter" for event in result.events) and taken_over(inputs.facts, executor.control):
             # Taken over from the plant's own optimiser: turning control off reminds the person to set it again.
             self.took_from_ai = True

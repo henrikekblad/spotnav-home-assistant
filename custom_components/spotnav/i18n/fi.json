@@ -60,7 +60,26 @@
     "pool_season.close": "Sulje kausi",
     "hardware_test.title": "SpotNav · Akku",
     "hardware_test.message": "Akun laitteistotesti on nyt käynnissä (noin {minutes} min).",
-    "hardware_test.stop": "Pysäytä testi"
+    "hardware_test.stop": "Pysäytä testi",
+    "safety.title": "SpotNav · Turvallisuus",
+    "safety.spa_frost": "Porealtaan vesi on 10 °C tai kylmempää, eikä lämmitys käynnisty, vaikka SpotNav on yrittänyt. Tarkista, että laitteessa {name} on virta ja että siihen saa yhteyden, ja kytke lämmitys päälle käsin.",
+    "safety.spa_frost.unreachable": "Porealtaan vesi oli 10 °C tai kylmempää eikä SpotNav tavoita allasta, joten lämmitys voi olla pois päältä. Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä, että lämmitys on päällä.",
+    "safety.legionella": "Lämminvesivaraaja ei ole saavuttanut täyttä lämpöä kahteen vuorokauteen. SpotNav on lopettanut sen ohjaamisen ja jättänyt sen päälle. Tarkista, että {name} lämmittää ja että termostaatti on vähintään 60 °C:ssa.",
+    "safety.pool_no_flow": "Altaan lämpöpumppu saattaa käydä ilman kiertoa, eikä SpotNav saa sitä pois päältä. Sammuta {name} käsin ja tarkista kiertopumppu.",
+    "safety.pool_no_flow.unreachable": "Altaan lämpöpumppu oli päällä ilman kiertoa eikä SpotNav tavoita sitä, joten se voi käydä yhä. Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä, että lämpöpumppu on pois päältä tai että vesi kiertää.",
+    "safety.sauna_on": "Sauna on yhä päällä, vaikka sen pitäisi olla pois (lukitus tai pisin käyntiaika), eikä SpotNav saa sitä pois päältä. Sammuta {name} käsin.",
+    "safety.sauna_on.unreachable": "SpotNav oli kytkenyt saunan päälle eikä tavoita sitä, joten se voi olla yhä päällä, vaikka sen pitäisi olla pois (lukitus tai pisin käyntiaika). Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä, että sauna on pois päältä.",
+    "safety.water_heater_off": "Lämminvesivaraaja on ollut pois päältä yli 8 tuntia, eikä SpotNav saa sitä päälle. Kytke {name} päälle käsin ja tarkista kytkin.",
+    "safety.water_heater_off.unreachable": "SpotNav oli kytkenyt lämminvesivaraajan pois eikä tavoita kytkintä, joten varaaja voi olla yhä pois päältä. Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä tai laitteen omasta sovelluksesta, että lämminvesivaraaja on päällä.",
+    "safety.relay_lowered": "Lämpöpumppu on yhä alennettuna pidempään kuin pitäisi: SpotNav ei saa palautettua kohdetta {name}. Palauta se käsin (pois, tai sen tavallinen arvo), jotta lämpöpumppu lämmittää tavalliseen tapaan.",
+    "safety.relay_lowered.unreachable": "SpotNav oli alentanut lämpöpumppua eikä tavoita kohdetta {name}, joten lämpöpumppu voi olla yhä alennettuna. Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä tai laitteen omasta sovelluksesta, että {name} on pois päältä (tai tavallisessa arvossaan).",
+    "safety.relay_raised": "Lämpöpumppu on yhä korotettuna pidempään kuin pitäisi: SpotNav ei saa palautettua kohdetta {name}. Palauta se käsin (pois, tai sen tavallinen arvo).",
+    "safety.relay_raised.unreachable": "SpotNav oli korottanut lämpöpumppua eikä tavoita kohdetta {name}, joten lämpöpumppu voi olla yhä korotettuna. Tarkista, että laitteessa {name} on virta ja verkkoyhteys, ja katso paikan päällä tai laitteen omasta sovelluksesta, että {name} on pois päältä (tai tavallisessa arvossaan).",
+    "safety.relay_left": "SpotNav ei enää tavoita relettä, jonka se on sulkenut: {name} on poistettu tai vaihdettu Home Assistantissa, tai se ei avaudu. Tarkista, että lämpöpumpun rele on auki (pois).",
+    "safety.battery_contact": "SpotNav menetti yhteyden akkuun tai sähkömittariin verkosta latauksen aikana eikä voi varmistaa, että lataus on pysähtynyt. Pysäytä lataus invertterin sovelluksessa ja tarkista, että sen integraatio on käynnissä.",
+    "safety.battery_stop": "SpotNav ei voi vahvistaa, että akun lataus verkosta on pysähtynyt. Pysäytä lataus invertterin sovelluksessa.",
+    "safety.charger_unread": "SpotNav ei voi lukea laturin virtaa, joten lataus pidetään pienimmällä virralla tai se on tauolla. Tarkista laturin virta-anturi ja sen integraatio.",
+    "safety.unchecked": "SpotNav ei voi enää tarkistaa tätä."
   },
   "add_charger": {
     "hint": "Lisää latauslaite: Asetukset → Laitteet ja palvelut → SpotNav → Lisää merkintä → Latauslaite; se tarjoutuu liittymään tähän kohteeseen."

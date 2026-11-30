@@ -24,6 +24,7 @@ from .settings import (
     _SERVICE,
     DEFAULT_EVENTS,
     EVENT_PLAN_AT_RISK,
+    EVENT_PLAN_STOPPED,
     EVENT_VEHICLE_IDENTIFY,
     MOBILE_APP_PREFIX,
     NOTIFICATION_EVENTS,
@@ -32,12 +33,22 @@ from .settings import (
 
 #: The pool's season hint (the site's; `site_notice.py`).
 EVENT_POOL_SEASON: Final = "pool_season"
-#: Every event a phone can hear, in the order a client lists them: the charger's eight, then the pool's.
-PHONE_EVENTS: Final = (*NOTIFICATION_EVENTS, EVENT_POOL_SEASON)
+#: A protection SpotNav runs cannot be verified (the site's; `safety_notice.py`).
+EVENT_SAFETY: Final = "safety"
+#: A charger whose own current cannot be read and that load balancing therefore lowered or paused: a charger's event
+#: (only the phones that follow that charger), told by the site's notice (`safety_notice.py`), never by an older
+#: client's per-charger settings (`settings.NOTIFICATION_EVENTS` stays the eight those clients know).
+EVENT_CHARGER_UNREAD: Final = "charger_unread"
+#: Every event a phone can hear, in the order a client lists them: the charger's eight, the pool's, the safety
+#: notices, then the charger's unread current.
+PHONE_EVENTS: Final = (*NOTIFICATION_EVENTS, EVENT_POOL_SEASON, EVENT_SAFETY, EVENT_CHARGER_UNREAD)
 #: The heat card's events before this release (`heat_notifications`).
 HEAT_EVENTS: Final = (EVENT_PLAN_AT_RISK, EVENT_POOL_SEASON)
 #: A new phone's events (never a copy of another phone's).
-DEFAULT_PHONE_EVENTS: Final = (*DEFAULT_EVENTS, EVENT_POOL_SEASON)
+DEFAULT_PHONE_EVENTS: Final = (*DEFAULT_EVENTS, EVENT_POOL_SEASON, EVENT_SAFETY, EVENT_CHARGER_UNREAD)
+#: The stored phones' marker of the event list their choices were made from: 2 has the safety notices and the
+#: charger's unread current. A record without it (3.0.0b10 and older) was chosen before they existed (`with_safety`).
+EVENT_SET: Final = 2
 
 #: What the app shows for a spa's or a sauna's "not ready in time" (a `shows` word, not an event).
 SHOWS_HEAT_AT_RISK: Final = "heat_at_risk"
@@ -151,6 +162,20 @@ class Phone:
 def ordered_events(events: Iterable[str]) -> tuple[str, ...]:
     chosen = set(events)
     return tuple(event for event in PHONE_EVENTS if event in chosen)
+
+
+def with_safety(phone: Phone) -> Phone:
+    """A phone stored before the safety notices existed. They are on where it already hears a heat event
+    (`HEAT_EVENTS`: *Not ready in time* or *Pool season*; the owner's decision of 2026-11-30, kept on 2026-12-01).
+    *Not ready in time* is one of a charger phone's default events, so in practice nearly every phone gets them; only
+    a phone on which both were turned off does not. The charger's unread current is on where the phone hears that a
+    charge stopped or did not start (`plan_stopped`), the charger's other trouble."""
+    events = list(phone.events)
+    if EVENT_SAFETY not in events and any(event in events for event in HEAT_EVENTS):
+        events.append(EVENT_SAFETY)
+    if EVENT_CHARGER_UNREAD not in events and EVENT_PLAN_STOPPED in events:
+        events.append(EVENT_CHARGER_UNREAD)
+    return phone if len(events) == len(phone.events) else replace(phone, events=ordered_events(events))
 
 
 def _strings(raw: Any) -> tuple[str, ...] | None:
@@ -408,7 +433,7 @@ def heat_view(phones: Iterable[Phone]) -> dict[str, Any]:
 
 
 def _charger_part(phone: Phone, events: Iterable[str]) -> tuple[str, ...]:
-    """`events` as the phone's charger events, its pool event kept."""
+    """`events` as the phone's charger events, its other events (the pool's, the safety notices) kept."""
     kept = [event for event in phone.events if event not in NOTIFICATION_EVENTS]
     return ordered_events((*events, *kept))
 
@@ -451,7 +476,8 @@ def apply_charger_write(
         if i is None:
             continue
         phone = _without_charger(out[i], charger_id, every)
-        if not phone.chargers and EVENT_POOL_SEASON not in phone.events:
+        if not phone.chargers and not any(event in phone.events for event in (EVENT_POOL_SEASON, EVENT_SAFETY)):
+            # (One that still hears of the pool or of a protection stays on, following no charger.)
             phone = replace(phone, on=False, chargers=None)
         out[i] = phone
     if events_changed:

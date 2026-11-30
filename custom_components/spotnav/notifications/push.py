@@ -338,17 +338,21 @@ async def async_post(hass: HomeAssistant, url: str, push_ref: str, kind: str = K
     return f"http_{status}"
 
 
-async def async_wake_refs(hass: HomeAssistant, refs: tuple[str, ...], *, base_url: str = DEFAULT_BASE_URL) -> None:
+async def async_wake_refs(hass: HomeAssistant, refs: tuple[str, ...], *, base_url: str = DEFAULT_BASE_URL) -> tuple[str, ...]:
     """Wake these apps once each for a site's notice (the site notice keeps its own limits); a reference the relay no
-    longer knows is dropped from its phone."""
+    longer knows is dropped from its phone. The references the relay took (no proof that the phone showed anything)."""
     from .phone_store import phone_store  # noqa: PLC0415 - the store imports this module's neighbours
 
     url = f"{base_url.rstrip('/')}{WAKE_PATH}"
+    sent: list[str] = []
     for ref in refs:
         result = await async_post(hass, url, ref)
-        if result == RESULT_UNKNOWN_REF:
+        if result == RESULT_SENT:
+            sent.append(ref)
+        elif result == RESULT_UNKNOWN_REF:
             phones = phone_store(hass)
             if phones is not None:
                 await phones.async_drop_ref(ref)
-        elif result != RESULT_SENT:
+        else:
             _LOGGER.debug("SpotNav: a site notice's wake-up was not sent: %s", result)
+    return tuple(sent)

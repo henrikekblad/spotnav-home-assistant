@@ -1139,5 +1139,6 @@
     "quarters": 96,
     "sold": 21.0,
     "stored_kwh": 32.29
-  }
+  },
+  "safety": []
 }

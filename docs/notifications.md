@@ -22,7 +22,7 @@ settings of the house and heat cards. It lists the **phones**. Tap a phone to ch
 
 - whether it gets anything at all (*Send to this phone*);
 - the events it hears about, grouped *Charging*, *Pool*, *Spa* and *Sauna* (a group shows only where the home has
-  that load);
+  that load) and *Safety*;
 - with more than one charger, **which chargers it follows** (all of them by default, also a charger added later), so
   the driver of each car can follow their own charger.
 
@@ -55,6 +55,8 @@ starts with the defaults below, never with another phone's choice.
 | New plan | no | a plan different from the one last told is installed, with its start, energy and estimated cost ([when](#when-a-new-plan-is-told)) |
 | Which car is plugged in? | yes | at a charger more than one car can charge at, when SpotNav cannot tell which car was plugged in: a question with one button per car ([vehicle identification](vehicle-identification.md)) |
 | Pool season | yes | once a season, when the pool's water has been cold for days ([below](#the-pool-season)) |
+| Safety notices | yes | a protection SpotNav runs cannot be verified ([below](#safety-notices)) |
+| The charger's own current cannot be read | yes | load balancing has lowered or paused the charge because the charger's current sensor gives no usable value ([Repairs](site-and-load-balancing.md) names the sensor); in the daytime, once and then once a day while it lasts |
 
 *Not ready in time* is one event for the car, the spa's bath and the sauna's session.
 
@@ -208,6 +210,68 @@ instead of one per load:
 When the pool's water has stayed at about 10 °C or below for three days in autumn, the phones with *Pool season* on
 are told once a season, in the daytime: *The water has been around 10 °C for three days: time to close the
 pool season?*, with a *Close the season* button that closes it as the Pool tab's switch does.
+
+## Safety notices
+
+SpotNav runs a few protections for the hardware and the water: the spa's frost floor, the water heater's daily full
+heat, the pool's circulation before its heat pump, the sauna's lock and longest run, the heat pump's relay opened
+after a lowering, the fuse during a grid charge. When one of them **cannot be verified after SpotNav's own retries
+have failed**, the phones with *Safety notices* on are told, and the card shows the same words as a warning (the
+house card's face and the heat card's Now tab). It is never told for one lost answer.
+
+| What | When it is told | What the message asks |
+|---|---|---|
+| The spa's frost floor | the water is at 10 °C or below and the heat has not come on after three writes | check the spa's power and connection, turn the heat on by hand |
+| Legionella | the water heater's full heat has not been seen for two days while SpotNav switched it; SpotNav then stops switching it and leaves it on | check that it heats and that its thermostat is at 60 °C or more |
+| The pool | the heat pump is on without circulation (or flow, or with a fault) and three offs have not shown | turn the heat pump off by hand, check the circulation pump |
+| The sauna | it is still on after its lock or its longest run and three offs have not shown | turn it off by hand |
+| The water heater | SpotNav has held it off for 8 hours and two ons have not shown, or its switch does not read; also a switch no longer chosen that stays off | turn it on by hand, check the switch |
+| The heat pump's relay, SG Ready, curve offset | a lowering or a raise is still on after three openings were not read back, or its contact has not read since before its longest run (3 hours) ended | set it back by hand |
+| A relay SpotNav can no longer reach | a contact SpotNav held closed was removed, replaced by another device under the same entity id, or would not open; told for a day at most, or until it reads open | check that the heat pump's relay is open |
+| The battery, with "If Home Assistant stops" accepted | contact with the battery was lost during a grid charge and its hand-back is not taken after a retry; or SpotNav has given up stopping the charge | stop the charge in the inverter's app ([grid charging](battery-grid-charging.md)) |
+
+- **Once, then once a day.** Each is told once when it begins and again once a day while it lasts, under the same tag,
+  so the reminder replaces the first notice. A battery's two cases are one occurrence: "contact lost" may change to
+  "cannot stop" once, never back.
+- **It clears itself.** When the protection works again (the heat came on, the relay reads open, the battery's
+  hand-back is read back), the notice is taken off the phones and the warning leaves the card, a few minutes after.
+  A case that was told stays until then: a switch that answers again but is still off is still told.
+- **A device that does not answer.** A spa below its floor, a sauna SpotNav started that is past its lock or longest
+  run, a pool heat pump last read on without circulation, a water heater's switch and a heat pump's relay are also
+  told when the device has not answered for a while (ten minutes; five for the water heater's switch; a relay once
+  it is past its longest run). The message then says what SpotNav last did and asks you to look on site or in the
+  device's own app: SpotNav cannot know what the device does. A spa whose heat reads on while its water stays cold
+  is not told.
+- **Legionella after an outage.** When the water heater's switch was left off and told, the want of full heat that
+  follows from it is not a second message: it is told only if full heat is still not seen four hours after the
+  switch worked again.
+- **At night.** Frost, a pump without water, a sauna left on, a heat pump held lowered and a battery are told at once,
+  also between 22:00 and 07:00. The water heater and a raise wait for 07:00. No reminder is sent at night: a
+  reminder that falls due then comes at 07:00.
+- **Who.** On by default for a new phone. When SpotNav is updated from a version before them, they are turned on for
+  every phone that hears *Not ready in time* or *Pool season*. *Not ready in time* is on by default for every phone,
+  so in practice nearly every phone gets them; only a phone where both were turned off does not. Each phone can turn
+  them off. (Going back to 3.0.0b10 and then forward again turns them on again by the same rule: that version does
+  not keep the choice.)
+- **Told means taken.** A case counts as told once the Home Assistant app's service or the SpotNav server took the
+  message; neither proves that the phone showed it. While none does (the service is not ready after a start, no
+  network), it is tried again every five minutes. A phone that turns the event on while a case stands hears of it
+  within a minute.
+- **A restart.** A case that stands is kept: Home Assistant's restart neither takes it off nor sends it again, and
+  its daily reminder keeps its time.
+- **Home Assistant must be running.** A notice is sent by Home Assistant: if Home Assistant itself stops, none can be.
+  The phone's editor says so beside the switch.
+
+A charger whose own current cannot be read, once load balancing has lowered or paused it for that, is told by the
+same rules but as the charger's own event, *The charger's own current cannot be read* (in the daytime, to the phones
+that follow that charger, on by default where the phone hears *Charging stopped or did not start as planned*).
+
+The house card shows every case of the site as a warning line above its tabs, the heat card on its Now tab, and the
+battery's also in the battery settings.
+
+A SpotNav app that shows these itself says so (`safety` and `charger_unread` in its `shows`): it reads them from the
+house page and the heat page at its check, shows them as warnings on its house page, and is woken at once with
+instant notifications on. An older app's phone gets them through the Home Assistant app, where it has one.
 
 ## What a notification says
 

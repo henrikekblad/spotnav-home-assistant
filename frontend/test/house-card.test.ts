@@ -76,6 +76,31 @@ describe("decoding the backend's own answer", () => {
     expect(learning.house.review).toBeNull();
   });
 
+  it("shows a protection that cannot be verified on the card's face, in the words the phones got", () => {
+    const raw = read("house/villa_battery_sun.json");
+    const stop = { case: "battery_stop", event: "safety", key: "battery", title: "SpotNav · Säkerhet", message: "SpotNav når inte batteriet för att stoppa nätladdningen av husbatteriet.", since: "2026-11-30T12:00:00+00:00", told_at: null, urgent: true };
+    const unread = { ...stop, case: "charger_unread", event: "charger_unread", key: "charger_unread:garage", message: "Garage: SpotNav kan inte läsa laddarens ström." };
+    const decoded = decodeHouse({ ...raw, safety: [stop, unread, { case: "later" }] });
+    expect(decoded.ok && decoded.value.safety.map((item) => item.case)).toEqual(["battery_stop", "charger_unread"]);
+    // A Home Assistant before them sends no key: no line, and the answer still reads.
+    const { safety: _none, ...before } = raw;
+    const old = decodeHouse(before);
+    expect(old.ok && old.value.safety).toEqual([]);
+    if (!decoded.ok) {
+      throw new Error("the answer must decode");
+    }
+    for (const tab of ["now", "price"] as const) {
+      const lines = [...body(decoded.value, { tab }, "sv").querySelectorAll<HTMLElement>("[data-safety]")];
+      expect(lines.map((line) => [line.dataset["safety"], line.textContent])).toEqual([
+        ["battery_stop", stop.message],
+        ["charger_unread", unread.message],
+      ]);
+      // Not announced anew at every render: a warning line, no live region.
+      expect(lines.every((line) => line.getAttribute("role") === null)).toBe(true);
+    }
+    expect(body(answer(), {}, "sv").querySelector("[data-safety]")).toBeNull();
+  });
+
   it("refuses another version, and a missing or mistyped field, as a whole", () => {
     const raw = read("house/villa_battery_sun.json");
     expect(decodeHouse({ ...raw, api_version: 2 })).toEqual({ ok: false, failure: "unsupported" });

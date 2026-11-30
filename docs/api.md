@@ -580,7 +580,7 @@ Companion notification for the same notice. Examples are in `tests/fixtures/webh
 
 ```json
 {"action": "phone_notifications", "api_version": 1, "app_id": "<base64url, 32 to 128 characters>",
- "name": "Anna's Pixel 8", "model": "Pixel 8", "push_ref": "<ref>" | null, "shows": ["plan_stopped", "...", "pool_season", "heat_at_risk"],
+ "name": "Anna's Pixel 8", "model": "Pixel 8", "push_ref": "<ref>" | null, "shows": ["plan_stopped", "...", "pool_season", "safety", "charger_unread", "heat_at_risk"],
  "set": {"on": true, "events": ["plan_stopped", "..."], "chargers": null}}
 ```
 
@@ -599,6 +599,20 @@ Every field but `app_id` is optional. The answer: `{"ok": true, "action", "api_v
 {"chargers", "pool", "spa", "sauna"}, "events"}`; `companion.found` says whether the Companion service exists now:
 while it does and `instant` is false, Home Assistant tells the phone there, and the app shows nothing of its own; a body that cannot be stored HTTP 400 `{"ok": false, "error":
 "invalid_phone_notifications", "action"}`. Examples: `tests/fixtures/webhook/phone_notifications_*.json`.
+
+**Safety notices.** The phone events `safety` and `charger_unread` (in `events`, after `pool_season`; a Home
+Assistant before them lists neither, and an app that does not know them leaves them as they are) tell a protection
+that cannot be verified, and a charger whose own current cannot be read
+([notifications](notifications.md#safety-notices)). An app that shows them itself sends both in `shows` and reads the
+cases from `spotnav/get_house`'s `safety` (a list; a client that does not find the key reads none) or from the heat
+answer's `notes` (one `{"code": "safety", "params": {...}}` per case): `{"case", "event", "key", "title", "message",
+"since", "told_at", "urgent"}`, `title` and `message` in Home Assistant's language. `event` is the phone event that
+tells it; `key` is the occurrence (two cases with one `key` are one notice, whose words changed); `told_at` is when
+the phones were last told (`null` until one took it): a client shows its own notice again when it changes, which
+gives the daily reminder; a case gone from the list is over. `case` is one of `spa_frost`, `legionella`,
+`pool_no_flow`, `sauna_on`, `water_heater_off`, `relay_lowered`, `relay_raised`, `relay_left`, `battery_contact`,
+`battery_stop`, `charger_unread`; a client shows `message` also for a case it does not know. The battery's two are
+also in `spotnav/battery_control`'s `status.safety` (the same objects; a client that does not find the key reads none).
 
 Turning **active load balancing** on or off is not available through the webhook, only through
 the WebSocket by an administrator.
