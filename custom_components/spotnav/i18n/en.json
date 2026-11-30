@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav can no longer reach a relay it closed: {name} was removed or replaced in Home Assistant, or does not open. Check that the heat pump's relay is open (off).",
     "safety.battery_contact": "SpotNav lost contact with the battery or the grid meter during a grid charge and cannot confirm that the charge has stopped. Stop the charge in the inverter's app and check that its integration is running.",
     "safety.battery_stop": "SpotNav cannot reach the battery to stop its grid charge. Stop the charge in the inverter's app.",
-    "safety.charger_unread": "{name}: SpotNav cannot read the charger's current, so the charge is held at its lowest current or paused. Check the charger's current sensor and its integration."
+    "safety.charger_unread": "{name}: SpotNav cannot read the charger's current, so the charge is held at its lowest current or paused. Check the charger's current sensor and its integration.",
+    "safety.unchecked": "SpotNav can no longer check this."
   },
   "add_charger": {
     "hint": "Add a charger: Settings → Devices & services → SpotNav → Add entry → Charger; it will offer to join this site."

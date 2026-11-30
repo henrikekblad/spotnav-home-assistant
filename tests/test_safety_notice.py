@@ -352,18 +352,41 @@ async def test_a_restart_neither_clears_nor_tells_again_nor_loses_the_reminder(h
     assert len(_cleared(world.pixel)) == 1 and notice.view() == []
 
 
-async def test_a_source_that_never_judges_again_does_not_leave_its_case_for_ever(hass: HomeAssistant, caplog: Any) -> None:
+async def test_a_source_that_stops_judging_keeps_its_case_told_once_as_no_longer_checked(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog: Any
+) -> None:
+    """A case is never taken off because its control stopped judging or keeps failing: to the person that looks like
+    "fixed". It stands, and is told once more with the words that SpotNav can no longer check it, until the control
+    judges again."""
     world = await _world(hass)
     world.cases = [_SPA]
     await world.look(_DAY)
-    world.cases = None
+    world.fails = True
     await world.look(_DAY + _MIN)
     await world.look(_DAY + _MIN + UNJUDGED_FOR - _MIN)
-    assert not _cleared(world.pixel)
-    await world.look(_DAY + _MIN + UNJUDGED_FOR)
-    await world.look(_DAY + _MIN + UNJUDGED_FOR + CLEAR_AFTER)
-    assert len(_cleared(world.pixel)) == 1, "ended on purpose, and said in the log"
-    assert "has not judged its safety cases" in caplog.text
+    assert len(_sent(world.pixel)) == 1
+    for minutes in range(0, 600, 10):
+        await world.look(_DAY + _MIN + UNJUDGED_FOR + timedelta(minutes=minutes))
+    assert not _cleared(world.pixel), "taken off the phone as if it were fixed"
+    sent = _sent(world.pixel)
+    assert len(sent) == 2 and sent[1]["message"].endswith("SpotNav can no longer check this.")
+    assert sent[1]["data"]["tag"] == sent[0]["data"]["tag"]
+    assert world.notice.view()[0]["message"].endswith("SpotNav can no longer check this.")
+    assert world.notice.diagnostics()["unchecked"] == ["spa"]
+    assert caplog.text.count("has not judged its safety cases for an hour") == 1
+    # Kept so across a restart, and not told again for it.
+    notice = await world.restart()
+    await notice.async_load()
+    await world.look(_DAY + 12 * UNJUDGED_FOR)
+    assert len(_sent(world.pixel)) == 2 and notice.view()[0]["message"].endswith("SpotNav can no longer check this.")
+    # It judges again: the words are its own again, and all is well clears it.
+    world.fails = False
+    await world.look(_DAY + 12 * UNJUDGED_FOR + _MIN)
+    assert not notice.view()[0]["message"].endswith("check this.") and len(_sent(world.pixel)) == 2
+    world.cases = []
+    await world.look(_DAY + 12 * UNJUDGED_FOR + 2 * _MIN)
+    await world.look(_DAY + 12 * UNJUDGED_FOR + 2 * _MIN + CLEAR_AFTER)
+    assert len(_cleared(world.pixel)) == 1
 
 
 async def test_one_failing_source_is_logged_once_and_does_not_silence_the_others(hass: HomeAssistant, caplog: Any) -> None:

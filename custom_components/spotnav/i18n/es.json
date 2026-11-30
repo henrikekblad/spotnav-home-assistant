@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav ya no puede acceder a un relé que cerró: {name} se ha eliminado o sustituido en Home Assistant, o no se abre. Comprueba que el relé de la bomba de calor está abierto (apagado).",
     "safety.battery_contact": "SpotNav perdió el contacto con la batería o el contador durante una carga desde la red y no puede confirmar que la carga se haya detenido. Detén la carga en la app del inversor y comprueba que su integración funciona.",
     "safety.battery_stop": "SpotNav no puede acceder a la batería para detener su carga desde la red. Detén la carga en la app del inversor.",
-    "safety.charger_unread": "{name}: SpotNav no puede leer la corriente del cargador, por lo que la carga se mantiene en su corriente más baja o en pausa. Revisa el sensor de corriente del cargador y su integración."
+    "safety.charger_unread": "{name}: SpotNav no puede leer la corriente del cargador, por lo que la carga se mantiene en su corriente más baja o en pausa. Revisa el sensor de corriente del cargador y su integración.",
+    "safety.unchecked": "SpotNav ya no puede comprobarlo."
   },
   "add_charger": {
     "hint": "Añade un cargador: Ajustes → Dispositivos y servicios → SpotNav → Añadir entrada → Cargador; te ofrecerá unirse a esta instalación."

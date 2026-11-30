@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav når ikke lenger et relé det har sluttet: {name} er fjernet eller byttet ut i Home Assistant, eller åpner ikke. Sjekk at varmepumpens relé er åpent (av).",
     "safety.battery_contact": "SpotNav mistet kontakten med batteriet eller strømmåleren under en lading fra nettet og kan ikke bekrefte at ladingen er stoppet. Stopp ladingen i vekselretterens app, og sjekk at integrasjonen kjører.",
     "safety.battery_stop": "SpotNav når ikke batteriet for å stoppe ladingen fra nettet. Stopp ladingen i vekselretterens app.",
-    "safety.charger_unread": "{name}: SpotNav kan ikke lese laderens strøm, så ladingen holdes på laveste strøm eller er satt på pause. Sjekk laderens strømsensor og integrasjonen."
+    "safety.charger_unread": "{name}: SpotNav kan ikke lese laderens strøm, så ladingen holdes på laveste strøm eller er satt på pause. Sjekk laderens strømsensor og integrasjonen.",
+    "safety.unchecked": "SpotNav kan ikke lenger kontrollere dette."
   },
   "add_charger": {
     "hint": "Legg til en lader: Innstillinger → Enheter og tjenester → SpotNav → Legg til oppføring → Lader; den tilbyr å bli med i dette anlegget."

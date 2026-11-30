@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav når inte längre ett relä som det har slutit: {name} har tagits bort eller bytts ut i Home Assistant, eller öppnar inte. Kontrollera att värmepumpens relä är öppet (av).",
     "safety.battery_contact": "SpotNav tappade kontakten med batteriet eller elmätaren under en nätladdning av husbatteriet och kan inte bekräfta att laddningen har stoppats. Stoppa laddningen i växelriktarens app och kontrollera att dess integration är igång.",
     "safety.battery_stop": "SpotNav når inte batteriet för att stoppa nätladdningen av husbatteriet. Stoppa laddningen i växelriktarens app.",
-    "safety.charger_unread": "{name}: SpotNav kan inte läsa laddarens ström, så laddningen hålls på lägsta ström eller är pausad. Kontrollera laddarens strömsensor och dess integration."
+    "safety.charger_unread": "{name}: SpotNav kan inte läsa laddarens ström, så laddningen hålls på lägsta ström eller är pausad. Kontrollera laddarens strömsensor och dess integration.",
+    "safety.unchecked": "SpotNav kan inte längre kontrollera detta."
   },
   "add_charger": {
     "hint": "Lägg till en laddare: Inställningar → Enheter och tjänster → SpotNav → Lägg till post → Laddare; den erbjuder sig att ansluta till den här anläggningen."

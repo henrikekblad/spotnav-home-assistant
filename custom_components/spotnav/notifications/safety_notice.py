@@ -10,8 +10,10 @@ it no longer stands.
 before its first look after a start); or it fails. Not judged and failing both keep what the source said last, which
 after a restart is what was kept: a restart never clears a case, tells it anew or loses its daily reminder. Each
 control keeps what its case rests on (the tries that failed, since when a switch is held off) and so says the same
-from its first look. A source that has not judged for `UNJUDGED_FOR` is taken as saying nothing (logged): its control
-is not running, and a case nobody watches must not stand for ever. A case of a source this release does not have is
+from its first look. A source that has not judged for `UNJUDGED_FOR` (logged once) keeps its cases as they stood,
+told once more with the words that SpotNav can no longer check them (`SafetyCase.unchecked`): to the person, a notice
+taken off looks like "fixed". They end only when the source judges again (a control judges a feature or device
+removed as nothing to tell) or the site is removed. A case of a source this release does not have is
 dropped at the start. A failing source is logged once and shown in the diagnostics; the other sources are asked all
 the same.
 
@@ -72,7 +74,7 @@ HOURLY_LIMIT: Final = 12
 RETRY: Final = timedelta(minutes=5)
 #: A Companion service that keeps raising is tried for a case at most this seldom (`RETRY`, doubled at each failure).
 MAX_BACKOFF: Final = timedelta(hours=1)
-#: A source that has not judged for this long since the start is taken as saying nothing.
+#: A source that has not judged for this long: its cases stand, told as no longer checked.
 UNJUDGED_FOR: Final = timedelta(hours=1)
 
 #: One source: what a control cannot verify now; `None` while it has not judged yet.
@@ -107,6 +109,8 @@ class SafetyNotice:
         #: Per source: since when it has not judged (since the first look), and the failure logged for it.
         self._unjudged: dict[str, datetime] = {}
         self._failing: dict[str, str] = {}
+        #: The sources whose cases are standing unchecked (logged once).
+        self._unchecked: set[str] = set()
         #: The cases a delivery is on its way for, and when one that nobody took may be tried again.
         self._busy: set[str] = set()
         self._retry_at: dict[str, datetime] = {}
@@ -166,6 +170,7 @@ class SafetyNotice:
             "rows": [{**row.stored(), "apps": len(row.apps), "phones": len(row.phones)} for row in self._rows.values()],
             "failing": dict(self._failing),
             "not_judged": {name: since.isoformat() for name, since in self._unjudged.items()},
+            "unchecked": sorted(self._unchecked),
             "undelivered": sorted(self._undelivered),
         }
 
@@ -188,16 +193,21 @@ class SafetyNotice:
             self._failing.pop(name, None)
         if found is not None:
             self._unjudged.pop(name, None)
+            self._unchecked.discard(name)
             self._said[name] = found
             return found
         since = self._unjudged.setdefault(name, now)
-        if self._said.get(name) and not timedelta(0) <= now - since < UNJUDGED_FOR:
-            _LOGGER.warning(
-                "SpotNav site %s: the %s has not judged its safety cases for an hour; they are taken off",
-                self._entry_id, name,
-            )
-            self._said[name] = ()
-        return self._said.get(name, ())
+        said = self._said.get(name, ())
+        if said and not timedelta(0) <= now - since < UNJUDGED_FOR:
+            if name not in self._unchecked:
+                self._unchecked.add(name)
+                _LOGGER.warning(
+                    "SpotNav site %s: the %s has not judged its safety cases for an hour; they stand as they were, "
+                    "told as no longer checked", self._entry_id, name,
+                )
+            said = tuple(case if case.unchecked else replace(case, unchecked=True) for case in said)
+            self._said[name] = said
+        return said
 
     def _standing(self, now: datetime) -> dict[str, tuple[str, SafetyCase]]:
         cases: dict[str, tuple[str, SafetyCase]] = {}
@@ -266,12 +276,14 @@ class SafetyNotice:
             # (Said once per telling: not again at each try of one no phone took.)
             _LOGGER.warning(
                 "SpotNav site %s: %s%s: %s", self._entry_id, "still " if reminder else "", key,
-                safety_text("en", case.code, case.name, case.unreachable)[1],
+                safety_text("en", case.code, case.name, case.unreachable, case.unchecked)[1],
             )
         if phones:
             # Counted now so one look cannot pass the limit; given back where no phone took it.
             self._sent.append(now)
-        title, message = safety_text(language_of(self._hass.config.language), case.code, case.name, case.unreachable)
+        title, message = safety_text(
+            language_of(self._hass.config.language), case.code, case.name, case.unreachable, case.unchecked
+        )
         url = (None if store is None else store.url) or DEFAULT_URL
         data: dict[str, Any] = {"url": url, "clickAction": url, "tag": self.tag(case), "group": "spotnav", "channel": "SpotNav"}
         if case.code in URGENT:
@@ -362,7 +374,7 @@ class SafetyNotice:
         for row in sorted(self._rows.values(), key=lambda item: item.since):
             if row.gone_since is not None or (wanted is not None and row.case.code not in wanted):
                 continue
-            title, message = safety_text(language, row.case.code, row.case.name, row.case.unreachable)
+            title, message = safety_text(language, row.case.code, row.case.name, row.case.unreachable, row.case.unchecked)
             out.append(
                 {
                     "case": row.case.code,

@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav kan een relais dat het heeft gesloten niet meer bereiken: {name} is in Home Assistant verwijderd of vervangen, of gaat niet open. Controleer of het relais van de warmtepomp open (uit) is.",
     "safety.battery_contact": "SpotNav verloor tijdens het laden vanaf het net het contact met de batterij of de stroommeter en kan niet bevestigen dat het laden is gestopt. Stop het laden in de app van de omvormer en controleer of de integratie draait.",
     "safety.battery_stop": "SpotNav kan de batterij niet bereiken om het laden vanaf het net te stoppen. Stop het laden in de app van de omvormer.",
-    "safety.charger_unread": "{name}: SpotNav kan de stroom van de lader niet lezen, dus het laden blijft op de laagste stroom of is gepauzeerd. Controleer de stroomsensor van de lader en de integratie."
+    "safety.charger_unread": "{name}: SpotNav kan de stroom van de lader niet lezen, dus het laden blijft op de laagste stroom of is gepauzeerd. Controleer de stroomsensor van de lader en de integratie.",
+    "safety.unchecked": "SpotNav kan dit niet meer controleren."
   },
   "add_charger": {
     "hint": "Voeg een laadpaal toe: Instellingen → Apparaten & diensten → SpotNav → Item toevoegen → Laadpaal; je krijgt dan de vraag of hij aan deze locatie moet worden toegevoegd."

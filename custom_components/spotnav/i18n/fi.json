@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav ei enää tavoita relettä, jonka se on sulkenut: {name} on poistettu tai vaihdettu Home Assistantissa, tai se ei avaudu. Tarkista, että lämpöpumpun rele on auki (pois).",
     "safety.battery_contact": "SpotNav menetti yhteyden akkuun tai sähkömittariin verkosta latauksen aikana eikä voi varmistaa, että lataus on pysähtynyt. Pysäytä lataus invertterin sovelluksessa ja tarkista, että sen integraatio on käynnissä.",
     "safety.battery_stop": "SpotNav ei tavoita akkua pysäyttääkseen latauksen verkosta. Pysäytä lataus invertterin sovelluksessa.",
-    "safety.charger_unread": "{name}: SpotNav ei voi lukea laturin virtaa, joten lataus pidetään pienimmällä virralla tai se on tauolla. Tarkista laturin virta-anturi ja sen integraatio."
+    "safety.charger_unread": "{name}: SpotNav ei voi lukea laturin virtaa, joten lataus pidetään pienimmällä virralla tai se on tauolla. Tarkista laturin virta-anturi ja sen integraatio.",
+    "safety.unchecked": "SpotNav ei voi enää tarkistaa tätä."
   },
   "add_charger": {
     "hint": "Lisää latauslaite: Asetukset → Laitteet ja palvelut → SpotNav → Lisää merkintä → Latauslaite; se tarjoutuu liittymään tähän kohteeseen."

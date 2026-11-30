@@ -67,7 +67,7 @@ async def test_the_diagnostics_carry_the_notices_and_a_removed_site_leaves_no_re
     from custom_components.spotnav.notifications.safety_notice import SafetyNotice, store_key
 
     site = await pilot_site(hass, freezer)
-    assert _site_diagnostics(hass, site)["safety_notice"] == {"rows": [], "failing": {}, "not_judged": {}, "undelivered": []}
+    assert _site_diagnostics(hass, site)["safety_notice"] == {"rows": [], "failing": {}, "not_judged": {}, "unchecked": [], "undelivered": []}
     hass_storage[store_key(site.entry_id)] = {"version": 1, "key": store_key(site.entry_id), "data": {"rows": []}}
     await SafetyNotice.async_remove_stored(hass, site.entry_id)
     assert store_key(site.entry_id) not in hass_storage

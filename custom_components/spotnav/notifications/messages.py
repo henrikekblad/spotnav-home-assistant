@@ -261,13 +261,17 @@ def hardware_test_text(language: str, minutes: int) -> tuple[str, str, str]:
     )
 
 
-def safety_text(language: str, code: str, name: str | None, unreachable: bool = False) -> tuple[str, str]:
+def safety_text(
+    language: str, code: str, name: str | None, unreachable: bool = False, unchecked: bool = False
+) -> tuple[str, str]:
     """A safety notice's title and message (`notifications/safety.py`): what cannot be verified and what to check or
     do. `name` is the device's name where the message names one. `unreachable`: the device does not answer, so the
     words say what SpotNav last did and to look on site, never what the device does now (where the case has such
-    words)."""
+    words). `unchecked`: the control that said it has stopped judging it; the words then add that SpotNav can no longer
+    check it."""
     text = table(language, NAMESPACE)
     key = f"safety.{code}.unreachable" if unreachable and f"safety.{code}.unreachable" in text else f"safety.{code}"
     # (A charger's notice is titled with the charger, as its other notices are.)
     title = f"SpotNav · {name}" if code == "charger_unread" and name else text["safety.title"]
-    return title, text[key].replace("{name}", name or "")
+    message = text[key].replace("{name}", name or "")
+    return title, f"{message} {text['safety.unchecked']}" if unchecked else message

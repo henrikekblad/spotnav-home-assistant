@@ -82,7 +82,9 @@ class SafetyCase:
     """One protection that cannot be verified now. `key` tells two of one code apart (two relays); `name` is the
     device's name for the message; `charger` the charger it is about (only the phones that follow it are told).
     `unreachable`: the device does not answer, so what it does is not known (its own words, `messages.safety_text`).
-    `group`: the occurrence it belongs to where two codes are one (see the module)."""
+    `group`: the occurrence it belongs to where two codes are one (see the module). `unchecked`: the control that said
+    it has not judged it for a long while (`safety_notice.UNJUDGED_FOR`): it stands as it was, with words that say
+    SpotNav can no longer check it, told once more."""
 
     code: str
     name: str | None = None
@@ -90,6 +92,7 @@ class SafetyCase:
     charger: str | None = None
     unreachable: bool = False
     group: str | None = None
+    unchecked: bool = False
 
     @property
     def event(self) -> str:
@@ -119,6 +122,7 @@ class Row:
     apps: tuple[str, ...] = ()
     source: str | None = None
     told_code: str | None = None
+    told_unchecked: bool = False
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -128,12 +132,14 @@ class Row:
             "charger": self.case.charger,
             "unreachable": self.case.unreachable,
             "group": self.case.group,
+            "unchecked": self.case.unchecked,
             "source": self.source,
             "apps": list(self.apps),
             "since": self.since.isoformat(),
             "told_at": None if self.told_at is None else self.told_at.isoformat(),
             "phones": list(self.phones),
             "told_code": self.told_code,
+            "told_unchecked": self.told_unchecked,
         }
 
     @classmethod
@@ -156,7 +162,10 @@ class Row:
         told_at = aware_instant(raw.get("told_at"))
         told_code = text("told_code")
         return cls(
-            SafetyCase(code, text("name"), text("key"), text("charger"), raw.get("unreachable") is True, text("group")),
+            SafetyCase(
+                code, text("name"), text("key"), text("charger"), raw.get("unreachable") is True, text("group"),
+                raw.get("unchecked") is True,
+            ),
             since,
             told_at,
             None,
@@ -165,6 +174,7 @@ class Row:
             text("source"),
             # (A row kept without it, 3.0.0b11's: its own words were told.)
             None if told_at is None else told_code if told_code in CASES else code,
+            raw.get("told_unchecked") is True,
         )
 
 
@@ -196,7 +206,10 @@ def step(rows: Mapping[str, Row], cases: Iterable[SafetyCase], now: datetime, *,
         row = rows.get(key)
         # The name may change while it stands (a renamed entity); when it began does not.
         # Words not yet taken by a phone are told as a case not yet told: at every look until a phone takes them.
-        changed = row is not None and row.told_at is not None and row.told_code not in (None, case.code)
+        # So are the words that SpotNav can no longer check it (once: not again when it is checked again).
+        changed = row is not None and row.told_at is not None and (
+            row.told_code not in (None, case.code) or (case.unchecked and not row.told_unchecked)
+        )
         row = Row(case, now) if row is None else replace(row, case=case, gone_since=None)
         kept[key] = row
         waits = quiet and case.code not in URGENT
@@ -222,6 +235,7 @@ def told(
             row,
             told_at=row.told_at if now is None else now,
             told_code=row.told_code if now is None else case.code,
+            told_unchecked=row.told_unchecked if now is None else case.unchecked,
             phones=tuple(dict.fromkeys((*row.phones, *phones))),
             apps=tuple(dict.fromkeys((*row.apps, *apps))),
         )

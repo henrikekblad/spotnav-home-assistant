@@ -78,7 +78,8 @@
     "safety.relay_left": "SpotNav ne peut plus joindre un relais qu’il a fermé : {name} a été supprimé ou remplacé dans Home Assistant, ou ne s’ouvre pas. Vérifiez que le relais de la pompe à chaleur est ouvert (éteint).",
     "safety.battery_contact": "SpotNav a perdu le contact avec la batterie ou le compteur pendant une charge depuis le réseau et ne peut pas confirmer que la charge est arrêtée. Arrêtez la charge dans l’application de l’onduleur et vérifiez que son intégration fonctionne.",
     "safety.battery_stop": "SpotNav ne peut pas joindre la batterie pour arrêter sa charge depuis le réseau. Arrêtez la charge dans l’application de l’onduleur.",
-    "safety.charger_unread": "{name} : SpotNav ne peut pas lire le courant de la borne, la charge est donc maintenue au courant le plus bas ou en pause. Vérifiez le capteur de courant de la borne et son intégration."
+    "safety.charger_unread": "{name} : SpotNav ne peut pas lire le courant de la borne, la charge est donc maintenue au courant le plus bas ou en pause. Vérifiez le capteur de courant de la borne et son intégration.",
+    "safety.unchecked": "SpotNav ne peut plus vérifier cela."
   },
   "add_charger": {
     "hint": "Ajoutez une borne : Paramètres → Appareils et services → SpotNav → Ajouter une entrée → Borne ; elle proposera de rejoindre ce site."
