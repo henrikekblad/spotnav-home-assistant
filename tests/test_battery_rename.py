@@ -228,3 +228,30 @@ def test_stored_rows_that_are_broken_are_dropped() -> None:
         "number.a": ["number", "x", "uid", "E"]
     }
     assert follow.load(None) == {} and follow.load([]) == {}
+
+
+async def test_an_export_limit_renamed_while_the_site_was_not_loaded_is_handed_back_at_the_start(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """The battery's own restart hand-back looks at the registry before the export limit's executor is made from the
+    store: the export limit's row must still be there when its own hand-back runs."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    _export_limit(hass)
+    control = await _started(hass, site, controller, plan_source=lambda _now: None, sell_source=lambda _now: -12.0)
+    await _looks(control, dt_util.now(), 4)
+    assert hass.states.get(EXPORT).state == "0" and control.export_executor.state.phase == "active"
+    assert EXPORT in hass_storage[store_key(site.entry_id)]["data"][follow.ENTITY_UIDS]
+    _honest_numbers(hass, plant)
+    renamed = "number.sigen_plant_export_renamed"
+    _rename(hass, EXPORT, renamed)
+    from tests import battery_patch  # noqa: PLC0415
+
+    battery_patch.patch(monkeypatch, "STARTUP_WAIT_S", 0.05)  # without its row, the old id would be waited for
+    battery_patch.patch(monkeypatch, "STARTUP_LOOK_S", 0.01)
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 0.3)
+    battery_patch.patch(monkeypatch, "HAND_BACK_LOOK_S", 0.02)
+    calls = len(plant.calls)
+    again = BatteryControl(hass, controller, plan_source=lambda _now: None, sell_source=lambda _now: 3.0)
+    await again.async_start()
+    assert _number_writes(plant, calls) == [(renamed, 11.5)], "never the id that is gone"
+    assert hass.states.get(renamed).state == "11.5" and not again.export_executor.state.holds_snapshot

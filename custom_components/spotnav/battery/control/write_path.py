@@ -26,6 +26,7 @@ class WritePath:
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
+    _started: bool
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
@@ -156,8 +157,10 @@ class WritePath:
 
     def _follow_renames(self) -> None:
         """Every held entity that was renamed is held under its new id from now on (`follow.py`), and where the
-        registry has each held entity is noted. Before a look's reads, and after a step that took new ones."""
-        renamed = follow.follow(self.hass, (self.executor, self.export_executor), self._uids)
+        registry has each held entity is noted. Before a look's reads, and after a step that took new ones. Rows of
+        entities no executor holds are dropped only once the start is done: before that, the export limit's executor
+        may not be made from the store yet, and its row is what follows a rename made while the site was not loaded."""
+        renamed = follow.follow(self.hass, (self.executor, self.export_executor), self._uids, prune=self._started)
         for old, new in renamed:
             _LOGGER.info("SpotNav battery control: %s is now %s; what was held under it is handed back there", old, new)
             self._log([{"at": dt_util.now().isoformat(), "kind": "renamed", "reason": new, "was": old}])
