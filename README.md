@@ -9,9 +9,11 @@
 Local control for your EV, battery and heating, planned around spot prices, solar and weather. Built for Home
 Assistant.
 
-> **3.0 is in public beta.** The house, home battery and heating need
-> [3.0.0b1](https://github.com/henrikekblad/spotnav-home-assistant/releases/tag/v3.0.0b1) (switch on beta versions in
-> HACS). 2.5.x, the current release, covers EV charging, solar and load balancing.
+> **3.0 is almost here: try the release candidate.** The house, home battery and heating need
+> [3.0.0rc1](https://github.com/henrikekblad/spotnav-home-assistant/releases/tag/v3.0.0rc1): in HACS, open SpotNav,
+> choose ⋮ → Redownload, turn on beta versions and pick 3.0.0rc1. Your chargers, settings and charge history are
+> kept, and you can go back to 2.5.10 the same way. 2.5.x, the current release, covers EV charging, solar and load
+> balancing.
 
 ![The SpotNav charging, house and heat cards on a Home Assistant dashboard](docs/images/readme-hero-dark.png)
 
