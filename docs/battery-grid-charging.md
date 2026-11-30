@@ -259,6 +259,14 @@ the fuse. Only an administrator can turn it on or off; the debug bundle shows it
 `battery_control_accept_ha_down`. It is given for the site's main fuse and battery as they are: change either and
 it is turned off again, to be given anew. The owner's test action still charges at 2 kW unless a power is given.
 
+**What SpotNav tells you, and what it cannot.** With the risk accepted, SpotNav tells the phones that have *Safety
+notices* on ([notifications](notifications.md#safety-notices)), and the card's battery settings, when it cannot
+confirm that a grid charge has stopped: contact with the battery was lost during the charge and the hand-back that
+follows is not taken after a retry (a few minutes), or SpotNav has given up reaching the battery to stop it. The
+message says to stop the charge in the inverter's app. When only the grid meter is lost and the battery still
+answers, the charge is stopped at once and nothing is told. **If Home Assistant itself stops, no notice can be
+sent**: nothing is running that could send it. That case is the risk you accept here.
+
 ## Grid charging per phase
 
 A house that loads one phase leaves the balanced charge nothing: the cap takes the worst phase as the house on every

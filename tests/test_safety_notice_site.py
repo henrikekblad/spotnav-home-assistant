@@ -38,7 +38,8 @@ async def test_every_control_is_asked_and_the_card_reads_what_stands(hass: HomeA
     notice.update(now)
     await hass.async_block_till_done()
     notes = [note for note in (await heat_answer(hass, site, writable=True))["notes"] if note["code"] == "safety"]
-    assert [note["params"]["case"] for note in notes] == ["spa_frost"], "the battery's is its own status's"
+    assert sorted(note["params"]["case"] for note in notes) == ["battery_stop", "spa_frost"], "every case of the site"
+    notes.sort(key=lambda note: note["params"]["case"], reverse=True)
     assert set(notes[0]["params"]) == {"case", "key", "title", "message", "since", "urgent"}
     assert "Hot tub" in notes[0]["params"]["message"]
     assert [item["case"] for item in controller.battery_control.status()["safety"]] == ["battery_stop"]
