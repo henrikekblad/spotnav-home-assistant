@@ -116,6 +116,7 @@ from .plan_watch import (
     START_GRACE_S,
     WindowFacts,
 )
+from .no_draw_wake import no_draw_occasion
 from .phases import effective_phases
 from .car_demand import CarCeiling, plan_under_ceiling, shadow_facts
 from .planner import (
@@ -776,6 +777,7 @@ class AutoPlannerController:
         observation: MarketObservation | None = None,
         now: Callable[[], datetime] | None = None,
         vehicle_update: Callable[[str, bool], None] | None = None,
+        reading_wake: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
         learned: LearnedPowerStore | None = None,
         learned_energy: LearnedEnergyStore | None = None,
     ) -> None:
@@ -795,6 +797,13 @@ class AutoPlannerController:
         self._vehicle_update = vehicle_update
         # The last charge the car was asked about, so it is asked once.
         self._update_asked_for: str | None = None
+        # Asks the car for its level, with a wake when it is turned on (`no_draw_wake.py`): the vehicle and the
+        # occasion. The occasion last asked for (once per plug-in), the one a look found due, and whether a reading
+        # so asked is awaited (the notifier tells no stop or risk on the stale level meanwhile).
+        self._reading_wake = reading_wake
+        self._no_draw_asked: str | None = None
+        self._no_draw_due: tuple[str, str] | None = None
+        self._reading_awaited = False
         self._now: Callable[[], datetime] = now if now is not None else dt_util.utcnow
         # The one appointment kept with the clock: the latest safe start of a plan waiting for prices,
         # made through the manager's scheduler so tests can drive time.
@@ -2468,10 +2477,32 @@ class AutoPlannerController:
         if self._shutdown:
             return
         decision = None
+        self._no_draw_due = None
         try:
             decision = self._check_plan()
         except Exception:  # noqa: BLE001 - a look at the plan is a convenience, never a failure
             _LOGGER.debug("Checking the plan's progress failed", exc_info=True)
+        due = self._take_no_draw_due()
+        if due is not None and decision != DECISION_CAR_LIMIT:
+            # The window drew nothing on a level read before it: the car is asked for its level first, and the plan
+            # is made again with what it reads (in place of a behind-plan replan of this look).
+            vehicle_id, occasion = due
+            self._no_draw_asked = occasion
+            self._reading_awaited = True
+            _LOGGER.info(
+                "SpotNav charger %s: the car drew nothing in the plan's window on a level read before it: asking it "
+                "for its level before planning again",
+                self._entry_id,
+            )
+            # In the background: a wake may take minutes, and nothing waits for it (Home Assistant's own unload
+            # cancels it).
+            entry = self._hass.config_entries.async_get_entry(self._entry_id)
+            target = self._async_read_then_replan(vehicle_id, occasion)
+            if entry is None:
+                self._hass.async_create_background_task(target, "no-draw reading")
+            else:
+                entry.async_create_background_task(self._hass, target, "no-draw reading")
+            decision = None
         if decision == DECISION_CAR_LIMIT:
             measure = self._limit_watch.last_measure
             _LOGGER.info(
@@ -2494,6 +2525,34 @@ class AutoPlannerController:
             )
             self._create_entry_task(self._async_replan_behind(), "behind-plan replan")
         self._arm_watch()
+
+    def _take_no_draw_due(self) -> tuple[str, str] | None:
+        """The car and occasion the last look found due for a reading (`_look_for_no_draw`), taken once."""
+        due, self._no_draw_due = self._no_draw_due, None
+        return due
+
+    @property
+    def reading_awaited(self) -> bool:
+        """Whether the car was asked for its level after a window it drew nothing in, and the plan made again with
+        it has not yet been calculated (`no_draw_wake.py`)."""
+        return self._reading_awaited
+
+    async def _async_read_then_replan(self, vehicle_id: str, occasion: str) -> None:
+        """Ask the car for its level (a wake when it may be, `vehicle_refresh.async_ask_vehicle_update`), then plan
+        again with what was read, and tell the listeners the wait is over."""
+        try:
+            # Never raises (`async_ask_vehicle_update`): a re-read or a wake that fails is only noted.
+            if self._reading_wake is not None:
+                await self._reading_wake(vehicle_id, occasion)
+        finally:
+            self._reading_awaited = False
+        if self._shutdown:
+            return
+        await self._async_replan_behind()
+        # The notifier held a stop or a risk on the stale level meanwhile: it looks again, whatever the plan became.
+        if self._snapshot is not None:
+            for listener in list(self._listeners):
+                self._deliver(listener, self._snapshot)
 
     async def _async_replan_behind(self, *, rebase: bool = False) -> None:
         """Plan the rest again for a charge behind its plan, and tell the watch whether that moved the windows (one
@@ -2602,7 +2661,29 @@ class AutoPlannerController:
                 self._sample_energy(controller, facts, now, reading, reading_at)
             except Exception:  # noqa: BLE001 - learning is a convenience, never worth the behind-plan decision
                 _LOGGER.debug("Learning the energy per percent failed", exc_info=True)
+        self._look_for_no_draw(controller, settings, now, facts)
         return decision
+
+    def _look_for_no_draw(
+        self, controller: Any, settings: AutoSettings, now: datetime, facts: LiveVehicleFacts | None
+    ) -> None:
+        """Whether this look found a window the car drew nothing in on a level read before it (`no_draw_wake.py`),
+        once per plug-in: kept in `_no_draw_due` for the watch's caller."""
+        if self._reading_wake is None or self._reading_awaited or is_guest(settings):
+            return
+        if facts is None or not facts.vehicle_id:
+            return
+        read_at = None if facts.soc_age_s is None else now - timedelta(seconds=facts.soc_age_s)
+        occasion = no_draw_occasion(
+            self._watch.last_check,
+            now,
+            connected=controller.adapter.vehicle_connected(),
+            charging=bool(controller.charging),
+            plugged_in_at=controller.plugged_in_at,
+            level_read_at=None if facts.soc_percent is None else read_at,
+        )
+        if occasion is not None and occasion != self._no_draw_asked:
+            self._no_draw_due = (facts.vehicle_id, occasion)
 
     def _sample_energy(
         self,

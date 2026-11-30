@@ -202,11 +202,17 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
 
 - when only an estimate says the target is reached, inside the ten-minute wait for the asked reading (a car
   answers a wake in one to three minutes; SpotNav waits at most five for it, then reads the car's entities again);
-- when the car ended a plan's charge and the plan waits for its level.
+- when the car ended a plan's charge and the plan waits for its level;
+- when a plan's window has been open two minutes, or has ended, and the car took nothing in it (the charger says a car
+  is plugged in and is not charging, and SpotNav held none of it back) while the level the plan counts on was read
+  before the window opened. A car full by its own charge limit never starts a charge, so it never ends one: without
+  this its old level stood all night. Asked once per plug-in, however many windows the night has; the plan is made
+  again with what the car reports, and no "charging did not start" or "not ready by the departure" notice is sent on
+  the old level while the answer is awaited (one that still holds with the new level is sent then).
 
 It costs the car's 12 V battery and a request from the maker's limit, so SpotNav wakes a car at most once per
-charge end and never within 30 minutes of its last wake, whatever answered; the last wake is stored, so a restart
-cannot wake it again sooner. A wake that fails or times out is only noted: SpotNav goes on as without it (the
+charge end (once per plug-in for a window it took nothing in) and never within 30 minutes of its last wake, whatever
+answered; the last wake is stored, so a restart cannot wake it again sooner. A wake that fails or times out is only noted: SpotNav goes on as without it (the
 estimate with its margin). A person's refresh from the app never wakes the car. The charger's diagnostics show each
 car's last wake (`vehicle_wake`: when, through which integration, for which charge end, and the result).
 

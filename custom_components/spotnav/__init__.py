@@ -795,6 +795,13 @@ async def _async_setup_auto_preview(
 
         return fresh
 
+    async def _reading_wake(vehicle_id: str, occasion: str) -> None:
+        # A plan's window the car drew nothing in, on a level read before it (`planning/no_draw_wake.py`): hear of
+        # the next reading, ask the car's integration to read it again, and wake the car once for this plug-in when
+        # its wake is turned on and the re-read brings nothing fresh (`vehicle_wake`).
+        data.soc_reader.notify_next_reading()
+        await async_ask_vehicle_update(hass, vehicle_id, wake_occasion=occasion, fresh=_fresh(vehicle_id))
+
     def _consumption(vehicle_id: str) -> float | None:
         return consumption_kwh_per_10km(
             hass, resolve_target_vehicle(hass, vehicle_id or None, charger_vehicle_ids(hass, entry_id))[0]
@@ -820,6 +827,7 @@ async def _async_setup_auto_preview(
         consumption_reader=_consumption,
         observation=observation,
         vehicle_update=_vehicle_update,
+        reading_wake=_reading_wake,
         learned=learned,
         learned_energy=learned_energy,
     )
