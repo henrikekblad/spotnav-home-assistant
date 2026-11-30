@@ -660,7 +660,7 @@ async def test_a_running_test_is_ended_at_the_unload(hass: HomeAssistant) -> Non
     await asyncio.sleep(0)
     assert runner.view()["state"] == "running"
     await runner.async_shutdown()
-    assert battery.stopped == ["hardware_test_stopped"]
+    assert battery.stopped == ["unload"], "named as the unload it is, so the battery hands back at once"
     assert runner.record is not None and runner.record["stopped"] == "unload"
 
 
