@@ -2482,7 +2482,7 @@ class AutoPlannerController:
             decision = self._check_plan()
         except Exception:  # noqa: BLE001 - a look at the plan is a convenience, never a failure
             _LOGGER.debug("Checking the plan's progress failed", exc_info=True)
-        due, self._no_draw_due = self._no_draw_due, None
+        due = self._take_no_draw_due()
         if due is not None and decision != DECISION_CAR_LIMIT:
             # The window drew nothing on a level read before it: the car is asked for its level first, and the plan
             # is made again with what it reads (in place of a behind-plan replan of this look).
@@ -2525,6 +2525,11 @@ class AutoPlannerController:
             )
             self._create_entry_task(self._async_replan_behind(), "behind-plan replan")
         self._arm_watch()
+
+    def _take_no_draw_due(self) -> tuple[str, str] | None:
+        """The car and occasion the last look found due for a reading (`_look_for_no_draw`), taken once."""
+        due, self._no_draw_due = self._no_draw_due, None
+        return due
 
     @property
     def reading_awaited(self) -> bool:
