@@ -218,7 +218,9 @@ The entity keys, options and services below were checked against each integratio
   alone proves only that a request was published, so the role reads it only once the attributes show the hub's
   `ack` (`Role.answer`, `answered`): until then, and after a `nak`, it is no reading, so a write is confirmed by the
   hub's answer and a refused one (a hand-back to `auto` among them) is retried or handed back like any write that
-  does not read back. The attributes are not restored over a restart: with no `transId` the state is read as it is.
+  does not read back. The attributes are not restored over a restart: with no `transId` the state is read as it is,
+  except in the hand-back after a restart, which sends its own `auto` whatever the state reads and ends on the hub's
+  answer to it (`HandBack._answers_lost`): the state restored then may be older than SpotNav's own request.
   The battery's power judges the effect besides (`local_readback`). The spec documents no timeout for a request (nothing renews it, no watchdog is mapped) and
   no value that holds: a hold is `charge` at 0 W, `discharge` at 0 W the second variant for the verification to try
   (not verified on a hub; the hub may nak a 0). One request at a time: a new one while another runs is nak'd (no error
@@ -2362,6 +2364,9 @@ FERROAMP_CONTROL: Final = BrandControl(
     # Not field-tested on a plant of the brand: writes only after a passed hardware test (a plant whose control
     # already ran keeps it, `GATED_AFTER_RUNNING`).
     hardware_test_first=True,
+    # 2: after a restart the hand-back ends with one `auto` of its own that the hub answers, whatever the last
+    # request's sensor shows (it may show what was saved before SpotNav's request, or nothing) (2026-11-30).
+    recipe_rev=2,
     adapter=FERROAMP,
     roles=(_FA_CMD,),
     states={

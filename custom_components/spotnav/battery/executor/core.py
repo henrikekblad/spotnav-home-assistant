@@ -89,6 +89,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: In this look a near fuse ends a hurried hand-back's wait for a first reading after a restart
         #: (`HandBack._hurry`, `_command_unread`, `_restore_unread`); never kept from one look to the next.
         self._fuse_blind = False
+        #: After a restart, the roles read by the device's answer that the hand-back writes back whatever they read
+        #: (`HandBack._answers_lost`), until it ends; not stored: the next restart finds them again.
+        self.answers_lost: tuple[str, ...] = ()
         self._absent: frozenset[str] = frozenset()
         #: When a hold's surplus follow last raised its limit (`_follow_surplus`); not stored, and cleared on entering,
         #: on a change of action and on a hand-back, like the per-phase raise (`ExecState.phase_raised_at`).

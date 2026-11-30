@@ -335,6 +335,10 @@ class Claims:
             now_read = reading(role, read.state)
             if same(expected, now_read, _tolerance(role, read)) is not False:
                 break
+            if state.phase == "restoring" and self._answer_owed(role) and now_read == state.target.get(name):
+                # The role reads what the hand-back is about to request, on a sensor that may show what was saved
+                # before SpotNav's own request: no one else's change, and the same request sent again harms no one.
+                break
             if name == self.control.command_role and claim is not None and not self._foreign(role, claim, now_read):
                 # The command reads one of SpotNav's own values (its own change of power, written before the command's
                 # call): no one else's.

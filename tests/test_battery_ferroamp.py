@@ -186,3 +186,89 @@ def test_nothing_is_sent_until_the_person_accepts_that_spotnav_overrides_the_hub
     _now, results = run(executor, battery, now, 6, "grid_charge", 3.0, takeover=False)
     assert ("command", "auto") in written(results) and executor.state.phase != "active"
     assert events(results, "hand_back")[0]["reason"] == "management_changed:strategy_unread"
+
+
+# --- after a restart: the last request's sensor shows what Home Assistant last saved of it, without the hub's answer
+
+
+def _after_a_crash(action: str, shown: str | None) -> tuple[Executor, FakeBattery, Any]:
+    """A request acked and read back, then Home Assistant started again from what was stored. The sensor has no
+    attributes and shows `shown` (`None`: the request itself, as after a stop that saved it)."""
+    from custom_components.spotnav.battery.executor import ExecState
+    from custom_components.spotnav.battery.ledger import Ledger
+    from custom_components.spotnav.battery.monitor import Monitor
+
+    executor = Executor(FERROAMP_CONTROL)
+    battery = FakeBattery(FERROAMP_CONTROL, dict(FERROAMP_STATES))
+    now, _results = run(executor, battery, T0, 6, action, 5.0)
+    assert executor.state.phase == "active" and executor.state.pending is None and executor.state.unshown == ()
+    battery.attributes = {}
+    if shown is not None:
+        battery.states["command"] = shown
+    again = Executor(
+        FERROAMP_CONTROL, Ledger.from_dict(executor.ledger.as_dict()), Monitor.from_dict(executor.monitor.as_dict()),
+        ExecState.from_dict(executor.state.as_dict()),
+    )
+    again.restart(now)
+    return again, battery, now
+
+
+@pytest.mark.parametrize("shown", ["auto", "unknown"])
+@pytest.mark.parametrize("action", ["grid_charge", "hold", "export_discharge"])
+def test_after_a_restart_a_request_of_spotnavs_is_ended_with_auto_though_the_sensor_shows_none(
+    action: str, shown: str
+) -> None:
+    # Power lost within a quarter of an hour of the request: Home Assistant's saved state of the sensor is older than
+    # it (`auto`), or was never saved (`unknown`). The hub still runs the request.
+    executor, battery, now = _after_a_crash(action, shown)
+    now, results = run(executor, battery, now, 6, None)
+    assert written(results) == [("command", "auto")], "the request is ended by a request of its own, read back"
+    assert [event["reason"] for event in events(results, "confirmed")] == ["command"]
+    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
+    assert battery.states["command"] == "auto" and battery.attributes["command"]["status"] == "ack"
+    _now, results = run(executor, battery, now, 30, None)
+    assert written(results) == [], "once"
+
+
+def test_after_a_restart_with_the_request_shown_it_is_ended_with_one_auto_as_before() -> None:
+    executor, battery, now = _after_a_crash("grid_charge", None)
+    _now, results = run(executor, battery, now, 12, None)
+    assert written(results) == [("command", "auto")] and executor.state.phase == "idle"
+
+
+def test_after_a_restart_a_request_someone_else_sent_meanwhile_is_left_alone() -> None:
+    # Ferroamp's own app, or an automation, while Home Assistant was down: never written over.
+    executor, battery, now = _after_a_crash("grid_charge", "discharge (2000)")
+    _now, results = run(executor, battery, now, 12, None)
+    assert written(results) == [] and battery.states["command"] == "discharge (2000)"
+    assert [event["reason"] for event in events(results, "external")] == ["command"]
+
+
+def test_after_a_restart_an_auto_that_the_hub_refuses_is_sent_again() -> None:
+    executor, battery, now = _after_a_crash("grid_charge", "auto")
+    battery.refuse_next = 1
+    _now, results = run(executor, battery, now, 20, None)
+    assert written(results) == [("command", "auto"), ("command", "auto")] and executor.state.phase == "idle"
+
+
+def test_a_restart_with_nothing_held_sends_nothing_whatever_the_sensor_shows() -> None:
+    from custom_components.spotnav.battery.executor import ExecState
+
+    executor = Executor(FERROAMP_CONTROL)
+    battery = FakeBattery(FERROAMP_CONTROL, dict(FERROAMP_STATES))
+    now, _results = run(executor, battery, T0, 6, "grid_charge", 5.0)
+    now, results = run(executor, battery, now, 6, None)
+    assert written(results) == [("command", "auto")] and executor.state.phase == "idle"
+    battery.attributes = {}
+    battery.states["command"] = "unknown"
+    again = Executor(FERROAMP_CONTROL, state=ExecState.from_dict(executor.state.as_dict()))
+    again.restart(now)
+    _now, results = run(again, battery, now, 6, None)
+    assert written(results) == []
+
+
+def test_a_restart_while_covering_the_house_with_auto_sends_the_auto_it_owes_once() -> None:
+    # `discharge_house` is `auto` itself: after a crash the hand-back still ends with a request the hub answered.
+    executor, battery, now = _after_a_crash("discharge_house", "auto")
+    _now, results = run(executor, battery, now, 12, None)
+    assert written(results) in ([], [("command", "auto")]) and executor.state.phase == "idle"

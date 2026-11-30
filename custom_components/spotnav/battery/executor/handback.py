@@ -45,6 +45,7 @@ class HandBack:
     control: BrandControl
     ledger: Ledger
     _fuse_blind: bool
+    answers_lost: tuple[str, ...]
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
@@ -65,7 +66,24 @@ class HandBack:
         self.state = replace(
             state, pending=None, in_flight=(), retries={}, unrestored=(), retake=state.retake and self._can_retake()
         )
+        self.answers_lost = self._answers_lost(state)
         return self._begin_restore(now, "restart")
+
+    def _answers_lost(self, state: ExecState) -> tuple[str, ...]:
+        """The roles SpotNav wrote that are read by the device's answer to each request (`Role.answer`, Ferroamp's
+        last request): after a restart their sensor shows what Home Assistant last saved of it, without the answer,
+        and that may be older than SpotNav's request (the saved states are a quarter of an hour old after a power
+        cut) or nothing at all. The hand-back ends such a role with a request of its own that the device answers,
+        whatever the sensor shows (`Writer._answer_owed`)."""
+        lost: list[str] = []
+        for name in state.written:
+            try:
+                role = self.control.role(name)
+            except KeyError:
+                continue  # a stored role this version no longer has
+            if role.answer is not None:
+                lost.append(name)
+        return tuple(lost)
 
     def reset(self) -> None:
         """Lift a block (the part's next explicit decision); never while a snapshot waits to be restored."""
@@ -412,6 +430,7 @@ class HandBack:
                 sent=(), renew=(), released_at=now, phase_kw=None, leaving=None,
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
+        self.answers_lost = ()
         blocked = state.blocked
         if blocked is not None and blocked.startswith("restore_failed"):
             blocked = None

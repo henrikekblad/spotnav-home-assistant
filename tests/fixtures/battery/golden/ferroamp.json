@@ -4601,7 +4601,7 @@
     },
     "counters": {
      "2026-11-14": {
-      "confirmed": 2,
+      "confirmed": 3,
       "external": 0,
       "shadow_external": 0,
       "unconfirmed": 0
@@ -4653,7 +4653,7 @@
     "rate_changed_at": "2026-11-14T02:05:20+01:00",
     "rate_kw": 3.0,
     "reason": null,
-    "released_at": "2026-11-14T02:01:20+01:00",
+    "released_at": "2026-11-14T02:01:30+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -4787,10 +4787,41 @@
     ]
    },
    {
-    "digest": "7a4898df2409c0f0",
+    "digest": "2b9b75ec6f9c7102",
     "events": [
      {
       "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.ferroamp_command",
+      "kind": "write",
+      "reason": "command",
+      "restore": true,
+      "value": "auto"
+     }
+    ],
+    "ops": [
+     [
+      "command",
+      "service",
+      "sensor.ferroamp_command",
+      "auto",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "09f344d1859b8ceb",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.ferroamp_command",
+      "kind": "confirmed",
+      "read": "auto",
+      "reason": "command"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "restart",
@@ -4803,25 +4834,19 @@
     "persist_first": false
    },
    {
-    "digest": "7a4898df2409c0f0",
+    "digest": "09f344d1859b8ceb",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "7a4898df2409c0f0",
+    "digest": "09f344d1859b8ceb",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "7a4898df2409c0f0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "59a810081eae24a1",
+    "digest": "70af63f6fd993830",
     "events": [
      {
       "at": "2026-11-14T02:05:20+01:00",
@@ -4852,25 +4877,25 @@
     "persist_first": true
    },
    {
-    "digest": "57ae7d3d7a58195f",
+    "digest": "ac0a8700a9817ec3",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "57ae7d3d7a58195f",
+    "digest": "ac0a8700a9817ec3",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "57ae7d3d7a58195f",
+    "digest": "ac0a8700a9817ec3",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [
      {
       "at": "2026-11-14T02:06:00+01:00",
@@ -4884,55 +4909,55 @@
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f611d406581e76d2",
+    "digest": "3f71bfd928bdea28",
     "events": [],
     "ops": [],
     "persist_first": false

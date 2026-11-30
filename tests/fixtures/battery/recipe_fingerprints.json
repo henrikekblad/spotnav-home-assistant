@@ -157,7 +157,7 @@
   "recipe_rev": 1
  },
  "ferroamp": {
-  "fingerprint": "3758547cb1569731",
+  "fingerprint": "01ed7b2e93fda4c0",
   "parts": {
    "expiry/ferroamp/charge_zero/balanced": "174706392d115459",
    "expiry/ferroamp/discharge_zero/balanced": "52747a0a6c78c7e2",
@@ -171,7 +171,7 @@
    "golden/ferroamp/restart": "04a649a003bef307",
    "golden/ferroamp/restart_in_flight": "04a649a003bef307",
    "golden/ferroamp/restart_not_taken": "fdf206a317cfe66e",
-   "golden/ferroamp/restart_unread": "1f09dd739ce6e387",
+   "golden/ferroamp/restart_unread": "3f570f689348616f",
    "golden/ferroamp/start_discharge_house": "4f53cda18c2baa0c",
    "golden/ferroamp/start_export_discharge": "ac91079a2d3c984f",
    "golden/ferroamp/start_grid_charge": "04a649a003bef307",
@@ -180,7 +180,7 @@
    "golden/ferroamp/write_drops": "0c5e97eeffe8af87",
    "recipe": "8581b140f3916e7f"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "foxess": {
   "fingerprint": "1a77e70b88938763",
