@@ -402,3 +402,49 @@ async def test_the_test_runner_names_an_unload_to_the_battery_and_a_persons_stop
     runner._unloading = unloading
     await runner._async_hand_back("stopped")
     assert seen == [reason, "heat:stopped"]
+
+
+async def test_a_stop_with_a_test_step_just_written_and_the_export_limit_held_fits_well_inside_one_deadline(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # Home Assistant's stop gives a site 45 s for the hardware test, the battery, the export limit and the heat, in
+    # that order, and each of the first three may take up to its own 30 s. With a plant that answers, the three
+    # together must take a small part of one such deadline, so the heat's hand-back keeps nearly all of the 45 s.
+    from tests.test_battery_control import EXPORT, _export_limit  # noqa: PLC0415
+
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    _export_limit(hass)
+    control = await _started(hass, site, controller, plan_source=lambda _now: None, sell_source=lambda _now: -12.0)
+    await _looks(control, dt_util.now(), 4)
+    assert hass.states.get(EXPORT).state == "0", "the export limit is held before the test starts"
+    original = plant._handler("select", "select_option")
+
+    async def select(call: ServiceCall) -> None:
+        if call.data.get("option", "").startswith("Command Charging"):
+            plant.calls.append(("select", "select_option", dict(call.data)))
+            return
+        await original(call)
+
+    hass.services.async_register("select", "select_option", select)
+    assert await control.async_hardware_test_start() is None
+    now = dt_util.now() + timedelta(seconds=10)
+    for _ in range(8):
+        await _looks(control, now, 1, step_s=1.0)
+        now += timedelta(seconds=1)
+        if control.executor.state.pending == "control_mode":
+            break
+    assert control.executor.state.pending == "control_mode" and hass.states.get(SWITCH).state == "on"
+    export = control.export_executor
+    held = export is not None and export.state.phase == "active" and hass.states.get(EXPORT).state == "0"
+    deadline_s = 2.0
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", deadline_s)
+    battery_patch.patch(monkeypatch, "HAND_BACK_LOOK_S", 0.02)
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    await control.async_hardware_test_stop("unload")  # the site's first step at a stop
+    await control.async_shutdown()  # its second: the battery, then the export limit
+    took = loop.time() - began
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(CHARGE).state == "20.6"
+    assert not held or hass.states.get(EXPORT).state == "11.5"
+    assert took < deadline_s / 2, f"{took:.2f} s of a {deadline_s} s deadline: the test's step was waited for"
+    assert held, "the export limit was not held in this setup: its part of the budget is not shown"
