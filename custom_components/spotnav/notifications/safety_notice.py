@@ -40,6 +40,7 @@ import hashlib
 import logging
 from collections import deque
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Final
 
@@ -208,9 +209,7 @@ class SafetyNotice:
         standing = self._standing(now)
         found = step(self._rows, [case for _name, case in standing.values()], now, quiet=is_quiet(now))
         self._rows = {
-            key: row if key not in standing or row.source == standing[key][0] else Row(
-                row.case, row.since, row.told_at, row.gone_since, row.phones, row.apps, standing[key][0]
-            )
+            key: row if key not in standing or row.source == standing[key][0] else replace(row, source=standing[key][0])
             for key, row in found.rows.items()
         }
         for row in found.clear:

@@ -10,7 +10,8 @@ told (`notifications/safety_notice.py` sends it):
 * **it clears itself**: a case that has not stood for `CLEAR_AFTER` is taken off the phones and forgotten (a case that
   blinks between two of a control's retries is one occurrence, not two);
 * two cases of one `group` (the battery's "contact lost" and "cannot stop") are one occurrence: the words are told
-  once more when the case changes, and the daily reminder goes on from there;
+  once more when the case changes (until a phone took them, as a case not yet told), and the daily reminder goes on
+  from there;
 * a case that can wait (`URGENT` does not name it) is not told at night: it is told at the first look in the daytime
   if it still stands. An urgent case is told at once, day or night; no reminder is sent at night, whatever the case.
 
@@ -107,7 +108,8 @@ class SafetyCase:
 class Row:
     """A case as kept: since when it stands, when it was last told (`None` until a phone took it), since when it has
     not stood, the Companion services it is on (where it is taken off), the apps woken for it (a short hash of each
-    wake-up reference, never the reference) and the source that said it (`safety_notice.py`)."""
+    wake-up reference, never the reference), the source that said it (`safety_notice.py`) and the code whose words
+    the phones last took (`told_code`: told again until they took the case's own)."""
 
     case: SafetyCase
     since: datetime
@@ -116,6 +118,7 @@ class Row:
     phones: tuple[str, ...] = ()
     apps: tuple[str, ...] = ()
     source: str | None = None
+    told_code: str | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -130,6 +133,7 @@ class Row:
             "since": self.since.isoformat(),
             "told_at": None if self.told_at is None else self.told_at.isoformat(),
             "phones": list(self.phones),
+            "told_code": self.told_code,
         }
 
     @classmethod
@@ -149,14 +153,18 @@ class Row:
             value = raw.get(key)
             return tuple(item for item in value if isinstance(item, str)) if isinstance(value, list) else ()
 
+        told_at = aware_instant(raw.get("told_at"))
+        told_code = text("told_code")
         return cls(
             SafetyCase(code, text("name"), text("key"), text("charger"), raw.get("unreachable") is True, text("group")),
             since,
-            aware_instant(raw.get("told_at")),
+            told_at,
             None,
             texts("phones"),
             texts("apps"),
             text("source"),
+            # (A row kept without it, 3.0.0b11's: its own words were told.)
+            None if told_at is None else told_code if told_code in CASES else code,
         )
 
 
@@ -187,7 +195,8 @@ def step(rows: Mapping[str, Row], cases: Iterable[SafetyCase], now: datetime, *,
     for key, case in standing.items():
         row = rows.get(key)
         # The name may change while it stands (a renamed entity); when it began does not.
-        changed = row is not None and row.case.code != case.code
+        # Words not yet taken by a phone are told as a case not yet told: at every look until a phone takes them.
+        changed = row is not None and row.told_at is not None and row.told_code not in (None, case.code)
         row = Row(case, now) if row is None else replace(row, case=case, gone_since=None)
         kept[key] = row
         waits = quiet and case.code not in URGENT
@@ -212,6 +221,7 @@ def told(
         out[case.id] = replace(
             row,
             told_at=row.told_at if now is None else now,
+            told_code=row.told_code if now is None else case.code,
             phones=tuple(dict.fromkeys((*row.phones, *phones))),
             apps=tuple(dict.fromkeys((*row.apps, *apps))),
         )

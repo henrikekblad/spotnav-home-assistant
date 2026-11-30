@@ -441,3 +441,37 @@ async def test_two_cases_of_one_occurrence_are_told_once_each_and_share_the_remi
     assert [item["message"][:22] for item in sent] == ["SpotNav lost contact w", "SpotNav cannot reach t"]
     assert sent[0]["data"]["tag"] == sent[1]["data"]["tag"], "the second replaces the first on the phone"
     assert [item["case"] for item in world.notice.view()] == ["battery_stop"]
+
+
+async def test_changed_words_no_phone_took_are_told_again_until_one_does(hass: HomeAssistant) -> None:
+    """The battery's case moves from "contact lost" to "cannot stop" and that delivery fails: tried again as a case not
+    yet told, not left with the old words on the phone until the next day's reminder."""
+    contact = SafetyCase(safety.CASE_BATTERY_CONTACT, group="battery")
+    stop = SafetyCase(safety.CASE_BATTERY_STOP, group="battery")
+    world = await _world(hass, _phone("mobile_app_flaky"))
+    taken: list[str] = []
+    state = {"up": True}
+
+    async def notify(call: Any) -> None:
+        if not state["up"]:
+            raise HomeAssistantError("the phone's service is down")
+        taken.append(call.data["message"][:22])
+
+    hass.services.async_register("notify", "mobile_app_flaky", notify)
+    world.cases = [contact]
+    await world.look(_DAY)
+    state["up"] = False
+    world.cases = [stop]
+    await world.look(_DAY + 20 * _MIN)
+    state["up"] = True
+    for minutes in range(21, 30):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert taken == ["SpotNav lost contact w", "SpotNav cannot reach t"], "the new words never reached the phone"
+    assert world.notice.view()[0]["told_at"] == (_DAY + 25 * _MIN).isoformat()
+    # Taken: not again until the day's reminder.
+    for minutes in range(30, 120, 10):
+        await world.look(_DAY + timedelta(minutes=minutes))
+    assert len(taken) == 2
+    # And a row kept by the release before (no told_code) counts its own words as told.
+    row = Row.from_stored({**world.notice._rows["battery"].stored(), "told_code": None})  # noqa: SLF001
+    assert row is not None and row.told_code == safety.CASE_BATTERY_STOP
