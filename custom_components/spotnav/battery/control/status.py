@@ -13,9 +13,17 @@ from .. import gate, optin
 from ..commands import FOLLOWS_MAX, NORMAL, control_for
 from ..executor import restore_order, Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
-from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
+from ...notifications.safety import CASE_BATTERY_CONTACT, CASE_BATTERY_STOP, SafetyCase
+from ..plan_model import ACTION_GRID_CHARGE, DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
-from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
+from .const import (
+    NEED_HARDWARE_TEST_FIRST,
+    NEED_RECIPE_BLOCKED,
+    NEED_RESTORE_BY_HAND,
+    NEED_TESTER_SIGNUP,
+    ORPHANED,
+    RESTORE_TOLD_TRIES,
+)
 from .helpers import _float
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -160,6 +168,40 @@ class Status:
             if due is not None:
                 needs.append(due)
         return needs
+
+    def safety_cases(self, now: datetime) -> list[SafetyCase]:
+        """What cannot be verified of a grid charge on a plant whose administrator accepted the HA-down risk
+        (`battery_control_accept_ha_down`, in force: the cap rests on it, `_cap_rule`), for the safety notices
+        (`notifications/safety_notice.py`). There the charge is not capped for the house, so a charge that goes on
+        unwatched may open a fuse; the person is told to stop it in the inverter's app.
+
+        * `battery_stop`: the hand-back of a grid charge was given up after every attempt (`restore_failed`: the
+          executor is blocked with roles it could not write back).
+        * `battery_contact`: the hand-back of a grid charge is still running and `RESTORE_TOLD_TRIES` of a role's
+          writes were not taken: the battery or the meter went silent (the executor hands back for that after its own
+          `SILENCE_GRACE_S`) or no longer answers, and SpotNav cannot confirm that the charge has stopped.
+
+        Nothing is told for one write not taken, for a charge that was handed back and read back (the grid meter
+        lost with the battery still answering: the charge is stopped at once), or where the plant's own import limit
+        guards the fuse. A command left alone because its own role does not read (`Claims._command_unread`, a
+        recipe with a lease) has ended by its own expiry and is not told either. No notice can be sent if Home Assistant itself stops."""
+        executor = self.executor
+        if executor is None:
+            return []
+        state = executor.state
+        if state.action != ACTION_GRID_CHARGE or state.phase not in ("restoring", "blocked"):
+            return []
+        stop = state.phase == "blocked" and bool(state.unrestored)
+        contact = state.phase == "restoring" and any(
+            attempts >= RESTORE_TOLD_TRIES for attempts, _at in state.retries.values()
+        )
+        if not stop and not contact:
+            return []
+        options = self.options()
+        cap = self._charge_limits(now, options, phased=executor.control.phased)[0]
+        if self._cap_rule(options, cap, False, None) != "accepted":
+            return []
+        return [SafetyCase(CASE_BATTERY_STOP if stop else CASE_BATTERY_CONTACT)]
 
     def _restore_by_hand(self) -> str | None:
         """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and

@@ -139,3 +139,7 @@ FIRMWARE_STEPS: Final = frozenset({"firmware_not_tested", "firmware_unread"})
 #: How long the person's import-limit write is read back for, and how often (s).
 IMPORT_LIMIT_READ_BACK_S: Final = 15.0
 IMPORT_LIMIT_READ_BACK_STEP_S: Final = 0.5
+
+#: A grid charge's hand-back under the accepted HA-down risk is told as contact lost (`Status.safety_cases`) once this
+#: many of a role's restore writes were not taken: the first one and its retry (`executor.RESTORE_RETRY_S`).
+RESTORE_TOLD_TRIES: Final = 2
