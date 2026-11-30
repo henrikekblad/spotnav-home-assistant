@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from ..commands import service_call
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
+from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
 from .io import _async_service, _error_text, _failure, resolve_follows_max
 
@@ -130,6 +131,11 @@ class WritePath:
         self._failed = self._timed_out = ()
         self._log(result.events)
         self._log_expiry(executor, result.events)
+        try:
+            safety.watch(self, executor, inputs, result.events)
+        except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
+            # Words only: never in the way of the step's writes.
+            self._look_failed("safety_watch")
         if any(event["kind"] == "enter" for event in result.events) and taken_over(inputs.facts, executor.control):
             # Taken over from the plant's own optimiser: turning control off reminds the person to set it again.
             self.took_from_ai = True

@@ -81,6 +81,7 @@ class Status:
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),
                      "tester": None if self.tester is None else dict(self.tester),
+                     "uncapped_charge": None if self.uncapped_charge is None else dict(self.uncapped_charge),
                      "control_codes": {brand: dict(code) for brand, code in self.control_codes.items()}},
         }
         if executor is not None:
@@ -170,21 +171,8 @@ class Status:
         return needs
 
     def safety_cases(self, now: datetime) -> list[SafetyCase]:
-        """What cannot be verified of a grid charge on a plant whose administrator accepted the HA-down risk
-        (`battery_control_accept_ha_down`, in force: the cap rests on it, `_cap_rule`), for the safety notices
-        (`notifications/safety_notice.py`). There the charge is not capped for the house, so a charge that goes on
-        unwatched may open a fuse; the person is told to stop it in the inverter's app.
-
-        * `battery_stop`: the hand-back of a grid charge was given up after every attempt (`restore_failed`: the
-          executor is blocked with roles it could not write back).
-        * `battery_contact`: the hand-back of a grid charge is still running and `RESTORE_TOLD_TRIES` of a role's
-          writes were not taken: the battery or the meter went silent (the executor hands back for that after its own
-          `SILENCE_GRACE_S`) or no longer answers, and SpotNav cannot confirm that the charge has stopped.
-
-        Nothing is told for one write not taken, for a charge that was handed back and read back (the grid meter
-        lost with the battery still answering: the charge is stopped at once), or where the plant's own import limit
-        guards the fuse. A command left alone because its own role does not read (`Claims._command_unread`, a
-        recipe with a lease) has ended by its own expiry and is not told either. No notice can be sent if Home Assistant itself stops."""
+        """What cannot be verified of a grid charge run with the HA-down risk accepted (`safety.py`, which says when
+        each is told), for the safety notices (`notifications/safety_notice.py`)."""
         return safety.cases(self, now)
 
     def _safety_view(self) -> list[dict[str, Any]]:

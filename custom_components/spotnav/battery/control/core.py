@@ -120,6 +120,8 @@ class BatteryControl(
         self._enabled_seen = False
         self.took_from_ai = False
         self.notes: list[dict[str, Any]] = []
+        #: The grid charge run with the HA-down risk accepted that is being handed back, or was (`safety.watch`, kept).
+        self.uncapped_charge: dict[str, Any] | None = None
         #: The battery section's line about a cold battery's preheating (`preheat.py`), not kept over a restart.
         self.preheat = PreheatWatch()
         #: Whether control ran (on, verifying or a test action) at the end of the last look (`_note_stopped`).
