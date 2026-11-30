@@ -233,6 +233,7 @@ async def history_with_periods(
             prices=period_price_slots(hass, site.entry_id, period) if periods else (),
             money=None if area is None else (area.currency, area.major_unit, area.minor_unit),
             reviews=reviews,
+            best_needs=battery.plan.best_needs if has_battery else None,
             archived=archived,
             forecast_mae=forecast_maes(controller.house_forecast.log),
             savings=savings,

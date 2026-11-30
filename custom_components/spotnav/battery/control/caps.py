@@ -17,6 +17,7 @@ from ...core.electric import phase_volts
 from ...planning.grid_voltage import stored_voltage_between_phases_v
 from ...site.phase_peaks import MIN_READY_DAYS, Learned
 from .. import gate
+from ..gate import BEST_ACCEPTED, BEST_LIVE, BEST_PHASE_HOLD
 from ..commands import plant_phases, BrandControl, control_for
 from ..executor import HEADROOM_MARGIN_A
 from ..outside_control import RESERVE_MARGIN_PCT
@@ -192,6 +193,62 @@ class Caps:
             _LOGGER.debug("plan_grid_charge_cap: ignored failure (no grid charge is planned)", exc_info=True)
             return 0.0, "error"
 
+    def _empty_house_kw(self, now: datetime, control: BrandControl) -> float:
+        """What the fuse allows a grid charge with an empty house (`gate.ha_down_accepted_cap_kw`, the site's own
+        safety margin), or each phase's fuse less the margin where a charge per phase runs, whichever is more."""
+        empty = gate.ha_down_accepted_cap_kw(
+            self._main_fuse_a(), stored_voltage_between_phases_v(self.site.config),
+            margin_a=self._site_margin_a(), plant_phases=self._plant_phases(control),
+            own_import_a=self._own_import_a(control),
+        )
+        host: Any = self  # the host's other mixins, as `BatteryControl` has them
+        executor = host.executor
+        if executor is not None and executor.control.phased and host._phased_wanted():
+            # A charge per phase may use each phase's fuse less the margin.
+            empty = max(empty, sum(host._phase_caps_kw(now, accept=True, no_cars=True)))
+        return empty
+
+    def best_grid_charge_cap(self, now: datetime) -> tuple[float | None, str]:
+        """The grid charge cap the battery plan's comparison rows are planned under (`plan_runtime`'s best plans):
+        the best rule this plant's brand can reach, taken from its recipe and the gate, never from the site's options.
+        Nothing is commanded by it: control obeys `plan_grid_charge_cap` alone.
+
+        * `BEST_PHASE_HOLD`, no cap (`None`): the recipe holds the import limit per phase, field-tested, and nothing
+          about the site rules it out (`_phase_path_open`); the live per-phase charge room still bounds the charge.
+        * `BEST_ACCEPTED`: as if the HA-down risk were accepted, what the fuse allows with an empty house
+          (`_empty_house_kw`), within the plant's own charge power entity.
+        * `BEST_LIVE`, the cap control obeys now (`plan_grid_charge_cap`): no grid charge in the recipe, a measured
+          expiry that already lifts the cap, a slow or fixed-rate control no acceptance applies to, a charge that
+          runs per phase only or at its own rate, or anything that cannot be read."""
+        live = self.plan_grid_charge_cap(now)
+        # The host's other mixins, read as `BatteryControl` has them.
+        host: Any = self
+        try:
+            control = control_for(host.facts.control_brand)
+            if control is None or not control.supports(ACTION_GRID_CHARGE):
+                return live[0], BEST_LIVE
+            executor = host.executor
+            phased = executor is not None and executor.control.phased
+            fixed = host._fixed_charge_kw()
+            if (not phased and gate.charge_by_phases(host.control_report())) or (
+                fixed is not None and not math.isfinite(fixed)
+            ):
+                return live[0], BEST_LIVE  # control runs no balanced grid charge, or one at a rate nobody knows
+            if host._expiry_lifts(control, phased=True) or host._expiry_lifts(control, phased=False):
+                return live[0], BEST_LIVE  # the command's own expiry already stands in for the cap
+            if host._phase_path_open():
+                cap: float | None = host._within_charge_power(None)
+                return cap, BEST_PHASE_HOLD
+            if not _accept_applies(control):
+                return live[0], BEST_LIVE
+            cap = host._within_charge_power(host._empty_house_kw(now, control))
+            if cap is None or cap < gate.MIN_RATE_KW:
+                return live[0], BEST_LIVE
+            return cap, BEST_ACCEPTED
+        except Exception:  # noqa: BLE001 - the comparison falls back on the cap control obeys
+            _LOGGER.debug("best_grid_charge_cap: ignored failure (the live cap stands in)", exc_info=True)
+            return live[0], BEST_LIVE
+
     def _ha_down_status(self, now: datetime, options: gate.Options) -> dict[str, Any]:
         """Whether accepting the HA-down risk (`battery_control_accept_ha_down`) would change anything here, for the
         card's administrator-only line: `offered` (battery control is on, the plant's recipe can charge from the
@@ -216,14 +273,7 @@ class Caps:
             )[0]
             if held is None:
                 return block
-            empty = gate.ha_down_accepted_cap_kw(
-                self._main_fuse_a(), stored_voltage_between_phases_v(self.site.config),
-                margin_a=self._site_margin_a(), plant_phases=self._plant_phases(control),
-                own_import_a=self._own_import_a(control),
-            )
-            if executor is not None and executor.control.phased and self._phased_wanted():
-                # A charge per phase may use each phase's fuse less the margin.
-                empty = max(empty, sum(self._phase_caps_kw(now, accept=True, no_cars=True)))
+            empty = self._empty_house_kw(now, control)
             rated = self.facts.max_charge_kw
             most = empty if rated is None or not math.isfinite(rated) or rated <= 0 else min(empty, rated)
             block.update(held_kw=round(held, 2), empty_house_kw=round(empty, 2))

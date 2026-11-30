@@ -747,7 +747,7 @@ describe("the legend in the card element", () => {
 describe("the shares of the perfect plan", () => {
   it("are worded in every language and read from an older backend as none", () => {
     for (const language of LANGUAGES) {
-      for (const key of ["perfect.partialDay", "perfect.partial.one", "perfect.partial.other", "perfect.partialOnly.one", "perfect.partialOnly.other", "hist.house.share.partial", "hist.house.share.small", "perfect.headingPeriod", "perfect.headline", "perfect.headlineOne", "perfect.explain", "perfect.explainSell", "perfect.explainNoSell", "perfect.midnight", "perfect.provisional.one", "perfect.provisional.other", "perfect.provisionalDay", "perfect.clamped", "perfect.nothing", "perfect.money.saved", "perfect.money.perfect", "perfect.money.note", "perfect.work.cycles", "perfect.work.switches", "perfect.work.fromGrid", "perfect.work.toGrid", "perfect.work.note", "perfect.temperature.one", "perfect.temperature.other", "hist.house.col.share", "hist.house.how", "hist.house.perfectDiffers"] as const) {
+      for (const key of ["perfect.partialDay", "perfect.partial.one", "perfect.partial.other", "perfect.partialOnly.one", "perfect.partialOnly.other", "hist.house.share.partial", "hist.house.share.small", "perfect.headingPeriod", "perfect.headline", "perfect.headlineOne", "perfect.explain", "perfect.explainSell", "perfect.explainNoSell", "perfect.midnight", "perfect.provisional.one", "perfect.provisional.other", "perfect.provisionalDay", "perfect.clamped", "perfect.nothing", "perfect.money.saved", "perfect.money.perfect", "perfect.money.note", "perfect.work.cycles", "perfect.work.switches", "perfect.work.fromGrid", "perfect.work.toGrid", "perfect.work.note", "perfect.temperature.one", "perfect.temperature.other", "hist.house.col.share", "hist.house.how", "hist.house.perfectDiffers", "perfect.best", "perfect.bestSome", "perfect.needs.phase_hold", "perfect.needs.accepted"] as const) {
         expect(translate(language, key as never, {}), `${language} ${key}`).not.toBe(key);
       }
     }
@@ -759,6 +759,18 @@ describe("the shares of the perfect plan", () => {
     const broken = JSON.parse(JSON.stringify(read("house/villa_past_day.json")));
     delete broken.day_review.perfect.shares.own;
     expect(decodeHouse(broken).ok).toBe(false);
+    // The best-settings figures: none from a backend before them; a need the card does not know is refused.
+    const older = JSON.parse(JSON.stringify(read("house/villa_past_day.json")));
+    delete older.battery.review.perfect.best_days;
+    delete older.battery.review.perfect.best_needs;
+    const before = decodeHouse(older);
+    expect(before.ok && before.value.battery?.review?.perfect?.best_days === 0 && before.value.battery.review.perfect.best_needs === null).toBe(true);
+    const needs = JSON.parse(JSON.stringify(read("house/villa_past_day.json")));
+    needs.battery.review.perfect.best_needs = "accepted";
+    const accepted = decodeHouse(needs);
+    expect(accepted.ok && accepted.value.battery?.review?.perfect?.best_needs).toBe("accepted");
+    needs.battery.review.perfect.best_needs = "import_limit";
+    expect(decodeHouse(needs).ok).toBe(false);
   });
 });
 

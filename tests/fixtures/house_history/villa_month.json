@@ -1231,6 +1231,8 @@
     "nothing_days": 13,
     "own_saving": 650.0,
     "perfect": {
+      "best_days": 0,
+      "best_needs": null,
       "clamped": [],
       "days": 9,
       "mode": "balanced",

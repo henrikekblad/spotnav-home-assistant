@@ -40,6 +40,8 @@
       "last": "2026-11-12",
       "own_saving": 4530.0,
       "perfect": {
+        "best_days": 0,
+        "best_needs": null,
         "clamped": [],
         "days": 7,
         "mode": "balanced",
@@ -244,6 +246,8 @@
     },
     "own_saving": 630.0,
     "perfect": {
+      "best_days": 0,
+      "best_needs": null,
       "clamped": [],
       "days": 1,
       "mode": "balanced",
@@ -1087,6 +1091,7 @@
     "major_unit": "kr",
     "minor_unit": "öre"
   },
+  "safety": [],
   "saving": {
     "battery": 3510.0,
     "battery_share": 1.0,
@@ -1139,6 +1144,5 @@
     "quarters": 96,
     "sold": 21.0,
     "stored_kwh": 32.29
-  },
-  "safety": []
+  }
 }

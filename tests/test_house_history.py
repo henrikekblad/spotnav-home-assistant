@@ -651,3 +651,13 @@ def test_a_day_the_battery_lost_money_says_loss_beside_its_zero_share() -> None:
     assert shares["own_share"] == 0.0 and shares["share_note"] == SHARE_LOSS
     kept = review(date(2026, 11, 12), facit=facit_for(date(2026, 11, 12), 900.0, 470.0, 820.0, 760.0))
     assert _day_shares(kept)["share_note"] is None
+
+
+def test_before_its_perfect_plan_a_days_spotnav_figure_is_its_mode_as_the_comparison_plans_it() -> None:
+    from custom_components.spotnav.site.house_period import _day_against_none
+
+    # The site's mode planned under the best rule (its comparison row) beside the plan in force, which ran capped.
+    day = review(date(2026, 11, 3), modes={"balanced": Run(2700.0, 40.0)}, plan=Run(2950.0, 40.0), modes_basis="best")
+    assert _day_against_none(day)["plan_vs_none"] == pytest.approx(3400.0 - 2700.0)
+    # A day without the mode reviewed (it ran only part of the day) keeps the plan in force's figure.
+    assert _day_against_none(replace(day, modes={}))["plan_vs_none"] == pytest.approx(3400.0 - 2950.0)

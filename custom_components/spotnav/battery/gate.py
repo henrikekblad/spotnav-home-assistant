@@ -1359,6 +1359,14 @@ def phase_split_kw(total_kw: float, caps_kw: tuple[float, float, float]) -> tupl
     return (out[0], out[1], out[2])
 
 
+#: The rule the battery plan's comparison rows are planned under (`BatteryControl.best_grid_charge_cap`): the
+#: plant's own per-phase import-limit hold (no HA-down cap), the HA-down risk taken as accepted (the fuse with an empty
+#: house), or the cap control obeys now.
+BEST_PHASE_HOLD: Final = "phase_hold"
+BEST_ACCEPTED: Final = "accepted"
+BEST_LIVE: Final = "live"
+
+
 def grid_charge_cap_kw(
     main_fuse_a: float | None, volts_between_phases: float, *, margin_a: float, cars_a: float,
     house_peak_kw: float | None, plant_phases: int, import_limit_kw: float | None = None,

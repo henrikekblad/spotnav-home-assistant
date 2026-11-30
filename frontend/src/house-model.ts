@@ -131,6 +131,22 @@ export interface PerfectFigures {
   clamped: string[];
   work: Record<PerfectWay | "perfect", BatteryWork | null>;
   temperature: { days: number; mean_c: number; max_c: number; minutes_above: number } | null;
+  /** Of `days`, those whose SpotNav rows were planned under the best grid charge rule the battery's brand can reach
+   * (not the site's own cap); 0 from an older backend. */
+  best_days: number;
+  /** What the site needs for control to charge that way: `phase_hold` (the plant's per-phase import limit) or
+   * `accepted` (the HA-down risk accepted); `null` where it does already, and from an older backend. */
+  best_needs: BestNeeds | null;
+}
+
+export const BEST_NEEDS = ["phase_hold", "accepted"] as const;
+export type BestNeeds = (typeof BEST_NEEDS)[number];
+
+function bestNeeds(value: unknown): BestNeeds | null {
+  if (value === null) {
+    return null;
+  }
+  return (BEST_NEEDS as readonly string[]).includes(value as string) ? (value as BestNeeds) : bad();
 }
 
 export interface BatteryView {
@@ -737,6 +753,8 @@ export function decodePerfect(value: unknown): PerfectFigures | null {
             max_c: number(temperature.max_c),
             minutes_above: count(temperature.minutes_above),
           },
+    best_days: additive(source, "best_days", count, 0),
+    best_needs: additive(source, "best_needs", bestNeeds, null),
   };
 }
 

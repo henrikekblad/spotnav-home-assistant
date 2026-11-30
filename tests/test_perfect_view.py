@@ -78,3 +78,16 @@ def test_a_period_is_compared_only_where_the_perfect_plan_saved_five_kronor_a_da
     good = review(date(2026, 11, 6), facit=facit_for(date(2026, 11, 6), 2000.0, 1500.0, 1800.0, 1700.0))
     block = perfect_block([*small, good])
     assert block["shares"]["own"] == round(2400 / 3200 * 100, 1)
+
+
+def test_the_days_planned_under_the_best_rule_are_counted_and_the_need_is_passed_on() -> None:
+    best = review(date(2026, 11, 3), facit=facit_for(date(2026, 11, 3), 1000.0, 600.0, 900.0, 800.0), modes_basis="best")
+    mixed = review(date(2026, 11, 4), facit=facit_for(date(2026, 11, 4), 1000.0, 600.0, 900.0, 800.0), modes_basis="mixed")
+    older = review(date(2026, 11, 5), facit=facit_for(date(2026, 11, 5), 1000.0, 600.0, 900.0, 800.0))
+    unmade = review(date(2026, 11, 6), modes_basis="best")  # no perfect plan yet: not among `days`
+    block = perfect_block([best, mixed, older, unmade], "phase_hold")
+    assert block["days"] == 3 and block["best_days"] == 1 and block["best_needs"] == "phase_hold"
+    assert perfect_block([best], "accepted")["best_needs"] == "accepted"
+    assert perfect_block([best])["best_needs"] is None
+    assert perfect_block([best], "something")["best_needs"] is None
+    assert perfect_block([older])["best_days"] == 0
