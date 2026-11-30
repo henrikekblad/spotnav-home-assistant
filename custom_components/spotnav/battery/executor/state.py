@@ -28,6 +28,9 @@ class RoleRead:
     step: float | None = None
     #: The device a service is called for (Huawei's battery).
     device_id: str | None = None
+    #: A role read by the device's answer (`Role.answer`) shows an answered request since the integration started
+    #: (`commands.answer_seen`): its state is evidence of whose request runs.
+    answer_seen: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +215,11 @@ class ExecState:
     silent_since: datetime | None = None
     #: Restore writes not read back: per role, the attempts made and when to try again.
     retries: dict[str, tuple[int, datetime]] = field(default_factory=dict)
+    #: Per role, the restore writes the plant did not take today and when the last one was found so
+    #: (`HandBack._not_taken`): once they reach the day's writes for a setting, the role is tried once an hour only
+    #: (`RESTORE_PACED_S`), until it is restored. Stored, only when there are any, so a restart does not start the
+    #: count over.
+    restore_misses: dict[str, tuple[int, datetime]] = field(default_factory=dict)
     #: Roles whose restore was given up after every attempt (the snapshot is kept for them).
     unrestored: tuple[str, ...] = ()
     #: Roles SpotNav wrote since the snapshot was taken: their restore always writes the snapshot back and waits
@@ -347,7 +355,13 @@ class ExecState:
             "phased": self.phased,
             "phase_kw": None if self.phase_kw is None else list(self.phase_kw),
             "setpoint_writes_today": self.setpoint_writes_today,
-        } | self._settle_dict() | self._renewal_dict() | self._late_dict()
+        } | self._settle_dict() | self._renewal_dict() | self._late_dict() | self._misses_dict()
+
+    def _misses_dict(self) -> dict[str, Any]:
+        """The restore writes not taken today, stored only when there are any."""
+        if not self.restore_misses:
+            return {}
+        return {"restore_misses": {name: [count, at.isoformat()] for name, (count, at) in self.restore_misses.items()}}
 
     def _renewal_dict(self) -> dict[str, Any]:
         """The day's renewal rounds and lapses, stored only when there are any: a recipe without them stores what it
@@ -440,14 +454,18 @@ class ExecState:
             str(name): late_row for name, raw in (raw_late.items() if isinstance(raw_late, Mapping) else ())
             if (late_row := LateRow.from_list(raw)) is not None
         }
-        retries: dict[str, tuple[int, datetime]] = {}
-        raw_retries = data.get("retries")
-        if isinstance(raw_retries, Mapping):
-            for name, row in raw_retries.items():
-                if isinstance(row, list) and len(row) == 2 and isinstance(row[0], int) and not isinstance(row[0], bool):
-                    at = parse_aware_datetime(row[1])
-                    if at is not None and row[0] >= 0:
-                        retries[str(name)] = (row[0], at)
+        def counted(key: str) -> dict[str, tuple[int, datetime]]:
+            rows: dict[str, tuple[int, datetime]] = {}
+            raw = data.get(key)
+            if isinstance(raw, Mapping):
+                for name, row in raw.items():
+                    if isinstance(row, list) and len(row) == 2 and isinstance(row[0], int) and not isinstance(row[0], bool):
+                        at = parse_aware_datetime(row[1])
+                        if at is not None and row[0] >= 0:
+                            rows[str(name)] = (row[0], at)
+            return rows
+
+        retries = counted("retries")
         return cls(
             phase=phase if isinstance(phase, str) and phase in _PHASES else "idle",
             brand=text("brand"),
@@ -472,6 +490,7 @@ class ExecState:
             released_at=parse_aware_datetime(data.get("released_at")),
             management_unknown_since=parse_aware_datetime(data.get("management_unknown_since")),
             retries=retries,
+            restore_misses=counted("restore_misses"),
             unrestored=names("unrestored"),
             written=names("written"),
             covered_at=parse_aware_datetime(data.get("covered_at")),

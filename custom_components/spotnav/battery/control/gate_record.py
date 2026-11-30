@@ -30,6 +30,7 @@ class GateRecord:
         self._key = key if isinstance(key, str) else None
         self._enabled_seen = data.get("enabled_seen") is True
         self.took_from_ai = data.get("took_from_ai") is True
+        self.ai_reminder_owed = self.took_from_ai and data.get("ai_reminder_owed") is True
         notes = data.get("notes")
         self.notes = [dict(note) for note in notes if isinstance(note, dict)] if isinstance(notes, list) else []
         brands, failed = data.get("hardware_brands"), data.get("hardware_failed")

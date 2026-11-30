@@ -992,6 +992,10 @@
       "title": "OCPP-laturi on yhä poissa käytöstä laitetestin jälkeen",
       "description": "SpotNav asetti **{switches}** pois käytöstä laitetestin ajaksi eikä saanut sitä takaisin käyttöön. Kytke tuo Availability-kytkin päälle itse (Asetukset → Laitteet ja palvelut → OCPP). Siihen asti laturi ei lataa. Viesti poistuu, kun kytkin on päällä."
     },
+    "battery_set_back_by_hand": {
+      "title": "Palauta kotiakun asetukset kohteelle {site}",
+      "description": "SpotNav kohteelle **{site}** kytkettiin pois ennen kuin kotiakun omat asetukset ehdittiin palauttaa, eikä mikään voi kirjoittaa niitä, kun se on pois päältä. Aseta nämä itse Home Assistantissa: {values}. Viesti poistuu, kun SpotNav on kytketty kohteelle uudelleen päälle ja on palauttanut ne."
+    },
     "single_phase_site_charger_on_several_phases": {
       "title": "{site} on määritetty yksivaiheiseksi, mutta laturi ottaa virtaa usealta vaiheelta",
       "description": "**{site}** on määritetty yksivaiheiseksi (vain L1), mutta laitteen **{charger}** mitataan ottavan virtaa useammalta kuin yhdeltä vaiheelta. Talossa on silloin vaiheita, joita SpotNav ei valvo, joten SpotNav on lakannut säätämästä tätä kohdetta: sen laturit pidetään pienimmällä virrallaan, eivätkä kotiakku ja muut kuormat saa mitään verkosta. Jos talossa on kolme vaihetta: avaa kohteen asetukset SpotNav-kortista ja lisää mittarin anturit vaiheille L2 ja L3. Jos talossa on todella yksi vaihe: laturin mitattu virta on väärä vaiheilla L2 ja L3, korjaa se laturin kytkennässä kohteen asetuksissa. Tämä ilmoitus poistuu itsestään, kun se on tehty."

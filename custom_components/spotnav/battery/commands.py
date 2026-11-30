@@ -218,7 +218,9 @@ The entity keys, options and services below were checked against each integratio
   alone proves only that a request was published, so the role reads it only once the attributes show the hub's
   `ack` (`Role.answer`, `answered`): until then, and after a `nak`, it is no reading, so a write is confirmed by the
   hub's answer and a refused one (a hand-back to `auto` among them) is retried or handed back like any write that
-  does not read back. The attributes are not restored over a restart: with no `transId` the state is read as it is.
+  does not read back. The attributes are not restored over a restart: with no `transId` the state is read as it is,
+  except in the hand-back after a restart, which sends its own `auto` whatever the state reads and ends on the hub's
+  answer to it (`HandBack._answers_lost`): the state restored then may be older than SpotNav's own request.
   The battery's power judges the effect besides (`local_readback`). The spec documents no timeout for a request (nothing renews it, no watchdog is mapped) and
   no value that holds: a hold is `charge` at 0 W, `discharge` at 0 W the second variant for the verification to try
   (not verified on a hub; the hub may nak a 0). One request at a time: a new one while another runs is nak'd (no error
@@ -1553,6 +1555,14 @@ def answered(role: Role, state: str | None, attributes: Mapping[str, Any] | None
     return state if isinstance(answer, str) and answer.strip().lower() in spec.taken else "unavailable"
 
 
+def answer_seen(role: Role, attributes: Mapping[str, Any] | None) -> bool:
+    """Whether a role read by the device's answer (`Role.answer`) shows a request the device answered since the
+    integration started: a transaction in the attributes (a restart does not restore them). Only then does its state
+    say whose request runs; a restored state alone may be an older one of anyone's, SpotNav's too."""
+    spec = role.answer
+    return spec is not None and bool(attributes) and attributes.get(spec.transaction) is not None  # type: ignore[union-attr]
+
+
 # --- Huawei's summary sensor ---------------------------------------------------------------------------------
 
 _HUAWEI_RUN: Final = re.compile(r"^(Charging|Discharging) at (\d+)W")
@@ -2266,6 +2276,14 @@ GOODWE_CONTROL: Final = BrandControl(
     hacs_repo="mletenay/home-assistant-goodwe-inverter",
     # Unconfirmed whether the inverter charges from the grid to a cut-off at the SoC: a hold that does is handed back.
     hold_grid_guard=True,
+    # No new action for as long as a hand-back is watched (`settle_s` of every role): the entities show a restore the
+    # inverter refused only after a reload, and a start drops that watch (the value SpotNav left would then be taken
+    # as the one found).
+    rearm_s=900.0,
+    # The hardware test: each mode after the first waits for that re-arm (`verify.quick_for`); about 40 minutes.
+    test_total_s=60 * 60.0,
+    # 2: a new action starts no sooner than 15 minutes after a hand-back, where it was 2 (2026-11-30).
+    recipe_rev=2,
     note="Needs the HACS integration (mletenay/home-assistant-goodwe-inverter): core has no eco charge mode or eco"
     " numbers. The eco SoC ceiling is ignored on some firmwares, so a charge is judged by the battery's power.",
 )
@@ -2362,6 +2380,9 @@ FERROAMP_CONTROL: Final = BrandControl(
     # Not field-tested on a plant of the brand: writes only after a passed hardware test (a plant whose control
     # already ran keeps it, `GATED_AFTER_RUNNING`).
     hardware_test_first=True,
+    # 2: after a restart the hand-back ends with one `auto` of its own that the hub answers, whatever the last
+    # request's sensor shows (it may show what was saved before SpotNav's request, or nothing) (2026-11-30).
+    recipe_rev=2,
     adapter=FERROAMP,
     roles=(_FA_CMD,),
     states={

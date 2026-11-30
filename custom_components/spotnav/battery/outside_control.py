@@ -55,6 +55,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
 
+from ..core.clock import fixed_offset
 from .coexist import outside_integrations
 from .shadow import parse_aware_datetime
 
@@ -168,7 +169,8 @@ class OutsideControlWatch:
 
     def observe(self, obs: Observation) -> list[dict[str, Any]]:
         """One look; the events it gives (`started`, `ended`), each at most once per occurrence."""
-        now = obs.now
+        # Real time for the windows below, also over a change of the local hour (`fixed_offset`).
+        now = fixed_offset(obs.now)
         standing = self._standing(obs)
         signal: str | None = None
         if not obs.spotnav_acting:
@@ -248,7 +250,7 @@ class OutsideControlWatch:
         return None
 
     def _settings(self, obs: Observation) -> str | None:
-        now = obs.now
+        now = fixed_offset(obs.now)
         while self._changes and now - self._changes[0] > SETTING_WINDOW:
             self._changes.popleft()
         current: dict[str, str | None] = {f"mode:{label}": state for label, state in obs.modes.items()}

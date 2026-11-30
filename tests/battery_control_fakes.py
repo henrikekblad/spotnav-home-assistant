@@ -16,6 +16,7 @@ from custom_components.spotnav.battery.commands import (
     BrandControl,
     HoldVariant,
     Want,
+    answer_seen,
     answered,
     service_call,
 )
@@ -117,6 +118,7 @@ class FakeBattery:
                 entity_id=entity_id, state=answered(role, self.states.get(role.name), self.attributes.get(role.name)),
                 found=True, enabled=True,
                 step=STEPS.get(role.name) if self.control.brand == "sigenergy" else role.step, device_id="DEVICE",
+                answer_seen=answer_seen(role, self.attributes.get(role.name)),
             )
         return out
 

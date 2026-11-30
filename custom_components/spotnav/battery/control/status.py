@@ -7,22 +7,31 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .. import gate, optin
-from ..commands import FOLLOWS_MAX, NORMAL, control_for
-from ..executor import restore_order, Executor, taken_over
+from ..commands import control_for
+from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
+from . import follow
+from .by_hand import by_hand_rows
 from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
-from .helpers import _float
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
 class Status:
     """The store and what is shown. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    ai_reminder_owed: bool
+    _uids: dict[str, list[str]]
+    executor: Executor | None
+    export_executor: Executor | None
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""
@@ -75,6 +84,8 @@ class Status:
                      "tester": None if self.tester is None else dict(self.tester),
                      "control_codes": {brand: dict(code) for brand, code in self.control_codes.items()}},
         }
+        if self.ai_reminder_owed:
+            data["gate"]["ai_reminder_owed"] = True  # only when owed: a store without it reads as before
         if executor is not None:
             data |= {
                 "state": executor.state.as_dict(),
@@ -97,6 +108,8 @@ class Status:
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
+        if self._uids:
+            data[follow.ENTITY_UIDS] = {entity_id: list(row) for entity_id, row in self._uids.items()}
         if self._loaded and (self.response.latencies or self.response.dropped):
             # Only once something was timed: a store with nothing timed reads the same as one from before.
             data["reaction"] = self.response.as_dict()
@@ -164,29 +177,12 @@ class Status:
     def _restore_by_hand(self) -> str | None:
         """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and
         the value to set by hand, in the hand-back's order (`restore_by_hand:<entity_id>=<value>|...`). It clears by
-        itself once they read so (the executor tries them again, `executor.BLOCKED_RESTORE_S`)."""
-        executor = self.executor
-        if executor is None or executor.state.phase != "blocked" or not executor.state.unrestored:
-            return None
-        state = executor.state
-        normal = NORMAL.get(executor.control.brand, {})
-        order = [name for name in restore_order(executor.control, state.action) if name in state.unrestored]
-        order += [name for name in state.unrestored if name not in order]
-        rows = []
-        for name in order:
-            entity_id = state.entities.get(name)
-            value = state.restore_values.get(name, normal.get(name))
-            if entity_id is not None and value == FOLLOWS_MAX:
-                # Found following its own maximum (`Role.follows_max`): the number to set is that maximum, as the
-                # hand-back writes it (`resolve_follows_max`); the recipe's word stays only where none is shown.
-                shown = self.hass.states.get(entity_id)
-                maximum = None if shown is None else _float(shown.attributes.get("max"))
-                value = value if maximum is None else maximum
-            if entity_id is not None and value is not None:
-                text = ("on" if value else "off") if isinstance(value, bool) else (
-                    f"{value:g}" if isinstance(value, float) else str(value)
-                )
-                rows.append(f"{entity_id}={text}")
+        itself once they read so (the executor tries them again, `executor.BLOCKED_RESTORE_S`). The battery's first,
+        then the export limit's: a limit not handed back holds every sale back (`_export_limit_held`)."""
+        rows: list[str] = []
+        for executor in (self.executor, self.export_executor):
+            if executor is not None and executor.state.phase == "blocked" and executor.state.unrestored:
+                rows += by_hand_rows(self.hass, executor, executor.state.unrestored)
         return f"{NEED_RESTORE_BY_HAND}:{'|'.join(rows)}" if rows else None
 
     def _settings_device(self) -> str | None:

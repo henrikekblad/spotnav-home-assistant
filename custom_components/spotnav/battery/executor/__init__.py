@@ -47,7 +47,9 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   is written back, once, before anything new is taken over, so SpotNav's value never becomes the one found
   (`ExecState.late`). A
   restore given up is tried again every `BLOCKED_RESTORE_S`, or the recipe's longer `restore_retry_s` where each
-  write is a billed cloud command.
+  write is a billed cloud command. Once the restore writes of a role that the plant did not take reach the day's
+  writes for a setting (`ExecState.restore_misses`, stored), that role is tried once an hour only, a single write,
+  for as long as it takes (`RESTORE_PACED_S`, also over midnight); the fuse's own sends are not held to that.
 * **Fuse safety.** A grid charge is clamped by the site's live headroom: what the battery already draws from the
   grid (at most its charge, the commanded rate and the site's import) plus the least phase's headroom (the fuse less
   the site's own safety margin less the load) less the charge margin (`ExecInputs.charge_margin_a`:

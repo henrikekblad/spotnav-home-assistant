@@ -118,6 +118,7 @@ class PlanProof:
         itself) or as soon as the routine waits for something that moment did not have (`_ASIDE_ENDS`: a car began
         to charge). While it stands aside the plan's slot is none, so the executor hands the battery back."""
         executor = self.executor
+        now = fixed_offset(now)  # its gaps and its end are real time, also over a change of the local hour
         if executor is None or not options.writes or self.trial is not None or not self._deadline_due(now):
             self._aside_until = None
             return False
@@ -141,7 +142,7 @@ class PlanProof:
         if gate.suitable_ahead(moment) is not None:
             return False
         self._aside_at = now
-        self._aside_until = fixed_offset(now) + timedelta(seconds=ASIDE_S)
+        self._aside_until = now + timedelta(seconds=ASIDE_S)
         self._log([{"at": now.isoformat(), "kind": "plan_aside", "reason": self.firmware_key()}])
         _LOGGER.info("SpotNav battery control: the plan stands aside for the check of %s", self.firmware_key())
         return True

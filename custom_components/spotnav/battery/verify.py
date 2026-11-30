@@ -354,13 +354,16 @@ def quick_for(control: BrandControl) -> Timing:
     """The hardware test's timing for a recipe: `Timing.quick`, and for a slow one (`BrandControl.slow`, Tesla's cloud)
     a command's wait long enough for what the executor itself waits before it is taken: the re-arm after the previous
     mode's hand-back (`BrandControl.rearm_s`), then each role written and read back in turn at its longest wait
-    (`BrandControl.readback_s`), and a cloud poll of settle. Every other recipe's timing is `Timing.quick`'s."""
+    (`BrandControl.readback_s`), and a cloud poll of settle. A recipe that is not slow but re-arms later than the
+    rest gets `Timing.quick` with that command's wait. Every other recipe's timing is `Timing.quick`'s."""
     quick = Timing.quick()
-    if not control.slow:
-        return quick
     rearm = REARM_S if control.rearm_s is None else max(REARM_S, control.rearm_s)
     readback = control.readback_s or READBACK_DEADLINE_S
     command_s = rearm + len(control.roles) * readback + SLOW_TEST_SLACK_S
+    if not control.slow:
+        # A recipe that only re-arms later than most (GoodWe, for as long as its hand-back is watched): the quick
+        # timing, with a command's wait long enough for that re-arm.
+        return quick if rearm <= REARM_S else replace(quick, command_timeout_s=max(quick.command_timeout_s, command_s))
     return Timing(
         settle_s=SLOW_TEST_SETTLE_S, readings=quick.readings, reading_gap_s=quick.reading_gap_s,
         command_timeout_s=max(quick.command_timeout_s, command_s), phase_settle_s=quick.phase_settle_s,
