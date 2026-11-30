@@ -684,6 +684,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from ..core.parse import number_from_state
+
 #: The facts an adapter may know where to read.
 FactRole = Literal[
     "soc",
@@ -729,6 +731,13 @@ class ModeRule:
     label: str
     #: A battery without this entity is not run by it (an optional add-on such as Victron's Dynamic ESS).
     required: bool = True
+    #: What a raw number stands for, where the entity can show the register itself (hass-victron's mode sensors).
+    numbers: Mapping[int, str] = field(default_factory=dict, compare=False)
+
+    def named(self, state: str | None) -> str | None:
+        """The state, a raw number by its name where it has one."""
+        number = None if state is None or not self.numbers else number_from_state(state)
+        return state if number is None or number != int(number) else self.numbers.get(int(number), state)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1194,11 +1203,19 @@ VICTRON_MODBUS: Final = Adapter(
     reserves=(ReserveSource(_key("settings_ess_batterylife_minimumsoc", "number", "sensor")),),
     modes=(
         ModeRule(
-            _key("settings_ess_mode", "select"),
+            # Both registers are a select with the integration's advanced options and, without them, a sensor with
+            # the raw number (its enums `ess_mode` and `dynamic_ess_mode`), the same unique id either way.
+            _key("settings_ess_mode", "select", "sensor"),
             frozenset({"SELF_CONSUMPTION_WITH_BATTERY_LIFE", "SELF_CONSUMPTION"}),
             "ESS mode",
+            numbers={
+                0: "SELF_CONSUMPTION_WITH_BATTERY_LIFE", 1: "SELF_CONSUMPTION", 2: "KEEP_CHARGED", 3: "EXTERNAL_CONTROL",
+            },
         ),
-        ModeRule(_key("settings_dynamicess_mode", "select"), frozenset({"OFF"}), "Dynamic ESS", required=False),
+        ModeRule(
+            _key("settings_dynamicess_mode", "select", "sensor"), frozenset({"OFF"}), "Dynamic ESS", required=False,
+            numbers={0: "OFF", 1: "AUTO", 4: "NODE_RED"},
+        ),
     ),
     dc_power=Match(("sensor",), re.compile(r"(?:^|_)system_battery_power$")),
 )

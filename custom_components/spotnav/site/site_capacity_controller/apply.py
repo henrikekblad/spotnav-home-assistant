@@ -300,8 +300,8 @@ class Apply(_Host):
     ) -> ChargerRoute:
         """Which path this charger's step takes, the first that applies: a charger whose current is not set (a
         switch-only one, else held), a running battery probe, a lost measurement, a phase switch settling, no
-        proposal, a decision on the current's magnitude, the fresh readings re-checked; else the regulator's own
-        current (`regulate`). Nothing is awaited here."""
+        proposal, the lowering of a charger whose own reading cannot be used, a decision on the current's magnitude,
+        the fresh readings re-checked; else the regulator's own current (`regulate`). Nothing is awaited here."""
         if not self._is_commandable_charger(charger_controller):
             if self._is_switch_only_charger(charger_controller):
                 return ChargerRoute("switch_only")
@@ -387,6 +387,8 @@ class Apply(_Host):
                 await self._async_maybe_start_battery_probe(
                     charger_entry_id, charger_controller, decision, fresh, damper, damper.last_written_a
                 )
+        elif kind == "unread_lowering":
+            await self._async_apply_unread_lowering(charger_entry_id, charger_controller, decision, fresh, max_age_s)
         elif kind == "magnitude_lowering":
             await self._async_apply_magnitude_lowering(charger_entry_id, charger_controller, decision, fresh, max_age_s)
         elif kind == "magnitude_raise":

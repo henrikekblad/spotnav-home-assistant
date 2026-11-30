@@ -18,7 +18,11 @@ lowering (or the raise) as SpotNav wrote it and "open" the pump's normal state:
 * *A stored offset* (NIBE): the value found is kept before the lowering is written (`snapshots`) and written back
   at every exit, at Home Assistant's stop and, where that did not take, at the next start. A closing waits for the
   plan's write spacing (`paths.move_waits`, kept in `offset_moves`); an opening never does. A value that is no
-  longer the one SpotNav wrote is someone else's: nothing is written back.
+  longer the one SpotNav wrote is someone else's: nothing is written back, and one that is neither that nor the
+  value found is never written over, at any exit (`_theirs`). The lowering that lands late is put back as a relay's
+  late closing is opened (4 below). The household's own value follows a change only once it has stood for
+  `FOREIGN_CONFIRM`, and no lowering starts from a value that has not (`_track_home`): one odd reading is neither.
+  An opening that does not read back is tried again ever more seldom (`_retry_after`), within the day's writes.
 * *A volatile offset* (CTC): written again every `paths.RENEW` while held (a renewal, no dead-man: see `paths`; its
   own day count, `renewals`); a renewal that has failed for `paths.EXPIRY` ends the lowering and pauses control for
   the day. Handed back by writing the release; unknown reads as released.
@@ -38,9 +42,28 @@ SpotNav did not make), never raises:
    opened at its first readable look.
 4. **Never fight another writer**: a change SpotNav did not make (the relay opened while SpotNav held it, or closed
    while it was open), read on every look for `FOREIGN_CONFIRM`, gives the relay up (nothing written) and pauses
-   control until the next local day (`foreign_change`). A closed reading within `OWN_WINDOW` of a closing of SpotNav's
-   that never read closed (it failed, timed out or was given up) is SpotNav's own: opened once, and only if it stays
-   closed after that is it someone else's. SpotNav's own closing is never left unbounded.
+   control until the next local day (`foreign_change`). **A closing that lands late** is SpotNav's own, never someone
+   else's (the late-write rule of the zones and the loads, `loads/hold.py`): a closing SpotNav sent that never read
+   closed (it failed, timed out or was given up) is kept (`Late`) until its contact has read for `LATE` in all,
+   however often it drops out, or has not read for `LATE_UNREAD` on end; over a restart too. A closed reading in that
+   time is opened, with control off too, the opening tried `OPEN_TRIES` times; only if it stays closed after that is
+   it someone else's. SpotNav's own closing is never left unbounded.
+   **An opening that was lost** behind a reading that showed it (a contact that shows what was sent and dropped the
+   command) is SpotNav's own too (the owner's choice of 2026-11-29): for `REOPEN_WITHIN` after an opening of SpotNav's
+   was sent (kept by that time, so a restart does not make it longer), a closed reading is opened again, at most
+   `REOPEN_TRIES` times in a row. After that time or those tries a closing is someone else's. A person who closes
+   the contact by hand within those minutes has it opened. The opening sent at Home Assistant's stop could not be
+   watched: its minutes count from the first look at which the contact reads after the next start, however long
+   Home Assistant was down (`opened_stop`). **A hold that ends on an "open" reading nobody answered
+   for** (the first one after a restart, or after the contact did not read) may be an old reading: one opening is
+   sent whatever it reads (not to the SG Ready API's mode, where that reading is someone else's mode), and the same
+   minutes follow it.
+   Both are kept per contact: another contact chosen meanwhile inherits nothing, and the one no longer chosen is
+   still opened where its closing lands (`_async_old_contacts`, before anything else in the look). **Never (1,1)
+   meanwhile**: neither contact closes while a closing of the other may still land, while the other's opening may
+   have been lost (`REOPEN_WITHIN`), or while either is true of a contact no longer chosen (`_unsettled`; such a
+   contact's closing is waited for `LATE` from its send at most, and while it cannot be read the line says
+   `relay_unavailable`).
 5. **The check** before control runs, at the first start and after the relay entity changes (kept per entity): the
    meter's power now and its levels (read again every hour from its 5-minute rows) or the pump's calculated supply
    (`heat/facts.py`); without either nothing can be judged (`no_signal`). A failed check stops control
@@ -75,7 +98,17 @@ SpotNav did not make), never raises:
 safety reason, a changed relay entity, unload and Home Assistant's stop (`async_shutdown`, bounded); what could not be
 opened then is opened at the next start before anything else; a kept state that cannot be read opens both contacts
 once (behind the opt-in). Kept in `spotnav.heat_control.<entry>`: whether SpotNav
-holds the relay closed, the lowerings and writes of the last days, the checks per relay, the pause.
+holds the relay closed, the lowerings and writes of the last days, the checks per relay, the pause, the closings that
+may still land.
+
+**Which entity is held** is known by its registry id (`loads/entity_ref.py`, kept in `refs` for every entity that
+something is kept by: the contacts, the checks, the offsets moved, the SG Ready API's switch and mode, the
+household's own offset value in the site's entry). A renamed entity is the same one: everything kept by its id moves
+to the new id at the next look and at the stop, so it is opened or put back under its new name. One gone from the
+registry (removed, or another device now has its id) is kept under an id nothing has: it reads as a contact that is
+gone, is let go as one, and is never written as if it were the new one, which is checked anew. A closing let go on a
+contact that is gone stays SpotNav's own (`late`): opened if that contact comes back closed. An entity that has no
+registry entry cannot be renamed: its id is all there is to know it by.
 
 **A person's hardware test** (`async_test_start`, `hardware_test.py`): with control running (the opt-in on, the
 check passed, nothing paused or blocked, no safety reason, nothing held), the path is engaged (`_async_write`,
@@ -96,6 +129,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -104,6 +139,8 @@ from ..util import error_text
 from ..core.parse import aware_instant
 from .. import time_zones
 from ..const import CONF_HEAT_OFFSET_HOME, DOMAIN
+from ..loads.entity_ref import EntityRef
+from ..loads.hold import LATE
 from . import optin, paths
 from ..site.shed_order import LOAD_HEAT, REASON_CEILING, Offer
 from .automations import SteeringAutomation, steering_automations
@@ -167,8 +204,19 @@ READ_BACK: Final = timedelta(seconds=90)
 RETRY_OPEN: Final = timedelta(minutes=5)
 #: A change SpotNav did not make must read on looks this far apart (and on every look between) to count.
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
-#: A closed reading this soon after a closing of SpotNav's that never read closed is that closing, late: opened once.
-OWN_WINDOW: Final = timedelta(minutes=5)
+#: A closing that may still land (`LATE`) is forgotten after this long on end of its contact not reading.
+LATE_UNREAD: Final = timedelta(days=1)
+#: For this long after an opening of SpotNav's read back, a closed reading is that opening, lost: long enough for a
+#: polled contact's next readings to show what it really is, short enough that a closing by hand is rarely taken for it.
+REOPEN_WITHIN: Final = timedelta(minutes=5)
+#: Such openings in a row at most: a contact that closes again after each one is held closed by someone else.
+REOPEN_TRIES: Final = 3
+#: A stored offset's opening and B's that are not read back are tried again after `RETRY_OPEN`, then after twice as
+#: long each time, up to this: a setting the pump keeps in flash, or a contact someone else holds, is not written
+#: every five minutes for days.
+RETRY_OPEN_MAX: Final = timedelta(hours=6)
+#: How finely the time a late closing's contact has read is kept (the store is not written at every look).
+LATE_KEPT_STEP_S: Final = 300
 #: SG Ready: a contact must have read open this long (since its opening was confirmed, or since it was first seen open)
 #: before the other one closes, so a slow relay or a stale state never makes (1,1), not even for an instant.
 DEAD_TIME: Final = timedelta(seconds=10)
@@ -239,10 +287,58 @@ def store_key(entry_id: str) -> str:
     return f"{DOMAIN}.heat_control.{entry_id}"
 
 
+def id_now(hass: HomeAssistant, entity_id: str, registry_id: str) -> str:
+    """The id now of the entity kept as `entity_id` with `registry_id` (`loads/entity_ref.py`). One gone from the
+    registry gets an id that nothing has (its registry id), so it reads as one that cannot be reached and never as
+    another entity under its old id; it gets its own id again if it comes back."""
+    return EntityRef(entity_id, registry_id).where(hass) or f"{entity_id.split('.', 1)[0]}.{registry_id}"
+
+
 @dataclass(frozen=True, slots=True)
 class Pending:
     closed: bool
     at: datetime
+
+
+@dataclass(slots=True)
+class Late:
+    """A closing SpotNav sent (at `since`) that may still land on its contact. `read`: how long the contact has read
+    since, added up look by look, so one that drops out now and then still comes to `LATE`. `unread_since`: since when
+    it has not read on end (`LATE_UNREAD`). Kept; `last`, the last look at which it read, is not."""
+
+    since: datetime
+    read: timedelta = timedelta(0)
+    unread_since: datetime | None = None
+    last: datetime | None = None
+
+    def over(self, now: datetime, readable: bool) -> bool:
+        """Count this look; whether the wait is over."""
+        if not readable:
+            if self.unread_since is None or now < self.unread_since:
+                self.unread_since = now
+            self.last = None
+            return now - self.unread_since >= LATE_UNREAD
+        if self.last is not None and timedelta(0) <= now - self.last <= LATE:
+            # (A longer gap is a step of the clock, or time not running: not counted.)
+            self.read += now - self.last
+        self.unread_since, self.last = None, now
+        return self.read >= LATE
+
+    def stored(self) -> dict[str, Any]:
+        return {
+            "since": self.since.isoformat(),
+            "read_s": int(self.read.total_seconds() // LATE_KEPT_STEP_S) * LATE_KEPT_STEP_S,
+            "unread_since": None if self.unread_since is None else self.unread_since.isoformat(),
+        }
+
+    @classmethod
+    def from_stored(cls, raw: Any) -> Late | None:
+        since = aware_instant(raw.get("since")) if isinstance(raw, dict) else None
+        if since is None:
+            return None
+        read = raw.get("read_s")
+        seconds = read if isinstance(read, int) and not isinstance(read, bool) and read >= 0 else 0
+        return cls(since, timedelta(seconds=seconds), aware_instant(raw.get("unread_since")))
 
 
 class HeatControl:
@@ -287,10 +383,26 @@ class HeatControl:
         self.activations: dict[str, int] = {}
         #: A stored offset's writes of the last `paths.REVERSAL_SPACING`: `(when, direction)`, for the write spacing.
         self.offset_moves: list[tuple[datetime, int]] = []
+        #: Per contact: a closing of SpotNav's that may still land (see the module, 4).
+        self.late: dict[str, Late] = {}
+        #: Per contact: when an opening of SpotNav's that read back was sent (see the module, 4), for `REOPEN_WITHIN`.
+        self.opened: dict[str, datetime] = {}
+        #: The contacts whose opening in `opened` was sent at the stop and has not been looked at since (kept).
+        self.opened_stop: set[str] = set()
+        #: The household's own offset value still to move in the site's entry: `{old id: new id, or None to drop it}`.
+        self._home_moves: dict[str, str | None] = {}
+        #: The registry id of each entity something is kept by (see the module): `{entity id: registry id}`.
+        self.refs: dict[str, str] = {}
         # Seen.
+        #: Per contact: the openings in a row of a closed reading after SpotNav's own opening (`REOPEN_TRIES`).
+        self._reopens: dict[str, int] = {}
+        #: Per contact no longer chosen: when its late closing was last opened (`_async_old_contacts`).
+        self._old_tried: dict[str, datetime] = {}
         #: A stored offset's value as last read while SpotNav held nothing on it, since this start: a change between
         #: two such readings is the household's own (`_track_home`).
         self._offset_seen: dict[str, float] = {}
+        #: A stored offset's new value while it has yet to stand for `FOREIGN_CONFIRM`: `(value, first read)`.
+        self._offset_new: tuple[float, datetime] | None = None
         #: The stored offset reads other than the household's own value while SpotNav holds nothing:
         #: `{entity_id, value, home}`, the card's line asks to put it back or keep it (`async_offset_home`).
         self.offset_home: dict[str, Any] | None = None
@@ -305,10 +417,9 @@ class HeatControl:
         self._reopen_b = False
         self._b_retry_open_at: datetime | None = None
         self._b_open_failures = 0
+        #: B as last read at a look (`None`: it did not read, or not looked at yet).
+        self._b_read: bool | None = None
         self._b_foreign: datetime | None = None
-        self._b_own_reopen_at: datetime | None = None
-        #: A closing of B written but never read closed: it may still take, so A waits `OWN_WINDOW` after it.
-        self._b_close_unseen_at: datetime | None = None
         #: Per contact: since when it has read open without a break (see `DEAD_TIME`).
         self._open_since: dict[str, datetime] = {}
         self._was_enabled_raise: bool | None = None
@@ -332,9 +443,7 @@ class HeatControl:
         self._retry_open_at: datetime | None = None
         #: A change SpotNav did not make, as first read: `(open|close, since)`.
         self._foreign: tuple[str, datetime] | None = None
-        #: A closing of A written but never read closed (it may still take: B waits `OWN_WINDOW` after it, and a closed
-        #: reading within it is SpotNav's own), and when SpotNav opened such a late closing (once per closing).
-        self._a_close_unseen_at: datetime | None = None
+        #: When SpotNav opened a closing of A that landed late (`late`; once per closing).
         self._own_reopen_at: datetime | None = None
         #: The waits logged (`close_waits_for_b`, `raise_waits_for_a`) and why: logged again only when that changes.
         self._waits: dict[str, str] = {}
@@ -458,6 +567,19 @@ class HeatControl:
         for item in raw.get("offset_moves") or []:
             if isinstance(item, list) and len(item) == 2 and (at := aware_instant(item[0])) is not None and item[1] in (-1, 1):
                 self.offset_moves.append((at, item[1]))
+        refs = raw.get("refs")
+        if isinstance(refs, dict):
+            self.refs = {key: value for key, value in refs.items() if isinstance(key, str) and isinstance(value, str)}
+        kept = raw.get("late")
+        for key, item in kept.items() if isinstance(kept, dict) else ():
+            if isinstance(key, str) and (late := Late.from_stored(item)) is not None:
+                self.late[key] = late
+        kept = raw.get("opened")
+        for key, sent in kept.items() if isinstance(kept, dict) else ():
+            if isinstance(key, str) and (at := aware_instant(sent)) is not None:
+                self.opened[key] = at
+        kept = raw.get("opened_stop")
+        self.opened_stop = {key for key in kept if key in self.opened} if isinstance(kept, list) else set()
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -484,6 +606,10 @@ class HeatControl:
             "renewals": self.renewals,
             "activations": self.activations,
             "offset_moves": [[at.isoformat(), direction] for at, direction in self.offset_moves],
+            "late": {key: late.stored() for key, late in self.late.items()},
+            "opened": {key: sent.isoformat() for key, sent in self.opened.items()},
+            "opened_stop": sorted(self.opened_stop),
+            "refs": dict(self.refs),
             **{name: part.stored() for name, part in self.parts.items()},
         }
 
@@ -551,25 +677,45 @@ class HeatControl:
                 _LOGGER.warning("SpotNav heat control: a look did not end at the stop")
         if not self._loaded:
             return
-        if self.raised and self.raise_entity is not None:
+        # A contact renamed since the last look is opened under its new id.
+        sure: set[str | None] = {self.relay, self.raise_entity}
+        if not self._guarded("following a renamed entity at the stop", self._follow, dt_util.utcnow()):
+            # Which entity is held is then not known for sure: a contact is opened only where its id still names the
+            # entity kept (`_same_entities`); the others stay held and are opened at the next start.
+            sure = set()
+            self._guarded("telling the entities held at the stop", self._same_entities, sure)
+        if self.raised and self.raise_entity is not None and self.raise_entity in sure:
             # B first: opening never makes (1,1), and the pump is back to normal before A is touched.
             try:
-                await self._async_call(self.raise_entity, False)
-                async with asyncio.timeout(SHUTDOWN_WAIT_S):
-                    while self._read(self.raise_entity) is True:
-                        await asyncio.sleep(0.2)
-                if self._read(self.raise_entity) is False:
-                    self._end_raise(dt_util.utcnow())
+                sent = dt_util.utcnow()
+                if self._theirs(self.raise_entity):
+                    self._end_raise(sent)
+                    self._opened_at_stop(self.raise_entity, sent)
+                else:
+                    await self._async_call(self.raise_entity, False)
+                    async with asyncio.timeout(SHUTDOWN_WAIT_S):
+                        while self._read(self.raise_entity) is True:
+                            await asyncio.sleep(0.2)
+                    if self._read(self.raise_entity) is False:
+                        self._end_raise(dt_util.utcnow())
+                        self._opened_at_stop(self.raise_entity, sent)
             except Exception:  # noqa: BLE001 - kept held: opened at the next start
                 _LOGGER.warning("SpotNav heat control: the raise contact could not be opened at the stop", exc_info=True)
-        if self.held and self.relay is not None:
+        if self.held and self.relay is not None and self.relay in sure:
             try:
-                await self._async_call(self.relay, False)
-                async with asyncio.timeout(SHUTDOWN_WAIT_S):
-                    while self._read(self.relay) is True:
-                        await asyncio.sleep(0.2)
-                if self._read(self.relay) is False:
-                    self._end_lowering(dt_util.utcnow())
+                sent = dt_util.utcnow()
+                if self._theirs(self.relay):
+                    # An offset that reads someone else's value is left as it is.
+                    self._end_lowering(sent)
+                    self._opened_at_stop(self.relay, sent)
+                else:
+                    await self._async_call(self.relay, False)
+                    async with asyncio.timeout(SHUTDOWN_WAIT_S):
+                        while self._read(self.relay) is True:
+                            await asyncio.sleep(0.2)
+                    if self._read(self.relay) is False:
+                        self._end_lowering(dt_util.utcnow())
+                        self._opened_at_stop(self.relay, sent)
             except Exception:  # noqa: BLE001 - kept held: opened at the next start
                 _LOGGER.warning("SpotNav heat control: the relay could not be opened at the stop", exc_info=True)
         if self.held or self.raised:
@@ -651,7 +797,7 @@ class HeatControl:
         """Watch the contacts SpotNav may write (the chosen ones, and those it still holds): a change it did not make
         is looked at within `CONTACT_DEBOUNCE_S`, not at the next look."""
         config = self.shadow.config()
-        keys = (lower_entity(config), raise_entity(config), self.relay, self.raise_entity)
+        keys = (lower_entity(config), raise_entity(config), self.relay, self.raise_entity, *self.late, *self.opened)
         switches = (paths.activation_switch(config), None if self.activation is None else self.activation["entity"])
         wanted = tuple(sorted({paths.entity_of(key) for key in keys if key} | {entity for entity in switches if entity}))
         if wanted == self._watched and (self._watch_cancel is not None or not wanted):
@@ -713,8 +859,16 @@ class HeatControl:
 
     async def async_look(self, now: datetime) -> None:
         """One look (see the module). Never raises."""
-        self._forget(now)
-        self._safe_track_home()
+        if not self._guarded("following a renamed entity", self._follow, now):
+            # Which entity is held is then not known for sure: nothing is written at this look.
+            self._set(STATE_WAITING, "error")
+            return
+        # Each alone: neither may keep the look from its openings and hand-backs.
+        self._guarded("counting the late closings", self._late_look, now)
+        self._guarded("forgetting the offset moves that are over", self._forget, now)
+        self._safe_track_home(now)
+        # First of all: a contact no longer chosen is opened before either chosen one may close.
+        await self._async_guarded("opening a contact no longer chosen", self._async_old_contacts, now)
         try:
             if self._test_stop is not None:
                 await self._async_test_end(now, f"aborted:{self._test_stop}")
@@ -742,16 +896,7 @@ class HeatControl:
                 await self._async_release_b(now, "error")
             except Exception:  # noqa: BLE001 - tried again at the next look
                 _LOGGER.warning("SpotNav heat control: the raise contact could not be opened", exc_info=True)
-        try:
-            await self._async_renew(now)
-            if (self.held and self._open_failures >= OPEN_TRIES) or (self.raised and self._b_open_failures >= OPEN_TRIES):
-                # Openings that keep failing: on the SG Ready API the switch ends the block or the raise by itself.
-                await self._async_fallback_off(now, "open_failed")
-            await self._async_deactivate(now)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - the next look tries again
-            _LOGGER.warning("SpotNav heat control: the path's upkeep failed", exc_info=True)
+        await self._async_guarded("the path's upkeep", self._async_upkeep, now)
         self._trim(now)
         try:
             self.offer = self._offer(now)
@@ -759,10 +904,53 @@ class HeatControl:
             _LOGGER.debug("SpotNav heat control: its offer to the shed order could not be made", exc_info=True)
             self.offer = None
         # Again after the writes, so the line says what holds now.
-        self._safe_track_home()
+        self._safe_track_home(now)
+        self._guarded("keeping the registry ids", self._note_refs)
         self._save()
         if not self._closed:
             self._watch_contacts()
+
+    def _opened_at_stop(self, key: str | None, sent: datetime) -> None:
+        """An opening sent at the stop that read back: whether it took is seen only after the next start."""
+        if key is not None:
+            self.opened[key] = sent
+            self.opened_stop.add(key)
+
+    def _same_entities(self, sure: set[str | None]) -> None:
+        """Add to `sure` the chosen contacts whose entity id still names the entity kept: its registry id is the
+        one in `refs`, or the id has no registry entry at all (nothing else can have taken it over a rename)."""
+        registry = er.async_get(self.hass)
+        for key in (self.relay, self.raise_entity):
+            if key is None:
+                continue
+            entry = registry.async_get(paths.entity_of(key))
+            if entry is None or entry.id == self.refs.get(paths.entity_of(key)):
+                sure.add(key)
+
+    async def _async_upkeep(self, now: datetime) -> None:
+        await self._async_renew(now)
+        if (self.held and self._open_failures >= OPEN_TRIES) or (self.raised and self._b_open_failures >= OPEN_TRIES):
+            # Openings that keep failing: on the SG Ready API the switch ends the block or the raise by itself.
+            await self._async_fallback_off(now, "open_failed")
+        await self._async_deactivate(now)
+
+    def _guarded(self, what: str, step: Callable[..., None], *args: Any) -> bool:
+        """Run a step of the look that must never raise into it; `False` where it failed (logged)."""
+        try:
+            step(*args)
+        except Exception:  # noqa: BLE001 - the next look tries again
+            _LOGGER.warning("SpotNav heat control: %s failed", what, exc_info=True)
+            return False
+        return True
+
+    async def _async_guarded(self, what: str, step: Callable[[datetime], Any], now: datetime) -> None:
+        """The same for a step that writes."""
+        try:
+            await step(now)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the next look tries again
+            _LOGGER.warning("SpotNav heat control: %s failed", what, exc_info=True)
 
     async def _async_look(self, now: datetime) -> None:
         config = self.shadow.config()
@@ -784,6 +972,9 @@ class HeatControl:
                 self._log(now, "relay_let_go", relay=self.relay)
                 self.pending = None
                 await self._async_fallback_off(now, "let_go")
+                if gone:
+                    # Still SpotNav's own closing: opened if the contact comes back closed (`_async_old_contacts`).
+                    self.late[self.relay] = Late(now)
                 self._end_lowering(now)
             if self.held:
                 if self.pending is None or now - self.pending.at > READ_BACK:
@@ -819,8 +1010,9 @@ class HeatControl:
                     self._reopen = True
             elif now - self.pending.at > READ_BACK:
                 own_reopen = self._own_reopen_at is not None and self.pending.at >= self._own_reopen_at
-                if not self.pending.closed and own_reopen and read is True:
-                    # SpotNav opened what it took for its own late closing once; still closed: someone else's.
+                if not self.pending.closed and own_reopen and read is True and self._open_failures + 1 >= OPEN_TRIES:
+                    # SpotNav opened what it took for its own late closing `OPEN_TRIES` times; still closed: someone
+                    # else's.
                     self.pending = None
                     self._log(now, "foreign_close")
                     self._end_lowering(now)
@@ -833,6 +1025,21 @@ class HeatControl:
                 if not enabled:
                     self._set(STATE_OFF, None)
                 return
+        own = None if relay is None or self.held or read is not True else self._own_closing(relay)
+        if own is not None:
+            # SpotNav's own closing landed late (its write failed, timed out or was given up, or Home Assistant
+            # stopped before it showed), or its opening was lost: its own, opened, never left closed. With control
+            # off too.
+            self._log(now, own)
+            self._own_reopen_at, self._foreign, self._reopen = now, None, False
+            self.held, self.held_since = True, now
+            self.lowerings.append([now, None])
+            if enabled:
+                self._set(STATE_WAITING, self.paused_reason or WAIT_RELAY_CLOSED)
+            else:
+                self._set(STATE_OFF, None)
+            await self._async_write(False, now, why=own)
+            return
         if not enabled or relay is None:
             await self._async_exit(now, "off")
             self._set(STATE_OFF if not enabled else STATE_WAITING, None if not enabled else WAIT_NO_RELAY)
@@ -853,18 +1060,21 @@ class HeatControl:
             if self.held and read is True:
                 await self._async_exit(now, "restart")
                 return
-            self._end_lowering(now)
+            if self.held and self.held_since is not None and paths.parse(relay)[1] != paths.KIND_MODE:
+                # It reads open, but SpotNav never saw an opening of its own take, and the reading may be an old
+                # one: one opening is sent all the same, and a closed reading in the minutes after it is SpotNav's
+                # (`opened`). (Not one held only because the kept state was lost.)
+                self._retry_open_at = None
+                self.opened[relay] = now
+                paused = (self.paused_until, self.paused_reason)
+                await self._async_write(False, now, why="restart")
+                if self.held:
+                    # Its call failed on a contact that reads open: no reason to pause control for the day.
+                    self.paused_until, self.paused_reason = paused
+            if self.held:
+                self.pending, self._retry_open_at = None, None
+                self._end_lowering(now)
             self._reopen = False
-        if not self.held and read is True and self._own_late(now):
-            # SpotNav's own closing read late or bounced (its write failed, timed out or was just given up): its
-            # own, opened once, never left closed.
-            self._log(now, "own_late_close")
-            self._own_reopen_at, self._foreign = now, None
-            self.held, self.held_since = True, now
-            self.lowerings.append([now, None])
-            self._set(STATE_WAITING, self.paused_reason or WAIT_RELAY_CLOSED)
-            await self._async_write(False, now, why="own_late_close")
-            return
         # Never fight another writer, but only on a change that reads on two looks a minute apart.
         foreign = None
         if self.held and read is False:
@@ -908,6 +1118,12 @@ class HeatControl:
             self._set(STATE_WAITING, blocker)
             return
         self._expect = read
+        if not self.held and any(self._read(key) is None for key in self._old_contacts()):
+            # A closing of SpotNav's may still show on a contact no longer chosen, which cannot be read: nothing
+            # closes meanwhile (`_unsettled`, for `LATE` at most), and the line says that a relay cannot be read.
+            self.check.abort(WAIT_RELAY_UNAVAILABLE)
+            self._set(STATE_WAITING, WAIT_RELAY_UNAVAILABLE)
+            return
         safety = self.safety = self._safety(config, now)
 
         result = self.checks.get(relay)
@@ -1066,6 +1282,76 @@ class HeatControl:
         if engaged and (self.held or self.pending is not None):
             await self._async_exit(now, REASON_HARDWARE_TEST)
 
+    # ---- which entity (`loads/entity_ref.py`)
+
+    def _follow(self, now: datetime) -> None:
+        """Follow every entity something is kept by to the id it has now (see the module)."""
+        for old, registry_id in list(self.refs.items()):
+            new = id_now(self.hass, old, registry_id)
+            if new != old:
+                self._rename(old, new, gone=EntityRef(old, registry_id).where(self.hass) is None, now=now)
+        self._move_homes()
+
+    def _rename(self, old: str, new: str, *, gone: bool, now: datetime) -> None:
+        """Move everything kept by the entity id `old` to `new`. `gone`: `new` is the id nothing has, of an entity no
+        longer in the registry; its check and the household's own offset value are dropped (one that comes back is
+        checked again, and its value read again). Nothing here can fail half-way: the site's entry is written after
+        (`_move_homes`)."""
+
+        def moved(key: str) -> str:
+            return new + key[len(old) :] if paths.entity_of(key) == old else key
+
+        _LOGGER.info("SpotNav heat control: %s is %s", old, "gone from the registry; nothing more is written to it" if gone else f"now {new}")
+        self._log(now, "entity_gone" if gone else "entity_renamed", old=old, new=new)
+        self.relay = None if self.relay is None else moved(self.relay)
+        self.raise_entity = None if self.raise_entity is None else moved(self.raise_entity)
+        if gone:
+            self.checks = {key: value for key, value in self.checks.items() if paths.entity_of(key) != old}
+        for name in ("checks", "snapshots", "late", "opened", "_open_since", "_renewed_at", "_renew_ok", "_reopens", "_old_tried"):
+            setattr(self, name, {moved(key): value for key, value in getattr(self, name).items()})
+        self.opened_stop = {moved(key) for key in self.opened_stop}
+        self._offset_seen.pop(old, None)
+        self.offset_home = self._offset_new = None
+        if self.activation is not None:
+            self.activation = {name: new if entity_id == old else entity_id for name, entity_id in self.activation.items()}
+        if self.test is not None and isinstance(self.test.get("path"), str):
+            self.test["path"] = moved(self.test["path"])
+        self.refs[new] = self.refs.pop(old)
+        self._home_moves[old] = None if gone else new
+
+    def _move_homes(self) -> None:
+        """The household's own offset value, kept by the entity's id in the site's entry, under the new id of a
+        renamed number; dropped for one that is gone (never under an id nothing has, and never the new device's).
+        Tried again at the next look where the entry cannot be written."""
+        if not self._home_moves:
+            return
+        entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
+        homes = None if entry is None else entry.data.get(CONF_HEAT_OFFSET_HOME)
+        if entry is not None and isinstance(homes, dict) and any(old in homes for old in self._home_moves):
+            kept = {self._home_moves.get(entity_id, entity_id): value for entity_id, value in homes.items()}
+            kept.pop(None, None)  # type: ignore[call-overload]
+            try:
+                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HEAT_OFFSET_HOME: kept})
+            except HomeAssistantError:
+                _LOGGER.warning("SpotNav heat control: the offset's own value could not be kept under its new id", exc_info=True)
+                return
+        self._home_moves = {}
+
+    def _note_refs(self) -> None:
+        """Keep the registry id of every entity something is kept by, taken when it is first held (one held before
+        its registry id was kept is the entity of its id), and forget the others."""
+        keys = (self.relay, self.raise_entity, *self.snapshots, *self.checks, *self.late, *self.opened)
+        held = {paths.entity_of(key) for key in keys if key} | set((self.activation or {}).values())
+        registry = er.async_get(self.hass)
+        refs: dict[str, str] = {}
+        for entity_id in held:
+            known = self.refs.get(entity_id)
+            if known is None and (entry := registry.async_get(entity_id)) is not None:
+                known = entry.id
+            if known is not None:
+                refs[entity_id] = known
+        self.refs = refs
+
     # ---- reads
 
     def _read(self, key: str) -> bool | None:
@@ -1116,23 +1402,116 @@ class HeatControl:
         known = offset_capability(self.hass, paths.entity_of(key))
         return known is not None and known[1]
 
+    def _theirs(self, key: str) -> bool:
+        """Whether an offset SpotNav moved reads a value that is neither the one SpotNav wrote nor the one it found:
+        someone set it meanwhile, and no opening writes over it. (Where that was one odd reading, the value SpotNav
+        wrote reads again soon and is put back then: `opened`.)"""
+        snapshot = self.snapshots.get(key)
+        if snapshot is None or paths.parse(key)[1] != paths.KIND_OFFSET:
+            return False
+        state = self.hass.states.get(paths.entity_of(key))
+        value = None if state is None else paths.number_of(state.state)
+        if value is None:
+            return False
+        found = paths.RELEASE if snapshot.found is None else snapshot.found
+        return not paths.same(value, snapshot.written) and not paths.same(value, found)
+
+    def _retry_after(self, key: str | None, failures: int, *, b: bool = False) -> timedelta:
+        """How long after an opening that failed the next is tried: a stored offset's and B's ever more seldom
+        (`RETRY_OPEN_MAX`), A's switch every `RETRY_OPEN` (it blocks the heat)."""
+        if not b and (key is None or not self._is_stored_offset(key)):
+            return RETRY_OPEN
+        return min(RETRY_OPEN * 2 ** min(max(failures - 1, 0), 10), RETRY_OPEN_MAX)
+
+    def _open_waits(self, key: str, failures: int, now: datetime) -> bool:
+        """Whether a stored offset's opening that has failed before waits for tomorrow: the day's writes are used
+        (`paths.OFFSET_WRITES_DAY`). The first opening of a hold never waits."""
+        return failures > 0 and self._is_stored_offset(key) and self.writes.get(self._day(now), 0) >= self._max_writes(key)
+
     def _switch_state(self, entity_id: str) -> bool | None:
         state = self.hass.states.get(entity_id)
         if state is None or state.state in ("unavailable", "unknown"):
             return None
         return state.state == "on"
 
+    def _late_look(self, now: datetime) -> None:
+        """The closings that may still land (`late`) and the openings sent (`opened`), at this look: forgotten once
+        over (`Late.over`; `REOPEN_WITHIN` from the opening's send, whatever happened meanwhile)."""
+        chosen = (self.relay, self.raise_entity)
+        for key, late in list(self.late.items()):
+            # A contact no longer chosen holds both chosen ones back (`_unsettled`): its closing is waited for `LATE`
+            # from its send at most, whether or not it reads.
+            if late.over(now, self._read(key) is not None) or (key not in chosen and not timedelta(0) <= now - late.since < LATE):
+                del self.late[key]
+        for key in list(self.opened_stop):
+            # Sent at the stop: its minutes count from the first look at which the contact reads (`LATE_UNREAD` on
+            # end unread at most).
+            sent = self.opened.get(key)
+            if sent is None or not timedelta(0) <= now - sent < LATE_UNREAD:
+                self.opened.pop(key, None)
+            elif self._read(key) is None:
+                continue
+            else:
+                self.opened[key] = now
+            self.opened_stop.discard(key)
+        self.opened = {
+            key: sent for key, sent in self.opened.items() if key in self.opened_stop or timedelta(0) <= now - sent <= REOPEN_WITHIN
+        }
+        self._reopens = {key: tries for key, tries in self._reopens.items() if key in self.opened}
+
+    def _old_contacts(self) -> set[str]:
+        """The contacts no longer chosen on which something of SpotNav's may still show."""
+        return {*self.late, *self.opened} - {self.relay, self.raise_entity}
+
+    def _unsettled(self, key: str | None) -> bool:
+        """Whether the other contact than `key` must not close yet: the opening of `key` may have been lost
+        (`opened`), or a closing of SpotNav's may still show on a contact no longer chosen."""
+        return (key is not None and key in self.opened) or bool(self._old_contacts())
+
+    def _own_closing(self, key: str) -> str | None:
+        """Why a closed reading of a contact SpotNav does not hold is SpotNav's own to open (see the module, 4), `None`
+        where it is someone else's: its closing landed late, or its opening was lost."""
+        if key in self.late:
+            del self.late[key]
+            return "own_late_close"
+        if key in self.opened and self._reopens.get(key, 0) < REOPEN_TRIES:
+            self._reopens[key] = self._reopens.get(key, 0) + 1
+            return "own_open_lost"
+        return None
+
+    async def _async_old_contacts(self, now: datetime) -> None:
+        """The contacts no longer chosen on which a closing of SpotNav's may still land (`late`): one that reads
+        closed is opened, as the chosen ones are in their own looks, and again after `READ_BACK` while it still reads
+        closed (`opened`, here from when the opening was sent: `REOPEN_TRIES` more at most)."""
+        old = sorted({*self.late, *self.opened} - {self.relay, self.raise_entity})
+        self._old_tried = {key: at for key, at in self._old_tried.items() if key in old}
+        for key in old:
+            tried = self._old_tried.get(key)
+            if self._read(key) is not True or (tried is not None and now - tried <= READ_BACK):
+                continue
+            own = self._own_closing(key)
+            if own is None:
+                continue
+            self._old_tried[key] = now
+            self.opened[key] = now
+            self._log(now, own, relay=key)
+            _LOGGER.info("SpotNav heat control: %s, no longer chosen, reads closed by SpotNav's own closing; opening it", key)
+            day = self._day(now)
+            self.writes[day] = self.writes.get(day, 0) + 1
+            await self._async_call(key, False)
+
     def _forget(self, now: datetime) -> None:
-        """Drop a kept offset move once it is over: nothing held or on its way on its contact, and its closing can
-        no longer take late (`OWN_WINDOW`). From then on the value the number holds is the household's own."""
+        """Drop a kept offset move once it is over: nothing held or on its way on its contact, its closing can no
+        longer land late (`late`) and its opening is no longer taken for lost (`opened`). From then on the value the
+        number holds is the household's own."""
         for key in list(self.snapshots):
             if key == self.relay:
-                busy, unseen = self.held or self.pending is not None, self._a_close_unseen_at
+                busy = self.held or self.pending is not None
             elif key == self.raise_entity:
-                busy, unseen = self.raised or self.pending_b is not None, self._b_close_unseen_at
+                busy = self.raised or self.pending_b is not None
             else:
-                busy, unseen = False, None
-            if busy or (unseen is not None and now - unseen <= OWN_WINDOW):
+                busy = False
+            if busy or key in self.late or key in self.opened:
                 continue
             del self.snapshots[key]
             self._renewed_at.pop(key, None)
@@ -1154,6 +1533,9 @@ class HeatControl:
         if state is None or (found is None and not (volatile and state.state == "unknown")):
             return "offset_unreadable"
         brand = None if known is None else known[0]
+        if not volatile and self._offset_new is not None:
+            # It just changed and has not stood yet (`_track_home`): one odd reading is nothing to move from.
+            return "offset_unsettled"
         if not volatile and not paths.found_fits(brand, found):
             # Thermia's comfort wheel outside the integration's own range, or not a whole step: no start.
             return "offset_out_of_range"
@@ -1200,6 +1582,11 @@ class HeatControl:
         """The household's own value of a stored offset, as kept in the site's entry (`CONF_HEAT_OFFSET_HOME`)."""
         entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
         kept = None if entry is None else entry.data.get(CONF_HEAT_OFFSET_HOME)
+        if entity_id in self._home_moves:
+            # Still another entity's value there (`_move_homes`).
+            return None
+        if entity_id in self._home_moves.values():
+            entity_id = next(old for old, new in self._home_moves.items() if new == entity_id)
         value = kept.get(entity_id) if isinstance(kept, dict) else None
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             return None
@@ -1222,26 +1609,25 @@ class HeatControl:
                 return True
         return any(paths.entity_of(key) == entity_id for key in self.snapshots)
 
-    def _safe_track_home(self) -> None:
-        try:
-            self._track_home(self.shadow.config())
-        except Exception:  # noqa: BLE001 - the bound falls back to the plan's -3..+3
-            _LOGGER.warning("SpotNav heat control: the offset's own value could not be kept", exc_info=True)
+    def _safe_track_home(self, now: datetime) -> None:
+        # Where it fails the bound falls back to the plan's -3..+3.
+        self._guarded("keeping the offset's own value", lambda: self._track_home(self.shadow.config(), now))
 
-    def _track_home(self, config: HeatConfig) -> None:
+    def _track_home(self, config: HeatConfig, now: datetime) -> None:
         """Keep the stored offset's own value (the household's, in the site's entry, so a lost or old store still
         knows it): taken when the path is first seen, and again only when the offset changes between two readings
-        while SpotNav holds nothing on it. A value that differs from it without such a change (after a lost store
+        while SpotNav holds nothing on it and the new value then stands for `FOREIGN_CONFIRM` (one odd reading is no
+        change of the household's). A value that differs from it without such a change (after a lost store
         left a lowering standing, or a change while Home Assistant was down) is never taken as the household's and
         never written back by itself: the card's line asks (`offset_home`), and clears once the two agree."""
         entity_id = self._stored_offset(config)
         if entity_id is None:
-            self.offset_home = None
+            self.offset_home = self._offset_new = None
             self._offset_seen.clear()
             return
         if self._offset_busy(entity_id):
             # What it reads now is SpotNav's (or may be): no change of the household's can be told from it.
-            self.offset_home = None
+            self.offset_home = self._offset_new = None
             self._offset_seen.pop(entity_id, None)
             return
         state = self.hass.states.get(entity_id)
@@ -1251,12 +1637,25 @@ class HeatControl:
         seen = self._offset_seen.get(entity_id)
         self._offset_seen = {entity_id: value}
         home = self.home_value(entity_id)
-        if home is None or (seen is not None and not paths.same(seen, value)):
-            if home is None or not paths.same(home, value):
+        if home is None:
+            self._set_home(entity_id, value)
+            self.offset_home = self._offset_new = None
+            return
+        if paths.same(value, home):
+            self.offset_home = self._offset_new = None
+            return
+        if seen is not None and not paths.same(seen, value):
+            self._offset_new = (value, now)
+        new = self._offset_new
+        if new is not None and paths.same(new[0], value):
+            # Changed while SpotNav watched: the household's own once it has stood, and no question meanwhile.
+            if now - new[1] >= FOREIGN_CONFIRM:
                 self._set_home(entity_id, value)
+                self._offset_new = None
             self.offset_home = None
             return
-        self.offset_home = None if paths.same(value, home) else {"entity_id": entity_id, "value": value, "home": home}
+        self._offset_new = None
+        self.offset_home = {"entity_id": entity_id, "value": value, "home": home}
 
     async def async_offset_home(self, choice: str) -> str | None:
         """The person's answer to the offset's line: `restore` writes the household's own value back, `keep` takes
@@ -1288,7 +1687,7 @@ class HeatControl:
             self._save()
         # Read again at the next look: the line clears once the offset reads its own value.
         self._offset_seen.pop(entity_id, None)
-        self._track_home(self.shadow.config())
+        self._track_home(self.shadow.config(), now)
         return None
 
     def _blocker(self, config: HeatConfig, relay: str) -> str | None:
@@ -1720,7 +2119,14 @@ class HeatControl:
             if not self._b_clear(now):
                 self._log_wait(now, "close_waits_for_b", why)
                 return
-        if not closed and self._retry_open_at is not None and now < self._retry_open_at:
+        if not closed and self._theirs(relay):
+            # The offset reads someone else's value: it stands, and SpotNav holds nothing on it any more.
+            self._log(now, "open_left", why=why)
+            self.pending = None
+            self._end_lowering(now)
+            self.opened[relay] = now
+            return
+        if not closed and ((self._retry_open_at is not None and now < self._retry_open_at) or self._open_waits(relay, self._open_failures, now)):
             return
         if closed and self._spaced(relay, closed, now):
             # A stored offset moved within the write spacing: the closing waits for a later look.
@@ -1736,6 +2142,9 @@ class HeatControl:
         if closed:
             self.held, self.held_since = True, now
             self.lowerings.append([now, None])
+            # It may land late until it has read closed (`late`).
+            late_before = self.late.get(relay)
+            self.late[relay] = Late(now)
             # Kept before the closing goes out: a crash right after it still knows SpotNav holds A (opened at the
             # next start, an offset put back to the value found); B is read again after the wait.
             if not await self._async_save_now() or not self._b_clear(now):
@@ -1744,6 +2153,7 @@ class HeatControl:
                 self.held, self.held_since = False, None
                 self.lowerings.pop()
                 self.snapshots.pop(relay, None)
+                self._late_back(relay, late_before)
                 self._log(now, "close_not_written", why=why)
                 self._save()
                 return
@@ -1751,7 +2161,7 @@ class HeatControl:
         self._waits.pop("close_waits_for_spacing", None)
         if closed:
             self._own_reopen_at = None
-            self._a_close_unseen_at = now
+            self._reopens.pop(relay, None)
         self._log(now, "close" if closed else "open", why=why)
         self._moved(relay, closed, now)
         self._save()
@@ -1779,25 +2189,25 @@ class HeatControl:
         if self._is_stored_offset(key):
             self.offset_moves.append((now, paths.move_direction(paths.parse(key)[2], closed)))
 
-    def _own_late(self, now: datetime) -> bool:
-        """Whether a closed reading now is SpotNav's own closing read late (see `OWN_WINDOW`), not opened yet."""
-        return (
-            self._own_reopen_at is None
-            and self._a_close_unseen_at is not None
-            and now - self._a_close_unseen_at <= OWN_WINDOW
-        )
+    def _late_back(self, key: str, before: Late | None) -> None:
+        """A closing that was not written after all: what may still land on its contact is as before it."""
+        if before is None:
+            self.late.pop(key, None)
+        else:
+            self.late[key] = before
 
     def _confirm(self, pending: Pending, now: datetime) -> None:
         self.pending = None
         self._expect = pending.closed
-        if pending.closed:
-            self._a_close_unseen_at = None
+        if pending.closed and self.relay is not None:
+            self.late.pop(self.relay, None)
         if not pending.closed:
             self._end_lowering(pending.at)
             self._retry_open_at = None
             self._open_failures = 0
             if self.relay is not None:
                 self._open_since[self.relay] = now
+                self.opened[self.relay] = pending.at
 
     def _end_lowering(self, at: datetime) -> None:
         if self.held:
@@ -1818,7 +2228,7 @@ class HeatControl:
         self._set(STATE_WAITING, self.paused_reason)
         if pending is not None and not pending.closed:
             self._open_failures += 1
-            self._retry_open_at = now + RETRY_OPEN
+            self._retry_open_at = now + self._retry_after(self.relay, self._open_failures)
         elif self.held and self.relay is not None:
             # A closing not seen may still take: opened all the same (the fail-safe); one that reads open is owed
             # nothing more.
@@ -1883,29 +2293,23 @@ class HeatControl:
 
     def _a_clear(self, now: datetime) -> bool:
         """Whether B may close: A has read open for `DEAD_TIME`, SpotNav does not hold it, nothing is pending on it,
-        and no closing of A that never read closed was written within `OWN_WINDOW` (it could still take late)."""
-        if self._a_close_unseen_at is not None:
-            if now - self._a_close_unseen_at <= OWN_WINDOW:
-                return False
-            self._a_close_unseen_at = None
+        and no closing of A may still land (`late`)."""
+        if self.relay in self.late or self._unsettled(self.relay):
+            return False
         return self.relay is not None and not self.held and self.pending is None and self._open_long_enough(self.relay, now)
 
     def _b_clear(self, now: datetime) -> bool:
         """Whether A may close: B is open (`_b_open`) and has read open for `DEAD_TIME`."""
-        if not self._b_open(now):
+        if not self._b_open(now) or self._unsettled(self.raise_entity):
             return False
         b = raise_entity(self.shadow.config())
         return b is None or self._open_long_enough(b, now)
 
     def _b_open(self, now: datetime) -> bool:
-        """SpotNav holds no B and nothing is pending on it, the chosen B (if any) reads open, and no closing of B that
-        never read closed was written within `OWN_WINDOW` (it could still take late)."""
-        if self.raised or self.pending_b is not None:
+        """SpotNav holds no B and nothing is pending on it, the chosen B (if any) reads open, and no closing of B may
+        still land (`late`)."""
+        if self.raised or self.pending_b is not None or self.raise_entity in self.late:
             return False
-        if self._b_close_unseen_at is not None:
-            if now - self._b_close_unseen_at <= OWN_WINDOW:
-                return False
-            self._b_close_unseen_at = None
         b = raise_entity(self.shadow.config())
         return b is None or self._read(b) is False
 
@@ -1923,6 +2327,8 @@ class HeatControl:
                 self._log(now, "raise_let_go", relay=old)
                 self.pending_b = None
                 await self._async_fallback_off(now, "let_go")
+                if self._gone(old):
+                    self.late[old] = Late(now)
                 self._end_raise(now)
             if self.raised:
                 if self.pending_b is None or now - self.pending_b.at > READ_BACK or self.pending_b.closed:
@@ -1949,6 +2355,12 @@ class HeatControl:
             self.raise_decision = None
             return
         read = self._read(b)
+        if read != self._b_read:
+            # B's reading came back or changed: whatever kept its opening from taking may be over, so the next
+            # opening is not held back by the tries before.
+            self._b_read, self._b_retry_open_at = read, None
+            if self.pending_b is None:
+                self._b_open_failures = 0
         if self.pending_b is not None:
             if read == self.pending_b.closed:
                 self._confirm_b(self.pending_b, now)
@@ -1976,7 +2388,17 @@ class HeatControl:
                 await self._async_write_b(False, now, why="restart")
                 self.raise_decision = Decision(False, "restart")
                 return
-            self._end_raise(now)
+            if self.raised and self.raised_since is not None and paths.parse(b)[1] != paths.KIND_MODE:
+                # As for A: it reads open, but SpotNav never saw an opening of its own take; one is sent.
+                self._b_retry_open_at = None
+                self.opened[b] = now
+                paused = (self.raise_paused_until, self.raise_paused_reason)
+                await self._async_write_b(False, now, why="restart")
+                if self.raised:
+                    self.raise_paused_until, self.raise_paused_reason = paused
+            if self.raised:
+                self.pending_b, self._b_retry_open_at = None, None
+                self._end_raise(now)
             self._reopen_b = False
         # Never fight another writer: B opened by someone else while SpotNav held it (read on looks a minute apart).
         if self.raised and self.pending_b is None and read is False:
@@ -1999,15 +2421,15 @@ class HeatControl:
             await self._async_release_b(now, RAISE_INTERLOCK)
             return
         if not self.raised and self.pending_b is None and read is True:
-            unseen = self._b_close_unseen_at
-            if self._b_own_reopen_at is None and unseen is not None and now - unseen <= OWN_WINDOW:
-                # SpotNav's own closing read late or bounced: its own, opened once.
-                self._log(now, "own_late_close_b")
-                self._b_own_reopen_at = now
+            own = self._own_closing(b)
+            if own is not None:
+                # SpotNav's own closing landed late, or its opening was lost: its own, opened (tried again as any
+                # opening of B).
+                self._log(now, f"{own}_b")
                 self.raised, self.raised_since = True, now
                 self.raisings.append([now, None])
-                await self._async_write_b(False, now, why="own_late_close")
-                self.raise_decision = Decision(False, "own_late_close")
+                await self._async_write_b(False, now, why=own)
+                self.raise_decision = Decision(False, own)
                 return
             # Closed by someone else: never taken over (A's safety reason `sg_ready_b` keeps A open).
             self.raise_decision = Decision(False, SAFETY_SG_READY_B)
@@ -2102,7 +2524,13 @@ class HeatControl:
         if closed and not self._a_clear(now):
             self._log_wait(now, "raise_waits_for_a", why)
             return
-        if not closed and self._b_retry_open_at is not None and now < self._b_retry_open_at:
+        if not closed and self._theirs(b):
+            self._log(now, "raise_end_left", why=why)
+            self.pending_b = None
+            self._end_raise(now)
+            self.opened[b] = now
+            return
+        if not closed and ((self._b_retry_open_at is not None and now < self._b_retry_open_at) or self._open_waits(b, self._b_open_failures, now)):
             return
         if closed and self._spaced(b, closed, now):
             self._log_wait(now, "raise_waits_for_spacing", why)
@@ -2112,10 +2540,14 @@ class HeatControl:
             return
         self.pending_b = Pending(closed, now)
         day = self._day(now)
-        self.writes[day] = self.writes.get(day, 0) + 1
+        if closed or not self._b_open_failures:
+            # (An opening tried again is not counted: the day's writes are what A's lowering may use.)
+            self.writes[day] = self.writes.get(day, 0) + 1
         if closed:
             self.raised, self.raised_since = True, now
             self.raisings.append([now, None])
+            late_before = self.late.get(b)
+            self.late[b] = Late(now)
             # Kept before the closing goes out (see `_async_write`); A is read again after the wait.
             if not await self._async_save_now() or not self._a_clear(now):
                 self.pending_b = None
@@ -2123,14 +2555,14 @@ class HeatControl:
                 self.raised, self.raised_since = False, None
                 self.raisings.pop()
                 self.snapshots.pop(b, None)
+                self._late_back(b, late_before)
                 self._log(now, "raise_not_written", why=why)
                 self._save()
                 return
         self._waits.pop("raise_waits_for_a", None)
         self._waits.pop("raise_waits_for_spacing", None)
         if closed:
-            self._b_own_reopen_at = None
-            self._b_close_unseen_at = now
+            self._reopens.pop(b, None)
         self._log(now, "raise" if closed else "raise_end", why=why)
         self._moved(b, closed, now)
         self._save()
@@ -2146,7 +2578,8 @@ class HeatControl:
     def _confirm_b(self, pending: Pending, now: datetime) -> None:
         self.pending_b = None
         if pending.closed:
-            self._b_close_unseen_at = None
+            if self.raise_entity is not None:
+                self.late.pop(self.raise_entity, None)
             self.raise_check.begin(pending.at, [sample for _moment, sample in self._recent])
         else:
             self._end_raise(pending.at)
@@ -2154,6 +2587,7 @@ class HeatControl:
             self._b_open_failures = 0
             if self.raise_entity is not None:
                 self._open_since[self.raise_entity] = now
+                self.opened[self.raise_entity] = pending.at
 
     def _end_raise(self, at: datetime) -> None:
         if self.raised:
@@ -2177,7 +2611,7 @@ class HeatControl:
         self._pause_raise(now, WAIT_NO_READ_BACK)
         if pending is not None and not pending.closed:
             self._b_open_failures += 1
-            self._b_retry_open_at = now + RETRY_OPEN
+            self._b_retry_open_at = now + self._retry_after(self.raise_entity, self._b_open_failures, b=True)
         elif self.raised and self.raise_entity is not None:
             await self._async_write_b(False, now, why=why)
             if self.raised and self._read(self.raise_entity) is False:
@@ -2195,8 +2629,10 @@ class HeatControl:
         if self.pending_b is not None and not self.pending_b.closed:
             if now - self.pending_b.at <= READ_BACK:
                 return
+            # Not read back: tried again as after any opening of B that failed (`_async_failed_b`), ever more seldom.
             self._b_open_failures += 1
             self.pending_b = None
+            self._b_retry_open_at = now + self._retry_after(self.raise_entity, self._b_open_failures, b=True)
         await self._async_write_b(False, now, why=why)
 
     def _pause_raise(self, now: datetime, reason: str) -> None:

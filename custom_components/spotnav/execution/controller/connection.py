@@ -161,6 +161,8 @@ class Connection(ChargerHost):
             self._first_known_connected_at = dt_util.utcnow()
         elif not connected:
             self._first_known_connected_at = None
+        # A new plug-in, or the car gone: a start held for an unwritten current is said again when it comes.
+        self._start_unwritten_told = False
         if not connected:
             # The car the target stopped for left (or, after a restart, left while nobody looked).
             self._end_target_stop(LAPSE_UNPLUGGED)

@@ -370,8 +370,10 @@ async def test_the_sg_ready_api_goes_through_normal_and_never_writes_the_forced_
     await _look(control, now + H, {0: "lower", 1: "lower"})
     assert pump.written(MODE) == [2.0, 1.0]
     await _look(control, now + H + 5 * SEC, {0: "lower", 1: "lower"})
+    await _look(control, now + H + 5 * MIN, {0: "lower", 1: "lower"})
     assert pump.written(MODE) == [2.0, 1.0]
-    await _look(control, now + H + 30 * SEC, {0: "lower", 1: "lower"})
+    # (And once the minutes in which the raise's end may have been lost are over, since 2026-11-29.)
+    await _look(control, now + H + 5 * MIN + 30 * SEC, {0: "lower", 1: "lower"})
     assert pump.written(MODE) == [2.0, 1.0, 0.0]
     await _look(control, now + 3 * H, {})
     assert pump.written(MODE) == [2.0, 1.0, 0.0, 1.0]
@@ -382,8 +384,9 @@ async def test_a_block_ending_into_a_raise_writes_normal_first(hass: HomeAssista
     await _look(control, now)
     await _look(control, now + H, {0: "preheat"})
     await _look(control, now + H + 5 * SEC, {0: "preheat"})
+    await _look(control, now + H + 5 * MIN, {0: "preheat"})
     assert pump.written(MODE) == [0.0, 1.0]
-    await _look(control, now + H + 30 * SEC, {0: "preheat"})
+    await _look(control, now + H + 5 * MIN + 30 * SEC, {0: "preheat"})
     await _look(control, now + 2 * H, {})
     values = pump.written(MODE)
     assert values == [0.0, 1.0, 2.0, 1.0] and paths.MODE_FORCED not in values
@@ -529,7 +532,7 @@ async def test_ctcs_offset_is_lowered_renewed_and_released(hass: HomeAssistant, 
     # The hand-back is the release: the entity holds nothing again.
     await _look(control, now + 2 * H, {})
     assert pump.calls[-1] == (CTC, 0.0) and pump.value(CTC) == "unknown" and not control.held
-    await _look(control, now + 2 * H + 3 * MIN, {})
+    await _look(control, now + 2 * H + 6 * MIN, {})
     assert pump.calls[-1] == (CTC, 0.0) and CTC_A not in control.snapshots
     assert control.diagnostics()["writes"]["class"] == "setpoint"
 
@@ -584,7 +587,8 @@ async def test_home_assistants_restart_finds_ctcs_override_gone(hass: HomeAssist
     fresh.checks[CTC_A] = {"result": "passed"}
     assert fresh.held
     await _look(fresh, now + 5 * MIN, {})
-    assert not fresh.held and pump.calls == [(CTC, -3.0)]
+    # The release is written all the same (since 2026-11-29: the first reading after a start may be an old one).
+    assert not fresh.held and pump.calls == [(CTC, -3.0), (CTC, 0.0)] and pump.value(CTC) == "unknown"
 
 
 # ------------------------------------------------------------------------------------------------ NIBE's stored offset
@@ -794,6 +798,9 @@ async def test_an_offset_changed_by_hand_while_spotnav_holds_nothing_is_the_hous
     await _look(control, now)
     hass.states.async_set(NIBE, "1", dict(hass.states.get(NIBE).attributes))  # type: ignore[union-attr]
     await _look(control, now + MIN)
+    # Once it has stood for a minute (one odd reading is no change), and no question meanwhile.
+    assert _homes(hass, site) == {NIBE: -1.0} and control.offset_home is None
+    await _look(control, now + 2 * MIN)
     assert _homes(hass, site) == {NIBE: 1.0} and control.offset_home is None and pump.calls == []
 
 

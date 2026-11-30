@@ -340,6 +340,7 @@ class Regulation(_Host):
                 phase_basis=basis,
                 switch_only=switch_only,
                 write_margin_a=0.0 if switch_only else self._write_margin_a(charger_controller),
+                known_idle=self._known_idle(charger_entry_id, charger_controller, measured),
             )
             requests.append(request)
         latest: SiteCapacityResult | None = getattr(self, "result", None)

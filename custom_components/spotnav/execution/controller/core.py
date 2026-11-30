@@ -381,6 +381,10 @@ class ChargingController(
         # what that start's result says (`balancing_held`), read where the start returns. Not ownership: an
         # observation of the start itself, so it reads the same whether or not the core keeps load balancing's memory.
         self._start_held_back = False
+        # Whether that hold was for a current that could not be written (`_hold_start_unlimited`), and whether it has
+        # been said since a start last went out: the regulator's resume backs off on the first, the log on the second.
+        self._start_unwritten = False
+        self._start_unwritten_told = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.
         self._start_sent_at: datetime | None = None

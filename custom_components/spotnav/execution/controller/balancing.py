@@ -5,6 +5,7 @@ off."""
 from __future__ import annotations
 
 import asyncio
+import math
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -115,6 +116,12 @@ class Balancing(ChargerHost):
         """Whether the last start was held back by load balancing for want of room below the floor (it waits for
         the regulator's resume), read where that start returned `False`: the start's own outcome, not the memory."""
         return self._start_held_back
+
+    @property
+    def start_held_unwritten(self) -> bool:
+        """Whether the last start was held back because its current could not be written and the charger carries more
+        than the site allows (`_hold_start_unlimited`), read where that start returned `False`."""
+        return self._start_held_back and self._start_unwritten
 
     @property
     def paused_by_balancing(self) -> bool:
@@ -228,6 +235,25 @@ class Balancing(ChargerHost):
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
         return await self._regulated_stop("safety_stop", cause=outcome)
+
+    def reports_lowering(self, amps: float) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken (`CurrentPath.reports_lowering`)."""
+        return self.adapter.current.reports_lowering(int(math.floor(amps + 1e-9)))
+
+    async def async_carried_a(self) -> float | None:
+        """The highest current the charger may carry now, read from it (`_async_known_carried_a`: a few seconds at
+        most); `None` when it cannot say. For the site, where it has nothing on record of its own (a restart)."""
+        return await self._async_known_carried_a()
+
+    async def async_stop_refused_lowering(self, cause: str) -> RegulatedWrite:
+        """Stop the charge as a refused lowering the fuse needs is stopped (`safety_stop`), on the site's word: it
+        sees what this charger's write path cannot. A lowering the charger reports as taken while the car goes on
+        drawing above it, with the site still over the limit; or a charger whose own reading cannot be used, at its
+        minimum with the site still over. `cause` names which, for the log. The core holds the charge back for the
+        regulator's resume, as after any safety stop."""
+        if self._shut_down:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        return await self._regulated_stop("safety_stop", cause=cause)
 
     async def _async_known_carried_a(self) -> float | None:
         """The highest current the charger may carry, for a refused lowering the fuse needs; `None` when unknown.

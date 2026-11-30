@@ -999,6 +999,10 @@
     "single_phase_site_charger_on_several_phases": {
       "title": "{site} on määritetty yksivaiheiseksi, mutta laturi ottaa virtaa usealta vaiheelta",
       "description": "**{site}** on määritetty yksivaiheiseksi (vain L1), mutta laitteen **{charger}** mitataan ottavan virtaa useammalta kuin yhdeltä vaiheelta. Talossa on silloin vaiheita, joita SpotNav ei valvo, joten SpotNav on lakannut säätämästä tätä kohdetta: sen laturit pidetään pienimmällä virrallaan, eivätkä kotiakku ja muut kuormat saa mitään verkosta. Jos talossa on kolme vaihetta: avaa kohteen asetukset SpotNav-kortista ja lisää mittarin anturit vaiheille L2 ja L3. Jos talossa on todella yksi vaihe: laturin mitattu virta on väärä vaiheilla L2 ja L3, korjaa se laturin kytkennässä kohteen asetuksissa. Tämä ilmoitus poistuu itsestään, kun se on tehty."
+    },
+    "charger_current_unread": {
+      "title": "Laturin {charger} virtaa ei voi lukea",
+      "description": "SpotNav ei voi lukea, paljonko **{charger}** ottaa virtaa: virta-anturi ei anna käyttökelpoista arvoa ({sensor}). Kuormanhallinta ei voi sillä välin säätää laturia. Jos pääsulake ylikuormittuu, laturi lasketaan pienimmälle virralleen ja keskeytetään, jos se ei riitä. Sen jälkeen se pysyy pienimmällä virrallaan tai keskeytettynä, ja keskeytetty lataus jatkuu, kun koko sen pyytämälle virralle on tilaa. Tarkista, että anturin integraatio on käynnissä, tai valitse laturin virralle toinen anturi kohteen asetuksista SpotNav-kortissa. Tämä viesti poistuu itsestään, kun anturi lukee taas, ja viimeistään kun auto irrotetaan."
     }
   },
   "exceptions": {

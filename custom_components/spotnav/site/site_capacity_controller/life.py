@@ -44,6 +44,8 @@ class Life(_Host):
         """
         # Before the first recompute: an issue a reload left standing is this run's to keep or delete.
         self._adopt_phase_conflict_issue()
+        # A notice of a charger's unreadable current that a run before this one left: its charge is not remembered.
+        self._clear_unread_issues(left_over=True)
         self._recompute()
         self._timer_cancel = async_track_time_interval(
             self.hass,
@@ -175,6 +177,7 @@ class Life(_Host):
         chargers' start caps stay until the hand-back has ended (`release_start_caps`)."""
         self._closed = True
         self._cancel_probe_timer()
+        self._clear_unread_issues()
         for name in ("_history_cancel", "_phase_peaks_cancel", "_timer_cancel", "_state_listener_cancel",
                      "_report_listener_cancel"):
             cancel = getattr(self, name)

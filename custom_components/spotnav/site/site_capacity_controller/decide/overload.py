@@ -23,14 +23,165 @@ from .reasons import (
     REASON_CHARGER_MEASUREMENT_UNUSABLE,
     REASON_MAGNITUDE_LOWERING,
     REASON_MAGNITUDE_RAISE,
+    REASON_UNREAD_LOWERING,
 )
 
 
 def is_must_lower(decision: RegulatorDecision) -> bool:
-    """Whether `decision` lowers a charger for an overload: an import overload (`is_import_overload`), or one by |I|
-    where the direction is not known (`REASON_MAGNITUDE_LOWERING`). Neither is held by anything that is not about
-    safety; both are re-checked on the fresh reading before they are written."""
-    return is_import_overload(decision) or decision.reason == REASON_MAGNITUDE_LOWERING
+    """Whether `decision` lowers a charger for an overload: an import overload (`is_import_overload`), one by |I|
+    where the direction is not known (`REASON_MAGNITUDE_LOWERING`), or the lowering to its minimum of a charger whose
+    own reading cannot be used (`REASON_UNREAD_LOWERING`). None is held by anything that is not about safety; all are
+    re-checked on the fresh reading before they are written."""
+    return is_import_overload(decision) or decision.reason in (REASON_MAGNITUDE_LOWERING, REASON_UNREAD_LOWERING)
+
+
+def known_idle(
+    *,
+    start_pending: bool,
+    last_draw: tuple[float, float] | None,
+    charge_since: float | None,
+    drawing_from_a: float,
+    settled_s: float,
+) -> bool:
+    """Whether a charger whose own reading cannot be used is known to draw nothing (`ChargerRequest.known_idle`): no
+    start of ours is on its way, and its last usable reading (`last_draw`: its highest phase and when that was read)
+    showed less than `drawing_from_a`, on a reading taken `settled_s` or more into its charge (`charge_since`, `None`
+    with no charge running). An OCPP charge point sends no meter values while no transaction runs, so its reading
+    stands at 0 A, unreported; a reading from before the charge began, or from its first moments, says nothing of a
+    car that started to draw since. Nothing known is never idle."""
+    if start_pending or last_draw is None:
+        return False
+    amps, read_at = last_draw
+    return amps < drawing_from_a and (charge_since is None or read_at >= charge_since + settled_s)
+
+
+def unread_still_over(
+    *,
+    lowered_at: float | None,
+    site_changed_at: float | None,
+    site_reported_at: float | None,
+    still_over_s: float,
+    unchanged_s: float,
+) -> bool:
+    """Whether the minimum has not ended the overload of a charger whose own reading cannot be used. The site's
+    reading that still shows it is new, its value changed `still_over_s` or more after the charger was at its minimum
+    (`lowered_at`); or, on a meter that shows the very same value all along (a coarse one at a steady load), it was
+    reported again `unchanged_s` or more after: a value only reported again may be a cached one, so it is given the
+    longer time, never no end. Never with both times unknown. Epoch seconds."""
+    if lowered_at is None:
+        return False
+    if site_changed_at is not None and site_changed_at >= lowered_at + still_over_s:
+        return True
+    return site_reported_at is not None and site_reported_at >= lowered_at + unchanged_s
+
+
+def unread_over_phases(
+    decision: RegulatorDecision,
+    measured_margin_a: Mapping[PhaseName, float | None],
+    direction_source: Mapping[PhaseName, object],
+    signed_active_power_w: Mapping[PhaseName, float | None],
+) -> list[PhaseName]:
+    """The phases of an unread lowering's basis still over the limit on the fresh reading, counted as the decision
+    counted them (`regulator.unread_lowering`): where the direction is not known (`decision.overload` false), never a
+    phase known now to export."""
+    over: list[PhaseName] = []
+    for phase in decision.basis:
+        margin = measured_margin_a.get(phase)
+        if margin is None or margin >= 0.0:
+            continue
+        exporting = bool(direction_source.get(phase)) and (signed_active_power_w.get(phase) or 0.0) < 0.0
+        if decision.overload or not exporting:
+            over.append(phase)
+    return over
+
+
+def unread_fits_export(
+    decision: RegulatorDecision, measured_margin_a: Mapping[PhaseName, float | None], added_a: float
+) -> bool:
+    """Whether taking `added_a` off a charger whose own reading cannot be used overloads no phase that nets to export:
+    each such phase of the decision's basis has that much room. For the step to the minimum `added_a` is what was
+    written less the minimum (all it asks for less the minimum where nothing was written); for the stop of a charger
+    written its minimum it is that minimum, the most the stop can still take off."""
+    for phase, basis in decision.basis.items():
+        if basis.direction != "net_export":
+            continue
+        margin = measured_margin_a.get(phase)
+        if margin is None or margin < added_a:
+            return False
+    return True
+
+
+def unread_step_a(
+    decision: RegulatorDecision,
+    measured_margin_a: Mapping[PhaseName, float | None],
+    *,
+    from_a: float,
+    minimum_a: float,
+) -> float | None:
+    """What the step toward the minimum of a charger whose own reading cannot be used is written as: the minimum, or,
+    where a phase that nets to export has less room than that step takes off, as far down as that room allows (whole
+    amps, never below the minimum); `None` where it allows no amp at all, or its room is not known. The next pass
+    steps again from what was written."""
+    rooms = [measured_margin_a.get(phase) for phase, basis in decision.basis.items() if basis.direction == "net_export"]
+    if any(room is None for room in rooms):
+        return None
+    room = min((room for room in rooms if room is not None), default=None)
+    if room is None or from_a - room <= minimum_a:
+        return minimum_a
+    setpoint = float(math.ceil(from_a - max(0.0, room) - 1e-9))
+    return setpoint if setpoint < from_a else None
+
+
+@dataclass(frozen=True, slots=True)
+class DrawnAbove:
+    """A charger seen drawing a step or more above what was written to it, in an overload: since when it has been
+    asked to come down (`since`), what it read then and when that was read, and when it was last seen so."""
+
+    since: float
+    reading_a: float
+    read_at: float | None
+    seen_at: float
+
+
+def drawn_above_written(
+    *,
+    seen: DrawnAbove | None,
+    now: float,
+    written_a: float | None,
+    measured_a: float | None,
+    charger_read_at: float | None,
+    site_read_at: float | None,
+    step_a: float,
+    falling_a: float,
+    catch_up_s: float,
+    still_over_s: float,
+    forget_s: float,
+) -> tuple[DrawnAbove | None, bool]:
+    """Whether a charger that reports its lowered limit as taken goes on drawing above it (a charge point that stores
+    a limit without applying it, a car that ignores the pilot): what to remember, and whether the lowering counts as
+    refused (the charge is then stopped).
+
+    `measured_a` is the charger's highest own reading and `charger_read_at` when its value last changed (a value
+    only reported again says nothing new of the car); `written_a` what was last written. Reading less than `step_a` above that, the charger follows: nothing is remembered. Otherwise the
+    wait runs from the pass that first saw it so (the lowering is written again there, `step_start`), and it is refused
+    once a reading of the charger taken `catch_up_s` or more after that still shows it, on a site reading taken
+    `still_over_s` or more after it that is still over. A reading `falling_a` or more below the one the wait began
+    on is a car on its way down: the wait begins anew from it. So does one not seen so for `forget_s`: that was
+    another overload. Never on a reading from before the wait began, or with an unknown time. Epoch seconds."""
+    if written_a is None or measured_a is None or measured_a < written_a + step_a:
+        return None, False
+    if seen is None or now - seen.seen_at > forget_s:
+        return DrawnAbove(now, measured_a, charger_read_at, now), False
+    newer = charger_read_at is not None and (seen.read_at is None or charger_read_at > seen.read_at)
+    if newer and measured_a <= seen.reading_a - falling_a:
+        return DrawnAbove(now, measured_a, charger_read_at, now), False
+    refused = (
+        charger_read_at is not None
+        and charger_read_at >= seen.since + catch_up_s
+        and site_read_at is not None
+        and site_read_at >= seen.since + still_over_s
+    )
+    return replace(seen, seen_at=now), refused
 
 
 def forgets_pause(
@@ -108,7 +259,12 @@ def held_while_phases_settle(
 
 
 RouteByDecision = Literal[
-    "resume_direction_unknown", "resume_or_probe_unusable", "no_proposal", "magnitude_lowering", "magnitude_raise"
+    "resume_direction_unknown",
+    "resume_or_probe_unusable",
+    "no_proposal",
+    "magnitude_lowering",
+    "magnitude_raise",
+    "unread_lowering",
 ]
 
 
@@ -122,6 +278,8 @@ def route_by_decision(decision: RegulatorDecision, *, paused_by_balancing: bool)
         if decision.reason == REASON_CHARGER_MEASUREMENT_UNUSABLE and paused_by_balancing:
             return "resume_or_probe_unusable"
         return "no_proposal"
+    if decision.reason == REASON_UNREAD_LOWERING:
+        return "unread_lowering"
     if decision.reason == REASON_MAGNITUDE_LOWERING:
         return "magnitude_lowering"
     if decision.reason == REASON_MAGNITUDE_RAISE:
