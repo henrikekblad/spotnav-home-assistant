@@ -1,6 +1,6 @@
 {
  "deye": {
-  "fingerprint": "b657512b18e51d48",
+  "fingerprint": "6de5406f79417813",
   "parts": {
    "expiry/deye/-/balanced": "c3fe70cc7a5d54d4",
    "golden/deye/day_cap": "57967019d2f19edc",
@@ -16,18 +16,14 @@
    "golden/deye/start_discharge_house": "68c523212d4f3a6b",
    "golden/deye/start_hold": "263a034b6c8d034f",
    "golden/deye/write_drops": "8812ca79d764306a",
-   "golden/deye/write_raises": "8812ca79d764306a",
-   "golden/deye/write_raises_on_hand_back": "1e442aaaaca91f0f",
-   "golden/deye/write_times_out": "c20b47ef62c6132e",
    "recipe": "a719e49eae7e6349"
   },
   "recipe_rev": 1
  },
  "ecoflow": {
-  "fingerprint": "bd90cde608407e3d",
+  "fingerprint": "b86213786b805fd8",
   "parts": {
    "control_trace_brands/ecoflow/enter_and_stop": "80829da88fa84d71",
-   "control_trace_brands/ecoflow/failing_calls": "0873924ad3e9d003",
    "control_trace_brands/ecoflow/hardware_test": "d055ef689e8b79a4",
    "control_trace_brands/ecoflow/hardware_test_incomplete": "8de6bfc1a446447c",
    "control_trace_brands/ecoflow/hardware_test_stopped": "80829da88fa84d71",
@@ -54,15 +50,12 @@
    "golden/ecoflow/start_grid_charge": "b3ac7ab8a0a5c0f4",
    "golden/ecoflow/start_hold": "2f37b65df91f9043",
    "golden/ecoflow/write_drops": "abc446be0d5f3275",
-   "golden/ecoflow/write_raises": "abc446be0d5f3275",
-   "golden/ecoflow/write_raises_on_hand_back": "b3ac7ab8a0a5c0f4",
-   "golden/ecoflow/write_times_out": "c8ff41cd46bd2f99",
    "recipe": "a871b1712e6bfaea"
   },
   "recipe_rev": 1
  },
  "export:goodwe": {
-  "fingerprint": "7276425ea3e0c1a5",
+  "fingerprint": "47c4b1e45c06d076",
   "parts": {
    "expiry/goodwe/export": "b55fb8a6fa9dcb55",
    "golden/export_goodwe/day_cap": "792110c702922018",
@@ -74,15 +67,12 @@
    "golden/export_goodwe/restart_unread": "6878ad5883401543",
    "golden/export_goodwe/start_curtail_export": "6878ad5883401543",
    "golden/export_goodwe/write_drops": "c2e49be4373ddfa3",
-   "golden/export_goodwe/write_raises": "c2e49be4373ddfa3",
-   "golden/export_goodwe/write_raises_on_hand_back": "2487f72e98ee2c61",
-   "golden/export_goodwe/write_times_out": "fe8f214e13ea3507",
    "recipe": "10785e6337c20a60"
   },
   "recipe_rev": 1
  },
  "export:sigenergy": {
-  "fingerprint": "8b634ec3cafe5512",
+  "fingerprint": "9e6f94443a790a90",
   "parts": {
    "expiry/sigenergy/export": "7b8949012884e85e",
    "golden/export_sigenergy/day_cap": "d7fe53cf0bc312e8",
@@ -94,15 +84,12 @@
    "golden/export_sigenergy/restart_unread": "dcc7248685549e79",
    "golden/export_sigenergy/start_curtail_export": "8c68535b28d56f21",
    "golden/export_sigenergy/write_drops": "49c676489ffbdd86",
-   "golden/export_sigenergy/write_raises": "49c676489ffbdd86",
-   "golden/export_sigenergy/write_raises_on_hand_back": "dcc7248685549e79",
-   "golden/export_sigenergy/write_times_out": "3908191c57bf2f88",
    "recipe": "bd2a7af5f4cefc02"
   },
   "recipe_rev": 1
  },
  "export:solax": {
-  "fingerprint": "a297e153bd2f6c09",
+  "fingerprint": "1b94d8e8012305f3",
   "parts": {
    "expiry/solax/export": "7b8949012884e85e",
    "golden/export_solax/day_cap": "f4b95695bb231502",
@@ -114,15 +101,12 @@
    "golden/export_solax/restart_unread": "92340fb2a12b75b7",
    "golden/export_solax/start_curtail_export": "92340fb2a12b75b7",
    "golden/export_solax/write_drops": "2f09e96ca71a282b",
-   "golden/export_solax/write_raises": "2f09e96ca71a282b",
-   "golden/export_solax/write_raises_on_hand_back": "7873b81df89fc342",
-   "golden/export_solax/write_times_out": "83783993363580cd",
    "recipe": "4fd26b2ee2fd28fa"
   },
   "recipe_rev": 1
  },
  "export:solis": {
-  "fingerprint": "bac07cf7ec8b49d5",
+  "fingerprint": "5b304da30fa1ec29",
   "parts": {
    "expiry/solis/export": "b55fb8a6fa9dcb55",
    "golden/export_solis/day_cap": "59489d1019a66e1c",
@@ -134,15 +118,12 @@
    "golden/export_solis/restart_unread": "4960cb7a97829b10",
    "golden/export_solis/start_curtail_export": "4960cb7a97829b10",
    "golden/export_solis/write_drops": "d5bcb30aae6351cf",
-   "golden/export_solis/write_raises": "d5bcb30aae6351cf",
-   "golden/export_solis/write_raises_on_hand_back": "4fa0cd329cd0f9b3",
-   "golden/export_solis/write_times_out": "18d30584ebbf7719",
    "recipe": "f4f4dce20c181ef6"
   },
   "recipe_rev": 1
  },
  "export:sungrow": {
-  "fingerprint": "9006c830ce86edc3",
+  "fingerprint": "c94f1f75feb623a5",
   "parts": {
    "expiry/sungrow/export": "b55fb8a6fa9dcb55",
    "golden/export_sungrow/day_cap": "6d8be438b94b3022",
@@ -154,15 +135,12 @@
    "golden/export_sungrow/restart_unread": "037ab4d480ac521c",
    "golden/export_sungrow/start_curtail_export": "037ab4d480ac521c",
    "golden/export_sungrow/write_drops": "d813a9564459d311",
-   "golden/export_sungrow/write_raises": "d813a9564459d311",
-   "golden/export_sungrow/write_raises_on_hand_back": "f9f46d91bc40be20",
-   "golden/export_sungrow/write_times_out": "a4b124d759dbe0b1",
    "recipe": "ee06d1bc00d6bcc4"
   },
   "recipe_rev": 1
  },
  "export:victron": {
-  "fingerprint": "c1445706e798b6b7",
+  "fingerprint": "e99e9073f5923b29",
   "parts": {
    "expiry/victron/export": "7b8949012884e85e",
    "golden/export_victron/day_cap": "277eb3f31406f12c",
@@ -174,15 +152,12 @@
    "golden/export_victron/restart_unread": "a4cbda348bfc251a",
    "golden/export_victron/start_curtail_export": "a4cbda348bfc251a",
    "golden/export_victron/write_drops": "7794a44f0cf5e593",
-   "golden/export_victron/write_raises": "7794a44f0cf5e593",
-   "golden/export_victron/write_raises_on_hand_back": "f5f823673e756ed6",
-   "golden/export_victron/write_times_out": "5ef01e93a96e4998",
    "recipe": "fc35d64823159b84"
   },
   "recipe_rev": 1
  },
  "ferroamp": {
-  "fingerprint": "e47c812e82f2c027",
+  "fingerprint": "3758547cb1569731",
   "parts": {
    "expiry/ferroamp/charge_zero/balanced": "174706392d115459",
    "expiry/ferroamp/discharge_zero/balanced": "52747a0a6c78c7e2",
@@ -203,15 +178,12 @@
    "golden/ferroamp/start_hold_charge_zero": "4f8aef801ea44688",
    "golden/ferroamp/start_hold_discharge_zero": "aaf6e926f6fced76",
    "golden/ferroamp/write_drops": "0c5e97eeffe8af87",
-   "golden/ferroamp/write_raises": "0c5e97eeffe8af87",
-   "golden/ferroamp/write_raises_on_hand_back": "8c70bfc979a2153c",
-   "golden/ferroamp/write_times_out": "4c2802c68b14f4bd",
    "recipe": "8581b140f3916e7f"
   },
   "recipe_rev": 1
  },
  "foxess": {
-  "fingerprint": "df15e4bd429f084e",
+  "fingerprint": "1a77e70b88938763",
   "parts": {
    "expiry/foxess/-/balanced": "c3fe70cc7a5d54d4",
    "golden/foxess/day_cap": "4b78b3521bc33faa",
@@ -227,15 +199,12 @@
    "golden/foxess/start_discharge_house": "f2ab40e01efbebad",
    "golden/foxess/start_hold": "459993c3a4aa0243",
    "golden/foxess/write_drops": "bdfa1d47a4938ae5",
-   "golden/foxess/write_raises": "bdfa1d47a4938ae5",
-   "golden/foxess/write_raises_on_hand_back": "ce2bc881c1b0226e",
-   "golden/foxess/write_times_out": "1f0da506f2a6a7ed",
    "recipe": "d7bb274ae4e423f1"
   },
   "recipe_rev": 1
  },
  "fronius": {
-  "fingerprint": "44e0ea10257d4235",
+  "fingerprint": "32f6b7a5441ec1fb",
   "parts": {
    "expiry/fronius/-/balanced": "37f85c106f08e317",
    "golden/fronius/day_cap": "49c606812d52ca0d",
@@ -253,15 +222,12 @@
    "golden/fronius/start_grid_charge": "49c606812d52ca0d",
    "golden/fronius/start_hold": "138774a11dae9a5b",
    "golden/fronius/write_drops": "3d60b2eb78a553fd",
-   "golden/fronius/write_raises": "3d60b2eb78a553fd",
-   "golden/fronius/write_raises_on_hand_back": "53f30b56b430c4bf",
-   "golden/fronius/write_times_out": "6c6b6f9407a4811b",
    "recipe": "b08763626f85c378"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "goodwe": {
-  "fingerprint": "e174893374fc4eea",
+  "fingerprint": "f4edac063227178e",
   "parts": {
    "expiry/goodwe/-/balanced": "0e62c66ff48b7454",
    "golden/goodwe/day_cap": "ca1c17ec1904b725",
@@ -279,15 +245,12 @@
    "golden/goodwe/start_grid_charge": "ca1c17ec1904b725",
    "golden/goodwe/start_hold": "83182cfbbc947d1c",
    "golden/goodwe/write_drops": "8daa4265fdc0827a",
-   "golden/goodwe/write_raises": "8daa4265fdc0827a",
-   "golden/goodwe/write_raises_on_hand_back": "26552cabb8120a44",
-   "golden/goodwe/write_times_out": "581298a79e3de836",
    "recipe": "845e89480b45f75b"
   },
   "recipe_rev": 1
  },
  "huawei": {
-  "fingerprint": "d6cab3575b6cf780",
+  "fingerprint": "44fec50b3f50d921",
   "parts": {
    "expiry/huawei/-/balanced": "1bca51390e5914e5",
    "golden/huawei/day_cap": "d052e4b26f037497",
@@ -306,15 +269,12 @@
    "golden/huawei/start_grid_charge": "d052e4b26f037497",
    "golden/huawei/start_hold": "852f09a14c496cea",
    "golden/huawei/write_drops": "95e6cb753a51b15e",
-   "golden/huawei/write_raises": "95e6cb753a51b15e",
-   "golden/huawei/write_raises_on_hand_back": "01970030909cc3ee",
-   "golden/huawei/write_times_out": "831d9257f6c1a84d",
    "recipe": "59c6eca9736b88cb"
   },
   "recipe_rev": 1
  },
  "kostal": {
-  "fingerprint": "309164315a243336",
+  "fingerprint": "7e532d7aecb34be2",
   "parts": {
    "expiry/kostal/-/balanced": "cad3fef2c27e6949",
    "golden/kostal/day_cap": "3369936b8ebc0dec",
@@ -332,15 +292,12 @@
    "golden/kostal/start_grid_charge": "3369936b8ebc0dec",
    "golden/kostal/start_hold": "7362ec5014002e85",
    "golden/kostal/write_drops": "554a2bf4aad1193e",
-   "golden/kostal/write_raises": "554a2bf4aad1193e",
-   "golden/kostal/write_raises_on_hand_back": "ecdcc2edd93e7e0a",
-   "golden/kostal/write_times_out": "036bc0318ac17929",
    "recipe": "6e434ffa6fe8c808"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "marstek": {
-  "fingerprint": "130d0418ffbfb2e2",
+  "fingerprint": "bbf99774f490e4d0",
   "parts": {
    "expiry/marstek/-/balanced": "8c00907564557a4d",
    "golden/marstek/day_cap": "81f6845472dce132",
@@ -358,18 +315,14 @@
    "golden/marstek/start_grid_charge": "81f6845472dce132",
    "golden/marstek/start_hold": "d2abfcd336e23da2",
    "golden/marstek/write_drops": "d5655560cab7f9cd",
-   "golden/marstek/write_raises": "d5655560cab7f9cd",
-   "golden/marstek/write_raises_on_hand_back": "691c0a1b777c8669",
-   "golden/marstek/write_times_out": "f3f43ee4a1041583",
    "recipe": "13072da8da1431ee"
   },
   "recipe_rev": 1
  },
  "sigenergy": {
-  "fingerprint": "4105b8d14b1fd7b2",
+  "fingerprint": "35295b4906db617c",
   "parts": {
    "control_trace/enter_and_stop": "2592c9ef085889c9",
-   "control_trace/failing_calls": "1b9bb322f7e27007",
    "control_trace/options_changed": "2592c9ef085889c9",
    "control_trace/removed_site": "b4d8a26fa9e66595",
    "control_trace/stored_start": "b4d8a26fa9e66595",
@@ -397,15 +350,12 @@
    "golden/sigenergy/start_grid_charge": "0a554754cc898be6",
    "golden/sigenergy/start_hold": "17b50058c9dbe2fd",
    "golden/sigenergy/write_drops": "0d0f1b6a1fb9fac2",
-   "golden/sigenergy/write_raises": "b8a7a1e8ef4b1baa",
-   "golden/sigenergy/write_raises_on_hand_back": "0a554754cc898be6",
-   "golden/sigenergy/write_times_out": "b8a7a1e8ef4b1baa",
    "recipe": "bcd720b89d04fe2d"
   },
   "recipe_rev": 1
  },
  "solaredge": {
-  "fingerprint": "c50ea25fb81d799a",
+  "fingerprint": "ddb739959aa18f65",
   "parts": {
    "expiry/solaredge/-/balanced": "f4f74436cc16ec37",
    "golden/solaredge/day_cap": "653b47a9796cad59",
@@ -424,42 +374,36 @@
    "golden/solaredge/start_grid_charge": "653b47a9796cad59",
    "golden/solaredge/start_hold": "6442d33a44b51781",
    "golden/solaredge/write_drops": "f7c2a92745e17f1f",
-   "golden/solaredge/write_raises": "f7c2a92745e17f1f",
-   "golden/solaredge/write_raises_on_hand_back": "51ca468817aa7fae",
-   "golden/solaredge/write_times_out": "7de5fd9b836715c8",
    "recipe": "7a8f38f92752f3f0"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "solax": {
-  "fingerprint": "9f85d080be81132b",
+  "fingerprint": "936f0c20c4874750",
   "parts": {
    "expiry/solax/-/balanced": "11095cfbc5ab0b50",
    "golden/solax/day_cap": "eea81ac39079ade8",
    "golden/solax/expiry": "9935638d0a678e6b",
    "golden/solax/foreign": "b1f42d57fbab1846",
-   "golden/solax/fuse_charge": "c1ed8d735a86a5c6",
+   "golden/solax/fuse_charge": "ca295a2ec0ef809d",
    "golden/solax/fuse_hold": "2b367bfb5053986a",
    "golden/solax/mode_change": "3ae576d66cc8bb19",
    "golden/solax/renewal": "319ac3f000ea6f65",
    "golden/solax/restart": "eea81ac39079ade8",
    "golden/solax/restart_in_flight": "8aa35b1d6e382274",
-   "golden/solax/restart_not_taken": "8d70dd5eb5da5adf",
-   "golden/solax/restart_unread": "eea81ac39079ade8",
+   "golden/solax/restart_not_taken": "3567bbb60b7c8d00",
+   "golden/solax/restart_unread": "ccb553d6fdc6dd54",
    "golden/solax/start_discharge_house": "4fcc9f2cdd8aa324",
    "golden/solax/start_export_discharge": "fc03a896069e4c50",
    "golden/solax/start_grid_charge": "eea81ac39079ade8",
    "golden/solax/start_hold": "7f9e148751f49f4b",
    "golden/solax/write_drops": "5f6065a01a3ab21c",
-   "golden/solax/write_raises": "5f6065a01a3ab21c",
-   "golden/solax/write_raises_on_hand_back": "eea81ac39079ade8",
-   "golden/solax/write_times_out": "32fd2df6c40747c9",
    "recipe": "799b6f1b67feea30"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "solinteg": {
-  "fingerprint": "4fc8bfc848632b61",
+  "fingerprint": "01f44072121a172e",
   "parts": {
    "expiry/solinteg/battctrl_idle/balanced": "abed365897a17918",
    "expiry/solinteg/battctrl_idle/phased": "1c1e3406c3dbe9e8",
@@ -479,9 +423,6 @@
    "golden/solinteg/start_grid_charge": "bd91ab849ef33e98",
    "golden/solinteg/start_hold": "e34c6976cae3b179",
    "golden/solinteg/write_drops": "6002bf19675faa35",
-   "golden/solinteg/write_raises": "6002bf19675faa35",
-   "golden/solinteg/write_raises_on_hand_back": "6bb5a8fd49b945ff",
-   "golden/solinteg/write_times_out": "8792515843f5cd69",
    "golden/solinteg_phased/day_cap": "bd91ab849ef33e98",
    "golden/solinteg_phased/expiry": "e34c6976cae3b179",
    "golden/solinteg_phased/foreign": "2b8c0d026a223f65",
@@ -499,18 +440,14 @@
    "golden/solinteg_phased/start_grid_charge": "bd91ab849ef33e98",
    "golden/solinteg_phased/start_hold": "e34c6976cae3b179",
    "golden/solinteg_phased/write_drops": "6002bf19675faa35",
-   "golden/solinteg_phased/write_raises": "6002bf19675faa35",
-   "golden/solinteg_phased/write_raises_on_hand_back": "6bb5a8fd49b945ff",
-   "golden/solinteg_phased/write_times_out": "8792515843f5cd69",
    "recipe": "403a7cdb7286ecfd"
   },
   "recipe_rev": 1
  },
  "solis": {
-  "fingerprint": "1acf46d7ee6078bd",
+  "fingerprint": "8d2c85185d0bfe46",
   "parts": {
    "control_trace_brands/solis/enter_and_stop": "cd094f088bdcb187",
-   "control_trace_brands/solis/failing_calls": "7e2061509d407334",
    "control_trace_brands/solis/hardware_test": "176975ab265f3d8d",
    "control_trace_brands/solis/hardware_test_incomplete": "2945ec9e7df40d90",
    "control_trace_brands/solis/hardware_test_stopped": "08e146c3977730b8",
@@ -539,15 +476,12 @@
    "golden/solis/start_grid_charge": "ad7d16ddacf7d297",
    "golden/solis/start_hold": "9aadd0d6720aacb9",
    "golden/solis/write_drops": "f7500494829a5a35",
-   "golden/solis/write_raises": "766a1139c5a52aea",
-   "golden/solis/write_raises_on_hand_back": "58841cd2dbdeead1",
-   "golden/solis/write_times_out": "766a1139c5a52aea",
    "recipe": "5310a39d9da91ef7"
   },
   "recipe_rev": 2
  },
  "tesla": {
-  "fingerprint": "36db9cbcc2b5b004",
+  "fingerprint": "50ba956520583f76",
   "parts": {
    "expiry/tesla/-/balanced": "ecb3f3179a74978c",
    "golden/tesla/day_cap": "7de5df0585509bd1",
@@ -565,15 +499,12 @@
    "golden/tesla/start_grid_charge": "7de5df0585509bd1",
    "golden/tesla/start_hold": "50e09c7b3ed3f891",
    "golden/tesla/write_drops": "7b57338ef873fff4",
-   "golden/tesla/write_raises": "7b57338ef873fff4",
-   "golden/tesla/write_raises_on_hand_back": "02aa45d4f8f818f7",
-   "golden/tesla/write_times_out": "a48608ed4421e4a1",
    "recipe": "e9e29743ea0f0117"
   },
   "recipe_rev": 1
  },
  "victron": {
-  "fingerprint": "84a7e17291182f6f",
+  "fingerprint": "28ef1b5fb92b09b1",
   "parts": {
    "expiry/victron/-/balanced": "ed5132ace6e4c340",
    "expiry/victron/-/phased": "9d700ec5bd10d4c5",
@@ -593,9 +524,6 @@
    "golden/victron/start_grid_charge": "019b33c5f2042768",
    "golden/victron/start_hold": "ea76c8bfd82f13d0",
    "golden/victron/write_drops": "85f81c3697725e86",
-   "golden/victron/write_raises": "85f81c3697725e86",
-   "golden/victron/write_raises_on_hand_back": "3f7c181ea8354aeb",
-   "golden/victron/write_times_out": "740ca2cda52a5ff9",
    "golden/victron_phased/day_cap": "019b33c5f2042768",
    "golden/victron_phased/expiry": "ea76c8bfd82f13d0",
    "golden/victron_phased/foreign": "f43a6909d642da72",
@@ -613,9 +541,6 @@
    "golden/victron_phased/start_grid_charge": "019b33c5f2042768",
    "golden/victron_phased/start_hold": "ea76c8bfd82f13d0",
    "golden/victron_phased/write_drops": "85f81c3697725e86",
-   "golden/victron_phased/write_raises": "85f81c3697725e86",
-   "golden/victron_phased/write_raises_on_hand_back": "3f7c181ea8354aeb",
-   "golden/victron_phased/write_times_out": "740ca2cda52a5ff9",
    "recipe": "83da2b384e139bd1"
   },
   "recipe_rev": 1

@@ -51,11 +51,19 @@ from ..charger_outcomes import (  # noqa: F401 - the adapters' names for them
     WRITE_SOLAR,
     WRITE_SETTING,
     WRITE_HANDBACK,
+    WRITE_LOWER_AGAIN,
     MODULATION_WRITES,
 )
 from ..charger_profiles import entity_matches_keys, WritePolicy
 
 _ADAPTER_LOGGER = logging.getLogger(__name__)
+
+#: A lowering the fuse needs, asked for again on a charger whose limit cannot be read back (`lowering_doubt`): how long
+#: the last send has to take (a cloud's own time), and how long after it a send already repeated counts as refused;
+#: later it is a new overload.
+LOWERING_TAKES_S: Final = 20.0
+LOWERING_REPEAT_FOR_S: Final = 300.0
+LoweringDoubt = Literal["trust", "again", "refused"]
 
 _AMPERE_UNITS: Final = {"a": 1.0, "amp": 1.0, "amps": 1.0, "ampere": 1.0, "amperes": 1.0, "ma": 1000.0}
 
@@ -358,6 +366,69 @@ class CurrentPath(ABC):
     def __init__(self, policy: WritePolicy) -> None:
         self.policy = policy
         self.last_written_a: int | None = None
+        # When a current was last sent, the value asked for, and whether that was a lowering sent again
+        # (`lowering_doubt`).
+        self._sent_at: datetime | None = None
+        self._sent_amps: int | None = None
+        self._sent_again = False
+
+    def _note_sent(self, now: datetime, amps: int, reason: str) -> None:
+        """A current was sent, asked for as `amps`. The same value sent again to the running charge (by
+        the regulator, the sun or a changed setting) as the charger reads another is the same wait: the time it has
+        had counts from the first (`_remembered_doubt`)."""
+        if (
+            reason in MODULATION_WRITES
+            and reason != WRITE_LOWER_AGAIN
+            and amps == self._sent_amps
+            and self._sent_at is not None
+            and 0.0 <= (now - self._sent_at).total_seconds() < LOWERING_REPEAT_FOR_S
+        ):
+            return
+        self._sent_at, self._sent_amps, self._sent_again = now, amps, reason == WRITE_LOWER_AGAIN
+
+    def new_charge(self) -> None:
+        """A charge starts: what came of a lowering in the one before says nothing about this one."""
+        self._sent_again = False
+
+    def _reported_a(self) -> float | None:
+        """The limit the charger itself reports, `None` when it reports none."""
+        return self.read_back_a()
+
+    def reports_lowering(self, amps: int) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken: a path that reads its must-lower writes back
+        (`confirms_must_lower`), or a limit the charger reports at or below `amps`. Where it does and the car still
+        draws more, sending the lowering again cannot help (`lowering_doubt` trusts it): the site stops the charge."""
+        if self.confirms_must_lower:
+            return True
+        read = self._reported_a()
+        return read is not None and read <= amps + 1e-9
+
+    def lowering_doubt(self, amps: int) -> LoweringDoubt:
+        """Asked before a lowering to `amps` the fuse needs is written: whether an earlier one can be trusted to have
+        been taken. A path whose call can fail unseen answers with `_doubt`; one that reads its writes back itself
+        (OCPP) always trusts them."""
+        return "trust"
+
+    def _doubt(self, amps: int, now: datetime) -> LoweringDoubt:
+        """`lowering_doubt` by what was sent and what the charger reports: another value than the one sent last is a new
+        lowering, and a limit the charger itself reports at or below `amps` is in effect. Otherwise (it reports none,
+        or a higher one) see `_remembered_doubt`."""
+        if amps != self._sent_amps:
+            return "trust"
+        read = self._reported_a()
+        return "trust" if read is not None and read <= amps + 1e-9 else self._remembered_doubt(now)
+
+    def _remembered_doubt(self, now: datetime) -> LoweringDoubt:
+        """What was sent is no evidence that it was taken (a refused call can return as if it had worked), and the site
+        asks for the same lowering again only when the charger reads above it. Within `LOWERING_TAKES_S` it is
+        trusted, as it may be on its way; then it is sent `again`, and asked for yet again after that, it counts as
+        `refused` (the charge is stopped). `LOWERING_REPEAT_FOR_S` after the last send it is a new overload: `again`."""
+        if self._sent_at is None:
+            return "again"
+        age = (now - self._sent_at).total_seconds()
+        if 0.0 <= age < LOWERING_TAKES_S:
+            return "trust"
+        return "refused" if self._sent_again and 0.0 <= age < LOWERING_REPEAT_FOR_S else "again"
 
     @abstractmethod
     async def async_set(self, amps: int, *, reason: str, verify: bool = False) -> str:

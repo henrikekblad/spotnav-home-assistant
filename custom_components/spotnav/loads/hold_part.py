@@ -13,6 +13,11 @@ A part is in one of these states (the card's line under the load):
 * `handed_back`: a change SpotNav did not make was kept: the load is the person's to the next local day
   (`foreign_change`).
 * `season_closed`: the pool's season is closed: what SpotNav held is handed back, then nothing is written at all.
+
+The settings a part holds are kept by role, and with them the device they are on (`device`, `loads/entity_ref.py`).
+Where the settings name another device or none (`moved`), what was held and known goes with the old device to a part
+of its own (`leave`), which is handed back there; this part goes on with the new one and holds nothing. A renamed
+entity is the same device. Holds stored without a device (3.0.0b10 and older) are the chosen device's at the first look.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from homeassistant.exceptions import ServiceValidationError
 from ..util import error_text
 from .. import time_zones
 from ..core.parse import aware_instant
+from .entity_ref import Device
 from .hold import (
     OBSERVED_FAILED,
     OBSERVED_FOREIGN,
@@ -44,6 +50,8 @@ _LOGGER = logging.getLogger(__name__)
 CALL_TIMEOUT_S: Final = 10.0
 #: A write of the person's value that did not show is tried again this often while the entity reads SpotNav's value.
 HOME_RETRY: Final = timedelta(minutes=10)
+#: A hard rule's write that does not show is made again at once this many times, then every `HOME_RETRY`.
+HARD_TRIES: Final = 3
 
 STATE_OFF: Final = "off"
 STATE_CONTROLLED: Final = "controlled"
@@ -84,6 +92,7 @@ class HoldPart:
         self.name = name
         self._tz = tz
         self._log = log
+        self.device: Device | None = None
         self.helds: dict[str, Held] = {}
         self.budget = Budget()
         self.paused_until: datetime | None = None
@@ -96,11 +105,15 @@ class HoldPart:
         self.automation: Any = None
         #: Held at the last stop (or a crash): the person's values are written back before anything else.
         self.restart_restore = False
+        #: A hard rule's writes to a setting that have not shown: how many in a row, the last one and its value
+        #: (memory only).
+        self._hard: dict[str, tuple[int, datetime, Value]] = {}
 
     # ---- kept
 
     def stored(self) -> dict[str, Any]:
         return {
+            "device": None if self.device is None else self.device.stored(),
             "helds": {key: held.stored() for key, held in self.helds.items()},
             "budget": self.budget.stored(),
             "paused_until": None if self.paused_until is None else self.paused_until.isoformat(),
@@ -112,6 +125,7 @@ class HoldPart:
     def restore(self, raw: Any) -> None:
         if not isinstance(raw, Mapping):
             return
+        self.device = Device.from_stored(raw.get("device"))
         helds = raw.get("helds")
         if isinstance(helds, Mapping):
             self.helds = {key: Held.from_stored(key, item) for key, item in helds.items() if isinstance(key, str)}
@@ -140,6 +154,28 @@ class HoldPart:
     def holds(self) -> bool:
         return any(held.holds() for held in self.helds.values())
 
+    def owes(self) -> bool:
+        """Whether something of SpotNav's is on the device, or may still show there (`Held.late`)."""
+        return any(held.holds() or held.late is not None for held in self.helds.values())
+
+    def moved(self, device: Device | None) -> bool:
+        """Whether the settings name another device than the one the values here are on, or none. The same one is kept
+        with its entities' ids as they are now."""
+        if self.device is None:
+            self.device = device
+            return False
+        same_one = None if device is None else self.device.follow(self.hass, device)
+        if same_one is not None:
+            self.device = same_one
+        return same_one is None
+
+    def leave(self, device: Device | None) -> HoldPart:
+        """Go on with `device`, holding nothing: the old device's part, with what was held and known of it."""
+        old = HoldPart(self.hass, self.name, self._tz, self._log, self._keep)
+        old.device, old.helds, old._late_restored = self.device, self.helds, self._late_restored
+        self.device, self.helds, self._late_restored, self.restart_restore = device, {}, set(), False
+        return old
+
     def day(self, now: datetime) -> str:
         return now.astimezone(time_zones.require_zone(self._tz())).date().isoformat()
 
@@ -161,6 +197,18 @@ class HoldPart:
             self.paused_until = self.paused_reason = None
         return self.paused_until is not None
 
+    def hard_due(self, key: str, value: Value, now: datetime) -> bool:
+        """Whether a hard rule may write `value` to `key` now, counted as made: one that does not show is made again
+        until it does, the first `HARD_TRIES` at once and then every `HOME_RETRY`. The count starts over once the
+        setting reads that value, whoever set it (`observe`), and for another value."""
+        tries, last, wanted = self._hard.get(key, (0, now, value))
+        if not same(wanted, value) or not timedelta(0) <= now - last < 2 * HOME_RETRY:
+            tries = 0
+        if tries >= HARD_TRIES and now - last < HOME_RETRY:
+            return False
+        self._hard[key] = (tries + 1, now, value)
+        return True
+
     def count_failure(self, now: datetime) -> None:
         self.failures += 1
         day = self.day(now)
@@ -180,6 +228,8 @@ class HoldPart:
         (`restart_restore`)."""
         held = self.held(key)
         found = held.observe(read, now, read_back)
+        if key in self._hard and same(read, self._hard[key][2]):
+            self._hard.pop(key)
         if found == OBSERVED_FAILED:
             self.count_failure(now)
             self._log(now, self.name, "not_read_back", key=key)
@@ -242,7 +292,7 @@ class HoldPart:
             _LOGGER.warning("SpotNav %s: %s.%s on %s failed: %s", self.name, domain, service, data.get("entity_id"), error_text(err))
             held.pending = None
             if not home:
-                held.prior, held.written = held.written, value
+                held.not_seen(value)
                 if not isinstance(err, ServiceValidationError):
                     # Refused before it was sent it cannot show; any other failure (a timeout) may have gone out.
                     held.await_late(value, now)
@@ -252,9 +302,13 @@ class HoldPart:
             self.pause(now, REASON_NO_READ_BACK)
         return True
 
-    async def async_give_back(self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime) -> bool:
+    async def async_give_back(
+        self, key: str, read: Value | None, call: Callable[[Value], Call | None], now: datetime, *, hard: bool = False
+    ) -> bool:
         """Write the person's value back where the entity still reads SpotNav's; someone else's value is left and
-        becomes the person's. `True` when nothing of SpotNav's is left on the setting."""
+        becomes the person's. `True` when nothing of SpotNav's is left on the setting. One that does not show is
+        written again every `HOME_RETRY`; [hard] (a write back that a hard rule needs too: a sauna's off) as a hard
+        rule's own (`hard_due`)."""
         held = self.helds.get(key)
         if held is None or not held.holds():
             return True
@@ -266,13 +320,15 @@ class HoldPart:
         if not held.ours(read) or held.person is None or same(read, held.person):
             held.drop(read if not held.ours(read) else held.person)
             return True
-        if held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
+        if not hard and held.home_failed_at is not None and now - held.home_failed_at < HOME_RETRY:
             return False
         made = call(held.person)
         if made is None:
             # Never written back (a value SpotNav never writes): left as SpotNav's last write.
             held.drop(read)
             return True
+        if hard and not self.hard_due(key, held.person, now):
+            return False
         await self.async_write(key, made, held.person, now, kind="home", limit=None, home=True)
         return False
 

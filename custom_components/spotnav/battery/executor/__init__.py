@@ -59,6 +59,10 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   timer's looks the shell checks the fuse on each reading of the site's meter (`fuse_look_needed`,
   `control/fuse_watch.py`) and runs the look at once where the running command must give way (a hand-back at once,
   a lowering only a whole step under the rate, `FUSE_LOWER_KW`: the fine trim is the timer's).
+  A hand-back for the fuse writes over a write of the action that is still awaited, the stop first. A fuse that gets
+  near while a hand-back of a hold, a grid charge or a sale is not done hurries it (`HandBack._hurry`): it is written
+  as one begun for the fuse, and a write it lost is sent again at once, at most `FUSE_SENDS` times, instead of after
+  the restore's own retry.
   Unlike evcc, the battery's charge counts against the main fuse. With the site's solar priority "car first" a
   charger held below what it asked makes the battery yield (`YIELD_STEP_KW` below its measured grid charge, one step
   per `RATE_UP_DWELL_S`, so the car's regulator has time to follow); with "battery first" the

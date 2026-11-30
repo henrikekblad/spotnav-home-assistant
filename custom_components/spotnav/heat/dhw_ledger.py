@@ -4,6 +4,8 @@ section 7). Pure; kept by the hot-water shadow in the site's heat store.
 Each write is an entry: the entity, the value, when, why (`plan`: SpotNav's planned boost; `button`: the Boost
 button, a person's own action), whether it was read back, and when it ended. A boost that reads on with no entry
 written within `OWN_WINDOW` before it began is the household's (the pump's display, its app, its own schedule).
+An entry is kept in the store before its write is sent, and one not read back in time is `late`: its boost is still
+that write's if it shows within the hour (`HotWater._late_boost`).
 A button's boost counts as the household's for every rule (never cut, never shed, outside the plan's budget); only
 the plan's own boosts are SpotNav's.
 """
@@ -41,6 +43,9 @@ class Entry:
     #: pulse (`HotWater._pulse_left_on`, `HotWater.async_start`). An entry kept before this was known reads `False`:
     #: a switch found on is a load SpotNav must never switch off.
     found_off: bool = False
+    #: The write was not read back in time (or its call failed otherwise than refused): its boost may still show
+    #: (`HotWater._late_boost`).
+    late: bool = False
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -51,6 +56,7 @@ class Entry:
             "read_back": self.read_back,
             "ended": None if self.ended is None else self.ended.isoformat(),
             "found_off": self.found_off,
+            "late": self.late,
         }
 
     @classmethod
@@ -69,6 +75,7 @@ class Entry:
                 read_back if isinstance(read_back, bool) else None,
                 None if ended is None else datetime.fromisoformat(ended),
                 raw.get("found_off") is True,
+                raw.get("late") is True,
             )
         except (AttributeError, KeyError, TypeError, ValueError):
             return None
@@ -120,6 +127,13 @@ class Ledger:
         """The boost on `entity_id` reads off: the writes to it have ended."""
         self.entries = [
             replace(entry, ended=now) if entry.entity_id == entity_id and entry.ended is None and entry.read_back is True else entry
+            for entry in self.entries
+        ]
+
+    def reopen(self, entity_id: str, ended: datetime) -> None:
+        """The boost on `entity_id` reads on again right after the look that ended its writes at `ended`: not ended."""
+        self.entries = [
+            replace(entry, ended=None) if entry.entity_id == entity_id and entry.ended == ended else entry
             for entry in self.entries
         ]
 

@@ -116,9 +116,11 @@ class Rules:
             return "stale_data"
         # The fuse before the battery's own reading: the headroom is the site meter's, so a plant that is silent or
         # stale is still handed back for the fuse, every role at once (`_fuse_hand_back`), never a role a look.
-        if action in _FUSE_HANDED_BACK or self.state.action in _FUSE_HANDED_BACK:
+        left = self.state.leaving  # an action whose stop has not read back counts as still running
+        if action in _FUSE_HANDED_BACK or self.state.action in _FUSE_HANDED_BACK or left is not None:
             headroom = (
-                inputs.headroom_a if action in _RAISES_IMPORT or self.state.action in _RAISES_IMPORT
+                inputs.headroom_a
+                if action in _RAISES_IMPORT or self.state.action in _RAISES_IMPORT or left in _RAISES_IMPORT
                 else _import_headroom_a(inputs)
             )
             if headroom is not None and headroom < RESTORE_HEADROOM_A:

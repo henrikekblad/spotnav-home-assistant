@@ -307,6 +307,10 @@ class ChargerRequest:
     #: only after its rate-limit interval (`regulator.rate_limit_margin_a`): a raise stops this short of the room the
     #: phase has, a lowering for an overload goes this much further (never below the charger's minimum). 0 elsewhere.
     write_margin_a: float = 0.0
+    #: Only read where the charger's own reading cannot be used: its last usable reading showed it drawing nothing and
+    #: no start is on its way (an OCPP charge point sends no meter values while no transaction runs). Such a charger is
+    #: left alone in an overload (`regulator.unread_lowering`); any other is taken to draw.
+    known_idle: bool = False
 
     def phases_used(self) -> tuple[PhaseName, ...] | None:
         """The phases this request draws from, or `None` if that's unknown (an "Automatic" single-phase

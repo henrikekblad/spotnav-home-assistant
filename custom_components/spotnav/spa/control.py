@@ -9,6 +9,8 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
   its floor: water at or below `DEFAULT_FLOOR_C` (10 °C) turns the heat on whatever the plan, the shed order or the day's budget
   (only a hand-back to the person comes first), until it reads `FLOOR_MARGIN_C` above it; the Rest that ends that run is
   the floor's own write, never held back by the budget either. No setpoint is ever written below `max(idle_c, DEFAULT_FLOOR_C)`.
+  A floor write that does not show is never taken for the person's change: it is made again until it shows, three
+  times at once and then every ten minutes (`HoldPart.hard_due`).
 * Balboa is set by its presets, Ready to heat and Rest between (its hvac `off` is Rest, never "off"); the bath
   temperature is written only when the dial changes. MSpa is watched only while its own heat schedule is set. Gecko
   is set through its water heater only, never the water-care presets.
@@ -18,7 +20,12 @@ restore, the hand-back, the read-back, the budgets) is `loads/hold_part.py`.
 * started only for a session the person booked or a "now" press (the plan heats only then), never while its lock
   reads locked (a door open, Tylö's door fault: an on is turned off), never past the device's own longest run
   (Harvia's on time, Saunum's session length, else `SAUNA_MAX_ON`), and never turned on by a restore: an exit only ever
-  turns a sauna off.
+  turns a sauna off. Time the sauna cannot be read counts towards the longest run where it read on before and
+  after; past it, the sauna is turned off at the first look that reads it.
+
+**Another device, or none, in the settings** (`follow`): the old one is handed back by a part of its own with its own
+family's calls (`async_leave`, run by `pool/control.py`); nothing held, learnt of the floor or written to its dial
+goes on to the new one. The sauna's time already run and the day's budgets stay: choosing again is no way round them.
 
 **Both**: a switching of the plan's own waits for the shared short-cycle guard's minimum on and off times
 (`pool.rules.HEATER_CYCLE`, `loads/short_cycle.py`); a hard rule's write (the floor, a shed step, an off for the lock,
@@ -32,6 +39,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from ..core.parse import aware_instant, finite_number, number_from_state
 from ..heat.automations import steering_automations
+from ..loads.entity_ref import Device
 from ..loads.hold import KIND_SETTING, KIND_SWITCH, OBSERVED_FOREIGN, READ_BACK_CLOUD, READ_BACK_LOCAL, Value, same
 from ..loads.hold_part import (
     REASON_AUTOMATION,
@@ -80,8 +88,6 @@ SAUNA_MAX_ON: Final = timedelta(hours=3)
 RUN_RESET: Final = timedelta(minutes=10)
 #: A spa's or a sauna's plan older than this is not followed: the spa is left as it is, the sauna turned off.
 STALE_PLAN: Final = timedelta(minutes=5)
-#: A gap between two looks counted as on time at most this long (a restart's gap is not counted).
-LOOK_GAP: Final = timedelta(minutes=2)
 LOAD_SPA_IDLE: Final = "spa_idle"
 
 REASON_OWN_SCHEDULER: Final = "own_scheduler"
@@ -154,6 +160,40 @@ class DeadlinePart:
             self.max_on_for = aware_instant(raw.get("max_on_for"))
             self.floor_heating = raw.get("floor_heating") is True
             self.on_for_floor = raw.get("on_for_floor") is True
+
+    # ---- another device in the settings
+
+    def parts(self) -> tuple[HoldPart, ...]:
+        return (self.part,)
+
+    def follow(self, config: SpaConfig | SaunaConfig | None) -> DeadlinePart | None:
+        """The part that hands the old device back, where the settings name another one or none (see the module)."""
+        device = None if config is None else Device.of(self.hass, config.family, entity_id=config.entity_id)
+        if not self.part.moved(device):
+            return None
+        old = DeadlinePart(self.control, self.kind)
+        old.part = self.part.leave(device)
+        self.dial_written = None
+        self.idle_heating = self.on_for_bath = self.floor_heating = self.on_for_floor = False
+        return old if old.part.owes() else None
+
+    def own_config(self) -> SpaConfig | SaunaConfig | None:
+        """The device held, as settings: its entity as it is named now and its family, nothing else."""
+        device = self.part.device
+        entity_id = None if device is None else device.ids(self.hass).get("entity_id")
+        if device is None or entity_id is None:
+            return None
+        return (SpaConfig if self.kind == "spa" else SaunaConfig)(entity_id, device.how)
+
+    async def async_leave(self, now: datetime) -> bool:
+        """One look at a device no longer chosen: handed back, as at the opt-out. `True` once nothing of SpotNav's is
+        on it or may still show."""
+        config = self.own_config()
+        if config is None:
+            return True
+        self.observe(now, config)
+        await self.async_exit(now, config)
+        return not self.part.owes()
 
     @property
     def shadow(self) -> Any:
@@ -235,6 +275,9 @@ class DeadlinePart:
                 held.drop(None)
             return
         self.observe(now, config)
+        if self.route is not None and self.heat_read is not None and self.heat_read != self.route.on:
+            # Read, and not on: the time since the last look that read it on is no on time.
+            self.last_on_look = None
         part.trim(now)
         if part.restart_restore:
             await self.async_exit(now, config)
@@ -380,7 +423,10 @@ class DeadlinePart:
         if on and held.ours(self.heat_read):
             self.on_since = self.on_since or now
             self.off_since = None
-            if self.last_on_look is not None and timedelta(0) < now - self.last_on_look <= LOOK_GAP:
+            if self.last_on_look is not None and now > self.last_on_look:
+                # On at the last look that read it and on now: on in between too, however long it could not be read
+                # (a look that reads it off, or another mode, starts the count over: `async_look`). What it did
+                # before a restart is not known: a sauna found on then is turned off.
                 self.on_seconds += (now - self.last_on_look).total_seconds()
             self.last_on_look = now
         else:
@@ -443,6 +489,9 @@ class DeadlinePart:
         if not exempt and self._cycle.held_back(value == route.on, now, HEATER_CYCLE, override=override) is not None:
             # The minimum on and off times of the heater's contactor: the next look switches it.
             return
+        if exempt and not part.hard_due(KEY_HEAT, value, now):
+            # A hard rule's write that has not shown is made again until it does, soon not at every look.
+            return
         kind = KIND_SETTING if route.heat == HEAT_PRESET or route.cloud else KIND_SWITCH
         limit = None if exempt else (SETPOINT_WRITES_DAY if kind == KIND_SETTING else ON_OFF_WRITES_DAY)
         written = part.budget.written(part.day(now), KEY_HEAT, kind)
@@ -473,7 +522,7 @@ class DeadlinePart:
         if low is not None and value < low:
             return
         call = setpoint_call(route, config.entity_id, value)
-        if call is None:
+        if call is None or (exempt and not part.hard_due(KEY_SET, value, now)):
             return
         if not await part.async_write(KEY_SET, call, value, now, kind=KIND_SETTING, limit=None if exempt else SETPOINT_WRITES_DAY):
             part.reason = REASON_WRITE_CAP
@@ -539,7 +588,8 @@ class DeadlinePart:
                 return None
             return setpoint_call(route, config.entity_id, float(value))
 
-        done = await part.async_give_back(KEY_HEAT, self.heat_read, heat, now)
+        # A sauna's off is its lock's and its longest run's too: tried again as a hard rule's write.
+        done = await part.async_give_back(KEY_HEAT, self.heat_read, heat, now, hard=sauna)
         done = await part.async_give_back(KEY_SET, self.set_read, setpoint, now) and done
         if done:
             self.on_since = self.last_on_look = None

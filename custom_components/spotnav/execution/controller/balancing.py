@@ -5,6 +5,7 @@ off."""
 from __future__ import annotations
 
 import asyncio
+import math
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -15,8 +16,10 @@ from ...const import CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
 from ...util import amps_at_floor
 from ..chargers.base import (
     ASSIGN_NO_TARGET,
+    ASSIGN_UNCONFIRMED,
     ASSIGN_UNSUPPORTED,
     STOP_HELD_AT_FLOOR,
+    WRITE_LOWER_AGAIN,
     WRITE_REGULATOR,
     WRITE_RESTORE,
 )
@@ -115,6 +118,12 @@ class Balancing(ChargerHost):
         return self._start_held_back
 
     @property
+    def start_held_unwritten(self) -> bool:
+        """Whether the last start was held back because its current could not be written and the charger carries more
+        than the site allows (`_hold_start_unlimited`), read where that start returned `False`."""
+        return self._start_held_back and self._start_unwritten
+
+    @property
     def paused_by_balancing(self) -> bool:
         """Whether the charger is stopped because load balancing paused it, and nothing has stopped
         or started it since (a person's Stop, a window's end, a target stop all clear it)."""
@@ -177,6 +186,9 @@ class Balancing(ChargerHost):
         * on a path whose write cannot tell accepted from rejected (`confirms_must_lower`: OCPP's
           `ChangeConfiguration`), a `must_lower` write is read back, within a few seconds, and a value
           not confirmed counts as a refusal, so it is stopped as above;
+        * a `must_lower` write asked for again, of a value already sent that the charger does not report (it reports
+          none, or a higher one), is sent again once, and the charge is **stopped** when that does not help
+          (`CurrentPath.lowering_doubt`);
         * any other refusal just holds; the damper's state is kept at what is really on the
           charger and the next pass tries again.
 
@@ -195,7 +207,13 @@ class Balancing(ChargerHost):
         # command). What it must not do is lift a pause, so the state is read again, with no wait in between,
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
         confirm = must_lower and self.adapter.current.confirms_must_lower
-        outcome = await self._async_assign_current_outcome(amps, reason=WRITE_REGULATOR, verify=confirm)
+        doubt = self.adapter.current.lowering_doubt(int(amps)) if must_lower else "trust"
+        if doubt == "refused" and not self._stop_in_flight:
+            # Sent twice, and still asked for while the charger shows nothing of it: what was last sent, or is
+            # reported, is no reason to hold (`refused_lowering`).
+            return await self._regulated_stop("safety_stop", cause=ASSIGN_UNCONFIRMED)
+        reason = WRITE_LOWER_AGAIN if doubt == "again" else WRITE_REGULATOR
+        outcome = await self._async_assign_current_outcome(amps, reason=reason, verify=confirm)
         judged = decide.judge_regulated_write(outcome, must_lower=must_lower, confirm=confirm)
         if judged.answer is not None:
             return judged.answer
@@ -217,6 +235,25 @@ class Balancing(ChargerHost):
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
         return await self._regulated_stop("safety_stop", cause=outcome)
+
+    def reports_lowering(self, amps: float) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken (`CurrentPath.reports_lowering`)."""
+        return self.adapter.current.reports_lowering(int(math.floor(amps + 1e-9)))
+
+    async def async_carried_a(self) -> float | None:
+        """The highest current the charger may carry now, read from it (`_async_known_carried_a`: a few seconds at
+        most); `None` when it cannot say. For the site, where it has nothing on record of its own (a restart)."""
+        return await self._async_known_carried_a()
+
+    async def async_stop_refused_lowering(self, cause: str) -> RegulatedWrite:
+        """Stop the charge as a refused lowering the fuse needs is stopped (`safety_stop`), on the site's word: it
+        sees what this charger's write path cannot. A lowering the charger reports as taken while the car goes on
+        drawing above it, with the site still over the limit; or a charger whose own reading cannot be used, at its
+        minimum with the site still over. `cause` names which, for the log. The core holds the charge back for the
+        regulator's resume, as after any safety stop."""
+        if self._shut_down:
+            return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+        return await self._regulated_stop("safety_stop", cause=cause)
 
     async def _async_known_carried_a(self) -> float | None:
         """The highest current the charger may carry, for a refused lowering the fuse needs; `None` when unknown.

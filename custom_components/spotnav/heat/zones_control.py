@@ -45,6 +45,14 @@ written without it.
 Kept per zone in the heat control's store (`spotnav.heat_control.<entry>`, key `zones`): the person's value, what
 SpotNav wrote and the value before it, since when and why, the day's writes, the lowerings, the pause and the check.
 
+**Which thermostat** a zone's kept state is on is known by its registry id (`loads/entity_ref.py`, kept with the
+zone). A renamed thermostat is the same one: its state (and its measured power) moves to the new id at the next look
+and at the stop, so the person's value is written back under the new name and SpotNav's value is never read as the
+person's there. One gone from the registry (removed, or another thermostat now has its id) is kept under an id
+nothing has (`control.id_now`): never written, never taken for the new one, set back if it comes back, and forgotten
+after `LATE_UNREAD` on end (logged, with the value to set back by hand); so is one kept under such an id without its
+registry id (an older version has no place for it).
+
 **Forecast**: a lowered metered zone takes its last day's mean power off the house forecast over its lowerings (the one
 running and those the plan has ahead) and gives the same energy back over the two hours after (`forecast_delta`).
 """
@@ -61,6 +69,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -104,6 +113,8 @@ from .zone_control import (
     same,
     taken,
 )
+
+from .control import id_now
 
 if TYPE_CHECKING:
     from .control import HeatControl
@@ -178,6 +189,10 @@ class ZoneState:
     def __init__(self, entity_id: str) -> None:
         self.entity_id = entity_id
         # Kept.
+        #: The thermostat's registry id (see the module), `None` for one without a registry entry.
+        self.registry_id: str | None = None
+        #: Since when it has been gone from the registry.
+        self.gone_since: datetime | None = None
         self.home_c: float | None = None
         #: The value SpotNav holds on the thermostat (`None`: nothing), and the one it held before (a write that may
         #: not have taken leaves that one).
@@ -219,6 +234,8 @@ class ZoneState:
 
     def stored(self) -> dict[str, Any]:
         return {
+            "registry_id": self.registry_id,
+            "gone_since": _iso(self.gone_since),
             "home_c": self.home_c,
             "written_c": self.written_c,
             "prior_c": self.prior_c,
@@ -241,6 +258,8 @@ class ZoneState:
         zone = cls(entity_id)
         if not isinstance(raw, dict):
             return zone
+        zone.registry_id = raw.get("registry_id") if isinstance(raw.get("registry_id"), str) else None
+        zone.gone_since = aware_instant(raw.get("gone_since"))
         zone.home_c = finite_number(raw.get("home_c"))
         zone.written_c = finite_number(raw.get("written_c"))
         zone.prior_c = finite_number(raw.get("prior_c"))
@@ -353,6 +372,8 @@ class ZonesControl:
         if not self._started:
             return
         now = dt_util.utcnow()
+        # A thermostat renamed since the last look is set back under its new id.
+        self._follow(now)
         # All zones at once: one slow thermostat must not use up the stop's time for the others.
         await asyncio.gather(*(self._async_set_back_at_stop(zone, now) for zone in list(self.zones.values())))
 
@@ -411,6 +432,7 @@ class ZonesControl:
             return
         chosen = {zone.entity_id: zone for zone in config.zones}
         safety = self._safety(config, now)
+        self._follow(now, chosen)
         for entity_id in list(dict.fromkeys([*chosen, *self.zones])):
             zone = self.zones.get(entity_id)
             enabled = entity_id in chosen and chosen[entity_id].control
@@ -418,6 +440,9 @@ class ZonesControl:
                 if not enabled:
                     continue
                 zone = self.zones[entity_id] = ZoneState(entity_id)
+            if zone.registry_id is None and (entry := er.async_get(self.hass).async_get(entity_id)) is not None:
+                # Taken when the zone is first kept (one kept before is the thermostat of its id).
+                zone.registry_id = entry.id
             try:
                 await self._async_zone(zone, config, enabled, safety, now)
             except asyncio.CancelledError:
@@ -440,6 +465,38 @@ class ZonesControl:
             _LOGGER.debug("SpotNav zones: their offer to the shed order could not be made", exc_info=True)
             self.offers = {}
         self.control.keep_soon()
+
+    def _follow(self, now: datetime, chosen: Any = None) -> None:
+        """Move each zone's kept state to the id its thermostat has now (see the module). A zone kept without a
+        registry id (by a version before they were kept) counts as gone where it is no zone any more (`chosen`) and
+        nothing has its id."""
+        registry = er.async_get(self.hass)
+        for old, zone in list(self.zones.items()):
+            if zone.registry_id is not None:
+                new = id_now(self.hass, old, zone.registry_id)
+                gone = registry.entities.get_entry(zone.registry_id) is None
+            else:
+                new = old
+                gone = chosen is not None and old not in chosen and self.hass.states.get(old) is None and registry.async_get(old) is None
+            zone.gone_since = (min(zone.gone_since, now) if zone.gone_since is not None else now) if gone else None
+            if gone and zone.gone_since is not None and now - zone.gone_since >= LATE_UNREAD:
+                if zone.holds():
+                    _LOGGER.warning(
+                        "SpotNav zones: a thermostat held at %s is gone; if it is still in use, set it back to %s by hand",
+                        zone.written_c,
+                        zone.home_c,
+                    )
+                del self.zones[old]
+                continue
+            if new == old:
+                continue
+            _LOGGER.info("SpotNav zones: %s is %s", old, "gone from the registry; nothing more is written to it" if gone else f"now {new}")
+            self._log(now, zone, "entity_gone" if gone else "entity_renamed", new=new)
+            del self.zones[old]
+            zone.entity_id = new
+            self.zones[new] = zone
+            if old in self.kw:
+                self.kw[new] = self.kw.pop(old)
 
     # ---- the shed order (`site/shed_order.py`)
 

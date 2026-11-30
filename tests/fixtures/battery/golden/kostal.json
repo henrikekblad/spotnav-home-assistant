@@ -1412,7 +1412,7 @@
     "rate_changed_at": "2026-11-14T02:02:20+01:00",
     "rate_kw": 0.0,
     "reason": "fuse_headroom",
-    "released_at": "2026-11-14T02:03:30+01:00",
+    "released_at": "2026-11-14T02:03:40+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
@@ -1691,7 +1691,7 @@
     "persist_first": false
    },
    {
-    "digest": "dcc4291da7a0ae77",
+    "digest": "4afaf471b95fff75",
     "events": [
      {
       "at": "2026-11-14T02:03:20+01:00",
@@ -1705,14 +1705,6 @@
       "reason": "charge_start",
       "restore": true,
       "value": "off"
-     },
-     {
-      "at": "2026-11-14T02:03:20+01:00",
-      "entity_id": "number.kostal_charge_rate",
-      "kind": "write",
-      "reason": "charge_rate",
-      "restore": true,
-      "value": "follows_max"
      }
     ],
     "ops": [
@@ -1723,7 +1715,30 @@
       "off",
       true,
       "DEVICE"
-     ],
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "71b79eb275ce5022",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "switch.kostal_charge_start",
+      "kind": "confirmed",
+      "read": "off",
+      "reason": "charge_start"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.kostal_charge_rate",
+      "kind": "write",
+      "reason": "charge_rate",
+      "restore": true,
+      "value": "follows_max"
+     }
+    ],
+    "ops": [
      [
       "charge_rate",
       "number",
@@ -1736,24 +1751,17 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "entity_id": "number.kostal_charge_rate",
       "kind": "confirmed",
       "read": "follows_max",
       "reason": "charge_rate"
      },
      {
-      "at": "2026-11-14T02:03:30+01:00",
-      "entity_id": "switch.kostal_charge_start",
-      "kind": "confirmed",
-      "read": "off",
-      "reason": "charge_start"
-     },
-     {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "fuse_headroom",
@@ -1767,19 +1775,7 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
-    "events": [
-     {
-      "at": "2026-11-14T02:03:40+01:00",
-      "kind": "not_started",
-      "reason": "headroom_too_small"
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
       "at": "2026-11-14T02:03:50+01:00",
@@ -1791,7 +1787,7 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
       "at": "2026-11-14T02:04:00+01:00",
@@ -1803,7 +1799,7 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
       "at": "2026-11-14T02:04:10+01:00",
@@ -1815,7 +1811,7 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
       "at": "2026-11-14T02:04:20+01:00",
@@ -1827,7 +1823,7 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [
      {
       "at": "2026-11-14T02:04:30+01:00",
@@ -1839,61 +1835,61 @@
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d64a9cb965bfe977",
+    "digest": "10b0cfb6b6ad56e5",
     "events": [],
     "ops": [],
     "persist_first": false

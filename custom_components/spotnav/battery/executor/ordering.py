@@ -8,15 +8,18 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from ..commands import Native, reading
+from ..commands import NORMAL, BrandControl, Native, reading
 from ..plan_model import ACTION_GRID_CHARGE
-from .helpers import _event
+from .helpers import _event, _for_fuse, _owed
 from .state import ExecInputs, ExecState
-from .values import _rises, restore_order
+from .values import _rises, raises, restore_order
 
 
 class Ordering:
     """The order of the writes. A mixin of `Executor`, on its state and control."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
 
     def _lead(
         self, previous: str | None, before: Mapping[str, Native] | None = None,
@@ -74,7 +77,7 @@ class Ordering:
             # available), no idle role counted as done (`ExecState.retake`).
             order = self.control.enter_order
         elif restoring:
-            order = restore_order(self.control, state.action)
+            order = restore_order(self.control, state.leaving or state.action)
         else:
             order = (*state.lead, *(name for name in self.control.enter_order if name not in state.lead))
             if self.control.rising_first:
@@ -88,8 +91,20 @@ class Ordering:
         # A role whose value must change goes before a role that is only renewed: renewals never hold back a write
         # the action owes (an action that flips at every look must still write its command, and be counted).
         renewals: list[str] = []
+        #: In a hand-back, a role ahead in the order has not read back (awaited, waiting for its retry, or given up):
+        #: a button after it waits. Its press sends what the integration holds, which is then not known to be what
+        #: the hand-back wrote (SolaX: pressed with Disabled not taken, it would send the charge again for half an
+        #: hour). A role ahead that still owes its write is returned before the button is reached.
+        open_ahead = False
         for name in order:
+            if restoring and name in state.target and name not in state.given_up and (
+                name in state.unrestored or name in state.in_flight
+                or ((retry := state.retries.get(name)) is not None and inputs.now < retry[1])
+            ):
+                open_ahead = True
             if name not in state.target or name in state.given_up or name in state.unrestored or name in state.in_flight:
+                continue
+            if restoring and open_ahead and self.control.role(name).method == "button":
                 continue
             if not restoring and name in self.expired and not self._covering(state, name):
                 # Expired in the running expiry test: writing it would renew the command the test watches end.
@@ -105,13 +120,55 @@ class Ordering:
                 if name in state.renew:
                     renewals.append(name)
                 continue
-            if not self._satisfied(
-                self.control.role(name), state.target[name], inputs.reads.get(name), restoring=restoring and not retaking
-            ):
+            role, read = self.control.role(name), inputs.reads.get(name)
+            if _owed(state, role, read):
+                return name
+            if not self._satisfied(role, state.target[name], read, restoring=restoring and not retaking):
                 return name
             if name in state.renew:
                 renewals.append(name)
         return renewals[0] if renewals else None
+
+    def _raise_waits(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
+        """In a hand-back written as one for the fuse (its roles at once), whether a write that can raise the power
+        (`values.raises`) must wait: until every role the hand-back writes ahead of it reads back what it should.
+        Were the stop ahead of it lost while the raise landed, the plant would run its command at more than it did
+        (SolarEdge: the charge limit back at 5000 W with the charge mode still set). The roles that stop the action
+        (`BrandControl.peak_first`) never wait, nor does a write that lowers or stops; a role ahead that waits
+        itself is not waited for. One that will not be written again here (its restore given up, or given up to
+        someone else who changed it, also after it had read back) and does not read what the hand-back wants
+        leaves the raise unmade, counted as not handed back, as a limit of the plant's modes is (`_limit_waits`).
+
+        A stop written in this same look is waited for as well: the shell makes every write of a look, also after
+        one whose call failed, so the raise goes out in the next look at the soonest."""
+        if not _for_fuse(state):
+            return False
+        ran = state.leaving or state.action
+        if name in self.control.peak_first.get(ran or "", ()):
+            return False
+        if not raises(self.control.role(name), state.target[name], inputs.reads.get(name)):
+            return False
+        for before in restore_order(self.control, ran):
+            if before == name:
+                return False
+            # One given up before this hand-back (or this try of it) began is not in its target: judged against
+            # what a hand-back would write to it.
+            wanted = state.target.get(before)
+            if wanted is None and before in state.given_up:
+                found = state.restore_values.get(before) if self.control.role(before).restored else None
+                wanted = found if found is not None else NORMAL.get(self.control.brand, {}).get(before)
+            if wanted is None:
+                continue
+            role, read = self.control.role(before), inputs.reads.get(before)
+            if raises(role, wanted, read):
+                continue
+            if _owed(state, role, read) or not self._satisfied(role, wanted, read, restoring=True):
+                if (before in state.unrestored or before in state.given_up) and name not in state.unrestored:
+                    # The role it waits for will not be written again here: left as it is (low), and counted as not
+                    # handed back, so the hand-back ends and is tried again (`_limit_waits`).
+                    self.state = replace(self.state, unrestored=(*self.state.unrestored, name))
+                return True
+        return False
 
     def _limit_waits(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """In a hand-back, whether a limit that acts in the plant's modes (`BrandControl.mode_limits`) must wait before
@@ -121,7 +178,7 @@ class Ordering:
         raised limit landed, Sigenergy would sit in Command Charging (PV First) at its full charge limit just as the
         fuse is closest. Waiting, the limit stays where the hold left it (0) and the next look tries again."""
         if name not in self.control.mode_limits:
-            return False
+            return self._raise_waits(state, inputs, name)
         role = self.control.role(name)
         wanted = state.target[name]
         read = inputs.reads.get(name)
@@ -131,7 +188,7 @@ class Ordering:
             or (isinstance(now_read, (int, float)) and not isinstance(now_read, bool) and wanted <= now_read)
         ):
             return False  # not raised: lowering a limit never waits
-        for before in restore_order(self.control, state.action):
+        for before in restore_order(self.control, state.leaving or state.action):
             if before == name:
                 return False
             if before in self.control.mode_limits or before not in state.target:

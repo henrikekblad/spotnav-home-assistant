@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable
-from typing import Any, TYPE_CHECKING
+from typing import Any, cast, TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
 
@@ -25,7 +25,7 @@ from ..target_stop import LAPSE_CHARGE_STARTED
 from ...core import events as core_events
 from ...core.ownership import SENT_START
 from ..session_runner import CommandOutcome
-from .const import AUTOMATIC_BALANCING_RESUME, START_CAUSE_TTL_S
+from .const import AUTOMATIC_BALANCING_RESUME, START_CAUSE_TTL_S, START_WRITE_NOT_TAKEN
 from .values import power_start_retry_sleep
 
 if TYPE_CHECKING:
@@ -289,6 +289,43 @@ class Start(ChargerHost):
         carried = self.adapter.current.read_back_a()
         return bound is not None and carried is not None and carried <= bound
 
+    async def _capped_start_unlimited(self, outcome: str, allowance: float | None) -> bool:
+        """Whether a start capped by the site must not go out: its current write was refused by the charger's write
+        interval, failed, or found the charge point or the number unreadable (`START_WRITE_NOT_TAKEN`), and what the
+        charger carries, read from it now (`_async_known_carried_a`), is unknown or above what the site allows.
+        Started then, it would charge at whatever it carries, with the site's margin reserved for less.
+
+        Never for a start with no cap (no load balancing, or the site's allowance unreadable), a charge already on
+        (its current is the regulator's to lower), or a write that is on its way by design: a number that exists
+        only once the session runs is written when it appears (`_start_write_pending`). With `_assign_lock` held."""
+        if allowance is None or self._control_on or outcome not in START_WRITE_NOT_TAKEN:
+            return False
+        if outcome == ASSIGN_TARGET_UNAVAILABLE and self.adapter.policy.session_bound:
+            return False
+        carried = await self._async_known_carried_a()
+        return carried is None or carried > allowance + 1e-9
+
+    async def _hold_start_unlimited(self, allowance: float, outcome: str) -> None:
+        """A capped start that did not go out because its current could not be written (`_capped_start_unlimited`):
+        held back as a start with no room is (`balancing_held`), so the regulator's resume asks again, and the write
+        is tried again with it, no more often than it resumes any charge (`start_held_unwritten`)."""
+        # Said, saved and told once per hold: the resume asks again, and finds the same.
+        repeated = self._start_unwritten_told
+        _LOGGER.log(
+            logging.DEBUG if repeated else logging.INFO,
+            "SpotNav charger %s: not started, its current could not be set to the %.1fA the site allows (%s) and the "
+            "charger carries more or cannot be read; load balancing starts it once it can",
+            self.entry_id,
+            allowance,
+            outcome,
+        )
+        self._start_held_back = True
+        self._start_unwritten = True
+        self._start_unwritten_told = True
+        if not repeated:
+            await self._async_save()
+            self._notify()
+
     async def _hold_start_for_room(self, allowance: float, floor: float) -> None:
         """A start load balancing held back for want of room (`allowance` below `floor`): the charge that was asked
         for waits for headroom as what it is (the plan's, a person's, the sun's), as the start's result says
@@ -326,12 +363,17 @@ class Start(ChargerHost):
           (`CONF_CURRENT_CONTROL`). By default the current-limit entity is never written, since that would
           send a persistent charging profile. The recorded request is what the dashboard reports and what
           the load balancer computes against.
+        * A start capped by the site goes out only with its current in effect, or with the charger carrying no more
+          than the site allows (`_capped_start_unlimited`); else it is held back for the regulator's resume, as a start
+          with no room is. A charger that takes a current only once it runs (`ignored_while_paused`, a session-bound
+          number) is started and written at once, as before.
         * A start that is not the sun's sets a charger forced to one phase back to three first
           (`_restore_three_phases_locked`): only the sun's charges switch phases. So does a start of the sun's once
           phase switching was turned off: the next start of any kind leaves the one phase we set behind. A charge that
           runs when the setting is turned off is left as it is (no extra interruption).
         """
         self._start_held_back = False
+        self._start_unwritten = False
         if self._held_for_test():
             # A person's hardware test holds every charger of the site stopped (`site/charger_test_hold.py`): nothing
             # goes out, as a start whose control is unavailable. Its plan is armed again when the hold ends.
@@ -385,6 +427,8 @@ class Start(ChargerHost):
             self._validate_amps(explicit_amps)
             self._requested_current_a = explicit_amps
             too_low: float | None = None
+            # A capped start whose current write did not take, the charger carrying more: not started.
+            unlimited: tuple[float, str] | None = None
             try:
                 # Under `_assign_lock` from the allowance to the write: a regulator write lowering this charger
                 # that is on its way lands first, and the start never sends a current decided before it.
@@ -404,9 +448,11 @@ class Start(ChargerHost):
                             self._reserve_start(explicit_amps)
                             reserved = True
                         if self.current_control == CURRENT_CONTROL_CHANGE_CONFIGURATION:
-                            await self._assign_current_locked(
+                            outcome = await self._assign_current_locked(
                                 explicit_amps, verify=False, reason=WRITE_SESSION_START
                             )
+                            if await self._capped_start_unlimited(outcome, allowance):
+                                unlimited = (cast(float, allowance), outcome)
                         elif self._writes_current_at_start and not self.adapter.policy.ignored_while_paused:
                             outcome = await self._assign_current_locked(
                                 explicit_amps, verify=False, reason=WRITE_SESSION_START
@@ -419,7 +465,11 @@ class Start(ChargerHost):
                             self._start_write_pending = (
                                 outcome == ASSIGN_TARGET_UNAVAILABLE and self.adapter.policy.session_bound
                             )
-                if too_low is None and start_limit_ok:
+                            if self.current_control != CURRENT_CONTROL_POWER and await self._capped_start_unlimited(
+                                outcome, allowance
+                            ):
+                                unlimited = (cast(float, allowance), outcome)
+                if too_low is None and start_limit_ok and unlimited is None:
                     await self._async_save()
             except BaseException:
                 # Nothing went out: the site's margin is not on its way to this charger.
@@ -428,6 +478,11 @@ class Start(ChargerHost):
                 raise
             if too_low is not None:
                 await self._hold_start_for_room(too_low, self._start_needs_a(self.min_current_a))
+                return False
+            if unlimited is not None:
+                if reserved:
+                    self._reserve_start(None)
+                await self._hold_start_unlimited(*unlimited)
                 return False
         elif self.current_control == CURRENT_CONTROL_POWER and self._writes_current_at_start and not self._control_on:
             # No current named: the limit the charger carries must still be within what it may draw.
@@ -496,6 +551,7 @@ class Start(ChargerHost):
                     explicit_amps, reason=WRITE_SESSION_START, capped=capped
                 )
         if executed:
+            self._start_unwritten_told = False
             started_at_a = getattr(getattr(self.adapter, "path", None), "started_at_a", None)
             if started_at_a is not None:
                 # A start that is itself a current write (ABB's): the site learns what it wrote.

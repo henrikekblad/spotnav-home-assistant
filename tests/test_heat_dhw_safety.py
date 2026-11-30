@@ -454,6 +454,11 @@ async def test_a_pulse_switch_turned_on_by_hand_after_the_pulse_is_left_on(hass:
     assert (await press(hass, "start", site_id=site.entry_id))["result"]["ok"] is True
     assert [service for _, service, _ in writes.calls] == ["turn_on", "turn_off"]
     assert hot_water.ledger.last().found_off is True
+    # A look reads the switch off after the pulse: its off is no longer owed.
+    freezer.tick(timedelta(minutes=1))
+    hot_water.tick(controller.demand.now())
+    await settle(hass)
+    assert hot_water.pulse_owed == {}
     # Turned on by hand well after the pulse: not the pulse's own, left alone.
     freezer.tick(timedelta(minutes=30))
     hass.states.async_set(PULSE_SWITCH, "on")

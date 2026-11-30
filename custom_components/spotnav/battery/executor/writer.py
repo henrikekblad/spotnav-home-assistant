@@ -6,16 +6,19 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..commands import Native, Role, reading
+from ..commands import BrandControl, Native, Role, reading
 from ..ledger import READBACK_DEADLINE_S, same
-from .const import _FUSE_REASONS
-from .helpers import _writes_today
+from .const import FUSE_AWAIT_S
+from .helpers import _for_fuse, _writes_today
 from .state import ExecInputs, ExecState, Op, RoleRead
-from .values import _tolerance
+from .values import _tolerance, restore_order
 
 
 class Writer:
     """The writes. A mixin of `Executor`, on its state, control and ledger."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
 
     def _capped(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the day's write cap holds this write back (a restore, a peak cover and a watchdog renewal never
@@ -69,6 +72,13 @@ class Writer:
         read = inputs.reads.get(name)
         renew = tuple(item for item in state.renew if item != name)
         sent = state.sent if name in state.sent else (*state.sent, name)
+        if restoring and role.method != "button":
+            # A role written in a hand-back: a button after it in the order sends it, so one pressed before this
+            # write (the role written again: a retry, a late value written back) is pressed again once it has read
+            # back. What is written after the last press is otherwise never sent.
+            order = self.control.enter_order if state.retake else restore_order(self.control, state.leaving or state.action)
+            after = order[order.index(name) + 1:] if name in order else ()
+            sent = tuple(item for item in sent if item not in after or self.control.role(item).method != "button")
         # A restore and a watchdog renewal are not counted: the renewal is the brand's dead-man, on a fixed timer
         # (`WATCHDOG_RENEW_S`, at most a few roles), never a change of the wanted state.
         renewing = self._is_renewal(state, name, role, value, read)
@@ -82,9 +92,11 @@ class Writer:
             if role.method != "button" and name not in state.unshown:
                 state = replace(state, unshown=(*state.unshown, name))
         if role.method == "button":
-            # A button has no read-back: pressed once per target; the monitor judges what it did.
+            # A button has no read-back: pressed once per target; the monitor judges what it did. A renewal's press is
+            # noted, so one whose call fails is pressed again (`Claims._observe_failed_calls`).
+            out = (*state.press_out, name) if renewing and not restoring else state.press_out
             self.state = replace(state, sent=sent, renew=renew, writes_today=writes, written=written,
-                                 setpoint_writes_today=setpoints)
+                                 setpoint_writes_today=setpoints, press_out=out)
         else:
             if entity_id is not None:
                 claim = self.ledger.claim(entity_id)
@@ -94,9 +106,14 @@ class Writer:
                     pass  # a write over one still awaited keeps the value owned before it
                 else:
                     self.renewal_owned.pop(name, None)
+                wait = self._readback_s(state, name)
+                if restoring and claim is not None and claim.owned is None and claim.intended == value:
+                    # The same restore sent again while it is awaited (a near fuse): its read-back time stays the
+                    # first send's, with a look or two for this one to show, so sending again never puts off the
+                    # finding that the plant took none of them.
+                    wait = min(wait, max((claim.deadline - inputs.now).total_seconds(), FUSE_AWAIT_S))
                 self.ledger.intend(
-                    entity_id, value, inputs.now, step=None if read is None else _tolerance(role, read),
-                    deadline_s=self._readback_s(state, name),
+                    entity_id, value, inputs.now, step=None if read is None else _tolerance(role, read), deadline_s=wait,
                 )
             if self._fuse_hand_back() or (renewing and self._fast_renewal()):
                 self.state = replace(state, in_flight=(*state.in_flight, name), sent=sent, renew=renew,
@@ -116,5 +133,6 @@ class Writer:
         return wait
 
     def _fuse_hand_back(self) -> bool:
-        """A hand-back for the fuse: its roles are written at once, each read back afterwards."""
-        return self.state.phase == "restoring" and self.state.reason in _FUSE_REASONS
+        """A hand-back for the fuse, or one a near fuse hurries: its roles are written at once, each read back
+        afterwards."""
+        return self.state.phase == "restoring" and _for_fuse(self.state)

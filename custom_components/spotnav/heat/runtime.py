@@ -51,6 +51,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -97,6 +98,8 @@ _LOGGER = logging.getLogger(__name__)
 TICK_S: Final = 60.0
 STORE_VERSION: Final = 1
 SAVE_DELAY_S: Final = 60.0
+#: How long a hot-water write waits for its record to be stored before it is given up (s).
+KEEP_TIMEOUT_S: Final = 2.0
 #: The relay's closings read back this far (a block's rebound window and the day before).
 RELAY_DAYS: Final = 2
 #: Days of plans and reviews kept.
@@ -400,6 +403,20 @@ class HeatShadow:
         """Keep the store soon (the hot water's writes)."""
         if self._loaded and not self._closed:
             self._save()
+
+    async def async_keep(self) -> bool:
+        """Keep the store now (before the hot water sends a write: a crash right after it must find it). `False`
+        when it could not be kept, or not within `KEEP_TIMEOUT_S`; a disk Home Assistant could not write to is only
+        logged by its store."""
+        if not self._loaded or self._closed:
+            return False
+        try:
+            async with asyncio.timeout(KEEP_TIMEOUT_S):
+                await self._store.async_save(self._data())
+        except (HomeAssistantError, OSError, TimeoutError, TypeError, ValueError):
+            _LOGGER.warning("SpotNav heat: its record could not be saved", exc_info=True)
+            return False
+        return True
 
     # ---- reads
 
