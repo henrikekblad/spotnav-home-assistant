@@ -43,6 +43,11 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 class Life:
     """The start, the timer and the stop. A mixin of `BatteryControl`, on its state."""
 
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    _by_hand_told: bool
+    _uids: dict[str, list[str]]
+
     # ---- life
 
     @callback

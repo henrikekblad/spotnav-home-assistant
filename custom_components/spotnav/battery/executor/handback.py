@@ -4,7 +4,7 @@ snapshot back first."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -48,6 +48,7 @@ class HandBack:
     _fuse_blind: bool
     answers_lost: tuple[str, ...]
     _daily_cap: int
+    _next_role: Callable[[ExecState, ExecInputs], str | None]
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its

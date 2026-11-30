@@ -9,6 +9,7 @@ import logging
 from dataclasses import replace
 from datetime import datetime
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..commands import service_call
@@ -22,6 +23,12 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class WritePath:
     """The steps, the writes and the hand-back. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    _uids: dict[str, list[str]]
+    executor: Executor | None
+    export_executor: Executor | None
 
     async def async_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:
         """One look of control as it runs the plan: refused unless control is on (the routine passed)."""

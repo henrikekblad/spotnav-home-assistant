@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .. import gate
@@ -31,6 +32,13 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Look:
     """The look and what it runs. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    _by_hand_told: bool
+    ai_reminder_owed: bool
+    executor: Executor | None
+    export_executor: Executor | None
 
     # ---- one look
 

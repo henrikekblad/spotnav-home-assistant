@@ -4,6 +4,7 @@ that lapsed by itself, and the read before every write."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -23,6 +24,7 @@ class Claims:
     control: BrandControl
     ledger: Ledger
     _fuse_blind: bool
+    _answer_owed: Callable[[Role], bool]
 
     def _observe_failed_calls(self, inputs: ExecInputs) -> list[dict[str, Any]]:
         """The last look's writes whose service call failed or was given up on: not taken. A button has no read-back

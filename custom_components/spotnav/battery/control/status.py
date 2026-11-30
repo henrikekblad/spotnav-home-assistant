@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .. import gate, optin
@@ -24,6 +25,11 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Status:
     """The store and what is shown. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
+    ai_reminder_owed: bool
+    _uids: dict[str, list[str]]
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""

@@ -8,6 +8,7 @@ import math
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ...const import CONF_CHARGER_ENTRY_IDS, SOLAR_PRIORITY_CAR_FIRST
@@ -30,6 +31,9 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Inputs:
     """The reads and an executor's inputs. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own, which this mixin works on.
+    hass: HomeAssistant
 
     # ---- reads
 
