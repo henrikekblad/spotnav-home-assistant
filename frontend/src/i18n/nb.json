@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Hvilken bil er tilkoblet?",
   "notifications.event.poolSeason": "Bassengsesongen",
   "notifications.event.safety": "Sikkerhetsvarsler",
+  "notifications.event.chargerUnread": "Laderens egen strøm kan ikke leses",
+  "notifications.safetyHelp": "Når en beskyttelse som SpotNav står for, ikke kan bekreftes: hva du skal sjekke eller gjøre. Sendes av Home Assistant, så hvis Home Assistant selv stopper, kan ingen varsler sendes.",
   "notifications.group.charging": "Lading",
   "notifications.group.pool": "Basseng",
   "notifications.group.spa": "Spa",

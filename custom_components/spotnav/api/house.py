@@ -930,6 +930,7 @@ def house_answer(
             learning=_learning(controller, demand.now()),
             saving=saving,
             demand_ceiling=_demand_ceiling(controller),
+            safety=tuple(controller.safety_notice.view()),
         )
     )
 

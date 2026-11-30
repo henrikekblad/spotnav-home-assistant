@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Quelle voiture est branchée ?",
   "notifications.event.poolSeason": "Saison de la piscine",
   "notifications.event.safety": "Avis de sécurité",
+  "notifications.event.chargerUnread": "Le courant de la borne ne peut pas être lu",
+  "notifications.safetyHelp": "Lorsqu’une protection assurée par SpotNav ne peut pas être vérifiée : ce qu’il faut contrôler ou faire. Envoyé par Home Assistant : si Home Assistant lui-même s’arrête, aucun avis ne peut être envoyé.",
   "notifications.group.charging": "Recharge",
   "notifications.group.pool": "Piscine",
   "notifications.group.spa": "Spa",

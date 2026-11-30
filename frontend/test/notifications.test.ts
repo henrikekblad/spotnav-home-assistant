@@ -124,7 +124,7 @@ describe("the phones' listing", () => {
 
   it("groups the events by what the site has, Not ready in time once", () => {
     expect(eventGroups(LOADS).map((group) => [group.key, group.events.length])).toEqual([
-      ["charging", 8],
+      ["charging", 9],
       ["pool", 1],
       ["safety", 1],
     ]);
@@ -138,7 +138,7 @@ describe("the phones' listing", () => {
 
   it("summarises a phone as off, or how many of the shown events are on", () => {
     expect(phoneSummary("en", phone({ on: false }), LOADS)).toBe(translate("en", "settings.value.off"));
-    expect(phoneSummary("en", phone(), LOADS)).toBe("5 of 10 on");
+    expect(phoneSummary("en", phone(), LOADS)).toBe("5 of 11 on");
     expect(phoneSummary("en", phone(), { chargers: 0, pool: true, spa: true, sauna: false })).toBe("2 of 3 on");
   });
 
@@ -249,6 +249,7 @@ describe("the Notifications section", () => {
       "safety",
       "chargers",
     ]);
+    expect(form.querySelector("[data-help='safety']")!.textContent).toContain("if Home Assistant itself stops, no notice can be sent");
     expect(form.querySelector("[data-phone-link]")).not.toBeNull();
     expect(form.querySelector("[data-phone-action='forget']")).not.toBeNull();
     form.querySelector<HTMLInputElement>("[data-phone-event='plugged_in']")!.click();

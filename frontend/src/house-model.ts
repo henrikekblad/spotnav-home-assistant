@@ -314,8 +314,17 @@ export interface LearningHold {
   cap_kw: number;
 }
 
+/** A protection of the site that cannot be verified now (`notifications/safety.py`), in the words the phones got. */
+export interface SafetyLine {
+  case: string;
+  key: string;
+  message: string;
+}
+
 export interface HouseAnswer {
   site_id: string;
+  /** The site's safety cases standing now; none from a Home Assistant before them. */
+  safety: SafetyLine[];
   time_zone: string;
   generated_at: string;
   money: { currency: string | null; major_unit: string | null; minor_unit: string | null } | null;
@@ -359,6 +368,18 @@ export interface HouseAnswer {
 export type HouseDecodeResult = { ok: true; value: HouseAnswer } | { ok: false; failure: "unsupported" | "malformed" };
 
 /** A field an older answer did not have: absent reads as `fallback`, present must be its shape. */
+/** The safety cases: each with its words; one without them is left out (a later shape shows no line). */
+function safetyLines(raw: unknown): SafetyLine[] {
+  const out: SafetyLine[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const row = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
+    if (typeof row["case"] === "string" && typeof row["message"] === "string" && row["message"] !== "") {
+      out.push({ case: row["case"], key: typeof row["key"] === "string" ? row["key"] : row["case"], message: row["message"] });
+    }
+  }
+  return out;
+}
+
 function additive<T>(source: Record<string, unknown>, key: string, read: (value: unknown) => T, fallback: T): T {
   return key in source ? read(source[key]) : fallback;
 }
@@ -804,6 +825,7 @@ export function decodeHouse(raw: unknown): HouseDecodeResult {
         day: additive(source, "day", shownDay, null),
         day_review: additive(source, "day_review", dayReview, null),
         calendar: additive(source, "calendar", calendar, null),
+        safety: additive(source, "safety", safetyLines, []),
         days: list(source.days).map(reviewDay),
         sources: {
           weather_entity: textOrNull(sources.weather_entity),

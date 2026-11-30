@@ -998,13 +998,11 @@ describe("the popover from the house card", () => {
   });
 
   it("shows a grid charge that cannot be confirmed stopped as a warning, in the words the phones got", async () => {
-    const stop = { case: "battery_stop", key: "battery_stop", title: "SpotNav · Säkerhet", message: "SpotNav når inte batteriet för att stoppa nätladdningen av husbatteriet. Stoppa laddningen i växelriktarens app.", since: "2026-11-30T12:00:00+00:00", urgent: true };
+    const stop = { case: "battery_stop", event: "safety", told_at: null, key: "battery", title: "SpotNav · Säkerhet", message: "SpotNav når inte batteriet för att stoppa nätladdningen av husbatteriet. Stoppa laddningen i växelriktarens app.", since: "2026-11-30T12:00:00+00:00", urgent: true };
     const { root } = await mount({ battery: "live.json", status: { safety: [stop] } });
     const popover = await open(root);
     const lines = popover.querySelectorAll<HTMLElement>("[data-section='battery'] [data-battery-safety]");
-    expect([...lines].map((line) => [line.dataset["batterySafety"], line.textContent, line.getAttribute("role")])).toEqual([
-      ["battery_stop", stop.message, "alert"],
-    ]);
+    expect([...lines].map((line) => [line.dataset["batterySafety"], line.textContent])).toEqual([["battery_stop", stop.message]]);
     // None standing, or a Home Assistant that does not send the key: no line; a key of another shape is refused.
     const none = await mount({ battery: "live.json" });
     expect((await open(none.root)).querySelector("[data-battery-safety]")).toBeNull();

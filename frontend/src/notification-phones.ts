@@ -26,6 +26,7 @@ export const PHONE_EVENTS = [
   "vehicle_identify",
   "pool_season",
   "safety",
+  "charger_unread",
 ] as const;
 export type PhoneEvent = (typeof PHONE_EVENTS)[number];
 
@@ -69,6 +70,7 @@ const EVENT_KEYS: Record<PhoneEvent, TranslationKey> = {
   vehicle_identify: "notifications.event.vehicleIdentify",
   pool_season: "notifications.event.poolSeason",
   safety: "notifications.event.safety",
+  charger_unread: "notifications.event.chargerUnread",
 };
 
 const ROUTE_KEYS: Record<PhoneRoute, TranslationKey> = {
@@ -465,6 +467,11 @@ export class NotificationPhones {
         fieldset.append(label);
         if (event === "plan_at_risk" && answer.loads.chargers > 0 && (answer.loads.spa || answer.loads.sauna)) {
           fieldset.append(element(doc, "p", C.entityHelp, t("notifications.atRiskHelp")));
+        }
+        if (event === "safety") {
+          const help = element(doc, "p", C.entityHelp, t("notifications.safetyHelp"));
+          help.dataset["help"] = "safety";
+          fieldset.append(help);
         }
         eventBoxes.push([event, box]);
       }

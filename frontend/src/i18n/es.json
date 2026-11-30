@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "¿Qué coche está enchufado?",
   "notifications.event.poolSeason": "Temporada de piscina",
   "notifications.event.safety": "Avisos de seguridad",
+  "notifications.event.chargerUnread": "No se puede leer la corriente del cargador",
+  "notifications.safetyHelp": "Cuando no se puede verificar una protección que ejecuta SpotNav: qué comprobar o hacer. Lo envía Home Assistant, así que si el propio Home Assistant se detiene, no se puede enviar ningún aviso.",
   "notifications.group.charging": "Carga",
   "notifications.group.pool": "Piscina",
   "notifications.group.spa": "Spa",

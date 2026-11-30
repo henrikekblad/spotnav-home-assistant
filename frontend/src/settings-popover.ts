@@ -1411,7 +1411,6 @@ export class SiteSections {
       // A grid charge that cannot be confirmed stopped (`notifications/safety.py`), in the words the phones got.
       const line = element(doc, "p", C.entityWarning, item.message);
       line.dataset["batterySafety"] = item.case;
-      line.setAttribute("role", "alert");
       section.append(line);
     }
     const facts = this.factsNotice(status, admin);

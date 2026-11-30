@@ -1104,7 +1104,7 @@ describe("the zones and the water heater SpotNav controls", () => {
     ]);
     const shown = body(noted);
     const lines = [...shown.querySelectorAll<HTMLElement>("[data-note='safety']")];
-    expect(lines.map((line) => line.getAttribute("role"))).toEqual(["alert", "alert"]);
+    expect(lines.map((line) => line.getAttribute("role"))).toEqual([null, null]);
     expect(lines[0]!.textContent).toContain("Spabadets vatten");
     expect(shown.querySelector("[data-note='water_heater_not_full']")).toBeNull();
   });

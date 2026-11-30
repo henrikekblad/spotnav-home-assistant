@@ -1478,7 +1478,6 @@ function nowPanel(input: HeatRenderInput, answer: HeatAnswer, panel: HTMLElement
     // Shown in a box of fixed height too: something to act on now.
     const line = element(doc, "p", `${H.note} ${C.entityWarning}`, note.text);
     line.dataset["note"] = note.code;
-    line.setAttribute("role", "alert");
     panel.append(line);
   }
   if (boxed(input)) {

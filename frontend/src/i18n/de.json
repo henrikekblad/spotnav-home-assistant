@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Welches Auto ist angeschlossen?",
   "notifications.event.poolSeason": "Poolsaison",
   "notifications.event.safety": "Sicherheitsmeldungen",
+  "notifications.event.chargerUnread": "Der eigene Strom der Wallbox ist nicht lesbar",
+  "notifications.safetyHelp": "Wenn ein Schutz, den SpotNav ausführt, nicht bestätigt werden kann: was zu prüfen oder zu tun ist. Gesendet von Home Assistant; wenn Home Assistant selbst stoppt, kann keine Meldung gesendet werden.",
   "notifications.group.charging": "Laden",
   "notifications.group.pool": "Pool",
   "notifications.group.spa": "Whirlpool",

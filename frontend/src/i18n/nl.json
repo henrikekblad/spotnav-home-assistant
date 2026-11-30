@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Welke auto is aangesloten?",
   "notifications.event.poolSeason": "Zwembadseizoen",
   "notifications.event.safety": "Veiligheidsmeldingen",
+  "notifications.event.chargerUnread": "De eigen stroom van de lader is niet te lezen",
+  "notifications.safetyHelp": "Wanneer een beveiliging die SpotNav uitvoert niet kan worden bevestigd: wat je moet controleren of doen. Verstuurd door Home Assistant, dus als Home Assistant zelf stopt, kan er geen melding worden verstuurd.",
   "notifications.group.charging": "Laden",
   "notifications.group.pool": "Zwembad",
   "notifications.group.spa": "Spa",

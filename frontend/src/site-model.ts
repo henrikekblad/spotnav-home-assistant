@@ -154,7 +154,7 @@ export interface BatteryStatus {
   enable_facts: { integration: string; entities: { entity_id: string; name: string }[]; needs: string[] } | null;
   notes: { code: string; at: string }[];
   /** What cannot be verified of a grid charge now (`notifications/safety.py`), in the words the phones got. */
-  safety: { case: string; key: string; title: string; message: string; since: string; urgent: boolean }[];
+  safety: { case: string; event: string; key: string; title: string; message: string; since: string; told_at: string | null; urgent: boolean }[];
   /** A cold battery whose own preheating is off (`off`) or whose switch is disabled in Home Assistant (`disabled`),
    * while SpotNav runs it; `null` otherwise, and from a Home Assistant that does not send it yet. */
   preheat: BatteryPreheat | null;
@@ -447,7 +447,7 @@ const STATUS: Spec = O({
   enable_entities: N(O({ integration: "string", entities: A(O({ entity_id: "string", name: "string" })) })),
   enable_facts: N(O({ integration: "string", entities: A(O({ entity_id: "string", name: "string" })), needs: A("string") })),
   notes: A(O({ code: "string", at: "string" })),
-  safety: A(O({ case: "string", key: "string", title: "string", message: "string", since: "string", urgent: "boolean" })),
+  safety: A(O({ case: "string", event: "string", key: "string", title: "string", message: "string", since: "string", told_at: N("string"), urgent: "boolean" })),
   preheat: N(O({ code: "string", cell_c: N("number"), entity_id: "string", device_id: N("string") })),
   trial: "any",
   grid_charge_cap: GRID_CHARGE_CAP,

@@ -161,6 +161,7 @@ HOUSE_KEYS: Final = (
     "heat",
     "saving",
     "demand_ceiling",
+    "safety",
 )
 HOUR_KEYS: Final = (
     "start",
@@ -325,6 +326,9 @@ class HouseInputs:
     #: The soft ceiling under the demand charge in shadow (`site/demand_ceiling.SiteDemandCeiling.as_dict`), shown on
     #: today only; `None` elsewhere.
     demand_ceiling: Mapping[str, Any] | None = None
+    #: What a protection of the site cannot verify now, as the phones were told (`SafetyNotice.view`): the card's and
+    #: the app's warning lines.
+    safety: Sequence[Mapping[str, Any]] = ()
     #: The house figure's median without the in-day adjustment (the battery plan's), and its learnt error band
     #: (`site/forecast_band.py`, `None` while it learns).
     median: LoadForecast | None = None
@@ -870,4 +874,5 @@ def house_view(inputs: HouseInputs) -> dict[str, Any]:
         "demand_ceiling": None
         if inputs.demand_ceiling is None or inputs.day is not None
         else dict(inputs.demand_ceiling),
+        "safety": [dict(item) for item in inputs.safety],
     }

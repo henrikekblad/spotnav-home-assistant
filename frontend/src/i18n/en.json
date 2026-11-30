@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Which car is plugged in?",
   "notifications.event.poolSeason": "Pool season",
   "notifications.event.safety": "Safety notices",
+  "notifications.event.chargerUnread": "The charger's own current cannot be read",
+  "notifications.safetyHelp": "When a protection SpotNav runs cannot be verified: what to check or do. Sent by Home Assistant, so if Home Assistant itself stops, no notice can be sent.",
   "notifications.group.charging": "Charging",
   "notifications.group.pool": "Pool",
   "notifications.group.spa": "Spa",

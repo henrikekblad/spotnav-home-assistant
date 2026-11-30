@@ -841,5 +841,6 @@
   "state": "shadow",
   "sun": null,
   "time_zone": "Europe/Stockholm",
-  "today": null
+  "today": null,
+  "safety": []
 }

@@ -1065,6 +1065,8 @@
   "notifications.event.vehicleIdentify": "Mikä auto on kytketty?",
   "notifications.event.poolSeason": "Allaskausi",
   "notifications.event.safety": "Turvallisuusilmoitukset",
+  "notifications.event.chargerUnread": "Laturin omaa virtaa ei voi lukea",
+  "notifications.safetyHelp": "Kun SpotNavin hoitamaa suojausta ei voida varmistaa: mitä tarkistaa tai tehdä. Home Assistant lähettää ilmoituksen, joten jos Home Assistant itse pysähtyy, ilmoitusta ei voida lähettää.",
   "notifications.group.charging": "Lataus",
   "notifications.group.pool": "Allas",
   "notifications.group.spa": "Poreallas",
