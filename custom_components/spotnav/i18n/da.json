@@ -72,13 +72,13 @@
     "safety.water_heater_off": "Varmtvandsbeholderen har været slukket i mere end 8 timer, og SpotNav kan ikke tænde den. Tænd {name} med hånden og kontrollér kontakten.",
     "safety.water_heater_off.unreachable": "SpotNav havde slukket varmtvandsbeholderen og kan ikke nå kontakten, så den kan stadig være slukket. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at varmtvandsbeholderen er tændt.",
     "safety.relay_lowered": "Varmepumpen er stadig sænket længere end den skal: SpotNav kan ikke stille {name} tilbage. Stil den tilbage med hånden (slukket, eller dens normale værdi), så varmepumpen varmer som normalt.",
-    "safety.relay_lowered.unreachable": "SpotNav havde sænket varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være sænket. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at den er slukket (eller på sin normale værdi).",
+    "safety.relay_lowered.unreachable": "SpotNav havde sænket varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være sænket. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at {name} er slukket (eller på sin normale værdi).",
     "safety.relay_raised": "Varmepumpen er stadig hævet længere end den skal: SpotNav kan ikke stille {name} tilbage. Stil den tilbage med hånden (slukket, eller dens normale værdi).",
-    "safety.relay_raised.unreachable": "SpotNav havde hævet varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være hævet. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at den er slukket (eller på sin normale værdi).",
+    "safety.relay_raised.unreachable": "SpotNav havde hævet varmepumpen og kan ikke nå {name}, så varmepumpen kan stadig være hævet. Kontrollér at {name} har strøm og netværk, og se på stedet eller i enhedens egen app, at {name} er slukket (eller på sin normale værdi).",
     "safety.relay_left": "SpotNav kan ikke længere nå et relæ, som det har sluttet: {name} er fjernet eller udskiftet i Home Assistant, eller åbner ikke. Kontrollér at varmepumpens relæ er åbent (slukket).",
     "safety.battery_contact": "SpotNav mistede kontakten med batteriet eller elmåleren under en opladning fra nettet og kan ikke bekræfte, at opladningen er stoppet. Stop opladningen i inverterens app, og kontrollér at dens integration kører.",
-    "safety.battery_stop": "SpotNav kan ikke nå batteriet for at stoppe opladningen fra nettet. Stop opladningen i inverterens app.",
-    "safety.charger_unread": "{name}: SpotNav kan ikke aflæse laderens strøm, så opladningen holdes på laveste strøm eller er sat på pause. Kontrollér laderens strømsensor og dens integration.",
+    "safety.battery_stop": "SpotNav kan ikke bekræfte, at batteriets opladning fra nettet er stoppet. Stop opladningen i inverterens app.",
+    "safety.charger_unread": "SpotNav kan ikke aflæse laderens strøm, så opladningen holdes på laveste strøm eller er sat på pause. Kontrollér laderens strømsensor og dens integration.",
     "safety.unchecked": "SpotNav kan ikke længere kontrollere dette."
   },
   "add_charger": {

@@ -72,13 +72,13 @@
     "safety.water_heater_off": "El termo lleva apagado más de 8 horas y SpotNav no puede encenderlo. Enciende {name} a mano y revisa su interruptor.",
     "safety.water_heater_off.unreachable": "SpotNav había apagado el termo y no puede acceder a su interruptor, así que puede seguir apagado. Comprueba que {name} tiene corriente y red, y comprueba en el sitio o en la app del propio dispositivo que el termo está encendido.",
     "safety.relay_lowered": "La bomba de calor sigue reducida más tiempo del debido: SpotNav no puede restablecer {name}. Restablécelo a mano (apagado, o su valor normal) para que la bomba de calor caliente como siempre.",
-    "safety.relay_lowered.unreachable": "SpotNav había reducido la bomba de calor y no puede acceder a {name}, así que la bomba de calor puede seguir reducida. Comprueba que {name} tiene corriente y red, y comprueba en el sitio o en la app del propio dispositivo que está apagado (o en su valor normal).",
+    "safety.relay_lowered.unreachable": "SpotNav había reducido la bomba de calor y no puede acceder a {name}, así que la bomba de calor puede seguir reducida. Comprueba que {name} tiene corriente y red, y comprueba en el sitio o en la app del propio dispositivo que {name} está apagado (o en su valor normal).",
     "safety.relay_raised": "La bomba de calor sigue elevada más tiempo del debido: SpotNav no puede restablecer {name}. Restablécelo a mano (apagado, o su valor normal).",
-    "safety.relay_raised.unreachable": "SpotNav había elevado la bomba de calor y no puede acceder a {name}, así que la bomba de calor puede seguir elevada. Comprueba que {name} tiene corriente y red, y comprueba en el sitio o en la app del propio dispositivo que está apagado (o en su valor normal).",
+    "safety.relay_raised.unreachable": "SpotNav había elevado la bomba de calor y no puede acceder a {name}, así que la bomba de calor puede seguir elevada. Comprueba que {name} tiene corriente y red, y comprueba en el sitio o en la app del propio dispositivo que {name} está apagado (o en su valor normal).",
     "safety.relay_left": "SpotNav ya no puede acceder a un relé que cerró: {name} se ha eliminado o sustituido en Home Assistant, o no se abre. Comprueba que el relé de la bomba de calor está abierto (apagado).",
     "safety.battery_contact": "SpotNav perdió el contacto con la batería o el contador durante una carga desde la red y no puede confirmar que la carga se haya detenido. Detén la carga en la app del inversor y comprueba que su integración funciona.",
-    "safety.battery_stop": "SpotNav no puede acceder a la batería para detener su carga desde la red. Detén la carga en la app del inversor.",
-    "safety.charger_unread": "{name}: SpotNav no puede leer la corriente del cargador, por lo que la carga se mantiene en su corriente más baja o en pausa. Revisa el sensor de corriente del cargador y su integración.",
+    "safety.battery_stop": "SpotNav no puede confirmar que la carga de la batería desde la red se ha detenido. Detén la carga en la app del inversor.",
+    "safety.charger_unread": "SpotNav no puede leer la corriente del cargador, por lo que la carga se mantiene en su corriente más baja o en pausa. Revisa el sensor de corriente del cargador y su integración.",
     "safety.unchecked": "SpotNav ya no puede comprobarlo."
   },
   "add_charger": {

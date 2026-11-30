@@ -81,7 +81,7 @@ async def test_a_long_outage_is_one_occurrence_contact_lost_then_cannot_stop_and
     assert [code for _at, code in seen] == [CASE_BATTERY_CONTACT, CASE_BATTERY_STOP], "never back to contact lost"
     assert 240 <= seen[0][0] <= 420, "after the ride-out and one retry: minutes, never one lost answer"
     mine = [call.data for call in calls if "_site_b_" in call.data["data"]["tag"]]
-    assert [item["message"][:22] for item in mine] == ["SpotNav lost contact w", "SpotNav cannot reach t"]
+    assert [item["message"][:22] for item in mine] == ["SpotNav lost contact w", "SpotNav cannot confirm"]
     assert len({item["data"]["tag"] for item in mine}) == 1
     # Kept: a restart knows that what is being handed back was the uncapped grid charge.
     kept = hass_storage[store_key(site.entry_id)]["data"]["gate"]["uncapped_charge"]

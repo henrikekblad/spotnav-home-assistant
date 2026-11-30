@@ -72,13 +72,13 @@
     "safety.water_heater_off": "The water heater has been off for more than 8 hours and SpotNav cannot turn it on. Turn {name} on by hand and check its switch.",
     "safety.water_heater_off.unreachable": "SpotNav had turned the water heater off and cannot reach its switch, so it may still be off. Check that {name} has power and network, and check on site or in the device's own app that the water heater is on.",
     "safety.relay_lowered": "The heat pump is still lowered past its time: SpotNav cannot set {name} back. Set it back by hand (off, or its normal value) so that the heat pump heats as usual.",
-    "safety.relay_lowered.unreachable": "SpotNav had lowered the heat pump and cannot reach {name}, so the heat pump may still be lowered. Check that {name} has power and network, and check on site or in the device's own app that it is off (or at its normal value).",
+    "safety.relay_lowered.unreachable": "SpotNav had lowered the heat pump and cannot reach {name}, so the heat pump may still be lowered. Check that {name} has power and network, and check on site or in the device's own app that {name} is off (or at its normal value).",
     "safety.relay_raised": "The heat pump is still raised past its time: SpotNav cannot set {name} back. Set it back by hand (off, or its normal value).",
-    "safety.relay_raised.unreachable": "SpotNav had raised the heat pump and cannot reach {name}, so the heat pump may still be raised. Check that {name} has power and network, and check on site or in the device's own app that it is off (or at its normal value).",
+    "safety.relay_raised.unreachable": "SpotNav had raised the heat pump and cannot reach {name}, so the heat pump may still be raised. Check that {name} has power and network, and check on site or in the device's own app that {name} is off (or at its normal value).",
     "safety.relay_left": "SpotNav can no longer reach a relay it closed: {name} was removed or replaced in Home Assistant, or does not open. Check that the heat pump's relay is open (off).",
     "safety.battery_contact": "SpotNav lost contact with the battery or the grid meter during a grid charge and cannot confirm that the charge has stopped. Stop the charge in the inverter's app and check that its integration is running.",
-    "safety.battery_stop": "SpotNav cannot reach the battery to stop its grid charge. Stop the charge in the inverter's app.",
-    "safety.charger_unread": "{name}: SpotNav cannot read the charger's current, so the charge is held at its lowest current or paused. Check the charger's current sensor and its integration.",
+    "safety.battery_stop": "SpotNav cannot confirm that the battery's grid charge has stopped. Stop the charge in the inverter's app.",
+    "safety.charger_unread": "SpotNav cannot read the charger's current, so the charge is held at its lowest current or paused. Check the charger's current sensor and its integration.",
     "safety.unchecked": "SpotNav can no longer check this."
   },
   "add_charger": {

@@ -44,7 +44,8 @@ CASE_RELAY_RAISED: Final = "relay_raised"
 CASE_RELAY_LEFT: Final = "relay_left"
 #: A grid charge under the accepted HA-down risk whose hand-back after lost contact is not read back.
 CASE_BATTERY_CONTACT: Final = "battery_contact"
-#: A grid charge under the accepted HA-down risk whose hand-back was given up.
+#: A grid charge under the accepted HA-down risk whose hand-back was given up, or that the plant did not keep: that
+#: the charge stopped cannot be confirmed.
 CASE_BATTERY_STOP: Final = "battery_stop"
 #: A charger whose own current cannot be read and that load balancing therefore lowered or paused. Told with the same
 #: rules, in the daytime, but as the charger's own phone event (`SafetyCase.event`), not as a safety notice.

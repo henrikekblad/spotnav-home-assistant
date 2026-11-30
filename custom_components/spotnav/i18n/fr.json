@@ -72,13 +72,13 @@
     "safety.water_heater_off": "Le chauffe-eau est éteint depuis plus de 8 heures et SpotNav ne peut pas l’allumer. Allumez {name} à la main et vérifiez son interrupteur.",
     "safety.water_heater_off.unreachable": "SpotNav avait éteint le chauffe-eau et ne peut pas joindre son interrupteur : il est peut-être encore éteint. Vérifiez que {name} est alimenté et connecté au réseau, et vérifiez sur place ou dans l’application de l’appareil que le chauffe-eau est allumé.",
     "safety.relay_lowered": "La pompe à chaleur est encore abaissée plus longtemps que prévu : SpotNav ne peut pas remettre {name} en place. Remettez-le à la main (éteint, ou sa valeur normale) pour que la pompe à chaleur chauffe comme d’habitude.",
-    "safety.relay_lowered.unreachable": "SpotNav avait abaissé la pompe à chaleur et ne peut pas joindre {name} : la pompe à chaleur est peut-être encore abaissée. Vérifiez que {name} est alimenté et connecté au réseau, et vérifiez sur place ou dans l’application de l’appareil qu’il est éteint (ou à sa valeur normale).",
+    "safety.relay_lowered.unreachable": "SpotNav avait abaissé la pompe à chaleur et ne peut pas joindre {name} : la pompe à chaleur est peut-être encore abaissée. Vérifiez que {name} est alimenté et connecté au réseau, et vérifiez sur place ou dans l’application de l’appareil que {name} est éteint (ou à sa valeur normale).",
     "safety.relay_raised": "La pompe à chaleur est encore relevée plus longtemps que prévu : SpotNav ne peut pas remettre {name} en place. Remettez-le à la main (éteint, ou sa valeur normale).",
-    "safety.relay_raised.unreachable": "SpotNav avait relevé la pompe à chaleur et ne peut pas joindre {name} : la pompe à chaleur est peut-être encore relevée. Vérifiez que {name} est alimenté et connecté au réseau, et vérifiez sur place ou dans l’application de l’appareil qu’il est éteint (ou à sa valeur normale).",
+    "safety.relay_raised.unreachable": "SpotNav avait relevé la pompe à chaleur et ne peut pas joindre {name} : la pompe à chaleur est peut-être encore relevée. Vérifiez que {name} est alimenté et connecté au réseau, et vérifiez sur place ou dans l’application de l’appareil que {name} est éteint (ou à sa valeur normale).",
     "safety.relay_left": "SpotNav ne peut plus joindre un relais qu’il a fermé : {name} a été supprimé ou remplacé dans Home Assistant, ou ne s’ouvre pas. Vérifiez que le relais de la pompe à chaleur est ouvert (éteint).",
     "safety.battery_contact": "SpotNav a perdu le contact avec la batterie ou le compteur pendant une charge depuis le réseau et ne peut pas confirmer que la charge est arrêtée. Arrêtez la charge dans l’application de l’onduleur et vérifiez que son intégration fonctionne.",
-    "safety.battery_stop": "SpotNav ne peut pas joindre la batterie pour arrêter sa charge depuis le réseau. Arrêtez la charge dans l’application de l’onduleur.",
-    "safety.charger_unread": "{name} : SpotNav ne peut pas lire le courant de la borne, la charge est donc maintenue au courant le plus bas ou en pause. Vérifiez le capteur de courant de la borne et son intégration.",
+    "safety.battery_stop": "SpotNav ne peut pas confirmer que la charge de la batterie depuis le réseau est arrêtée. Arrêtez la charge dans l’application de l’onduleur.",
+    "safety.charger_unread": "SpotNav ne peut pas lire le courant de la borne, la charge est donc maintenue au courant le plus bas ou en pause. Vérifiez le capteur de courant de la borne et son intégration.",
     "safety.unchecked": "SpotNav ne peut plus vérifier cela."
   },
   "add_charger": {

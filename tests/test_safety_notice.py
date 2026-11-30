@@ -206,9 +206,9 @@ async def test_a_chargers_case_goes_to_the_phones_that_follow_that_charger(hass:
     world.cases = [SafetyCase(safety.CASE_CHARGER_UNREAD, "Garage", key="garage", charger="garage"), _SPA]
     world.notice.update(_DAY)
     await hass.async_block_till_done()
-    assert sorted(item["message"][:6] for item in _sent(world.pixel)) == ["Garage", "The sp"]
+    assert sorted(item["message"][:6] for item in _sent(world.pixel)) == ["SpotNa", "The sp"]
     assert [item["message"][:6] for item in _sent(world.ipad)] == ["The sp"]
-    garage = next(item for item in _sent(world.pixel) if item["message"].startswith("Garage"))
+    garage = next(item for item in _sent(world.pixel) if item["message"].startswith("SpotNav cannot read"))
     assert "priority" not in garage["data"] and garage["title"] == "SpotNav · Garage", "titled as the charger's notices"
     # It is the charger's own event, not a safety notice: a phone hears it by that switch alone.
     assert [(item["case"], item["event"]) for item in world.notice.view()] == [("charger_unread", "charger_unread"), ("spa_frost", "safety")]
@@ -318,7 +318,11 @@ async def test_every_case_has_its_words_in_every_language(hass: HomeAssistant) -
             title, message = safety_text(language, code, "Thing")
             assert title.startswith("SpotNav · ") and "{" not in message and message.endswith(".")
             named = "{name}" in file["notifications"][f"safety.{code}"]
-            assert named == (code not in safety.BATTERY_CASES), f"{language} {code}"
+            # (A charger's notice is titled with its name: not named again in the message.)
+            assert named == (code not in safety.BATTERY_CASES | {safety.CASE_CHARGER_UNREAD}), f"{language} {code}"
+        for code in (safety.CASE_RELAY_LOWERED, safety.CASE_RELAY_RAISED):
+            # What to check is off is the contact itself, by its name, not "it".
+            assert file["notifications"][f"safety.{code}.unreachable"].count("{name}") == 3, f"{language} {code}"
         assert "smart" not in " ".join(file["notifications"][f"safety.{code}"] for code in safety.CASES).lower()
 
 
@@ -467,7 +471,7 @@ async def test_two_cases_of_one_occurrence_are_told_once_each_and_share_the_remi
     for minutes in range(20, 600, 15):
         await world.look(_DAY + timedelta(minutes=minutes))
     sent = _sent(world.pixel)
-    assert [item["message"][:22] for item in sent] == ["SpotNav lost contact w", "SpotNav cannot reach t"]
+    assert [item["message"][:22] for item in sent] == ["SpotNav lost contact w", "SpotNav cannot confirm"]
     assert sent[0]["data"]["tag"] == sent[1]["data"]["tag"], "the second replaces the first on the phone"
     assert [item["case"] for item in world.notice.view()] == ["battery_stop"]
 
@@ -495,7 +499,7 @@ async def test_changed_words_no_phone_took_are_told_again_until_one_does(hass: H
     state["up"] = True
     for minutes in range(21, 30):
         await world.look(_DAY + timedelta(minutes=minutes))
-    assert taken == ["SpotNav lost contact w", "SpotNav cannot reach t"], "the new words never reached the phone"
+    assert taken == ["SpotNav lost contact w", "SpotNav cannot confirm"], "the new words never reached the phone"
     assert world.notice.view()[0]["told_at"] == (_DAY + 25 * _MIN).isoformat()
     # Taken: not again until the day's reminder.
     for minutes in range(30, 120, 10):

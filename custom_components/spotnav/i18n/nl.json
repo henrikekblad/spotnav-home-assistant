@@ -72,13 +72,13 @@
     "safety.water_heater_off": "De boiler staat al meer dan 8 uur uit en SpotNav kan hem niet aanzetten. Zet {name} met de hand aan en controleer de schakelaar.",
     "safety.water_heater_off.unreachable": "SpotNav had de boiler uitgezet en kan de schakelaar niet bereiken, dus hij kan nog uit staan. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of de boiler aan staat.",
     "safety.relay_lowered": "De warmtepomp is langer verlaagd dan de bedoeling is: SpotNav kan {name} niet terugzetten. Zet het met de hand terug (uit, of de normale waarde), zodat de warmtepomp weer gewoon verwarmt.",
-    "safety.relay_lowered.unreachable": "SpotNav had de warmtepomp verlaagd en kan {name} niet bereiken, dus de warmtepomp kan nog verlaagd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of het uit staat (of op de normale waarde).",
+    "safety.relay_lowered.unreachable": "SpotNav had de warmtepomp verlaagd en kan {name} niet bereiken, dus de warmtepomp kan nog verlaagd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of {name} uit staat (of op de normale waarde).",
     "safety.relay_raised": "De warmtepomp is langer verhoogd dan de bedoeling is: SpotNav kan {name} niet terugzetten. Zet het met de hand terug (uit, of de normale waarde).",
-    "safety.relay_raised.unreachable": "SpotNav had de warmtepomp verhoogd en kan {name} niet bereiken, dus de warmtepomp kan nog verhoogd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of het uit staat (of op de normale waarde).",
+    "safety.relay_raised.unreachable": "SpotNav had de warmtepomp verhoogd en kan {name} niet bereiken, dus de warmtepomp kan nog verhoogd zijn. Controleer of {name} stroom en netwerk heeft, en kijk ter plaatse of in de eigen app van het apparaat of {name} uit staat (of op de normale waarde).",
     "safety.relay_left": "SpotNav kan een relais dat het heeft gesloten niet meer bereiken: {name} is in Home Assistant verwijderd of vervangen, of gaat niet open. Controleer of het relais van de warmtepomp open (uit) is.",
     "safety.battery_contact": "SpotNav verloor tijdens het laden vanaf het net het contact met de batterij of de stroommeter en kan niet bevestigen dat het laden is gestopt. Stop het laden in de app van de omvormer en controleer of de integratie draait.",
-    "safety.battery_stop": "SpotNav kan de batterij niet bereiken om het laden vanaf het net te stoppen. Stop het laden in de app van de omvormer.",
-    "safety.charger_unread": "{name}: SpotNav kan de stroom van de lader niet lezen, dus het laden blijft op de laagste stroom of is gepauzeerd. Controleer de stroomsensor van de lader en de integratie.",
+    "safety.battery_stop": "SpotNav kan niet bevestigen dat het laden van de batterij vanaf het net is gestopt. Stop het laden in de app van de omvormer.",
+    "safety.charger_unread": "SpotNav kan de stroom van de lader niet lezen, dus het laden blijft op de laagste stroom of is gepauzeerd. Controleer de stroomsensor van de lader en de integratie.",
     "safety.unchecked": "SpotNav kan dit niet meer controleren."
   },
   "add_charger": {
