@@ -3490,3 +3490,94 @@ async def test_malformed_stored_orphans_never_fail_a_start_the_diagnostics_or_a_
     # The real snapshot was handed back at the first start; the removal reads the same rows without failing.
     hass_storage[key]["data"]["orphaned"] = junk
     await BatteryControl.async_remove_stored(hass, site.entry_id, dict(site.data))
+
+
+# --- a sale and SpotNav's own export limit --------------------------------------------------------------------------
+
+
+async def _selling_site(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]):
+    """A site that may sell, with the export limit, a plan and a sell price a test moves, and a plant that under an
+    export limit of 0 only covers the house. `refuse`: the export limit's writes are refused while set."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    _export_limit(hass)
+    _mode(hass, site, "balanced")
+    world: dict[str, Any] = {"sell": -12.0, "slot": None, "refuse": False}
+    control = await _started(
+        hass, site, controller, plan_source=lambda _now: world["slot"], sell_source=lambda _now: world["sell"]
+    )
+    original = plant._handler("number", "set_value")
+
+    async def set_value(call: ServiceCall) -> None:
+        if world["refuse"] and call.data["entity_id"] == EXPORT:
+            plant.calls.append(("number", "set_value", dict(call.data)))
+            raise HomeAssistantError("Modbus write failed")
+        await original(call)
+
+    hass.services.async_register("number", "set_value", set_value)
+
+    def power_kw() -> float:
+        selling = hass.states.get(SWITCH).state == "on" and "Discharging" in hass.states.get(MODE).state
+        if not selling or hass.states.get(EXPORT).state == "0":
+            return -HOUSE_KW
+        return -float(hass.states.get(DISCHARGE).state)
+
+    plant.power_kw = power_kw  # type: ignore[method-assign]
+    return site, control, plant, world
+
+
+async def test_a_sale_starts_only_once_spotnavs_own_export_limit_is_handed_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, control, plant, world = await _selling_site(hass, monkeypatch, hass_storage)
+    now = await _looks(control, dt_util.now(), 4)
+    assert hass.states.get(EXPORT).state == "0" and control.export_executor.state.phase == "active"
+    plant.calls.clear()
+    world["sell"], world["slot"] = 3.0, ("export_discharge", 4.0, None)
+    now = await _looks(control, now + timedelta(minutes=5), 1)
+    # The look in which the price turned: the limit goes back, and nothing of the sale is written yet.
+    assert plant.calls == [("number", "set_value", {"entity_id": EXPORT, "value": 11.5})]
+    assert [row["reason"] for row in control.log if row["kind"] == "restricted"] == ["export_limit_held"]
+    now = await _looks(control, now, 8)
+    assert control.export_executor.state.phase == "idle" and hass.states.get(EXPORT).state == "11.5"
+    assert control.executor.state.phase == "active" and control.executor.state.action == "export_discharge"
+    assert hass.states.get(MODE).state == "Command Discharging (PV First)" and hass.states.get(DISCHARGE).state == "4"
+    assert control.executor.state.blocked is None
+
+
+async def test_a_sale_does_not_start_while_the_export_limits_hand_back_fails_and_battery_control_runs_on(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, control, plant, world = await _selling_site(hass, monkeypatch, hass_storage)
+    now = await _looks(control, dt_util.now(), 4)
+    world["refuse"] = True
+    world["sell"], world["slot"] = 3.0, ("export_discharge", 4.0, None)
+    now = await _looks(control, now + timedelta(minutes=5), 90)
+    battery = control.executor
+    assert hass.states.get(EXPORT).state == "0" and control.export_executor.state.holds_snapshot
+    assert (battery is None or battery.state.phase == "idle") and hass.states.get(SWITCH).state == "off"
+    assert not any(row["kind"] == "enter" and row["reason"] == "export_discharge" for row in control.log)
+    assert control.status()["line"] == "on", "nothing of battery control is blocked"
+    # A hold the plan asks for meanwhile runs as ever.
+    world["slot"] = ("hold", 0.0, None)
+    now = await _looks(control, now, 6)
+    assert control.executor.state.phase == "active" and control.executor.state.action == "hold"
+    # The limit can be written again: it goes back, and the sale the plan then asks for starts.
+    world["refuse"], world["slot"] = False, ("export_discharge", 4.0, None)
+    now = await _looks(control, now + timedelta(minutes=20), 30)
+    assert hass.states.get(EXPORT).state == "11.5" and control.export_executor.state.phase == "idle"
+    assert control.executor.state.action == "export_discharge" and control.executor.state.phase == "active"
+
+
+async def test_an_export_limit_someone_else_holds_at_0_does_not_hold_a_sale_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # Not SpotNav's own: its instance holds nothing, so the sale is commanded as planned (what the plant then does
+    # under the person's limit is judged as any command).
+    site, control, plant, world = await _selling_site(hass, monkeypatch, hass_storage)
+    world["sell"] = 3.0
+    hass.states.async_set(EXPORT, "0", dict(hass.states.get(EXPORT).attributes))
+    world["slot"] = ("export_discharge", 4.0, None)
+    await _looks(control, dt_util.now(), 6)
+    assert control.export_executor is None or not control._holding(control.export_executor)
+    assert hass.states.get(MODE).state == "Command Discharging (PV First)" and hass.states.get(EXPORT).state == "0"
+    assert not any(row["kind"] == "restricted" for row in control.log)

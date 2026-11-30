@@ -17,7 +17,13 @@ from ..executor import Executor, StepResult, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
 from ..plan_shadow import slot_at
 from ..runtime import read_role_reads
-from .const import FAILED_LOOKS_HAND_BACK, NOTE_AI_MODE_BACK, RULE_CHARGE_POWER_ENTITY, _PLAN_ACTIONS
+from .const import (
+    FAILED_LOOKS_HAND_BACK,
+    NOTE_AI_MODE_BACK,
+    RULE_CHARGE_POWER_ENTITY,
+    RULE_EXPORT_LIMIT_HELD,
+    _PLAN_ACTIONS,
+)
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -305,6 +311,11 @@ class Look:
         )
         if why == "grid_charge_cap" and cap is not None and (fuse_cap is None or cap < fuse_cap):
             why = RULE_CHARGE_POWER_ENTITY  # the battery's own charge power entity, not the fuse
+        if slot is not None and slot[0] == ACTION_EXPORT_DISCHARGE and self._export_limit_held():
+            # SpotNav's own export limit is not handed back yet: under it a sale could only cover the house, which
+            # reads as a command without effect and would block every battery action. The sale waits (the battery
+            # covers the house as in any other slot) and starts at the look that finds the limit handed back.
+            slot, why = (ACTION_SELF_CONSUME, 0.0, slot[2]), RULE_EXPORT_LIMIT_HELD
         if why != self._restricted:
             # Logged when it changes: an action the report does not allow, or the grid charge cap.
             self._restricted = why
@@ -312,6 +323,13 @@ class Look:
                 self._log([{"at": now.isoformat(), "kind": "restricted", "reason": why,
                             "rate_kw": None if slot is None else slot[1]}])
         return slot
+
+    def _export_limit_held(self) -> bool:
+        """Whether SpotNav itself still holds the site's export limit: its own instance curtails, is handing the
+        limit back, or keeps a value it could not write back (`restore_failed`). A limit a person or another system
+        set is none of this: the instance holds nothing then."""
+        export = self.export_executor
+        return export is not None and self._holding(export)
 
     def _plan_now(self, now: datetime) -> tuple[str, float, datetime | None] | None:
         plan = self.site.battery_shadow.plan
