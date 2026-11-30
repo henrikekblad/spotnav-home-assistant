@@ -747,7 +747,6 @@
   [
    "save",
    [
-    "entity_uids",
     "ledger",
     "state.action",
     "state.device_id",
@@ -770,6 +769,12 @@
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "entity_uids"
+   ]
   ],
   [
    "--",
