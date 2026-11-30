@@ -163,8 +163,10 @@ def quarters_part(buckets: Iterable[Any], start: datetime, end: datetime) -> lis
 
 
 def plans_part(plan: Any, start: datetime, end: datetime) -> dict[str, list[list[Any]]]:
-    """The plans held now, per mode (the site's in force under its mode), cut to the day."""
+    """The plans held now, per mode (the site's in force under its mode), cut to the day; each mode's best plan, which
+    the comparison rows replay, as `<mode>_best` where it has one apart (`BatteryPlanShadow.best_plans`)."""
     held = {plan.mode: plan.plan, **{mode: slots for mode, slots in plan.mode_plans.items() if mode != plan.mode}}
+    held.update({f"{mode}_best": slots for mode, slots in getattr(plan, "best_plans", {}).items()})
     out: dict[str, list[list[Any]]] = {}
     for mode, slots in sorted(held.items()):
         rows = [slot.as_row() for slot in slots if slot.end > start and slot.start < end]

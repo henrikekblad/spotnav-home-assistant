@@ -67,7 +67,7 @@ from __future__ import annotations
 
 import math
 import statistics
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Final
@@ -164,6 +164,10 @@ EST_SELL_UNKNOWN: Final = "sell_price_unknown"
 BATTERY_AC_MEASURED: Final = "measured"
 BATTERY_AC_STATISTICS: Final = "statistics"
 BATTERY_AC: Final = (BATTERY_AC_MEASURED, BATTERY_AC_STATISTICS)
+#: What a review's modes were planned under (`DayReview.modes_basis`).
+MODES_BEST: Final = "best"
+MODES_MIXED: Final = "mixed"
+MODES_BASES: Final = (MODES_BEST, MODES_MIXED)
 
 #: The defensive variant (`battery/defensive.py`): the site's mode planned on the learnt error band's pessimistic side
 #: (the house's p90 in the dear hours, the sun's p10). Planned and reviewed beside the modes, never in force.
@@ -914,6 +918,10 @@ class PlanActuals:
     #: `{local hour start (UTC): the site's mean kW net of the battery and the cars}`.
     rows: dict[datetime, float] = field(default_factory=dict)
     last: _Sample | None = None
+    #: The quarter hours whose modes ran their best plans (`plan_runtime`'s best plans: each mode planned under the
+    #: best grid charge rule its plant's brand can reach); a quarter hour opened before them, or with the plan in force
+    #: standing in for a mode the CPU budget left out, is not among them.
+    best: set[datetime] = field(default_factory=set)
 
     def note_first(self, slots: Sequence[PlannedSlot], soc_at_plan: float) -> None:
         """Keep each future quarter hour's first planned action and the SoC planned at its end (straight between
@@ -1029,6 +1037,7 @@ class PlanActuals:
     def prune(self, now: datetime) -> None:
         oldest = now - timedelta(days=BUCKET_DAYS)
         self.buckets = {start: b for start, b in self.buckets.items() if start >= oldest}
+        self.best = {start for start in self.best if start >= oldest}
         current = bucket_start(now)
         self.firsts = {start: first for start, first in self.firsts.items() if start >= current}
         oldest_row = now - timedelta(days=ROWS_DAYS)
@@ -1047,6 +1056,7 @@ class PlanActuals:
             "buckets": [bucket.as_row() for _start, bucket in sorted(self.buckets.items())],
             "firsts": [[start.isoformat(), action, round(soc, 2)] for start, (action, soc) in sorted(self.firsts.items())],
             "rows": [[start.isoformat(), round(kw, 4)] for start, kw in sorted(self.rows.items())],
+            "best": [start.isoformat() for start in sorted(self.best) if start in self.buckets],
         }
 
     @classmethod
@@ -1068,6 +1078,11 @@ class PlanActuals:
                 start = parse_aware_datetime(row[0])
                 if start is not None:
                     actuals.rows[start.astimezone(timezone.utc)] = float(row[1])
+        # A record from before the best plans has none.
+        for row in _list(raw.get("best")):
+            start = parse_aware_datetime(row) if isinstance(row, str) else None
+            if start is not None:
+                actuals.best.add(start.astimezone(timezone.utc))
         actuals.prune(now)
         return actuals
 
@@ -1128,6 +1143,10 @@ class DayReview:
     #: quarter hours measured, `BATTERY_AC_STATISTICS` rebuilt from the recorder (`review_rebuild.py`); `None` in a
     #: review from before it, which counted the battery as read (on a DC-side reading the inverter's loss in the house).
     battery_ac: str | None = None
+    #: What the modes' runs were planned under (`modes_basis`): `MODES_BEST` every planned quarter hour under the best
+    #: grid charge rule the plant's brand can reach, `MODES_MIXED` some of them; `None` the cap the site had then (every
+    #: review from before the best plans). The plan's own run (`plan`) is always the plan in force.
+    modes_basis: str | None = None
 
     def net(self, run: Run) -> float:
         return run.cost - (run.end_soc_pct - self.start_soc_pct) / 100 * self.usable_kwh * self.end_value
@@ -1215,6 +1234,8 @@ class DayReview:
             "facit": None if self.facit is None else self.facit.as_dict(),
             "cell_temperature": None if self.cell_temperature is None else self.cell_temperature.as_dict(),
             "battery_ac": self.battery_ac,
+            # Only where set, so a review from before it reads as before.
+            **({"modes_basis": self.modes_basis} if self.modes_basis is not None else {}),
             **self._demand_dict(),
         }
 
@@ -1263,6 +1284,7 @@ class DayReview:
                 cell_temperature=CellTemperature.from_dict(raw.get("cell_temperature")),
                 demand=_demand_from(raw.get("demand")),
                 battery_ac=raw.get("battery_ac") if raw.get("battery_ac") in BATTERY_AC else None,
+                modes_basis=raw.get("modes_basis") if raw.get("modes_basis") in MODES_BASES else None,
             )
         except (AttributeError, KeyError, TypeError, ValueError):
             return None
@@ -1382,6 +1404,20 @@ class _Sim:
 
     def run(self) -> Run:
         return Run(self.cost, self.kwh / self.battery.usable_kwh * 100)
+
+
+def modes_basis(buckets: Iterable[Bucket], best: Collection[datetime], day: date, tz: str) -> str | None:
+    """What a day's modes were planned under (`DayReview.modes_basis`): the day's planned quarter hours (measured,
+    priced, with the plan in force) against [best] (`PlanActuals.best`)."""
+    zone = time_zones.require_zone(tz)
+    planned = [
+        b.start for b in buckets
+        if b.start.astimezone(zone).date() == day and b.covered and b.buy is not None and b.ran_action is not None
+    ]
+    under = sum(1 for start in planned if start in best)
+    if not planned or under == 0:
+        return None
+    return MODES_BEST if under == len(planned) else MODES_MIXED
 
 
 def review_day(

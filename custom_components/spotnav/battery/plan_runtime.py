@@ -149,6 +149,7 @@ from .plan_shadow import (
     expected_soc_at,
     import_cap_kw,
     keep_min_gain,
+    modes_basis,
     plan_view,
     planned_slots,
     price_slots,
@@ -161,6 +162,7 @@ from .plan_shadow import (
 )
 from .review_baselines import no_battery_cost, sun_by_quarter
 from . import gate
+from .gate import BEST_ACCEPTED, BEST_LIVE, BEST_PHASE_HOLD
 from .conversion_loss import ac_kw
 from .learned import COLD_C, LearnedBattery, with_learned
 from .round_trip import DC_CAP, PLAN_CAP
@@ -192,6 +194,8 @@ OWN_ABOVE_LOG_MINOR: Final = own_above_log_minor("SEK")
 MODES_BUDGET_S: Final = 5.0
 # The clock the modes budget is read from: wall-clock in production, replaced by tests so they do not depend on load.
 budget_clock = time.monotonic
+#: The best rule's cap must let at least this much more (kW) than the site's for the modes to be planned twice.
+BEST_STEP_KW: Final = 0.1
 #: A grid charge the cap held back from the plan counts as held back from this many kWh.
 HELD_BACK_MIN_KWH: Final = 0.2
 #: The cap a plan is planned under changes the plan only in steps of this many kW (it follows the chargers' currents).
@@ -562,6 +566,11 @@ class Solved(NamedTuple):
     demand: Any = None
     #: The grid charge the cap held back from the plan in force: `(kWh, first start)`; `None` when it held none back.
     grid_held: tuple[float, datetime] | None = None
+    #: Each planning mode planned again under the best grid charge rule (`_solve_best`), where that rule lets more grid
+    #: charge than the site's cap; empty where the site's cap is that rule already. `best_skipped`: the modes the CPU
+    #: budget left out, for which the plan in force's series stands in.
+    best: dict[str, Any] = {}
+    best_skipped: tuple[str, ...] = ()
 
 
 def _solve_demand(
@@ -643,6 +652,7 @@ def _solve(
     export_cap_kw: float | None = None,
     charge_room: ChargeRoom | None = None,
     keep_min: float = KEEP_MIN_MINOR,
+    best: tuple[float | None, dict[str, tuple[str, float] | None]] | None = None,
 ) -> Solved:
     """The executor's part: the slots, and each mode's plan, the site's [mode] first; then, from the logged
     [misses] (house, sun, holidays), the error bands and the defensive variant; then the demand variant from
@@ -650,21 +660,31 @@ def _solve(
     skipped and named. [before] is the prices of the days before [prices], for the end value's refill
     (`plan.default_end_value`). [export_cap_kw] is the most the site may export in every variant
     (`site_export_cap_kw`). [keep_min] is the least gain that changes a running slot's action in the area's currency
-    (`plan_model.keep_min_minor`)."""
+    (`plan_model.keep_min_minor`). [best] is `(the best rule's cap, each mode's keep under it)` where that rule lets
+    more grid charge than [grid_charge_cap_kw] (`_solve_best`), `None` where it does not."""
     started = budget_clock()
     solved = _solve_modes(
         now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear, keeps, misses,
         sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room, keep_min=keep_min,
     )
+    earlier = earlier_prices(prices, before, solved.slots[0].start)
+    if best is not None:
+        solved = _solve_best(solved, best[0], best[1], params, soc_pct, mode, wear, sell_margin, started, earlier, keep_min)
     solved = _solve_demand(
         solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
         keeps.get(VARIANT_DEMAND), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
         export_cap_kw, charge_room, keep_min=keep_min,
     )
     # Last, so the what-if never takes the demand variant's share of the CPU budget.
+    # The best plan of the site's mode is that plan without the cap where the best rule has none and it kept the same.
+    free = (
+        solved.best.get(mode)
+        if best is not None and best[0] is None and best[1].get(mode) == keeps.get(mode)
+        else None
+    )
     held = _grid_held(
-        solved, params, soc_pct, mode, wear, keeps.get(mode), sell_margin, grid_charge_cap_kw, started,
-        earlier_prices(prices, before, solved.slots[0].start), keep_min=keep_min,
+        solved, params, soc_pct, mode, wear, keeps.get(mode), sell_margin, grid_charge_cap_kw, started, earlier,
+        keep_min=keep_min, without=free,
     )
     return solved if held is None else solved._replace(grid_held=held)
 
@@ -676,29 +696,74 @@ def _grid_charge_kwh(decisions: Sequence[Any]) -> float:
                if d.action == ACTION_GRID_CHARGE)
 
 
+def _plan_on(
+    slots: tuple[PlanSlot, ...], params: BatteryParams, soc_pct: float, mode: str, wear: float,
+    keep: tuple[str, float] | None, sell_margin: float, earlier: tuple[tuple[datetime, datetime, float], ...],
+    keep_min: float,
+) -> Any:
+    """[mode] planned on [slots] (a variant of the plan's own slots, such as another grid charge cap)."""
+    request = PlanRequest(
+        slots=slots, battery=params, soc_now_pct=min(100.0, max(0.0, soc_pct)), earlier_prices=earlier
+    )
+    baseline = self_consumption(request)
+    return plan_mode(
+        request, MODE_DEFS[mode], wear, sell_margin=sell_margin, keep=keep,
+        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in slots), keep_min), baseline=baseline,
+    )
+
+
+def best_binds(grid_charge_cap_kw: float | None, best_kw: float | None, max_charge_kw: float) -> bool:
+    """Whether the site's grid charge cap holds a charge back that the best rule's cap ([best_kw], `None`: none) would
+    let: only then are the modes planned twice (`_solve_best`)."""
+    if grid_charge_cap_kw is None or grid_charge_cap_kw >= max_charge_kw:
+        return False
+    return best_kw is None or best_kw > grid_charge_cap_kw + BEST_STEP_KW
+
+
+def _solve_best(
+    solved: Solved, best_kw: float | None, keeps: dict[str, tuple[str, float] | None], params: BatteryParams,
+    soc_pct: float, mode: str, wear: float, sell_margin: float, started: float,
+    earlier: tuple[tuple[datetime, datetime, float], ...], keep_min: float,
+) -> Solved:
+    """Each planning mode planned (`solved.plans`) again on the same slots under the best grid charge rule's cap
+    [best_kw] (`BatteryControl.best_grid_charge_cap`; `None`: no such cap), the live charge room and the export cap
+    kept: the series the night's review and the perfect plan replay for the comparison rows. The site's mode first;
+    one the CPU budget (`MODES_BUDGET_S`) leaves out is named in `best_skipped`, and the plan in force's series stands
+    in for it. Never in force."""
+    slots = tuple(replace(slot, grid_charge_cap_kw=best_kw) for slot in solved.slots)
+    best: dict[str, Any] = {}
+    skipped: list[str] = []
+    for name in (mode, *(other for other in solved.plans if other != mode)):
+        if name not in solved.plans or not MODE_DEFS[name].plans:
+            continue
+        if budget_clock() - started > MODES_BUDGET_S:
+            skipped.append(name)
+            continue
+        best[name] = _plan_on(slots, params, soc_pct, name, wear, keeps.get(name), sell_margin, earlier, keep_min)
+    return solved._replace(best=best, best_skipped=tuple(skipped))
+
+
 def _grid_held(
     solved: Solved, params: BatteryParams, soc_pct: float, mode: str, wear: float, keep: tuple[str, float] | None,
     sell_margin: float, grid_charge_cap_kw: float | None, started: float,
     earlier: tuple[tuple[datetime, datetime, float], ...] = (), keep_min: float = KEEP_MIN_MINOR,
+    without: Any = None,
 ) -> tuple[float, datetime] | None:
     """What the grid charge cap held back from the plan in force: the plan again on the same slots without the cap
     (only where a cap is below the battery's rated charge, and the CPU budget allows), and the grid charge it has that
-    the capped plan has not, `(kWh, the first slot's start)`. `None` when the cap held nothing back."""
+    the capped plan has not, `(kWh, the first slot's start)`. `None` when the cap held nothing back. [without]: that
+    plan made already (the site's mode's best plan where the best rule has no cap), reused rather than solved again."""
     plan = solved.plans.get(mode)
     if (
         grid_charge_cap_kw is None or plan is None or grid_charge_cap_kw >= params.max_charge_kw
-        or budget_clock() - started > MODES_BUDGET_S or not MODE_DEFS[mode].plans
+        or not MODE_DEFS[mode].plans
     ):
         return None
-    free = tuple(replace(slot, grid_charge_cap_kw=None) for slot in solved.slots)
-    request = PlanRequest(
-        slots=free, battery=params, soc_now_pct=min(100.0, max(0.0, soc_pct)), earlier_prices=earlier
-    )
-    baseline = self_consumption(request)
-    without = plan_mode(
-        request, MODE_DEFS[mode], wear, sell_margin=sell_margin, keep=keep,
-        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in free), keep_min), baseline=baseline,
-    )
+    if without is None:
+        if budget_clock() - started > MODES_BUDGET_S:
+            return None
+        free = tuple(replace(slot, grid_charge_cap_kw=None) for slot in solved.slots)
+        without = _plan_on(free, params, soc_pct, mode, wear, keep, sell_margin, earlier, keep_min)
     extra = _grid_charge_kwh(without.plan.decisions) - _grid_charge_kwh(plan.plan.decisions)
     if extra < HELD_BACK_MIN_KWH:
         return None
@@ -890,6 +955,19 @@ class BatteryPlanShadow:
         self.mode_plans: dict[str, tuple[PlannedSlot, ...]] = {}
         self.mode_views: dict[str, dict[str, Any]] = {}
         self.modes_skipped: tuple[str, ...] = ()
+        #: Each planning mode's best plan (`_solve_best`), where the best grid charge rule its plant's brand can reach
+        #: lets more grid charge than the site's cap: what the night's review and the perfect plan replay for the
+        #: comparison rows in place of `mode_plans`. Empty where the site's cap is that rule already (`mode_plans` are
+        #: the best plans then). Never in force: control, `plan` and `mode_views` stay on the site's cap.
+        self.best_plans: dict[str, tuple[PlannedSlot, ...]] = {}
+        #: Whether the plans held were made with the best plans beside them (a record from before them: not until the
+        #: first plan), and whether the CPU budget left a mode's best plan out (its plan in force stands in).
+        self._best_ready = False
+        self._best_fallback = False
+        #: The best rule as last planned, for the diagnostics: `{cap_kw, rule, binds, skipped}`; and what the site
+        #: needs to run it (`BEST_PHASE_HOLD`, `BEST_ACCEPTED`; `None` where it runs it already or nothing would).
+        self.best: dict[str, Any] | None = None
+        self.best_needs: str | None = None
         #: The learnt error bands over the plan's hours, and the defensive variant's inputs and view.
         self.bands: dict[str, BandView] = {}
         self.defensive_inputs: DefensiveInputs | None = None
@@ -987,8 +1065,32 @@ class BatteryPlanShadow:
                 "slots": [slot.as_row() for slot in self.plan],
                 "mode": self.mode,
                 "mode_slots": {mode: [slot.as_row() for slot in slots] for mode, slots in self.mode_plans.items()},
+                # Beside `mode_slots`, which an older version reads alone (it reads past this key).
+                **({"best": self._best_dict()} if self._best_ready else {}),
             },
         }
+
+    def _best_dict(self) -> dict[str, Any]:
+        return {
+            "slots": {mode: [slot.as_row() for slot in slots] for mode, slots in self.best_plans.items()},
+            "fallback": self._best_fallback,
+            "needs": self.best_needs,
+        }
+
+    def _restore_best(self, raw: Any) -> None:
+        """The best plans as kept (`_best_dict`); a record from before them, or one SpotNav cannot read, has none."""
+        if not isinstance(raw, dict) or not isinstance(raw.get("slots"), dict):
+            return
+        plans: dict[str, tuple[PlannedSlot, ...]] = {}
+        for mode, rows in raw["slots"].items():
+            kept = [PlannedSlot.from_row(row) for row in rows] if isinstance(rows, list) else [None]
+            if mode not in MODES or not MODE_DEFS[mode].plans or any(slot is None for slot in kept):
+                return
+            plans[mode] = tuple(slot for slot in kept if slot is not None)
+        self.best_plans = plans
+        self._best_fallback = raw.get("fallback") is True
+        self.best_needs = raw.get("needs") if raw.get("needs") in (BEST_PHASE_HOLD, BEST_ACCEPTED) else None
+        self._best_ready = True
 
     def _restore(self, raw: Any, now: datetime) -> None:
         if not isinstance(raw, dict):
@@ -1008,6 +1110,7 @@ class BatteryPlanShadow:
             kept = [PlannedSlot.from_row(row) for row in rows or []] if isinstance(rows, list) else [None]
             if mode in REVIEWED and all(slot is not None for slot in kept):
                 self.mode_plans[mode] = tuple(slot for slot in kept if slot is not None)
+        self._restore_best(plan.get("best"))
         if mode_named(plan.get("mode")) is not None:
             self.mode = plan["mode"]
         soc = plan.get("soc_at_plan")
@@ -1026,6 +1129,9 @@ class BatteryPlanShadow:
         self.soc_at_plan = None
         self.mode = DEFAULT_MODE
         self.mode_plans = {}
+        self.best_plans = {}
+        self._best_ready = self._best_fallback = False
+        self.best_needs = None
 
     def _save(self) -> None:
         if self._closed:
@@ -1069,6 +1175,11 @@ class BatteryPlanShadow:
         except Exception:  # noqa: BLE001 - the plan must never disturb the site
             _LOGGER.debug("SpotNav battery plan: the tick failed", exc_info=True)
 
+    def _ran_modes(self) -> dict[str, tuple[PlannedSlot, ...]]:
+        """The series each mode's quarter hours replay in the review: its best plan where it has one, else its plan
+        (`mode_plans`; the defensive and demand variants always, on the site's cap)."""
+        return {**self.mode_plans, **{mode: slots for mode, slots in self.best_plans.items() if mode in self.mode_plans}}
+
     def _observe(self, now: datetime, facts: BatteryFacts) -> None:
         from ..execution.solar_execution import site_car_w, site_net_grid_w  # noqa: PLC0415 - it imports the site
 
@@ -1083,8 +1194,10 @@ class BatteryPlanShadow:
                 price=price,
                 cap_kw=self._cap_kw,
                 ran=slot_at(self.plan, quarter),
-                ran_modes={mode: slot_at(slots, quarter) for mode, slots in self.mode_plans.items()},
+                ran_modes={mode: slot_at(slots, quarter) for mode, slots in self._ran_modes().items()},
             )
+            if self._best_ready and not self._best_fallback and self.mode_plans:
+                self.actuals.best.add(quarter)
         grid_w = site_net_grid_w(self.site)
         car_w = None if grid_w is None else site_car_w(self.hass, self.site, idle_unread_as_zero=True)
         grid_kw = None if grid_w is None else grid_w / 1000.0
@@ -1197,6 +1310,9 @@ class BatteryPlanShadow:
                     wear,
                 )
                 if review is not None:
+                    review = replace(
+                        review, modes_basis=modes_basis(self.actuals.buckets.values(), self.actuals.best, day, tz)
+                    )
                     self.reviews.append(review)
                     _LOGGER.debug("SpotNav battery plan: %s reviewed, saving %.0f", day, review.saving)
             self.reviews = sorted(self.reviews, key=lambda r: r.day)[-REVIEW_DAYS:]
@@ -1241,7 +1357,7 @@ class BatteryPlanShadow:
                 again.append(review)
                 continue
             _LOGGER.debug("SpotNav battery plan: %s reviewed again on the AC side, saving %.0f", review.day, made.saving)
-            again.append(replace(made, cell_temperature=review.cell_temperature))
+            again.append(replace(made, cell_temperature=review.cell_temperature, modes_basis=review.modes_basis))
         self.reviews = again
 
     def _ask_rebuild(self, now: datetime) -> None:
@@ -1764,6 +1880,40 @@ class BatteryPlanShadow:
             return 0.0, "unknown"
         return float(cap), rule
 
+    def _best_cap(self, now: datetime, live: float | None) -> tuple[float | None, str]:
+        """The best grid charge rule the plant's brand can reach (`BatteryControl.best_grid_charge_cap`): its cap
+        (`None`: none) and its rule; the site's cap [live] with `BEST_LIVE` where it is that rule, or it cannot be
+        read."""
+        control = getattr(self.site, "battery_control", None)
+        if control is None:
+            return live, BEST_LIVE
+        try:
+            cap, rule = control.best_grid_charge_cap(now)
+        except Exception:  # noqa: BLE001 - the comparison falls back on the site's cap
+            _LOGGER.debug("best_cap: ignored failure (the site's cap stands in)", exc_info=True)
+            return live, BEST_LIVE
+        if rule not in (BEST_PHASE_HOLD, BEST_ACCEPTED):
+            return live, BEST_LIVE
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, (int, float)) or not math.isfinite(cap)):
+            return live, BEST_LIVE
+        return (None if cap is None else max(0.0, float(cap))), rule
+
+    def _keep_best(self, solved: Solved, planned: bool, best_kw: float | None, rule: str) -> None:
+        """Keep the best plans (`_solve_best`) beside the plan in force; where the best rule holds no more back than the
+        site's cap, the modes' plans are the best plans and none is kept apart."""
+        self.best_plans = {
+            name: planned_slots(item.plan.decisions) for name, item in solved.best.items() if MODE_DEFS[name].plans
+        } if planned else {}
+        self._best_fallback = bool(solved.best_skipped)
+        self._best_ready = True
+        self.best_needs = rule if planned else None
+        self.best = {
+            "cap_kw": None if best_kw is None else round(best_kw, 2),
+            "rule": rule,
+            "binds": planned,
+            "skipped": list(solved.best_skipped),
+        }
+
     def _grid_cap_key(self, now: datetime) -> float | None:
         """The grid charge cap as the plan's trigger sees it, in steps (`GRID_CAP_STEP_KW`). A cap that falls, or that
         reaches 0 or goes from no cap to a number, makes a new plan at once (the plan in force charges more than control now allows); a
@@ -1878,6 +2028,8 @@ class BatteryPlanShadow:
         provisional = self._note_provisional(now)
         cap = self._cap_kw = self._cap()
         grid_cap, grid_rule = self._grid_cap(now)
+        best_kw, best_rule = self._best_cap(now, grid_cap)
+        best_planned = best_binds(grid_cap, best_kw, params.max_charge_kw)
         charge_room = self._charge_room(now)
 
         entries = list(self.site.config.get(CONF_SOLAR_FORECAST_ENTRIES) or [])
@@ -1915,6 +2067,14 @@ class BatteryPlanShadow:
         for name in REVIEWED:
             running = slot_at(self.plan if name == self.mode else self.mode_plans.get(name, ()), now)
             keeps[name] = None if running is None else (running.action, running.battery_kw)
+        # The best plans keep their own series stable (each mode's best plan as held, else its plan).
+        best_keeps: dict[str, tuple[str, float] | None] = {}
+        for name in REVIEWED:
+            held_best = self.best_plans.get(name)
+            running = slot_at(held_best, now) if held_best else None
+            best_keeps[name] = keeps.get(name) if not held_best else (
+                None if running is None else (running.action, running.battery_kw)
+            )
         windows = self._car_windows()
         log = site_house.log
         sun_kind = KIND_SUN_CORRECTED if solar_basis == SOLAR_CORRECTED else KIND_SUN
@@ -1930,6 +2090,7 @@ class BatteryPlanShadow:
                 sell_margin=self._sell_margin(), hour_caps=hour_caps, ceilings=ceilings, peak_now=peak_now,
                 grid_charge_cap_kw=grid_cap, before=self._prices_before(now),
                 export_cap_kw=site_export_cap_kw(self.site), charge_room=charge_room, keep_min=keep_min_minor(self._currency()),
+                best=(best_kw, best_keeps) if best_planned else None,
             )
         )
         if self._closed:
@@ -1960,6 +2121,7 @@ class BatteryPlanShadow:
         if solved.defensive is not None:
             self.mode_plans[VARIANT_DEFENSIVE] = planned_slots(solved.defensive.plan.decisions)
             self.defensive_view = plan_view(solved.defensive, solved.defensive_slots)
+        self._keep_best(solved, best_planned, best_kw, best_rule)
         held = solved.grid_held
         self.grid_cap = {
             "cap_kw": None if grid_cap is None else round(grid_cap, 2),
@@ -2133,6 +2295,10 @@ class BatteryPlanShadow:
             # Every mode planned on the same inputs (the site's among them); those the CPU budget left out are named.
             "modes": {name: self.mode_views.get(name) for name in MODES},
             "modes_skipped": list(self.modes_skipped),
+            # The best grid charge rule the plant's brand can reach, which the modes' comparison rows are planned under
+            # (never in force): `binds` where it holds back less than the site's cap, so each mode is planned twice;
+            # `skipped` the modes the CPU budget left out (their plans stand in); `needs` what the site needs to run it.
+            "best": None if self.best is None else {**self.best, "needs": self.best_needs},
             # The learnt error bands: per hour [p10, the median the plan counts on, p90] (house kW, sun kWh).
             "band": {name: band.as_dict() for name, band in self.bands.items()},
             # The site's mode planned on the band's pessimistic side (the house's p90 in the dear hours, the sun's
