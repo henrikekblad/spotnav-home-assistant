@@ -49,6 +49,10 @@ _OCPP_ASSIGNED_CURRENT_KEY = "AssignedCurrent"
 OCPP_VERIFY_TIMEOUT_S = 5.0
 #: The pause before reading the slot again when a read-back gave no answer.
 OCPP_VERIFY_RETRY_S = 1.0
+#: How long any read of the slot may take before it counts as unanswered. A read that never answers would otherwise
+#: hold the charger's write lock for good, and with it every later write, the stop waiting behind it and the
+#: hand-back at a removal. Long enough for a charge point on a slow link; a stop waits this long at most behind it.
+OCPP_READ_TIMEOUT_S = 10.0
 
 
 def rewrite_assigned_current(current: str, connector: int, amps: int) -> str:
@@ -97,7 +101,8 @@ async def read_assigned_current_value(hass: HomeAssistant, devid: str) -> str | 
     """The charge point's raw `AssignedCurrent` answer, or `None` when it answered without a value.
 
     Unlike `OcppAssignedCurrent.async_read_assigned_current`, a call that could not be made or that
-    failed raises, so a caller can tell "no answer" from "answered without the key". Read only.
+    failed raises, so a caller can tell "no answer" from "answered without the key". Read only. It has no
+    bound of its own: its one caller, the setup flow's probe, gives it one.
     """
     configuration = await hass.services.async_call(
         _OCPP_DOMAIN,
@@ -161,7 +166,9 @@ class OcppAssignedCurrent(CurrentPath):
             # A modulation write beyond the budget waits for a later pass; a verified one (the fuse needs the
             # current lowered) never does.
             return ASSIGN_RATE_LIMITED
-        read = await self.async_read_assigned_current()
+        # A lowering the fuse needs (`verify`) waits no longer for its first read than for its read-back: unanswered,
+        # it is a refused lowering, and the charge is stopped.
+        read = await self.async_read_assigned_current(OCPP_VERIFY_TIMEOUT_S if verify else OCPP_READ_TIMEOUT_S)
         if read is None:
             _LOGGER.warning(
                 "Could not set the charger's current through ChangeConfiguration; "
@@ -237,20 +244,24 @@ class OcppAssignedCurrent(CurrentPath):
         _devid, connector, current = read
         return assigned_amps_for_connector(current, connector)
 
-    async def async_read_assigned_current(self) -> tuple[str, int, str] | None:
-        """Read the charger's `AssignedCurrent` slot."""
+    async def async_read_assigned_current(
+        self, timeout_s: float = OCPP_READ_TIMEOUT_S
+    ) -> tuple[str, int, str] | None:
+        """Read the charger's `AssignedCurrent` slot; `None` when it cannot be read, or gives no answer within
+        `timeout_s` (the service call has no bound of its own)."""
         target = self._target()
         if target is None:
             return None
         devid, connector = target.devid, target.connector_id
         try:
-            configuration = await self.hass.services.async_call(
-                _OCPP_DOMAIN,
-                _OCPP_GET_CONFIGURATION_SERVICE,
-                {"devid": devid, "ocpp_key": _OCPP_ASSIGNED_CURRENT_KEY},
-                blocking=True,
-                return_response=True,
-            )
+            async with asyncio.timeout(timeout_s):
+                configuration = await self.hass.services.async_call(
+                    _OCPP_DOMAIN,
+                    _OCPP_GET_CONFIGURATION_SERVICE,
+                    {"devid": devid, "ocpp_key": _OCPP_ASSIGNED_CURRENT_KEY},
+                    blocking=True,
+                    return_response=True,
+                )
         except Exception:
             return None
         current = configuration.get("value") if isinstance(configuration, dict) else None

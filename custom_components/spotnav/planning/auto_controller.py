@@ -47,7 +47,7 @@ from ..execution.charge_progress import (
 )
 from ..execution.solar_execution import site_controller_for_charger, site_supports_solar
 from ..pricing.market_observation import MarketObservation
-from ..pricing.price_refresh import PriceRefreshManager
+from ..pricing.price_refresh import PriceAreaUnavailable, PriceRefreshManager
 from ..pricing.price_source import entry_source_for, PriceSource, SIGNAL_PRICE_SOURCES, with_source
 from ..pricing.relay_contract import AreaEntry
 from ..runtime import charger_data, domain_data
@@ -1217,9 +1217,16 @@ class AutoPlannerController:
             # The manager calls listeners synchronously; the calculation is a coroutine, so make it a task.
             self._hass.async_create_task(self._on_prices_changed(subscription))
 
-        self._unsubscribe = await self._manager.async_subscribe(
-            owner_id=owner, area_id=settings.area_id, listener=on_area_snapshot
-        )
+        try:
+            self._unsubscribe = await self._manager.async_subscribe(
+                owner_id=owner, area_id=settings.area_id, listener=on_area_snapshot
+            )
+        except PriceAreaUnavailable:
+            # An area this release does not know (one a later release stored, say): no prices, as when they are
+            # missing, and the charger loads and is load balanced as ever. The stored choice is left as it is; the
+            # next settings or price-source change tries again.
+            _LOGGER.warning("Price area %s is not known to this release: charging without prices", settings.area_id)
+            return
         self._subscribed_area = settings.area_id
 
     def _drop_subscription(self) -> None:
