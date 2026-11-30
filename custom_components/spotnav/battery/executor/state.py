@@ -290,7 +290,8 @@ class ExecState:
     press_out: tuple[str, ...] = ()
     press_tries: int = 0
     #: A near fuse hurries the running hand-back (`HandBack._hurry`): written from then on as one begun for the fuse,
-    #: whatever it began for. How many times its lost writes were sent again for the fuse, and when last
+    #: whatever it began for; so is an unload's with a write of the action still awaited
+    #: (`HandBack._unload_at_once`). How many times its lost writes were sent again for the fuse, and when last
     #: (`FUSE_SENDS`, `FUSE_SEND_GAP_S`). Not stored: a restart hands back afresh.
     fuse_near: bool = False
     fuse_sends: int = 0

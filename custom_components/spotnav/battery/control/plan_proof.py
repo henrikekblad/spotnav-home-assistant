@@ -11,6 +11,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from ...core.clock import fixed_offset
 from .. import gate
 from ..executor import StepResult
 from ..monitor import Command
@@ -140,7 +141,7 @@ class PlanProof:
         if gate.suitable_ahead(moment) is not None:
             return False
         self._aside_at = now
-        self._aside_until = now + timedelta(seconds=ASIDE_S)
+        self._aside_until = fixed_offset(now) + timedelta(seconds=ASIDE_S)
         self._log([{"at": now.isoformat(), "kind": "plan_aside", "reason": self.firmware_key()}])
         _LOGGER.info("SpotNav battery control: the plan stands aside for the check of %s", self.firmware_key())
         return True

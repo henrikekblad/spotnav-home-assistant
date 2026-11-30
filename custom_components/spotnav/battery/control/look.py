@@ -176,7 +176,11 @@ class Look:
         running = not self._takeover_withdrawn(options) and (
             self.trial is not None or self.state(options) in ("on", "verifying")
         )
-        if self._running and not running and self.took_from_ai:
+        control = control_for(self.facts.control_brand)
+        if self._running and not running and self.took_from_ai and not (
+            # Still in AI mode (a takeover whose write never showed, only watched yet): nothing to set again.
+            control is not None and taken_over(self.facts, control)
+        ):
             self._add_note(NOTE_AI_MODE_BACK, now)
         self._running = running
 
@@ -202,9 +206,12 @@ class Look:
         handed_back = executor is None or (executor.state.phase in ("idle", "blocked") and not executor.state.holds_snapshot)
         if control is not None and handed_back and taken_over(self.facts, control):
             # The person set AI mode again (not a takeover still being written): the reminder is done, and the plant
-            # is no longer SpotNav's takeover.
+            # is no longer SpotNav's takeover. Unless a write of the takeover that never showed may still land
+            # (`ExecState.late`): it would take the plant out of AI mode after all, and is then handed back to Maximum
+            # Self Consumption, so the takeover is remembered for as long as that write is watched.
             self.notes = [note for note in self.notes if note.get("code") != NOTE_AI_MODE_BACK]
-            self.took_from_ai = False
+            if executor is None or not executor.state.late:
+                self.took_from_ai = False
 
     async def _async_release(self, now: datetime, reason: str) -> None:
         """Hand back whatever the battery's executor holds, or a write of its that landed late (`ExecState.late`); only

@@ -888,18 +888,21 @@ async def test_a_look_writes_nothing_once_the_opt_in_is_turned_off_under_it(
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
     control = await _started(hass, site, controller, plan_source=_hold)
     flipped = {"done": False}
-    original = BatteryControl._read_facts
+    original = BatteryControl._control_slot
 
-    def flip(self):
-        # Another path writes the entry just after the look read the options.
-        if not flipped["done"] and self._lock.locked():
+    def flip(self, now, options):
+        # Another path writes the entry after the look read the options and found control on (the slot is asked for
+        # only then): the step's own gate reads them again before it writes.
+        assert options.enabled and self._lock.locked()
+        if not flipped["done"]:
             flipped["done"] = True
             _options(hass, site, enabled=False)
-        return original(self)
+        return original(self, now, options)
 
-    monkeypatch.setattr(BatteryControl, "_read_facts", flip)
+    monkeypatch.setattr(BatteryControl, "_control_slot", flip)
     await control.async_look(dt_util.now())
     assert flipped["done"] and plant.calls == []
+    assert not any(row["kind"] in ("enter", "write") for row in control.log)
 
 
 async def test_a_settings_write_waits_for_the_look_in_progress(
@@ -1046,6 +1049,61 @@ async def test_with_the_acknowledgement_ai_mode_is_taken_over_and_turning_off_le
     hass.states.async_set(WORK_MODE, "ai_mode")
     await _looks(control, now + timedelta(minutes=1), 1)
     assert control.status()["notes"] == []
+
+
+async def test_a_takeover_from_ai_mode_that_lands_late_still_leaves_the_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # Remote EMS on is written and never shows: handed back with the plant still in AI mode. It lands within the
+    # hour and is turned off again, which leaves the plant in Maximum Self Consumption: out of AI mode by SpotNav.
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+    turn_on = plant._handler("switch", "turn_on")
+    dropped: list[dict[str, Any]] = []
+
+    async def drop(call: ServiceCall) -> None:
+        dropped.append(dict(call.data))
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    assert dropped and control.executor.state.phase == "blocked" and "remote_ems" in control.executor.state.late
+    assert hass.states.get(WORK_MODE).state == "ai_mode" and hass.states.get(SWITCH).state == "off"
+    assert control.took_from_ai, "kept while the takeover's switch may still land"
+    await turn_on(ServiceCall(hass, "switch", "turn_on", {"entity_id": SWITCH}))  # it lands
+    assert hass.states.get(WORK_MODE).state == "remote_ems"
+    now = await _looks(control, now, 6)
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(WORK_MODE).state == "max_self_consumption"
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert [note["code"] for note in status["notes"]] == ["ai_mode_back"]
+    # The person sets AI mode again in the app: the reminder is done.
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    await _looks(control, now + timedelta(minutes=1), 1)
+    assert control.status()["notes"] == [] and not control.took_from_ai
+
+
+async def test_a_takeover_from_ai_mode_that_never_lands_leaves_no_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+
+    async def drop(_call: ServiceCall) -> None:
+        return
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    assert control.executor.state.late and control.took_from_ai
+    # Turned off while it is only watched, the plant still in AI mode: no reminder to set what is set.
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
+    # Past the time it may land in (`executor.LATE_S`), watched with control off too: the plant never left AI mode.
+    await _looks(control, now + timedelta(hours=1, minutes=1), 2)
+    assert not control.executor.state.late and not control.took_from_ai
+    assert control.status()["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
 
 
 async def test_withdrawing_the_acknowledgement_hands_an_ai_mode_takeover_back(
@@ -2228,6 +2286,28 @@ async def test_the_test_action_ends_by_itself_and_hands_back(
     assert any(row["kind"] == "trial_ended" for row in control.log)
 
 
+@pytest.mark.parametrize(
+    "start", ["2027-10-30 00:57:00+00:00", "2027-10-31 00:57:00+00:00", "2027-03-28 00:57:00+00:00"],
+    ids=["an_ordinary_night", "autumn", "spring"],
+)
+async def test_a_test_action_lasts_its_real_minutes_over_a_change_of_the_local_hour(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], freezer: Any, start: str
+) -> None:
+    # Five minutes asked for, three minutes before the hour changes (01:00 UTC).
+    await hass.config.async_set_time_zone("Europe/Stockholm")
+    freezer.move_to(start)
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=lambda _now: None)
+    await control.async_trial("grid_charge", 3.0, 5, force=False)
+    began = dt_util.utcnow()
+    assert control.trial is not None and control.trial.until - began == timedelta(minutes=5)
+    for minute, running in ((1, True), (4, True), (6, False)):
+        freezer.move_to(began + timedelta(minutes=minute))
+        await _looks(control, dt_util.now(), 4)
+        assert (control.trial is not None) is running, f"{minute} real minutes after its start"
+    assert hass.states.get(SWITCH).state == "off"
+
+
 async def test_the_test_action_s_grid_charge_follows_the_cap_at_each_look_and_its_power_the_rating(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -2663,6 +2743,26 @@ async def test_a_hardware_test_stopped_hands_the_plant_back_at_once(
     assert control.hardware_report is not None and control.hardware_report["completed"] is False
 
 
+async def test_turning_control_off_under_a_hardware_test_hands_the_plant_back_before_the_answer(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # A person's test runs under shadow only too, so the options did not allow writes before either: the opt-out
+    # still ends the test and hands back all of it, not one role at the next looks.
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = BatteryControl(hass, controller, plan_source=_hold)
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=True)
+    control.facts = control._read_facts()
+    assert await control.async_hardware_test_start() is None
+    await _looks(control, dt_util.now() + timedelta(seconds=10), 3)
+    assert hass.states.get(SWITCH).state == "on"
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert hass.states.get(SWITCH).state == "off" and hass.states.get(DISCHARGE).state == "23.04"
+    assert hass.states.get(CHARGE).state == "20.6" and not control.executor.state.holds_snapshot
+    assert not control.hardware_test_progress()["running"] and status["state"] == "off"
+    assert control.hardware_report is not None and control.hardware_report["completed"] is False
+
+
 async def test_a_field_tested_recipe_or_a_beta_tester_leaves_shadow_only_off_by_default(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -2751,6 +2851,45 @@ async def test_the_tap_says_it_acts_only_once_the_value_reads_back(
     assert await control.async_set_import_limit() == "not_read_back"
     assert written == [13.1]
     assert control.options().import_limit_acts is False
+
+
+async def test_the_tap_answers_when_the_integrations_call_never_does(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # A call that hangs is given up on as every other battery write is: the card's request gets its answer.
+    site, control = await _tap_site(hass, monkeypatch, hass_storage, 1.0)
+    _import_limit(hass, "13.8")
+    battery_patch.patch(monkeypatch, "CALL_TIMEOUT_S", 0.05)
+
+    async def hang(_call: ServiceCall) -> None:
+        await asyncio.Event().wait()
+
+    hass.services.async_register("number", "set_value", hang)
+    async with asyncio.timeout(5):
+        assert await control.async_set_import_limit() == "write_failed"
+    assert control.options().import_limit_acts is False
+    assert [row["kind"] for row in control.log][-1] == "import_limit_write_failed"
+
+
+async def test_the_tap_does_not_say_the_limit_acts_once_control_was_turned_off_while_it_waited(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, control = await _tap_site(hass, monkeypatch, hass_storage, 1.0)
+    _import_limit(hass, "13.8")
+    _options(hass, site, import_limit_acts=False)
+
+    async def set_value(call: ServiceCall) -> None:
+        if call.data["entity_id"] != IMPORT_LIMIT:
+            return
+        _options(hass, site, enabled=False)  # turned off while the tap's write is under way
+        state = hass.states.get(IMPORT_LIMIT)
+        hass.states.async_set(IMPORT_LIMIT, str(call.data["value"]), state.attributes)
+
+    hass.services.async_register("number", "set_value", set_value)
+    assert await control.async_set_import_limit() == "not_enabled"
+    assert control.options().import_limit_acts is False
+    # The lower limit stays, as any limit the tap wrote: it is never raised again.
+    assert hass.states.get(IMPORT_LIMIT).state == "13.1"
 
 
 async def test_the_tap_refuses_where_the_per_phase_hold_is_no_way(

@@ -180,6 +180,7 @@ from typing import Any, Final, Literal
 from .commands import ACTION_CURTAIL_EXPORT, WATCHDOG_RENEW_S, BrandControl, Expiry, Phases
 from .executor import HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
 from .ledger import READBACK_DEADLINE_S, same
+from ..core.clock import fixed_offset
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, phase_volts
 from .gate import (
     EXPIRY_LOOK_S,
@@ -502,6 +503,8 @@ class Verification:
         self.stop_on_fail = stop_on_fail
         self.firmware = firmware or "unknown"
         self.brand = executor.control.brand
+        # Every wait of the routine is real time, also over a change of the local hour (`core/clock.fixed_offset`).
+        now = fixed_offset(now)
         self.started_at = now
         self.finished_at: datetime | None = None
         self.charge_kw = charge_kw
@@ -574,6 +577,7 @@ class Verification:
 
     def command(self, now: datetime, sample: Sample, rated_charge_kw: float | None) -> tuple[str, float]:
         """The action (and rate) to give the executor in this look."""
+        now = fixed_offset(now)
         result = self.current
         if result is not None and self.stage == "hand_back" and self.expiry_retake_since is not None:
             # After a silence: the plant taken back as the inverter's own self-consumption (`_retake`), then handed
@@ -764,6 +768,7 @@ class Verification:
     def not_judgeable(self, now: datetime, why: str) -> None:
         """The running mode cannot be tried now for a reason of the shell's (the grid charge cap): it is left pending
         and the run goes on once the executor has handed back."""
+        now = fixed_offset(now)
         result = self.current
         if result is None or self.stage == "hand_back" or result.action == ACTION_SELF_CONSUME:
             return
@@ -774,6 +779,7 @@ class Verification:
         """The running mode cannot be run at a safe size on this plant (`gate.NOT_APPLICABLE_FIXED_CHARGE`): recorded so,
         and the hardware test goes on with the next mode once the executor has handed back (nothing was written for
         it)."""
+        now = fixed_offset(now)
         result = self.current
         if result is None or self.stage == "hand_back" or result.action == ACTION_SELF_CONSUME:
             return
@@ -782,6 +788,7 @@ class Verification:
 
     def after(self, now: datetime, step: StepResult, sample: Sample, capability: Capability) -> None:
         """What the executor did in this look, and the battery's reading."""
+        now = fixed_offset(now)
         result = self.current
         if result is None:
             return
