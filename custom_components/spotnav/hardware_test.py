@@ -81,6 +81,7 @@ from homeassistant.util import dt as dt_util
 
 from .battery.gate import mode_verdict
 from .const import DOMAIN
+from .core.clock import fixed_offset
 from .texts import language_of
 
 if TYPE_CHECKING:
@@ -601,7 +602,7 @@ class HardwareTest:
         _LOGGER.info("SpotNav hardware test: started (%s)", ", ".join(f"{k}: {v or 'runs'}" for k, v in parts.items()))
         if parts.get("battery", "absent") is None:
             # Held from now until the run's end, by any path (`_async_run`'s `finally`), and never past the deadline.
-            self._hold().begin(now + self._max_test() + HOLD_SLACK)
+            self._hold().begin(fixed_offset(now) + self._max_test() + HOLD_SLACK)
         try:
             self._task = self.hass.async_create_background_task(self._async_run(now), f"{DOMAIN} hardware test")
         except BaseException:
@@ -726,7 +727,8 @@ class HardwareTest:
         return MAX_TEST + max(DEADMAN_EXTRA, long_extra)
 
     async def _async_run(self, started: datetime) -> None:
-        deadline = started + self._max_test()
+        # Counted in real time: a local time added to runs an hour long or short over a change of the local hour.
+        deadline = fixed_offset(started) + self._max_test()
         running = self._running
         assert running is not None
         parts: dict[str, str | None] = running["parts"]

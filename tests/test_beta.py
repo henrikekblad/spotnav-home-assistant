@@ -7,7 +7,7 @@ import asyncio
 import json
 from dataclasses import replace
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1227,3 +1227,39 @@ async def test_a_stored_wait_with_a_damaged_retry_count_still_runs_at_its_moment
         assert runner.waiting is None and runner.record is not None, damaged
         await runner.async_shutdown()
         await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("start", "night"),
+    [("2027-10-30 00:55:00+00:00", "an ordinary night"), ("2027-10-31 00:55:00+00:00", "autumn"),
+     ("2027-03-28 00:55:00+00:00", "spring")],
+)
+async def test_the_deadline_is_ten_real_minutes_over_a_change_of_the_local_hour(
+    hass: HomeAssistant, freezer: Any, start: str, night: str
+) -> None:
+    # Started five minutes before the hour changes (01:00 UTC): the deadline and the chargers' hold end by real time.
+    await hass.config.async_set_time_zone("Europe/Stockholm")
+    freezer.move_to(start)
+    began = dt_util.utcnow()
+
+    class _Slow(_FakeBattery):
+        stopped_after: timedelta | None = None
+
+        def hardware_test_progress(self) -> dict[str, Any]:
+            freezer.tick(timedelta(seconds=30))
+            return super().hardware_test_progress()
+
+        async def async_hardware_test_stop(self, reason: str) -> None:
+            self.stopped_after = dt_util.utcnow() - began
+            await super().async_hardware_test_stop(reason)
+
+    battery = _Slow(slow=True)
+    runner = await _runner(hass, battery, _FakeHeat(refusal="not_enabled"))
+    assert await runner.async_start() is None
+    hold_until = runner.site.charger_test_hold.until
+    assert hold_until is not None
+    assert hold_until.astimezone(timezone.utc) - began == hardware_test.MAX_TEST + hardware_test.HOLD_SLACK, night
+    await _finished(runner)
+    assert battery.stopped == ["hardware_test_deadline"]
+    assert battery.stopped_after is not None
+    assert hardware_test.MAX_TEST <= battery.stopped_after <= hardware_test.MAX_TEST + timedelta(minutes=1), night
