@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .. import gate
-from ..commands import ACTION_CURTAIL_EXPORT, control_for, fixed_rate_kw
+from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, control_for, fixed_rate_kw
 from ..executor import Executor, StepResult, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
 from ..plan_shadow import slot_at
@@ -207,13 +207,30 @@ class Look:
             executor = self.executor
             watched = executor is not None and (bool(executor.state.late) or self._holding(executor))
             # The write landed and was handed back: the plant is out of AI mode by SpotNav's doing. Only on a mode
-            # that is read (an unread one says nothing); one that reads AI mode again ends it in `_transitions`.
+            # that is read (an unread one says nothing); one that reads AI mode again ends it in `_transitions`. A
+            # mode the person chose meanwhile is theirs: the reminder is dropped, never said about it.
             if not watched and not in_ai_mode and self.facts.management.state != "unknown":
                 self.ai_reminder_owed = False
-                self._add_note(NOTE_AI_MODE_BACK, now)
+                if control is not None and self._mode_left_by_spotnav(control):
+                    self._add_note(NOTE_AI_MODE_BACK, now)
         if running or not self.took_from_ai:
             self.ai_reminder_owed = False
         self._running = running
+
+    def _mode_left_by_spotnav(self, control: BrandControl) -> bool:
+        """Whether every mode setting the plant shows reads one SpotNav set: the one its own write runs in
+        (`BrandControl.own_states`) or the one its release lands in (the mode rule's `free`: Remote EMS off lands in
+        Maximum Self Consumption). A mode the person chose reads neither."""
+        settings = self.facts.management.settings
+        seen = False
+        for rule in control.adapter.modes:
+            if rule.label not in settings:
+                continue
+            state = settings[rule.label]
+            if state is None or not (state in rule.free or state in control.own_states.get(rule.label, frozenset())):
+                return False
+            seen = True
+        return seen
 
     def _transitions(self, options: gate.Options, now: datetime) -> None:
         """The opt-in turned on (blocks lifted, a failed check forgotten so it runs again, the reminder dropped) or

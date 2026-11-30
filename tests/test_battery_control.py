@@ -1148,6 +1148,32 @@ async def test_a_takeover_that_lands_after_control_was_turned_off_leaves_the_rem
         assert not control.took_from_ai and not control.ai_reminder_owed
 
 
+async def test_a_mode_the_person_chose_while_a_takeover_was_watched_leaves_no_ai_mode_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+
+    async def drop(_call: ServiceCall) -> None:
+        return
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [] and control.ai_reminder_owed and control.executor.state.late
+    # The person picks another mode in the app while the takeover's write is still watched; it never lands.
+    hass.states.async_set(WORK_MODE, "time_based_control")
+    await _looks(control, now + timedelta(hours=1, minutes=1), 3)
+    assert not control.executor.state.late and hass.states.get(SWITCH).state == "off"
+    assert control.status()["notes"] == [], "never a reminder about a mode the person chose"
+    assert not control.ai_reminder_owed
+    hass.states.async_set(WORK_MODE, "max_self_consumption")
+    await _looks(control, now + timedelta(hours=1, minutes=2), 2)
+    assert control.status()["notes"] == [], "nor later, once the person changes it again"
+
+
 async def test_withdrawing_the_acknowledgement_hands_an_ai_mode_takeover_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
