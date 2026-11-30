@@ -26,6 +26,7 @@ from .const import (
     RATE_TOLERANCE_KW,
     RESTORE_ATTEMPTS,
     RESTORE_HEADROOM_A,
+    RESTORE_PACED_S,
     RESTORE_READ_WAIT_S,
     RESTORE_RETRY_S,
     SETTLE_ATTEMPTS,
@@ -46,6 +47,7 @@ class HandBack:
     ledger: Ledger
     _fuse_blind: bool
     answers_lost: tuple[str, ...]
+    _daily_cap: int
 
     def restart(self, now: datetime) -> list[dict[str, Any]]:
         """After a restart: a stored snapshot is restored before anything else. A write that may still land has its
@@ -95,8 +97,12 @@ class HandBack:
         events = [_event(now, "not_taken", role, why=why, **detail)]
         state = self.state
         if state.phase == "restoring":
+            misses = state.restore_misses.get(role, (0, now))[0] + 1
+            self.state = state = replace(state, restore_misses=state.restore_misses | {role: (misses, now)})
             attempts = state.retries.get(role, (0, now))[0] + 1
-            if attempts > RESTORE_ATTEMPTS:
+            # One whose misses have reached the day's writes is given up at once, and tried again once an hour
+            # (`restore_paced`); never in a hand-back written for the fuse, which has its own bound (`_send_due`).
+            if attempts > RESTORE_ATTEMPTS or (self._restore_spent(role) and not _for_fuse(state)):
                 # Every retry spent: the role is left; its snapshot stays and is tried again after a restart.
                 retries = {name: row for name, row in state.retries.items() if name != role}
                 self.state = replace(state, retries=retries, unrestored=(*state.unrestored, role))
@@ -145,6 +151,21 @@ class HandBack:
         self.restore_wait_since = {}
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
+
+    def _restore_spent(self, name: str) -> bool:
+        """Whether the restore writes of `name` that the plant did not take have reached the day's writes for a
+        setting (`ExecState.restore_misses`)."""
+        return self.state.restore_misses.get(name, (0, None))[0] >= self._daily_cap
+
+    def restore_paced(self, now: datetime) -> tuple[str, ...]:
+        """The roles given up (`ExecState.unrestored`) that are not tried again yet: spent (`_restore_spent`) and
+        last found not taken less than `RESTORE_PACED_S` ago. A clock that stepped back does not hold one."""
+        state = self.state
+        return tuple(
+            name for name in state.unrestored
+            if self._restore_spent(name)
+            and 0.0 <= (now - state.restore_misses[name][1]).total_seconds() < RESTORE_PACED_S
+        )
 
     def _await_own(self, state: ExecState, target: Mapping[str, Native]) -> ExecState:
         """For a hand-back for the fuse: no write still awaited holds the rest back. One awaited with the value the
@@ -428,6 +449,7 @@ class HandBack:
                 entities={k: v for k, v in state.entities.items() if k in kept},
                 written=tuple(name for name in state.written if name in kept),
                 sent=(), renew=(), released_at=now, phase_kw=None, leaving=None,
+                restore_misses={name: row for name, row in state.restore_misses.items() if name in kept},
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
         self.answers_lost = ()
@@ -459,6 +481,8 @@ class HandBack:
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},
             settle=settle, settle_until=now + timedelta(seconds=self.control.settle_s) if settle else None,
             settle_misses=state.settle_misses if settle else 0, leaving=None,
+            # Every role is handed back: the plant takes its writes again, and no count is kept against it.
+            restore_misses={},
         )
         # Whether this hand-back shows the plant restored (`gate.plan_proved`'s `normal`): something was written, every
         # role was written back or read as found (`_next_role` left none, none was given up to another writer or

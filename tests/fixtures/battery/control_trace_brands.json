@@ -4659,6 +4659,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries",
     "state.sent"
    ]
@@ -4668,6 +4669,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -6221,6 +6223,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries",
     "state.sent"
    ]
@@ -6230,6 +6233,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -6280,6 +6284,7 @@
     "state.pending",
     "state.phase",
     "state.released_at",
+    "state.restore_misses",
     "state.sent",
     "state.settle",
     "state.settle_misses",
@@ -13182,6 +13187,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries",
     "state.sent",
     "state.written"
@@ -13196,6 +13202,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -13245,6 +13252,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -17647,6 +17655,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -19277,6 +19286,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -19327,6 +19337,7 @@
     "state.pending",
     "state.phase",
     "state.released_at",
+    "state.restore_misses",
     "state.restore_values",
     "state.sent",
     "state.settle",

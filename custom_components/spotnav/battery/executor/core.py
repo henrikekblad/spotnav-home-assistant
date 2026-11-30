@@ -195,6 +195,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         if self.state.day != today:
             self.state = replace(
                 self.state, day=today, writes_today=0, setpoint_writes_today=0, renewals_today=0, lapses_today=0,
+                # A role still not handed back that was down to one try an hour stays so over midnight (a new day
+                # must not bring a new day's worth of writes to a plant that takes none); every other count ends.
+                restore_misses={
+                    name: row for name, row in self.state.restore_misses.items()
+                    if name in self.state.entities and self._restore_spent(name)
+                },
             )
             if self.state.phase == "blocked" and self.state.blocked == "daily_write_cap" and not self.state.holds_snapshot:
                 self.state = replace(self.state, phase="idle", blocked=None)
@@ -215,7 +221,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 or (now - state.released_at).total_seconds() >= max(BLOCKED_RESTORE_S, self.control.restore_retry_s or 0.0)
             )
         ):
-            events += self._begin_restore(now, "restore_again")
+            # Not the roles tried once an hour only (`restore_paced`): they stay given up through this try, and with
+            # none other left nothing is tried.
+            paced = self.restore_paced(now)
+            if len(paced) < len(state.unrestored):
+                events += self._begin_restore(now, "restore_again")
+                self.state = replace(self.state, unrestored=paced)
         events += self._settle(inputs)
         events += self._late(inputs)
         self._retaken(inputs)

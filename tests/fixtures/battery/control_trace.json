@@ -305,6 +305,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -349,6 +350,7 @@
    [
     "ledger",
     "state.pending",
+    "state.restore_misses",
     "state.retries"
    ]
   ],
@@ -684,6 +686,7 @@
     "state.rate_kw",
     "state.reason",
     "state.renew",
+    "state.restore_misses",
     "state.restore_values",
     "state.retake",
     "state.retries",
@@ -745,6 +748,7 @@
     "state.pending",
     "state.phase",
     "state.released_at",
+    "state.restore_misses",
     "state.restore_values",
     "state.sent",
     "state.settle",
