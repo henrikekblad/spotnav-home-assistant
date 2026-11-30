@@ -418,6 +418,9 @@ class SiteCapacityController(
         # The reading of a phase that nets to export (when it was taken) the last step of such a charger was made on.
         self._unread_stepped_on: dict[str, float] = {}
         self._unread_held: set[str] = set()
+        # Whether load balancing has made a decision since this start: until then nothing says which chargers it
+        # holds (`_unread_held` is not kept), so the safety notices hear "not judged" (`unread_safety_cases`).
+        self._unread_judged = False
         # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
         self._drawn_above: dict[str, DrawnAbove] = {}
         self._measurement_lost_last_step_at: datetime | None = None
@@ -574,6 +577,7 @@ class SiteCapacityController(
         self._sync_phase_conflict_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
+        self._unread_judged = True
         self._forget_ended_waits()
         _log_transitions(self.entry_id, previous, self.result)
         _log_membership_conflicts(self.entry_id, previous_conflicts, current_conflicts)

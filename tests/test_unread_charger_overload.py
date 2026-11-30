@@ -784,3 +784,24 @@ async def test_a_switch_only_charger_that_cannot_be_paused_for_an_exporting_phas
     assert world.stops("b") == 0
     details = [entry.get("detail") for entry in world.site.regulator_decision_log[since:]]
     assert details.count("pause_no_room_on_export") == 1, details
+
+
+async def test_after_a_reload_load_balancing_answers_not_judged_until_its_first_decision(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    """What the rule holds is not kept: after a reload its first answer to the safety notices is "not judged", never
+    an empty one that would take the charger's notice off and tell it anew."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.spotnav.site.site_capacity_controller.core import SiteCapacityController
+
+    halo = await _stopped_by_the_rule(hass, monkeypatch, freezer, "not_judged", "unavailable")
+    assert [case.code for case in halo.controller.unread_safety_cases(dt_util.utcnow())] == ["charger_unread"]
+    # Loaded anew, and asked before load balancing has decided anything.
+    recompute = SiteCapacityController._recompute  # noqa: SLF001
+    monkeypatch.setattr(SiteCapacityController, "_recompute", lambda self, **_kw: None)
+    await _reloaded(hass, halo, charger=False)
+    assert halo.controller.unread_safety_cases(dt_util.utcnow()) is None
+    monkeypatch.setattr(SiteCapacityController, "_recompute", recompute)
+    await _look(hass, freezer, halo, 0, form="unavailable", car=0.0, house=12.0)
+    assert [case.code for case in halo.controller.unread_safety_cases(dt_util.utcnow())] == ["charger_unread"]

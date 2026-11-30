@@ -224,10 +224,14 @@ class Unread(_Host):
         ]
         self._raise_unread_issue(charger_entry_id, _failing_entity_ids(source, failing))
 
-    def unread_safety_cases(self, _now: datetime) -> list[SafetyCase]:
+    def unread_safety_cases(self, _now: datetime) -> list[SafetyCase] | None:
         """The chargers this rule holds lowered or paused (`_unread_held`), for the safety notices
         (`notifications/safety_notice.py`): each to the phones that follow that charger. A reading only missing, with
-        no overload and nothing lowered, stays the Repairs notice alone: nothing was changed for the person."""
+        no overload and nothing lowered, stays the Repairs notice alone: nothing was changed for the person. `None`
+        (not judged) until load balancing has made its first decision after a start: what it holds is not kept, so
+        what was told before then stands."""
+        if not self._unread_judged:
+            return None
         out = []
         for charger_entry_id in sorted(self._unread_held):
             charger = self.hass.config_entries.async_get_entry(charger_entry_id)
