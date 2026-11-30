@@ -201,10 +201,11 @@ class Caps:
             margin_a=self._site_margin_a(), plant_phases=self._plant_phases(control),
             own_import_a=self._own_import_a(control),
         )
-        executor = self.executor
-        if executor is not None and executor.control.phased and self._phased_wanted():
+        host: Any = self  # the host's other mixins, as `BatteryControl` has them
+        executor = host.executor
+        if executor is not None and executor.control.phased and host._phased_wanted():
             # A charge per phase may use each phase's fuse less the margin.
-            empty = max(empty, sum(self._phase_caps_kw(now, accept=True, no_cars=True)))
+            empty = max(empty, sum(host._phase_caps_kw(now, accept=True, no_cars=True)))
         return empty
 
     def best_grid_charge_cap(self, now: datetime) -> tuple[float | None, str]:
@@ -220,25 +221,27 @@ class Caps:
           expiry that already lifts the cap, a slow or fixed-rate control no acceptance applies to, a charge that
           runs per phase only or at its own rate, or anything that cannot be read."""
         live = self.plan_grid_charge_cap(now)
+        # The host's other mixins, read as `BatteryControl` has them.
+        host: Any = self
         try:
-            control = control_for(self.facts.control_brand)
+            control = control_for(host.facts.control_brand)
             if control is None or not control.supports(ACTION_GRID_CHARGE):
                 return live[0], BEST_LIVE
-            executor = self.executor
+            executor = host.executor
             phased = executor is not None and executor.control.phased
-            fixed = self._fixed_charge_kw()
-            if (not phased and gate.charge_by_phases(self.control_report())) or (
+            fixed = host._fixed_charge_kw()
+            if (not phased and gate.charge_by_phases(host.control_report())) or (
                 fixed is not None and not math.isfinite(fixed)
             ):
                 return live[0], BEST_LIVE  # control runs no balanced grid charge, or one at a rate nobody knows
-            if self._expiry_lifts(control, phased=True) or self._expiry_lifts(control, phased=False):
+            if host._expiry_lifts(control, phased=True) or host._expiry_lifts(control, phased=False):
                 return live[0], BEST_LIVE  # the command's own expiry already stands in for the cap
-            if self._phase_path_open():
-                cap: float | None = self._within_charge_power(None)
+            if host._phase_path_open():
+                cap: float | None = host._within_charge_power(None)
                 return cap, BEST_PHASE_HOLD
             if not _accept_applies(control):
                 return live[0], BEST_LIVE
-            cap = self._within_charge_power(self._empty_house_kw(now, control))
+            cap = host._within_charge_power(host._empty_house_kw(now, control))
             if cap is None or cap < gate.MIN_RATE_KW:
                 return live[0], BEST_LIVE
             return cap, BEST_ACCEPTED

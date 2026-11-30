@@ -45,7 +45,7 @@
   "custom_components/spotnav/api/target_suggestion.py": 3,
   "custom_components/spotnav/api/webhook.py": 7,
   "custom_components/spotnav/api/year_review.py": 6,
-  "custom_components/spotnav/battery/control/caps.py": 64,
+  "custom_components/spotnav/battery/control/caps.py": 62,
   "custom_components/spotnav/battery/control/exec_inputs.py": 54,
   "custom_components/spotnav/battery/control/expiry.py": 21,
   "custom_components/spotnav/battery/control/fuse_watch.py": 28,

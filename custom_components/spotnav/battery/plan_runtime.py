@@ -1110,7 +1110,7 @@ class BatteryPlanShadow:
             kept = [PlannedSlot.from_row(row) for row in rows or []] if isinstance(rows, list) else [None]
             if mode in REVIEWED and all(slot is not None for slot in kept):
                 self.mode_plans[mode] = tuple(slot for slot in kept if slot is not None)
-        self._restore_best(plan.get("best"))
+        self._restore_best(raw["plan"].get("best") if isinstance(raw.get("plan"), dict) else None)
         if mode_named(plan.get("mode")) is not None:
             self.mode = plan["mode"]
         soc = plan.get("soc_at_plan")
