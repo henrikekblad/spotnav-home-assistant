@@ -503,3 +503,27 @@ async def test_once_everything_is_shown_the_deadline_changes_nothing(
     assert control.executor.state.action == "hold" and _kinds(control, "plan_aside") == []
     assert _kinds(control, "verify_started") == [] and control.status()["line"] == "on"
     await control.async_shutdown()
+
+
+@pytest.mark.parametrize(
+    "edge", ["2027-10-30T01:00:00+00:00", "2027-10-31T01:00:00+00:00", "2027-03-28T01:00:00+00:00"],
+    ids=["an_ordinary_night", "autumn", "spring"],
+)
+async def test_the_stand_aside_lasts_its_real_five_minutes_over_a_change_of_the_local_hour(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], edge: str
+) -> None:
+    from datetime import datetime  # noqa: PLC0415
+    from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+    control, _plan, _now = await _busy_site(hass, monkeypatch, hass_storage, age=timedelta(days=8))
+    monkeypatch.setattr(gate, "suitable_ahead", lambda _moment: None)
+    # Ten seconds before the hour changes, as Home Assistant gives the time: local, with its zone.
+    real = datetime.fromisoformat(edge) - timedelta(seconds=10)
+    stockholm = ZoneInfo("Europe/Stockholm")
+    assert control._plan_aside(real.astimezone(stockholm), control.options()) is True
+    assert control._aside_until is not None
+    assert control._aside_until.timestamp() - real.timestamp() == control_module.ASIDE_S
+    # Still aside four real minutes on, and over after six.
+    assert control._plan_aside((real + timedelta(minutes=4)).astimezone(stockholm), control.options()) is True
+    assert control._plan_aside((real + timedelta(minutes=6)).astimezone(stockholm), control.options()) is False
+    await control.async_shutdown()
