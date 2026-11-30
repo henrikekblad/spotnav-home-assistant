@@ -561,6 +561,16 @@ def _reserve(
     return (max(floors) if floors else None), read
 
 
+def _without_leftovers(entities: Sequence[EntityFact]) -> list[EntityFact]:
+    """The entities, with one left of those that share a platform, a unique id and a device in different domains: the
+    one that reads now. An integration that changed the domain of an entity (hass-victron's modes, a select or a
+    sensor by its advanced options) leaves the old one behind in the registry."""
+    kept: dict[tuple[str, str, str | None], EntityFact] = {}
+    for entity in sorted(entities, key=lambda fact: (not fact.available, fact.disabled, fact.entity_id)):
+        kept.setdefault((entity.platform, entity.unique_id, entity.device_id), entity)
+    return list(kept.values())
+
+
 def _management(
     adapter: Adapter | None, entities: Sequence[EntityFact], battery: EntityFact, external_planner: str | None
 ) -> Management:
@@ -572,7 +582,8 @@ def _management(
     managed: list[str] = []
     unknown: list[str] = []
     for rule in adapter.modes:
-        entity = find_entity(rule.match, entities, battery)
+        matched = [entity for entity in entities if rule.match.matches(entity.domain, entity.unique_id)]
+        entity = find_entity(rule.match, _without_leftovers(matched), battery)
         if entity is None or entity.disabled:
             if rule.required:
                 unknown.append(f"{rule.label}:not_found")

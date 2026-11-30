@@ -747,6 +747,27 @@ def test_hass_victrons_select_modes_read_as_before() -> None:
     assert _victron_modes("SELF_CONSUMPTION", "AUTO", "select").reason == "Dynamic ESS:AUTO"
 
 
+@pytest.mark.parametrize("device", ["system", "elsewhere"])
+@pytest.mark.parametrize("left", [{"state": None}, {"state": "unavailable"}, {"state": None, "disabled": True}])
+@pytest.mark.parametrize("live", ["sensor", "select"])
+def test_a_mode_entity_left_behind_in_the_other_domain_does_not_hide_the_live_one(
+    live: str, left: dict[str, Any], device: str
+) -> None:
+    """Changing the advanced options makes the mode the other domain's entity and leaves the old one registered."""
+    brand = BRANDS["victron_modbus"]
+    old = "select" if live == "sensor" else "sensor"
+    entities = _entities(brand)
+    for key, number, name in (("settings_ess_mode", "1", "SELF_CONSUMPTION"), ("settings_dynamicess_mode", "4", "NODE_RED")):
+        state = number if live == "sensor" else name
+        entities += [
+            EntityFact(f"{old}.victron_{key}", "victron", f"100_{key}", device_id=device, **left),
+            EntityFact(f"{live}.victron_{key}", "victron", f"100_{key}", device_id=device, state=state),
+        ]
+    battery = next(entity for entity in entities if entity.entity_id == brand["battery"])
+    management = battery_facts(battery, entities).management
+    assert (management.state, management.reason) == ("self_managed", "Dynamic ESS:NODE_RED")
+
+
 def test_no_discharge_limit_is_learnt_while_dynamic_ess_runs_the_battery() -> None:
     """A schedule may hold the battery back, which must not pass for the Multi's own limit."""
     entities = _entities(BRANDS["victron_modbus"])
