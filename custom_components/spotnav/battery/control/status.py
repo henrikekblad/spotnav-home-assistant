@@ -76,6 +76,8 @@ class Status:
                      "tester": None if self.tester is None else dict(self.tester),
                      "control_codes": {brand: dict(code) for brand, code in self.control_codes.items()}},
         }
+        if self.ai_reminder_owed:
+            data["gate"]["ai_reminder_owed"] = True  # only when owed: a store without it reads as before
         if executor is not None:
             data |= {
                 "state": executor.state.as_dict(),

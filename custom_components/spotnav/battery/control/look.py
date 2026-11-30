@@ -187,11 +187,24 @@ class Look:
             self.trial is not None or self.state(options) in ("on", "verifying")
         )
         control = control_for(self.facts.control_brand)
-        if self._running and not running and self.took_from_ai and not (
-            # Still in AI mode (a takeover whose write never showed, only watched yet): nothing to set again.
-            control is not None and taken_over(self.facts, control)
-        ):
-            self._add_note(NOTE_AI_MODE_BACK, now)
+        in_ai_mode = control is not None and taken_over(self.facts, control)
+        if self._running and not running and self.took_from_ai:
+            if in_ai_mode:
+                # Still in AI mode (a takeover whose write never showed, only watched yet): nothing to set again
+                # now, but the reminder is owed should that write land and be turned off again.
+                self.ai_reminder_owed = True
+            else:
+                self._add_note(NOTE_AI_MODE_BACK, now)
+        elif self.ai_reminder_owed and not running and self.took_from_ai:
+            executor = self.executor
+            watched = executor is not None and (bool(executor.state.late) or self._holding(executor))
+            # The write landed and was handed back: the plant is out of AI mode by SpotNav's doing. Only on a mode
+            # that is read (an unread one says nothing); one that reads AI mode again ends it in `_transitions`.
+            if not watched and not in_ai_mode and self.facts.management.state != "unknown":
+                self.ai_reminder_owed = False
+                self._add_note(NOTE_AI_MODE_BACK, now)
+        if running or not self.took_from_ai:
+            self.ai_reminder_owed = False
         self._running = running
 
     def _transitions(self, options: gate.Options, now: datetime) -> None:
@@ -222,6 +235,7 @@ class Look:
             self.notes = [note for note in self.notes if note.get("code") != NOTE_AI_MODE_BACK]
             if executor is None or not executor.state.late:
                 self.took_from_ai = False
+                self.ai_reminder_owed = False
 
     async def _async_release(self, now: datetime, reason: str) -> None:
         """Hand back whatever the battery's executor holds, or a write of its that landed late (`ExecState.late`); only

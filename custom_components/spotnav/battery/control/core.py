@@ -119,6 +119,9 @@ class BatteryControl(
         self._key: str | None = None
         self._enabled_seen = False
         self.took_from_ai = False
+        #: Control stopped while a takeover's write that never showed was still watched and the plant still read AI
+        #: mode: the reminder is owed if that write lands (`Look._note_stopped`). Stored; cleared with `took_from_ai`.
+        self.ai_reminder_owed = False
         self.notes: list[dict[str, Any]] = []
         #: The battery section's line about a cold battery's preheating (`preheat.py`), not kept over a restart.
         self.preheat = PreheatWatch()

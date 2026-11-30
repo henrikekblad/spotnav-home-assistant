@@ -137,6 +137,7 @@ class WritePath:
         if any(event["kind"] == "enter" for event in result.events) and taken_over(inputs.facts, executor.control):
             # Taken over from the plant's own optimiser: turning control off reminds the person to set it again.
             self.took_from_ai = True
+            self.ai_reminder_owed = False
         self._withdraw_per_phase(result, inputs.now)
         if result.persist_first:
             # The snapshot is on disk before the first write, so a crash in between still restores it.

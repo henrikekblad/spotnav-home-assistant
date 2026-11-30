@@ -1106,6 +1106,48 @@ async def test_a_takeover_from_ai_mode_that_never_lands_leaves_no_reminder(
     assert control.status()["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
 
 
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("lands", [True, False])
+async def test_a_takeover_that_lands_after_control_was_turned_off_leaves_the_reminder_then(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], lands: bool, restart: bool
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    _options(hass, site, ai_takeover_ack=True)
+    turn_on = plant._handler("switch", "turn_on")
+
+    async def drop(_call: ServiceCall) -> None:
+        return
+
+    hass.services.async_register("switch", "turn_on", drop)
+    now = await _looks(control, dt_util.now(), 12)
+    assert control.executor.state.late and hass.states.get(WORK_MODE).state == "ai_mode"
+    # Turned off while the switch's write is only watched: nothing to set again yet, but the reminder is owed.
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [] and control.ai_reminder_owed
+    if restart:
+        await control.async_save()
+        control = BatteryControl(hass, controller, plan_source=_hold)
+        await control.async_start()
+        assert control.took_from_ai and control.ai_reminder_owed, "kept over a restart"
+    if lands:
+        await turn_on(ServiceCall(hass, "switch", "turn_on", {"entity_id": SWITCH}))
+        now = await _looks(control, now + timedelta(minutes=5), 6)
+        # Turned off again with control off: Maximum Self Consumption, by SpotNav's doing, and said.
+        assert hass.states.get(SWITCH).state == "off" and hass.states.get(WORK_MODE).state == "max_self_consumption"
+        assert [note["code"] for note in control.status()["notes"]] == ["ai_mode_back"]
+        assert not control.ai_reminder_owed
+        # The person sets AI mode again: done.
+        hass.states.async_set(WORK_MODE, "ai_mode")
+        await _looks(control, now, 2)
+        assert control.status()["notes"] == [] and not control.took_from_ai
+    else:
+        await _looks(control, now + timedelta(hours=1, minutes=1), 3)
+        assert control.status()["notes"] == [] and hass.states.get(WORK_MODE).state == "ai_mode"
+        assert not control.took_from_ai and not control.ai_reminder_owed
+
+
 async def test_withdrawing_the_acknowledgement_hands_an_ai_mode_takeover_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
