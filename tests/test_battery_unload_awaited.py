@@ -315,3 +315,74 @@ def test_an_unload_of_an_export_limit_that_has_read_back_is_one_write_as_before(
     results = _unload_plant(executor, plant, now, **EXPORTING)
     assert written(results) == [("export_limit", 8000.0)] and not executor.state.fuse_near
     assert executor.state.phase == "idle" and not executor.state.late
+
+
+# --- a person's hardware test at an unload ------------------------------------------------------------------------
+
+
+async def _test_step_just_written(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]):
+    """A person's hardware test whose hold has Remote EMS on and its mode written but not shown yet."""
+    from tests.test_battery_control import _options  # noqa: PLC0415
+
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = BatteryControl(hass, controller, plan_source=lambda _now: None)
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=True)
+    control.facts = control._read_facts()
+    original = plant._handler("select", "select_option")
+
+    async def select(call: ServiceCall) -> None:
+        if call.data.get("option", "").startswith("Command Charging"):
+            plant.calls.append(("select", "select_option", dict(call.data)))
+            return  # taken by the plant, not shown by the entity yet
+        await original(call)
+
+    hass.services.async_register("select", "select_option", select)
+    assert await control.async_hardware_test_start() is None
+    now = dt_util.now() + timedelta(seconds=10)
+    for _ in range(8):
+        await _looks(control, now, 1, step_s=1.0)
+        now += timedelta(seconds=1)
+        if control.executor.state.pending == "control_mode":
+            break
+    assert control.executor.state.pending == "control_mode" and hass.states.get(SWITCH).state == "on"
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 0.4)
+    battery_patch.patch(monkeypatch, "HAND_BACK_LOOK_S", 0.02)
+    return site, controller, plant, control
+
+
+@pytest.mark.parametrize(("reason", "at_once"), [("unload", True), ("hardware_test_stopped", False)])
+async def test_a_hardware_test_ended_by_an_unload_is_handed_back_at_once_and_a_persons_stop_as_before(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], reason: str, at_once: bool
+) -> None:
+    site, controller, plant, control = await _test_step_just_written(hass, monkeypatch, hass_storage)
+    calls = len(plant.calls)
+    async with asyncio.timeout(10):
+        await control.async_hardware_test_stop(reason)
+    assert (hass.states.get(SWITCH).state == "off") is at_once
+    assert (len(plant.calls) > calls) is at_once, "a person's stop still waits for the write to show"
+    await control.async_shutdown()
+    assert hass.states.get(SWITCH).state == "off"
+
+
+@pytest.mark.parametrize(("unloading", "reason"), [(True, "unload"), (False, "hardware_test_stopped")])
+async def test_the_test_runner_names_an_unload_to_the_battery_and_a_persons_stop_as_before(
+    unloading: bool, reason: str
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.spotnav import hardware_test  # noqa: PLC0415
+
+    seen: list[str] = []
+
+    async def stop(why: str) -> None:
+        seen.append(why)
+
+    runner = object.__new__(hardware_test.HardwareTest)
+    runner.site = SimpleNamespace(  # type: ignore[assignment]
+        battery_control=SimpleNamespace(async_hardware_test_stop=stop),
+        heat_control=SimpleNamespace(async_test_stop=lambda why: seen.append(f"heat:{why}")),
+    )
+    runner._unloading = unloading
+    await runner._async_hand_back("stopped")
+    assert seen == [reason, "heat:stopped"]

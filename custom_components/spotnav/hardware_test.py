@@ -843,8 +843,12 @@ class HardwareTest:
             self._running["heat"] = heat.test_view()
 
     async def _async_hand_back(self, why: str) -> None:
+        # At an unload (Home Assistant stops, the site reloads) the battery is told so: nothing looks after it, so a
+        # step's write still awaited is written over at once (`HandBack._unload_at_once`) instead of waited for,
+        # which would use up most of the stop's time. A person's stop waits for the write to show, as before.
+        reason = "unload" if self._unloading else f"hardware_test_{why}"
         with contextlib.suppress(Exception):
-            await self.site.battery_control.async_hardware_test_stop(f"hardware_test_{why}")
+            await self.site.battery_control.async_hardware_test_stop(reason)
         with contextlib.suppress(Exception):
             self.site.heat_control.async_test_stop(why)
 
