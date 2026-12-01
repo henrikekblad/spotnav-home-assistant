@@ -179,13 +179,13 @@ def villa_arbitrage() -> tuple[dict[date, float], dict[datetime, float]]:
 
 
 def villa_flows() -> tuple[dict[date, Flow], dict[datetime, Flow]]:
-    """Each arbitrage hour worth 300 a kWh over a cost of 100 (the 7th only charges), and a day's hours in all."""
+    """Each arbitrage hour gave 1 kWh that cost 225, the day's mean, and charged 0.5 kWh, and a day's hours in all."""
     days: dict[date, Flow] = {}
     hours: dict[datetime, Flow] = {}
     for day in range(4, 17):
         total = Flow()
         for local, value in ARBITRAGE_HOURS.items():
-            flow = Flow(1.0, 300.0, 300.0 - value, 0.5, 40.0)
+            flow = Flow(1.0, 225.0 + value, 225.0, 0.5, 40.0)
             hours[datetime(2026, 11, day, local - 1, tzinfo=timezone.utc)] = flow
             total.add(flow)
         days[date(2026, 11, day)] = total
@@ -311,10 +311,49 @@ def test_a_bucket_has_the_batterys_arbitrage_by_the_hour_or_by_its_days() -> Non
         assert all(bucket["arbitrage"] is None for bucket in house_history(alone)["buckets"])
 
 
+def test_a_days_hours_share_the_days_cost_per_kwh_and_keep_its_sum() -> None:
+    """The stock leaves its losses on the last kWh, so their cost climbs through a discharge: the hours show every kWh
+    at the day's mean cost (here 300), with the same sum, and an hour worth less than that is still below the line."""
+    first = datetime(2026, 11, 13, 16, tzinfo=timezone.utc)  # 17:00 local
+    flows = {
+        first: Flow(2.0, 800.0, 560.0),
+        first + timedelta(hours=1): Flow(1.0, 330.0, 340.0),
+        first + timedelta(hours=2): Flow(1.0, 270.0, 300.0),
+        first + timedelta(hours=3): Flow(charged=2.0, charge_cost=500.0),
+        # The next local day's first hour is not this day's.
+        datetime(2026, 11, 13, 23, tzinfo=timezone.utc): Flow(1.0, 500.0, 100.0),
+    }
+    values = {hour: flow.worth - flow.cost for hour, flow in flows.items() if flow.discharged}
+    inputs = dict(period=period_of(PERIOD_DAY, date(2026, 11, 13)), savings={date(2026, 11, 13): DaySaving(battery_share=0.25)})
+
+    def hours(**extra: Any) -> dict[str, Any]:
+        answer = house_history(month_inputs(**{**inputs, "arbitrage_hours": values, "flow_hours": flows, **extra}))
+        return {bucket["key"][11:13]: bucket for bucket in answer["buckets"]}
+
+    even = hours()
+    assert [even[hour]["arbitrage"] for hour in ("17", "18", "19")] == [pytest.approx(x) for x in (200.0, 30.0, -30.0)]
+    assert sum(even[hour]["arbitrage"] or 0.0 for hour in even) == pytest.approx(240.0 - 10.0 - 30.0)
+    for hour in ("17", "18", "19"):
+        flow = even[hour]["battery_flow"]
+        assert flow["worth"] - flow["cost"] == pytest.approx(even[hour]["arbitrage"])
+        assert even[hour]["own_battery"] == pytest.approx(even[hour]["arbitrage"] * 0.75)
+        assert even[hour]["saving_battery"] == pytest.approx(even[hour]["arbitrage"] * 0.25)
+    assert even["20"]["arbitrage"] is None and even["20"]["battery_flow"]["charge_cost"] == 500.0
+    assert even["00"]["arbitrage"] is None
+    # What was kept is never changed.
+    assert flows[first].cost == 560.0 and values[first] == 240.0
+    # An hour without its parts, or whose parts do not make up its arbitrage: the whole day as it was kept.
+    missing = hours(flow_hours={hour: flow for hour, flow in flows.items() if hour != first})
+    assert [missing[hour]["arbitrage"] for hour in ("17", "18", "19")] == [240.0, -10.0, -30.0]
+    partial = hours(arbitrage_hours={**values, first: 300.0})
+    assert [partial[hour]["arbitrage"] for hour in ("17", "18", "19")] == [300.0, -10.0, -30.0]
+    assert partial["18"]["battery_flow"]["cost"] == 340.0
+
+
 def test_a_bucket_has_what_its_arbitrage_is_made_of_where_it_is_kept() -> None:
     day = house_history(month_inputs(period=period_of(PERIOD_DAY, date(2026, 11, 10))))
     hour = next(bucket for bucket in day["buckets"] if bucket["key"][11:13] == "17")
-    assert hour["battery_flow"] == {"discharged": 1.0, "worth": 300.0, "cost": 180.0, "charged": 0.5, "charge_cost": 40.0}
+    assert hour["battery_flow"] == {"discharged": 1.0, "worth": 345.0, "cost": 225.0, "charged": 0.5, "charge_cost": 40.0}
     assert hour["arbitrage"] == 120.0
     assert next(bucket for bucket in day["buckets"] if bucket["key"][11:13] == "03")["battery_flow"] is None
     month = house_history(month_inputs())

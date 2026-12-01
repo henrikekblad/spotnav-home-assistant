@@ -196,9 +196,9 @@
       "battery_flow": {
         "charge_cost": 40.0,
         "charged": 0.5,
-        "cost": 315.0,
+        "cost": 225.0,
         "discharged": 1.0,
-        "worth": 300.0
+        "worth": 210.0
       },
       "battery_in": 0.0,
       "battery_out": 0.0,
@@ -472,9 +472,9 @@
       "battery_flow": {
         "charge_cost": 40.0,
         "charged": 0.5,
-        "cost": 180.0,
+        "cost": 225.0,
         "discharged": 1.0,
-        "worth": 300.0
+        "worth": 345.0
       },
       "battery_in": 0.0,
       "battery_out": 0.6,
@@ -505,9 +505,9 @@
       "battery_flow": {
         "charge_cost": 40.0,
         "charged": 0.5,
-        "cost": 160.0,
+        "cost": 225.0,
         "discharged": 1.0,
-        "worth": 300.0
+        "worth": 365.0
       },
       "battery_in": 0.0,
       "battery_out": 0.6,
@@ -538,9 +538,9 @@
       "battery_flow": {
         "charge_cost": 40.0,
         "charged": 0.5,
-        "cost": 210.0,
+        "cost": 225.0,
         "discharged": 1.0,
-        "worth": 300.0
+        "worth": 315.0
       },
       "battery_in": 0.0,
       "battery_out": 0.6,
@@ -571,9 +571,9 @@
       "battery_flow": {
         "charge_cost": 40.0,
         "charged": 0.5,
-        "cost": 260.0,
+        "cost": 225.0,
         "discharged": 1.0,
-        "worth": 300.0
+        "worth": 265.0
       },
       "battery_in": 0.0,
       "battery_out": 0.6,

@@ -36,7 +36,8 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
   `battery_days` of them; `null` and 0 where no day of the bucket is reviewed, and always for the hours of a day (the
   review is a whole day's). The card's bar is `cost` filled and `cost + battery_saving` whole. A bucket's
   `arbitrage` is what the battery earned in it, the house card's headline measure (`battery/stored_value.py`, the same
-  as the battery's own app shows): an hour of a day from the day's hourly tally (kept 40 days), a day or a month from
+  as the battery's own app shows): an hour of a day from the day's hourly tally (kept 40 days), every kWh given back
+  at the day's mean cost (`_even_hours`; the sum is the day's own), a day or a month from
   the days' totals (kept 400 days); `null` without a battery or where nothing is kept.
   A bucket's `battery_flow` says what its arbitrage is made of, for the card's readout: `{discharged, worth, cost,
   charged, charge_cost}` (kWh, and minor units), the energy given back, what it was worth (the buy or sell price),
@@ -125,7 +126,7 @@ from .forecast_log import KIND_HOUSE, KIND_SUN, KIND_SUN_CORRECTED
 from .perfect_view import perfect_block
 from .spotnav_saving import DaySaving, own_control, period_sums
 from .sun_value import BASIS_HOUR, SunDay, day_values, period_value
-from .history_period import PERIOD_DAY, PERIOD_YEAR, Period, bucket_key, bucket_keys, local_date, midnight_utc
+from .history_period import PERIOD_DAY, PERIOD_YEAR, Period, bucket_key, bucket_keys, local_date, midnight_utc, utc_bounds
 
 HOUSE_HISTORY_API_VERSION: Final = 1
 HISTORY_KEYS: Final = (
@@ -293,6 +294,10 @@ def _empty_bucket(key: str) -> dict[str, Any]:
     }
 
 
+#: How far an hour's worth less cost may be from its kept arbitrage (minor units: both are rounded when kept).
+FLOW_TOLERANCE: Final = 0.5
+
+
 def _flow_sum(total: dict[str, float] | None, flow: Any) -> dict[str, float]:
     """`total` with `flow` (`battery/stored_value.Flow`) added, as the bucket's `battery_flow`."""
     out = total or {"discharged": 0.0, "worth": 0.0, "cost": 0.0, "charged": 0.0, "charge_cost": 0.0}
@@ -302,6 +307,30 @@ def _flow_sum(total: dict[str, float] | None, flow: Any) -> dict[str, float]:
     out["charged"] += flow.charged
     out["charge_cost"] += flow.charge_cost
     return out
+
+
+def _even_hours(inputs: HouseHistoryInputs) -> tuple[dict[datetime, float], dict[datetime, dict[str, float]]]:
+    """The day's hours (UTC starts) as the bars show them: each hour's arbitrage and its flow, every kWh given back at
+    the day's mean cost. The stock (`battery/stored_value.py`) leaves a loss on the kWh that are left, so the last hours
+    of a discharge carry most of it; the day's sums are the same either way. As they were kept where an hour's parts are
+    missing or do not make up its arbitrage (a day from before they were kept)."""
+    period, tz = inputs.period, inputs.tz
+    start, end = utc_bounds(period, tz)
+    values = {hour: value for hour, value in inputs.arbitrage_hours.items() if start <= hour < end}
+    flows = {hour: _flow_sum(None, flow) for hour, flow in inputs.flow_hours.items() if start <= hour < end}
+    given = sum(flow["discharged"] for flow in flows.values())
+    whole = all(
+        hour in flows and abs(flows[hour]["worth"] - flows[hour]["cost"] - value) <= FLOW_TOLERANCE
+        for hour, value in values.items()
+    ) and all(hour in values or flow["discharged"] <= 0 for hour, flow in flows.items())
+    if not whole or given <= 0:
+        return values, flows
+    mean = sum(flow["cost"] for flow in flows.values()) / given
+    for hour, flow in flows.items():
+        flow["cost"] = flow["discharged"] * mean
+        if hour in values:
+            values[hour] = flow["worth"] - flow["cost"]
+    return values, flows
 
 
 def _add(bucket: dict[str, Any], key: str, value: float | None) -> None:
@@ -402,7 +431,8 @@ def energy_and_cost(
     if inputs.has_battery and period.kind == PERIOD_DAY:
         day_saving = inputs.savings.get(period.first)
         share = None if day_saving is None else day_saving.battery_share
-        for hour, value in inputs.arbitrage_hours.items():
+        values, flows = _even_hours(inputs)
+        for hour, value in values.items():
             target = buckets.get(bucket_key(period, hour, tz))
             if target is not None:
                 _add(target, "arbitrage", value)
@@ -411,10 +441,11 @@ def energy_and_cost(
                     _add(target, "saving", value * share)
                 if share is not None and share < 1:
                     _add(target, "own_battery", value * (1.0 - share))
-        for hour, flow in inputs.flow_hours.items():
+        for hour, parts in flows.items():
             target = buckets.get(bucket_key(period, hour, tz))
             if target is not None:
-                target["battery_flow"] = _flow_sum(target["battery_flow"], flow)
+                total = target["battery_flow"]
+                target["battery_flow"] = parts if total is None else {key: total[key] + parts[key] for key in parts}
     elif inputs.has_battery:
         broken: set[str] = set()
         for day, value in inputs.arbitrage_days.items():

@@ -285,8 +285,10 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   no battery, with what was left at midnight counted). So the two can be compared before
   control is turned on. The would-be figure is never in the headline, and a single day has it in words under the
   bars. A single day's hours cannot have a saving (the review is per day), so its hourly bars show the battery's
-  trade: what the energy it gave back was worth, less what that energy cost. The losses are in that cost and are
-  carried by what is still stored, so the last hours of a discharge can be negative. The day's total is the saving
+  trade: what the energy it gave back was worth, less what that energy cost. The losses are in that cost, and
+  every kWh given back that day is shown at the day's mean cost, so the last hours of a discharge do not carry them
+  alone. An hour whose price is below that mean is still negative. While a day runs its earlier bars can move a
+  little, as the mean does. The day's total is the saving
   against no battery; a note under the chart says so.
   **Sun**, on a site where the battery's nightly reviews value the sun: the sun's energy the house used, at the price
   then, plus what was sold. It is the same figure as *The sun saved* in the details' Money section, from the same
@@ -318,8 +320,8 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   2.50 kr", and an hour that charged says "charged 4.2 kWh for 3.90 kr (counted when the energy is used)" (the same
   words on the Earnings tab's battery part). It will not match the battery maker's cash-flow figure to the öre: that one
   counts what is bought and sold on the grid in the hour, so a charge shows as a cost in the hour it is made, while
-  SpotNav counts a kWh's cost when that kWh is used, at the average of what the stored energy cost, with the sun's
-  energy valued at the sell price. Over a few days the two should be close. Days from before the breakdown was kept
+  SpotNav counts a kWh's cost when that kWh is used, from the average of what the stored energy cost (the sun's energy
+  valued at the sell price), and shows every hour of a day at that day's mean cost per kWh given back. Over a few days the two should be close. Days from before the breakdown was kept
   show the short figure.
 
   ![The house card's Price and battery tab: today's buy and sell prices per hour, the battery's level measured and planned, and the hours it charges from the grid or sells](images/house-card-price.png)
