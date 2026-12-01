@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, MockConfigEntry
 
 from custom_components.spotnav.core.session import CarEnded
+from custom_components.spotnav.planning.auto_controller import AutoPlannerController
 from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, DRIVER_TARGET_SOC, TargetSocIntent
 from custom_components.spotnav.runtime import charger_data, domain_data, preview_for
 from custom_components.spotnav.vehicles import vehicle_properties, vehicle_wake
@@ -307,8 +308,9 @@ async def test_a_car_that_ends_a_kwh_plan_is_woken_then_and_started_for_the_kwh_
         ended_at = dt_util.utcnow()
         runner = controller.session_runner
         runner.session = runner.session.with_changes(
-            car_ended=CarEnded(at=ended_at, plan_done_until=ended_at + timedelta(hours=10))
+            plugged=True, car_ended=CarEnded(at=ended_at, plan_done_until=ended_at + timedelta(hours=10))
         )
+        controller._plug_in_seen = True  # noqa: SLF001 - the plug-in was seen
         assert controller.car_ended_wait is None and controller.car_ended_done is not None
         world.gate = asyncio.Event()
         controller._car_ended_observer(None, False)  # noqa: SLF001 - as the plan watch tells it
@@ -341,29 +343,81 @@ async def test_a_car_that_ends_a_kwh_plan_is_woken_then_and_started_for_the_kwh_
         assert charges or _told(world) == []
 
 
-async def test_a_kwh_plan_cleared_for_a_full_car_is_made_again_when_its_limit_is_raised(
+async def test_a_kwh_plan_cleared_for_a_full_car_follows_every_rise_in_room(
     hass: HomeAssistant, transport: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A cleared plan must not leave the car uncharged: more room (a raised limit, a lower level) plans it again."""
+    """A cleared plan must not leave the car short: each raised limit plans more (80, 85, then 100 %), also one that
+    comes while the plan is being cleared."""
     serve(transport, rising=True)
     with freeze_time(NOW) as frozen:
         controller, preview, world, _car = await _plugged_in_full(
-            hass, frozen, real="80", awake=True, read_age=timedelta(hours=2), kwh=9.0
+            hass, frozen, real="80", awake=True, read_age=timedelta(hours=2), kwh=10.0
         )
         data = charger_data(hass, "soc_charger")
         limit = [80.0]
         monkeypatch.setattr(data.soc_reader, "vehicle_max_percent", lambda _vehicle: limit[0])
         runner = controller.session_runner
-        runner.session = runner.session.with_changes(car_ended=CarEnded(at=dt_util.utcnow()))
-        frozen.tick(timedelta(seconds=30))
-        hass.states.async_set(SOC, "80", LEVEL, force_update=True)
-        await preview.async_recalculate()
-        await hass.async_block_till_done()
+        ended_at = dt_util.utcnow()
+        runner.session = runner.session.with_changes(plugged=True, car_ended=CarEnded(at=ended_at))
+        controller._plug_in_seen = True  # noqa: SLF001 - the plug-in was seen
+        assert controller.plugged_in_since is not None and controller.plugged_in_since <= ended_at
+
+        async def full_level() -> None:
+            frozen.tick(timedelta(seconds=30))
+            hass.states.async_set(SOC, "80", LEVEL, force_update=True)
+            await hass.async_block_till_done()
+            await preview.async_recalculate()
+            await hass.async_block_till_done()
+
+        def raised(to: float) -> None:
+            limit[0] = to
+            data.soc_reader._on_reading()  # noqa: SLF001 - as when the car's facts change
+
+        await full_level()
         assert controller.plan is None and preview.snapshot().state == "nothing_to_charge"
-        # The limit is raised: the reader's own callback, as when the car's facts change.
-        limit[0] = 100.0
-        data.soc_reader._on_reading()  # noqa: SLF001
+        raised(85.0)
         await hass.async_block_till_done()
+        first = preview.snapshot().proposal.requested_kwh
+        assert controller.plan is not None and 0 < first < 10
+        raised(100.0)
+        await hass.async_block_till_done()
+        assert controller.plan is not None and preview.snapshot().proposal.requested_kwh > first + 5
+
+        # The limit is raised while the clearing waits: the plan is made again once it is done. The answer published
+        # last is uncapped (the room is more than the 10 kWh), so it alone would not say to plan again.
+        assert not preview.snapshot().room_limited
+        limit[0] = 80.0
+        clear = controller.async_end_plan_car_full
+        cleared: list[bool] = []
+
+        async def slow(read_at: datetime) -> bool:
+            if not cleared:
+                raised(100.0)
+            cleared.append(await clear(read_at))
+            return cleared[-1]
+
+        monkeypatch.setattr(controller, "async_end_plan_car_full", slow)
+        await full_level()
+        assert cleared and cleared[0], "the plan was cleared"
         assert controller.plan is not None and preview.snapshot().state == "proposal_ready"
         assert world.wakes == []
-        assert controller._planned_car is not None and controller._planned_car() == _car, "wired"  # noqa: SLF001
+
+
+async def test_the_planned_car_is_known_before_the_first_plan(
+    hass: HomeAssistant, transport: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(transport, rising=True)
+    known: list[str | None] = []
+    start = AutoPlannerController.async_start
+
+    async def starting(self: Any) -> None:
+        resolver = charger_data(self._hass, self._entry_id).controller._planned_car  # noqa: SLF001
+        known.append(None if resolver is None else resolver())
+        await start(self)
+
+    monkeypatch.setattr(AutoPlannerController, "async_start", starting)
+    with freeze_time(NOW) as frozen:
+        _controller, _preview, _world, car = await _plugged_in_full(
+            hass, frozen, read_age=timedelta(hours=2), kwh=9.0
+        )
+    assert known == [car]

@@ -853,14 +853,15 @@ async def _async_setup_auto_preview(
         # the plug-in plans again from the latest level (`AutoPlannerController.note_connection`).
         if data.controller.known_connected is False:
             return
-        data.controller.note_car_level()
         settings = settings_store.settings(entry_id)
-        snapshot = preview.snapshot()
-        # A kWh need is counted, not read, unless the last answer was that the battery has no room for any of it: its
-        # plan may be cleared then (`async_end_plan_car_full`), and a lower level or a raised limit gives room again.
-        no_room = snapshot is not None and snapshot.state == "nothing_to_charge" and snapshot.room_limited
-        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit or no_room:
+        # A kWh need is counted, not read, but it follows the battery's room while that caps it, and from a car's own
+        # end in this plug-in, when its plan may be cleared (`async_end_plan_car_full`): each lower level or raised
+        # limit gives more room. Asked of the end too, since a snapshot is published only after its plan is applied:
+        # room that comes while a plan is being cleared would be missed on the snapshot alone.
+        room = data.controller.car_ended_at is not None or preview.snapshot().room_limited
+        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit or room:
             entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
+        data.controller.note_car_level()
 
     data.soc_reader.set_on_reading(_soc_moved)
 
@@ -883,15 +884,13 @@ async def _async_setup_auto_preview(
                 if ended_at is not None and (data.controller.car_ended_wait is not None or done)
                 else None
             )
-
-            async def _ask() -> None:
-                await async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car))
-                if done:
-                    # A level read plans a kWh need again only here (`_soc_moved` does for a target and "Fill"): the
-                    # plan's last window may have ended meanwhile and the kWh left been planned without it.
-                    await preview.async_recalculate()
-
-            entry.async_create_background_task(hass, _ask(), f"{entry_id} vehicle refresh")
+            # What it reads plans again (`_soc_moved`, a kWh need too once the car ended its charge): the plan's last
+            # window may have ended meanwhile, and the kWh left been planned without it.
+            entry.async_create_background_task(
+                hass,
+                async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car)),
+                f"{entry_id} vehicle refresh",
+            )
         entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
 
     data.controller.set_car_ended_observer(_car_ended)

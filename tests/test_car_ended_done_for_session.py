@@ -328,12 +328,15 @@ async def test_a_full_cars_plan_is_cleared_only_for_the_car_that_ended_here_with
     runner = controller._runner  # noqa: SLF001
     sent = len(world.starts), len(world.stops)
 
-    async def kept(read_at: datetime = now) -> bool:
-        return not await controller.async_end_plan_car_full(read_at) and controller.plan is not None
+    async def kept(read_at: datetime | None = None) -> bool:
+        at = dt_util.utcnow() if read_at is None else read_at
+        return not await controller.async_end_plan_car_full(at) and controller.plan is not None
 
+    freezer.tick(timedelta(minutes=5))
+    now = dt_util.utcnow()
     ended = CarEnded(at=now - timedelta(minutes=2))
     runner.session = runner.session.with_changes(car_ended=ended)
-    assert await kept(), "the car ends a charge that runs"
+    assert await kept(now), "the car ends a charge that runs"
     await world.switch("off")
     runner.session = runner.session.with_changes(car_ended=None)
     assert await kept(), "no charge was ended by a car in this plug-in"
@@ -347,6 +350,13 @@ async def test_a_full_cars_plan_is_cleared_only_for_the_car_that_ended_here_with
         world.plug.connected = connected
         assert await kept(), "not plugged in, or not known to be"
     world.plug.connected = True
+    seen = controller._plug_in_seen  # noqa: SLF001
+    controller._plug_in_seen = False  # noqa: SLF001 - a restart, or a gap in what the charger says
+    assert seen and await kept(), "another car may have come unseen"
+    controller._plug_in_seen = True  # noqa: SLF001
+    runner.session = runner.session.with_changes(car_ended=CarEnded(at=controller.plugged_in_since - timedelta(hours=1)))
+    assert await kept(), "an end from before this plug-in"
+    runner.session = runner.session.with_changes(car_ended=ended)
     attributes = hass.states.get("switch.a").attributes
     hass.states.async_set("switch.a", "unavailable", attributes)
     await hass.async_block_till_done()
@@ -357,6 +367,27 @@ async def test_a_full_cars_plan_is_cleared_only_for_the_car_that_ended_here_with
     assert await controller.async_end_plan_car_full(now)
     assert controller.plan is None and (len(world.starts), len(world.stops)) == sent, "nothing is sent"
     assert not await controller.async_end_plan_car_full(now)
+    await world.shutdown()
+
+
+async def test_a_level_that_had_nothing_to_watch_still_ends_the_hold_in_an_open_window(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """No car resolved as the plan was armed (after a restart its integration may come late): the reader's callback
+    (`note_car_level`) decides the hold again, and the window already open starts the car."""
+    _night(freezer)
+    car = PlannedCar()
+    world = await _ended(hass, timers, car)
+    controller = world.controller
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts and controller.car_ended_done is not None, "held, with no car known"
+    controller.set_planned_car(lambda: "car")
+    freezer.tick(timedelta(minutes=5))
+    car.reads(40.0)
+    controller.note_car_level()
+    await hass.async_block_till_done()
+    assert len(world.starts) == starts + 1
     await world.shutdown()
 
 

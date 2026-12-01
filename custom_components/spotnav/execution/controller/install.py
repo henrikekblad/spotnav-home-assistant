@@ -144,20 +144,23 @@ class Install(ChargerHost):
         clear the windows still ahead and the one open now, which would only start a full car.
 
         Only for the car at this charger, as far as that can be told: it ended a charge by itself in this plug-in,
-        its level was read after that, and the charger says now that a car is plugged in (the level may be another car's, so
-        a full reading alone clears nothing). And only while the charge reads stopped (`control_confirmed_off`: a
+        which this controller has seen whole (`plugged_in_since`: no restart and no gap in which another car may have
+        come), its level was read after that, and the charger says now that a car is plugged in (the level may be
+        another car's, so a full reading alone clears nothing). And only while the charge reads stopped (`control_confirmed_off`: a
         control that cannot be read is not): a charge that runs, a start not answered, a top-off or a charge load
         balancing holds back is left to the car, which ends it itself. Nothing is sent and no end is recorded.
         Returns whether the plan was cleared."""
         async with self._lock:
             plan = self.plan
             ended_at = self._car_ended.at
+            since = self.plugged_in_since
             if (
                 plan is None
                 or plan.target_soc_percent is not None
                 or ended_at is None
                 or read_at <= ended_at
-                or self.known_connected is False
+                or since is None
+                or since > ended_at
                 or self.adapter.vehicle_connected() is not True
                 or not self.control_confirmed_off
                 or self.start_pending
