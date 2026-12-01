@@ -604,6 +604,24 @@ async def test_a_limit_raised_here_ends_the_hold_for_that_car_only(
     await world.shutdown()
 
 
+async def test_a_limit_raised_under_a_persons_stop_ends_the_hold_but_starts_nothing(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    controller = world.controller
+    controller.set_planned_car(lambda: "car")
+    await _next_window(world, freezer)
+    await world.executor.async_manual_stop()
+    await hass.async_block_till_done()
+    starts = len(world.starts)
+    assert await controller.async_note_limit_raised("car")
+    await hass.async_block_till_done()
+    assert not controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert len(world.starts) == starts, "a person's Stop is kept"
+    await world.shutdown()
+
+
 def test_the_core_ends_a_wait_or_a_done_plan_on_a_raised_limit_and_keeps_the_end() -> None:
     session = ChargeSession(owner="plan", car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
     after, _ = decide(session, ev.CarLimitRaised(), T0 + timedelta(minutes=5))

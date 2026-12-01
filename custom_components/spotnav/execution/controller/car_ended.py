@@ -28,7 +28,7 @@ from ...core.ownership import (
 )
 from ...core.session import CarEnded as EndedRecord, ChargeSession
 from ...site.solar_surplus import SolarConfig
-from .const import AUTOMATIC_STOP
+from .const import AUTOMATIC_START, AUTOMATIC_STOP
 from .decide import car_ended as decide
 from .decide.windows import open_window_start
 from .plan_record import ChargingPlan
@@ -295,8 +295,9 @@ class CarEnded(ChargerHost):
     async def async_note_limit_raised(self, vehicle_id: str) -> bool:
         """A person raised `vehicle_id`'s own charge limit through SpotNav: when that car (the record's, else the car
         Auto plans for) ended the plan's charge and the windows are held for it, they are held no more, and a window
-        open now starts as a re-arm starts it. Returns whether a hold ended."""
-        async with self._lock:
+        open now starts as a re-arm starts it, as an automatic start (`_automatic`): a pause or a person's Stop keeps it
+        from starting anything. Returns whether a hold ended."""
+        async with self._automatic(AUTOMATIC_START) as allowed:
             record = self._car_ended
             if record.at is None or (record.wait is None and record.plan_done_until is None):
                 return False
@@ -308,7 +309,7 @@ class CarEnded(ChargerHost):
             )
             self._runner.feed(core_events.CarLimitRaised())
             await self._async_save_quietly()
-            if self.plan is not None and not self._control_on and self._open_window_end() is not None:
+            if allowed and self.plan is not None and not self._control_on and self._open_window_end() is not None:
                 await self._reschedule_locked()
             self._notify()
             return True
