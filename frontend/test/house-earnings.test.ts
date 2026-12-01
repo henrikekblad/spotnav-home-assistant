@@ -225,7 +225,7 @@ describe("the tab", () => {
     expect(panel.querySelector("ul[aria-label='Delar som visas']")).not.toBeNull();
     expect(panel.querySelectorAll("[data-part='earn-bars'] .spotnav-house-pbar")).toHaveLength(30);
     expect(panel.querySelector("[data-line='earn-notes']")?.textContent).toBe(
-      "Batteri, egen styrning är vad batteriet sparade mot inget batteri, med det som fanns kvar vid varje midnatt inräknat. Batteriet sparade räknar inte med det, så de två kan skilja sig. Bara granskade dagar räknas (6). Bilens besparing räknas på dagen då laddningen startade. Värmens besparing är en uppskattning.",
+      "Batteri, egen styrning är vad batteriet sparade mot inget batteri, med det som fanns kvar vid varje midnatt inräknat. Batteriet sparade räknar inte med det, så de två kan skilja sig. Bara granskade dagar räknas (6). SpotNavs siffra räknas med bästa möjliga inställningar för ditt batteri. Bilens besparing räknas på dagen då laddningen startade. Värmens besparing är en uppskattning.",
     );
     toggles[2]!.click();
     expect(onEarnPart).toHaveBeenCalledWith(["car"]);
@@ -259,7 +259,7 @@ describe("the tab", () => {
     expect(Array.from(card.querySelectorAll<HTMLElement>("button[data-legend]")).map((toggle) => toggle.dataset["legend"])).toEqual(["earn-own", "earn-heat", "earn-car"]);
     expect(card.querySelector(".spotnav-house-pbar-part[data-series='earn-heat']")).toBeNull();
     expect(card.querySelector("[data-line='earn-notes']")?.textContent).toBe(
-      "Timmarna visar batteriets handel: vad energin det gav var värd, minus vad energin kostade. Förlusterna ingår i kostnaden, så en timme kan bli negativ. Dagens summa är vad batteriet sparade mot inget batteri, med det som fanns kvar vid midnatt inräknat, så timmarna behöver inte bli lika mycket. På batteriet skulle SpotNav ha sparat 8,20 kr den här dagen. Bilens besparing ligger på timmen då laddningen startade. Värmens besparing är en uppskattning för hela dagen och ritas inte per timme.",
+      "Timmarna visar batteriets handel: vad energin det gav var värd, minus vad energin kostade. Förlusterna ingår i kostnaden, så en timme kan bli negativ. Dagens summa är vad batteriet sparade mot inget batteri, med det som fanns kvar vid midnatt inräknat, så timmarna behöver inte bli lika mycket. På batteriet skulle SpotNav ha sparat 8,20 kr den här dagen. SpotNavs siffra räknas med bästa möjliga inställningar för ditt batteri. Bilens besparing ligger på timmen då laddningen startade. Värmens besparing är en uppskattning för hela dagen och ritas inte per timme.",
     );
     // The day's total is the review's saving, not its hours' trade.
     const hours = day.buckets.reduce((sum, bucket) => sum + (bucket.own_battery ?? 0), 0);

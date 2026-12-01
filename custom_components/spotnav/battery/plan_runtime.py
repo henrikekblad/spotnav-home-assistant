@@ -668,13 +668,14 @@ def _solve(
         sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room, keep_min=keep_min,
     )
     earlier = earlier_prices(prices, before, solved.slots[0].start)
-    if best is not None:
-        solved = _solve_best(solved, best[0], best[1], params, soc_pct, mode, wear, sell_margin, started, earlier, keep_min)
     solved = _solve_demand(
         solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
         keeps.get(VARIANT_DEMAND), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
         export_cap_kw, charge_room, keep_min=keep_min,
     )
+    # After the demand variant, so the comparison's best plans never take its share of the CPU budget.
+    if best is not None:
+        solved = _solve_best(solved, best[0], best[1], params, soc_pct, mode, wear, sell_margin, started, earlier, keep_min)
     # Last, so the what-if never takes the demand variant's share of the CPU budget.
     # The best plan of the site's mode is that plan without the cap where the best rule has none and it kept the same.
     free = (
