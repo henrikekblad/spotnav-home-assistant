@@ -84,8 +84,10 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
   energy the house used at the buying price, plus what was sold, over the quarter hours with a production figure)
   over the bucket's reviewed days that have it, for the card's Earnings tab; the period's sum is the review's
   `sun_gave` (the same reviews, so the two never disagree). `null` where no day of the bucket has it, without the
-  sun's production, and on a battery site's day's hours (the review is a whole day's). Never inside `saving`: it is
-  the sun's, not something SpotNav did.
+  sun's production. A battery site's day's hours (before today) have it from each hour's own meters, the battery's
+  charge and discharge taken out of the grid first (`sun_value.period_value_battery`): the review counts the quarter
+  hours, so the hours need not add up to the day's figure exactly. Never inside `saving`: it is the sun's, not
+  something SpotNav did.
 * **The sun's value without a battery** (`sun`, and bucket `sun_gave`): on a site with the sun and no home battery
   (no battery review) each day before today is valued with the same formula and the battery's term 0
   (`site/sun_value.py`): the nightly sun review's quarter-hour figure where it has the day (`site/sun_review.py`, from
@@ -400,7 +402,7 @@ def energy_and_cost(
                 if sun_value is not None:
                     valued.append((item, sun_value))
             elif period.kind == PERIOD_DAY and local_date(item.start, tz) < today:
-                # A site with a battery: the sun's value per hour from the hour's meters (preview).
+                # A site with a battery: the sun's value per hour from the hour's meters (see the module).
                 sun_value = period_value_battery(item, prices[0], sell)
                 if sun_value is not None:
                     _add(bucket, "sun_gave", sun_value)

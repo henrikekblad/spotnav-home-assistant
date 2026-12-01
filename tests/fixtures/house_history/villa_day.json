@@ -24,7 +24,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -51,7 +51,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -78,7 +78,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -105,7 +105,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -132,7 +132,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -159,7 +159,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -186,7 +186,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -219,7 +219,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -246,7 +246,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -273,7 +273,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -300,7 +300,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 1.5,
-      "sun_gave": null,
+      "sun_gave": 198.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -327,7 +327,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 1.5,
-      "sun_gave": null,
+      "sun_gave": 198.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -354,7 +354,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 1.5,
-      "sun_gave": null,
+      "sun_gave": 198.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -381,7 +381,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 1.5,
-      "sun_gave": null,
+      "sun_gave": 198.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -408,7 +408,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -435,7 +435,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -462,7 +462,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -495,7 +495,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -528,7 +528,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -561,7 +561,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -594,7 +594,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 1.2,
       "would_battery": null
     },
@@ -621,7 +621,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 0.6,
       "would_battery": null
     },
@@ -648,7 +648,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 0.6,
       "would_battery": null
     },
@@ -675,7 +675,7 @@
       "saving_heat": null,
       "sell": 60.0,
       "solar": 0.0,
-      "sun_gave": null,
+      "sun_gave": 0.0,
       "use": 0.6,
       "would_battery": null
     }

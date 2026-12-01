@@ -478,13 +478,18 @@ def test_a_bucket_has_the_suns_value_of_its_reviewed_days_and_the_period_the_rev
     for item in reviews:
         if item.sun_value is not None:
             assert by_key[item.day.isoformat()]["sun_gave"] == pytest.approx(item.sun_value)
-    # A year's month sums its days; a day's hours have none (the review is a whole day's).
+    # A year's month sums its days.
     year = house_history(month_inputs(period=period_of(PERIOD_YEAR, date(2026, 1, 1)), periods=[], reviews=reviews + [review(date(2026, 10, 30), sun_gave=50.0)]))
     months = {bucket["key"]: bucket for bucket in year["buckets"]}
     assert months["2026-11"]["sun_gave"] == pytest.approx(1200.0) and months["2026-10"]["sun_gave"] == pytest.approx(50.0)
     assert months["2026-01"]["sun_gave"] is None and year["review"]["sun_gave"] == pytest.approx(1250.0)
     day = house_history(month_inputs(period=period_of(PERIOD_DAY, date(2026, 11, 4)), reviews=reviews))
-    assert all(bucket["sun_gave"] is None for bucket in day["buckets"]) and day["review"]["sun_gave"] == pytest.approx(400.0)
+    # A day's hours have the sun's value from each hour's meters, the battery's charge and discharge taken out (the
+    # review's sum is a whole day's per quarter hour, so the hours need not add up to it exactly).
+    sunny = [bucket for bucket in day["buckets"] if bucket["solar"]]
+    assert sunny and all(bucket["sun_gave"] is not None for bucket in sunny)
+    assert all(bucket["sun_gave"] is None for bucket in day["buckets"] if bucket["solar"] is None)
+    assert day["review"]["sun_gave"] == pytest.approx(400.0)
     # Without the sun's production, or without a battery's reviews, there is no sun figure anywhere.
     dark = house_history(month_inputs(reviews=[review(date(2026, 11, day), sun_quarters=None) for day in (3, 4)]))
     assert all(bucket["sun_gave"] is None for bucket in dark["buckets"]) and dark["review"]["sun_gave"] is None

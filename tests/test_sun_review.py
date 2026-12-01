@@ -28,7 +28,7 @@ from custom_components.spotnav.site.sun_review import (
     kept,
     review_day,
 )
-from custom_components.spotnav.site.sun_value import BASIS_HOUR, BASIS_QUARTER, SunDay, day_values, period_value
+from custom_components.spotnav.site.sun_value import BASIS_HOUR, BASIS_QUARTER, SunDay, day_values, period_value, period_value_battery
 
 from tests.test_house_history import TZ, flat_slots, hours_of, month_inputs, review
 
@@ -215,9 +215,12 @@ def test_a_no_battery_day_has_hourly_figures_and_the_battery_site_none() -> None
     estimate = house_history(_no_battery(period=day, sun_stored={}))
     assert estimate["sun"]["estimated_days"] == 1
     assert sum(1 for bucket in estimate["buckets"] if bucket["sun_gave"]) == 4  # the sunny hours
-    # A battery site: the review's figure, a whole day's, and no `sun` block (never both for one day).
+    # A battery site: the review's figure, a whole day's, and no `sun` block (never both for one day); its hours have
+    # the sun's value from their own meters, where they have the sun.
     battery = house_history(month_inputs(period=day, reviews=[review(date(2026, 11, 14))]))
-    assert battery["sun"] is None and all(bucket["sun_gave"] is None for bucket in battery["buckets"])
+    assert battery["sun"] is None
+    assert any(bucket["sun_gave"] for bucket in battery["buckets"] if bucket["solar"])
+    assert all(not bucket["sun_gave"] for bucket in battery["buckets"] if not bucket["solar"])
     assert battery["review"]["sun_gave"] == pytest.approx(700.0)
 
 
@@ -371,3 +374,17 @@ async def test_the_reviewed_days_survive_a_restart(hass: HomeAssistant, statisti
     assert again.last_run == sun.last_run
     await again.async_close()
     await SiteSunReview.async_remove_stored(hass, "site_sun")
+
+
+def test_an_hours_sun_value_with_a_battery_takes_the_batterys_charge_out_of_the_grid_first() -> None:
+    # 1 kWh bought while the battery took 1.5 and the sun gave 2: with no battery the house exports 0.5 (at 50), with
+    # no sun either it buys 1.5 (at 100). The sun gave 150 + 25.
+    start = datetime(2026, 11, 30, 11, tzinfo=timezone.utc)
+    hour = EnergyHour(start=start, grid_in=1.0, grid_out=0.0, solar=2.0, battery_in=1.5, battery_out=0.0)
+    assert period_value_battery(hour, 100.0, 50.0) == pytest.approx(175.0)
+    # The battery giving 1 kWh into the house: with no battery the house buys it, at the same price with or without sun.
+    giving = EnergyHour(start=start, grid_in=0.0, grid_out=0.0, solar=1.0, battery_in=0.0, battery_out=1.0)
+    assert period_value_battery(giving, 100.0, 50.0) == pytest.approx(100.0)
+    # Without the sun's or the battery's figures there is no value.
+    assert period_value_battery(EnergyHour(start=start, grid_in=1.0, grid_out=0.0, battery_in=0.0, battery_out=0.0), 100.0, 50.0) is None
+    assert period_value_battery(EnergyHour(start=start, grid_in=1.0, grid_out=0.0, solar=1.0), 100.0, 50.0) is None
