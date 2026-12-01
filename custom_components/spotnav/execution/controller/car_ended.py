@@ -28,7 +28,7 @@ from ...core.ownership import (
 )
 from ...core.session import CarEnded as EndedRecord, ChargeSession
 from ...site.solar_surplus import SolarConfig
-from .const import AUTOMATIC_STOP
+from .const import AUTOMATIC_START, AUTOMATIC_STOP
 from .decide import car_ended as decide
 from .decide.windows import open_window_start
 from .plan_record import ChargingPlan
@@ -106,7 +106,8 @@ class CarEnded(ChargerHost):
         if not reads(record, facts) or self._soc_reader is None:
             return facts
         try:
-            reading = self._soc_reader(record.vehicle)
+            car = self._car_ended_car()
+            reading = self._soc_reader(car)
         except Exception:  # noqa: BLE001 - an unreadable car says nothing new
             _LOGGER.debug("car_facts: ignored failure (an unreadable car says nothing new)", exc_info=True)
             return facts
@@ -117,7 +118,7 @@ class CarEnded(ChargerHost):
             facts,
             car_level=reading.soc_percent,
             car_level_at=read_at,
-            car_level_full=self._car_ended_level_full(reading),
+            car_level_full=self._car_ended_level_full(reading, car),
         )
 
     @property
@@ -155,14 +156,14 @@ class CarEnded(ChargerHost):
             return False
         return car_ended_awaits_level(record, self._car_facts(record, car_ended_waits))
 
-    def _car_ended_level_since(self) -> SocReading | None:
-        """The car's level read after it ended the plan's charge (`_car_ended_at`), or `None`: a reading made after
+    def _car_ended_level_since(self, car: str | None) -> SocReading | None:
+        """The level of `car` (`_car_ended_car`) read after it ended the plan's charge (`_car_ended_at`), or `None`: a reading made after
         it, or an estimate carried from one."""
         ended_at = self._car_ended.at
         if ended_at is None or self._soc_reader is None:
             return None
         try:
-            reading = self._soc_reader(self._car_ended.vehicle)
+            reading = self._soc_reader(car)
         except Exception:  # noqa: BLE001 - an unreadable car says nothing new
             _LOGGER.debug("car_ended_level_since: ignored failure (an unreadable car says nothing new)", exc_info=True)
             return None
@@ -171,14 +172,14 @@ class CarEnded(ChargerHost):
         read_at = dt_util.utcnow() - timedelta(seconds=max(0.0, reading.age_s))
         return reading if read_at > ended_at else None
 
-    def _car_ended_level_full(self, reading: SocReading) -> bool:
-        """Whether a level read after the car ended the plan's charge says it is full for the plan
-        (`target_stop.car_ended_full`)."""
+    def _car_ended_level_full(self, reading: SocReading, car: str | None) -> bool:
+        """Whether a level of `car` read after it ended the plan's charge says it is full for the plan
+        (`target_stop.car_ended_full`): for a plan that names no car, at `car`'s own limit."""
         plan = self.plan
         return plan is not None and car_ended_full(
             reading,
             target_soc_percent=plan.target_soc_percent,
-            vehicle_max_percent=self.vehicle_limit_percent(plan.vehicle_id),
+            vehicle_max_percent=self.vehicle_limit_percent(plan.vehicle_id or car),
         )
 
     def car_ended_waits_for(self, *, target_percent: float | None, vehicle_id: str | None) -> bool:
@@ -202,8 +203,9 @@ class CarEnded(ChargerHost):
         wait = self._car_ended.wait
         if wait is None or self._car_ended.at is None:
             return None
-        level = self._car_ended_level_since()
-        level_full = None if level is None else self._car_ended_level_full(level)
+        car = self._car_ended_car()
+        level = self._car_ended_level_since(car)
+        level_full = None if level is None else self._car_ended_level_full(level, car)
         return decide.car_ended_wait_status(
             wait,
             ended_at=self._car_ended.at,
@@ -289,6 +291,42 @@ class CarEnded(ChargerHost):
         with the car when only an estimate says the target is reached, it answers whether a re-read was asked (a car
         with nothing to re-read offers none). Without one, the estimate decides at once (`confirm_estimate`)."""
         self._reading_asker = asker
+
+    async def async_note_limit_raised(self, vehicle_id: str) -> bool:
+        """A person raised `vehicle_id`'s own charge limit through SpotNav: when that car (the record's, else the car
+        Auto plans for) ended the plan's charge and the windows are held for it, they are held no more, and a window
+        open now starts as a re-arm starts it, as an automatic start (`_automatic`): a pause or a person's Stop keeps it
+        from starting anything. Returns whether a hold ended."""
+        async with self._automatic(AUTOMATIC_START) as allowed:
+            record = self._car_ended
+            if record.at is None or (record.wait is None and record.plan_done_until is None):
+                return False
+            if self._car_ended_car() != vehicle_id:
+                return False
+            _LOGGER.info(
+                "SpotNav charger %s: the car's charge limit was raised after it ended the charge; the plan charges again",
+                self.entry_id,
+            )
+            self._runner.feed(core_events.CarLimitRaised())
+            await self._async_save_quietly()
+            if allowed and self.plan is not None and not self._control_on and self._open_window_end() is not None:
+                await self._reschedule_locked()
+            self._notify()
+            return True
+
+    def set_planned_car(self, resolver: Callable[[], str | None] | None) -> None:
+        """Who says which car Auto plans for (`None`: none known, or a guest's), for a plan that names no car: its
+        level may end the hold of a plan the car's end made done (`_car_ended_car`)."""
+        self._planned_car = resolver
+
+    def _car_ended_car(self) -> str | None:
+        """The car whose level is read after the end: the record's, else, while the plan is done for the plug-in (a
+        plan of kWh names no car), the car Auto plans for. It only ever ends that hold: without a level read that
+        shows room the hold is the same as with no car."""
+        record = self._car_ended
+        if record.vehicle is not None or record.plan_done_until is None or self._planned_car is None:
+            return record.vehicle
+        return self._planned_car()
 
     @callback
     def note_car_refused_probe(self) -> None:

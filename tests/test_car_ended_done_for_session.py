@@ -20,6 +20,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -202,6 +203,190 @@ async def test_a_plan_for_another_departure_charges_the_car_again(
     assert world.controller.car_ended_done is None
     starts = len(world.starts)
     await _next_window(world, freezer)
+    assert len(world.starts) == starts + 1
+    await world.shutdown()
+
+
+def _night(freezer: Any) -> None:
+    """Well before the local midnight that ends the hold by itself."""
+    freezer.move_to(dt_util.as_local(dt_util.utcnow()).replace(hour=3, minute=0, second=0, microsecond=0))
+
+
+async def test_the_rest_capped_at_the_batterys_room_is_not_another_need(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    plan = world.controller.plan
+    assert plan is not None
+    await world.controller.async_install(replace(plan, to_vehicle_limit=True, energy_kwh=4.26))
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    await world.shutdown()
+
+
+async def test_a_plan_after_the_last_window_ended_may_be_another_visits_and_charges_the_car(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """With no plan in force nothing says the need is the one the car ended: without plug detection the car may have
+    been driven since. A car left uncharged is worse than a full one started once more."""
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    ended = world.controller.plan
+    assert ended is not None
+    freezer.tick(timedelta(hours=3, minutes=1))
+    await world.fire("_async_final_end_callback")
+    assert world.controller.plan is None
+    start = dt_util.utcnow() + timedelta(minutes=30)
+    end = start + timedelta(minutes=30)
+    await world.controller.async_install(
+        replace(
+            ended, start=start.isoformat(), end=end.isoformat(), energy_kwh=4.26,
+            periods=[{"start": start.isoformat(), "end": end.isoformat()}],
+        )
+    )
+    assert not world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    starts = len(world.starts)
+    freezer.tick(timedelta(minutes=31))
+    await world.fire("_async_start_callback")
+    assert len(world.starts) == starts + 1
+    await world.shutdown()
+
+
+@pytest.mark.parametrize("how", ["restart", "ha_restart"])
+async def test_the_hold_is_kept_across_a_restart(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, how: str
+) -> None:
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    world = await getattr(world, how)()
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts
+    await world.shutdown()
+
+
+class PlannedCar:
+    """Levels by car, as the real reader answers: nothing for no car (a plan of kWh names none)."""
+
+    def __init__(self) -> None:
+        self.percent: float | None = None
+        self.read_at: datetime | None = None
+
+    def __call__(self, vehicle: str | None) -> SocReading | None:
+        if vehicle != "car" or self.percent is None or self.read_at is None:
+            return None
+        age = (dt_util.utcnow() - self.read_at).total_seconds()
+        return SocReading(self.percent, "vehicle", "sensor.car_soc", None, age, estimated=False)
+
+    def reads(self, percent: float) -> None:
+        self.percent, self.read_at = percent, dt_util.utcnow()
+
+
+@pytest.mark.parametrize(
+    ("level", "limit", "known", "starts"),
+    [
+        (40.0, None, True, 1),  # room: the car charges again
+        (100.0, None, True, 0),
+        (80.0, 80.0, True, 0),  # full at its own limit, not at 100 %
+        (80.0, 100.0, True, 1),
+        (40.0, None, False, 0),  # no car known (or a guest's): as with no level
+    ],
+)
+async def test_a_kwh_plans_hold_ends_on_a_level_with_room_of_the_car_auto_plans_for(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, level: float, limit: float | None, known: bool, starts: int
+) -> None:
+    _night(freezer)
+    car = PlannedCar()
+    world = await _ended(hass, timers, car)
+    controller = world.controller
+    controller._vehicle_limit_reader = lambda vehicle: limit if vehicle == "car" else None  # noqa: SLF001
+    controller.set_planned_car(lambda: "car" if known else None)
+    assert controller.plan.vehicle_id is None and controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    freezer.tick(timedelta(minutes=5))
+    car.reads(level)
+    before = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) - before == starts
+    await world.shutdown()
+
+
+async def test_a_full_cars_plan_is_cleared_only_for_the_car_that_ended_here_with_nothing_charging(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every doubt keeps the plan: a full level alone may be another car's (the planned one, full elsewhere, while
+    this charger's car waits for its window)."""
+    _night(freezer)
+    world = await pause_world(hass, timers)
+    controller = world.controller
+    await world.plug.set(False)
+    await world.plug.set(True)
+    await install_schedule(controller, two_windows())
+    await hass.async_block_till_done()
+    assert controller.charging and controller.known_connected is True
+    now = dt_util.utcnow()
+    runner = controller._runner  # noqa: SLF001
+    sent = len(world.starts), len(world.stops)
+
+    async def kept(read_at: datetime | None = None) -> bool:
+        at = dt_util.utcnow() if read_at is None else read_at
+        return not await controller.async_end_plan_car_full(at) and controller.plan is not None
+
+    freezer.tick(timedelta(minutes=5))
+    now = dt_util.utcnow()
+    ended = CarEnded(at=now - timedelta(minutes=2))
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await kept(now), "the car ends a charge that runs"
+    await world.switch("off")
+    runner.session = runner.session.with_changes(car_ended=None)
+    assert await kept(), "no charge was ended by a car in this plug-in"
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await kept(now - timedelta(minutes=2)) and await kept(now - timedelta(minutes=3)), "read before that end"
+    plan = controller.plan
+    controller.plan = replace(plan, target_soc_percent=80.0)
+    assert await kept(), "a target has its own stop"
+    controller.plan = plan
+    for connected in (False, None):
+        world.plug.connected = connected
+        assert await kept(), "not plugged in, or not known to be"
+    world.plug.connected = True
+    seen = controller._plug_in_seen  # noqa: SLF001
+    controller._plug_in_seen = False  # noqa: SLF001 - a restart, or a gap in what the charger says
+    assert seen and await kept(), "another car may have come unseen"
+    controller._plug_in_seen = True  # noqa: SLF001
+    runner.session = runner.session.with_changes(car_ended=CarEnded(at=controller.plugged_in_since - timedelta(hours=1)))
+    assert await kept(), "an end from before this plug-in"
+    runner.session = runner.session.with_changes(car_ended=ended)
+    attributes = hass.states.get("switch.a").attributes
+    hass.states.async_set("switch.a", "unavailable", attributes)
+    await hass.async_block_till_done()
+    assert await kept(), "a control that cannot be read may still be charging"
+    hass.states.async_set("switch.a", "off", attributes)
+    await hass.async_block_till_done()
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await controller.async_end_plan_car_full(now)
+    assert controller.plan is None and (len(world.starts), len(world.stops)) == sent, "nothing is sent"
+    assert not await controller.async_end_plan_car_full(now)
+    await world.shutdown()
+
+
+async def test_a_level_that_had_nothing_to_watch_still_ends_the_hold_in_an_open_window(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """No car resolved as the plan was armed (after a restart its integration may come late): the reader's callback
+    (`note_car_level`) decides the hold again, and the window already open starts the car."""
+    _night(freezer)
+    car = PlannedCar()
+    world = await _ended(hass, timers, car)
+    controller = world.controller
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts and controller.car_ended_done is not None, "held, with no car known"
+    controller.set_planned_car(lambda: "car")
+    freezer.tick(timedelta(minutes=5))
+    car.reads(40.0)
+    controller.note_car_level()
+    await hass.async_block_till_done()
     assert len(world.starts) == starts + 1
     await world.shutdown()
 
@@ -395,3 +580,52 @@ def test_the_status_line_and_what_an_older_app_gets_in_its_place() -> None:
     older = _for_app(body, {"action": "dashboard", "reads": ["car_ended_waiting"]})
     assert older["status"]["lines"] == [{"code": "waiting_for_vehicle_update", "params": {}}]
     assert _for_app(body, {"action": "dashboard", "reads": [APP_READS_CAR_ENDED_DONE]}) == body
+
+
+async def test_a_limit_raised_here_ends_the_hold_for_that_car_only(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """The car ended at its 80 % limit and nothing reads its level since: a person raises the limit through SpotNav and
+    the open window starts it. Another car's limit, or no hold, changes nothing; nor does the core keep the hold."""
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    controller = world.controller
+    controller.set_planned_car(lambda: "car")
+    assert not await controller.async_note_limit_raised("other")
+    assert controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts, "held"
+    assert await controller.async_note_limit_raised("car")
+    await hass.async_block_till_done()
+    assert not controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert len(world.starts) == starts + 1, "the open window starts it"
+    assert not await controller.async_note_limit_raised("car"), "no hold left"
+    await world.shutdown()
+
+
+async def test_a_limit_raised_under_a_persons_stop_ends_the_hold_but_starts_nothing(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    controller = world.controller
+    controller.set_planned_car(lambda: "car")
+    await _next_window(world, freezer)
+    await world.executor.async_manual_stop()
+    await hass.async_block_till_done()
+    starts = len(world.starts)
+    assert await controller.async_note_limit_raised("car")
+    await hass.async_block_till_done()
+    assert not controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert len(world.starts) == starts, "a person's Stop is kept"
+    await world.shutdown()
+
+
+def test_the_core_ends_a_wait_or_a_done_plan_on_a_raised_limit_and_keeps_the_end() -> None:
+    session = ChargeSession(owner="plan", car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
+    after, _ = decide(session, ev.CarLimitRaised(), T0 + timedelta(minutes=5))
+    assert after.car_ended == CarEnded(at=T0) and after.owner == "plan"
+    plain = ChargeSession(owner="plan", car_ended=CarEnded(at=T0))
+    assert decide(plain, ev.CarLimitRaised(), T0)[0] == plain
+    assert decide(ChargeSession(), ev.CarLimitRaised(), T0)[0] == ChargeSession()

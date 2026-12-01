@@ -70,6 +70,7 @@ from .events import (
     CAR_FACTS,
     CarEnded,
     CarLevelRead,
+    CarLimitRaised,
     ChargerReportedOff,
     ChargerReportedOn,
     ChargerReportedUnreadable,
@@ -991,6 +992,13 @@ def _ended_record(event: CarEnded, now: datetime) -> EndedRecord:
     )
 
 
+def _car_limit_raised(session: ChargeSession, event: CarLimitRaised, now: datetime) -> Decision:
+    record = session.car_ended
+    if record is None or (record.wait is None and not record.plan_done):
+        return session, ()
+    return session.with_changes(car_ended=replace(record, wait=None, plan_done_until=None)), ()
+
+
 def _car_level_read(session: ChargeSession, event: CarLevelRead, now: datetime) -> Decision:
     # A level read after the end that is not full for the plan ends the wait: the windows charge the car again (the one
     # open at the end stays skipped, `car_ended_holds_window`). A full one ends the plan by the target's own event.
@@ -1351,6 +1359,7 @@ _HANDLERS: Final[dict[type[Event], Callable[[ChargeSession, Event, datetime], De
     ChargerReportedUnreadable: _reported_unreadable,  # type: ignore[dict-item]
     CarEnded: _car_ended,  # type: ignore[dict-item]
     CarLevelRead: _car_level_read,  # type: ignore[dict-item]
+    CarLimitRaised: _car_limit_raised,  # type: ignore[dict-item]
     BalancingPause: _balancing_pause,  # type: ignore[dict-item]
     BalancingResume: _balancing_resume,  # type: ignore[dict-item]
     BalancingDropped: _balancing_dropped,  # type: ignore[dict-item]

@@ -263,5 +263,9 @@ def test_a_plan_for_another_need_or_departure_is_not_the_one_done() -> None:
     assert car_ended.plan_need_changed(base, replace(base, departure="2026-11-29T07:00:00+00:00"))
     assert car_ended.plan_need_changed(base, replace(base, auto_settings_revision=4))
     assert car_ended.plan_need_changed(base, replace(base, target_soc_percent=80.0))
+    # Auto caps the energy left at the battery's room, or no longer does: the same need.
+    assert not car_ended.plan_need_changed(base, replace(base, to_vehicle_limit=True, energy_kwh=4.26))
     manual = replace(base, auto_settings_revision=None)
     assert car_ended.plan_need_changed(manual, replace(manual, energy_kwh=12.0))
+    assert car_ended.plan_need_changed(manual, replace(manual, to_vehicle_limit=True))
+    assert not car_ended.plan_need_changed(manual, replace(manual, start="2026-11-27T22:00:00+00:00"))

@@ -40,6 +40,14 @@ _LOGGER = logging.getLogger(__name__)
 class Target(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
+    @callback
+    def note_car_level(self) -> None:
+        """The car's level, size or limit moved (`SocReader`'s callback): a hold of a plan the car's end made done is
+        decided again, also when its level had no entity to watch as the listener was armed."""
+        if self.plan is not None and self._watches_level_for_plan_done():
+            self._async_arm_target_listener()
+            self._async_spawn(self._async_enforce_target(), "the car's level after it ended the charge")
+
     async def _async_enforce_target(self) -> bool:
         """Make the target decision for the plan in force, and act on it. Takes the operation lock
         and delegates; readings arrive from a state-change listener that could otherwise land
@@ -60,8 +68,9 @@ class Target(ChargerHost):
         The window that was open when the car ended the charge stays skipped (R3). With the lock held."""
         if self._car_ended.wait is None and self._car_ended.plan_done_until is None:
             return
-        level = self._car_ended_level_since()
-        if level is None or self._car_ended_level_full(level):
+        car = self._car_ended_car()
+        level = self._car_ended_level_since(car)
+        if level is None or self._car_ended_level_full(level, car):
             return
         _LOGGER.info(
             "SpotNav charger %s: the car reads %.0f %% since it ended the charge; the plan charges again",
@@ -110,7 +119,7 @@ class Target(ChargerHost):
                 self._target_stopping = False
             return True
         if self._car_ended_awaits_level():
-            level = self._car_ended_level_since()
+            level = self._car_ended_level_since(self._car_ended_car())
             if level is not None:
                 # The car's level read after it ended the plan's charge says it is full for the plan: the plan
                 # ends there, told with that level (`complete.target_reading` or `complete.stopped_below`).
@@ -328,10 +337,14 @@ class Target(ChargerHost):
         reader that fails (an unreadable car is a level not known, as for every other reader). Read fresh on
         every call.
         """
-        if self._soc_reader is None or self.plan is None:
+        return None if self.plan is None else self._level_of(self.plan.vehicle_id)
+
+    def _level_of(self, vehicle_id: str | None) -> SocReading | None:
+        """The live reading for `vehicle_id`, or `None` with no way to read it or a reader that fails."""
+        if self._soc_reader is None:
             return None
         try:
-            return self._soc_reader(self.plan.vehicle_id)
+            return self._soc_reader(vehicle_id)
         except Exception:  # noqa: BLE001 - an unreadable car is a level not known
             _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
             return None
@@ -422,6 +435,9 @@ class Target(ChargerHost):
         if self.plan is None or (self.plan.target_soc_percent is None and not self._watches_level_for_plan_done()):
             return
         reading = self.target_reading()
+        if reading is None and self.plan.target_soc_percent is None and self._soc_reader is not None:
+            # A plan of kWh names no car: the level that may end the hold is the one Auto plans for's.
+            reading = self._level_of(self._car_ended_car())
         # The charger's energy register is watched with the reading: between two readings of a
         # cloud-polled car it is the only thing that moves, and it drives the stopping estimate
         # (`soc_estimate`).

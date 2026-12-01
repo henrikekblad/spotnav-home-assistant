@@ -111,6 +111,28 @@ def test_a_stored_record_reads_past_a_field_it_does_not_store(change: dict[str, 
     assert ChargeSession.from_store({**session.to_store(), **change}) == session.stored()
 
 
+def test_a_stored_car_ended_record_keeps_until_when_its_plan_is_done() -> None:
+    """A restart in the night must not start a car the plan is done for: the bound was saved and then dropped here."""
+    at = datetime(2026, 12, 1, 3, 29, tzinfo=timezone.utc)
+    session = ChargeSession(car_ended=CarEnded(at=at, plan_done_until=datetime(2026, 12, 1, 23, 0, tzinfo=timezone.utc)))
+    assert ChargeSession.from_store(session.to_store()) == session.stored()
+    # The unbounded flag of a build before 3.0.0b9 holds no window.
+    record = ChargeSession(car_ended=CarEnded(at=at)).to_store()
+    record["car_ended"] = {**record["car_ended"], "plan_done": True}
+    assert ChargeSession.from_store(record).car_ended == CarEnded(at=at)
+
+
+@pytest.mark.parametrize(
+    "bound",
+    ["tomorrow", 7, True, "2026-12-01T23:00:00", "2026-12-01T03:00:00+00:00", "2026-12-03T23:00:00+00:00"],
+)
+def test_a_bad_bound_is_dropped_alone_never_with_the_owner(bound: Any) -> None:
+    at = datetime(2026, 12, 1, 3, 29, tzinfo=timezone.utc)
+    record = ChargeSession(owner="plan", car_ended=CarEnded(at=at)).to_store()
+    record["car_ended"] = {**record["car_ended"], "plan_done_until": bound}
+    assert ChargeSession.from_store(record) == ChargeSession(owner="plan", car_ended=CarEnded(at=at)).stored()
+
+
 def test_a_stored_car_ended_record_reads_past_a_later_releases_field() -> None:
     at = datetime(2026, 11, 19, 8, 0, tzinfo=timezone.utc)
     session = ChargeSession(

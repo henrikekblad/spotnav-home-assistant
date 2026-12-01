@@ -46,7 +46,7 @@ only version 1 refuses it and reads the ownership keys instead, which 3.0 no lon
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from typing import Any, Final
 
@@ -388,7 +388,10 @@ class ChargeSession:
         car_ended = raw.get("car_ended")
         if isinstance(car_ended, dict):
             # Likewise in the car-ended record and its wait.
+            bound = _stored_bound(car_ended)
             car_ended = {key: value for key, value in car_ended.items() if key in _CAR_ENDED_KEYS}
+            if bound is not None:
+                car_ended["plan_done_until"] = bound
             if isinstance(car_ended.get("wait"), dict):
                 car_ended["wait"] = {key: value for key, value in car_ended["wait"].items() if key in _WAIT_KEYS}
             raw["car_ended"] = car_ended
@@ -426,6 +429,23 @@ def upgraded(raw: Any) -> dict[str, Any]:
     upgraded_raw["car_ended"] = None if at is None else {"at": at, "soc": None, "vehicle": None, "wait": None}
     upgraded_raw["version"] = SESSION_VERSION
     return upgraded_raw
+
+
+#: The bound is the local midnight after the end: at most a day of 25 hours later.
+_MAX_PLAN_DONE: Final = timedelta(hours=25)
+
+
+def _stored_bound(raw: dict[str, Any]) -> str | None:
+    """A stored record's `plan_done_until`, or `None` when it is missing, unreadable or no midnight after the end: it
+    only holds a charge back, so a bad one is dropped alone, never with the record of who owns the charge."""
+    try:
+        bound = _instant(raw.get("plan_done_until"), "car_ended.plan_done_until")
+        at = _required_instant(raw.get("at"), "car_ended.at")
+    except SessionError:
+        return None
+    if bound is None or not at < bound <= at + _MAX_PLAN_DONE:
+        return None
+    return str(raw["plan_done_until"])
 
 
 _CAR_ENDED_KEYS: Final = frozenset({"at", "soc", "vehicle", "wait"})

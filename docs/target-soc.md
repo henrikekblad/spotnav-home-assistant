@@ -202,13 +202,21 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
 
 - when only an estimate says the target is reached, inside the ten-minute wait for the asked reading (a car
   answers a wake in one to three minutes; SpotNav waits at most five for it, then reads the car's entities again);
-- when the car ended a plan's charge and the plan waits for its level;
+- when the car ended a plan's charge and the plan waits for its level, or the car drew, ended it and no level shows it
+  has room (a plan of kWh, say; never for a guest's car);
 - when a plan's window has been open two minutes, or has ended, and the car took nothing in it (the charger says a car
   is plugged in and is not charging, and SpotNav held none of it back) while the level the plan counts on was read
   before the window opened. A car full by its own charge limit never starts a charge, so it never ends one: without
   this its old level stood all night. Asked once per plug-in, however many windows the night has; the plan is made
   again with what the car reports, and no "charging did not start" or "not ready by the departure" notice is sent on
   the old level while the answer is awaited (one that still holds with the new level is sent then).
+
+A plan of kWh that the car ended is made again once the car has answered. A car read full just then (read, not
+estimated, at its own charge limit, or at 100 % when that is not known, with a known battery size) has nothing left
+to charge: its plan is cleared, so no window starts it for the kWh left. That takes a car that ended a charge by
+itself in this plug-in and was read after that, a charger that says a car is plugged in, and a charge that reads
+stopped: a full level alone may be another car's and clears nothing, and a charge that runs is left to the car. A
+lower level or a raised limit plans it again.
 
 It costs the car's 12 V battery and a request from the maker's limit, so SpotNav wakes a car at most once per
 charge end (once per plug-in for a window it took nothing in) and never within 30 minutes of its last wake, whatever

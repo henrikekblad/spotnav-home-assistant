@@ -139,6 +139,43 @@ class Install(ChargerHost):
                 return await self._enforce_target_locked()
             return await self._need_met_locked()
 
+    async def async_end_plan_car_full(self, read_at: datetime) -> bool:
+        """The car of a plan without a target was read full at `read_at`, just now (`AutoSnapshot.room_full_read_at`):
+        clear the windows still ahead and the one open now, which would only start a full car.
+
+        Only for the car at this charger, as far as that can be told: it ended a charge by itself in this plug-in,
+        which this controller has seen whole (`plugged_in_since`: no restart and no gap in which another car may have
+        come), its level was read after that, and the charger says now that a car is plugged in (the level may be
+        another car's, so a full reading alone clears nothing). And only while the charge reads stopped (`control_confirmed_off`: a
+        control that cannot be read is not): a charge that runs, a start not answered, a top-off or a charge load
+        balancing holds back is left to the car, which ends it itself. Nothing is sent and no end is recorded.
+        Returns whether the plan was cleared."""
+        async with self._lock:
+            plan = self.plan
+            ended_at = self._car_ended.at
+            since = self.plugged_in_since
+            if (
+                plan is None
+                or plan.target_soc_percent is not None
+                or ended_at is None
+                or read_at <= ended_at
+                or since is None
+                or since > ended_at
+                or self.adapter.vehicle_connected() is not True
+                or not self.control_confirmed_off
+                or self.start_pending
+                or self.top_off_until is not None
+                or self._balancing.paused
+            ):
+                return False
+            _LOGGER.info("SpotNav charger %s: the car reads full, clearing the plan", self.entry_id)
+            token = self._runner.begin()
+            try:
+                await self._end_plan_locked()
+            finally:
+                self._runner.end(token, core_events.PlanDropped())
+            return True
+
     async def _need_met_locked(self, *, completion: str = "energy") -> bool:
         """A plan without a target has what it needs: stop the charge the plan started (one a person, the sun or the
         hand-off owns goes on) and clear the plan, with the lock held. `completion` is what the completed charge is

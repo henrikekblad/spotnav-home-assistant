@@ -157,6 +157,8 @@ class ChargingController(
         self._car_refuses_restore_pending = True
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
+        # The car Auto plans for, for a plan that names none (`set_planned_car`).
+        self._planned_car: Callable[[], str | None] | None = None
         # The car asked for a fresh reading because an estimate reached the target (`_confirm_estimate`), and the
         # timer that looks again when the wait for its answer is over. In memory: a restart asks again.
         self._estimate_check: EstimateCheck | None = None

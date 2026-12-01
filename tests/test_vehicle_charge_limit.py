@@ -718,3 +718,30 @@ async def test_the_vehicle_row_carries_the_limits_range(
     )["result"]
     card_row = next(row for row in card["vehicles"] if row["id"] == vehicle["device_id"])
     assert card_row["charge_limit_range"] == {"min": 50.0, "max": 100.0, "step": 10.0}
+
+
+@pytest.mark.parametrize(("percent", "told"), [(90, True), (70, False), (80, False)])
+async def test_a_raised_limit_tells_the_chargers_a_lowered_or_same_one_does_not(
+    hass: HomeAssistant, hass_client_no_auth, monkeypatch: pytest.MonkeyPatch, percent: int, told: bool
+) -> None:
+    """A car held after it ended a charge at its old limit charges again when a person raises the limit here."""
+    from custom_components.spotnav.runtime import charger_data
+
+    vehicle = vehicle_device(hass, unique_id="ev6", name="EV6")
+    charger = await one_charger(hass)
+    limit = vehicle_charge_limit_entity_id(hass, vehicle["device_id"])
+    assert limit is not None
+    hass.states.async_set(limit, "80", hass.states.get(limit).attributes)
+    async_mock_service(hass, "number", "set_value")
+    controller = charger_data(hass, getattr(charger, "entry_id", charger)).controller
+    noted: list[str] = []
+
+    async def note(vehicle_id: str) -> bool:
+        noted.append(vehicle_id)
+        return True
+
+    monkeypatch.setattr(controller, "async_note_limit_raised", note)
+    client = await hass_client_no_auth()
+    assert (await _set(client, "webhook-a", vehicle["device_id"], percent)).status == 200
+    await hass.async_block_till_done()
+    assert noted == ([vehicle["device_id"]] if told else [])

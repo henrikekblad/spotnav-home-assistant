@@ -148,6 +148,7 @@ from .notifications.push import ChargerPush
 from .execution.ownership_coverage import OwnershipCoverage
 from .vehicles.camera_identification import CameraIdentification
 from .vehicles.camera_pictures import ReferenceStore
+from .vehicles.guest import is_guest
 from .vehicles.identification import VehicleIdentifier
 from .vehicles.vehicle_target import async_adopt as async_adopt_vehicle_target, async_setup_vehicle_targets
 from .sessions.inputs import current_fiscal, price_book_for, session_facts, soc_percent_now
@@ -832,6 +833,16 @@ async def _async_setup_auto_preview(
         learned_energy=learned_energy,
     )
     entry.async_on_unload(preview.async_shutdown)
+
+    # Before the first plan: it arms what listens to the car (`_async_arm_target_listener`).
+    def _planned_car() -> str | None:
+        # The car Auto plans for: none for a guest's (`resolve_target_vehicle`).
+        return resolve_target_vehicle(
+            hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
+        )[0]
+
+    data.controller.set_planned_car(_planned_car)
+    entry.async_on_unload(lambda: data.controller.set_planned_car(None))
     await preview.async_start()
 
     def _soc_moved() -> None:
@@ -843,8 +854,14 @@ async def _async_setup_auto_preview(
         if data.controller.known_connected is False:
             return
         settings = settings_store.settings(entry_id)
-        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit:
+        # A kWh need is counted, not read, but it follows the battery's room while that caps it, and from a car's own
+        # end in this plug-in, when its plan may be cleared (`async_end_plan_car_full`): each lower level or raised
+        # limit gives more room. Asked of the end too, since a snapshot is published only after its plan is applied:
+        # room that comes while a plan is being cleared would be missed on the snapshot alone.
+        room = data.controller.car_ended_at is not None or preview.snapshot().room_limited
+        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit or room:
             entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
+        data.controller.note_car_level()
 
     data.soc_reader.set_on_reading(_soc_moved)
 
@@ -852,19 +869,23 @@ async def _async_setup_auto_preview(
         # The car stopped taking the plan's charge by itself: hear of its next reading, ask its integration once to
         # read it again (`refresh_vehicle`'s own call and interval), and plan again from what is known now (a car
         # full by the estimate, or a stale reading the charge already covered, waits for that reading instead of
-        # being planned again). While the plan waits for the car's level, a car whose wake is turned on is woken
-        # once for this end when the re-read brings nothing fresh (`vehicle_wake`).
+        # being planned again). While the plan waits for the car's level, or is done for the plug-in with no level read
+        # (a kWh plan, say; never for a guest's car, which is not the one known here), a car whose wake is turned on is
+        # woken once for this end when the re-read brings nothing fresh (`vehicle_wake`).
         data.soc_reader.notify_next_reading()
         car = vehicle_id or resolve_target_vehicle(
             hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
         )[0]
         if car:
             ended_at = data.controller.car_ended_at
+            done = data.controller.car_ended_done is not None and not is_guest(settings_store.settings(entry_id))
             occasion = (
                 f"car_ended:{ended_at.isoformat()}"
-                if ended_at is not None and data.controller.car_ended_wait is not None
+                if ended_at is not None and (data.controller.car_ended_wait is not None or done)
                 else None
             )
+            # What it reads plans again (`_soc_moved`, a kWh need too once the car ended its charge): the plan's last
+            # window may have ended meanwhile, and the kWh left been planned without it.
             entry.async_create_background_task(
                 hass,
                 async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car)),
