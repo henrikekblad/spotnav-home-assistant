@@ -13,6 +13,7 @@ status sensor and the energy register.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -23,8 +24,10 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, MockConfigEntry
 
-from custom_components.spotnav.planning.auto_settings import DRIVER_TARGET_SOC, TargetSocIntent
+from custom_components.spotnav.execution.target_stop import SocReading
+from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, DRIVER_TARGET_SOC, TargetSocIntent
 from custom_components.spotnav.runtime import charger_data, domain_data, preview_for
+from custom_components.spotnav.const import GUEST_VEHICLE_ID
 from custom_components.spotnav.vehicles import vehicle_properties, vehicle_wake
 
 from .relay import serve
@@ -99,9 +102,10 @@ async def _plugged_in_full(
     real: str | None = "80",
     awake: bool = False,
     read_age: timedelta,
+    kwh: float | None = None,
 ) -> tuple[Any, Any, _World, str]:
     """The car plugged in, its level read `read_age` before the plan's first window, the charger saying completed
-    (connected, not charging)."""
+    (connected, not charging). `kwh`: a plan of that many kWh instead of a target level."""
     car = _kia(hass)
     frozen.tick(read_age)
     hass.states.async_set("switch.wallbox", "off")
@@ -136,9 +140,11 @@ async def _plugged_in_full(
         send(event, attributes, now)
 
     notifier._maybe_send = recording  # noqa: SLF001
+    need: dict[str, Any] = {"driver": DRIVER_TARGET_SOC}
+    if kwh is not None:
+        need = {"driver": DRIVER_MANUAL_KWH, "requested_kwh": kwh}
     await go_auto(
-        hass, charger.entry_id, driver=DRIVER_TARGET_SOC, amps=16, phases=3,
-        target=TargetSocIntent(vehicle_id=car, target_percent=80),
+        hass, charger.entry_id, amps=16, phases=3, target=TargetSocIntent(vehicle_id=car, target_percent=80), **need
     )
     preview = preview_for(hass, charger.entry_id)
     plan = controller.plan
@@ -250,3 +256,82 @@ async def test_a_car_really_not_charging_is_still_told_once_its_level_is_in(
     assert len(world.wakes) == 1
     assert controller.plan is not None and not preview.reading_awaited
     assert "plan_stopped" in _told(world), "told as before, with the level read"
+
+
+@pytest.mark.parametrize("kwh", [9.0, 60.0])
+async def test_a_kwh_plan_for_a_car_the_wake_reads_full_is_not_told_as_not_started(
+    hass: HomeAssistant, transport: Any, kwh: float
+) -> None:
+    """1 December: a 9 kWh plan's window opened for a car already full. The wake read 100 % two minutes in, yet a
+    notice that the charge had not started could follow three minutes after the answer."""
+    serve(transport, rising=True)
+    with freeze_time(NOW) as frozen:
+        _controller, preview, world, _car = await _plugged_in_full(
+            hass, frozen, real="100", read_age=timedelta(hours=2), kwh=kwh
+        )
+        await _minutes(hass, frozen, 15)
+        assert len(world.wakes) == 1 and hass.states.get(SOC).state == "100"
+        assert not preview.reading_awaited
+        await _minutes(hass, frozen, 60)
+    assert _told(world) == []
+
+
+async def test_a_kwh_plan_for_a_car_with_room_is_still_told_as_not_started(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    serve(transport, rising=True)
+    with freeze_time(NOW) as frozen:
+        _controller, _preview, world, _car = await _plugged_in_full(
+            hass, frozen, real="73", read_age=timedelta(hours=2), kwh=9.0
+        )
+        await _minutes(hass, frozen, 15)
+    assert len(world.wakes) == 1
+    assert "plan_stopped" in _told(world)
+
+
+@pytest.mark.parametrize(
+    ("limit", "level", "full"),
+    [(None, 100.0, True), (None, 99.0, False), (80.0, 80.0, True), (80.0, 79.0, False), (100.0, 80.0, False)],
+)
+async def test_a_kwh_plans_car_is_full_at_its_own_limit_or_at_100_when_that_is_not_known(
+    hass: HomeAssistant, transport: Any, monkeypatch: pytest.MonkeyPatch, limit: float | None, level: float, full: bool
+) -> None:
+    serve(transport, rising=True)
+    with freeze_time(NOW) as frozen:
+        controller, _preview, _world, car = await _plugged_in_full(hass, frozen, read_age=timedelta(hours=2), kwh=9.0)
+        data = charger_data(hass, "soc_charger")
+        now = dt_util.utcnow()
+        since = now - timedelta(minutes=5)
+        reading: dict[str, Any] = {"percent": level, "age": 60.0, "estimated": False}
+        asked: list[str | None] = []
+
+        def peek(vehicle: str | None) -> SocReading:
+            asked.append(vehicle)
+            return SocReading(
+                reading["percent"], "vehicle", SOC, None, reading["age"], estimated=reading["estimated"]
+            )
+
+        monkeypatch.setattr(data.soc_reader, "peek", peek)
+        monkeypatch.setattr(data.soc_reader, "vehicle_max_percent", lambda _vehicle: limit)
+        judge = data.notifier._car_read_full_since  # noqa: SLF001
+        assert judge(since, now) is full and asked == [car]
+        # An estimate, a level read before the window, and one with no age never count.
+        reading["estimated"] = True
+        assert not judge(since, now)
+        reading.update(estimated=False, age=600.0)
+        assert not judge(since, now)
+        reading["age"] = None
+        assert not judge(since, now)
+        reading["age"] = 60.0
+        # A plan with a target level has its own rules.
+        plan = controller.plan
+        controller.plan = replace(plan, target_soc_percent=80.0)
+        assert not judge(since, now)
+        controller.plan = plan
+        # A guest's car is no car known here: nothing is read for it.
+        store = domain_data(hass).auto_store
+        settings = store.settings("soc_charger")
+        guest = replace(settings, target=replace(settings.target, vehicle_id=GUEST_VEHICLE_ID))
+        monkeypatch.setattr(data.notifier._store, "settings", lambda _entry: guest)  # noqa: SLF001
+        asked.clear()
+        assert not judge(since, now) and asked == []

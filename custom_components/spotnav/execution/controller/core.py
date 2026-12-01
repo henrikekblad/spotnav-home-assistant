@@ -353,6 +353,8 @@ class ChargingController(
         # The record of the last target stop, persisted with the plan (see `_async_save`).
         # Written only by the target-stop path.
         self._target_stop: dict[str, Any] | None = None
+        # The need of the Auto plan the car's end made done (`decide.car_ended.auto_need`), kept past the plan.
+        self._car_ended_need: list[Any] | None = None
         # True from when a reached target is about to stop the charge until the stop completes.
         self._target_stopping = False
         # The last time a charge ended because its plan was done (`completion_record`). In memory only:

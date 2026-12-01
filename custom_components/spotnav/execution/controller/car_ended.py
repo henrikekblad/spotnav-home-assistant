@@ -397,6 +397,8 @@ class CarEnded(ChargerHost):
                 full=full, wait=wait_for, reading=reading, fresh_max_age_s=SOC_FRESH_MAX_AGE_S, drew=drew
             )
             done_until = dt_util.as_utc(decide.plan_done_until(dt_util.as_local(ended.at))) if done else None
+            # Kept past the plan: its last window's end clears it, and Auto then plans the energy left of this need.
+            self._car_ended_need = decide.auto_need(plan) if done else None
             self._runner.feed(
                 core_events.CarEnded(
                     plan=True,

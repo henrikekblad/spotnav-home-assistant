@@ -20,6 +20,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -203,6 +204,112 @@ async def test_a_plan_for_another_departure_charges_the_car_again(
     starts = len(world.starts)
     await _next_window(world, freezer)
     assert len(world.starts) == starts + 1
+    await world.shutdown()
+
+
+async def _rest_planned_after_the_plan_ended(world: World, freezer: Any, **need: Any) -> ChargingPlan:
+    """The plan's last window ends, which clears the plan, and Auto plans the energy left of the same need at once, in
+    a window half an hour later."""
+    ended = world.controller.plan
+    assert ended is not None
+    freezer.tick(timedelta(hours=3, minutes=1))
+    await world.fire("_async_final_end_callback")
+    assert world.controller.plan is None
+    start = dt_util.utcnow() + timedelta(minutes=30)
+    end = start + timedelta(minutes=30)
+    rest = replace(
+        ended, **{
+            "start": start.isoformat(), "end": end.isoformat(), "energy_kwh": 4.26,
+            "periods": [{"start": start.isoformat(), "end": end.isoformat()}], **need,
+        },
+    )
+    await world.controller.async_install(rest)
+    await world.hass.async_block_till_done()
+    return rest
+
+
+async def _rest_window_starts(world: World, freezer: Any) -> int:
+    starts = len(world.starts)
+    freezer.tick(timedelta(minutes=31))
+    await world.fire("_async_start_callback")
+    return len(world.starts) - starts
+
+
+def _midday(freezer: Any) -> None:
+    """Well before the local midnight that ends the hold by itself."""
+    freezer.move_to(dt_util.as_local(dt_util.utcnow()).replace(hour=3, minute=0, second=0, microsecond=0))
+
+
+@pytest.mark.parametrize("to_limit", [False, True])
+async def test_the_energy_left_planned_after_the_plans_last_window_is_not_another_need(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, to_limit: bool
+) -> None:
+    """1 December, a 9 kWh plan (rc1): the car was full after 4.74 kWh and ended the charge at 04:29, the last window
+    ended at 04:30, and the 4.26 kWh left, now capped at the battery's room (`to_vehicle_limit`), started it at 05:00."""
+    _midday(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    await _rest_planned_after_the_plan_ended(world, freezer, to_vehicle_limit=to_limit)
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert await _rest_window_starts(world, freezer) == 0
+    assert not world.controller.plan_expects_charge, "and no notice that it did not start"
+    await world.shutdown()
+
+
+async def test_the_rest_capped_at_the_batterys_room_while_the_plan_stands_is_not_another_need(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    _midday(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    plan = world.controller.plan
+    assert plan is not None
+    await world.controller.async_install(replace(plan, to_vehicle_limit=True, energy_kwh=4.26))
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    await world.shutdown()
+
+
+@pytest.mark.parametrize(
+    "need",
+    [
+        {"auto_settings_revision": 2},
+        {"departure": "2099-01-01T07:00:00+00:00"},
+        {"target_soc_percent": 80.0},
+        {"auto_settings_revision": None, "auto_identity": None, "auto_price_identity": None},
+    ],
+)
+async def test_another_need_planned_after_the_plans_last_window_charges_the_car_again(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, need: dict[str, Any]
+) -> None:
+    _midday(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    await _rest_planned_after_the_plan_ended(world, freezer, **need)
+    assert not world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert await _rest_window_starts(world, freezer) == 1
+    await world.shutdown()
+
+
+@pytest.mark.parametrize("how", ["restart", "ha_restart"])
+async def test_the_need_the_car_ended_is_kept_across_a_restart_with_no_plan(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, how: str
+) -> None:
+    _midday(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    ended = world.controller.plan
+    assert ended is not None
+    freezer.tick(timedelta(hours=3, minutes=1))
+    await world.fire("_async_final_end_callback")
+    assert world.controller.plan is None
+    world = await getattr(world, how)()
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    start = dt_util.utcnow() + timedelta(minutes=30)
+    rest = replace(
+        ended, start=start.isoformat(), end=(start + timedelta(minutes=30)).isoformat(), energy_kwh=4.26,
+        periods=[{"start": start.isoformat(), "end": (start + timedelta(minutes=30)).isoformat()}],
+    )
+    await world.controller.async_install(rest)
+    assert world.controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    await world.controller.async_install(replace(rest, auto_settings_revision=2))
+    assert not world.controller._runner.session.car_ended.plan_done, "a person's change still ends it"  # noqa: SLF001
     await world.shutdown()
 
 

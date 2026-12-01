@@ -145,7 +145,9 @@ Stop in the card, the app or a button (it pauses Auto for the plug-in), a paused
 pausing the charge for want of headroom (the card's status says that), or a car that was unplugged. Nor
 is "did not start" told while a charger that can say whether a car is there says neither (a fault, an
 offline charger, or a Wallbox showing `Ready`, which the Wallbox integration reports with or without a
-car), and a car that takes no current because it sits at its own charge limit, below the plan's target,
+car), a plan of kWh whose car
+was read full since the window opened (read, not estimated, at its own charge limit, or at 100 % when that is not
+known; a charger that is unavailable or switched off is still told), and a car that takes no current because it sits at its own charge limit, below the plan's target,
 is not a fault.
 It is told once while it lasts; if the charge recovers and stops again, it is told again.
 

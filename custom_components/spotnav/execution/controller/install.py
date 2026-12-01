@@ -281,7 +281,7 @@ class Install(ChargerHost):
         token = self._runner.begin()
         window_open = False
         # A plan for another need or departure is not done because the car ended the one before by itself.
-        need_changed = car_ended_decide.plan_need_changed(previous_plan, plan)
+        need_changed = car_ended_decide.plan_need_changed(previous_plan, plan, self._car_ended_need)
         try:
             # A new plan replaces the one a top-off finished: its windows decide from here.
             self._clear_top_off()

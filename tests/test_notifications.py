@@ -154,6 +154,20 @@ def test_a_window_that_does_not_start_is_told_once_after_the_grace_period() -> N
     assert detector.observe(at(GRACE_S + 600)) is None, "once while it lasts"
 
 
+def test_a_car_read_full_is_no_trouble_unless_the_charger_itself_is() -> None:
+    detector = UnexpectedStopDetector()
+    detector.observe(at(0))
+    assert detector.observe(at(GRACE_S, car_full=True)) is None
+    assert detector.due_at is None
+    # A level read later that is not full: the clock starts then.
+    assert detector.observe(at(GRACE_S + 10)) is None
+    assert detector.observe(at(2 * GRACE_S + 10)) == "not_started"
+    for facts, reason in (({"available": False}, "charger_unavailable"), ({"charger_disabled": True}, "charger_disabled")):
+        detector = UnexpectedStopDetector()
+        detector.observe(at(0, car_full=True, **facts))
+        assert detector.observe(at(GRACE_S, car_full=True, **facts)) == reason
+
+
 def test_a_charge_that_stops_inside_its_window_is_told_and_told_again_after_it_recovers() -> None:
     # A stop after the charge ran is perhaps an aggregator's short pause: told only once it outlasts one.
     detector = UnexpectedStopDetector()

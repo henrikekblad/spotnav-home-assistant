@@ -148,6 +148,7 @@ from .notifications.push import ChargerPush
 from .execution.ownership_coverage import OwnershipCoverage
 from .vehicles.camera_identification import CameraIdentification
 from .vehicles.camera_pictures import ReferenceStore
+from .vehicles.guest import is_guest
 from .vehicles.identification import VehicleIdentifier
 from .vehicles.vehicle_target import async_adopt as async_adopt_vehicle_target, async_setup_vehicle_targets
 from .sessions.inputs import current_fiscal, price_book_for, session_facts, soc_percent_now
@@ -852,8 +853,9 @@ async def _async_setup_auto_preview(
         # The car stopped taking the plan's charge by itself: hear of its next reading, ask its integration once to
         # read it again (`refresh_vehicle`'s own call and interval), and plan again from what is known now (a car
         # full by the estimate, or a stale reading the charge already covered, waits for that reading instead of
-        # being planned again). While the plan waits for the car's level, a car whose wake is turned on is woken
-        # once for this end when the re-read brings nothing fresh (`vehicle_wake`).
+        # being planned again). While the plan waits for the car's level, or is done for the plug-in with no level read
+        # (a kWh plan, say; never for a guest's car, which is not the one known here), a car whose wake is turned on is
+        # woken once for this end when the re-read brings nothing fresh (`vehicle_wake`).
         data.soc_reader.notify_next_reading()
         car = vehicle_id or resolve_target_vehicle(
             hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
@@ -862,7 +864,11 @@ async def _async_setup_auto_preview(
             ended_at = data.controller.car_ended_at
             occasion = (
                 f"car_ended:{ended_at.isoformat()}"
-                if ended_at is not None and data.controller.car_ended_wait is not None
+                if ended_at is not None
+                and (
+                    data.controller.car_ended_wait is not None
+                    or (data.controller.car_ended_done is not None and not is_guest(settings_store.settings(entry_id)))
+                )
                 else None
             )
             entry.async_create_background_task(

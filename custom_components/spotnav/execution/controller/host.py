@@ -75,6 +75,7 @@ class ChargerHost(Protocol):
     _assumed_told: bool
     _automatic_gate: AutomaticGate | None
     _balancing_stop_in_flight: bool
+    _car_ended_need: list[Any] | None
     _car_ended_observer: Callable[[str | None, bool], None] | None
     _car_plug: CarPlugFallback
     _car_plug_ticks: int

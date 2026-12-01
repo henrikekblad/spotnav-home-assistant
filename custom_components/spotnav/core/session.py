@@ -388,7 +388,8 @@ class ChargeSession:
         car_ended = raw.get("car_ended")
         if isinstance(car_ended, dict):
             # Likewise in the car-ended record and its wait.
-            car_ended = {key: value for key, value in car_ended.items() if key in _CAR_ENDED_KEYS}
+            known = _CAR_ENDED_KEYS | _CAR_ENDED_OPTIONAL_KEYS
+            car_ended = {key: value for key, value in car_ended.items() if key in known}
             if isinstance(car_ended.get("wait"), dict):
                 car_ended["wait"] = {key: value for key, value in car_ended["wait"].items() if key in _WAIT_KEYS}
             raw["car_ended"] = car_ended

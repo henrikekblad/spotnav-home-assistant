@@ -202,7 +202,8 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
 
 - when only an estimate says the target is reached, inside the ten-minute wait for the asked reading (a car
   answers a wake in one to three minutes; SpotNav waits at most five for it, then reads the car's entities again);
-- when the car ended a plan's charge and the plan waits for its level;
+- when the car ended a plan's charge and the plan waits for its level, or the car drew, ended it and no level shows it
+  has room (a plan of kWh, say; never for a guest's car);
 - when a plan's window has been open two minutes, or has ended, and the car took nothing in it (the charger says a car
   is plugged in and is not charging, and SpotNav held none of it back) while the level the plan counts on was read
   before the window opened. A car full by its own charge limit never starts a charge, so it never ends one: without

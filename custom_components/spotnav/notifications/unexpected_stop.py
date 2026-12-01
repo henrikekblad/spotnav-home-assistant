@@ -13,6 +13,7 @@ nothing has taken the charge away on purpose. So none of these is ever a notific
   fault, an offline charger, a Wallbox's `Ready`) before anything charged in the window: a start that
   was not taken may simply be no car;
 * a car that takes no current because it sits at its own charge limit, below the plan's target;
+* a plan of kWh whose car was read full since the window opened (the charger itself available and enabled);
 * while the car is asked for its level after a window it drew nothing in (`planning/no_draw_wake.py`): the trouble's
   clock starts once the plan made with the answer is in.
 
@@ -74,6 +75,8 @@ class ExpectationFacts:
     vehicle_unknown: bool = False
     #: A target plan's car is at its own charge limit, so it rightly takes no current.
     at_vehicle_limit: bool = False
+    #: A plan without a target, and its car was read full (no estimate) since the window opened: nothing to start.
+    car_full: bool = False
     #: The car was asked for its level after a window it drew nothing in, and the plan made with the answer is not
     #: in yet (`planning/no_draw_wake.py`): a car full by its own limit is not told on a level read before it.
     reading_awaited: bool = False
@@ -153,6 +156,11 @@ class UnexpectedStopDetector:
             return None
         if not healthy and facts.reading_awaited:
             # Judged again once the car's level is in: the trouble's clock starts afresh then.
+            self._trouble_since = None
+            return None
+        if not healthy and facts.car_full and facts.available and not facts.charger_disabled:
+            # A full car takes nothing, rightly, whatever the kWh left say.
+            self._end_pause(facts.now, "other_trouble")
             self._trouble_since = None
             return None
         if healthy:
