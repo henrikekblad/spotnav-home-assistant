@@ -95,6 +95,24 @@ def period_value(period: EnergyHour, buy: float, sell: float) -> float | None:
     return value if counted else None
 
 
+def period_value_battery(period: EnergyHour, buy: float, sell: float) -> float | None:
+    """The sun's value in one period on a site with a battery: as `period_value`, with the battery's own charge and
+    discharge taken out of the grid first (the day with the sun and no battery, as the nightly review counts it)."""
+    if period.solar is None or period.battery_in is None or period.battery_out is None:
+        return None
+    bucket = Bucket(
+        start=period.start,
+        buy=buy,
+        sell=sell,
+        import_kwh=period.grid_in,
+        export_kwh=period.grid_out,
+        battery_kwh=period.battery_in - period.battery_out,
+        covered_s=BUCKET.total_seconds(),
+    )
+    value, counted = sun_gave((bucket,), {period.start: period.solar})
+    return value if counted else None
+
+
 def day_values(valued: Iterable[tuple[EnergyHour, float]], tz: str) -> dict[date, SunDay]:
     """Each local day's sun value from its valued periods (`(period, value)`), summed per local hour (an hour with no
     value left out): `quarter` where every period of the day is a quarter hour or less, else `hour`."""

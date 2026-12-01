@@ -125,7 +125,7 @@ from .energy_flow import EnergyHour, allocate_hour, energy_flow
 from .forecast_log import KIND_HOUSE, KIND_SUN, KIND_SUN_CORRECTED
 from .perfect_view import perfect_block
 from .spotnav_saving import DaySaving, own_control, period_sums
-from .sun_value import BASIS_HOUR, SunDay, day_values, period_value
+from .sun_value import BASIS_HOUR, SunDay, day_values, period_value, period_value_battery
 from .history_period import PERIOD_DAY, PERIOD_YEAR, Period, bucket_key, bucket_keys, local_date, midnight_utc, utc_bounds
 
 HOUSE_HISTORY_API_VERSION: Final = 1
@@ -399,6 +399,11 @@ def energy_and_cost(
                 sun_value = period_value(item, prices[0], sell)
                 if sun_value is not None:
                     valued.append((item, sun_value))
+            elif period.kind == PERIOD_DAY and local_date(item.start, tz) < today:
+                # A site with a battery: the sun's value per hour from the hour's meters (preview).
+                sun_value = period_value_battery(item, prices[0], sell)
+                if sun_value is not None:
+                    _add(bucket, "sun_gave", sun_value)
     sun_days = _own_sun_days(inputs, valued)
     _add_sun(inputs, buckets, sun_days)
     if period.kind != PERIOD_DAY:
