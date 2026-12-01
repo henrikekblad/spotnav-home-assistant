@@ -361,6 +361,15 @@ class CarEnded(Event):
 
 
 @dataclass(frozen=True)
+class CarLimitRaised(Event):
+    """A person raised the car's own charge limit through SpotNav after the car ended the plan's charge: it may take
+    more now, so neither a wait for its level nor a plan done for the plug-in holds the windows any more (the one open
+    at the end stays skipped). A start too many is told by the car refusing; a car left short is not told at all."""
+
+    kind: ClassVar[str] = "car_limit_raised"
+
+
+@dataclass(frozen=True)
 class CarLevelRead(Event):
     """The car's level was read after it ended the plan's charge, while the plan waits for it (`CarEnded.wait_target`):
     `car_level`, read at `car_level_at`, and whether it says the car is full for the plan (`car_level_full`). A level
@@ -582,6 +591,7 @@ EVENT_TYPES: Final[dict[str, type[Event]]] = {
         ChargerReportedOff,
         ChargerReportedUnreadable,
         CarEnded,
+        CarLimitRaised,
         CarLevelRead,
         BalancingPause,
         BalancingResume,

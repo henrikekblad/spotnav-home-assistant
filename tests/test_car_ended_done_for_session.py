@@ -580,3 +580,34 @@ def test_the_status_line_and_what_an_older_app_gets_in_its_place() -> None:
     older = _for_app(body, {"action": "dashboard", "reads": ["car_ended_waiting"]})
     assert older["status"]["lines"] == [{"code": "waiting_for_vehicle_update", "params": {}}]
     assert _for_app(body, {"action": "dashboard", "reads": [APP_READS_CAR_ENDED_DONE]}) == body
+
+
+async def test_a_limit_raised_here_ends_the_hold_for_that_car_only(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """The car ended at its 80 % limit and nothing reads its level since: a person raises the limit through SpotNav and
+    the open window starts it. Another car's limit, or no hold, changes nothing; nor does the core keep the hold."""
+    _night(freezer)
+    world = await _ended(hass, timers, NoLevel())
+    controller = world.controller
+    controller.set_planned_car(lambda: "car")
+    assert not await controller.async_note_limit_raised("other")
+    assert controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    starts = len(world.starts)
+    await _next_window(world, freezer)
+    assert len(world.starts) == starts, "held"
+    assert await controller.async_note_limit_raised("car")
+    await hass.async_block_till_done()
+    assert not controller._runner.session.car_ended.plan_done  # noqa: SLF001
+    assert len(world.starts) == starts + 1, "the open window starts it"
+    assert not await controller.async_note_limit_raised("car"), "no hold left"
+    await world.shutdown()
+
+
+def test_the_core_ends_a_wait_or_a_done_plan_on_a_raised_limit_and_keeps_the_end() -> None:
+    session = ChargeSession(owner="plan", car_ended=CarEnded(at=T0, plan_done_until=MIDNIGHT))
+    after, _ = decide(session, ev.CarLimitRaised(), T0 + timedelta(minutes=5))
+    assert after.car_ended == CarEnded(at=T0) and after.owner == "plan"
+    plain = ChargeSession(owner="plan", car_ended=CarEnded(at=T0))
+    assert decide(plain, ev.CarLimitRaised(), T0)[0] == plain
+    assert decide(ChargeSession(), ev.CarLimitRaised(), T0)[0] == ChargeSession()

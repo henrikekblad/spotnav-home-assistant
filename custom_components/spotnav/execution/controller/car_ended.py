@@ -292,6 +292,27 @@ class CarEnded(ChargerHost):
         with nothing to re-read offers none). Without one, the estimate decides at once (`confirm_estimate`)."""
         self._reading_asker = asker
 
+    async def async_note_limit_raised(self, vehicle_id: str) -> bool:
+        """A person raised `vehicle_id`'s own charge limit through SpotNav: when that car (the record's, else the car
+        Auto plans for) ended the plan's charge and the windows are held for it, they are held no more, and a window
+        open now starts as a re-arm starts it. Returns whether a hold ended."""
+        async with self._lock:
+            record = self._car_ended
+            if record.at is None or (record.wait is None and record.plan_done_until is None):
+                return False
+            if self._car_ended_car() != vehicle_id:
+                return False
+            _LOGGER.info(
+                "SpotNav charger %s: the car's charge limit was raised after it ended the charge; the plan charges again",
+                self.entry_id,
+            )
+            self._runner.feed(core_events.CarLimitRaised())
+            await self._async_save_quietly()
+            if self.plan is not None and not self._control_on and self._open_window_end() is not None:
+                await self._reschedule_locked()
+            self._notify()
+            return True
+
     def set_planned_car(self, resolver: Callable[[], str | None] | None) -> None:
         """Who says which car Auto plans for (`None`: none known, or a guest's), for a plan that names no car: its
         level may end the hold of a plan the car's end made done (`_car_ended_car`)."""
