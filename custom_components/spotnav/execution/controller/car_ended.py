@@ -156,14 +156,14 @@ class CarEnded(ChargerHost):
             return False
         return car_ended_awaits_level(record, self._car_facts(record, car_ended_waits))
 
-    def _car_ended_level_since(self) -> SocReading | None:
-        """The car's level read after it ended the plan's charge (`_car_ended_at`), or `None`: a reading made after
+    def _car_ended_level_since(self, car: str | None) -> SocReading | None:
+        """The level of `car` (`_car_ended_car`) read after it ended the plan's charge (`_car_ended_at`), or `None`: a reading made after
         it, or an estimate carried from one."""
         ended_at = self._car_ended.at
         if ended_at is None or self._soc_reader is None:
             return None
         try:
-            reading = self._soc_reader(self._car_ended_car())
+            reading = self._soc_reader(car)
         except Exception:  # noqa: BLE001 - an unreadable car says nothing new
             _LOGGER.debug("car_ended_level_since: ignored failure (an unreadable car says nothing new)", exc_info=True)
             return None
@@ -203,8 +203,9 @@ class CarEnded(ChargerHost):
         wait = self._car_ended.wait
         if wait is None or self._car_ended.at is None:
             return None
-        level = self._car_ended_level_since()
-        level_full = None if level is None else self._car_ended_level_full(level, self._car_ended_car())
+        car = self._car_ended_car()
+        level = self._car_ended_level_since(car)
+        level_full = None if level is None else self._car_ended_level_full(level, car)
         return decide.car_ended_wait_status(
             wait,
             ended_at=self._car_ended.at,

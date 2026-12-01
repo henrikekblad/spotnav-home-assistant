@@ -256,22 +256,17 @@ async def test_a_car_really_not_charging_is_still_told_once_its_level_is_in(
     assert "plan_stopped" in _told(world), "told as before, with the level read"
 
 
-@pytest.mark.parametrize("kwh", [9.0, 60.0])
-async def test_a_kwh_plan_for_a_car_the_wake_reads_full_is_not_told_as_not_started(
-    hass: HomeAssistant, transport: Any, kwh: float
-) -> None:
-    """1 December: a 9 kWh plan's window opened for a car already full. The wake read 100 % two minutes in, yet a
-    notice that the charge had not started could follow three minutes after the answer."""
+async def test_a_full_level_alone_clears_no_kwh_plan(hass: HomeAssistant, transport: Any) -> None:
+    """No car ended a charge in this plug-in, so the full level may be the planned car's, elsewhere, while another car
+    at this charger fails to start: the plan stays and the failure is told."""
     serve(transport, rising=True)
     with freeze_time(NOW) as frozen:
-        _controller, preview, world, _car = await _plugged_in_full(
-            hass, frozen, real="100", read_age=timedelta(hours=2), kwh=kwh
+        controller, _preview, world, _car = await _plugged_in_full(
+            hass, frozen, real="100", read_age=timedelta(hours=2), kwh=9.0
         )
         await _minutes(hass, frozen, 15)
-        assert len(world.wakes) == 1 and hass.states.get(SOC).state == "100"
-        assert not preview.reading_awaited
-        await _minutes(hass, frozen, 60)
-    assert _told(world) == []
+        assert hass.states.get(SOC).state == "100" and controller.plan is not None
+    assert "plan_stopped" in _told(world)
 
 
 async def test_a_kwh_plan_for_a_car_with_room_is_still_told_as_not_started(
@@ -344,3 +339,31 @@ async def test_a_car_that_ends_a_kwh_plan_is_woken_then_and_started_for_the_kwh_
             await hass.async_block_till_done()
         assert bool(starts) is charges
         assert charges or _told(world) == []
+
+
+async def test_a_kwh_plan_cleared_for_a_full_car_is_made_again_when_its_limit_is_raised(
+    hass: HomeAssistant, transport: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cleared plan must not leave the car uncharged: more room (a raised limit, a lower level) plans it again."""
+    serve(transport, rising=True)
+    with freeze_time(NOW) as frozen:
+        controller, preview, world, _car = await _plugged_in_full(
+            hass, frozen, real="80", awake=True, read_age=timedelta(hours=2), kwh=9.0
+        )
+        data = charger_data(hass, "soc_charger")
+        limit = [80.0]
+        monkeypatch.setattr(data.soc_reader, "vehicle_max_percent", lambda _vehicle: limit[0])
+        runner = controller.session_runner
+        runner.session = runner.session.with_changes(car_ended=CarEnded(at=dt_util.utcnow()))
+        frozen.tick(timedelta(seconds=30))
+        hass.states.async_set(SOC, "80", LEVEL, force_update=True)
+        await preview.async_recalculate()
+        await hass.async_block_till_done()
+        assert controller.plan is None and preview.snapshot().state == "nothing_to_charge"
+        # The limit is raised: the reader's own callback, as when the car's facts change.
+        limit[0] = 100.0
+        data.soc_reader._on_reading()  # noqa: SLF001
+        await hass.async_block_till_done()
+        assert controller.plan is not None and preview.snapshot().state == "proposal_ready"
+        assert world.wakes == []
+        assert controller._planned_car is not None and controller._planned_car() == _car, "wired"  # noqa: SLF001

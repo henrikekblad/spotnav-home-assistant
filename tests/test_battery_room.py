@@ -132,7 +132,7 @@ async def test_the_car_is_full_now_only_on_a_level_read_just_now_at_its_own_limi
     )
 
     def full(**changes: Any) -> bool:
-        return _cap(hass, charger.entry_id, replace(read, **changes), 4.26).room_full_read
+        return _cap(hass, charger.entry_id, replace(read, **changes), 4.26).room_full_read_at is not None
 
     assert full() and full(soc_percent=80.0, max_percent=80.0)
     assert not full(soc_percent=80.0) and not full(soc_percent=80.0, max_percent=90.0)

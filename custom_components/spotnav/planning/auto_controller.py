@@ -552,9 +552,9 @@ class _EnergyResolution:
     #: it, and `uncapped_kwh` the need before that cap.
     room_kwh: float | None = None
     room_limited: bool = False
-    #: `room_limited` with no room left, on a level read (no estimate) at most `SOC_FRESH_MAX_AGE_S` ago: the car is
-    #: full now, not only counted so.
-    room_full_read: bool = False
+    #: `room_limited` with no room left, on a level read (no estimate) at most `SOC_FRESH_MAX_AGE_S` ago: when it
+    #: was read. The car is full now, not only counted so.
+    room_full_read_at: datetime | None = None
     uncapped_kwh: float | None = None
     #: A manual need under "Fill" (`AutoSettings.fill_to_limit`): `battery` when the need is the room,
     #: `unknown_room` when no room is known and the stored amount stands; `None` otherwise.
@@ -650,8 +650,8 @@ class AutoSnapshot:
     #: capped at it (the car ends that charge itself when it is full).
     room_kwh: float | None = None
     room_limited: bool = False
-    #: The room is none on a level read just now (`_EnergyResolution.room_full_read`).
-    room_full_read: bool = False
+    #: The room is none on a level read just now (`_EnergyResolution.room_full_read_at`).
+    room_full_read_at: datetime | None = None
     #: `manual_kwh` under "Fill" only: `battery` (the need is the room) or `unknown_room` (the stored amount
     #: stands, since no room is known); `None` otherwise.
     fill: str | None = None
@@ -714,7 +714,7 @@ class AutoSnapshot:
             None if self.remaining_kwh is None else round(self.remaining_kwh, 1),
             None if self.room_kwh is None else round(self.room_kwh, 1),
             self.room_limited,
-            self.room_full_read,
+            self.room_full_read_at is not None,
             self.fill,
             None if self.learned_capacity_kwh is None else round(self.learned_capacity_kwh),
             self.soc_basis,
@@ -1672,7 +1672,7 @@ class AutoPlannerController:
                 delivered_kwh=resolved.delivered_kwh,
                 room_kwh=resolved.room_kwh,
                 room_limited=resolved.room_limited,
-                room_full_read=resolved.room_full_read,
+                room_full_read_at=resolved.room_full_read_at,
                 fill=resolved.fill,
             )
         if resolved.learned_capacity_kwh is not None:
@@ -3374,13 +3374,15 @@ class AutoPlannerController:
             capacity_kwh=capacity if learned is None else learned,
             vehicle_max_percent=facts.max_percent,
         )
-        full_read = (
-            room is not None
+        full_read_at = (
+            self._now() - timedelta(seconds=max(0.0, facts.soc_age_s))
+            if room is not None
             and room <= price_wait.EPSILON_KWH
             and not facts.soc_estimated
             and not facts.soc_unreadable
             and facts.soc_age_s is not None
             and facts.soc_age_s <= SOC_FRESH_MAX_AGE_S
+            else None
         )
         if settings.fill_to_limit:
             if room is None:
@@ -3388,7 +3390,7 @@ class AutoPlannerController:
             # "Fill": the room is the need, whatever was counted against the stored amount; the live level
             # already reflects what was delivered.
             return replace(
-                resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read=full_read, uncapped_kwh=None,
+                resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read_at=full_read_at, uncapped_kwh=None,
                 fill="battery",
                 delivered_energy_trustworthy=True, learned_capacity_kwh=learned,
             )
@@ -3397,7 +3399,7 @@ class AutoPlannerController:
         if resolution.kwh <= 0 or resolution.kwh < room:
             return replace(resolution, room_kwh=room)
         return replace(
-            resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read=full_read,
+            resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read_at=full_read_at,
             uncapped_kwh=resolution.kwh,
             learned_capacity_kwh=learned,
         )

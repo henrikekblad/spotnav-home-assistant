@@ -213,8 +213,10 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
 
 A plan of kWh that the car ended is made again once the car has answered. A car read full just then (read, not
 estimated, at its own charge limit, or at 100 % when that is not known, with a known battery size) has nothing left
-to charge: while nothing is charging its plan is cleared, so no window starts it for the kWh left. A charge that runs
-is left to the car. A level that shows room charges it again.
+to charge: its plan is cleared, so no window starts it for the kWh left. That takes a car that ended a charge by
+itself in this plug-in and was read after that, a charger that says a car is plugged in, and a charge that reads
+stopped: a full level alone may be another car's and clears nothing, and a charge that runs is left to the car. A
+lower level or a raised limit plans it again.
 
 It costs the car's 12 V battery and a request from the maker's limit, so SpotNav wakes a car at most once per
 charge end (once per plug-in for a window it took nothing in) and never within 30 minutes of its last wake, whatever

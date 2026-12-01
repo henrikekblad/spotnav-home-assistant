@@ -311,23 +311,52 @@ async def test_a_kwh_plans_hold_ends_on_a_level_with_room_of_the_car_auto_plans_
     await world.shutdown()
 
 
-async def test_a_full_cars_plan_is_cleared_only_with_nothing_charging_and_sends_nothing(
-    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+async def test_a_full_cars_plan_is_cleared_only_for_the_car_that_ended_here_with_nothing_charging(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Every doubt keeps the plan: a full level alone may be another car's (the planned one, full elsewhere, while
+    this charger's car waits for its window)."""
+    _night(freezer)
     world = await pause_world(hass, timers)
     controller = world.controller
+    await world.plug.set(False)
+    await world.plug.set(True)
     await install_schedule(controller, two_windows())
     await hass.async_block_till_done()
-    assert controller.charging
+    assert controller.charging and controller.known_connected is True
+    now = dt_util.utcnow()
+    runner = controller._runner  # noqa: SLF001
     sent = len(world.starts), len(world.stops)
-    assert not await controller.async_end_plan_car_full(), "the car ends a charge that runs"
+
+    async def kept(read_at: datetime = now) -> bool:
+        return not await controller.async_end_plan_car_full(read_at) and controller.plan is not None
+
+    ended = CarEnded(at=now - timedelta(minutes=2))
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await kept(), "the car ends a charge that runs"
     await world.switch("off")
-    controller.plan = replace(controller.plan, target_soc_percent=80.0)
-    assert not await controller.async_end_plan_car_full(), "a target has its own stop"
-    controller.plan = replace(controller.plan, target_soc_percent=None)
-    assert await controller.async_end_plan_car_full()
-    assert controller.plan is None and (len(world.starts), len(world.stops)) == sent
-    assert not await controller.async_end_plan_car_full()
+    runner.session = runner.session.with_changes(car_ended=None)
+    assert await kept(), "no charge was ended by a car in this plug-in"
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await kept(now - timedelta(minutes=2)) and await kept(now - timedelta(minutes=3)), "read before that end"
+    plan = controller.plan
+    controller.plan = replace(plan, target_soc_percent=80.0)
+    assert await kept(), "a target has its own stop"
+    controller.plan = plan
+    for connected in (False, None):
+        world.plug.connected = connected
+        assert await kept(), "not plugged in, or not known to be"
+    world.plug.connected = True
+    attributes = hass.states.get("switch.a").attributes
+    hass.states.async_set("switch.a", "unavailable", attributes)
+    await hass.async_block_till_done()
+    assert await kept(), "a control that cannot be read may still be charging"
+    hass.states.async_set("switch.a", "off", attributes)
+    await hass.async_block_till_done()
+    runner.session = runner.session.with_changes(car_ended=ended)
+    assert await controller.async_end_plan_car_full(now)
+    assert controller.plan is None and (len(world.starts), len(world.stops)) == sent, "nothing is sent"
+    assert not await controller.async_end_plan_car_full(now)
     await world.shutdown()
 
 

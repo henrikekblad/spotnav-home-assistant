@@ -1055,7 +1055,7 @@ class AutoExecutor:
                 applied is not None
                 and self.current(attempt)
                 and getattr(snapshot, "state", None) == "nothing_to_charge"
-                and (not getattr(snapshot, "room_limited", False) or getattr(snapshot, "room_full_read", False))
+                and (not getattr(snapshot, "room_limited", False) or getattr(snapshot, "room_full_read_at", None))
                 # The sun is expected to cover the need: hybrid's own hand-off decides, not this.
                 and getattr(snapshot, "reason", None) != "solar_covers_need"
                 and not pause_blocks_execution(self._store.settings(self._entry_id))
@@ -1072,7 +1072,7 @@ class AutoExecutor:
                     return None
                 try:
                     if car_full:
-                        if not await self._controller.async_end_plan_car_full():
+                        if not await self._controller.async_end_plan_car_full(snapshot.room_full_read_at):
                             return applied
                     else:
                         await self._controller.async_end_plan_need_met()

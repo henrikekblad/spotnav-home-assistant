@@ -833,6 +833,16 @@ async def _async_setup_auto_preview(
         learned_energy=learned_energy,
     )
     entry.async_on_unload(preview.async_shutdown)
+
+    # Before the first plan: it arms what listens to the car (`_async_arm_target_listener`).
+    def _planned_car() -> str | None:
+        # The car Auto plans for: none for a guest's (`resolve_target_vehicle`).
+        return resolve_target_vehicle(
+            hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
+        )[0]
+
+    data.controller.set_planned_car(_planned_car)
+    entry.async_on_unload(lambda: data.controller.set_planned_car(None))
     await preview.async_start()
 
     def _soc_moved() -> None:
@@ -843,8 +853,13 @@ async def _async_setup_auto_preview(
         # the plug-in plans again from the latest level (`AutoPlannerController.note_connection`).
         if data.controller.known_connected is False:
             return
+        data.controller.note_car_level()
         settings = settings_store.settings(entry_id)
-        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit:
+        snapshot = preview.snapshot()
+        # A kWh need is counted, not read, unless the last answer was that the battery has no room for any of it: its
+        # plan may be cleared then (`async_end_plan_car_full`), and a lower level or a raised limit gives room again.
+        no_room = snapshot is not None and snapshot.state == "nothing_to_charge" and snapshot.room_limited
+        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit or no_room:
             entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
 
     data.soc_reader.set_on_reading(_soc_moved)
@@ -879,14 +894,6 @@ async def _async_setup_auto_preview(
             entry.async_create_background_task(hass, _ask(), f"{entry_id} vehicle refresh")
         entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
 
-    def _planned_car() -> str | None:
-        # The car Auto plans for: none for a guest's (`resolve_target_vehicle`).
-        return resolve_target_vehicle(
-            hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
-        )[0]
-
-    data.controller.set_planned_car(_planned_car)
-    entry.async_on_unload(lambda: data.controller.set_planned_car(None))
     data.controller.set_car_ended_observer(_car_ended)
     entry.async_on_unload(lambda: data.controller.set_car_ended_observer(None))
 
