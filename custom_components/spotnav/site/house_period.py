@@ -431,8 +431,8 @@ def energy_and_cost(
     if inputs.has_battery and period.kind == PERIOD_DAY:
         day_saving = inputs.savings.get(period.first)
         share = None if day_saving is None else day_saving.battery_share
-        values, flows = _even_hours(inputs)
-        for hour, value in values.items():
+        hour_values, hour_flows = _even_hours(inputs)
+        for hour, value in hour_values.items():
             target = buckets.get(bucket_key(period, hour, tz))
             if target is not None:
                 _add(target, "arbitrage", value)
@@ -441,7 +441,7 @@ def energy_and_cost(
                     _add(target, "saving", value * share)
                 if share is not None and share < 1:
                     _add(target, "own_battery", value * (1.0 - share))
-        for hour, parts in flows.items():
+        for hour, parts in hour_flows.items():
             target = buckets.get(bucket_key(period, hour, tz))
             if target is not None:
                 total = target["battery_flow"]
