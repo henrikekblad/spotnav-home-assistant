@@ -56,6 +56,11 @@ function sunless(answer: HouseHistory): HouseHistory {
   return { ...answer, review: answer.review === null ? null : { ...answer.review, sun_gave: null, sun_days: 0 }, buckets: answer.buckets.map((bucket) => ({ ...bucket, sun_gave: null })) };
 }
 
+/** The same day as a Home Assistant before the sun's hours on a battery site gave it: the sun a whole day's figure. */
+function sunByDay(answer: HouseHistory): HouseHistory {
+  return { ...answer, buckets: answer.buckets.map((bucket) => ({ ...bucket, sun_gave: null })) };
+}
+
 const kr = (minor: number): string => `${(minor / 100).toFixed(2)} kr`;
 
 function render(answer: HouseHistory, ui: Partial<HouseUi> = {}, handlers: Record<string, unknown> = {}, language: "en" | "sv" = "sv"): HTMLElement {
@@ -181,7 +186,7 @@ describe("the bars", () => {
   });
 
   it("puts a day's parts in their hours: the battery where it earned, the car where its charge started, a loss below the line", () => {
-    const day = history("villa_day.json");
+    const day = sunByDay(history("villa_day.json"));
     expect(bucketPart(day.buckets[22]!, "car")).toBe(300);
     const chart = earnBars({ doc: document, language: "sv", answer: day, hidden: new Set(), height: 150, money: kr, selected: null })!;
     const bars = Array.from(chart.querySelectorAll<HTMLButtonElement>(".spotnav-house-pbar"));
@@ -343,10 +348,16 @@ describe("the sun's part", () => {
     expect(bucketPart(year.buckets.find((bucket) => bucket.key === "2026-11")!, "sun")).toBe(9100);
   });
 
-  it("is a whole day's figure in a day's view: in the headline and its toggle, in no hour's bar", () => {
-    const day = history("villa_day.json");
-    expect(partTotal(day, "sun")).toBe(700);
-    expect(day.buckets.every((bucket) => bucket.sun_gave === null)).toBe(true);
+  it("is in the hours of a past day on a battery site, and where the hours lack it a whole day's figure", () => {
+    const hourly = history("villa_day.json");
+    expect(partTotal(hourly, "sun")).toBe(700);
+    expect(hourly.buckets.some((bucket) => bucket.sun_gave !== null)).toBe(true);
+    const drawn = render(hourly, { choice: { period: "day", date: "2026-11-15" } });
+    expect(drawn.querySelector(".spotnav-house-pbar-part[data-series='earn-sun']")).not.toBeNull();
+    expect(drawn.querySelector("[data-line='earn-notes']")?.textContent).toContain(translate("sv", "house.earn.note.sun"));
+    expect(drawn.querySelector("[data-line='earn-notes']")?.textContent).not.toContain(translate("sv", "house.earn.note.sunDay"));
+    // A Home Assistant before the sun's hours: a whole day's figure, in the headline and its toggle, in no hour's bar.
+    const day = sunByDay(hourly);
     const card = render(day, { choice: { period: "day", date: "2026-11-15" } });
     expect(Array.from(card.querySelectorAll<HTMLElement>("button[data-legend]")).map((toggle) => toggle.dataset["legend"])).toEqual(["earn-own", "earn-car", "earn-sun"]);
     expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 19 kr");

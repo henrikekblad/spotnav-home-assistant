@@ -294,9 +294,10 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   then, plus what was sold. It is the same figure as *The sun saved* in the details' Money section, from the same
   reviews, so the two always agree. It is not something SpotNav did and is never part of *SpotNav saved*, but it is
   money the house got, so it is in the headline like the others; hide it with its toggle to see SpotNav's parts alone,
-  or keep it shown to compare with a battery maker's earnings figure that counts the sun. It is a whole day's figure:
-  a day's view has it in the headline and its toggle, not in an hour's bar; a month or a year has it as a part of each
-  day's or month's bar. The sun's days are kept as long as the reviews are.
+  or keep it shown to compare with a battery maker's earnings figure that counts the sun. A past day's view has it in
+  each hour's bar too, worked out from that hour's meters with the battery's charge and discharge taken out first;
+  the review counts by the quarter hour, so the hours need not add up to the day's figure exactly. A month or a year
+  has it as a part of each day's or month's bar. The sun's days are kept as long as the reviews are.
   A site with solar panels and no home battery has the Sun part too, from a nightly sun review of its own: shortly
   after midnight SpotNav values yesterday by the quarter hour from Home Assistant's 5-minute statistics of the Energy
   dashboard's grid and solar meters, at each quarter hour's price with every fee (an hourly price spread over its
