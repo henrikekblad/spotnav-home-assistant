@@ -160,6 +160,7 @@ true
 "_plan_watch._idle_since": null,
 "_plan_watch._told": false,
 "_plan_watch_cancel": "<fn>",
+"_planned_car": "<fn>",
 "_plug_in_seen": false,
 "_plugged_by_car": false,
 "_plugged_in_at": "2026-10-10T01:30:00+00:00",

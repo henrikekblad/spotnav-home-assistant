@@ -13,7 +13,6 @@ status sensor and the energy register.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -24,10 +23,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, MockConfigEntry
 
-from custom_components.spotnav.execution.target_stop import SocReading
+from custom_components.spotnav.core.session import CarEnded
 from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, DRIVER_TARGET_SOC, TargetSocIntent
 from custom_components.spotnav.runtime import charger_data, domain_data, preview_for
-from custom_components.spotnav.const import GUEST_VEHICLE_ID
 from custom_components.spotnav.vehicles import vehicle_properties, vehicle_wake
 
 from .relay import serve
@@ -289,49 +287,60 @@ async def test_a_kwh_plan_for_a_car_with_room_is_still_told_as_not_started(
     assert "plan_stopped" in _told(world)
 
 
-@pytest.mark.parametrize(
-    ("limit", "level", "full"),
-    [(None, 100.0, True), (None, 99.0, False), (80.0, 80.0, True), (80.0, 79.0, False), (100.0, 80.0, False)],
-)
-async def test_a_kwh_plans_car_is_full_at_its_own_limit_or_at_100_when_that_is_not_known(
-    hass: HomeAssistant, transport: Any, monkeypatch: pytest.MonkeyPatch, limit: float | None, level: float, full: bool
+@pytest.mark.parametrize(("real", "charges"), [("100", False), ("40", True)])
+async def test_a_car_that_ends_a_kwh_plan_is_woken_then_and_started_for_the_kwh_left_only_with_room(
+    hass: HomeAssistant, transport: Any, real: str, charges: bool
 ) -> None:
+    """1 December, whole: the car ends a kWh plan's charge on a stale level, the last window ends, and Auto plans the
+    kWh left in a later window before the woken car has answered. Read full, that window is gone; with room, it is
+    charged."""
     serve(transport, rising=True)
     with freeze_time(NOW) as frozen:
-        controller, _preview, _world, car = await _plugged_in_full(hass, frozen, read_age=timedelta(hours=2), kwh=9.0)
-        data = charger_data(hass, "soc_charger")
-        now = dt_util.utcnow()
-        since = now - timedelta(minutes=5)
-        reading: dict[str, Any] = {"percent": level, "age": 60.0, "estimated": False}
-        asked: list[str | None] = []
+        controller, preview, world, car = await _plugged_in_full(
+            hass, frozen, real=real, read_age=timedelta(hours=2), kwh=9.0
+        )
+        starts: list[datetime] = []
 
-        def peek(vehicle: str | None) -> SocReading:
-            asked.append(vehicle)
-            return SocReading(
-                reading["percent"], "vehicle", SOC, None, reading["age"], estimated=reading["estimated"]
-            )
+        async def turn_on(_call: ServiceCall) -> None:
+            starts.append(dt_util.utcnow())
 
-        monkeypatch.setattr(data.soc_reader, "peek", peek)
-        monkeypatch.setattr(data.soc_reader, "vehicle_max_percent", lambda _vehicle: limit)
-        judge = data.notifier._car_read_full_since  # noqa: SLF001
-        assert judge(since, now) is full and asked == [car]
-        # An estimate, a level read before the window, and one with no age never count.
-        reading["estimated"] = True
-        assert not judge(since, now)
-        reading.update(estimated=False, age=600.0)
-        assert not judge(since, now)
-        reading["age"] = None
-        assert not judge(since, now)
-        reading["age"] = 60.0
-        # A plan with a target level has its own rules.
+        hass.services.async_register("switch", "turn_on", turn_on)
+        end = controller.plan.windows[-1][1]
+        # A minute before the plan's end the car ends the charge itself, with no level to wait for.
+        frozen.move_to(end - timedelta(minutes=1))
+        hass.states.async_set(REGISTER, "1004.74", ENERGY)
+        ended_at = dt_util.utcnow()
+        runner = controller.session_runner
+        runner.session = runner.session.with_changes(
+            car_ended=CarEnded(at=ended_at, plan_done_until=ended_at + timedelta(hours=10))
+        )
+        assert controller.car_ended_wait is None and controller.car_ended_done is not None
+        world.gate = asyncio.Event()
+        controller._car_ended_observer(None, False)  # noqa: SLF001 - as the plan watch tells it
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert [call.data for call in world.wakes] == [{"device_id": car}], "woken at that end"
+        # The last window ends and clears the plan; the kWh left are planned in a window still ahead.
+        frozen.move_to(end + timedelta(seconds=1))
+        controller.plan = None
+        await preview.async_recalculate()
         plan = controller.plan
-        controller.plan = replace(plan, target_soc_percent=80.0)
-        assert not judge(since, now)
-        controller.plan = plan
-        # A guest's car is no car known here: nothing is read for it.
-        store = domain_data(hass).auto_store
-        settings = store.settings("soc_charger")
-        guest = replace(settings, target=replace(settings.target, vehicle_id=GUEST_VEHICLE_ID))
-        monkeypatch.setattr(data.notifier._store, "settings", lambda _entry: guest)  # noqa: SLF001
-        asked.clear()
-        assert not judge(since, now) and asked == []
+        assert plan is not None and not runner.session.car_ended.plan_done
+        ahead = [window for window in plan.windows if window[0] > dt_util.utcnow()]
+        assert ahead, "a window that would start the car"
+        # The car answers.
+        starts.clear()
+        world.gate.set()
+        for _ in range(200):
+            await asyncio.sleep(0)
+        await hass.async_block_till_done()
+        assert hass.states.get(SOC).state == real
+        assert (preview.snapshot().state != "nothing_to_charge") is charges
+        for _ in range(int((ahead[-1][1] - dt_util.utcnow()).total_seconds() // 60) + 2):
+            frozen.tick(STEP)
+            hass.states.async_set(STATUS, "completed")
+            hass.states.async_set(REGISTER, "1004.74", ENERGY, force_update=True)
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done()
+        assert bool(starts) is charges
+        assert charges or _told(world) == []

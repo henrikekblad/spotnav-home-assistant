@@ -139,6 +139,31 @@ class Install(ChargerHost):
                 return await self._enforce_target_locked()
             return await self._need_met_locked()
 
+    async def async_end_plan_car_full(self) -> bool:
+        """The car of a plan without a target was read full just now (`AutoSnapshot.room_full_read`): with nothing
+        charging, clear the windows still ahead and the one open now, which would only start a full car. A charge that
+        runs (or a start not answered, a top-off, a charge load balancing holds back) is left to the car, which ends
+        it itself. Nothing is sent and no end is recorded. Returns whether the plan was cleared."""
+        async with self._lock:
+            plan = self.plan
+            if (
+                plan is None
+                or plan.target_soc_percent is not None
+                or self._control_on
+                or self.charging
+                or self.start_pending
+                or self.top_off_until is not None
+                or self._balancing.paused
+            ):
+                return False
+            _LOGGER.info("SpotNav charger %s: the car reads full, clearing the plan", self.entry_id)
+            token = self._runner.begin()
+            try:
+                await self._end_plan_locked()
+            finally:
+                self._runner.end(token, core_events.PlanDropped())
+            return True
+
     async def _need_met_locked(self, *, completion: str = "energy") -> bool:
         """A plan without a target has what it needs: stop the charge the plan started (one a person, the sun or the
         hand-off owns goes on) and clear the plan, with the lock held. `completion` is what the completed charge is
@@ -281,7 +306,7 @@ class Install(ChargerHost):
         token = self._runner.begin()
         window_open = False
         # A plan for another need or departure is not done because the car ended the one before by itself.
-        need_changed = car_ended_decide.plan_need_changed(previous_plan, plan, self._car_ended_need)
+        need_changed = car_ended_decide.plan_need_changed(previous_plan, plan)
         try:
             # A new plan replaces the one a top-off finished: its windows decide from here.
             self._clear_top_off()

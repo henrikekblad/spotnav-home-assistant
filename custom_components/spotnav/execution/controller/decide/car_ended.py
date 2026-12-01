@@ -73,50 +73,21 @@ def plan_done_for_session(
     return drew and not full and wait is None and not fresh
 
 
-def auto_need(plan: ChargingPlan) -> list[Any] | None:
-    """The need an Auto plan is for, as stored: its target, departure and Auto's settings revision (a person's change
-    of the need); `None` for a plan of a person's own. Not its energy, nor whether it charges to the car's own limit:
-    Auto works both out again from what is left (an amount capped at the battery's room is to the car's limit)."""
-    if plan.auto_settings_revision is None:
-        return None
-    return [plan.target_soc_percent, plan.departure, plan.auto_settings_revision]
-
-
-def stored_need(raw: Any) -> list[Any] | None:
-    """An `auto_need` read back from storage; `None` for anything else."""
-    if not isinstance(raw, list) or len(raw) != 3:
-        return None
-    target, departure, revision = raw
-    if target is not None and (isinstance(target, bool) or not isinstance(target, (int, float))):
-        return None
-    if departure is not None and not isinstance(departure, str):
-        return None
-    if isinstance(revision, bool) or not isinstance(revision, int):
-        return None
-    return list(raw)
-
-
-def plan_need_changed(
-    previous: ChargingPlan | None, plan: ChargingPlan, ended_need: list[Any] | None = None
-) -> bool:
-    """Whether `plan` is for another need or departure than the one the car's end made done (`ended_need`, the
-    `auto_need` of the plan the car ended), else than `previous` (none in force counts as another). A replan for new
-    prices keeps the need, and so does Auto planning the energy left once the plan's last window ended and cleared it.
-    A plan of a person's own is compared with `previous` alone, its energy and the car's limit too."""
-    need = auto_need(plan)
-    if need is not None and ended_need is not None:
-        return need != ended_need
+def plan_need_changed(previous: ChargingPlan | None, plan: ChargingPlan) -> bool:
+    """Whether `plan` is for another need or departure than `previous` (none in force counts as another): its target,
+    departure and Auto's settings revision (a person's change of the need), or for a plan of a person's own its energy
+    and whether it charges to the car's own limit. Auto works both of those out again from what is left (an amount
+    capped at the battery's room is to the car's limit), so a replan for new prices or for what is left keeps the
+    need. With no plan in force nothing says the need is the one the car ended (it may be another visit's), so it
+    counts as another: a full car is kept from starting by its level, which is asked for at that end."""
     if previous is None:
         return True
-    if need is not None:
-        return need != auto_need(previous)
 
-    def own(item: ChargingPlan) -> tuple[Any, ...]:
-        return (
-            item.target_soc_percent, item.departure, item.to_vehicle_limit, item.auto_settings_revision, item.energy_kwh
-        )
+    def need(item: ChargingPlan) -> tuple[Any, ...]:
+        own = (item.energy_kwh, item.to_vehicle_limit) if item.auto_settings_revision is None else None
+        return (item.target_soc_percent, item.departure, item.auto_settings_revision, own)
 
-    return own(previous) != own(plan)
+    return need(previous) != need(plan)
 
 
 def plan_done_until(local_now: datetime) -> datetime:

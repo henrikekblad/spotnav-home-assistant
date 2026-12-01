@@ -131,13 +131,11 @@ from ..execution.charger_events import (
     EVENT_UNPLUGGED,
 )
 from ..execution.controller import ChargingController
-from ..execution.target_stop import charge_ceiling_percent
 from ..planning.auto_controller import AutoSnapshot
 from ..planning.auto_settings import AutoSettingsStore
 from ..planning.flexible_load import CHOICE_ACCEPT_PEAK, CHOICE_LATER, CHOICE_TAKES_WHAT_FITS
 from ..sessions.store import SessionStore
 from ..vehicles.guest import is_guest
-from ..vehicles.vehicle_discovery import charger_vehicle_ids, resolve_target_vehicle
 from ..const import DOMAIN
 from ..runtime import entry_task
 from ..texts import language_of
@@ -741,7 +739,6 @@ class ChargerNotifier:
         controller = self._controller
         expected = controller.plan_expects_charge
         window = None
-        start = None
         plan = controller.plan
         if expected and plan is not None:
             try:
@@ -761,7 +758,6 @@ class ChargerNotifier:
             charger_disabled=controller.charger_disabled,
             vehicle_unknown=controller.adapter.reports_connection and controller.adapter.vehicle_connected() is None,
             at_vehicle_limit=self._at_vehicle_limit(),
-            car_full=start is not None and not controller.charging and self._car_read_full_since(start, now),
             reading_awaited=self._reading_awaited(),
         )
 
@@ -769,34 +765,6 @@ class ChargerNotifier:
         """Whether Auto asked the car for its level after a window it drew nothing in and has not planned with the
         answer yet (`AutoPlannerController.reading_awaited`)."""
         return getattr(self._preview, "reading_awaited", False) is True
-
-    def _car_read_full_since(self, since: datetime, now: datetime) -> bool:
-        """Whether a plan without a target (its kWh may be more than the car takes) has a car whose level, read and
-        not estimated, was at `since` or later at what it can be charged to: its own charge limit, or 100 % when that
-        is not known. The car Auto plans for (such a plan names none), so never a guest's."""
-        plan = self._controller.plan
-        if plan is None or plan.target_soc_percent is not None:
-            return False
-        from ..runtime import charger_data  # the charger's own state-of-charge source
-
-        data = charger_data(self._hass, self._entry_id)
-        if data is None or data.soc_reader is None:
-            return False
-        vehicle_id, _ = resolve_target_vehicle(
-            self._hass,
-            self._store.settings(self._entry_id).target.vehicle_id,
-            charger_vehicle_ids(self._hass, self._entry_id),
-        )
-        if not vehicle_id:
-            return False
-        # Only a look: a notice moves no estimate and asks for no reading.
-        reading = data.soc_reader.peek(vehicle_id)
-        if reading is None or reading.soc_percent is None or reading.estimated or reading.age_s is None:
-            return False
-        if now - timedelta(seconds=max(0.0, reading.age_s)) < since:
-            return False
-        ceiling = charge_ceiling_percent(data.soc_reader.vehicle_max_percent(vehicle_id))
-        return reading.soc_percent >= ceiling - 0.5
 
     def _at_vehicle_limit(self) -> bool:
         """Whether the car takes no current rightly: the plan charges to the car's own limit (the car ends

@@ -1080,6 +1080,24 @@ class AutoExecutor:
                 self._applied = applied
                 await self._notify_change()
                 return None
+            if (
+                applied is not None
+                and self.current(attempt)
+                and getattr(snapshot, "state", None) == "nothing_to_charge"
+                and getattr(snapshot, "room_full_read", False)
+                and not pause_blocks_execution(self._store.settings(self._entry_id))
+            ):
+                # Only the room left says so, on a level read just now: a charge that runs is the car's to end, but
+                # with none running the plan's windows would only start a full car.
+                try:
+                    cleared = await self._controller.async_end_plan_car_full()
+                except Exception as err:  # noqa: BLE001 - reported, the next calculation retries
+                    _LOGGER.warning("Clearing a plan for a full car failed: %s", type(err).__name__)
+                    return applied
+                if cleared:
+                    self._applied = None
+                    await self._notify_change()
+                    return None
             return applied
         if not self._may_apply(application, attempt):
             # Nothing installs and a waiting change is superseded by this attempt's answer, but a

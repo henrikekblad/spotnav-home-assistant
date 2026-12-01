@@ -19,7 +19,6 @@ from ...core.replay import CLOCK_TOLERANCE_S
 from ...core.session import ChargeSession, OWNER_CHARGER_SELF, OWNER_NONE, SessionError, STORED_VERSION
 from ...core.migration import car_ended_from_keys
 from .const import (
-    CAR_ENDED_NEED_STORE_KEY,
     RATE_LIMITED_STOP_STORE_KEY,
     SESSION_ORDER_KEY,
     SESSION_SAVE_DELAY_S,
@@ -155,9 +154,6 @@ class Record(ChargerHost):
         if phases is not None:
             # Only while there is something to keep: a charger that never switched keeps exactly its old record.
             record[PHASE_SWITCHING_STORE_KEY] = phases
-        if self._car_ended_need is not None and self._car_ended.plan_done_until is not None:
-            # Only while the car's end makes its plan done.
-            record[CAR_ENDED_NEED_STORE_KEY] = self._car_ended_need
         switched = self._switched.to_store()
         if switched is not None:
             # Only once something is learned: a charger whose current is set keeps exactly its old record.

@@ -211,6 +211,11 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
   again with what the car reports, and no "charging did not start" or "not ready by the departure" notice is sent on
   the old level while the answer is awaited (one that still holds with the new level is sent then).
 
+A plan of kWh that the car ended is made again once the car has answered. A car read full just then (read, not
+estimated, at its own charge limit, or at 100 % when that is not known, with a known battery size) has nothing left
+to charge: while nothing is charging its plan is cleared, so no window starts it for the kWh left. A charge that runs
+is left to the car. A level that shows room charges it again.
+
 It costs the car's 12 V battery and a request from the maker's limit, so SpotNav wakes a car at most once per
 charge end (once per plug-in for a window it took nothing in) and never within 30 minutes of its last wake, whatever
 answered; the last wake is stored, so a restart cannot wake it again sooner. A wake that fails or times out is only noted: SpotNav goes on as without it (the

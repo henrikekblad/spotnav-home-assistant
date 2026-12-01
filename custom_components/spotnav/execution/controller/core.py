@@ -157,6 +157,8 @@ class ChargingController(
         self._car_refuses_restore_pending = True
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
+        # The car Auto plans for, for a plan that names none (`set_planned_car`).
+        self._planned_car: Callable[[], str | None] | None = None
         # The car asked for a fresh reading because an estimate reached the target (`_confirm_estimate`), and the
         # timer that looks again when the wait for its answer is over. In memory: a restart asks again.
         self._estimate_check: EstimateCheck | None = None
@@ -353,8 +355,6 @@ class ChargingController(
         # The record of the last target stop, persisted with the plan (see `_async_save`).
         # Written only by the target-stop path.
         self._target_stop: dict[str, Any] | None = None
-        # The need of the Auto plan the car's end made done (`decide.car_ended.auto_need`), kept past the plan.
-        self._car_ended_need: list[Any] | None = None
         # True from when a reached target is about to stop the charge until the stop completes.
         self._target_stopping = False
         # The last time a charge ended because its plan was done (`completion_record`). In memory only:

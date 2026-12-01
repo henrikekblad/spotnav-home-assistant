@@ -61,7 +61,7 @@ class Target(ChargerHost):
         if self._car_ended.wait is None and self._car_ended.plan_done_until is None:
             return
         level = self._car_ended_level_since()
-        if level is None or self._car_ended_level_full(level):
+        if level is None or self._car_ended_level_full(level, self._car_ended_car()):
             return
         _LOGGER.info(
             "SpotNav charger %s: the car reads %.0f %% since it ended the charge; the plan charges again",
@@ -422,6 +422,12 @@ class Target(ChargerHost):
         if self.plan is None or (self.plan.target_soc_percent is None and not self._watches_level_for_plan_done()):
             return
         reading = self.target_reading()
+        if reading is None and self.plan.target_soc_percent is None and self._soc_reader is not None:
+            # A plan of kWh names no car: the level that may end the hold is the one Auto plans for's.
+            try:
+                reading = self._soc_reader(self._car_ended_car())
+            except Exception:  # noqa: BLE001 - an unreadable car is a level not known
+                _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
         # The charger's energy register is watched with the reading: between two readings of a
         # cloud-polled car it is the only thing that moves, and it drives the stopping estimate
         # (`soc_estimate`).

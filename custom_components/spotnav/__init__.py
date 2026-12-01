@@ -862,22 +862,31 @@ async def _async_setup_auto_preview(
         )[0]
         if car:
             ended_at = data.controller.car_ended_at
+            done = data.controller.car_ended_done is not None and not is_guest(settings_store.settings(entry_id))
             occasion = (
                 f"car_ended:{ended_at.isoformat()}"
-                if ended_at is not None
-                and (
-                    data.controller.car_ended_wait is not None
-                    or (data.controller.car_ended_done is not None and not is_guest(settings_store.settings(entry_id)))
-                )
+                if ended_at is not None and (data.controller.car_ended_wait is not None or done)
                 else None
             )
-            entry.async_create_background_task(
-                hass,
-                async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car)),
-                f"{entry_id} vehicle refresh",
-            )
+
+            async def _ask() -> None:
+                await async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car))
+                if done:
+                    # A level read plans a kWh need again only here (`_soc_moved` does for a target and "Fill"): the
+                    # plan's last window may have ended meanwhile and the kWh left been planned without it.
+                    await preview.async_recalculate()
+
+            entry.async_create_background_task(hass, _ask(), f"{entry_id} vehicle refresh")
         entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
 
+    def _planned_car() -> str | None:
+        # The car Auto plans for: none for a guest's (`resolve_target_vehicle`).
+        return resolve_target_vehicle(
+            hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
+        )[0]
+
+    data.controller.set_planned_car(_planned_car)
+    entry.async_on_unload(lambda: data.controller.set_planned_car(None))
     data.controller.set_car_ended_observer(_car_ended)
     entry.async_on_unload(lambda: data.controller.set_car_ended_observer(None))
 

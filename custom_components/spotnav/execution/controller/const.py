@@ -19,8 +19,6 @@ from ...const import (  # noqa: F401 - the controller's own names for them
 
 #: The charger record's key for the last `safety_stop: rate_limited` (`ChargingController.rate_limited_stop_at`).
 RATE_LIMITED_STOP_STORE_KEY = "rate_limited_stop_at"
-#: The need of the Auto plan the car's end made done (`decide.car_ended.auto_need`), while it is done.
-CAR_ENDED_NEED_STORE_KEY = "car_ended_need"
 
 #: How often a charge is looked at for the phases it uses.
 PHASE_SAMPLE_INTERVAL = timedelta(seconds=30)

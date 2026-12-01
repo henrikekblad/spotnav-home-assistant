@@ -269,17 +269,3 @@ def test_a_plan_for_another_need_or_departure_is_not_the_one_done() -> None:
     assert car_ended.plan_need_changed(manual, replace(manual, energy_kwh=12.0))
     assert car_ended.plan_need_changed(manual, replace(manual, to_vehicle_limit=True))
     assert not car_ended.plan_need_changed(manual, replace(manual, start="2026-11-27T22:00:00+00:00"))
-    # With the need the car ended known, an Auto plan is compared with that one, whatever was in force since.
-    ended = car_ended.auto_need(base)
-    assert car_ended.stored_need(ended) == ended and car_ended.auto_need(manual) is None
-    assert not car_ended.plan_need_changed(None, replace(base, to_vehicle_limit=True, energy_kwh=4.26), ended)
-    assert car_ended.plan_need_changed(None, replace(base, auto_settings_revision=4), ended)
-    assert car_ended.plan_need_changed(base, replace(base, departure="2026-11-29T07:00:00+00:00"), ended)
-    assert car_ended.plan_need_changed(None, manual, ended), "a person's own plan is a new one"
-
-
-@pytest.mark.parametrize(
-    "raw", [None, {}, [], [None, None], ["80", None, 1], [True, None, 1], [None, 7, 1], [None, None, None], [None, None, True]]
-)
-def test_a_stored_need_of_another_shape_is_dropped(raw: Any) -> None:
-    assert car_ended.stored_need(raw) is None

@@ -122,6 +122,27 @@ async def test_a_manual_need_is_capped_by_the_room_only_when_the_level_and_the_s
         assert same.kwh == 43.5 and not same.room_limited and same.room_kwh is None
 
 
+@freeze_time(NOW)
+async def test_the_car_is_full_now_only_on_a_level_read_just_now_at_its_own_limit(hass: HomeAssistant) -> None:
+    charger, car_id, _ = await charger_and_car(
+        hass, driver=DRIVER_MANUAL_KWH, requested_kwh=9.0, target=TargetSocIntent(), amps=16, phases=3
+    )
+    read = LiveVehicleFacts(
+        vehicle_id=car_id, soc_percent=100.0, reported_capacity_kwh=9.0, max_percent=None, soc_age_s=25.0
+    )
+
+    def full(**changes: Any) -> bool:
+        return _cap(hass, charger.entry_id, replace(read, **changes), 4.26).room_full_read
+
+    assert full() and full(soc_percent=80.0, max_percent=80.0)
+    assert not full(soc_percent=80.0) and not full(soc_percent=80.0, max_percent=90.0)
+    for uncertain in (
+        {"soc_estimated": True}, {"soc_unreadable": True}, {"soc_age_s": 3600.0}, {"soc_age_s": None},
+        {"reported_capacity_kwh": None}, {"soc_percent": None},
+    ):
+        assert not full(**uncertain)
+
+
 def _record_charger_commands(hass: HomeAssistant) -> list[tuple[str, str]]:
     calls: list[tuple[str, str]] = []
 

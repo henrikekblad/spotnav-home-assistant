@@ -17,8 +17,7 @@ from ...core import events as core_events
 from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE
 from ...core.migration import legacy_intent, legacy_owner, migrate_from_keys
 from ...card_asset import async_manifest_version
-from .const import CAR_ENDED_NEED_STORE_KEY, RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
-from .decide.car_ended import stored_need
+from .const import RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
 from .plan_record import stored_plan
 from .records import _carries_ownership_keys
 from .values import _validate_stored_amps
@@ -124,7 +123,6 @@ class Lifecycle(ChargerHost):
                 _LOGGER.warning(
                     "Discarding invalid saved SpotNav target stop record: %r", raw_target_stop
                 )
-            self._car_ended_need = stored_need(saved.get(CAR_ENDED_NEED_STORE_KEY))
             raw_top_off = saved.get("top_off_until")
             parsed_top_off = dt_util.parse_datetime(raw_top_off) if isinstance(raw_top_off, str) else None
             self._top_off_until = (
