@@ -146,6 +146,12 @@ def _outside_pauses(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None
     return None if notifier is None else notifier.outside_pauses
 
 
+def _notices(hass: HomeAssistant, entry_id: str) -> list[dict[str, Any]] | None:
+    data = charger_data(hass, entry_id)
+    notifier = None if data is None else data.notifier
+    return None if notifier is None else notifier.notices.as_list()
+
+
 def _promises(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     data = charger_data(hass, entry_id)
     promises = None if data is None else data.promises
@@ -197,6 +203,10 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # quiet, the plan kept (`notifications/outside_pause.py`). The open one, today's and the total since the
         # start, those that lasted too long (then told as trouble) and the last ten.
         "outside_pauses": _outside_pauses(hass, entry.entry_id),
+        # The notices of the last seven days (at most 50): when, the event, its reason code and a few figures, sent
+        # (to how many phones, how many failed) or why not. Never the words sent nor a phone's name
+        # (`notifications/notice_log.py`).
+        "notices": _notices(hass, entry.entry_id),
         # What must not happen at the charger, judged afterwards from what did (`execution/promises.py`): how often
         # per local day of the last 30 and the last ten in full. Counted only; null before the charger has started.
         "promises": _promises(hass, entry.entry_id),
