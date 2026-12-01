@@ -16,6 +16,8 @@ the charge), on a new plug-in or a person's Start; and the status says so with S
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -604,7 +606,7 @@ async def test_a_limit_raised_here_ends_the_hold_for_that_car_only(
     await world.shutdown()
 
 
-async def test_a_limit_raised_under_a_persons_stop_ends_the_hold_but_starts_nothing(
+async def test_a_limit_raised_while_the_boundary_refuses_starts_ends_the_hold_but_starts_nothing(
     hass: HomeAssistant, timers: FakeScheduler, freezer: Any
 ) -> None:
     _night(freezer)
@@ -612,13 +614,24 @@ async def test_a_limit_raised_under_a_persons_stop_ends_the_hold_but_starts_noth
     controller = world.controller
     controller.set_planned_car(lambda: "car")
     await _next_window(world, freezer)
-    await world.executor.async_manual_stop()
-    await hass.async_block_till_done()
+    gate = controller._automatic_gate  # noqa: SLF001
+    turn = gate.automatic_turn
+    asked: list[str] = []
+
+    @asynccontextmanager
+    async def refused(kind: str) -> AsyncIterator[bool]:
+        # Only the gate's answer keeps the window shut here: the boundary refuses this start.
+        asked.append(kind)
+        async with turn(kind):
+            yield False
+
+    gate.automatic_turn = refused
+    controller._hold_guard = None  # noqa: SLF001 - no other guard decides it
     starts = len(world.starts)
     assert await controller.async_note_limit_raised("car")
     await hass.async_block_till_done()
     assert not controller._runner.session.car_ended.plan_done  # noqa: SLF001
-    assert len(world.starts) == starts, "a person's Stop is kept"
+    assert len(world.starts) == starts and asked == ["start"], "a pause the boundary holds (its Stop not landed, a wait) is kept"
     await world.shutdown()
 
 
