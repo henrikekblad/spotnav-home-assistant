@@ -105,8 +105,8 @@ class CarEnded(ChargerHost):
         facts = self._car_plan_facts()
         if not reads(record, facts) or self._soc_reader is None:
             return facts
-        car = self._car_ended_car()
         try:
+            car = self._car_ended_car()
             reading = self._soc_reader(car)
         except Exception:  # noqa: BLE001 - an unreadable car says nothing new
             _LOGGER.debug("car_facts: ignored failure (an unreadable car says nothing new)", exc_info=True)
@@ -303,11 +303,7 @@ class CarEnded(ChargerHost):
         record = self._car_ended
         if record.vehicle is not None or record.plan_done_until is None or self._planned_car is None:
             return record.vehicle
-        try:
-            return self._planned_car()
-        except Exception:  # noqa: BLE001 - no car known is the rule without one
-            _LOGGER.debug("SpotNav charger %s: the planned car could not be told", self.entry_id, exc_info=True)
-            return None
+        return self._planned_car()
 
     @callback
     def note_car_refused_probe(self) -> None:

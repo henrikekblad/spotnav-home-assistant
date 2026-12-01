@@ -328,10 +328,14 @@ class Target(ChargerHost):
         reader that fails (an unreadable car is a level not known, as for every other reader). Read fresh on
         every call.
         """
-        if self._soc_reader is None or self.plan is None:
+        return None if self.plan is None else self._level_of(self.plan.vehicle_id)
+
+    def _level_of(self, vehicle_id: str | None) -> SocReading | None:
+        """The live reading for `vehicle_id`, or `None` with no way to read it or a reader that fails."""
+        if self._soc_reader is None:
             return None
         try:
-            return self._soc_reader(self.plan.vehicle_id)
+            return self._soc_reader(vehicle_id)
         except Exception:  # noqa: BLE001 - an unreadable car is a level not known
             _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
             return None
@@ -424,10 +428,7 @@ class Target(ChargerHost):
         reading = self.target_reading()
         if reading is None and self.plan.target_soc_percent is None and self._soc_reader is not None:
             # A plan of kWh names no car: the level that may end the hold is the one Auto plans for's.
-            try:
-                reading = self._soc_reader(self._car_ended_car())
-            except Exception:  # noqa: BLE001 - an unreadable car is a level not known
-                _LOGGER.debug("SpotNav charger %s: the car's level could not be read", self.entry_id, exc_info=True)
+            reading = self._level_of(self._car_ended_car())
         # The charger's energy register is watched with the reading: between two readings of a
         # cloud-polled car it is the only thing that moves, and it drives the stopping estimate
         # (`soc_estimate`).

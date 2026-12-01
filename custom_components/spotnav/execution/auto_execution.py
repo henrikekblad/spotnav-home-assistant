@@ -1055,21 +1055,27 @@ class AutoExecutor:
                 applied is not None
                 and self.current(attempt)
                 and getattr(snapshot, "state", None) == "nothing_to_charge"
-                and not getattr(snapshot, "room_limited", False)
+                and (not getattr(snapshot, "room_limited", False) or getattr(snapshot, "room_full_read", False))
                 # The sun is expected to cover the need: hybrid's own hand-off decides, not this.
                 and getattr(snapshot, "reason", None) != "solar_covers_need"
                 and not pause_blocks_execution(self._store.settings(self._entry_id))
             ):
                 # The need is met (the target reached, or the energy delivered) before the plan ran
-                # out: its windows still ahead would buy what nobody needs. Not when only the room
-                # left in the battery says so: the car ends that charge itself when it is full.
+                # out: its windows still ahead would buy what nobody needs. When only the room left in the
+                # battery says so, the car ends a charge that runs itself; on a level read full just now, with
+                # nothing charging, the plan's windows would only start a full car (`async_end_plan_car_full`).
+                car_full = getattr(snapshot, "room_limited", False)
                 plan = self._controller.plan
-                if plan is not None and plan is self._left_to_car and self._controller.charges_to_vehicle_limit():
+                if not car_full and plan is not None and plan is self._left_to_car and self._controller.charges_to_vehicle_limit():
                     # Decided for this plan already: the car ends it, and every calculation while the need
                     # reads met (each site or state-of-charge update, under hybrid) changes nothing.
                     return None
                 try:
-                    await self._controller.async_end_plan_need_met()
+                    if car_full:
+                        if not await self._controller.async_end_plan_car_full():
+                            return applied
+                    else:
+                        await self._controller.async_end_plan_need_met()
                 except Exception as err:  # noqa: BLE001 - reported, the next calculation retries
                     _LOGGER.warning(
                         "Clearing a plan whose need is met failed: %s", type(err).__name__
@@ -1080,24 +1086,6 @@ class AutoExecutor:
                 self._applied = applied
                 await self._notify_change()
                 return None
-            if (
-                applied is not None
-                and self.current(attempt)
-                and getattr(snapshot, "state", None) == "nothing_to_charge"
-                and getattr(snapshot, "room_full_read", False)
-                and not pause_blocks_execution(self._store.settings(self._entry_id))
-            ):
-                # Only the room left says so, on a level read just now: a charge that runs is the car's to end, but
-                # with none running the plan's windows would only start a full car.
-                try:
-                    cleared = await self._controller.async_end_plan_car_full()
-                except Exception as err:  # noqa: BLE001 - reported, the next calculation retries
-                    _LOGGER.warning("Clearing a plan for a full car failed: %s", type(err).__name__)
-                    return applied
-                if cleared:
-                    self._applied = None
-                    await self._notify_change()
-                    return None
             return applied
         if not self._may_apply(application, attempt):
             # Nothing installs and a waiting change is superseded by this attempt's answer, but a
