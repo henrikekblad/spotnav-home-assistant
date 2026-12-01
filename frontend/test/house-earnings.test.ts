@@ -88,26 +88,26 @@ describe("the parts of a period", () => {
     const month = history("villa_month.json");
     // The battery under its own control: its own part and the plan's would-be figure, no arbitrage of SpotNav's.
     expect(earnParts(month)).toEqual(["own", "heat", "car", "sun", "would"]);
-    // The battery's own part is "batteriet sparade" over the same reviewed days, not its arbitrage (2625).
-    expect(partTotal(month, "own")).toBe(2400);
+    // The battery's own part is the Day by day table's own way over the same days, what was left at midnight counted.
+    expect(partTotal(month, "own")).toBe(5325);
     const ownDays = month.review!.by_day.filter((row) => row.date >= "2026-11-10");
-    expect(partTotal(month, "own")).toBe(ownDays.reduce((sum, row) => sum + (row.battery_saving ?? 0), 0));
-    expect(partTotal(month, "would")).toBe(3000);
+    expect(partTotal(month, "own")).toBe(ownDays.reduce((sum, row) => sum + (row.real_vs_none ?? 0), 0));
+    expect(partTotal(month, "would")).toBe(4920);
     expect(partTotal(month, "car")).toBe(1960);
     expect(partTotal(month, "heat")).toBe(120);
     expect(partTotal(month, "sun")).toBe(9100);
     expect(partTotal(month, "battery")).toBeNull();
     // The headline never counts what the plan would have earned: nothing was done. The sun's value is money the
     // house got: in it unless hidden.
-    expect(earnTotal(month, new Set())).toBe(2400 + 120 + 1960 + 9100);
+    expect(earnTotal(month, new Set())).toBe(5325 + 120 + 1960 + 9100);
     expect(earnTotal(month, new Set(["own"]))).toBe(2080 + 9100);
     expect(earnTotal(month, new Set(["own", "heat", "car"]))).toBe(9100);
     expect(earnTotal(month, new Set(["own", "heat", "car", "sun"]))).toBeNull();
     const own = controlled(month);
     expect(earnParts(own)).toEqual(["battery", "heat", "car", "sun"]);
-    expect(earnTotal(own, new Set())).toBe(4480 + 9100);
+    expect(earnTotal(own, new Set())).toBe(7405 + 9100);
     expect(earnParts(sunless(own))).toEqual(["battery", "heat", "car"]);
-    expect(earnTotal(sunless(own), new Set())).toBe(4480);
+    expect(earnTotal(sunless(own), new Set())).toBe(7405);
     // An answer from a backend before the parts: nothing to show.
     const old = history("villa_month.json", (raw) => {
       delete raw["own_control"];
@@ -165,7 +165,7 @@ describe("the bars", () => {
       { series: ["earn-own", "earn-heat", "earn-car"], below: false, left: "0%", width: "50%" },
       { series: ["earn-would"], below: false, left: "50%", width: "50%" },
     ]);
-    expect(day.getAttribute("aria-label")).toBe("tors 12 nov.: urladdat 5,0 kWh, värt 15.00 kr, minus 11.25 kr som energin kostade att ladda = 3.75 kr · laddade 2,5 kWh för 2.00 kr (räknas när energin används) · Batteri, egen styrning 4.00 kr · Värme 0.60 kr · Bil 2.70 kr · SpotNav skulle ha sparat 5.00 kr");
+    expect(day.getAttribute("aria-label")).toBe("tors 12 nov.: urladdat 5,0 kWh, värt 15.00 kr, minus 11.25 kr som energin kostade att ladda = 3.75 kr · laddade 2,5 kWh för 2.00 kr (räknas när energin används) · Batteri, egen styrning 8.80 kr · Värme 0.60 kr · Bil 2.70 kr · SpotNav skulle ha sparat 8.20 kr");
     // Today (the 16th) is not reviewed yet: neither the battery's own part nor the plan's; a day before any figure says so.
     expect(lanes(bars.find((bar) => bar.dataset["bar"] === "2026-11-16")!).map((lane) => lane.series)).toEqual([["earn-car"]]);
     expect(bars[0]!.getAttribute("aria-label")).toBe("sön 1 nov.: ingen siffra");
@@ -214,24 +214,24 @@ describe("the tab", () => {
     const panel = card.querySelector("[role='tabpanel']")!;
     expect(panel.getAttribute("data-tab")).toBe("earn");
     expect(panel.querySelector(".spotnav-house-picker")).not.toBeNull();
-    expect(panel.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 45 kr");
+    expect(panel.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 74 kr");
     const toggles = Array.from(panel.querySelectorAll<HTMLButtonElement>("button[data-legend]"));
     expect(toggles.map((toggle) => `${toggle.dataset["legend"]}:${toggle.getAttribute("aria-pressed")}:${toggle.textContent}`)).toEqual([
-      "earn-own:true:Batteri, egen styrning 24 kr (6 d)",
+      "earn-own:true:Batteri, egen styrning 53 kr (6 d)",
       "earn-heat:true:Värme 1,20 kr",
       "earn-car:true:Bil 20 kr",
-      "earn-would:true:SpotNav skulle ha sparat 30 kr",
+      "earn-would:true:SpotNav skulle ha sparat 49 kr",
     ]);
     expect(panel.querySelector("ul[aria-label='Delar som visas']")).not.toBeNull();
     expect(panel.querySelectorAll("[data-part='earn-bars'] .spotnav-house-pbar")).toHaveLength(30);
     expect(panel.querySelector("[data-line='earn-notes']")?.textContent).toBe(
-      "Batteri, egen styrning är vad batteriet sparade mot inget batteri, med förlusterna, samma som Batteriet sparade. Bara granskade dagar räknas (6). Bilens besparing räknas på dagen då laddningen startade. Värmens besparing är en uppskattning.",
+      "Batteri, egen styrning är vad batteriet sparade mot inget batteri, med det som fanns kvar vid varje midnatt inräknat. Batteriet sparade räknar inte med det, så de två kan skilja sig. Bara granskade dagar räknas (6). Bilens besparing räknas på dagen då laddningen startade. Värmens besparing är en uppskattning.",
     );
     toggles[2]!.click();
     expect(onEarnPart).toHaveBeenCalledWith(["car"]);
     // With the car hidden: out of the headline and the bars, its toggle unpressed, its note gone.
     const hidden = render(month, { earnHidden: ["car"] }, { onEarnPart });
-    expect(hidden.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 25 kr");
+    expect(hidden.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 54 kr");
     expect(hidden.querySelector("button[data-legend='earn-car']")?.getAttribute("aria-pressed")).toBe("false");
     expect(hidden.querySelector("[data-series='earn-car'].spotnav-house-pbar-part")).toBeNull();
     expect(hidden.querySelector("[data-line='earn-notes']")?.textContent).not.toContain("Bilens");
@@ -255,15 +255,15 @@ describe("the tab", () => {
     );
     const card = render(day, { choice: { period: "day", date: "2026-11-15" } });
     // The heat is in the headline and its toggle, in no hour's bar.
-    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 7,60 kr");
+    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 13 kr");
     expect(Array.from(card.querySelectorAll<HTMLElement>("button[data-legend]")).map((toggle) => toggle.dataset["legend"])).toEqual(["earn-own", "earn-heat", "earn-car"]);
     expect(card.querySelector(".spotnav-house-pbar-part[data-series='earn-heat']")).toBeNull();
     expect(card.querySelector("[data-line='earn-notes']")?.textContent).toBe(
-      "Timmarna visar batteriets handel före förluster. Dagens summa är vad batteriet sparade mot inget batteri, med förlusterna och växelriktarens egen förbrukning. På batteriet skulle SpotNav ha sparat 5,00 kr den här dagen. Bilens besparing ligger på timmen då laddningen startade. Värmens besparing är en uppskattning för hela dagen och ritas inte per timme.",
+      "Timmarna visar batteriets handel: vad energin det gav var värd, minus vad energin kostade. Förlusterna ingår i kostnaden, så en timme kan bli negativ. Dagens summa är vad batteriet sparade mot inget batteri, med det som fanns kvar vid midnatt inräknat, så timmarna behöver inte bli lika mycket. På batteriet skulle SpotNav ha sparat 8,20 kr den här dagen. Bilens besparing ligger på timmen då laddningen startade. Värmens besparing är en uppskattning för hela dagen och ritas inte per timme.",
     );
     // The day's total is the review's saving, not its hours' trade.
     const hours = day.buckets.reduce((sum, bucket) => sum + (bucket.own_battery ?? 0), 0);
-    expect(day.own_control!.earned).toBe(400);
+    expect(day.own_control!.earned).toBe(925);
     expect(hours).not.toBe(day.own_control!.earned);
     // The running day is reviewed tonight: its hours are drawn, its total waits.
     const running = { ...day, today: day.date, own_control: null };
@@ -277,7 +277,7 @@ describe("the tab", () => {
     const old = { ...day, buckets: day.buckets.map((bucket) => ({ ...bucket, saving: null, saving_car: null, own_battery: null })) };
     const kept = render(old, { choice: { period: "day", date: "2026-11-15" } });
     expect(kept.querySelector("[data-part='earn-bars']")).toBeNull();
-    expect(kept.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 7,60 kr");
+    expect(kept.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 13 kr");
     expect(kept.querySelector("[data-line='earn-notes']")?.textContent).toMatch(/^Den här dagen saknar timvärden \(de sparas i 40 dagar\)\./);
   });
 
@@ -292,7 +292,7 @@ describe("the tab", () => {
     expect(boxed.querySelector(".spotnav-house-pbars-readout")?.textContent).toBe("");
     const legend = earnLegend(document, "en", history("villa_month.json"), new Set(), kr, vi.fn());
     expect(legend.getAttribute("aria-label")).toBe("Parts shown");
-    expect(legend.querySelector("button")?.textContent).toBe("Battery, own control 24.00 kr (6 d)");
+    expect(legend.querySelector("button")?.textContent).toBe("Battery, own control 53.25 kr (6 d)");
   });
 });
 
@@ -309,7 +309,7 @@ describe("the sun's part", () => {
     expect(toggle.title).toBe("Solenergin huset använde, till priset då, plus det som såldes");
     expect(toggle.querySelector("[data-series='earn-sun']")).not.toBeNull();
     expect(card.querySelector<HTMLButtonElement>("button[data-legend='earn-car']")?.title).toBe("");
-    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 136 kr");
+    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 165 kr");
     const day = card.querySelector("[data-bar='2026-11-12']")!;
     expect(lanes(day)[0]!.series).toEqual(["earn-own", "earn-heat", "earn-car", "earn-sun"]);
     expect(day.getAttribute("aria-label")).toContain("Sol 7,00 kr");
@@ -319,7 +319,7 @@ describe("the sun's part", () => {
     expect(onEarnPart).toHaveBeenCalledWith(["sun"]);
     // Hidden: out of the headline, the stacks and the notes, its toggle unpressed; remembered like the other parts.
     const hidden = render(month, { earnHidden: ["sun"] });
-    expect(hidden.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 45 kr");
+    expect(hidden.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 74 kr");
     expect(hidden.querySelector("button[data-legend='earn-sun']")?.getAttribute("aria-pressed")).toBe("false");
     expect(hidden.querySelector(".spotnav-house-pbar-part[data-series='earn-sun']")).toBeNull();
     expect(hidden.querySelector("[data-line='earn-notes']")?.textContent).not.toContain("Solens");
@@ -341,8 +341,8 @@ describe("the sun's part", () => {
     expect(day.buckets.every((bucket) => bucket.sun_gave === null)).toBe(true);
     const card = render(day, { choice: { period: "day", date: "2026-11-15" } });
     expect(Array.from(card.querySelectorAll<HTMLElement>("button[data-legend]")).map((toggle) => toggle.dataset["legend"])).toEqual(["earn-own", "earn-car", "earn-sun"]);
-    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 14 kr");
-    expect(render(day, { choice: { period: "day", date: "2026-11-15" }, earnHidden: ["sun"] }).querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 7,00 kr");
+    expect(card.querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 19 kr");
+    expect(render(day, { choice: { period: "day", date: "2026-11-15" }, earnHidden: ["sun"] }).querySelector("[data-line='earn-total']")?.textContent).toBe("Intäkt 12 kr");
     expect(card.querySelector(".spotnav-house-pbar-part[data-series='earn-sun']")).toBeNull();
     expect(card.querySelectorAll("[data-part='earn-bars'] .spotnav-house-pbar")).toHaveLength(24);
     expect(card.querySelector("[data-line='earn-notes']")?.textContent).toContain(translate("sv", "house.earn.note.sunDay"));

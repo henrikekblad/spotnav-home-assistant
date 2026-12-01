@@ -200,18 +200,18 @@ def test_the_battery_counts_only_where_spotnav_controlled_it() -> None:
 
 def test_own_control_says_what_the_battery_saved_and_what_the_plan_would_have() -> None:
     class Reviewed:
-        saving, actual_saving, battery_saving = 150.0, 50.0, 3200.0
+        saving, actual_saving = 150.0, 50.0
 
-    class Old(Reviewed):
-        battery_saving = None
-
-    # The battery's own figure is the review's saving against no battery, not its arbitrage.
-    assert own_control(Reviewed(), 0.0) == (3200.0, 3300.0)
-    assert own_control(Reviewed(), 0.5) == (1600.0, 1650.0)
+    # Both ways are against no battery with what was left at midnight counted, in the battery's own share.
+    assert own_control(Reviewed(), 0.0, 3200.0, 3250.0) == (3200.0, 3250.0)
+    assert own_control(Reviewed(), 0.5, 3200.0, 3250.0) == (1600.0, 1625.0)
+    # A perfect plan without the site's mode: the review's plan against the battery's own way.
+    assert own_control(Reviewed(), 0.5, 3200.0, None) == (1600.0, 1650.0)
     # Controlled all day, no review, a review from before the no-battery figure or no share: nothing to compare.
-    assert own_control(Reviewed(), 1.0) == (None, None)
-    assert own_control(None, 0.0) == (None, None) and own_control(Old(), 0.0) == (None, None)
-    assert own_control(Reviewed(), None) == (None, None)
+    assert own_control(Reviewed(), 1.0, 3200.0, 3250.0) == (None, None)
+    assert own_control(None, 0.0, 3200.0, 3250.0) == (None, None)
+    assert own_control(Reviewed(), 0.0, None, None) == (None, None)
+    assert own_control(Reviewed(), None, 3200.0, 3250.0) == (None, None)
 
 
 def test_the_stored_value_counts_the_quarters_spotnav_controlled() -> None:

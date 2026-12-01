@@ -96,15 +96,14 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
   sun's value), without the sun or with no valued day.
 * **Before SpotNav controls the battery** (`own_control`, `site/spotnav_saving.own_control`): over the reviewed days
   (or the share of a day) the battery ran under its own control, what it saved against the same day with no battery
-  (`earned`, over `days`: the review's `battery_saving`, the inverter's standing use and the battery's losses in it, so
-  over the same days it is the period's "batteriet sparade", not the arbitrage) and what SpotNav's plan would have
-  saved on the same days (`would`: `earned` plus what the nightly reviews say the plan would have done better or
-  worse; `would_days` equals `days`, kept for the answer's shape). A day without its review is left out of both, as
-  "batteriet sparade" leaves it out; `null` with no such reviewed day, where SpotNav controlled throughout or without a
-  battery. A month's or a year's bucket has the same two over its reviewed days (`own_battery`, `would_battery`;
+  (`earned`, over `days`: the days' `real_vs_none`, the energy left in the battery at midnight counted, so it is
+  neither the arbitrage nor the review's `battery_saving`, "batteriet sparade", which leaves that energy out) and what
+  SpotNav's plan would have saved on the same days (`would`: their `plan_vs_none`; `would_days` equals `days`, kept for
+  the answer's shape). A day without its review is left out of both; `null` with no such reviewed day, where SpotNav
+  controlled throughout or without a battery. A month's or a year's bucket has the same two over its reviewed days (`own_battery`, `would_battery`;
   `null` on a bucket without one). An hour of a day has `own_battery` alone: the hour's arbitrage in the day's own
-  share (the battery's trade before losses, the review being a whole day's), so a day's hours need not add up to its
-  `own_control.earned`. Never inside `saving`: nothing was done.
+  share (the battery's trade, the losses in the stored energy's cost, the review being a whole day's), so a day's
+  hours need not add up to its `own_control.earned`. Never inside `saving`: nothing was done.
 * **The forecasts** (`forecast`): the mean of each forecast's daily mean absolute error over the period's reviewed
   days (the forecast log keeps 30 days of reviews), with the days counted; `null` per forecast without one.
 
@@ -530,8 +529,8 @@ def _sun_days(inputs: HouseHistoryInputs) -> dict[date, float]:
 
 def own_control_days(inputs: HouseHistoryInputs) -> dict[date, tuple[float, float]]:
     """Per reviewed day of the period the battery ran (in part) under its own control: what it saved there against no
-    battery and what SpotNav's plan would have (`site/spotnav_saving.own_control`). A day without its review is left
-    out, as "batteriet sparade" (the review's `battery_saving`) leaves it out."""
+    battery and what SpotNav's plan would have, the energy left at midnight counted, as the day by day table has them
+    (`_day_against_none`, `site/spotnav_saving.own_control`). A day without its review is left out."""
     if not inputs.has_battery:
         return {}
     out: dict[date, tuple[float, float]] = {}
@@ -539,7 +538,8 @@ def own_control_days(inputs: HouseHistoryInputs) -> dict[date, tuple[float, floa
         saving = inputs.savings.get(review.day)
         if saving is None:
             continue
-        own, would = own_control(review, saving.battery_share)
+        ways = _day_against_none(review)
+        own, would = own_control(review, saving.battery_share, ways["real_vs_none"], ways["plan_vs_none"])
         if own is not None and would is not None:
             out[review.day] = (own, would)
     return out
