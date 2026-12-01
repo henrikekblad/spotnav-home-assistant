@@ -2336,6 +2336,7 @@
   "house.earn.total": "Earned {amount}",
   "house.earn.none": "Nothing saved to show for this period yet.",
   "house.earn.noneShown": "No part chosen.",
+  "house.earn.noSum": "The sum for what is shown is not ready yet.",
   "house.earn.parts": "Parts shown",
   "house.earn.label": "What was earned, per part",
   "house.earn.part.battery": "Arbitrage (battery)",

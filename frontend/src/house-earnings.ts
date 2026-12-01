@@ -127,6 +127,12 @@ export function earnTotal(answer: HouseHistory, hidden: ReadonlySet<string>): nu
   return values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0);
 }
 
+/** Whether a part that can have a sum (not the plan's would-be figure) is shown: with one shown and no sum yet (today's
+ * battery, counted tonight), the heading says the sum is not ready, not that no part is chosen. */
+export function earnShown(answer: HouseHistory, hidden: ReadonlySet<string>): boolean {
+  return earnParts(answer).some((part) => part !== "would" && !hidden.has(part));
+}
+
 /** Whether any bucket has a figure for a part drawn (else the period has only its sums). */
 export function hasBars(answer: HouseHistory, parts: readonly EarnPart[]): boolean {
   return answer.buckets.some((bucket) => parts.some((part) => bucketPart(bucket, part) !== null));

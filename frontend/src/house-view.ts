@@ -14,7 +14,7 @@ import type { BatteryFlow, HouseHistory } from "./house-history";
 import { planSentence, renderNow, type HouseNow } from "./house-now";
 import { localDayKey } from "./chart";
 import { energyChart, flowWords, periodMoneyButton, tilesBlock, PERIOD_VIEW_CLASSES } from "./house-period-view";
-import { earnBars, earnLegend, earnNotes, earnParts, earnTotal } from "./house-earnings";
+import { earnBars, earnLegend, earnNotes, earnParts, earnShown, earnTotal } from "./house-earnings";
 import { dayOnly, houseTabs, periodPicker, shownHouseTab, tabList, tabPanel, type HouseTab, type PeriodChoice, type TabFit } from "./house-tabs";
 import type { HistoryPeriod } from "./period-history";
 import { hiddenIn, type HiddenSeries } from "./house-series";
@@ -1133,7 +1133,7 @@ function earnPanel(input: HouseRenderInput, answer: HouseAnswer, panel: HTMLElem
     return;
   }
   const total = earnTotal(history, hidden);
-  const heading = element(doc, "p", PERIOD_VIEW_CLASSES.total, total === null ? translate(language, "house.earn.noneShown") : translate(language, "house.earn.total", { amount: money(total) }));
+  const heading = element(doc, "p", PERIOD_VIEW_CLASSES.total, total !== null ? translate(language, "house.earn.total", { amount: money(total) }) : translate(language, earnShown(history, hidden) ? "house.earn.noSum" : "house.earn.noneShown"));
   heading.dataset["line"] = "earn-total";
   panel.append(heading, earnLegend(doc, language, history, hidden, money, (next) => input.handlers.onEarnPart?.(next)));
   const bars = earnBars({
