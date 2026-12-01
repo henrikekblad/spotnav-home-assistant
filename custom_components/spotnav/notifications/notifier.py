@@ -140,6 +140,7 @@ from ..const import DOMAIN
 from ..runtime import entry_task
 from ..texts import language_of
 from .messages import compose, does_not_fit_choice_text, does_not_fit_text, EVENT_TEST, identify_text, Money
+from .notice_log import NoticeLog, SENT
 from .phone_store import phone_store
 from .phones import ROUTE_COMPANION, route_of
 from .push import ChargerPush
@@ -443,6 +444,8 @@ class ChargerNotifier:
         # The site's combined "not ready in time" notice (`site_notice.py`) holds this car's departure on the phones,
         # or waits for the morning with it: `plan_at_risk` is held back behind it as behind this charger's own.
         self._site_holds = False
+        # What was told, or held back, over the last days (`notice_log.py`), for the debug report.
+        self.notices = NoticeLog()
 
     async def async_load(self) -> None:
         """Read the last told plan's fingerprint, before `async_start`."""
@@ -459,6 +462,7 @@ class ChargerNotifier:
         self._plan_day = day if isinstance(day, str) else None
         if isinstance(raw, dict):
             self._load_pending(raw)
+            self.notices.restore(raw.get("notices"))
 
     def _load_pending(self, raw: dict[str, Any]) -> None:
         """What was under way at a restart. A plan judgement still due is judged again no sooner than `SETTLE_S`
@@ -532,6 +536,9 @@ class ChargerNotifier:
             record["stop"] = self._stop_state
         if self._fit_told is not None:
             record["does_not_fit"] = {"departure": self._fit_told, "phones": list(self._fit_phones)}
+        notices = self.notices.as_list()
+        if notices:
+            record["notices"] = notices
         self._hass.async_create_task(self._plan_store.async_save(record), eager_start=True)
 
     @callback
@@ -950,6 +957,7 @@ class ChargerNotifier:
             and self._person_stop_holds()
         ):
             _LOGGER.debug("SpotNav charger %s: %s not told under a person's Stop", self._entry_id, event)
+            self._note(now, event, attributes, "held_person_stop")
             return
         if self._push is not None:
             # The paired app's wake-up, with its own events and limits, whatever phones are chosen here.
@@ -957,6 +965,7 @@ class ChargerNotifier:
                 self._remember_plan(fingerprint)
         targets = self._companion(event)
         if not targets:
+            self._note(now, event, attributes, "no_phone")
             return
         # Giving up on a charger under a person's Stop is its own kind of trouble: a missed window told a
         # moment before does not silence it.
@@ -968,11 +977,13 @@ class ChargerNotifier:
         last = self._last_sent.get(repeat_key)
         if last is not None and (now - last).total_seconds() < REPEAT_S:
             _LOGGER.debug("SpotNav charger %s: %s not notified again so soon", self._entry_id, event)
+            self._note(now, event, attributes, "held_repeat")
             return
         while self._sent_times and (now - self._sent_times[0]).total_seconds() >= 3600:
             self._sent_times.popleft()
         if len(self._sent_times) >= HOURLY_LIMIT:
             _LOGGER.debug("SpotNav charger %s: hourly notification limit reached", self._entry_id)
+            self._note(now, event, attributes, "held_hourly_limit")
             return
         self._last_sent[repeat_key] = now
         self._sent_times.append(now)
@@ -981,8 +992,19 @@ class ChargerNotifier:
             event, self._name(), self._facts_for(event, attributes), language_of(self._hass.config.language)
         )
         payload = self._payload(event, title, message, self._url())
+        noted = self._note(now, event, attributes, SENT, len(targets))
         for target in targets:
-            entry_task(self._hass, self._entry_id, self._async_send(target, payload), "spotnav notification")
+            entry_task(
+                self._hass, self._entry_id, self._async_send(target, payload, noted), "spotnav notification"
+            )
+
+    def _note(
+        self, now: datetime, event: str, attributes: dict[str, Any], outcome: str, phones: int = 0
+    ) -> int:
+        """Keep the attempt for the debug report (`notice_log.py`), and save it with the notifier's record."""
+        noted = self.notices.note(now, event, attributes, outcome, phones)
+        self._save_plan()
+        return noted
 
     def _companion(self, event: str) -> tuple[str, ...]:
         """The Companion services of the phones that hear `event` from this charger by that route (`phone_store.py`):
@@ -1280,11 +1302,14 @@ class ChargerNotifier:
             self._push.async_question(now)
         targets = self._companion(EVENT_VEHICLE_IDENTIFY)
         if not targets:
+            self._note(now, EVENT_VEHICLE_IDENTIFY, {}, "no_phone")
             return ()
         if not self._within_hourly_limit(now):
             _LOGGER.debug("SpotNav charger %s: hourly notification limit reached", self._entry_id)
+            self._note(now, EVENT_VEHICLE_IDENTIFY, {}, "held_hourly_limit")
             return ()
         self._sent_times.append(now)
+        noted = self._note(now, EVENT_VEHICLE_IDENTIFY, {}, SENT, len(targets))
         language = language_of(self._hass.config.language)
         data = self._identify_data(tag)
         actions: list[dict[str, Any]] = [{"action": action, "title": title} for action, title in choices]
@@ -1293,7 +1318,7 @@ class ChargerNotifier:
         title, message = compose(EVENT_VEHICLE_IDENTIFY, self._name(), {}, language)
         payload = {"title": title, "message": message, "data": {**data, "actions": actions}}
         for target in targets:
-            entry_task(self._hass, self._entry_id, self._async_send(target, payload), "spotnav notification")
+            entry_task(self._hass, self._entry_id, self._async_send(target, payload, noted), "spotnav notification")
         return targets
 
     def vehicle_question_settled(self) -> None:
@@ -1350,11 +1375,14 @@ class ChargerNotifier:
                 sent.append(target)
         return sent
 
-    async def _async_send(self, target: str, payload: dict[str, Any]) -> bool:
+    async def _async_send(self, target: str, payload: dict[str, Any], noted: int | None = None) -> bool:
         try:
             await self._hass.services.async_call(NOTIFY_DOMAIN, target, payload, blocking=True)
         except Exception as err:  # noqa: BLE001 - a phone that cannot be reached must not stop the charger
             _LOGGER.warning("SpotNav could not notify %s: %s", target, type(err).__name__)
+            if noted is not None:
+                self.notices.failed(noted)
+                self._save_plan()
             return False
         return True
 
