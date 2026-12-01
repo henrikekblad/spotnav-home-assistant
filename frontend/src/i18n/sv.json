@@ -2336,6 +2336,7 @@
   "house.earn.total": "Intäkt {amount}",
   "house.earn.none": "Ingen besparing att visa för perioden ännu.",
   "house.earn.noneShown": "Ingen del vald.",
+  "house.earn.noSum": "Summan för det som visas är inte klar än.",
   "house.earn.parts": "Delar som visas",
   "house.earn.label": "Intäkt per del",
   "house.earn.part.battery": "Arbitrage (batteri)",

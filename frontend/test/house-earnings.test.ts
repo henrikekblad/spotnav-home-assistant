@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HOUSE_CARD_ELEMENT, SpotnavHouseCard } from "../src/house-card";
-import { bucketPart, earnBars, earnKey, earnLegend, earnNotes, earnParts, earnTotal, partTotal, readEarnHidden, writeEarnHidden } from "../src/house-earnings";
+import { bucketPart, earnBars, earnKey, earnLegend, earnNotes, earnParts, earnShown, earnTotal, partTotal, readEarnHidden, writeEarnHidden } from "../src/house-earnings";
 import { decodeHouseHistory, type HouseHistory } from "../src/house-history";
 import { decodeHouse, type HouseAnswer } from "../src/house-model";
 import { houseBody, type HouseTabsData, type HouseUi } from "../src/house-view";
@@ -242,6 +242,14 @@ describe("the tab", () => {
     expect(none.querySelector("[data-line='earn-total']")?.textContent).toBe("Ingen del vald.");
     expect(none.querySelector("[data-part='earn-bars']")).toBeNull();
     expect(none.querySelectorAll("button[data-legend]")).toHaveLength(4);
+    // Today: the battery's hours are drawn but its sum is counted tonight. With the car hidden, a part is still
+    // shown: the headline says the sum is not ready, not that no part is chosen.
+    const today = { ...month, own_control: null };
+    expect(earnShown(today, new Set(["heat", "car", "would"]))).toBe(true);
+    expect(earnTotal(today, new Set(["heat", "car", "would"]))).toBeNull();
+    const pending = render(today, { earnHidden: ["heat", "car", "would"] });
+    expect(pending.querySelector("[data-line='earn-total']")?.textContent).toBe("Summan för det som visas är inte klar än.");
+    expect(earnShown(today, new Set(["own", "heat", "car", "would"]))).toBe(false);
   });
 
   it("shows a day by the hour: the plan's figure in words, the car's hour and the heat's whole-day estimate said", () => {

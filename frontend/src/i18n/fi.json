@@ -2336,6 +2336,7 @@
   "house.earn.total": "Tuotto {amount}",
   "house.earn.none": "Tältä jaksolta ei ole vielä säästöä näytettäväksi.",
   "house.earn.noneShown": "Yhtään osaa ei ole valittu.",
+  "house.earn.noSum": "Näytettyjen osien summa ei ole vielä valmis.",
   "house.earn.parts": "Näytettävät osat",
   "house.earn.label": "Tuotto osittain",
   "house.earn.part.battery": "Arbitraasi (akku)",

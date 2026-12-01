@@ -2336,6 +2336,7 @@
   "house.earn.total": "Opbrengst {amount}",
   "house.earn.none": "Nog geen besparing om te tonen voor deze periode.",
   "house.earn.noneShown": "Geen onderdeel gekozen.",
+  "house.earn.noSum": "De som van wat getoond wordt is nog niet klaar.",
   "house.earn.parts": "Getoonde onderdelen",
   "house.earn.label": "Opbrengst per onderdeel",
   "house.earn.part.battery": "Arbitrage (batterij)",

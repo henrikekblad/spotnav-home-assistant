@@ -2336,6 +2336,7 @@
   "house.earn.total": "Indtægt {amount}",
   "house.earn.none": "Ingen besparelse at vise for perioden endnu.",
   "house.earn.noneShown": "Ingen del valgt.",
+  "house.earn.noSum": "Summen for det viste er ikke klar endnu.",
   "house.earn.parts": "Dele der vises",
   "house.earn.label": "Indtægt pr. del",
   "house.earn.part.battery": "Arbitrage (batteri)",

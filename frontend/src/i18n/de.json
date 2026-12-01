@@ -2336,6 +2336,7 @@
   "house.earn.total": "Ertrag {amount}",
   "house.earn.none": "Für diesen Zeitraum gibt es noch keine Ersparnis.",
   "house.earn.noneShown": "Kein Teil gewählt.",
+  "house.earn.noSum": "Die Summe für das Angezeigte ist noch nicht fertig.",
   "house.earn.parts": "Angezeigte Teile",
   "house.earn.label": "Ertrag je Teil",
   "house.earn.part.battery": "Arbitrage (Batterie)",

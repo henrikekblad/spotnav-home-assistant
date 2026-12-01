@@ -2336,6 +2336,7 @@
   "house.earn.total": "Ingresos {amount}",
   "house.earn.none": "Aún no hay ahorro que mostrar para este periodo.",
   "house.earn.noneShown": "Ninguna parte elegida.",
+  "house.earn.noSum": "La suma de lo que se muestra aún no está lista.",
   "house.earn.parts": "Partes mostradas",
   "house.earn.label": "Ingresos por parte",
   "house.earn.part.battery": "Arbitraje (batería)",
