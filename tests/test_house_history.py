@@ -519,56 +519,47 @@ def test_the_period_counts_the_days_spotnav_controlled_the_car() -> None:
     assert house_history(month_inputs(savings=none))["saving"]["car_controlled_days"] == 0
 
 
-#: The fixture's review saves 400 öre a day against no battery (`review`'s `no_battery_cost`).
-DAY_BATTERY_SAVING = 400.0
-
-
 def test_own_control_days_say_what_the_battery_saved_and_what_the_plan_would_have() -> None:
-    """The fixture's battery runs under its own control from the 10th (share 0): each reviewed such day's saving
-    against no battery is the battery's own, and the plan's figure adds what its day would have cost less (100 öre)."""
+    """The fixture's battery runs under its own control from the 10th (share 0): each reviewed such day has the Day by
+    day table's two figures against no battery, what was left at midnight counted."""
     month = house_history(month_inputs())
     by_key = {bucket["key"]: bucket for bucket in month["buckets"]}
-    assert by_key["2026-11-12"]["own_battery"] == pytest.approx(DAY_BATTERY_SAVING)
-    assert by_key["2026-11-12"]["would_battery"] == pytest.approx(DAY_BATTERY_SAVING + 100.0)
+    rows = {row["date"]: row for row in month["review"]["by_day"] if row["date"] >= "2026-11-10"}
+    assert len(rows) == 6 and rows["2026-11-12"]["real_vs_none"] == pytest.approx(880.0)
+    for day, row in rows.items():
+        assert by_key[day]["own_battery"] == pytest.approx(row["real_vs_none"])
+        assert by_key[day]["would_battery"] == pytest.approx(row["plan_vs_none"])
     # The 16th (today) has no review yet: no figure, as for its `battery_saving`.
     assert by_key["2026-11-16"]["own_battery"] is None and by_key["2026-11-16"]["would_battery"] is None
     assert by_key["2026-11-16"]["battery_saving"] is None
     # Before the 10th nothing says who controlled the battery (no saving for the day): neither figure.
     assert by_key["2026-11-05"]["own_battery"] is None and by_key["2026-11-05"]["would_battery"] is None
+    earned, would = (sum(row[name] for row in rows.values()) for name in ("real_vs_none", "plan_vs_none"))
     assert month["own_control"] == {
-        "earned": pytest.approx(6 * DAY_BATTERY_SAVING),
-        "would": pytest.approx(6 * (DAY_BATTERY_SAVING + 100.0)),
+        "earned": pytest.approx(earned),
+        "would": pytest.approx(would),
         "days": 6,
         "would_days": 6,
     }
     year = house_history(month_inputs(period=period_of(PERIOD_YEAR, date(2026, 11, 1))))
     november = {bucket["key"]: bucket for bucket in year["buckets"]}["2026-11"]
-    assert november["own_battery"] == pytest.approx(6 * DAY_BATTERY_SAVING)
-    assert november["would_battery"] == pytest.approx(6 * DAY_BATTERY_SAVING + 600.0)
-    # A plan that would have done worse is kept below the battery's own figure.
-    worse = house_history(month_inputs(reviews=[review(date(2026, 11, 12), plan=Run(3200.0, 40.0))]))
-    assert {b["key"]: b for b in worse["buckets"]}["2026-11-12"]["would_battery"] == pytest.approx(DAY_BATTERY_SAVING - 200.0)
+    assert november["own_battery"] == pytest.approx(earned) and november["would_battery"] == pytest.approx(would)
+    # Before the perfect plan is worked out the review's own runs give both; a worse plan stays below the battery's own.
+    worse = house_history(month_inputs(reviews=[review(date(2026, 11, 12), plan=Run(3200.0, 40.0), modes={})]))
+    bucket = {b["key"]: b for b in worse["buckets"]}["2026-11-12"]
+    assert bucket["own_battery"] == pytest.approx(400.0) and bucket["would_battery"] == pytest.approx(200.0)
 
 
-def test_own_control_is_the_battery_saved_line_over_the_same_days_not_the_arbitrage() -> None:
-    """A month under the battery's own control, with the inverter's standing use eating into the trade: the reviewed
-    days' saving against no battery is below their arbitrage, and Intäkt's own part is "batteriet sparade" over the
-    same days; an unreviewed day counts in neither."""
-    standby = 4.8 * 60.0  # ~200 W all day at 60 öre/kWh, in the actual day's cost
-    reviews = [review(date(2026, 11, day), actual=Run(3000.0 + standby, 40.0)) for day in range(10, 14)]
-    savings = {date(2026, 11, day): DaySaving(battery_share=0.0) for day in range(10, 17)}
-    month = house_history(month_inputs(reviews=reviews, savings=savings))
-    saved = month["review"]["battery_saving"]
-    assert saved == pytest.approx(4 * (400.0 - standby)) and month["review"]["battery_days"] == 4
-    assert month["own_control"]["earned"] == pytest.approx(saved)
-    assert month["own_control"]["days"] == month["review"]["battery_days"]
-    # Below the battery's trade over the same days, and the unreviewed 14th to 16th add nothing.
-    assert month["own_control"]["earned"] < 4 * DAY_ARBITRAGE
+def test_a_late_charge_for_the_next_day_is_neither_a_loss_nor_twice_the_gain() -> None:
+    """The battery fills before midnight and empties the day after: what was left at midnight is counted on both days,
+    while "batteriet sparade" follows the bill. Over the two days, at one end value, the sums agree."""
+    filled = review(date(2026, 11, 12), start_soc_pct=0.0, no_battery_cost=3400.0, actual=Run(4600.0, 50.0))
+    emptied = review(date(2026, 11, 13), start_soc_pct=50.0, no_battery_cost=3400.0, actual=Run(600.0, 0.0))
+    month = house_history(month_inputs(reviews=[filled, emptied]))
     by_key = {bucket["key"]: bucket for bucket in month["buckets"]}
-    assert all(by_key[f"2026-11-{day}"]["own_battery"] is None for day in (14, 15, 16))
-    own = [bucket["own_battery"] for bucket in month["buckets"] if bucket["own_battery"] is not None]
-    assert sum(own) == pytest.approx(saved)
-    assert all(bucket["own_battery"] == bucket["battery_saving"] for bucket in month["buckets"] if bucket["own_battery"] is not None)
+    assert [by_key[day]["battery_saving"] for day in ("2026-11-12", "2026-11-13")] == [pytest.approx(-1200.0), pytest.approx(2800.0)]
+    assert [by_key[day]["own_battery"] for day in ("2026-11-12", "2026-11-13")] == [pytest.approx(1200.0), pytest.approx(400.0)]
+    assert month["own_control"]["earned"] == pytest.approx(month["review"]["battery_saving"])
 
 
 def test_controlled_days_have_no_own_control_and_a_mixed_day_splits_by_its_share() -> None:
@@ -579,8 +570,8 @@ def test_controlled_days_have_no_own_control_and_a_mixed_day_splits_by_its_share
     month = house_history(month_inputs(savings=savings))
     by_key = {bucket["key"]: bucket for bucket in month["buckets"]}
     assert by_key["2026-11-12"]["own_battery"] is None and by_key["2026-11-12"]["would_battery"] is None
-    assert by_key["2026-11-13"]["own_battery"] == pytest.approx(DAY_BATTERY_SAVING * 0.75)
-    assert by_key["2026-11-13"]["would_battery"] == pytest.approx((DAY_BATTERY_SAVING + 100.0) * 0.75)
+    assert by_key["2026-11-13"]["own_battery"] == pytest.approx(895.0 * 0.75)
+    assert by_key["2026-11-13"]["would_battery"] == pytest.approx(820.0 * 0.75)
     # SpotNav's part of the mixed day stays the arbitrage in its share.
     assert by_key["2026-11-13"]["saving_battery"] == pytest.approx(DAY_ARBITRAGE * 0.25)
     assert month["own_control"]["days"] == 1
@@ -601,10 +592,10 @@ def test_a_days_hours_have_the_battery_and_the_car_parts_and_the_heat_stays_a_da
     assert all(bucket["saving_heat"] is None and bucket["would_battery"] is None for bucket in answer["buckets"])
     # The period's sums hold the heat too; the review's day gives the plan's figure for the whole day.
     assert answer["saving"]["heat"] == pytest.approx(60.0) and answer["saving"]["total"] == pytest.approx(DAY_ARBITRAGE * 0.5 + 340.0)
-    # The day's own part is the review's saving against no battery in the own share; its hours stay the trade.
+    # The day's own part is its saving against no battery, midnight's energy counted, in the own share; its hours stay the trade.
     assert answer["own_control"] == {
-        "earned": pytest.approx(DAY_BATTERY_SAVING * 0.5),
-        "would": pytest.approx((DAY_BATTERY_SAVING + 100.0) * 0.5),
+        "earned": pytest.approx(895.0 * 0.5),
+        "would": pytest.approx(820.0 * 0.5),
         "days": 1,
         "would_days": 1,
     }

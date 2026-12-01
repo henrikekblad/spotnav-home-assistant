@@ -276,15 +276,18 @@ today is offered, and nothing more than ten years back. The period stays chosen 
   days and daily ones 400; an older day shows its sums and says so.
   **Before SpotNav controls the battery** (in test, or while the battery's own optimiser runs it) the battery's part is
   *Battery, own control*: what the battery saved on its own against the same day with no battery, from each night's
-  review (counted in the headline, it is money the house got). It is the same measure as *the battery saved* in the
-  period's line and under Money, with the inverter's standing use and the battery's losses in it, so over the same
-  days the two agree; it is not the battery's arbitrage, which counts before losses and is higher. Only reviewed days
+  review (counted in the headline). What was left in the battery at midnight is counted, as in the Day by day table, so a
+  day that charges late in the evening does not read as a loss, nor the next one as twice its gain. *The battery
+  saved* in the period's line and under Money leaves that out, since it follows the bill, so the two can differ: a note
+  says so. The inverter's standing use and the battery's losses are in both. Only reviewed days
   count: a month or a year says over how many ("(15 d)"), and a day not reviewed yet (today, say) has no bar for it.
-  Beside it, hatched, *SpotNav would have saved*: the same days as SpotNav's plan would have run them (the battery's own
-  saving plus what the review says the plan's day would have cost less, or more). So the two can be compared before
+  Beside it, hatched, *SpotNav would have saved*: the same days as SpotNav's plan would have run them (against
+  no battery, with what was left at midnight counted). So the two can be compared before
   control is turned on. The would-be figure is never in the headline, and a single day has it in words under the
   bars. A single day's hours cannot have a saving (the review is per day), so its hourly bars show the battery's
-  trade before losses, while the day's total is the saving against no battery; a note under the chart says so.
+  trade: what the energy it gave back was worth, less what that energy cost. The losses are in that cost and are
+  carried by what is still stored, so the last hours of a discharge can be negative. The day's total is the saving
+  against no battery; a note under the chart says so.
   **Sun**, on a site where the battery's nightly reviews value the sun: the sun's energy the house used, at the price
   then, plus what was sold. It is the same figure as *The sun saved* in the details' Money section, from the same
   reviews, so the two always agree. It is not something SpotNav did and is never part of *SpotNav saved*, but it is

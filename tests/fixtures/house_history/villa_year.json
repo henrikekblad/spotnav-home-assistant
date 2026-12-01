@@ -286,7 +286,7 @@
       "heat": 290.2,
       "house": 131.6,
       "key": "2026-11",
-      "own_battery": 2400.0,
+      "own_battery": 5325.0,
       "periods": 374,
       "saving": 2080.0,
       "saving_battery": null,
@@ -296,7 +296,7 @@
       "solar": 96.0,
       "sun_gave": 9100.0,
       "use": 421.8,
-      "would_battery": 3000.0
+      "would_battery": 4920.0
     },
     {
       "arbitrage": null,
@@ -465,8 +465,8 @@
   },
   "own_control": {
     "days": 6,
-    "earned": 2400.0,
-    "would": 3000.0,
+    "earned": 5325.0,
+    "would": 4920.0,
     "would_days": 6
   },
   "period": "year",

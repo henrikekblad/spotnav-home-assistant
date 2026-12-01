@@ -7,10 +7,10 @@
 //   drawn. Which are hidden is remembered per card in this browser, guarded like the chart preferences.
 // * Before SpotNav controls the battery (test, or the battery's own optimiser), the battery has two parts of its own
 //   in place of SpotNav's: what the battery's own control saved against no battery (`own`, the nightly review's,
-//   the same measure as "batteriet sparade", over the reviewed days with their count; counted in the headline: it is
-//   money the house got) and, beside it in a lane of its own and hatched, what SpotNav's plan would have saved on the
+//   with what was left at midnight counted, unlike "batteriet sparade", over the reviewed days with their count;
+//   counted in the headline) and, beside it in a lane of its own and hatched, what SpotNav's plan would have saved on the
 //   same days (`would`, never in the headline: nothing was done). Both are a whole day's, so a day's hours have the
-//   battery's trade before losses as bars, the day's total is the saving, and a note says so.
+//   battery's trade as bars, the day's total is the saving, and a note says so.
 // * Where the nightly reviews value the sun, the sun has a part of its own (`sun`): the same figure as Details → Money's
 //   (each reviewed day's `sun_value`: the sun's energy the house used at the price then, plus what was sold). It is
 //   money the house got, so it is in the headline, but it is not SpotNav's doing. On a battery site it is a whole
