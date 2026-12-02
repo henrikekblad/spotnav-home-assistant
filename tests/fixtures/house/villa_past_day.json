@@ -128,6 +128,7 @@
         ]
       ]
     },
+    "size_learning": null,
     "soc_pct": 48.3,
     "soc_review": {
       "big_under_share": 0.0,

@@ -476,6 +476,16 @@ describe("Now", () => {
     expect(planSentence("en", free, NOW)).toMatch(/^Only testing so far · SpotNav would cover the house and store the sun until 18:00/);
     expect(planSentence("sv", { ...answer, battery: { ...answer.battery!, status: "waiting" } }, NOW)).toBe(translate("sv", "house.saving.waiting"));
     expect(planSentence("sv", house("house_learning.json"), NOW)).toBeNull();
+    const noPlan = (reason: string | null, size_learning: { runs: number; needed: number } | null = null) =>
+      planSentence("sv", { ...answer, battery: { ...answer.battery!, status: "no_plan", reason, size_learning } }, NOW);
+    expect(noPlan("no_capacity", { runs: 1, needed: 3 })).toBe(
+      "Ingen batteriplan än: SpotNav lär sig batteriets storlek av hur laddnivån rör sig när det laddar och laddar ur (1 av 3 körningar på minst 20 %).",
+    );
+    expect(noPlan("no_capacity")).toBe(translate("sv", "house.noPlan.no_capacity"));
+    expect(noPlan("no_prices")).toBe(translate("sv", "house.noPlan.no_prices"));
+    expect(noPlan("invalid_input:slots")).toBe(translate("sv", "house.noPlan.failed"));
+    expect(noPlan("something_new")).toBe("Ingen batteriplan just nu.");
+    expect(noPlan(null)).toBe("Ingen batteriplan just nu.");
     expect(render(controlled, { tab: "now" }, {}, "sv").querySelector("[data-line='plan']")?.textContent).toMatch(/^Batteriet täcker huset/);
   });
 });

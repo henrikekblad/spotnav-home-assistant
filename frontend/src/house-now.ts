@@ -37,7 +37,7 @@
 
 import { clock, dayCue, formatFixed, formatNumber, kwhText, type FormatContext } from "./format";
 import { element } from "./dom";
-import { HOUSE_NOW_API_VERSION, ownOptimiser, type EnergyFlow, type HouseAnswer } from "./house-model";
+import { HOUSE_NOW_API_VERSION, ownOptimiser, type BatteryView, type EnergyFlow, type HouseAnswer } from "./house-model";
 import { translate, type Language, type TranslationKey } from "./i18n";
 import { record, text, numberOrNull, flag, textOrNull } from "./decode-primitives";
 
@@ -166,14 +166,41 @@ function when(ctx: FormatContext, nowMs: number, instantMs: number): string {
   return same ? clock(ctx, instantMs) : `${dayCue(ctx, instantMs)} ${clock(ctx, instantMs)}`;
 }
 
+/** Why the plan has no plan, by the backend's reason (`battery/plan_shadow.py` `NO_*`, `invalid_input:<code>`). */
+const NO_PLAN_REASONS: Readonly<Record<string, TranslationKey>> = {
+  no_soc: "house.noPlan.no_soc",
+  no_capacity: "house.noPlan.no_capacity",
+  no_rated_power: "house.noPlan.no_rated_power",
+  no_prices: "house.noPlan.no_prices",
+  no_fees: "house.noPlan.no_fees",
+  no_house_forecast: "house.noPlan.no_house_forecast",
+  failed: "house.noPlan.failed",
+};
+
+/** The line for a battery without a plan: its reason, with the runs learnt while the size is learnt. */
+export function noPlanSentence(language: Language, battery: BatteryView): string {
+  const reason = battery.reason ?? "";
+  if (reason === "no_capacity" && battery.size_learning !== null) {
+    return translate(language, "house.noPlan.no_capacity_runs", {
+      runs: String(Math.min(battery.size_learning.runs, battery.size_learning.needed)),
+      needed: String(battery.size_learning.needed),
+    });
+  }
+  const key = reason.startsWith("invalid_input:") ? "house.noPlan.failed" : NO_PLAN_REASONS[reason];
+  return translate(language, key ?? "house.saving.noPlan");
+}
+
 /** The Now tab's sentence (see the module); `null` without a battery. */
 export function planSentence(language: Language, answer: HouseAnswer, nowMs: number): string | null {
   const battery = answer.battery;
   if (battery === null) {
     return null;
   }
-  if (battery.status === "waiting" || battery.status === "no_plan") {
-    return translate(language, battery.status === "waiting" ? "house.saving.waiting" : "house.saving.noPlan");
+  if (battery.status === "waiting") {
+    return translate(language, "house.saving.waiting");
+  }
+  if (battery.status === "no_plan") {
+    return noPlanSentence(language, battery);
   }
   const runs = planRuns(answer, nowMs);
   const controlling = battery.control === "on";
