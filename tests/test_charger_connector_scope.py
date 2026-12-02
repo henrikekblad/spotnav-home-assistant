@@ -169,3 +169,50 @@ async def test_currents_a_person_chose_or_the_controls_own_are_left_alone(hass: 
     assert own_connector_currents(hass, {**charger.data, CONF_CHARGER_CURRENT_ENTITIES: mixed}) is None
     # A charger set up from plain entities is never touched.
     assert own_connector_currents(hass, {**charger.data, "mode": "entities"}) is None
+
+
+#: The socket (connector 2) registers all its entities, its enable switch included, before the Type 2 cable.
+SOCKET_FIRST = Shape(
+    "chargeamps",
+    "HALO8",
+    (
+        _e("switch", "chargeamps_HALO8_2_enable", "enable", "off"),
+        _e("number", "chargeamps_HALO8_2_max_current", "max_current", "10", NUMBER_A),
+        _e("sensor", "chargeamps_HALO8_2_status", "status", "Available"),
+        _e("sensor", "chargeamps_HALO8_2_l1_current", "l1_current", "0", AMPS),
+        _e("sensor", "chargeamps_HALO8_2_l2_current", "l2_current", "0", AMPS),
+        _e("sensor", "chargeamps_HALO8_2_l3_current", "l3_current", "0", AMPS),
+        _e("switch", "chargeamps_HALO8_1_enable", "enable", "on"),
+        _e("number", "chargeamps_HALO8_1_max_current", "max_current", "16", NUMBER_A),
+        _e("sensor", "chargeamps_HALO8_1_status", "status", "Charging"),
+        _e("sensor", "chargeamps_HALO8_1_l1_current", "l1_current", "10", AMPS),
+        _e("sensor", "chargeamps_HALO8_1_l2_current", "l2_current", "10", AMPS),
+        _e("sensor", "chargeamps_HALO8_1_l3_current", "l3_current", "10", AMPS),
+    ),
+    {},
+)
+
+
+async def test_detection_suggests_connector_one_whatever_registered_first(hass: HomeAssistant) -> None:
+    ids = register_shape(hass, SOCKET_FIRST)
+    found = detect_charger(hass, ids["device_id"])
+    assert found is not None and found.charge_control is not None
+    assert _uid(hass, found.charge_control) == "chargeamps_HALO8_1_enable"
+    assert found.current_limit is not None and _uid(hass, found.current_limit) == "chargeamps_HALO8_1_max_current"
+    assert found.charging_state is not None
+    assert _uid(hass, found.charging_state["entity_id"]) == "chargeamps_HALO8_1_status"
+    assert [_uid(hass, e) for e in found.current_entities] == [
+        "chargeamps_HALO8_1_l1_current",
+        "chargeamps_HALO8_1_l2_current",
+        "chargeamps_HALO8_1_l3_current",
+    ]
+
+
+def test_a_connector_number_is_read_only_from_a_numbered_scope() -> None:
+    from custom_components.spotnav.execution.charger_entities import connector_number
+
+    profile = profile_for("chargeamps")
+    assert profile is not None
+    assert connector_number("chargeamps_HALO8_1_enable", profile) == 1
+    assert connector_number("chargeamps_HALO8_2_enable", profile) == 2
+    assert connector_number("chargeamps_HALO8_enable", profile) is None
