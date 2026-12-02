@@ -8,6 +8,7 @@ write that would end a conflict, and `api/own_mode.py` makes it when a person as
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -193,6 +194,31 @@ class EntityMatcher:
     def first(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         matches = self.find(domain, keys)
         return matches[0] if matches else None
+
+    def first_connector(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
+        """`first`, but of a charge point's lowest-numbered connector where its matches are on numbered connectors:
+        the charge control detection suggests. A HALO's connector 1 is its Type 2 cable, 2 the socket that charges no
+        car; registration order says nothing about which comes first. Enabled ones still before disabled ones, and
+        matches not all on numbered connectors keep `first`'s order."""
+        matches = self.find(domain, keys)
+        if len(matches) < 2:
+            return matches[0] if matches else None
+        numbers = [connector_number(entry.unique_id, self.profile) for entry in matches]
+        if any(number is None for number in numbers) or len(set(numbers)) < 2:
+            return matches[0]
+        ranked = sorted(
+            range(len(matches)),
+            key=lambda i: (0 if matches[i].disabled_by is None else 1, numbers[i], i),
+        )
+        return matches[ranked[0]]
+
+
+def connector_number(unique_id: str | None, profile: PlatformProfile) -> int | None:
+    """The connector number a control entity's unique id ends its scope with (`1` of `chargeamps_<cp>_1_enable`), or
+    `None` (`unique_id_scope`)."""
+    scope = unique_id_scope(unique_id, profile)
+    match = None if scope is None else re.search(r"(?:^|[_\-.:])(\d{1,2})[_\-.:]$", scope)
+    return None if match is None else int(match.group(1))
 
 
 def option_for(options: list[str], wanted: tuple[str, ...]) -> str | None:

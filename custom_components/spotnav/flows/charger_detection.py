@@ -174,7 +174,7 @@ def _detect_start_stop(
         found.notes.append("no_start_stop")
         return
     if rule.kind in (PATH_SWITCH, PATH_SWITCH_BUDGET, PATH_SWITCH_ASSUMED):
-        entry = matcher.first("switch", rule.keys)
+        entry = matcher.first_connector("switch", rule.keys)
         if entry is None:
             found.notes.append("no_charge_switch")
             return
@@ -184,7 +184,7 @@ def _detect_start_stop(
             found.disabled_useful.append(entry.entity_id)
         return
     if rule.kind in (PATH_SELECT, PATH_SELECT_RESTORE, PATH_SELECT_APPROVE):
-        entry = matcher.first("select", rule.keys)
+        entry = matcher.first_connector("select", rule.keys)
         if entry is None:
             found.notes.append("no_charge_select")
             return
@@ -205,8 +205,8 @@ def _detect_start_stop(
         }
         return
     if rule.kind in (PATH_BUTTONS, PATH_BUTTONS_TOGGLE):
-        start_entry = matcher.first("button", rule.start_keys)
-        stop_entry = matcher.first("button", rule.stop_keys)
+        start_entry = matcher.first_connector("button", rule.start_keys)
+        stop_entry = matcher.first_connector("button", rule.stop_keys)
         if start_entry is None or stop_entry is None:
             found.notes.append("no_button_pair")
             return
@@ -220,8 +220,8 @@ def _detect_start_stop(
     if rule.kind == PATH_NUMBER_PAUSE:
         # A pause is 0 A written to the current number, so the number is part of the path; the start
         # button (pressed only while the charger waits for authorization) is the charge control.
-        number = matcher.first("number", rule.keys)
-        start_entry = matcher.first("button", rule.start_keys)
+        number = matcher.first_connector("number", rule.keys)
+        start_entry = matcher.first_connector("button", rule.start_keys)
         if number is None or start_entry is None:
             found.notes.append("no_number_pause_pair")
             return
@@ -234,7 +234,7 @@ def _detect_start_stop(
         return
     if rule.kind == PATH_EASEE:
         # No entity starts an Easee; the status sensor identifies the charger and is watched.
-        status = matcher.first("sensor", matcher.profile.status_keys)
+        status = matcher.first_connector("sensor", matcher.profile.status_keys)
         found.charge_control = status.entity_id if status is not None else None
         found.control_path = {"kind": PATH_EASEE, "device_id": found.device_id}
         if status is None:
