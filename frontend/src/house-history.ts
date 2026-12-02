@@ -183,6 +183,9 @@ export interface HouseReview {
   by_month: HouseReviewMonth[] | null;
   /** The period's days against their perfect plans (`site/perfect_view.py`); `null` without one. */
   perfect: PerfectFigures | null;
+  /** For a day: the same over the reviewed days of the week ending with it (a day's share swings with the next day's
+   * prices); `null` otherwise, with fewer than two such days, and from an older backend. */
+  perfect_recent: PerfectFigures | null;
 }
 
 export interface ForecastError {
@@ -398,6 +401,7 @@ function review(value: unknown): HouseReview | null {
           })
         : null,
     perfect: "perfect" in source ? decodePerfect(source.perfect) : null,
+    perfect_recent: "perfect_recent" in source ? decodePerfect(source.perfect_recent) : null,
   };
 }
 
@@ -781,7 +785,17 @@ function perfectSection(input: HouseHistoryInput, answer: HouseHistory): HTMLEle
   }
   const { doc, language } = input;
   const ownName = realName(input, answer);
-  const block = section(doc, translate(language, "perfect.headingPeriod"), "perfect");
+  // A day's share swings with what the next day's prices make of the energy left at midnight: the week up to it first.
+  const recent = answer.period === "day" ? reviewed.perfect_recent : null;
+  const withRecent = recent !== null && hasPerfect(recent) && !onlyPartial(recent) && recent.days > perfect.days;
+  const block = section(
+    doc,
+    translate(language, withRecent ? "perfect.headingDay" : "perfect.headingPeriod"),
+    "perfect",
+  );
+  if (withRecent) {
+    block.append(recentPerfect(doc, language, recent, ownName, reviewed.mode, answer.money));
+  }
   // No headline: the rows below give every way's share, and repeating two of them above was noise.
   block.append(perfectRows(doc, language, perfect, ownName, reviewed.mode, answer.money));
   // The figures first, then every word about them together.
@@ -816,6 +830,26 @@ function perfectSection(input: HouseHistoryInput, answer: HouseHistory): HTMLEle
     block.append(temperature);
   }
   return block;
+}
+
+/** The week up to a day (`perfect_recent`): its rows under their own heading, the notes about its days, and why a
+ * single day swings; then the day's own block follows under "this day". */
+function recentPerfect(
+  doc: Document,
+  language: Language,
+  recent: PerfectFigures,
+  ownName: string,
+  mode: string | null,
+  money_: HouseHistory["money"],
+): HTMLElement {
+  const part = element(doc, "div");
+  part.dataset["part"] = "perfect-recent";
+  const heading = element(doc, "p", H.baseNote, translate(language, "perfect.headingRecent", { days: String(recent.days) }));
+  heading.dataset["line"] = "perfect-recent-heading";
+  part.append(heading, perfectRows(doc, language, recent, ownName, mode, money_));
+  part.append(...perfectNotes(doc, language, recent, ownName, false).filter((line) => line.dataset["line"] !== "perfect-explain"));
+  part.append(note(doc, translate(language, "perfect.recentNote"), "perfect-recent-note"));
+  return part;
 }
 
 /** Each forecast's mean error per hour over the period's reviewed days: the days said once in the note where every

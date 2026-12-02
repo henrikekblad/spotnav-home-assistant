@@ -86,8 +86,27 @@ def test_the_days_planned_under_the_best_rule_are_counted_and_the_need_is_passed
     older = review(date(2026, 11, 5), facit=facit_for(date(2026, 11, 5), 1000.0, 600.0, 900.0, 800.0))
     unmade = review(date(2026, 11, 6), modes_basis="best")  # no perfect plan yet: not among `days`
     block = perfect_block([best, mixed, older, unmade], "phase_hold")
-    assert block["days"] == 3 and block["best_days"] == 1 and block["best_needs"] == "phase_hold"
+    # Only the best day counts beside days under the old cap; the other two are named as left out.
+    assert block["days"] == 1 and block["best_days"] == 1 and block["older_days"] == 2
+    assert block["best_needs"] == "phase_hold"
     assert perfect_block([best], "accepted")["best_needs"] == "accepted"
     assert perfect_block([best])["best_needs"] is None
     assert perfect_block([best], "something")["best_needs"] is None
     assert perfect_block([older])["best_days"] == 0
+
+
+def test_beside_best_days_the_older_days_are_left_out_of_every_way_so_all_rows_cover_the_same_days() -> None:
+    # Two older days where SpotNav could not charge (its rows saved little) and the battery's own way did well, then
+    # one best day: every way is summed over the best day alone.
+    old_one = review(date(2026, 11, 20), facit=facit_for(date(2026, 11, 20), 1000.0, 900.0, 100.0, 100.0))
+    old_two = review(date(2026, 11, 21), facit=facit_for(date(2026, 11, 21), 1000.0, 900.0, 100.0, 100.0))
+    best = review(date(2026, 12, 1), facit=facit_for(date(2026, 12, 1), 1000.0, 900.0, 800.0, 700.0), modes_basis="best")
+    block = perfect_block([old_one, old_two, best])
+    assert block["days"] == 1 and block["older_days"] == 2 and block["best_days"] == 1
+    assert block["saving"] == 1000.0
+    assert block["shares"]["own"] == 90.0 and block["savings"]["own"] == 900.0
+    # All older: nothing is left out (there is nothing better to count), and best_days 0 says so.
+    every = perfect_block([old_one, old_two])
+    assert every["days"] == 2 and every["older_days"] == 0 and every["best_days"] == 0
+    # All best: nothing is left out either.
+    assert perfect_block([best])["older_days"] == 0

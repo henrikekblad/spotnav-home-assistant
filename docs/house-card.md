@@ -363,7 +363,14 @@ Under the bars one table has a block per way, and the perfect plan last: what it
 battery, its *cycles*, how often it *switched* between charging and discharging, and the kWh it charged *from the grid*
 and sold *to the grid*. A share stands on its bar only, the money and the work in the table only. The perfect plan is the
 best the battery could have done that day in hindsight, with the measured house, sun and car and the same battery,
-against the same day with no battery. The rules that keep it fair:
+against the same day with no battery. A single day's share swings with what the next day's prices make of the energy
+left at midnight (a battery that filled up looks good before a dearer day, poor before a cheaper one), so a past day's
+view shows the share over the week up to it first (*last 7 days*) and the day's own under it (*this day*). The rules
+that keep it fair:
+  * SpotNav's rows are worked out with the best possible settings for your battery. Days from before that (rc2 and
+    earlier, worked out under the limit the site had then) cannot be worked out again: where a period holds both,
+    every way is counted on the newer days only, so all rows cover the same days, and a note says how many older days
+    were left out. Where a period holds only older days, a note says SpotNav's rows may be too low.
   * Every way is measured against one perfect plan, under the most permissive rules any of them used, so none can
     beat it: where selling was possible that day (the battery's own control or a SpotNav mode sent at least 0.1 kWh
     from the battery to the grid; the sun's surplus and a meter's few watt-hours do not count) it is allowed to sell,

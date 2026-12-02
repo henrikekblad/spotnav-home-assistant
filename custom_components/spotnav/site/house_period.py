@@ -16,7 +16,7 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
                         real_vs_none, plan_vs_none, perfect_vs_none, controlled}],
               by_month: [{month, days, month_days, real_vs_none, plan_vs_none, perfect_vs_none, own_share,
                           share_note, controlled}] | null,
-              perfect: (`site/perfect_view.py`) | null} | null,
+              perfect: (`site/perfect_view.py`) | null, perfect_recent: (the same) | null} | null,
      forecast: {house, sun, sun_corrected, soc: {mae, days} | null},
      saving: {total, battery, car, heat, battery_days, car_days, heat_days, days, car_controlled_days} | null,
      own_control: {earned, would, days, would_days} | null,
@@ -69,7 +69,10 @@ the battery's reviewed days and the forecasts' daily reviews; nothing is read or
   known). A year has `by_month` too (`null` for a day or a month): the same three summed over each month's reviewed
   days (`days`, against `month_days`, the month's days before today), its share of the perfect plan over its whole
   days (`own_share`, `share_note` as a day's) and SpotNav's mean share of control. `perfect` the period's days against their perfect plans (`site/perfect_view.py`: the shares summed
-  over the period, where the day boundary washes out). `null` without a battery or with no reviewed day.
+  over the period, where the day boundary washes out); for a day also `perfect_recent`, the same over the reviewed days
+  of the `RECENT_DAYS` ending with it (`null` for a month or a year, or with fewer than two such days): a day's share
+  swings with what the next day's prices make of the energy left at midnight. `null` without a battery or with no
+  reviewed day.
 * **What SpotNav saved** (`saving`): the battery, the car and the heat each against its own counterfactual
   (`site/spotnav_saving.py`), per day summed over the period: `{total, battery, car, heat, battery_days, car_days,
   heat_days, days, car_controlled_days}` (each part over the days that have it, `days` the days with any part,
@@ -131,6 +134,8 @@ from .sun_value import BASIS_HOUR, SunDay, day_values, period_value, period_valu
 from .history_period import PERIOD_DAY, PERIOD_YEAR, Period, bucket_key, bucket_keys, local_date, midnight_utc, utc_bounds
 
 HOUSE_HISTORY_API_VERSION: Final = 1
+#: The days a day's view sums its comparison over beside its own (`review.perfect_recent`).
+RECENT_DAYS: Final = 7
 HISTORY_KEYS: Final = (
     "api_version",
     "site_id",
@@ -646,7 +651,24 @@ def review_block(inputs: HouseHistoryInputs) -> dict[str, Any] | None:
         "by_month": _by_month(inputs, reviews, today) if period.kind == PERIOD_YEAR else None,
         # The days against their perfect plans in hindsight (`site/perfect_view.py`).
         "perfect": perfect_block(reviews, inputs.best_needs),
+        # A day's share swings with what the next day's prices make of the energy left at midnight; the days around
+        # it say more: the same block over the reviewed days up to it (`RECENT_DAYS`), for a day only.
+        "perfect_recent": _recent_perfect(inputs) if period.kind == PERIOD_DAY else None,
     }
+
+
+def _recent_perfect(inputs: HouseHistoryInputs) -> dict[str, Any] | None:
+    """`perfect_block` over the reviewed days of the `RECENT_DAYS` ending with the period's day, one per day; `None`
+    with fewer than two of them (the day's own block says it all)."""
+    last = inputs.period.first
+    first = last - timedelta(days=RECENT_DAYS - 1)
+    unique: dict[date, DayReview] = {}
+    for review in sorted(inputs.reviews or (), key=lambda review: review.day):
+        if first <= review.day <= last:
+            unique[review.day] = review
+    if len(unique) < 2:
+        return None
+    return perfect_block(list(unique.values()), inputs.best_needs)
 
 
 def _controlled(inputs: HouseHistoryInputs, day: date) -> float | None:

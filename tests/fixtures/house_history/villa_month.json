@@ -1236,6 +1236,7 @@
       "clamped": [],
       "days": 9,
       "mode": "balanced",
+      "older_days": 0,
       "partial": 1,
       "provisional": 1,
       "rules": "max_profit",
@@ -1296,6 +1297,7 @@
         }
       }
     },
+    "perfect_recent": null,
     "period_days": 15,
     "plan_saving": 1950.0,
     "sun_days": 13,

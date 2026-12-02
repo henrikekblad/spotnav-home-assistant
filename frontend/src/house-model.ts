@@ -137,6 +137,9 @@ export interface PerfectFigures {
   /** What the site needs for control to charge that way: `phase_hold` (the plant's per-phase import limit) or
    * `accepted` (the HA-down risk accepted); `null` where it does already, and from an older backend. */
   best_needs: BestNeeds | null;
+  /** Whole days left out of every figure because their SpotNav rows ran under the site's old cap while other days of
+   * the period ran the best rule (they cannot be planned again); 0 from an older backend. */
+  older_days: number;
 }
 
 export const BEST_NEEDS = ["phase_hold", "accepted"] as const;
@@ -755,6 +758,7 @@ export function decodePerfect(value: unknown): PerfectFigures | null {
           },
     best_days: additive(source, "best_days", count, 0),
     best_needs: additive(source, "best_needs", bestNeeds, null),
+    older_days: additive(source, "older_days", count, 0),
   };
 }
 
