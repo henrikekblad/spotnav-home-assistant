@@ -34,6 +34,7 @@ from tests.test_house_view import facit_for
 from custom_components.spotnav.site.spotnav_saving import DaySaving
 from custom_components.spotnav.battery.stored_value import Flow
 from custom_components.spotnav.site.sun_value import BASIS_QUARTER, SunDay
+from custom_components.spotnav.site.perfect_view import perfect_block
 from custom_components.spotnav.site.house_period import (
     BUCKET_KEYS,
     HISTORY_KEYS,
@@ -725,3 +726,19 @@ def test_before_its_perfect_plan_a_days_spotnav_figure_is_its_mode_as_the_compar
     assert _day_against_none(day)["plan_vs_none"] == pytest.approx(3400.0 - 2700.0)
     # A day without the mode reviewed (it ran only part of the day) keeps the plan in force's figure.
     assert _day_against_none(replace(day, modes={}))["plan_vs_none"] == pytest.approx(3400.0 - 2950.0)
+
+
+def test_a_day_has_the_week_up_to_it_beside_its_own_comparison_and_a_month_has_none() -> None:
+    day = period_of(PERIOD_DAY, date(2026, 11, 12))
+    review_part = house_history(month_inputs(period=day))["review"]
+    own = review_part["perfect"]
+    recent = review_part["perfect_recent"]
+    # The day alone, and the 6th to the 12th: the 7th is partial, so six whole days.
+    assert own["days"] == 1
+    assert recent is not None and recent["days"] == 6 and recent["partial"] == 1
+    # Nothing after the day enters the week.
+    assert recent == perfect_block([r for r in month_inputs().reviews if date(2026, 11, 6) <= r.day <= date(2026, 11, 12)])
+    assert house_history(month_inputs())["review"]["perfect_recent"] is None
+    # A day with no reviewed day before it has no week.
+    first = period_of(PERIOD_DAY, date(2026, 11, 3))
+    assert house_history(month_inputs(period=first))["review"]["perfect_recent"] is None

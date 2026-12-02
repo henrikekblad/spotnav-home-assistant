@@ -879,6 +879,7 @@
       "clamped": [],
       "days": 1,
       "mode": "balanced",
+      "older_days": 0,
       "partial": 0,
       "provisional": 1,
       "rules": "max_profit",
@@ -935,6 +936,73 @@
           "discharged_kwh": 12.0,
           "grid_charge_kwh": 0.0,
           "switches": 1,
+          "to_grid_kwh": 0.0
+        }
+      }
+    },
+    "perfect_recent": {
+      "best_days": 0,
+      "best_needs": null,
+      "clamped": [],
+      "days": 7,
+      "mode": "balanced",
+      "older_days": 0,
+      "partial": 0,
+      "provisional": 1,
+      "rules": "max_profit",
+      "saving": 7320.0,
+      "savings": {
+        "balanced": 5300.0,
+        "max_profit": 4920.0,
+        "own": 5625.0,
+        "self_consumption": 4026.0
+      },
+      "shares": {
+        "balanced": 72.4,
+        "max_profit": 67.2,
+        "own": 76.8,
+        "self_consumption": 55.0
+      },
+      "temperature": {
+        "days": 7,
+        "max_c": 27.5,
+        "mean_c": 21.9,
+        "minutes_above": 15
+      },
+      "work": {
+        "balanced": {
+          "cycles": 2.953,
+          "discharged_kwh": 119.0,
+          "grid_charge_kwh": 87.5,
+          "switches": 14,
+          "to_grid_kwh": 0.0
+        },
+        "max_profit": {
+          "cycles": 3.821,
+          "discharged_kwh": 154.0,
+          "grid_charge_kwh": 105.0,
+          "switches": 21,
+          "to_grid_kwh": 38.5
+        },
+        "own": {
+          "cycles": 2.866,
+          "discharged_kwh": 115.5,
+          "grid_charge_kwh": 63.0,
+          "switches": 28,
+          "to_grid_kwh": 2.8
+        },
+        "perfect": {
+          "cycles": 3.127,
+          "discharged_kwh": 126.0,
+          "grid_charge_kwh": 98.0,
+          "switches": 14,
+          "to_grid_kwh": 42.0
+        },
+        "self_consumption": {
+          "cycles": 2.084,
+          "discharged_kwh": 84.0,
+          "grid_charge_kwh": 0.0,
+          "switches": 7,
           "to_grid_kwh": 0.0
         }
       }
