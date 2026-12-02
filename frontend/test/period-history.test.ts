@@ -349,6 +349,47 @@ describe("the house history", () => {
     );
   });
 
+  it("leaves older days out where some ran the best settings, and says when none did", () => {
+    const answer = house("house_history/villa_month.json");
+    const perfect = answer.review!.perfect!;
+    const shown = (over: Partial<typeof perfect>): HTMLElement =>
+      houseHistoryBody({ doc: document, language: "sv", state: { kind: "ready", answer: { ...answer, review: { ...answer.review!, perfect: { ...perfect, ...over } } } }, ui: ui(), handlers: handlers(), width: 330, idPrefix: "t", today: "2026-11-16" }).querySelector<HTMLElement>("[data-part='perfect']")!;
+    const mixed = shown({ best_days: perfect.days, older_days: 3 });
+    expect(mixed.querySelector("[data-line='perfect-older']")?.textContent).toBe(
+      "tre äldre dygn är inte med: SpotNavs rader räknades då med en begränsning som inte gäller längre, och de dygnen går inte att räkna om.",
+    );
+    expect(mixed.querySelector("[data-line='perfect-best-none']")).toBeNull();
+    const none = shown({ best_days: 0, older_days: 0 });
+    expect(none.querySelector("[data-line='perfect-best-none']")?.textContent).toBe(
+      "SpotNavs rader räknades med inställningarna som gällde då, före bästa möjliga inställningar, och kan därför vara för låga.",
+    );
+    expect(none.querySelector("[data-line='perfect-older']")).toBeNull();
+  });
+
+  it("puts the week up to a day before the day's own share, which swings with the next day's prices", () => {
+    const answer = house("house_history/villa_day.json");
+    const recent = answer.review!.perfect_recent!;
+    expect(recent.days).toBeGreaterThan(answer.review!.perfect!.days);
+    const body = houseHistoryBody({ doc: document, language: "sv", state: { kind: "ready", answer }, ui: ui({ period: "day" }), handlers: handlers(), width: 330, idPrefix: "t", today: "2026-11-16" });
+    const part = body.querySelector<HTMLElement>("[data-part='perfect']")!;
+    expect(part.querySelector("h3, h2, h4, [data-heading]")?.textContent ?? part.textContent).toContain("Andel av perfekt, den här dagen");
+    const week = part.querySelector<HTMLElement>("[data-part='perfect-recent']")!;
+    expect(week.querySelector("[data-line='perfect-recent-heading']")?.textContent).toBe(`Andel av perfekt, de ${recent.days} senaste dygnen`);
+    expect(week.querySelector("[data-line='perfect-recent-note']")?.textContent).toBe(
+      "En enskild dag svänger med vad nästa dags priser gör av energin som finns kvar vid midnatt. Flera dygn tillsammans säger mer.",
+    );
+    // The week's rows come before the day's own.
+    const rows = [...part.querySelectorAll("[data-row='own']")];
+    expect(rows.length).toBe(2);
+    expect(week.contains(rows[0]!)).toBe(true);
+    // Without the week (a month, an older backend) the heading stays the period's.
+    const old = { ...answer, review: { ...answer.review!, perfect_recent: null } };
+    const plain = houseHistoryBody({ doc: document, language: "sv", state: { kind: "ready", answer: old }, ui: ui({ period: "day" }), handlers: handlers(), width: 330, idPrefix: "t", today: "2026-11-16" });
+    expect(plain.querySelector("[data-part='perfect-recent']")).toBeNull();
+    expect(plain.querySelector("[data-part='perfect']")?.textContent).toContain("Andel av perfekt");
+    expect(plain.querySelector("[data-part='perfect']")?.textContent).not.toContain("den här dagen");
+  });
+
   it("stands back for the modes against self-consumption while only incomplete days have a perfect plan", () => {
     const answer = house("house_history/villa_month.json");
     const none = { own: null, self_consumption: null, balanced: null, max_profit: null };

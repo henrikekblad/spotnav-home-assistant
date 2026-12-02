@@ -157,6 +157,12 @@ export function perfectNotes(doc: Document, language: Language, perfect: Perfect
     if (perfect.best_needs !== null) {
       add("perfect-best-needs", translate(language, `perfect.needs.${perfect.best_needs}`));
     }
+  } else if (spotnavRows && perfect.days > 0) {
+    // Every day ran under the cap the site had then (before the best rule): its rows may be too low.
+    add("perfect-best-none", translate(language, "perfect.bestNone"));
+  }
+  if (perfect.older_days > 0) {
+    add("perfect-older", translate(language, "perfect.older", { days: dayCount(language, perfect.older_days) }));
   }
   if (singleDay) {
     add("perfect-midnight", translate(language, "perfect.midnight"));
