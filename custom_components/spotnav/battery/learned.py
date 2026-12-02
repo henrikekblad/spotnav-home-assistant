@@ -155,6 +155,16 @@ class LearnedBattery:
             return None
         return round(statistics.median(agreeing), 2)
 
+    @property
+    def size_runs(self) -> int:
+        """How many of the `MIN_SAMPLES` runs the size needs are in hand: the samples so far, or once there are enough,
+        those that agree with their median (for the card's line while the size is learnt)."""
+        if len(self.samples) < MIN_SAMPLES:
+            return len(self.samples)
+        values = [kwh for _end, kwh in self.samples]
+        median = statistics.median(values)
+        return min(MIN_SAMPLES, sum(1 for kwh in values if abs(kwh - median) <= AGREE_SHARE * median))
+
     # ---- learning
 
     def learn(

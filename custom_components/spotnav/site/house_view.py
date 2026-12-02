@@ -268,6 +268,9 @@ class BatteryInputs:
     round_trip: float = DEFAULT_ROUND_TRIP_EFFICIENCY
     round_trip_learned: bool = False
     round_trip_series: Sequence[tuple[str, float]] = ()
+    #: While the plan waits for the battery's size to be learnt (`reason` `no_capacity`): the runs in hand and the runs
+    #: needed (`LearnedBattery.size_runs`, `learned.MIN_SAMPLES`); `None` otherwise.
+    size_learning: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -683,6 +686,11 @@ def _battery_block(battery: BatteryInputs, log: ForecastLog) -> dict[str, Any]:
             "learned": battery.round_trip_learned,
             "series": [[day, round(value * 100.0, 1)] for day, value in battery.round_trip_series],
         },
+        "size_learning": (
+            None
+            if battery.size_learning is None
+            else {"runs": battery.size_learning[0], "needed": battery.size_learning[1]}
+        ),
     }
 
 

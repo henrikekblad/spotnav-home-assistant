@@ -189,6 +189,14 @@ export interface BatteryView {
   /** The round trip the plan uses (%), whether it was learnt from the battery's own meters (else assumed), and each
    * learnt window as `[date, %]`, oldest first; `null` from a backend before it. */
   round_trip: RoundTrip | null;
+  /** While the plan waits for the battery's size to be learnt (`reason` `no_capacity`): the runs in hand and the runs
+   * needed; `null` otherwise or from a backend before it. */
+  size_learning: SizeLearning | null;
+}
+
+export interface SizeLearning {
+  runs: number;
+  needed: number;
 }
 
 export interface RoundTrip {
@@ -548,7 +556,16 @@ function battery(value: unknown): BatteryView | null {
     estimates: list(source.estimates).map(text),
     now: additive(source, "now", batteryNow, null),
     round_trip: additive(source, "round_trip", roundTrip, null),
+    size_learning: additive(source, "size_learning", sizeLearning, null),
   };
+}
+
+function sizeLearning(value: unknown): SizeLearning | null {
+  if (value === null) {
+    return null;
+  }
+  const source = record(value);
+  return { runs: count(source.runs), needed: count(source.needed) };
 }
 
 function roundTrip(value: unknown): RoundTrip | null {

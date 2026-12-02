@@ -82,7 +82,8 @@ from ..site.house_view import (
     house_view,
 )
 from ..site.forecast_log import KIND_HEAT, KIND_HOUSE_MEDIAN, KIND_SUN
-from ..battery.plan_shadow import KIND_BATTERY, MIN_COVERED_SHARE
+from ..battery.learned import MIN_SAMPLES
+from ..battery.plan_shadow import KIND_BATTERY, MIN_COVERED_SHARE, NO_CAPACITY
 from ..site.house_forecast import BASIS_GROSS
 from ..site.solar_correction import STATUS_LEARNING
 from ..site.solar_correction_shadow import STATUS_NO_FORECAST
@@ -194,6 +195,7 @@ def _battery(controller: Any) -> BatteryInputs | None:
         power_kw=facts.power_kw,
         round_trip=_plan_round_trip(facts, plan.learned),
         round_trip_learned=plan.learned.round_trip.efficiency is not None,
+        size_learning=(plan.learned.size_runs, MIN_SAMPLES) if plan.reason == NO_CAPACITY else None,
         round_trip_series=tuple(
             (window.end.date().isoformat(), _on_ac_side(facts, plan.learned, window.efficiency))
             for window in plan.learned.round_trip.windows
