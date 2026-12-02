@@ -26,6 +26,7 @@ from ..execution.chargers.easee import EASEE_LIMIT_SENSOR_KEY
 from ..execution.chargers.registry import external_balancer
 from ..execution.chargers.zaptec import single_charger_installation
 from ..execution.charger_entities import (
+    control_scope,
     EntityMatcher,
     is_current_sensor,
     option_for,
@@ -513,6 +514,8 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
     entries = [entry for entry in all_entries if entry.platform == profile.platform]
     matcher = EntityMatcher(hass, entries, profile)
     _detect_start_stop(hass, found, matcher, device)
+    # The rest is the control's own connector's on a charge point with several (`EntityMatcher.scope`).
+    matcher.scope = control_scope(hass, found.charge_control, profile)
     if profile.start_stop_since and not found.found_control:
         # An older Home Assistant whose integration has no start/stop entity yet: read only, as before it had.
         return DetectedCharger(

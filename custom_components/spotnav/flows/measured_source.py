@@ -9,7 +9,7 @@ from typing import Any, Literal
 import voluptuous as vol
 from homeassistant.helpers import entity_registry as er, selector
 
-from ..execution.charger_entities import charger_device_id
+from ..execution.charger_entities import charge_control_of, charger_device_id
 from ..site.measurement_source import PhaseMeasurementSource, source_to_dict
 from ..site.site_capacity import normalized_ampere_unit
 from ..vehicles.discovery import (
@@ -138,6 +138,7 @@ async def async_charger_measured_candidates(
                 if voltage_between_phases_v is not None
                 else stored_voltage(hass, charger_entry_id)
             ),
+            charge_control=charge_control_of(hass, charger_entry_id),
         )
         if found:
             candidates[charger_entry_id] = found

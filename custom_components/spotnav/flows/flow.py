@@ -1087,6 +1087,7 @@ class SpotNavChargingConfigFlow(
             self.hass,
             charger_device_id=entity.device_id if entity is not None else None,
             voltage_between_phases_v=stored_voltage_between_phases_v(site.data),
+            charge_control=data[CONF_CHARGE_CONTROL],
         )
         wiring: dict[str, Any] | None = None
         single_phase_site = site_phase_count(site.data) == 1

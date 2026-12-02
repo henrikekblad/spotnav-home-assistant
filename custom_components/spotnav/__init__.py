@@ -86,6 +86,7 @@ from .const import (
     PRICE_PLATFORMS,
     SITE_PLATFORMS,
 )
+from .execution.connector_currents import async_move_to_own_connector
 from .energy_register import async_store_detected_register, async_watch_for_register, charger_power_counted
 from .entity_renames import async_setup_entity_renames
 from .day_export import remove_archive
@@ -451,6 +452,8 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
     # A detected charger stored without its lifetime register gets the one detection finds now, before
     # the controller reads its config (`energy_register.py`).
     async_store_detected_register(hass, entry)
+    # A charger on a charge point with several connectors reads its own connector's currents (`connector_currents.py`).
+    async_move_to_own_connector(hass, entry)
     # With no register at all, a detected charger whose integration has none counts the energy from its own power.
     charger_power = charger_power_counted(hass, dict(entry.data))
     def _learned_kwh_per_percent(vehicle_id: str | None, capacity: float | None) -> float | None:

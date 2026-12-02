@@ -36,7 +36,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import VOLTAGE_BETWEEN_PHASES_IT_V
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES
-from ..execution.charger_entities import EntityMatcher
+from ..execution.charger_entities import control_scope, EntityMatcher
 from ..execution.charger_profiles import device_profile
 from ..site.measurement_source import PhaseMeasurementSource
 from ..site.site_capacity import normalized_ampere_unit, PhaseName, PHASES
@@ -183,7 +183,11 @@ async def async_discover_site_current_sources(
 
 
 def discover_charger_current_sources(
-    hass: HomeAssistant, *, charger_device_id: str | None, voltage_between_phases_v: float | None = None
+    hass: HomeAssistant,
+    *,
+    charger_device_id: str | None,
+    voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> list[DiscoveryCandidate]:
     """Rank candidates for one charger's own measured current, from live state only.
 
@@ -198,7 +202,7 @@ def discover_charger_current_sources(
     candidates += _discover_separate_entity_candidates(
         hass, "charger_current", only_device_id=charger_device_id
     )
-    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates)
+    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates, charge_control)
     candidates += _profile_attribute_candidates(
         hass, charger_device_id, candidates, voltage_between_phases_v=voltage_between_phases_v
     )
@@ -206,7 +210,11 @@ def discover_charger_current_sources(
 
 
 async def async_discover_charger_current_sources(
-    hass: HomeAssistant, *, charger_device_id: str | None, voltage_between_phases_v: float | None = None
+    hass: HomeAssistant,
+    *,
+    charger_device_id: str | None,
+    voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> list[DiscoveryCandidate]:
     """`discover_charger_current_sources` plus the Recorder-history fallback.
 
@@ -223,7 +231,7 @@ async def async_discover_charger_current_sources(
     candidates += _discover_separate_entity_candidates(
         hass, "charger_current", only_device_id=charger_device_id
     )
-    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates)
+    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates, charge_control)
     candidates += _profile_attribute_candidates(
         hass, charger_device_id, candidates, voltage_between_phases_v=voltage_between_phases_v
     )
@@ -244,12 +252,13 @@ def _power_controlled_device(hass: HomeAssistant, device_id: str) -> bool:
 
 
 def _profile_phase_entity_candidates(
-    hass: HomeAssistant, device_id: str, found: list[DiscoveryCandidate]
+    hass: HomeAssistant, device_id: str, found: list[DiscoveryCandidate], charge_control: str | None = None
 ) -> list[DiscoveryCandidate]:
     """A separate-entities candidate from the per-phase current sensors the charger's platform profile
     names (`current_sensor_keys`, three of them, matched by translation key or unique id), for
     integrations such as Charge Amps whose entity ids carry the phase before the word "current" and
-    so escape the name-based scan. Skipped when `found` already holds the same entities.
+    so escape the name-based scan. Skipped when `found` already holds the same entities. On a charge point with several
+    connectors, those of `charge_control`'s own connector (`EntityMatcher.scope`).
     """
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(registry, device_id)
@@ -258,7 +267,12 @@ def _profile_phase_entity_candidates(
         profile = device_profile(platform, entries)
         if profile is None or len(profile.current_sensor_keys) != len(PHASES):
             continue
-        matcher = EntityMatcher(hass, [e for e in entries if e.platform == platform], profile)
+        matcher = EntityMatcher(
+            hass,
+            [e for e in entries if e.platform == platform],
+            profile,
+            scope=control_scope(hass, charge_control, profile),
+        )
         phase_map: dict[PhaseName, str] = {}
         for phase, key in zip(PHASES, profile.current_sensor_keys):
             entry = matcher.first("sensor", (key,))

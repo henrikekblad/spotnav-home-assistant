@@ -31,7 +31,7 @@ from ..const import (
     CONF_PHASE_WIRING,
     VOLTAGE_BETWEEN_PHASES_IT_V,
 )
-from ..execution.charger_entities import charger_device_id, EntityMatcher, is_current_sensor
+from ..execution.charger_entities import charge_control_of, charger_device_id, control_scope, EntityMatcher, is_current_sensor
 from ..execution.charger_profiles import device_profile
 from ..planning.first_run import site_for_charger
 from ..planning.grid_voltage import stored_voltage_between_phases_v
@@ -116,9 +116,11 @@ def own_current_sensors(
     phases: int = 3,
     phase: str | None = None,
     voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> OwnCurrentSensors | None:
     """The measured-current sensors the charger's platform profile names on `device_id`, disabled ones
-    included, or `None` when its profile names none, they are not all there, or a person disabled one."""
+    included, or `None` when its profile names none, they are not all there, or a person disabled one. On a charge
+    point with several connectors, those of `charge_control`'s own connector (`EntityMatcher.scope`)."""
     if not device_id:
         return None
     registry = er.async_get(hass)
@@ -127,7 +129,12 @@ def own_current_sensors(
         profile = device_profile(platform, entries)
         if profile is None:
             continue
-        matcher = EntityMatcher(hass, [entry for entry in entries if entry.platform == platform], profile)
+        matcher = EntityMatcher(
+            hass,
+            [entry for entry in entries if entry.platform == platform],
+            profile,
+            scope=control_scope(hass, charge_control, profile),
+        )
         attribute_names = (
             profile.current_attributes_it
             if voltage_between_phases_v == VOLTAGE_BETWEEN_PHASES_IT_V and profile.current_attributes_it
@@ -186,6 +193,7 @@ def charger_own_current_sensors(hass: HomeAssistant, charger_entry_id: str) -> O
         phases=1 if wiring.get("phases") == 1 else 3,
         phase=wiring.get("phase"),
         voltage_between_phases_v=None if site is None else stored_voltage_between_phases_v(site.data),
+        charge_control=charge_control_of(hass, charger_entry_id),
     )
 
 
