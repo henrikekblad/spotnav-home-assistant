@@ -71,6 +71,13 @@ def charger_device_id(hass: HomeAssistant, charger_entry_id: str) -> str | None:
     return entity_entry.device_id if entity_entry else None
 
 
+def charge_control_of(hass: HomeAssistant, charger_entry_id: str) -> str | None:
+    """The charger entry's charge-control entity id, or `None`."""
+    charger_entry = hass.config_entries.async_get_entry(charger_entry_id)
+    value = None if charger_entry is None else charger_entry.data.get(CONF_CHARGE_CONTROL)
+    return value if isinstance(value, str) and value else None
+
+
 def unit_is_amps(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
     """Whether a number or sensor measures amperes (A or mA). An entity with no state yet (disabled,
     not loaded) is taken from its registry unit, and with neither is not assumed to.
@@ -102,17 +109,72 @@ def state_text(hass: HomeAssistant, entity_id: str) -> str | None:
     return str(state.state).strip().lower()
 
 
-class EntityMatcher:
-    """The device's own-integration entities, searchable by domain and keys."""
+def _profile_keys(profile: PlatformProfile) -> tuple[str, ...]:
+    """Every key the profile names for the charge control and the charger's own readings: what a control entity's
+    unique id ends in (`unique_id_scope`)."""
+    keys: list[str] = []
+    rule = profile.start_stop
+    if rule is not None:
+        for name in ("keys", "start_keys", "stop_keys"):
+            keys.extend(getattr(rule, name, None) or ())
+    keys.extend(profile.status_keys)
+    keys.extend(profile.current_keys)
+    return tuple(dict.fromkeys(key.lower() for key in keys if key))
 
-    def __init__(self, hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile) -> None:
+
+def unique_id_scope(unique_id: str | None, profile: PlatformProfile) -> str | None:
+    """The part of a control entity's unique id before its key (`chargeamps_<cp>_1_` of `chargeamps_<cp>_1_enable`),
+    lower-case, or `None` when no key of the profile is its tail. A charge point with several connectors gives each
+    connector's entities their own such part, so it tells which connector the charger is (`EntityMatcher.scope`)."""
+    if not unique_id or profile.key_first:
+        return None
+    uid = unique_id.lower()
+    for key in sorted(_profile_keys(profile), key=len, reverse=True):
+        for separator in ("_", "-", ".", ":"):
+            tail = f"{separator}{key}"
+            if uid.endswith(tail) and len(uid) > len(tail):
+                return uid[: len(uid) - len(key)]
+    return None
+
+
+def control_scope(hass: HomeAssistant, charge_control: str | None, profile: PlatformProfile) -> str | None:
+    """`unique_id_scope` of the charger's charge-control entity, or `None` without one."""
+    if not charge_control:
+        return None
+    entry = er.async_get(hass).async_get(charge_control)
+    return None if entry is None else unique_id_scope(entry.unique_id, profile)
+
+
+class EntityMatcher:
+    """The device's own-integration entities, searchable by domain and keys.
+
+    `scope`: the unique-id part of the charger's charge control before its key (`unique_id_scope`). An entity that
+    shares it comes first: on a charge point with several connectors (a Charge Amps HALO's Type 2 and socket, an
+    Aura's two cables) each has its own current sensors, status and limit, and only the control's own connector's
+    are this charger's. Others still match, after them, for an integration that keys them otherwise.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entries: list[er.RegistryEntry],
+        profile: PlatformProfile,
+        scope: str | None = None,
+    ) -> None:
         self.hass = hass
         self.entries = entries
         self.profile = profile
+        self.scope = scope
+
+    def _out_of_scope(self, entry: er.RegistryEntry) -> int:
+        if not self.scope:
+            return 0
+        return 0 if (entry.unique_id or "").lower().startswith(self.scope) else 1
 
     def find(self, domain: str, keys: tuple[str, ...]) -> list[er.RegistryEntry]:
-        """Matching entries, enabled ones first, each group in the order of `keys`."""
-        found: list[tuple[int, int, er.RegistryEntry]] = []
+        """Matching entries, the control's own connector's first (`scope`), then enabled ones first, each group in
+        the order of `keys`."""
+        found: list[tuple[int, int, int, er.RegistryEntry]] = []
         for entry in self.entries:
             if entry.domain != domain:
                 continue
@@ -123,10 +185,10 @@ class EntityMatcher:
                     keys=(key,),
                     key_first=self.profile.key_first,
                 ):
-                    found.append((0 if entry.disabled_by is None else 1, rank, entry))
+                    found.append((self._out_of_scope(entry), 0 if entry.disabled_by is None else 1, rank, entry))
                     break
-        found.sort(key=lambda item: (item[0], item[1]))
-        return [entry for _, _, entry in found]
+        found.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [entry for _, _, _, entry in found]
 
     def first(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         matches = self.find(domain, keys)
