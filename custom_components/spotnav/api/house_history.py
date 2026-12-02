@@ -50,7 +50,7 @@ from ..runtime import site_controller_for
 from ..site.energy_flow import EnergyHour
 from ..site.energy_statistics import async_energy_prefs, energy_flow_ids
 from ..site.history_period import PERIOD_DAY, Period, local_date, requested_period, utc_bounds
-from ..site.house_period import HOUSE_HISTORY_API_VERSION, HouseHistoryInputs, house_history
+from ..site.house_period import HOUSE_HISTORY_API_VERSION, RECENT_DAYS, HouseHistoryInputs, house_history
 from .common import send_unsupported_version
 from .house import (
     _car_register_ids,
@@ -191,8 +191,15 @@ async def history_with_periods(
     reviews: list[DayReview] | None = None
     archived: frozenset[date] = frozenset()
     if has_battery:
-        held_reviews = {review.day: review for review in battery.plan.reviews if period.contains(review.day)}
-        wanted = [day for day in period.days() if day < today and day not in held_reviews]
+        # A day's answer also sums the week up to it (`review.perfect_recent`): its reviews are read with it.
+        days = (
+            [period.first - timedelta(days=back) for back in range(RECENT_DAYS - 1, -1, -1)]
+            if period.kind == PERIOD_DAY
+            else period.days()
+        )
+        window = set(days)
+        held_reviews = {review.day: review for review in battery.plan.reviews if review.day in window}
+        wanted = [day for day in days if day < today and day not in held_reviews]
         found: dict[date, DayReview] = {}
         if wanted:
             folder = Path(hass.config.config_dir) / ARCHIVE_DIR / site.entry_id
