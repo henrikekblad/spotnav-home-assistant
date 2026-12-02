@@ -1740,8 +1740,8 @@ SIGENERGY_IMPORT_LIMIT_TRUST: Final = ImportLimitTrust(
 
 SIGENERGY_CONTROL: Final = BrandControl(
     brand="sigenergy",
-    # Flips to True once the owner's on-site tests are rerun on the reworked executor (one line, here and below).
-    field_tested=False,
+    # Field-tested on the owner's plant (owner, 2026-12-02): control opens without a tester sign-up or code.
+    field_tested=True,
     adapter=SIGENERGY,
     roles=(_SIG_ENABLE, _SIG_MODE, _SIG_CHARGE, _SIG_DISCHARGE),
     states={
@@ -2209,8 +2209,8 @@ _SIG_EXPORT = Role(
 
 SIGENERGY_EXPORT_CONTROL: Final = BrandControl(
     brand="sigenergy",
-    # Flips to True once the owner's on-site tests are rerun on the reworked executor (one line, here and below).
-    field_tested=False,
+    # Field-tested on the owner's plant (owner, 2026-12-02): control opens without a tester sign-up or code.
+    field_tested=True,
     adapter=SIGENERGY,
     roles=(_SIG_EXPORT,),
     states={ACTION_CURTAIL_EXPORT: lambda _rate, _w: (Want("export_limit", 0.0),)},
@@ -2701,6 +2701,10 @@ def _solis_phases(state: str) -> int | None:
 
 SOLIS_CONTROL: Final = BrandControl(
     brand="solis",
+    # A tester's hardware test passed every step on an S6-EH3P 15 kW with solis_modbus 4.6.0 (2026-12-02, SN-WWQC);
+    # marked field-tested by the owner: control opens without a tester sign-up or code, on 4.6.0 or later only
+    # (`integration_versions.FLOORS`).
+    field_tested=True,
     adapter=SOLIS,
     roles=(_SOLIS_FORCE, _SOLIS_TIMEOUT, _SOLIS_CHARGE, _SOLIS_DISCHARGE, _SOLIS_GRID_CHARGE),
     states={

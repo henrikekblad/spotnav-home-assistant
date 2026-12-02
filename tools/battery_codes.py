@@ -54,7 +54,7 @@ SUPPORT_DIR = "/data/spotnav/support"
 CODE_KIND = "battery_test_result"
 #: The brands whose recipe waits for a person's hardware test (`commands.BrandControl.hardware_test_first`).
 GATED_BRANDS = (
-    "foxess", "ecoflow", "marstek", "solis", "kostal", "fronius", "deye",
+    "foxess", "ecoflow", "marstek", "kostal", "fronius", "deye",
     "solaredge", "huawei", "solax", "solinteg", "victron", "goodwe", "tesla", "ferroamp",
 )
 _REF = re.compile(r"SN-[A-Z0-9]{4}")
