@@ -253,6 +253,7 @@ class World:
 
     def __init__(self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any, brand: str) -> None:
         self.hass, self.monkeypatch, self.freezer, self.brand = hass, monkeypatch, freezer, brand
+        self._version: str | None = None
         self.house_kw = sigen.HOUSE_KW
         #: The least headroom on a phase (A) from the site's import now (kW).
         self.headroom_of: Any = lambda _grid_kw: 20.0
@@ -299,7 +300,15 @@ class World:
         self.recorder.watch(plant)
         return self
 
-    version = "1.0.0"
+    #: The integration's version the plant reports (`BatteryControl._integration_version`). Solis's must meet the
+    #: floor, as a field-tested recipe blocks control below it (`integration_versions.FLOORS`).
+    @property
+    def version(self) -> str:
+        return self._version if self._version is not None else ("4.6.0" if self.brand == "solis" else "1.0.0")
+
+    @version.setter
+    def version(self, value: str) -> None:
+        self._version = value
 
     def control(self) -> BatteryControl:
         return BatteryControl(

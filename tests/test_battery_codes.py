@@ -189,7 +189,7 @@ def test_control_refuses_a_report_that_is_not_a_passed_test_or_a_brand_without_c
 
 def test_control_says_an_incomplete_test_is_incomplete_and_which_steps_are_missing(tmp_path: Path) -> None:
     tool = _tool()
-    meta, report = tool.read_local(_report(tmp_path, brand="solis"))
+    meta, report = tool.read_local(_report(tmp_path, brand="foxess"))
     missing = [{"step": "charge", "reason": "fuse_headroom"}, {"step": "deadman", "reason": None}]
     facts = tool.tester_facts(meta, report) | {"result": "incomplete", "gate_passed": False, "missing": missing}
     with pytest.raises(SystemExit) as refused:

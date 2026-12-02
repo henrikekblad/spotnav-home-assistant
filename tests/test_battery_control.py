@@ -212,6 +212,14 @@ def _on(hass: HomeAssistant, site: MockConfigEntry, control: BatteryControl, **f
     _passed(control)
 
 
+def _forget_firmware_key(hass_storage: dict[str, Any], site: MockConfigEntry) -> None:
+    """The plant's firmware never read: the key the site's first (shut down) control kept is dropped from the store.
+    A field-tested recipe's first control now reads and keeps it before the test removes the sensor."""
+    gate_data = hass_storage.get(store_key(site.entry_id), {}).get("data", {}).get("gate")
+    if isinstance(gate_data, dict):
+        gate_data["key"] = None
+
+
 async def _started(hass, site, controller, plan_source=None, **kwargs) -> BatteryControl:
     control = BatteryControl(hass, controller, plan_source=plan_source, **kwargs)
     await control.async_start()
@@ -827,6 +835,7 @@ async def test_no_check_runs_while_the_firmware_was_never_read(
 ) -> None:
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
     hass.states.async_remove(FIRMWARE)
+    _forget_firmware_key(hass_storage, site)
     control = BatteryControl(hass, controller, plan_source=lambda _now: None)
     await control.async_start()
     _options(hass, site, enabled=True, shadow_only=False)
@@ -1625,6 +1634,7 @@ async def test_the_import_limit_is_trusted_only_where_it_was_shown_to_act(
         hass.states.async_set(FIRMWARE, "V100R001C21SPC118")
     elif case == "firmware_unread":
         hass.states.async_remove(FIRMWARE)
+        _forget_firmware_key(hass_storage, site)
     _per_phase_plant(hass)
     _import_limit(hass, "12.4")
     control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 15.0, None))
@@ -2403,7 +2413,8 @@ async def test_the_test_action_is_refused_while_the_opt_in_is_off_even_forced(
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
     control = BatteryControl(hass, controller)
     await control.async_start()
-    assert control.options() == gate.Options()
+    # Sigenergy is field-tested: shadow only is off by default; everything else is the default options.
+    assert control.options() == replace(gate.Options(), shadow_only=False)
     with pytest.raises(TrialRefused) as refused:
         await control.async_trial("grid_charge", 6.0, 5, force=True)
     assert refused.value.code == "not_enabled"
@@ -2838,7 +2849,10 @@ async def test_a_field_tested_recipe_or_a_beta_tester_leaves_shadow_only_off_by_
     control = BatteryControl(hass, controller)
     await control.async_start()
     control.facts = control._read_facts()
-    # Not yet for Sigenergy (its on-site tests are rerun first): shadow only stays on by default.
+    # Sigenergy is field-tested (owner, 2026-12-02): shadow only is off by default, with nothing patched.
+    assert control.options().shadow_only is False
+    # A recipe that is not field-tested keeps it on by default.
+    battery_patch.patch(monkeypatch, "recipe_field_tested", lambda _brand: False)
     assert control.options().shadow_only is True
     battery_patch.patch(monkeypatch, "recipe_field_tested", lambda brand: brand == "sigenergy")
     assert control.options().shadow_only is False
@@ -3129,7 +3143,7 @@ async def _waiting_site(hass, monkeypatch, hass_storage, plan_source=_hold, *, a
     only: its hardware test skips the charge step), opted in with shadow only stored off and the routine passed.
     `approved`: the person signed up as a tester and has the control code (the test still has to pass)."""
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
-    waiting = replace(commands_module.SIGENERGY_CONTROL, hardware_test_first=True)
+    waiting = replace(commands_module.SIGENERGY_CONTROL, hardware_test_first=True, field_tested=False)
     waiting = replace(waiting, states={
         action: build for action, build in waiting.states.items() if action != commands_module.ACTION_GRID_CHARGE
     })

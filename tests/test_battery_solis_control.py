@@ -363,8 +363,10 @@ def test_the_dead_man_is_five_minutes_renewed_every_two_bounded_a_day_and_never_
     assert not gate.expiry_testable(expiry, **testable) and not gate.deadman_testable(expiry, **testable)
     assert gate.expiry_energy_kwh(expiry, 3.0) == pytest.approx(0.25)
     assert control.renewal_cap == 800 and 86400 // 120 < control.renewal_cap
-    assert control.deadman_must_pass and control.hardware_test_first and not control.field_tested
-    assert hardware_test_first("solis") and not field_tested("solis")
+    # Field-tested (owner, 2026-12-02): the hardware-test flag stays, but the field test wins, so no sign-up, hardware
+    # test or control code is asked for (`gate_record._gated_control`).
+    assert control.deadman_must_pass and control.hardware_test_first and control.field_tested
+    assert field_tested("solis") and not hardware_test_first("solis")
     assert control.recipe_rev == 2
 
 
