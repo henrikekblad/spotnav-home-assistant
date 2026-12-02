@@ -775,9 +775,7 @@ class Overview(NamedTuple):
 
 
 UNKNOWN = "Unknown"
-#: The makers `docs/home-battery.md` offers the control for (the first brand); the others with commands are not yet.
-CONTROL_IN_TESTING: frozenset[str] = frozenset({"sigenergy"})
-CONTROL_OPT_IN = "Opt-in, in testing"
+CONTROL_OPT_IN = "Opt-in, field-tested"
 CONTROL_MAPPED = "Mapped, never run on a device: a hardware test and a control code first"
 
 #: Sources: `battery/adapters.py`, `battery/commands.py`, `battery/coexist.py`, `site/site_detection.py`, and the
@@ -1251,7 +1249,9 @@ def _overview_row(entry: Overview) -> tuple[str, ...]:
     reads = "No" if not parts else ("Yes" if tested else "Yes, untested") + ": " + ", ".join(parts)
     control = entry.control
     if any(control.brand == entry.adapter for control in bc.CONTROLS):
-        control = CONTROL_OPT_IN if entry.adapter in CONTROL_IN_TESTING else CONTROL_MAPPED
+        # A recipe tested on a real plant (`commands.field_tested`) opens with the switch alone; the others wait for a
+        # hardware test and a control code.
+        control = CONTROL_OPT_IN if bc.field_tested(entry.adapter) else CONTROL_MAPPED
     seen = [
         f"{name} read ({TESTED_ON[(category, key)]})"
         for category, name in (("meter", "Grid meter"), ("battery", "Battery power"))
@@ -1274,7 +1274,8 @@ def overview_section() -> list[str]:
         "integration's source and not yet confirmed on real hardware. A battery that is not read can still be used "
         "by picking its power sensor yourself on the site.",
         f"- **SpotNav controls**: *{CONTROL_OPT_IN}* is [SpotNav's own battery control]"
-        "(home-battery.md#spotnavs-own-battery-control-off-by-default-in-testing), off by default. "
+        "(home-battery.md#spotnavs-own-battery-control-off-by-default-in-testing), off by default; its commands passed "
+        "on a real plant, so the switch and the battery's own check are all it takes. "
         f"*{CONTROL_MAPPED}* means SpotNav has the commands for that integration behind the same switch and the same "
         "check of the battery, but nobody has run them on a battery yet: nothing is written until a hardware test has "
         "passed on the plant and its result was approved with a control code ([Becoming a tester]"

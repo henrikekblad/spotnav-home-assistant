@@ -60,7 +60,9 @@ def test_the_export_controls_are_sigenergy_and_the_five_beta_brands() -> None:
         assert set(control.states) == {ACTION_CURTAIL_EXPORT}
         assert control.wanted(ACTION_CURTAIL_EXPORT, 0.0)["export_limit"] == 0.0
         # Untested: a beta tester's site only, and never behind the battery recipe's hardware test or code.
-        assert control.field_tested is False and export_field_tested(control.brand) is False
+        # Sigenergy's export recipe alone is field-tested (owner, 2026-12-02).
+        tested = control.brand == "sigenergy"
+        assert control.field_tested is tested and export_field_tested(control.brand) is tested
         assert control.hardware_test_first is False
     for control in NEW:
         assert control.restore_own_only and control.count_restores

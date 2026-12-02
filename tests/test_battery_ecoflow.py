@@ -415,7 +415,7 @@ async def test_control_waits_as_shadow_only_until_the_sites_hardware_test_passed
     from tests.test_battery_control import _on, _site  # noqa: PLC0415
 
     site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
-    waiting = replace(commands.SIGENERGY_CONTROL, hardware_test_first=True)
+    waiting = replace(commands.SIGENERGY_CONTROL, hardware_test_first=True, field_tested=False)
     battery_patch.patch(monkeypatch, "control_for", lambda brand, variant=None: waiting.with_hold(variant))
     control = BatteryControl(hass, controller, plan_source=lambda _now: ("hold", 0.0, None))
     await control.async_start()

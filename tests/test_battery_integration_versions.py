@@ -107,9 +107,11 @@ def test_huawei_solar_2_2_0_to_2_3_3_holds_control_back_and_older_and_fixed_rele
         assert version_flag("huawei_solar", version) is None, version
 
 
-def test_solis_modbus_before_4_6_0_is_flagged_for_the_battery_power_nets_sign() -> None:
+def test_solis_modbus_before_4_6_0_blocks_control_for_the_battery_power_nets_sign() -> None:
+    # Solis is field-tested without a hardware test on each plant (owner, 2026-12-02), so an older release, whose
+    # Battery Power Net can read a discharge as a charge, holds control back (shadow only) until it is updated.
     flag = version_flag("solis_modbus", "4.5.0")
-    assert flag is not None and not flag.blocks and flag.need == f"{NEED_UPDATE}:solis_modbus:4.6.0"
+    assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:solis_modbus:4.6.0"
     assert version_flag("solis_modbus", "4.6.0-rc.15") is not None
     assert version_flag("solis_modbus", "4.6.0") is None
 

@@ -13151,9 +13151,7 @@
      "confirmed:discharge_power",
      "handed_back:stop"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -13408,9 +13406,7 @@
      "write:discharge_power",
      "confirmed:discharge_power"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0"
-    ],
+    "needs": [],
     "phase": "restoring",
     "refusal": null,
     "report": {
@@ -14240,13 +14236,18 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "discharge_house",
+     "export_discharge",
+     "grid_charge",
+     "hold"
+    ],
     "carried": [],
-    "due": "control_code",
+    "due": null,
     "export_phase": "idle",
     "hardware": {
      "completed": true,
-     "missing": [],
+     "missing": null,
      "modes": {
       "charge": "obeyed",
       "discharge_house": "obeyed",
@@ -14260,47 +14261,38 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 1.0.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hand_back:plan_self_consume",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "renew:rc_force",
      "write:rc_force",
      "confirmed:rc_force",
      "expired:rc_force",
-     "would_do:hold",
      "hand_back:plan_self_consume",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:charge_power",
      "ha_down_energy:device_deadman",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hand_back:plan_self_consume",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "handed_back:plan_self_consume",
      "enter:discharge_house",
@@ -14308,10 +14300,7 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0",
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -14322,7 +14311,7 @@
      "normal": "restored"
     },
     "reports": 1,
-    "state": "shadow_only",
+    "state": "on",
     "via": {}
    }
   ],
@@ -14374,7 +14363,7 @@
     "export_phase": "idle",
     "hardware": {
      "completed": true,
-     "missing": [],
+     "missing": null,
      "modes": {
       "charge": "obeyed",
       "discharge_house": "obeyed",
@@ -14388,47 +14377,38 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 1.0.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hand_back:plan_self_consume",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "renew:rc_force",
      "write:rc_force",
      "confirmed:rc_force",
      "expired:rc_force",
-     "would_do:hold",
      "hand_back:plan_self_consume",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:charge_power",
      "ha_down_energy:device_deadman",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hand_back:plan_self_consume",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "handed_back:plan_self_consume",
      "enter:discharge_house",
@@ -14436,9 +14416,7 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -15066,16 +15044,11 @@
    {
     "allowed": [],
     "carried": [],
-    "due": "hardware_test_first",
+    "due": null,
     "export_phase": "idle",
     "hardware": {
      "completed": true,
-     "missing": [
-      {
-       "mode": "charge",
-       "outcome": "aborted:fuse_headroom"
-      }
-     ],
+     "missing": null,
      "modes": {
       "charge": "aborted:fuse_headroom",
       "discharge_house": "obeyed",
@@ -15087,31 +15060,26 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 1.0.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hand_back:plan_self_consume",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "renew:rc_force",
      "write:rc_force",
      "confirmed:rc_force",
      "expired:rc_force",
-     "would_do:hold",
      "hand_back:plan_self_consume",
      "handed_back:plan_self_consume",
      "not_started:fuse_headroom",
@@ -15120,15 +15088,12 @@
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0",
-     "hardware_test_first"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": null,
     "reports": 0,
-    "state": "shadow_only",
+    "state": "waiting",
     "via": {}
    }
   ]
@@ -15303,6 +15268,12 @@
    "look"
   ],
   [
+   "save",
+   [
+    "reports"
+   ]
+  ],
+  [
    "--",
    "look"
   ],
@@ -15315,32 +15286,11 @@
    {
     "allowed": [],
     "carried": [],
-    "due": "hardware_test_first",
+    "due": null,
     "export_phase": "idle",
     "hardware": {
      "completed": false,
-     "missing": [
-      {
-       "mode": "hold",
-       "outcome": null
-      },
-      {
-       "mode": "expiry",
-       "outcome": null
-      },
-      {
-       "mode": "charge",
-       "outcome": null
-      },
-      {
-       "mode": "discharge_house",
-       "outcome": null
-      },
-      {
-       "mode": "normal",
-       "outcome": null
-      }
-     ],
+     "missing": null,
      "modes": {
       "charge": null,
       "discharge_house": null,
@@ -15352,14 +15302,12 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 1.0.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
-     "would_do:hold",
      "confirmed:charge_power",
      "write:rc_force",
-     "would_do:hold",
      "confirmed:rc_force",
      "hardware_test_stopped",
      "hand_back:hardware_test_deadline",
@@ -15368,17 +15316,14 @@
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:hardware_test_deadline",
-     "would_do:hold"
+     "verify_started:59 | solis_modbus 4.6.0 r2"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0",
-     "hardware_test_first"
-    ],
+    "needs": [],
     "phase": "idle",
-    "refusal": null,
-    "report": null,
-    "reports": 0,
-    "state": "shadow_only",
+    "refusal": "verifying",
+    "report": {},
+    "reports": 1,
+    "state": "verifying",
     "via": {}
    }
   ]
@@ -15610,9 +15555,7 @@
      "confirmed:discharge_power",
      "handed_back:shadow_only"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -17595,9 +17538,14 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "discharge_house",
+     "export_discharge",
+     "grid_charge",
+     "hold"
+    ],
     "carried": [],
-    "due": "control_code",
+    "due": null,
     "export_phase": "idle",
     "hardware": null,
     "hardware_brands": [
@@ -17605,9 +17553,7 @@
     ],
     "hardware_failed": 0,
     "log": [],
-    "needs": [
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -17617,7 +17563,7 @@
      "normal": "restored"
     },
     "reports": 2,
-    "state": "shadow_only",
+    "state": "on",
     "via": {
      "charge": "plan",
      "discharge_house": "plan",
@@ -19507,9 +19453,14 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "discharge_house",
+     "export_discharge",
+     "grid_charge",
+     "hold"
+    ],
     "carried": [],
-    "due": "control_code",
+    "due": null,
     "export_phase": "idle",
     "hardware": null,
     "hardware_brands": [
@@ -19521,13 +19472,9 @@
      "confirmed:rc_force",
      "write:discharge_power",
      "confirmed:discharge_power",
-     "handed_back:unload",
-     "would_do:hold"
+     "handed_back:unload"
     ],
-    "needs": [
-     "integration_update:solis_modbus:4.6.0",
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": "starting",
     "report": {
@@ -19537,7 +19484,7 @@
      "normal": "restored"
     },
     "reports": 1,
-    "state": "shadow_only",
+    "state": "on",
     "via": {}
    }
   ]

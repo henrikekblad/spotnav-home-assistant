@@ -333,7 +333,7 @@ async def test_an_incomplete_tests_report_says_incomplete_and_names_the_missing_
     # A plant whose control waits for no test (no gate), or whose control ran before its brand was gated: no say.
     recipe["control"] = replace(recipe["control"], hardware_test_first=False)
     assert control.hardware_test_missing(report) is None
-    recipe["control"] = replace(recipe["control"], hardware_test_first=True)
+    recipe["control"] = replace(recipe["control"], hardware_test_first=True, field_tested=False)
     control.control_codes = {"sigenergy": {"brand": "sigenergy", "grandfathered": True}}
     assert control.grandfathered() and control.hardware_test_missing(report) is None
     await control.async_stop()

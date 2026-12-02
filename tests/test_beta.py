@@ -216,12 +216,15 @@ async def test_the_command_is_for_administrators_and_sets_the_box_and_the_addres
 def test_shadow_only_is_off_by_default_only_for_a_field_tested_recipe_or_a_beta_tester(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # No recipe is field tested yet: Sigenergy's flips once the owner's on-site tests are rerun.
-    for brand in ("sigenergy", "victron", "solinteg", "ferroamp", "goodwe", "tesla", "solaredge", "huawei", "solax", None):
+    # Sigenergy and Solis are field tested (owner, 2026-12-02); no other recipe is yet.
+    for brand in ("sigenergy", "solis"):
+        assert commands.field_tested(brand) is True, brand
+        assert gate.shadow_default(field_tested=commands.field_tested(brand), beta=False) is False, brand
+    for brand in ("victron", "solinteg", "ferroamp", "goodwe", "tesla", "solaredge", "huawei", "solax", None):
         assert commands.field_tested(brand) is False, brand
-    tested = replace(commands.SIGENERGY_CONTROL, field_tested=True)
-    monkeypatch.setattr(commands, "CONTROLS", (tested, *commands.CONTROLS[1:]))
-    assert commands.field_tested("sigenergy") is True, "the recipe's field decides, no brand branch"
+    untested = replace(commands.SIGENERGY_CONTROL, field_tested=False)
+    monkeypatch.setattr(commands, "CONTROLS", (untested, *commands.CONTROLS[1:]))
+    assert commands.field_tested("sigenergy") is False, "the recipe's field decides, no brand branch"
     assert gate.shadow_default(field_tested=True, beta=False) is False
     assert gate.shadow_default(field_tested=False, beta=True) is False
     assert gate.shadow_default(field_tested=False, beta=False) is True

@@ -263,6 +263,12 @@ async def test_an_untested_export_recipe_writes_on_a_beta_testers_site_only(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    # Sigenergy's export recipe is field-tested (owner, 2026-12-02): the untested case is the same recipe unmarked.
+    assert SIGENERGY_EXPORT_CONTROL.field_tested is True
+    untested = replace(SIGENERGY_EXPORT_CONTROL, field_tested=False)
+    monkeypatch.setattr(commands_module, "EXPORT_CONTROLS", tuple(
+        untested if c is SIGENERGY_EXPORT_CONTROL else c for c in commands_module.EXPORT_CONTROLS
+    ))
     _export_limit(hass)
     _exporting(monkeypatch, hass)
     monkeypatch.setattr(export_shell_module, "learning_gate_open", lambda _hass, _site: False)
@@ -282,8 +288,8 @@ async def test_an_untested_export_recipe_writes_on_a_beta_testers_site_only(
     plant.calls.clear()
     await _looks(control, now, 4)
     assert plant.calls == [SET_BACK]
-    # A recipe marked field tested needs no beta site.
-    control.export_executor = Executor(replace(SIGENERGY_EXPORT_CONTROL, field_tested=True))
+    # A recipe marked field tested (as the shipped one is) needs no beta site.
+    control.export_executor = Executor(SIGENERGY_EXPORT_CONTROL)
     assert control.export.state() == "on"
     await control.async_stop()
 
@@ -623,7 +629,8 @@ async def test_the_card_is_shown_the_switch_the_would_be_saving_and_what_the_per
     count.kwh, count.saving = 12.345, 67.89
     shown = control.export.status()
     assert shown["found"] is True and shown["enabled"] is False and shown["state"] == "off"
-    assert shown["brand"] == "sigenergy" and shown["beta"] is True and shown["need"] is None
+    # Sigenergy's export recipe is field-tested: no beta label.
+    assert shown["brand"] == "sigenergy" and shown["beta"] is False and shown["need"] is None
     assert shown["saving"]["days"] == 30 and shown["saving"]["kwh"] == 12.35 and shown["saving"]["minor"] == 67.9
     # A limit never set: SpotNav never writes the plant's maximum, so the person sets a limit first.
     hass.states.async_set(EXPORT, "unknown", {"unit_of_measurement": "kW", "step": 0.001})

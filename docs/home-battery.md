@@ -19,8 +19,9 @@ section: House and battery
   do it), and no other system may run the battery.
 - **What to do.** For the signal only, point your planner at `binary_sensor.<site>_charging_from_the_grid` (see
   [The signal](#the-signal)). For SpotNav's own control, turn on **Battery control** in the settings' **Home battery**
-  section and follow its checklist. On every brand but Sigenergy you first [become a tester](#becoming-a-tester): a
-  hardware test on your plant and a control code by e-mail.
+  section and follow its checklist. Sigenergy and Solis (solis_modbus 4.6.0 or newer) are field-tested and need
+  nothing more; on every other brand you first [become a tester](#becoming-a-tester): a hardware test on your plant and
+  a control code by e-mail.
 - **Safe by default.** [SpotNav's own battery control](#spotnavs-own-battery-control-off-by-default-in-testing) is
   **off by default and still in testing**. Switching it on starts a check, not control. Every write is read back, a
   grid charge is kept under your main fuse, and anything unexpected hands the battery back.
@@ -75,12 +76,11 @@ start).
 
 SpotNav can run the battery itself: hold it while the car charges from the grid, charge it in cheap hours, and
 stop export when selling costs money. **It is off by default.** What happens when you switch it on depends on
-whether the brand's recipe has been tested on a real plant: for a tested recipe the check below runs and control
-starts once it passed; no recipe is marked tested yet (Sigenergy will be once its on-site tests are rerun), so for
-every brand it only logs what it would do (the line under the switch says "Test: SpotNav controls nothing
-yet and only logs what it would do"), unless the installation is a
-[beta tester](beta-testing.md), when the check runs for them too. Every brand but Sigenergy also waits for a passed
-hardware test and a control code ([Becoming a tester](#becoming-a-tester)). Either way control runs only once
+whether the brand's recipe has been tested on a real plant: for a tested recipe (Sigenergy, and Solis on
+solis_modbus 4.6.0 or newer) the check below runs and control starts once it passed. For every other brand it only
+logs what it would do (the line under the switch says "Test: SpotNav controls nothing yet and only logs what it would
+do"), unless the installation is a [beta tester](beta-testing.md), when the check runs for them too, and it also waits
+for a passed hardware test and a control code ([Becoming a tester](#becoming-a-tester)). Either way control runs only once
 the brand's check passed, and every fuse rule below applies (beta or not). The switch is in the
 settings popover's **Home battery** section, shown when SpotNav finds a battery: from the house card's gear, the heat
 card's gear or the charging card's **Settings** (administrators only). The section also has:
@@ -244,8 +244,8 @@ Assistant runs is unchanged. When it is shown, what it changes and when it turns
 
 ### Becoming a tester
 
-Control of every brand but Sigenergy (SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla Powerwall, Ferroamp,
-FoxESS, EcoFlow, Marstek, Solis, Kostal Plenticore, Fronius and Deye / Sunsynk) has not yet been tested on a real
+Control of every brand but Sigenergy and Solis (SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla Powerwall,
+Ferroamp, FoxESS, EcoFlow, Marstek, Kostal Plenticore, Fronius and Deye / Sunsynk) has not yet been tested on a real
 plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
 and every early plant is known and looked at. Sigenergy needs none of this.
 

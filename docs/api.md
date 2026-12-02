@@ -1142,7 +1142,7 @@ this release holds the brand's recipe back on the plant's firmware or the recipe
 Since 3.0.0b10 `integration_update:<domain>:<release>` asks for the battery's integration to be updated to that
 release or newer (a known problem, control goes on), and `integration_too_old:<domain>:<release>` says control only
 watches until it is (the release breaks the settings the control writes; reading goes on).
-Since 3.0.0b6 a recipe still being tested (every brand but Sigenergy; a plant whose control already ran keeps it and
+Since 3.0.0b6 a recipe still being tested (every brand but Sigenergy and Solis; a plant whose control already ran keeps it and
 shows no `tester`) also needs the person's sign-up as a tester
 before its first hardware test (`tester_signup`: the test's `blocked` is `tester_signup` too) and, after the test
 passed, the developer's control code (`control_code`); `status.tester` says where the tester stands (below). `restore_by_hand:<entity_id>=<value>|...` names, in order, what a hand-back could not write back (the person sets it by hand; the line goes once the executor no longer holds them). With `changes` it writes first, and the only key the
