@@ -92,7 +92,9 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   so it is not used. The selects and switches are left out in the integration's essential-only (read-only) mode,
   so the mode is then unknown. On firmware with the V2 time-of-use (register 33289
   = 0xAA55) the charge and discharge periods are twelve switches (43707, `switch_sensors.py` line 217) beside a
-  "Self-Use" mode; each is read (`43707_<bit>`), and one on is the inverter's own schedule (not free). The firmware is
+  "Self-Use" mode; each is read (`43707_<bit>`), and one on is the inverter's own schedule (not free). Remote
+  Dispatch's master (44100, sensor "Dispatch Active", v4.2.0 on) is read too: on is another controller dispatching
+  the inverter (not free); unavailable on firmware without the dispatch block, which is no dispatch. The firmware is
   `hmi_version` (33002, line 41; the device's `sw_version` is "Protocol <n>", the Modbus protocol, not the
   firmware). The battery's counters are `total_battery_charge_energy` and `total_battery_discharge_energy`
   (33161/33165, kWh in whole kWh, lines 901/932). The battery's power is the derived "Battery Power Net"
@@ -1353,6 +1355,13 @@ SOLIS: Final = Adapter(
             ModeRule(_key(f"43707_{bit}", "switch"), frozenset({"off"}), f"time-of-use {kind} period {bit % 6 + 1}",
                      required=False)
             for bit, kind in ((bit, "charge" if bit < 6 else "discharge") for bit in range(12))
+        ),
+        # Remote Dispatch's master (44100, sensor "Dispatch Active", raw 0/1, `sensor_data/hybrid_sensors.py`, v4.2.0
+        # on): on is another controller steering the inverter, since SpotNav's RC force never writes 44100. Firmware
+        # without the dispatch block keeps the entity unavailable, which is no dispatch.
+        ModeRule(
+            _key("solis_modbus_inverter_dispatch_active"), frozenset({"off"}), "remote dispatch", required=False,
+            numbers={0: "off", 1: "on"}, unread_free=True,
         ),
     ),
     reserves=(ReserveSource(_key("solis_modbus_inverter_overdischarge_soc", "number", "sensor")),),
