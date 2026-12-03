@@ -18,14 +18,42 @@ minutes. While it runs, your phones with SpotNav's notices get a message with a 
 What it does on a Deye / Sunsynk, and only while Time of Use is off:
 
 1. Hold: Battery Max Discharging Current to 0 A, so the battery stops covering the house.
-2. The grid charge is skipped: SpotNav never charges a Deye from the grid and never changes your time-of-use
-   programmes.
+2. The grid charge is skipped here: the current limits never charge a Deye from the grid (that is only the
+   optional time-of-use part below).
 3. Cover the house: the discharge limit back and Battery Max Charging Current to 0 A, so the battery covers the
    house and stores nothing.
 4. Hand back: Battery Max Charging Current and Battery Max Discharging Current to the values they had.
 
 It stops at once and hands back if a write does not read back, if the battery does not do as told or if a phase
 comes near the main fuse. The result is sent to me by itself when the test ends, while Beta tester is on.
+
+**Grid charge and sale through the time-of-use table (optional, Solarman only).** If you also want to test this, turn
+it on before the test: Developer tools → Actions → "SpotNav: Home battery control settings", tick "Deye time of use"
+and run it. The hardware test then adds two steps, about 15 minutes more, after the four above:
+
+5. tou_mask: SpotNav keeps your time-of-use table, the weekdays, the grid charge current and max sell power, then
+   writes one small grid charge slot over the current time (about 1.5 kW, under the fuse). First with today left
+   out of the Time of Use weekdays: the battery must not charge from the grid. Then with today in: it must. Then out
+   again: the charge must stop. This is what makes a table SpotNav wrote lapse by itself if Home Assistant stops.
+6. tou_persist: the table must still read as written after five minutes. Then your own table, weekdays, current and
+   max sell power are written back exactly.
+
+A grid charge needs the inverter's own *Battery Grid Charging* switch on; SpotNav never turns it on. Afterwards,
+please check in the app that your time-of-use page looks as it did before the test.
+
+What would help me most on the time-of-use part, if you can:
+
+* The firmware of both boards (*Device Control Board Firmware Version* and *Communication Board*), 1-phase or
+  3-phase, LV or HV battery, and the logger (Wi-Fi stick model).
+* A power cut test, only if you are comfortable with it: change one programme's SoC in the app, switch the inverter
+  off (AC and DC) and on again, and tell me whether the value was kept. The same for *Battery Grid Charging Current*
+  and *Export Surplus Power*.
+* If Home Assistant has ever been off for two days: was Time of Use off by itself afterwards, and did the battery
+  still cover the house or stand idle?
+* On a single phase inverter in Selling First: does a programme with a SoC below the battery's level export at the
+  programme's power, up to *Export Surplus Power*? Does your app show a sell flag per programme?
+* How far the inverter's clock is from Home Assistant's, and whether it drifts.
+* Whether any setting was ever lost or the Wi-Fi stick stopped answering after several writes in a row.
 
 **Stopping.** Press "Stop the test" in the notice or in the card's hardware test, at any time. To stop testing
 altogether (nothing more is sent), untick Beta tester under Support.
@@ -36,7 +64,8 @@ then turn SpotNav's battery switch off.
 
 Three things that help me read the log, if you know them: the inverter's model (for example SUN-12K-SG04LP3-EU) and
 firmware, which integration and version you use, and whether anything else writes to the inverter (the Deye or
-Sunsynk app's schedule, Predbat, evcc, Solar Assistant).
+Sunsynk app's schedule, Predbat, evcc, Solar Assistant). If you know it, or can ask your installer: does Deye say
+whether the time-of-use settings are kept in flash memory, and how many writes it takes?
 
 I read the test's log and answer you by e-mail.
 
@@ -57,11 +86,11 @@ do not matter. It works only on your Home Assistant installation and your Deye /
 control on in the home battery section ("Battery control").
 
 What control does on your Deye / Sunsynk: it only sets the two current limits (Battery Max Charging Current and
-Battery Max Discharging Current), and only while Time of Use is off. It never charges from the grid, never sells and
-never changes your time-of-use programmes. It writes only when the plan changes what the battery should do, at most
-48 writes a day (putting a limit back counts too), since nobody states how often the inverter may be written. If
-Home Assistant stops, a limit SpotNav set stays until Home Assistant is back; the battery then covers less of the
-house, it never takes more from the grid because of it.
+Battery Max Discharging Current), and only while Time of Use is off. Without the time-of-use part below it never
+charges from the grid, never sells and never changes your time-of-use programmes. It writes only when the plan
+changes what the battery should do, at most 48 writes a day (putting a limit back counts too), since nobody states
+how often the inverter may be written. If Home Assistant stops, a limit SpotNav set stays until Home Assistant is
+back; the battery then covers less of the house, it never takes more from the grid because of it.
 
 After a firmware or integration update SpotNav checks the battery again by itself; no new code is needed. If that
 check fails, the card asks for the hardware test again.
@@ -69,7 +98,14 @@ check fails, the card asks for the hardware test again.
 For 30 days from now beta testing keeps sending one report a night, so I can see how control runs. Untick Beta tester
 under Support to stop them at any time; the code keeps working.
 
+If you turned on "Deye time of use" and the hardware test passed its two time-of-use steps, SpotNav may also charge
+from the grid and (single phase, Selling First) sell through the time-of-use table. It then owns the whole table:
+it writes only what changes, at most 64 registers a day, keeps Time of Use on for today and tomorrow only so the table
+lapses by itself within two days if Home Assistant stops, and writes your own table back when it stops. If you or
+another tool change the table or the work mode meanwhile, SpotNav stops writing it and leaves yours as you set it.
+
 **Restore by hand** if you ever need to: Battery Max Charging Current and Battery Max Discharging Current back to
-your values, then turn SpotNav's battery switch off.
+your values, then turn SpotNav's battery switch off. With the time-of-use part: your programmes, Time of Use
+weekdays, Battery Grid Charging Current and Export Surplus Power back in the app.
 
 SpotNav
