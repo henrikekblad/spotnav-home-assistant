@@ -169,7 +169,8 @@ class SiteHost(Protocol):
     _site_phases: tuple[PhaseName, ...] | None
     _skipped_while_busy: set[str]
     _solar_write_reservations: dict[str, tuple[float, tuple[PhaseName, ...], float]]
-    _split_issue_raised: bool | None
+    _split_country: str | None
+    _split_issue_raised: str | bool | None
     _split_leg: str | None
     _split_seen_at: float | None
     _start_cap_cancels: list[Callable[[], None]]

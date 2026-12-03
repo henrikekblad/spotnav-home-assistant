@@ -108,3 +108,78 @@ async def test_an_issue_left_by_a_run_before_goes_at_the_first_judgement(hass: H
     site, _clock = await _gx_site(hass, _EUROPE)
     _recompute(site)
     assert _issue(hass, site.entry_id) is None
+
+
+# ---- Home Assistant's country
+
+
+async def _direct_site(hass: HomeAssistant) -> tuple[Any, dict[str, float]]:
+    """A direct site (per-phase current, no voltage read anywhere)."""
+    from .helpers import make_site_entry, set_current_sensor
+    from .world import controller_of
+
+    for phase in ("l1", "l2", "l3"):
+        set_current_sensor(hass, f"sensor.dc_{phase}", 6.0)
+    entry = make_site_entry(hass, entry_id="dc", main_fuse_a=100.0)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    site = controller_of(hass, entry.entry_id)
+    clock = {"now": 1000.0}
+    site._yield_now = lambda: clock["now"]  # noqa: SLF001
+    return site, clock
+
+
+@pytest.mark.parametrize("country", ["US", "CA", "MX", "JP", "TW", "PR", "us"])
+async def test_a_split_phase_country_holds_a_site_that_reads_no_voltage(hass: HomeAssistant, country: str) -> None:
+    hass.config.country = country
+    site, _clock = await _direct_site(hass)
+    _recompute(site)
+    assert (site.result.state, site.result.reason) == ("invalid_measurements", REASON_SPLIT_PHASE)
+    issue = _issue(hass, site.entry_id)
+    assert issue is not None and issue.translation_key == "split_phase_not_supported_country"
+    assert issue.translation_placeholders["country"] == country.upper()
+
+
+@pytest.mark.parametrize("country", ["SE", None])
+async def test_another_country_or_none_changes_nothing(hass: HomeAssistant, country: str | None) -> None:
+    hass.config.country = country
+    site, _clock = await _direct_site(hass)
+    _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE and site.result.state not in UNHEALTHY_STATES
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_the_country_changed_back_clears_the_hold_and_the_issue_at_once(hass: HomeAssistant) -> None:
+    hass.config.country = "US"
+    site, clock = await _direct_site(hass)
+    _recompute(site)
+    assert site.result.reason == REASON_SPLIT_PHASE and _issue(hass, site.entry_id) is not None
+    hass.config.country = "SE"
+    clock["now"] += 30
+    _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE and site.result.state not in UNHEALTHY_STATES
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_legs_reading_240_v_do_not_lift_the_country_s_hold(hass: HomeAssistant) -> None:
+    """A split-phase pair reads 240 V between its legs, which a meter may report per leg: no proof of 230/400 V."""
+    hass.config.country = "US"
+    site, clock = await _gx_site(hass, {"l1": ("240", "1800"), "l2": ("241", "900"), "l3": ("239", "0")})
+    _recompute(site)
+    assert site.result.reason == REASON_SPLIT_PHASE
+    clock["now"] += 2 * SPLIT_RELEASE_S
+    _recompute(site)
+    assert site.result.reason == REASON_SPLIT_PHASE
+    assert _issue(hass, site.entry_id).translation_key == "split_phase_not_supported_country"
+
+
+async def test_a_120_v_reading_names_the_sensor_and_the_country_takes_over_after_it(hass: HomeAssistant) -> None:
+    hass.config.country = "US"
+    site, clock = await _gx_site(hass, _SPLIT)
+    _recompute(site)
+    assert _issue(hass, site.entry_id).translation_key == "split_phase_not_supported"
+    _gx_states(hass, {"l1": ("240", "1800"), "l2": ("241", "900"), "l3": ("239", "0")})
+    clock["now"] += SPLIT_RELEASE_S + 1
+    _recompute(site)
+    assert site.result.reason == REASON_SPLIT_PHASE
+    assert _issue(hass, site.entry_id).translation_key == "split_phase_not_supported_country"

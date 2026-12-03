@@ -206,11 +206,12 @@ class SiteCapacityController(
         self._phase_conflict_config: str | None = None
         self._phase_conflict_issue_raised = False
         self._phase_conflict_issue_settings: str | None = None
-        # A leg read 120 V (`split_phase.py`): when (`_yield_now`) last, which, and whether its issue is raised by this
-        # run (`None` until the first judgement).
+        # A leg read 120 V (`split_phase.py`): when (`_yield_now`) last, which; Home Assistant's country that holds the
+        # site; and what its issue says as raised by this run (`False`: none; `None` until the first judgement).
         self._split_seen_at: float | None = None
         self._split_leg: str | None = None
-        self._split_issue_raised: bool | None = None
+        self._split_country: str | None = None
+        self._split_issue_raised: str | bool | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
