@@ -14,6 +14,8 @@ A brand's fingerprint is made of parts, each hashed on its own:
   function returns at a fixed set of rates (and house loads, phase powers); any other function by its name. Fields
   that only document or gate a recipe are left out (`SKIPPED`): notes, `field_tested`, `hardware_test_first`, the
   revision itself, the test's length, an expiry's evidence and the firmware it was measured on.
+* what the brand writes outside its `BrandControl` (`commands.RECIPE_EXTRAS`: a Deye's time-of-use table, by its
+  maps, budget and pacing), each its own part.
 * each golden scenario that writes to the brand's plant: the writes alone, in order, never the logs, times, events
   or digests (so a write moved to a later look changes no part; a revision raised for that is named by `--since`
   as raised with the same writes): the executor's ops (`golden/<rig>.json`: role, method, entity, value, restore, device), the control
@@ -207,7 +209,11 @@ def compute(root: Path = ROOT) -> dict[str, dict[str, Any]]:
     controls = [(c.brand, c) for c in commands.CONTROLS]
     controls += [(f"export:{c.brand}", c) for c in commands.EXPORT_CONTROLS]
     for key, control in controls:
-        data = {"recipe": _canon(control), **writes.get(key, {})}
+        extras = getattr(commands, "RECIPE_EXTRAS", {}).get(key, {})
+        data = {
+            "recipe": _canon(control), **{part: _canon(value) for part, value in extras.items()},
+            **writes.get(key, {}),
+        }
         out[key] = {
             "recipe_rev": control.recipe_rev,
             "data": data,

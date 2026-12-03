@@ -1,6 +1,6 @@
 {
  "deye": {
-  "fingerprint": "6de5406f79417813",
+  "fingerprint": "8e69ded4a956e419",
   "parts": {
    "expiry/deye/-/balanced": "c3fe70cc7a5d54d4",
    "golden/deye/day_cap": "57967019d2f19edc",
@@ -16,9 +16,10 @@
    "golden/deye/start_discharge_house": "68c523212d4f3a6b",
    "golden/deye/start_hold": "263a034b6c8d034f",
    "golden/deye/write_drops": "8812ca79d764306a",
-   "recipe": "a719e49eae7e6349"
+   "recipe": "a719e49eae7e6349",
+   "tou": "ecea26cbe4e59ffe"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "ecoflow": {
   "fingerprint": "b86213786b805fd8",
