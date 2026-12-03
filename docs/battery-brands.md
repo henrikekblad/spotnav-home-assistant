@@ -386,9 +386,10 @@ Not yet seen on a Deye: how soon a limit acts after the write, and whether every
 current write from Home Assistant (some settings are taken only as a group from the vendor's app). The hardware test
 shows both; please [tell us](supported.md) what it says on yours.
 
-## Solis (mapped, not yet tested on a plant)
+## Solis (field-tested)
 
-**Solis (hybrid inverters such as the S6-EH3P): control mapped, never run on a plant.** SpotNav reads these through
+**Solis (hybrid inverters such as the S6-EH3P): control field-tested on a tester's three-phase plant (Solis Modbus
+4.6.0).** Control is turned on under the battery's settings; no sign-up or code is needed. SpotNav reads these through
 the Solis Modbus integration (`solis_modbus`): the battery's power (*Battery Power Net*) and level, its floor
 (*Overdischarge SOC*, the on-grid one) and the grid meter. The ratings are the BMS's charge and discharge current limits
 times the BMS's voltage, an estimate; the size is learnt (the integration's *Battery Rated Capacity* is a setting in Ah,
@@ -399,7 +400,8 @@ on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. 
 
 **Use Solis Modbus 4.6.0 or newer.** On firmware that reports the battery's power signed (the S6-EH3P...-H, for one),
 earlier releases give *Battery Power Net* the sign twice, so a discharge reads as a charge (the integration's issue
-578); the checklist asks for the update. With a second battery switched on in the integration (4.6.0), SpotNav
+578); the checklist asks for the update, and control stays in test mode until it is done (also while the
+integration's version cannot be read). With a second battery switched on in the integration (4.6.0), SpotNav
 reads *Battery Combined Power*, both batteries together, instead of *Battery Power Net*, which is battery 1 alone.
 
 For a Solis hybrid through the HACS integration **Solis Modbus** (`solis_modbus`, Pho3niX90), with the integration's

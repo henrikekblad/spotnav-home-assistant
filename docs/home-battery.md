@@ -35,7 +35,7 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 
 | Brand | Integration SpotNav controls through | What SpotNav can do | Run on a real plant | Notes |
 | --- | --- | --- | --- | --- |
-| Sigenergy | Sigenergy Local Modbus (HACS) | Hold, grid charge (also per phase), cover the house, sell | Yes: on-site tests in November 2026 | The recipe is marked tested once those tests are rerun on the reworked control; until then it only logs what it would do, except on a [beta tester's](beta-testing.md) installation. No dead-man, so a grid charge is capped; on a small fuse see [below](#grid-charging-on-a-small-main-fuse-sigenergy). |
+| Sigenergy | Sigenergy Local Modbus (HACS) | Hold, grid charge (also per phase), cover the house, sell | Yes: on-site tests in November 2026, field-tested | Turn control on under the battery's settings; no sign-up or code is needed. No dead-man, so a grid charge is capped; on a small fuse see [below](#grid-charging-on-a-small-main-fuse-sigenergy). |
 | SolarEdge | Modbus Multi (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Only in Remote Control, with its command timeout. |
 | Huawei | Huawei Solar (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Needs the installer password. |
 | SolaX | SolaX Modbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Remote control, renewed by its autorepeat. |
@@ -46,7 +46,7 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | Ferroamp (EnergyHub) | Ferroamp (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Overrides the hub's EnergyCloud strategy once you accept it. |
 | FoxESS (H1, KH, H3, AC; 1KOMMA5) | FoxESS Modbus (HACS) | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only in *Self Use*. |
 | Deye, Sunsynk, Sol-Ark | Solarman (HACS) or the Sunsynk add-on | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only with Time of Use off. |
-| Solis (hybrids) | Solis Modbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | The inverter's remote-control force, which ends by itself after 5 minutes. |
+| Solis (hybrids) | Solis Modbus (HACS) | Hold, grid charge, cover the house, sell | Yes: a tester's plant in November-December 2026, field-tested | The inverter's remote-control force, which ends by itself after 5 minutes. Needs Solis Modbus 4.6.0 or later: an older release, or one whose version cannot be read, keeps control in test mode. |
 | Marstek (Venus E, C, D, A) | Marstek Venus Modbus (HACS); the Local API is read only | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. |
 | EcoFlow PowerOcean | EF-PowerOcean-TcpModbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | The EcoFlow app is locked while SpotNav controls. |
 | Kostal Plenticore | Kostal Plenticore Battery Control (HACS) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Needs the installer setting *External via protocol (Modbus TCP)*. |
