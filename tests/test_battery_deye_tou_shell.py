@@ -12,6 +12,10 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.battery import gate
+from custom_components.spotnav.battery.commands import control_for
+from custom_components.spotnav.battery.control.const import NEED_CONTROL_CODE
+from custom_components.spotnav.battery.control.gate_record import GateRecord
+from custom_components.spotnav.battery.control.report import Report
 from custom_components.spotnav.battery.executor import HEADROOM_MARGIN_A
 from custom_components.spotnav.core.electric import phase_volts
 from custom_components.spotnav.planning.grid_voltage import stored_voltage_between_phases_v
@@ -378,3 +382,69 @@ def test_a_sale_waits_for_its_own_hardware_test_step() -> None:
     table = inverter.table()
     assert table.sources[table.times.index(1800)] & LP1.sell_bit
 
+
+# ---- the control code
+
+
+class CodedHost(Host):
+    """`Host` with the real gate of a recipe that waits for a person's hardware test and the developer's control
+    code (`Report.options`, `GateRecord.hardware_test_due`): Deye is such a recipe."""
+
+    def __init__(self, inverter: FakeInverter, *, code: bool) -> None:
+        super().__init__(inverter)
+        self.hardware_brands = ["deye"]
+        self.control_codes = {"deye": {"entered_at": NOW.isoformat()}} if code else {}
+        self.hardware_failed: list[str] = []
+        self.reports: dict[str, Any] = {}
+
+    def options(self) -> gate.Options:
+        return Report.options(self)  # type: ignore[arg-type]
+
+    def hardware_test_due(self) -> str | None:
+        return GateRecord.hardware_test_due(self)  # type: ignore[arg-type]
+
+    def _stored_options(self) -> gate.Options:
+        return self.opts
+
+    def _gated_control(self) -> Any:
+        control = control_for("deye")
+        assert control is not None and control.hardware_test_first and not control.field_tested
+        return control
+
+    def firmware_key(self) -> str:
+        return "deye|fw"
+
+    def recipe_blocked(self) -> bool:
+        return False
+
+    def integration_blocks(self) -> bool:
+        return False
+
+
+def _coded_look(host: CodedHost, inverter: FakeInverter, now: datetime) -> None:
+    inverter.set_clock(now)
+    host._tou_plant = None
+    asyncio.run(host._async_tou_look(now, host.options()))
+
+
+def test_no_time_of_use_write_without_the_control_code() -> None:
+    from tools.battery_codes import GATED_BRANDS
+
+    assert "deye" in GATED_BRANDS
+    for plan in ([_slot(22, 2)], [_slot(18, 1, ACTION_EXPORT_DISCHARGE, 2.0, 30.0)]):
+        inverter = FakeInverter()
+        inverter.regs[LP1.work_mode] = 0
+        inverter.regs[LP1.mask] = 0x01FF
+        host = CodedHost(inverter, code=False)
+        host.site.battery_shadow.plan.plan = plan
+        assert host.hardware_test_due() == NEED_CONTROL_CODE
+        assert host.options().writes is False  # shadow only while the code is missing, whatever is stored
+        for minutes in range(0, 30, 3):
+            _coded_look(host, inverter, NOW + timedelta(minutes=minutes))
+        assert inverter.writes == [] and host.tou_reason == "control_off"
+        host._tou_plant = asyncio.run(host.tou_owner.async_plant())
+        assert host._tou_plan_cap(NOW) is None  # nor does the plan plan a grid charge for the table
+        # The code entered: the same plant writes its table.
+        host.control_codes = {"deye": {"entered_at": NOW.isoformat()}}
+        _coded_look(host, inverter, NOW + timedelta(hours=1))
+        assert inverter.writes and host.tou_owner.holds()
