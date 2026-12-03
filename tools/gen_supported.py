@@ -956,10 +956,11 @@ OVERVIEW: tuple[Overview, ...] = (
         "`foxess_modbus`, HACS (nathanmarlor/foxess_modbus). The cloud integration (`foxess`) is not read",
         keys=("foxess_modbus",),
         adapter="foxess",
-        note="Control is limits only: a hold sets the battery's max discharge current to 0, a discharge for the house "
-        "its max charge current, both handed back as found. No grid charge or sale yet: the integration's force "
-        "charge falls back to Back-up mode, which charges at full power, when Home Assistant stops. Nothing is "
-        "written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
+        note="A hold sets the battery's max discharge current to 0, a discharge for the house its max charge current. "
+        "A grid charge is the work mode Back-up with the max charge current at the rate, so it stays capped if Home "
+        "Assistant stops; a sale is the integration's Force Discharge with the max discharge current at the rate, "
+        "opened by its own hardware-test step. Not on the H1 LAN, EVO, Kuara H3 or AIO-H3 (hold and house only). "
+        "Nothing is written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
         "the grid per phase; H1 and KH need their own grid meter. The size is learnt everywhere, and the ratings too "
         "except on H1 and KH with the two BMS rate sensors enabled. The H3-Pro and H3-Smart report a level per "
         "battery pack, which SpotNav combines.",

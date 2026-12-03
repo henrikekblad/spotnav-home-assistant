@@ -44,7 +44,7 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | GoodWe (ET, EH) | GoodWe (HACS, mletenay) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Core's `goodwe` is read only. The hold is not confirmed on a device. |
 | Tesla Powerwall | Tesla Fleet or Teslemetry (core, Tesla's cloud) | Hold, grid charge, cover the house: the plan's own actions only | No: mapped, waiting for a first tester | Slow: no hold for a car, no peak cover, at most 24 writes a day. |
 | Ferroamp (EnergyHub) | Ferroamp (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Overrides the hub's EnergyCloud strategy once you accept it. |
-| FoxESS (H1, KH, H3, AC; 1KOMMA5) | FoxESS Modbus (HACS) | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only in *Self Use*. |
+| FoxESS (H1, KH, H3, AC; 1KOMMA5) | FoxESS Modbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Grid charge in *Back-up* with the max charge current at the rate, so it stays capped if Home Assistant stops. The sale has its own hardware-test step. Only from *Self Use*; not on the H1 LAN, EVO, Kuara H3 or AIO-H3 (hold and house only). |
 | Deye, Sunsynk, Sol-Ark | Solarman (HACS) or the Sunsynk add-on | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only with Time of Use off. |
 | Solis (hybrids) | Solis Modbus (HACS) | Hold, grid charge, cover the house, sell | Yes: a tester's plant in November-December 2026, field-tested | The inverter's remote-control force, which ends by itself after 5 minutes. Needs Solis Modbus 4.6.0 or later: an older release, or one whose version cannot be read, keeps control in test mode. |
 | Marstek (Venus E, C, D, A) | Marstek Venus Modbus (HACS); the Local API is read only | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. |
@@ -127,7 +127,8 @@ suitable moment, not counted as a failure; after five runs without an answer the
 **The check decides what SpotNav may do.** Hold and the hand-back must pass for any control; grid charging only if the
 charge step passed, covering the house only if that step passed. Selling from the battery needs the house step;
 on a battery whose one power target both charges and discharges by its sign (SolaX, Solinteg) it needs the charge
-step too, since only that step shows which sign charges. A failed step leaves control off, with one line
+step too, since only that step shows which sign charges. On FoxESS, whose sale is a command of its own (Force
+Discharge), the hardware test and the check run a short sale step, and only that step opens selling. A failed step leaves control off, with one line
 saying what did not work (for example "the battery did not stop discharging when held"); turning the switch off and
 on again runs the check again. The result is kept per firmware and integration version.
 
