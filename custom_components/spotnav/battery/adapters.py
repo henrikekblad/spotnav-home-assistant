@@ -303,7 +303,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
 
 * Sungrow SH hybrids (SH-RS 1p, SH-RT 3p) through mkaiser's YAML Modbus package (mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant
   `e2adb62`, read 2026-11-23, `plans/research_integrations/sungrow_control_2026-11-23.md`), read only (the mode and power
-  registers have a watchdog only in External EMS, which nothing here writes). It is no integration: its entities are
+  registers have a watchdog only in External EMS, which nothing here writes; the control recipe is
+  `commands.SUNGROW_CONTROL`). It is no integration: its entities are
   `modbus` sensors (unique ids `sg_<key>`) and `template` numbers and selects (`uid_<key>`), with no config entry and no
   device. `modbus` is every YAML Modbus device's platform, so the adapter is chosen by the battery entity's unique id
   too (`PackageScope`: `sg_` or `uid_`, an optional `_inv_<n>` suffix on every id of the multi-inverter files
@@ -318,7 +319,11 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `sg_inverter_firmware_version` (13249, SH*T and newer only: it reads unavailable elsewhere, and then no firmware is
   known). The mode is the template selects `uid_ems_mode` (free only in "Self-consumption mode (default)") and
   `uid_battery_forced_charge_discharge` (free only at "Stop (default)"); the inverter's own time-of-use windows run
-  beside self-consumption and are not seen by either. The battery's power `sg_battery_power` (5213) is
+  beside self-consumption and are not seen by either. Both selects show a register value their map does not know as
+  their default ("Self-consumption mode (default)", "Stop (default)": the template's `fallback`), so the raw holding
+  registers behind them, `sg_ems_mode_selection_raw` (13049) and `sg_battery_forced_charge_discharge_cmd_raw` (13050),
+  are read as well where they exist, each value by its name (0 self-consumption, 2 forced, 3 External EMS, 4 VPP;
+  0xCC stop, 0xAA charge, 0xBB discharge) and any other number as itself, which is never free. The battery's power `sg_battery_power` (5213) is
   discharge-positive ("negative: Battery charging"), negated by the site. No floor is read: the SoC limits
   (`uid_battery_min_soc`) are the person's, and what the level means against them is open.
 
@@ -1574,7 +1579,17 @@ def _package(key: str, *domains: str) -> Match:
     return Match(domains or ("sensor",), re.compile(rf"^{re.escape(key)}(?:_inv_\d+)?$"))
 
 
-#: Sungrow through mkaiser's YAML Modbus package (see the module): read only.
+#: The options of the package's selects `uid_ems_mode` (13049) and `uid_battery_forced_charge_discharge` (13050) by
+#: the register's value (`modbus_sungrow.yaml`, the selects' `map`).
+SUNGROW_SELF_CONSUMPTION: Final = "Self-consumption mode (default)"
+SUNGROW_FORCED: Final = "Forced mode"
+SUNGROW_STOP: Final = "Stop (default)"
+SUNGROW_CHARGE: Final = "Forced charge"
+SUNGROW_DISCHARGE: Final = "Forced discharge"
+SUNGROW_EMS_MODES: Final[Mapping[int, str]] = {0: SUNGROW_SELF_CONSUMPTION, 2: SUNGROW_FORCED, 3: "External EMS", 4: "VPP"}
+SUNGROW_COMMANDS: Final[Mapping[int, str]] = {0xCC: SUNGROW_STOP, 0xAA: SUNGROW_CHARGE, 0xBB: SUNGROW_DISCHARGE}
+
+#: Sungrow through mkaiser's YAML Modbus package (see the module); its control is `commands.SUNGROW_CONTROL`.
 SUNGROW: Final = Adapter(
     brand="sungrow",
     label="Sungrow",
@@ -1591,8 +1606,18 @@ SUNGROW: Final = Adapter(
         "firmware": _package("sg_inverter_firmware_version"),
     },
     modes=(
-        ModeRule(_package("uid_ems_mode", "select"), frozenset({"Self-consumption mode (default)"}), "EMS mode"),
-        ModeRule(_package("uid_battery_forced_charge_discharge", "select"), frozenset({"Stop (default)"}), "forced command"),
+        ModeRule(_package("uid_ems_mode", "select"), frozenset({SUNGROW_SELF_CONSUMPTION}), "EMS mode"),
+        ModeRule(_package("uid_battery_forced_charge_discharge", "select"), frozenset({SUNGROW_STOP}), "forced command"),
+        # The registers behind the two selects: a value their map does not know (8, Microgrid, among them) reads as the
+        # select's default there, and as its own number here.
+        ModeRule(
+            _package("sg_ems_mode_selection_raw"), frozenset({SUNGROW_SELF_CONSUMPTION}), "EMS mode register",
+            required=False, numbers=SUNGROW_EMS_MODES,
+        ),
+        ModeRule(
+            _package("sg_battery_forced_charge_discharge_cmd_raw"), frozenset({SUNGROW_STOP}), "forced command register",
+            required=False, numbers=SUNGROW_COMMANDS,
+        ),
     ),
 )
 
