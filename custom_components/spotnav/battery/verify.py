@@ -178,7 +178,7 @@ from datetime import datetime
 from typing import Any, Final, Literal
 
 from .commands import ACTION_CURTAIL_EXPORT, WATCHDOG_RENEW_S, BrandControl, Expiry, Phases
-from .executor import HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
+from .executor import CHARGE_OVER_KW, HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
 from .ledger import READBACK_DEADLINE_S, same
 from ..core.clock import fixed_offset
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, phase_volts
@@ -215,9 +215,23 @@ SETTLE_S: Final = 300.0
 #: as the command ignored or as another writer's change. Marstek Venus E (firmware 148 to 151.119.115): RS485 control
 #: turns itself off within 5-40 s of a forced charge (ViperRNMC/marstek_venus_modbus#306, #294). The charge stops with
 #: it, so it fails safe; Marstek's firmware V151 is said to fix the timeouts behind it.
-PLANT_REVERTS: Final[Mapping[str, tuple[str, ...]]] = {"marstek": ("rs485_control",)}
+#: Sungrow SH hybrids (`commands.SUNGROW_CONTROL`): an EMS mode set by hand has been seen to fall back to
+#: self-consumption by itself within 20-30 s (External EMS without its heartbeat); Forced mode is documented to stay,
+#: which the hardware test is the first to show, for the mode and for the forced command both.
+PLANT_REVERTS: Final[Mapping[str, tuple[str, ...]]] = {
+    "marstek": ("rs485_control",), "sungrow": ("ems_mode", "forced_command"),
+}
 #: The abort reason of such a revert (`gate.FAILING_ABORTS`).
 PLANT_REVERTED: Final = "plant_reverted"
+#: Brands whose charge power's unit is not settled on every model, per brand: a checked charge step (the hardware
+#: test's too) whose battery takes more than commanded, by the executor's runaway margin (`CHARGE_OVER_KW` or a
+#: quarter of the rate), in `CHARGE_OVER_LOOKS` looks in a row ends as `aborted:not_obeyed:grid_charge:over`, a
+#: failure, before its readings could pass it. The executor's own runaway rule waits minutes, longer than the hardware
+#: test's step. Sungrow SH hybrids: the protocol's table gives the forced power (13051) as % of the BDC rating on some
+#: models, in W on others; read as % any test power is over 100 %, the battery's full rating.
+CHARGE_OVER_CHECKED: Final = frozenset({"sungrow"})
+CHARGE_OVER_LOOKS: Final = 2
+CHARGE_OVER: Final = f"not_obeyed:{ACTION_GRID_CHARGE}:over"
 READINGS: Final = 3
 #: The charge power tried (kW), at most the battery's own rating.
 TEST_CHARGE_KW: Final = 2.0
@@ -492,6 +506,8 @@ class Verification:
         #: The looks in the mode `expiry` that wrote a renewed role: a long dead-man (`expiry_long`) goes silent only
         #: once one renewal followed the command's own write, so the timing also shows a renewal restarts it.
         self.expiry_writes = 0
+        #: Looks in a row in which a charge step of a `CHARGE_OVER_CHECKED` brand took more than commanded.
+        self.over_looks = 0
         #: For a silence the test wrote (`Expiry.silence`, a dead-man the integration renews): since when the plant is
         #: being taken back after the outcome (the discharge to the house, the integration's own state again) before
         #: the hand-back; `None` otherwise.
@@ -809,6 +825,10 @@ class Verification:
                 # The plant turned SpotNav's control back by itself (`PLANT_REVERTS`): this step's answer, by name.
                 self._abort(now, f"aborted:{PLANT_REVERTED}:{reverted}")
                 return
+            if self._charge_over(step, sample, result.action, result.phased):
+                # Far more than commanded (`CHARGE_OVER_CHECKED`): the charge power is not read as written.
+                self._abort(now, f"aborted:{CHARGE_OVER}")
+                return
         if result.action != ACTION_SELF_CONSUME and self.stage != "hand_back":
             hand_back = next((event for event in step.events if event["kind"] == "hand_back"), None)
             not_started = next((event for event in step.events if event["kind"] == "not_started"), None)
@@ -901,6 +921,23 @@ class Verification:
                 self._enter(now, "command")
                 return
             self._next(now)
+
+    def _charge_over(self, step: StepResult, sample: Sample, action: str, phased: bool) -> bool:
+        """Whether a balanced charge of a `CHARGE_OVER_CHECKED` brand has taken more than the rate commanded now (the
+        lesser of the battery's charge and the site's import, where that is known, as the executor's runaway rule)
+        for `CHARGE_OVER_LOOKS` looks in a row."""
+        state = step.state
+        power = sample.power_kw
+        if (
+            self.executor.control.brand not in CHARGE_OVER_CHECKED or action != ACTION_GRID_CHARGE or phased
+            or state.phase != "active" or state.pending is not None or power is None or not math.isfinite(power)
+        ):
+            self.over_looks = 0
+            return False
+        taken = power if sample.grid_kw is None or not math.isfinite(sample.grid_kw) else min(power, sample.grid_kw)
+        rate = state.rate_kw
+        self.over_looks = self.over_looks + 1 if taken > rate + max(CHARGE_OVER_KW, 0.25 * rate) else 0
+        return self.over_looks >= CHARGE_OVER_LOOKS
 
     def _plant_reverted(self) -> str | None:
         """A control of `PLANT_REVERTS` the executor wrote and read back that now reads otherwise (the ledger's
