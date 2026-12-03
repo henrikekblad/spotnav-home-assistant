@@ -524,9 +524,8 @@ The entity keys, options and services below were checked against each integratio
   `tou_persist` passed on the plant's firmware (`gate.tou_actions`). **Time of Use on** otherwise means the inverter
   runs the owner's programmes: the battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work
   mode and the grid charge switch are never written; max sell power only lowered while SpotNav sells. **Writes**:
-  every control is a settings register, and the community fears flash wear (kellerza #706; no limit is stated
-  anywhere), so the limits are written only on a change of action, read back, and capped at `DEYE_SETTING_WRITES` a
-  day. Live writes wait for a person's hardware test on the plant's firmware (`hardware_test_first`).
+  every control is a settings register; flash wear is a common concern and no write limit is published, so the
+  limits are written only on a change of action, read back, and capped at `DEYE_SETTING_WRITES` a day. Live writes wait for a person's hardware test on the plant's firmware (`hardware_test_first`).
 * Enphase and brands without an adapter: **none**. (Enphase's controls in core are whole-mode switches or a reserve
   trick, see `battery_cycle_cost_and_modes_2026-11-13.md` part 3.)
 
@@ -2967,8 +2966,8 @@ _DY_CHARGE = Role(
     step=1.0,
 )
 #: Register writes a day, every one counted (restores and peak covers too, `BrandControl.count_restores`): half a
-#: setting's, as both limits are inverter settings that nobody says are kept out of flash, and the community worries
-#: about wear (kellerza #706).
+#: setting's, as both limits are inverter settings that nobody says are kept out of flash; flash wear is a common
+#: concern and no write limit is published.
 DEYE_SETTING_WRITES: Final = 48
 
 DEYE_CONTROL: Final = BrandControl(

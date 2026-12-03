@@ -3,8 +3,7 @@ refuses (see the package).
 
 Holding registers, decimal. Read 2026-11-23 and 2026-12-03 from Deye's Modbus protocol (V118/V119, single phase) and
 the `solarman` integration's Deye profiles (`deye_hybrid.yaml` for `SG0*LP1`, `deye_p3.yaml` for `SG0*LP3` and the
-HV models), with kellerza's add-on definitions as the second reading
-(`plans/research_integrations/deye_flash_2026-12-03.md`, section 1 and 5). Nothing here was read on a plant: the
+HV models) (`plans/research_integrations/deye_flash_2026-12-03.md`, section 1 and 5). Nothing here was read on a plant: the
 first tester's hardware test is the check (`mask_test.py`), and every snapshot is checked for values a time-of-use
 table can hold before anything is written (`table.plausible`), so a map that is wrong for a plant refuses instead of
 writing over it.
