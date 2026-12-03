@@ -4,6 +4,10 @@ Hi,
 
 Thank you for signing up to test SpotNav's control of your Deye / Sunsynk battery. Here is what happens next.
 
+**Please reach out first.** Deye control is tested one plant at a time, in order. If you have not been in touch with
+me yet, reply to this e-mail before you run the test, and I will tell you when it suits. Nothing is written for
+control until I have read your test and sent you a control code for your installation.
+
 **Before the test.** SpotNav takes the battery only while the inverter's *Time of Use* reads Disabled (off): with
 Time of Use on, the inverter runs its own programmes and SpotNav only watches. If you use the Sunsynk add-on
 (kellerza), add the sensor group "battery" (or "advanced") to its SENSORS option, so that *Battery Max Charge
@@ -35,8 +39,14 @@ SpotNav has not mapped they are skipped):
    writes one small grid charge slot over the current time (about 1.5 kW, under the fuse). First with today left
    out of the Time of Use weekdays: the battery must not charge from the grid. Then with today in: it must. Then out
    again: the charge must stop. This is what makes a table SpotNav wrote lapse by itself if Home Assistant stops.
-6. tou_persist: the table must still read as written after five minutes. Then your own table, weekdays, current and
-   max sell power are written back exactly.
+6. tou_persist: the table must still read as written after five minutes.
+7. sale (single phase, only in Selling First with your own time-of-use table on; skipped otherwise): one small sale
+   slot over the current time (about 1 kW, under the fuse), with today in the weekdays. The battery must discharge
+   about that much more than it did for the house, then stop when today is taken out again. It is tried without
+   the programme's sell flag first and then with it, so the log tells whether your firmware needs it.
+
+Then your own table, weekdays, current and max sell power are written back exactly. A sale through the table opens
+only once step 7 passed.
 
 A grid charge needs the inverter's own *Battery Grid Charging* switch on; SpotNav never turns it on. Afterwards,
 please check in the app that your time-of-use page looks as it did before the test.

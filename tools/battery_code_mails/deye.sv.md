@@ -4,6 +4,10 @@ Hej,
 
 Tack för att du vill testa SpotNavs styrning av ditt Deye/Sunsynk-batteri. Så här går det till.
 
+**Hör av dig först.** Styrningen av Deye testas en anläggning i taget, i ordning. Har du inte hört av dig till mig
+än, svara på det här mejlet innan du kör testet, så säger jag när det passar. Inget skrivs för styrningen förrän jag
+läst ditt test och skickat en kontrollkod för din installation.
+
 **Före testet.** SpotNav tar bara över batteriet medan växelriktarens *Time of Use* står på Disabled (av): med Time
 of Use på kör växelriktaren sina egna program och SpotNav bara tittar på. Använder du Sunsynk-tillägget (kellerza),
 lägg till sensorgruppen "battery" (eller "advanced") i dess SENSORS-inställning, så att *Battery Max Charge current*
@@ -36,8 +40,14 @@ inte kartlagt hoppas de över):
    veckodag bortvald i Time of Use: batteriet får inte ladda från nätet. Sedan med dagen vald: det ska ladda. Sedan
    bortvald igen: laddningen ska sluta. Det är detta som gör att ett tidsprogram som SpotNav skrivit upphör av sig
    självt om Home Assistant stannar.
-6. tou_persist: tidsprogrammet ska fortfarande läsas som skrivet efter fem minuter. Sedan skrivs ditt eget program,
-   veckodagarna, strömmen och max sell power tillbaka exakt.
+6. tou_persist: tidsprogrammet ska fortfarande läsas som skrivet efter fem minuter.
+7. sale (1-fas, bara i Selling First med ditt eget tidsprogram på; hoppas annars över): ett litet säljprogram över
+   klockslaget just nu (ungefär 1 kW, under säkringen), med dagens veckodag vald. Batteriet ska ladda ur ungefär så
+   mycket mer än det gjorde för huset, och sluta när dagen väljs bort igen. Det provas först utan programmets
+   säljflagga och sedan med den, så loggen visar om din firmware behöver den.
+
+Sedan skrivs ditt eget program, veckodagarna, strömmen och max sell power tillbaka exakt. Försäljning via
+tidsprogrammet öppnas först när steg 7 gått igenom.
 
 Nätladdning kräver att växelriktarens egen *Battery Grid Charging* är på; SpotNav slår aldrig på den. Titta gärna i
 appen efteråt att sidan för tidsprogrammet ser ut som före testet.
