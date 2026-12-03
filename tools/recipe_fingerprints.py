@@ -74,6 +74,8 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "hacs_repo"),
     # Which states mark another system's command before anything is written: it only ever refuses a start.
     ("BrandControl", "foreign_states"),
+    # Which hardware-test step opens the sale: it gates the sale, the recipe's writes are its states.
+    ("BrandControl", "sale_step"),
     ("Expiry", "note"),
     ("Expiry", "evidence"),
     ("Expiry", "measured_on"),

@@ -16,7 +16,7 @@ from .. import gate
 from ..commands import BrandControl, control_for
 from ..executor import Executor, StepResult, preview
 from ..monitor import Capability
-from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from ..runtime import plant_entity_id
 from ..verify import Sample, Verification, phase_charge_step
 from .const import EXCLUSIVE_BOUND_MARGIN
@@ -50,7 +50,8 @@ class VerifyDriver:
         attempt = (previous or {}).get("attempts")
         self._verify_attempt = (attempt if isinstance(attempt, int) else 0) + 1
         self._verify_key = key
-        modes = gate.BATTERY_MODES if previous is None else gate.modes_to_run(previous, self._supported_modes())
+        first = (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step else ()))
+        modes = first if previous is None else gate.modes_to_run(previous, self._supported_modes())
         if self._per_phase_due(previous):
             modes = (*modes, gate.MODE_PER_PHASE)
         expiry = self._expiry_to_test(previous) if self._expiry_due(previous) else None
@@ -206,6 +207,15 @@ class VerifyDriver:
                 action, rate = verification.command(now, sample, charge_max_kw)
                 probe = verification.probe()
             rate = rate if cap is None or probe is not None else min(rate, cap)
+        if action == ACTION_EXPORT_DISCHARGE:
+            # The sale step (`verify.MODE_SALE`) keeps the export side's fuse rule, as a planned sale does.
+            export_cap = self._export_cap_kw()
+            if export_cap < gate.MIN_RATE_KW:
+                verification.not_judgeable(now, "export_cap")
+                action, rate = verification.command(now, sample, charge_max_kw)
+                probe = verification.probe()
+            else:
+                rate = min(rate, export_cap)
         # The probe of `per_phase` is a discharge on one phase (`Verification.probe`), which needs no cap; `charge`
         # tried per phase is a charge on one phase, under the phases' HA-down caps and the executor's live room per
         # phase as any charge per phase. The reads are the control's as it is now (a phased mode has just made it
