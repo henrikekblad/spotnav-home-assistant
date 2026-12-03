@@ -352,8 +352,9 @@ class Look:
 
     def _control_slot(self, now: datetime, options: gate.Options) -> tuple[str, float, datetime | None] | None:
         report = self.control_report()
+        needs_charge, needs_sale = self._export_needs()
         allowed = self._supported(gate.allowed_actions(
-            report, options, export_needs_charge=self._export_needs_charge(), export_needs_sale=self._export_needs_sale(),
+            report, options, export_needs_charge=needs_charge, export_needs_sale=needs_sale,
         ))
         fuse_cap, caps = self._charge_limits(now, options)
         cap = self._within_charge_power(fuse_cap)
