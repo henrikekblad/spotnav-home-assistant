@@ -147,15 +147,18 @@ def owner_slot(found: Table, minute: int) -> int | None:
 
 def build(
     found: Table, tou_map: TouMap, items: Sequence[Window], limits: Limits, today: datetime,
-    keep_times: Sequence[int] | None = None,
+    keep_times: Sequence[int] | None = None, sell_bit: int = 0,
 ) -> Table:
     """The table that runs `items` (see the module), from `found`, the table as the owner left it (the snapshot):
     slot 1 at 00:00, the boundaries in order, a long neutral span split to fill six slots; a charge slot with the
     grid bit and its target, a sale slot with its power and target, every other slot neutral: no grid bit, and the
     owner's own target and power at that hour where the owner's table was on (`owner_slot`), else the floor at the
-    largest power found. Each slot keeps the found slot's other source bits (generator, mode, sell). The grid charge current at
-    the charge cap (0 without a charge window), max sell at most the export bound while a sale is planned (else as
-    found), and the mask on for today and tomorrow by the inverter's clock (`today`)."""
+    largest power found. Each slot keeps the found slot's other source bits (generator, mode, sell). The grid charge
+    current at the charge cap (0 without a charge window), max sell at most the export bound while a sale is planned
+    (else as found), and the mask on for today and tomorrow by the inverter's clock (`today`). `keep_times`: the
+    times as written, kept where every boundary of `items` is one of them (no time is written for a window that only
+    ended). `sell_bit`: the per-slot sell flag set on a sale slot, where the hardware test's sale step found it
+    needed."""
     points = sorted(_boundaries(items))
     if keep_times is not None and len(keep_times) == SLOTS and set(points) <= {minute_of(t) for t in keep_times}:
         # The slots as written: only their values change (a window that ended, a renewal), never the times.
@@ -194,11 +197,18 @@ def build(
             grid.append(False)
     charging = any(item.kind == ACTION_GRID_CHARGE for item in items)
     selling = any(item.kind == ACTION_EXPORT_DISCHARGE for item in items)
+    sources = with_grid_bits(found.sources, tuple(grid))
+    if sell_bit:
+        sale_slot = [
+            any(item.kind == ACTION_EXPORT_DISCHARGE and item.start <= point < item.end for item in items)
+            for point in points
+        ]
+        sources = tuple(source | sell_bit if sale else source for source, sale in zip(sources, sale_slot))
     return Table(
         mask=with_mask_days(found.mask, (today.date(), (today + timedelta(days=1)).date())),
         times=tuple(hhmm(point) for point in points),
         powers=tuple(powers), socs=tuple(socs),
-        sources=with_grid_bits(found.sources, tuple(grid)),
+        sources=sources,
         grid_current=charge_current_a(limits.charge_cap_kw, tou_map) if charging else 0,
         max_sell=min(found.max_sell, max(limits.export_bound_w, 0)) if selling else found.max_sell,
     )

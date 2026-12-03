@@ -25,7 +25,7 @@ from custom_components.spotnav.battery.plan_model import (
 from tests.test_battery_deye_tou import NOW, FakeInverter, Plant, _owner
 
 FW = "1100-1101-1102"
-PASSES = {FW: {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed"}}
+PASSES = {FW: {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed", "sale": "obeyed"}}
 
 
 @dataclass
@@ -317,7 +317,7 @@ def test_the_hardware_tests_time_of_use_steps_run_after_the_battery_steps() -> N
         _look(host, inverter, now)
         if not host.tou_test_running():
             break
-        assert host.tou_test_mode() in (MODE_MASK, MODE_PERSIST)
+        assert host.tou_test_mode() in (MODE_MASK, MODE_PERSIST, "sale")
         now += timedelta(seconds=10)
     assert not host.tou_test_running()
     assert host.hardware_report["modes"][MODE_MASK] == {"outcome": "obeyed"}
@@ -364,3 +364,17 @@ def test_a_plant_whose_table_is_not_mapped_skips_the_time_of_use_steps() -> None
 
     rows = battery_steps(host.hardware_report, None, False)
     assert [row["status"] for row in rows if row["step"].startswith("tou_")] == ["skipped", "skipped"]
+
+
+def test_a_sale_waits_for_its_own_hardware_test_step() -> None:
+    host, inverter = _setup([_slot(18, 1, ACTION_EXPORT_DISCHARGE, 2.0, 30.0)])
+    inverter.regs[LP1.work_mode] = 0
+    inverter.regs[LP1.mask] = 0x01FF
+    host.tou_passes = {FW: {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed"}}
+    _look(host, inverter, NOW)
+    assert inverter.writes == [] and host.tou_reason == "no_windows"
+    host.tou_passes = {FW: {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed", "sale": "obeyed", "sell_flag": "needed"}}
+    _look(host, inverter, NOW + timedelta(minutes=1))
+    table = inverter.table()
+    assert table.sources[table.times.index(1800)] & LP1.sell_bit
+

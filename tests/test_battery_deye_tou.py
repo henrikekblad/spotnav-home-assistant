@@ -13,7 +13,8 @@ import pytest
 from custom_components.spotnav.battery import gate
 from custom_components.spotnav.battery.deye_tou import sale_refusal
 from custom_components.spotnav.battery.deye_tou.mask_test import (
-    MASK_IGNORED, MODE_MASK, MODE_PERSIST, SLOT_IGNORED, TABLE_LOST, MaskTest,
+    MASK_IGNORED, MODE_MASK, MODE_PERSIST, MODE_SALE, SALE_IGNORED, SALE_NOT_STOPPED, SALE_OVER, SLOT_IGNORED,
+    TABLE_LOST, MaskTest,
 )
 from custom_components.spotnav.battery.deye_tou.owner import (
     DAY_PLANS, DAY_REGISTERS, TouIOError, TouOwner, TouWriteNotTaken,
@@ -445,10 +446,18 @@ class Plant:
     """The battery's answer to the table: it charges from the grid only in a slot with the grid bit, under a mask on
     with today's bit (unless the inverter ignores the mask, or the slot)."""
 
-    def __init__(self, inverter: FakeInverter, *, ignores_mask: bool = False, ignores_slot: bool = False) -> None:
+    def __init__(
+        self, inverter: FakeInverter, *, ignores_mask: bool = False, ignores_slot: bool = False,
+        sells_only_flagged: bool = False, never_sells: bool = False, sells_kw: float | None = None,
+        soc: float = 50.0,
+    ) -> None:
         self.inverter = inverter
         self.ignores_mask = ignores_mask
         self.ignores_slot = ignores_slot
+        self.sells_only_flagged = sells_only_flagged
+        self.never_sells = never_sells
+        self.sells_kw = sells_kw
+        self.soc = soc
 
     def power_kw(self, when: datetime) -> float:
         table = self.inverter.table()
@@ -458,20 +467,30 @@ class Plant:
         index = max(i for i, start in enumerate(starts) if start <= minute)
         if on and not self.ignores_slot and table.sources[index] & 1:
             return 1.4
+        selling_first = self.inverter.regs[LP1.work_mode] == 0
+        flagged = bool(table.sources[index] & LP1.sell_bit) or not self.sells_only_flagged
+        if (
+            on and selling_first and flagged and not self.never_sells and table.socs[index] < self.soc
+            and table.powers[index] <= 2000
+        ):
+            # Selling First: the slot's power to the house and the grid.
+            return -0.8 - (self.sells_kw if self.sells_kw is not None else table.powers[index] / 1000.0)
         return -0.8  # covers the house
 
 
-def _mask_test(inverter: FakeInverter, plant: Plant, *, soc: float = 50.0, lose_at: int | None = None):
+def _mask_test(
+    inverter: FakeInverter, plant: Plant, *, soc: float = 50.0, lose_at: int | None = None, sale_cap: float = 3.0,
+):
     owner = _owner(inverter)
     found = inverter.table()
     test = MaskTest(owner, LP1, 1.5, 15.0, NOW)
 
     async def go() -> None:
         when = NOW
-        for look in range(200):
+        for look in range(400):
             if lose_at is not None and look == lose_at:
                 inverter.regs[LP1.powers + 5] = 1  # the inverter forgets a word
-            await test.async_step(when, when.date(), plant.power_kw(when), soc, 3.0)
+            await test.async_step(when, when.date(), plant.power_kw(when), soc, 3.0, sale_cap)
             if test.done:
                 return
             when += timedelta(seconds=10)
@@ -483,7 +502,9 @@ def _mask_test(inverter: FakeInverter, plant: Plant, *, soc: float = 50.0, lose_
 def test_mask_steps_pass_where_the_inverter_obeys_the_mask() -> None:
     inverter = FakeInverter()
     test, found = _mask_test(inverter, Plant(inverter))
-    assert test.done and test.outcomes == {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed"}
+    assert test.done and test.outcomes == {
+        MODE_MASK: "obeyed", MODE_PERSIST: "obeyed", MODE_SALE: "not_applicable:sale_needs_selling_first",
+    }
     assert inverter.table() == found
     assert gate.mode_verdict(test.outcomes[MODE_MASK]) == "pass"
 
@@ -549,18 +570,20 @@ def test_tou_passed_by_firmware_only() -> None:
 def test_tou_actions_need_every_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset({ACTION_HOLD}))
     on = gate.Options(enabled=True, shadow_only=False, mode="max_profit")
-    assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused=None) == (
+    assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused=None, sale_passed_here=True) == (
         frozenset({ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE}), None,
     )
-    assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused="sale_needs_selling_first")[0] == frozenset(
-        {ACTION_GRID_CHARGE}
-    )
+    # The sale opens only on its own hardware test step.
+    assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused=None)[0] == frozenset({ACTION_GRID_CHARGE})
+    assert gate.tou_actions(
+        None, on, tou_passed_here=True, sale_refused="sale_needs_selling_first", sale_passed_here=True,
+    )[0] == frozenset({ACTION_GRID_CHARGE})
     assert gate.tou_actions(None, on, tou_passed_here=False, sale_refused=None) == (frozenset(), "hardware_test_tou")
     assert gate.tou_actions(None, replace(on, shadow_only=True), tou_passed_here=True, sale_refused=None)[1] == (
         "control_off"
     )
     selfish = replace(on, mode="self_consumption")
-    assert gate.tou_actions(None, selfish, tou_passed_here=True, sale_refused=None)[0] == frozenset(
+    assert gate.tou_actions(None, selfish, tou_passed_here=True, sale_refused=None, sale_passed_here=True)[0] == frozenset(
         {ACTION_GRID_CHARGE}
     )
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset())
@@ -606,3 +629,88 @@ def test_hardware_test_shows_the_time_of_use_steps() -> None:
     assert [row["step"] for row in rows][-2:] == ["tou_mask", "tou_persist"]
     assert rows[-2]["status"] == "failed" and rows[-2]["reason"] == "not_obeyed:tou_mask_ignored"
     assert "tou_mask" not in [row["step"] for row in battery_steps({"modes": {}}, None, False)]
+
+
+# ---- the hardware test's sale step
+
+
+def _selling_first(inverter: FakeInverter) -> None:
+    """A single phase plant in Selling First with the owner's own table on: where a sale may run."""
+    inverter.regs[LP1.work_mode] = 0
+    inverter.regs[LP1.mask] = 0x01FF
+
+
+def test_sale_step_passes_without_the_sell_flag_and_hands_back() -> None:
+    inverter = FakeInverter()
+    _selling_first(inverter)
+    test, found = _mask_test(inverter, Plant(inverter))
+    assert test.outcomes == {MODE_MASK: "obeyed", MODE_PERSIST: "obeyed", MODE_SALE: "obeyed"}
+    assert test.sell_flag == "not_needed"
+    assert inverter.table() == found
+    assert not any(source & LP1.sell_bit for _address, values in inverter.writes
+                   if _address == LP1.sources for source in values)
+
+
+def test_sale_step_tells_when_the_sell_flag_is_needed() -> None:
+    inverter = FakeInverter()
+    _selling_first(inverter)
+    test, found = _mask_test(inverter, Plant(inverter, sells_only_flagged=True))
+    assert test.outcomes[MODE_SALE] == "obeyed" and test.sell_flag == "needed"
+    assert inverter.table() == found
+
+
+def test_sale_step_fails_by_name() -> None:
+    for plant_kwargs, outcome in (
+        ({"never_sells": True}, SALE_IGNORED),
+        ({"sells_kw": 3.0}, SALE_OVER),
+    ):
+        inverter = FakeInverter()
+        _selling_first(inverter)
+        test, found = _mask_test(inverter, Plant(inverter, **plant_kwargs))
+        assert test.outcomes[MODE_SALE] == outcome, plant_kwargs
+        assert gate.mode_verdict(outcome) == "fail"
+        assert inverter.table() == found
+
+
+def test_sale_step_that_does_not_stop_fails() -> None:
+    inverter = FakeInverter()
+    _selling_first(inverter)
+
+    class Stuck(Plant):
+        def power_kw(self, when: datetime) -> float:
+            table = self.inverter.table()
+            if any(power == 1000 for power in table.powers):
+                return -1.8  # sells on, whatever the mask says
+            return super().power_kw(when)
+
+    test, found = _mask_test(inverter, Stuck(inverter))
+    assert test.outcomes[MODE_SALE] == SALE_NOT_STOPPED
+    assert inverter.table() == found
+
+
+def test_sale_step_is_not_judged_without_room() -> None:
+    inverter = FakeInverter()
+    _selling_first(inverter)
+    test, _found = _mask_test(inverter, Plant(inverter), sale_cap=0.2)
+    assert test.outcomes[MODE_SALE] == "not_judgeable:export_cap"
+    inverter = FakeInverter()
+    _selling_first(inverter)
+    test, _found = _mask_test(inverter, Plant(inverter, soc=30.0), soc=30.0)
+    assert test.outcomes[MODE_SALE] == "not_judgeable:soc_low"
+
+
+def test_sale_slots_carry_the_sell_flag_only_where_it_was_needed() -> None:
+    inverter = FakeInverter()
+    items = [Window(ACTION_EXPORT_DISCHARGE, 17 * 60, 19 * 60, 30.0, 1.0, 2.0),
+             Window(ACTION_GRID_CHARGE, 120, 300, 80.0, 3.0, 9.0)]
+    plain = build(inverter.table(), LP1, items, LIMITS, NOW)
+    flagged = build(inverter.table(), LP1, items, LIMITS, NOW, sell_bit=LP1.sell_bit)
+    sale = plain.times.index(1700)
+    assert not plain.sources[sale] & LP1.sell_bit and flagged.sources[sale] & LP1.sell_bit
+    assert [s & LP1.sell_bit for i, s in enumerate(flagged.sources) if i != sale] == [0] * 5
+
+
+def test_tou_sale_passed_by_firmware_only() -> None:
+    passes = {"fw1": {MODE_SALE: "obeyed"}, "fw2": {MODE_SALE: SALE_IGNORED}}
+    assert gate.tou_sale_passed(passes, "fw1")
+    assert not gate.tou_sale_passed(passes, "fw2") and not gate.tou_sale_passed(passes, None)

@@ -49,19 +49,22 @@ class TouMap:
     #: Whether a sale is mapped on this family (only the single phase map: the three-phase "newer generation" has a
     #: per-slot sell flag whose need is not known).
     sale: bool
+    #: The charge source's per-slot sell flag on newer firmware (unverified; whether a sale needs it is what the
+    #: hardware test's sale step tells, `mask_test.MaskTest.sell_flag`).
+    sell_bit: int = 0
 
 
 #: Single phase LV hybrids (`SUN-*-SG0*LP1`): V119 registers 219-279 and 22-24.
 LP1: Final = TouMap(
     family="1p_lv", mask=248, times=250, powers=256, socs=268, sources=274, work_mode=244, max_sell=245,
     grid_current=230, grid_switch=232, low_soc=219, clock=22, firmware=(13, 12, 11),
-    settings_from=219, settings_count=61, sale=True,
+    settings_from=219, settings_count=61, sale=True, sell_bit=0x0040,
 )
 #: Three phase LV hybrids (`SUN-*-SG04LP3`, `SG05LP3` LV): `deye_p3.yaml` 0x75-0xB1 and 0x3E-0x40.
 LP3: Final = TouMap(
     family="3p_lv", mask=146, times=148, powers=154, socs=166, sources=172, work_mode=142, max_sell=143,
     grid_current=128, grid_switch=130, low_soc=117, clock=62, firmware=(14, 15, 11),
-    settings_from=117, settings_count=61, sale=False,
+    settings_from=117, settings_count=61, sale=False, sell_bit=0x0020,
 )
 
 #: Register 0, the device type (`solarman`'s "Device"), both maps; the high byte form is newer firmware's.

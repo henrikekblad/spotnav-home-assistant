@@ -258,7 +258,7 @@ class TouRun:
             return
         allowed, why = gate.tou_actions(
             self.control_report(), options, tou_passed_here=gate.tou_passed(self.tou_passes, plant.firmware),
-            sale_refused=None,
+            sale_refused=None, sale_passed_here=gate.tou_sale_passed(self.tou_passes, plant.firmware),
         )
         if not allowed:
             self.tou_reason = why
@@ -360,6 +360,12 @@ class TouRun:
         cap_kw = 0.0 if cap is None or not math.isfinite(cap) else max(cap, 0.0)
         return charge_current_a(cap_kw, tou_map) < written.grid_current
 
+    def _tou_sell_bit(self, tou_map: TouMap) -> int:
+        """The sell flag a sale slot carries: the map's, where the hardware test's sale step sold only with it."""
+        plant = self._tou_plant
+        row = self.tou_passes.get(plant.firmware or "") if plant is not None else None
+        return tou_map.sell_bit if isinstance(row, Mapping) and row.get("sell_flag") == "needed" else 0
+
     def _tou_same(self, items: list[Window]) -> bool:
         applied = self._tou_applied
         return len(applied) == len(items) and all(_similar(old, new) for old, new in zip(applied, items))
@@ -377,10 +383,16 @@ class TouRun:
         matched = [next((old for old in self._tou_applied if _similar(old, new)), None) for new in items]
         if all(old is not None for old in matched):
             kept = [old for old in matched if old is not None]
-            wanted = build(owner.snapshot, tou_map, kept, limits, clock, keep_times=written.times)
+            wanted = build(
+                owner.snapshot, tou_map, kept, limits, clock, keep_times=written.times,
+                sell_bit=self._tou_sell_bit(tou_map),
+            )
             applied = kept
         else:
-            wanted = build(owner.snapshot, tou_map, items, limits, clock, keep_times=written.times)
+            wanted = build(
+                owner.snapshot, tou_map, items, limits, clock, keep_times=written.times,
+                sell_bit=self._tou_sell_bit(tou_map),
+            )
             applied = list(items)
         plan = wanted.times != written.times or any(
             old is None for old in matched
@@ -439,7 +451,7 @@ class TouRun:
         options = self.options()
         allowed, _why = gate.tou_actions(
             self.control_report(), options, tou_passed_here=gate.tou_passed(self.tou_passes, plant.firmware),
-            sale_refused=None,
+            sale_refused=None, sale_passed_here=gate.tou_sale_passed(self.tou_passes, plant.firmware),
         )
         if ACTION_GRID_CHARGE not in allowed:
             return None
@@ -494,14 +506,20 @@ class TouRun:
             await test.async_stop(now, why or "clock_unread")
         else:
             cap = self._grid_charge_cap_kw(now, replace(self.options(), accept_ha_down=False), held_off=True)
-            await test.async_step(now, clock.date(), self.facts.power_kw, self.facts.soc_pct, cap)
+            sale_cap = self._export_cap_kw()
+            rated = self.facts.rated_discharge_kw
+            if rated is not None and math.isfinite(rated):
+                sale_cap = min(sale_cap, rated)
+            await test.async_step(now, clock.date(), self.facts.power_kw, self.facts.soc_pct, cap, sale_cap)
         if test.done:
             self.tou_test = None
-            self._tou_test_report(test.outcomes, plant.firmware)
+            self._tou_test_report(test.outcomes, plant.firmware, test.sell_flag)
             self._log([{"at": now.isoformat(), "kind": "tou_test_done", "modes": dict(test.outcomes)}])
         await self._async_save()
 
-    def _tou_test_report(self, outcomes: Mapping[str, str], firmware: str | None) -> None:
+    def _tou_test_report(
+        self, outcomes: Mapping[str, str], firmware: str | None, sell_flag: str | None = None,
+    ) -> None:
         """The steps' outcomes into the hardware test's report, and a pass kept by the firmware it ran on."""
         report = dict(self.hardware_report or {})
         modes = dict(report.get("modes") or {})
@@ -510,7 +528,7 @@ class TouRun:
         report["modes"] = modes
         self.hardware_report = report
         if firmware:
-            self.tou_passes[firmware] = dict(outcomes)
+            self.tou_passes[firmware] = {**outcomes, **({"sell_flag": sell_flag} if sell_flag else {})}
 
     async def _async_tou_test_end(self, now: datetime, reason: str) -> None:
         test = self.tou_test

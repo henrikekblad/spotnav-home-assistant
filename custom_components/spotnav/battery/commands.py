@@ -2998,8 +2998,9 @@ DEYE_CONTROL: Final = BrandControl(
     # Every register write counts against the 48, the hand-backs too (they always run; the next start waits).
     count_restores=True,
     hardware_test_first=True,
-    # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits.
-    recipe_rev=2,
+    # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits; 3: a sale slot's sell
+    # flag where the hardware test's sale step needed it.
+    recipe_rev=3,
     note="Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
     " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
     " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"

@@ -219,10 +219,12 @@ def battery_steps(report: Mapping[str, Any] | None, current: str | None, running
     modes = (report or {}).get("modes") or {}
     steps = []
     order = BATTERY_STEPS if DEADMAN_STEP[1] not in modes else (BATTERY_STEPS[0], DEADMAN_STEP, *BATTERY_STEPS[1:])
-    if SALE_STEP[1] in modes:
+    tou = any(mode in modes for _step, mode in TOU_STEPS) or current in {mode for _step, mode in TOU_STEPS}
+    if SALE_STEP[1] in modes and not tou:
         order = (*order[:-1], SALE_STEP, order[-1])
-    if any(mode in modes for _step, mode in TOU_STEPS) or current in {mode for _step, mode in TOU_STEPS}:
-        order = (*order, *TOU_STEPS)
+    if tou:
+        # A Deye's sale step runs on its time-of-use table, after the table's own steps.
+        order = (*order, *TOU_STEPS, *((SALE_STEP,) if SALE_STEP[1] in modes or current == SALE_STEP[1] else ()))
     for step, mode in order:
         outcome = (modes.get(mode) or {}).get("outcome")
         steps.append({
