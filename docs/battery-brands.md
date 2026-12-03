@@ -59,6 +59,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   power L1, L2 and L3.
 * EcoFlow PowerOcean (the HACS EF-PowerOcean-TcpModbus integration; all enabled by default): Modbus Control, Battery
   Mode, and the Charge Battery and Discharge Battery power.
+* Sungrow (mkaiser's Sungrow Modbus YAML package; nothing is disabled there): EMS mode, Battery forced charge
+  discharge, Battery forced charge discharge power and Battery max discharge power.
 
 ## Sigenergy
 
@@ -855,3 +857,66 @@ fuse, if a write does not read back or when anything is written by someone else.
 **If something goes wrong, restore by hand:** in Home Assistant turn *Battery charge power limiting* and *Battery
 discharge power limiting* off, set both limits to your values (100 % if you never changed them). Then turn SpotNav's
 switch off.
+
+## Sungrow SH hybrids (mapped, not yet tested on a plant)
+
+For a Sungrow SH hybrid (SH-RS single-phase, SH-RT and SH-T three-phase) read through **mkaiser's Sungrow Modbus YAML
+package** (mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant, the 2026 release), over the inverter's LAN port or a
+WiNet-S. The `sungrow` HACS integration (iSolarCloud or its local mode) is read for the meter and the battery's power
+only; SpotNav controls nothing through it. The package's entities are plain Modbus sensors and template numbers and
+selects with no device, so SpotNav finds them by the package's own unique ids. Do not rename those ids in the YAML.
+
+What SpotNav writes, each read back from the inverter's own register:
+
+* **Hold:** *Battery max discharge power* at 10 W, the least the package takes. The inverter stays in its own
+  self-consumption and covers (next to) nothing; a sun surplus is still stored.
+* **Grid charge:** *Battery forced charge discharge power* at the rate (in steps of 100 W, never above the number's own
+  maximum, your `sungrow_modbus_battery_max_power`), then *EMS mode* "Forced mode", then *Battery forced charge
+  discharge* "Forced charge".
+* **Cover the house:** the inverter's own self-consumption: nothing is written.
+* **Sell:** not yet. A forced discharge would go on until the battery's lower limit if Home Assistant stopped, and the
+  hardware test does not run one.
+* **Hand back:** *Battery forced charge discharge* "Stop (default)" first, while the inverter is still in Forced mode
+  (a Stop written in self-consumption is ignored by the inverter), then *EMS mode* "Self-consumption mode (default)",
+  then the forced power and the max discharge power back to what they were.
+
+**No dead-man.** Sungrow's protocol has a timeout only in its *External EMS* and *VPP* modes (the External EMS
+heartbeat): the inverter falls back to self-consumption when nobody renews it. SpotNav does not use those modes: the
+package has no entity for the heartbeat, and nobody has shown that a forced charge acts in them. In Forced mode the
+inverter keeps a forced charge until it is told otherwise, the battery is full or it reaches its max SoC, also if
+Home Assistant stops. So SpotNav caps every grid charge for that case and counts all of it on one phase: Sungrow does
+not say how a three-phase SH-RT spreads a forced charge, one owner saw one phase carry far more than the others, and
+one saw the inverter's own import limit not hold a forced charge. See
+[the grid charge cap](battery-grid-charging.md#the-grid-charge-cap-and-the-houses-peaks).
+
+**Who else runs the battery.** SpotNav starts only while *EMS mode* reads "Self-consumption mode (default)" and the
+forced command "Stop (default)", on the selects and on the raw registers behind them (a value the selects do not know
+shows there as the default). *Forced mode*, *External EMS*, *VPP* or a forced command that SpotNav did not set marks the
+battery as **run by someone else** (an aggregator's VPP, an outside EMS, a script, the app): SpotNav then only watches
+and writes nothing. If another system takes the battery while SpotNav charges it, SpotNav stops, takes its own charge
+command off and leaves the mode to that system. Schedules in iSolarCloud (forced charge windows, time of use) run beside
+self-consumption and cannot be seen from Home Assistant: turn them off before you turn control on.
+
+**Several inverters.** With the package's multi-inverter files (`_inv_1`, `_inv_2`), or the single file beside one,
+SpotNav reads each inverter's battery but controls none: the other inverters would answer what it commands one of them.
+
+**The hardware test first.** Nobody has run this on a plant yet, so on a Sungrow SpotNav only shows what it would do
+until **the site's own hardware test** (Settings → Support → Hardware test) has passed on the battery and its result
+was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)). The firmware the result is
+kept under is *Inverter Firmware Version* (register 13249). Models that do not have it (most SH-RS) show no firmware, and
+the hardware test then waits for one. Press Start: the test waits by itself for a moment with the house using more
+than the sun gives (between 08 and 21, with a phone notice and a Stop button) and runs, in about ten minutes:
+
+1. **Hold:** *Battery max discharge power* at 10 W; the battery must stop covering the house.
+2. **Small grid charge** (at most 2 kW, less if the fuse needs it): the forced power, Forced mode, Forced charge; the
+   battery must charge at about that power. The test fails this step by name if the inverter turns *EMS mode* or the
+   forced command back by itself, or if the battery charges far above the power asked for (some models read the
+   forced power as a percentage of the battery converter's rating).
+3. **Cover the house:** Stop, self-consumption and the max discharge power back; the battery must cover the house.
+4. **Hand back:** everything as it was before the test.
+
+It aborts and hands back near the fuse, if a write does not read back, or when anything is written by someone else.
+
+**If something goes wrong, restore by hand:** in Home Assistant set *Battery forced charge discharge* to "Stop
+(default)", then *EMS mode* to "Self-consumption mode (default)", and *Battery max discharge power* to your value (often
+the battery's full power). Then turn SpotNav's switch off.
