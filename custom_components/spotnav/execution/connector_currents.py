@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -83,6 +83,10 @@ def own_connector_currents(hass: HomeAssistant, data: dict[str, Any]) -> dict[st
         found = matcher.first("sensor", (key,))
         if found is None or not (found.unique_id or "").lower().startswith(scope) or not is_current_sensor(hass, found):
             return None
+        if found.disabled_by is not None:
+            # Moving to a disabled sensor would read nothing; the stored ones stay until the person enables it.
+            _LOGGER.debug("%s: the control's own %s is disabled; the current sensors are not moved", charge_control, found.entity_id)
+            return None
         own.append(found.entity_id)
     if len(set(own)) != _PHASES:
         return None
@@ -129,6 +133,9 @@ def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool
                         },
                     },
                 )
+                if site.state is ConfigEntryState.LOADED:
+                    # A running site copied its data when it was built: reload it so it reads the moved sensors.
+                    hass.async_create_task(hass.config_entries.async_reload(site.entry_id))
     _LOGGER.info(
         "%s: the current sensors %s are another connector's; reading the charger's own %s instead",
         entry.title,
