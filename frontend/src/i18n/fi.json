@@ -917,6 +917,8 @@
   "test.step.battery.handBack": "Akku: palautettu",
   "test.step.battery.deadman": "Akku: lopettaa itsestään, kun Home Assistant hiljenee",
   "test.step.battery.sale": "Akku: myynti",
+  "test.step.battery.touMask": "Akku: aikaohjelma noudattaa viikonpäiviä",
+  "test.step.battery.touPersist": "Akku: aikaohjelma säilyttää kirjoitetun",
   "test.step.heat": "Lämmitys",
   "test.step.heat.engage": "Lämmitys: kytke",
   "test.step.heat.release": "Lämmitys: vapauta",
