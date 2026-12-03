@@ -33,7 +33,7 @@ class Ordering:
         order, then those that rise."""
         stop: tuple[str, ...] = ()
         # A sale's stop too, for a recipe that names one (Sungrow: the forced command, which must be written while
-        # the plant is still in its forced mode); no other recipe has `peak_first` for a sale.
+        # the plant is still in its forced mode; Fronius: the charge limit's switch, which ends the forced discharge).
         if previous in (ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE):
             first = self.control.peak_first.get(previous, ())
             stop = tuple(name for name in first if self.control.role(name).method != "button")

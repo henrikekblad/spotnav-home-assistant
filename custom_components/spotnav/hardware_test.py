@@ -106,7 +106,8 @@ BATTERY_STEPS: Final = (("hold", "hold"), ("charge", "charge"), ("discharge", "d
 DEADMAN_STEP: Final = ("deadman", "expiry")
 DEADMAN_EXTRA: Final = timedelta(minutes=5)
 #: The step that runs a short sale through the recipe's own command (the verification's mode `sale`), shown only where
-#: the battery part runs it (`commands.BrandControl.sale_step`: Sungrow), after the discharge for the house.
+#: the battery part runs it (`commands.BrandControl.sale_step`: Sungrow, Fronius), after the discharge for the
+#: house.
 SALE_STEP: Final = ("sale", "sale")
 #: Refusals that mean the part is not there to test (no step shown), rather than not testable now.
 ABSENT: Final = frozenset({"no_battery_control", "not_enabled", "no_relay"})

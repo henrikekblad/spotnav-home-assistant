@@ -482,11 +482,22 @@ The entity keys, options and services below were checked against each integratio
   grid charge the discharge limit at minus the rate's share of WChaMax, rounded down, 1 % at least (a minimum),
   with the charge limit at the same share as its cap (the research note: +p is what holds the total, so neither
   the sun nor the grid takes it above the rate). The rate is a share of the rating **as read** (`rating_read`): a learnt rating
-  (WChaMax unread) is no base, the charge then does not start (`rated_unknown`). No discharge to the grid: a
-  negative charge limit would be the first write of its kind and its sign is unconfirmed on a plant. The values
+  (WChaMax unread) is no base, the charge then does not start (`rated_unknown`). A **sale** is the grid charge
+  mirrored: the charge limit at minus the rate's share (core's docs: a forced discharge "at least" that fast, "more
+  if the house needs it and the discharge limit allows") with the discharge limit at the same share as its cap, so
+  the battery puts out the rate and no more, the house first and the rest exported; the rate is bounded each look by
+  the export side's fuse rule (`gate.export_discharge_cap_kw`). A negative charge limit is written by no other action
+  and its sign is documented by core but not yet seen on a plant: the sale has a hardware-test step of its own
+  (`sale_step`, `verify.MODE_SALE`) and only its pass opens it; a sale far over its rate fails that step by name
+  (`verify.CHARGE_OVER_CHECKED`: a misread WChaMax would force more than the rule allows). With Home Assistant down
+  it stands until the minimum reserve, or an hour with core's revert option on: an economic risk only, as Sungrow's.
+  A grid operator's export cap is the web UI's dynamic power reduction, which Home Assistant cannot read: should
+  Modbus outrank it in the DNO Editor, a forced discharge might pass it (core's docs warn so for the AC limit, which is
+  never written here), so the docs ask that dynamic power reduction outrank Modbus where such a cap exists. The values
   are written before the switches, a switch turned off before the other one comes on where it matters
-  (`peak_first` for the grid charge), and in a grid charge (both on, +p and -p) the limit that rises first
-  (`rising_first`): core refuses a pair of enabled limits
+  (`peak_first`: a grid charge's stop is the discharge limit's switch, a sale's the charge limit's), and in a grid
+  charge or a sale (both on, +p and -p) the limit that rises first (`rising_first`): core refuses a pair of enabled
+  limits
   whose sum is below 0 (`_refused_battery_limits`), and a found negative value is handed back as 100, no limit
   (`Role.restored_below`), so a momentary pair never sums below 0. The core writes the setpoint, writes the
   enable bit again where it was already on (the device takes a changed limit only so) and reads the model back at
@@ -2950,6 +2961,20 @@ def _fr_charge(rate_kw: float, watchdog_s: int) -> tuple[Want, ...]:
     )
 
 
+def _fr_sale(rate_kw: float, watchdog_s: int) -> tuple[Want, ...]:
+    """The charge limit at minus the rate's share of WChaMax: a forced discharge at least that fast (core's docs:
+    "more if the house needs it and the discharge limit allows"); and the discharge limit at the same share: at most
+    that fast, so the battery never puts out more than the rate the export side's fuse rule gave
+    (`gate.export_discharge_cap_kw`), whatever the house. The grid charge mirrored: the pair sums to 0, which core
+    accepts. A rate of nothing is a hold."""
+    if rate_kw <= 0:
+        return _fr_hold(rate_kw, watchdog_s)
+    return (
+        Want("charge_limit", pct_of_rated(-rate_kw)), Want("charge_limit_on", True),
+        Want("discharge_limit", pct_of_rated(rate_kw)), Want("discharge_limit_on", True),
+    )
+
+
 FRONIUS_CONTROL: Final = BrandControl(
     brand="fronius",
     adapter=FRONIUS,
@@ -2960,7 +2985,9 @@ FRONIUS_CONTROL: Final = BrandControl(
         ACTION_GRID_CHARGE: _fr_charge,
         # It covers the house and stores nothing (a sun surplus is exported).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_limit", 0.0), Want("charge_limit_on", True)),
-        # No sale yet: a negative charge limit has not been seen on a plant (see the module).
+        # A sale: the charge limit below 0 (a forced discharge at the rate's share) with the discharge limit at the
+        # same share as its cap; opened only by its own hardware-test step (`sale_step`, see the module).
+        ACTION_EXPORT_DISCHARGE: _fr_sale,
     },
     # The values first (a value written while its switch is off does nothing), the charge limit's switch before the
     # discharge limit's: from a discharge to the house into a hold or a charge it goes off before the other comes on.
@@ -2976,7 +3003,12 @@ FRONIUS_CONTROL: Final = BrandControl(
     ),
     action_requires=((ACTION_GRID_CHARGE, "grid_charging", frozenset({"off"}), "grid_charging_off"),),
     # A hold's peak cover and a charge's stop: the discharge limit's switch off, the battery covers the house again.
-    peak_first={ACTION_HOLD: ("discharge_limit_on",), ACTION_GRID_CHARGE: ("discharge_limit_on",)},
+    # A sale's stop: the charge limit's switch off, the forced discharge ends at once (its cap stays until the next
+    # write), so a change from a sale to a charge never forces both ways on the way.
+    peak_first={
+        ACTION_HOLD: ("discharge_limit_on",), ACTION_GRID_CHARGE: ("discharge_limit_on",),
+        ACTION_EXPORT_DISCHARGE: ("charge_limit_on",),
+    },
     # The inverter's revert timer, written and renewed by core only with its option on: a dead-man the integration
     # keeps alive (never SpotNav, so a stalled SpotNav's limit stands while Home Assistant runs), never lifting a cap.
     expiry=Expiry(
@@ -2989,17 +3021,23 @@ FRONIUS_CONTROL: Final = BrandControl(
     grid_charge_phases=1,
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     rating_read=True,
-    # A grid charge holds both limits on at +p and -p: a change of rate writes the one that rises first, so the pair
-    # never sums below 0 on the way (core refuses that pair).
+    # A grid charge (+p and -p) and a sale (-p and +p) hold both limits on: a change of rate writes the one that
+    # rises first, so the pair never sums below 0 on the way (core refuses that pair).
     rising_first=("charge_limit", "discharge_limit"),
     hardware_test_first=True,
+    # The sale's own step in the test (the house step never writes a negative charge limit), and the time it adds:
+    # five steps, each after the executor's re-arm.
+    sale_step=True,
+    test_total_s=900.0,
     # 2: in a hand-back for the fuse the charge limit is raised only once the write that stops the charge has read
-    # back, a look after it at the soonest (2026-11-29).
-    recipe_rev=2,
+    # back, a look after it at the soonest (2026-11-29). 3: the sale, with its own hardware-test step (2026-12-03).
+    recipe_rev=3,
     note="Modbus limits through core fronius (HA 2026.11 or later). Hold: the discharge limit at 0; grid charge: the"
-    " discharge limit below 0 (a forced charge at the rate's share of WChaMax); house: the charge limit at 0. No"
-    " sale. Core's revert option is the only dead-man and never lifts a cap. Never run on a device; writes only"
-    " after a passed hardware test.",
+    " discharge limit below 0 (a forced charge at the rate's share of WChaMax) with the charge limit as its cap;"
+    " house: the charge limit at 0; sale: the charge limit below 0 (a forced discharge at the rate's share) with"
+    " the discharge limit as its cap, within the export side's fuse rule, opened only by its own hardware-test step."
+    " Core's revert option is the only dead-man and never lifts a cap. Never run on a device; writes only after a"
+    " passed hardware test.",
 )
 
 # --- Deye / Sunsynk / Sol-Ark (limits only; see the module) --------------------------------------------------------
