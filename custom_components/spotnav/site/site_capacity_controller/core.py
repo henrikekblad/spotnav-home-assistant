@@ -40,6 +40,7 @@ from ...hardware_test import HardwareTest
 from ...battery.runtime import BatteryShadow
 from ...loads.runtime import SwitchLoadShadow
 from ..meter_cadence import ReportCadence
+from ..meter_freeze import MeterFreezeWatch
 from ..charger_test_hold import ChargerTestHold
 from ...heat.control import HeatControl
 from ...heat.water_heater_control import WaterHeaterControl
@@ -391,6 +392,10 @@ class SiteCapacityController(
         # How often each measurement entity reports (`site/meter_cadence.py`): fed from every state
         # write Home Assistant reports, changed or not, and sampled on each recompute.
         self._cadence = ReportCadence()
+        # A meter that keeps reporting the same values while SpotNav's own loads move is taken as stale
+        # (`site/meter_freeze.py`); when it was last told as a warning. Not persisted.
+        self._meter_freeze = MeterFreezeWatch()
+        self._meter_freeze_warned_at: datetime | None = None
         self._report_listener_cancel: Callable[[], None] | None = None
         # Per charger load balancing governs, since when (`_yield_now`) the site's measurement has been lost on a
         # phase it may draw on (`_update_measurement_lost`); and how often, and when last (wall clock), a charger was
@@ -559,6 +564,7 @@ class SiteCapacityController(
         previous_conflicts = self._last_logged_conflicts
         current_conflicts = self.membership_conflicts
         self._observe_reports()
+        self._recompute_part("watching for a frozen grid meter", self._observe_meter_freeze)
         # The site's phases judged once a recompute, the dead phases' hold moved on here only.
         self._site_phases = self._judge_site_phases()
         self.result = self._calculate()

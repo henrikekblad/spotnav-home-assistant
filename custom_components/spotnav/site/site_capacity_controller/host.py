@@ -46,6 +46,8 @@ if TYPE_CHECKING:
     from ..measurement_problem import MeasurementProblem
     from ..measurement_source import PhaseMeasurementSource
     from ..meter_cadence import ReportCadence
+    from ..meter_freeze import MeterFreezeWatch
+    from ..meter_freeze import MeterLook
     from ..overload_episodes import OverloadEpisodes
     from ..phase_peaks import SitePhasePeaks
     from ..regulator import ApplyabilityFailure
@@ -141,6 +143,8 @@ class SiteHost(Protocol):
     _measurement_lost_steps: int
     _measurement_lost_warned_at: dict[str, float]
     _measurement_unhealthy_since: float | None
+    _meter_freeze: MeterFreezeWatch
+    _meter_freeze_warned_at: datetime | None
     _other_phase_seen_live: bool
     _phase_conflict_charger: str | None
     _phase_conflict_config: str | None
@@ -664,6 +668,9 @@ class SiteHost(Protocol):
     def _measurement_lost_failure(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
         ...
 
+    def _meter_look(self) -> MeterLook:
+        ...
+
     def _min_current_a(self, charger_entry_id: str) -> float:
         ...
 
@@ -700,6 +707,9 @@ class SiteHost(Protocol):
     def _observe_grid_sign(self) -> None:
         ...
 
+    def _observe_meter_freeze(self) -> None:
+        ...
+
     def _observe_reports(self) -> None:
         ...
 
@@ -719,6 +729,9 @@ class SiteHost(Protocol):
         ...
 
     def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
+        ...
+
+    def _own_power_look(self) -> tuple[float | None, tuple[Any, ...]]:
         ...
 
     def _persons_start(self, charger_entry_id: str, charger_controller: Any) -> bool:
@@ -1162,6 +1175,12 @@ class SiteHost(Protocol):
 
     @property
     def membership_conflicts(self) -> list[SiteMembershipConflict]:
+        ...
+
+    def meter_entity_ids(self) -> list[str]:
+        ...
+
+    def meter_freeze_snapshot(self) -> dict[str, Any]:
         ...
 
     def note_charger_write(self, charger_entry_id: str, amps: float, reason: str) -> None:
