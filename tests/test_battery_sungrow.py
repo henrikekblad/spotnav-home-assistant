@@ -17,6 +17,7 @@ from custom_components.spotnav.battery import commands
 from custom_components.spotnav.battery.adapters import SUNGROW, adapter_for
 from custom_components.spotnav.battery.coexist import coexistence_for
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts
+from custom_components.spotnav.battery.gate import firmware_key, firmware_known
 from custom_components.spotnav.battery.runtime import read_battery_facts
 from custom_components.spotnav.const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 
@@ -195,3 +196,12 @@ async def test_the_registry_read_finds_the_package_without_a_config_entry(hass: 
     assert facts.capacity_kwh == pytest.approx(9.6)
     assert facts.management.state == "free"
     assert facts.sources["soc"] == "sensor.battery_level_inv_2"
+
+
+def test_a_firmware_of_only_nul_bytes_is_no_firmware() -> None:
+    """A plant whose firmware register reads 30 NUL bytes: no firmware, never a key made of them."""
+    facts = _facts("sungrow", **{"sensor.inverter_firmware_version": {"state": "\x00" * 30}})
+
+    assert facts.firmware is None and "firmware" not in facts.sources
+    key = firmware_key(facts.firmware, facts.integration, None)
+    assert key == "unknown | modbus unknown" and not firmware_known(key)
