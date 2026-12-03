@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from ...beta import learning_gate_open
 from .. import gate
 from ..commands import BrandControl, control_for, blocked, field_tested as recipe_field_tested
-from ..integration_versions import VersionFlag, version_flag
+from ..integration_versions import unverifiable_flag, VersionFlag, version_flag
 from ..verify import MAX_REPORTS, supported_modes
 from .trial import ControlNotReachable
 
@@ -120,7 +120,13 @@ class Report:
         facts = self.facts
         if control_for(facts.control_brand) is None:
             return None
-        return version_flag(facts.integration, self._integration_version(facts.integration))
+        version = self._integration_version(facts.integration)
+        flag = version_flag(facts.integration, version)
+        if flag is None and recipe_field_tested(facts.control_brand):
+            # A field-tested recipe needs no test on each plant, so its blocking floor is the only guard left: a
+            # version that cannot be read or parsed holds control in shadow rather than passing it.
+            flag = unverifiable_flag(facts.integration, version)
+        return flag
 
     def integration_blocks(self) -> bool:
         """Whether the integration's version breaks the control's own entities (`VersionFloor.blocks`): shadow only

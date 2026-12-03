@@ -109,6 +109,20 @@ def below(version: str, floor: str) -> bool | None:
     return ours[1] and not theirs[1]
 
 
+def unverifiable_flag(
+    domain: str | None, version: str | None, floors: tuple[VersionFloor, ...] | None = None
+) -> VersionFlag | None:
+    """A blocking flag where a blocking floor (`VersionFloor.blocks`) names `domain` and its loaded version is missing
+    or does not parse (not loaded yet, a git or dev install): the floor cannot be checked, so it holds (fail closed).
+    The caller asks only for a field-tested recipe, where the floor is the only guard; `None` otherwise."""
+    if not domain or parse(version) is not None:
+        return None
+    for floor in FLOORS if floors is None else floors:
+        if floor.domain == domain and floor.blocks:
+            return VersionFlag(domain, version or "unknown", floor.minimum, True)
+    return None
+
+
 def version_flag(
     domain: str | None, version: str | None, floors: tuple[VersionFloor, ...] | None = None
 ) -> VersionFlag | None:

@@ -216,3 +216,22 @@ def test_a_connector_number_is_read_only_from_a_numbered_scope() -> None:
     assert connector_number("chargeamps_HALO8_1_enable", profile) == 1
     assert connector_number("chargeamps_HALO8_2_enable", profile) == 2
     assert connector_number("chargeamps_HALO8_enable", profile) is None
+
+
+async def test_a_disabled_own_connector_sensor_leaves_the_stored_ones(hass: HomeAssistant) -> None:
+    charger, _site, _socket, own = await _stored_on_the_socket(hass)
+    er.async_get(hass).async_update_entity(own[1], disabled_by=er.RegistryEntryDisabler.USER)
+    assert own_connector_currents(hass, dict(charger.data)) is None
+
+
+async def test_a_loaded_site_is_reloaded_to_read_the_moved_sensors(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    from homeassistant.config_entries import ConfigEntryState
+
+    charger, site, _socket, _own = await _stored_on_the_socket(hass)
+    site.mock_state(hass, ConfigEntryState.LOADED)
+    with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
+        assert async_move_to_own_connector(hass, charger) is True
+        await hass.async_block_till_done()
+    reload.assert_called_once_with(site.entry_id)

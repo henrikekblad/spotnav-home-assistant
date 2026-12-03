@@ -124,3 +124,32 @@ def test_sigen_before_2_0_4_is_flagged_for_its_lost_writes_and_control_goes_on()
         flag = version_flag("sigen", version)
         assert flag is not None and not flag.blocks and flag.need == f"{NEED_UPDATE}:sigen:2.0.4", version
     assert version_flag("sigen", "2.0.4") is None and version_flag("sigen", "2.1.0") is None
+
+
+
+def test_a_blocking_floor_cannot_be_checked_without_a_readable_version() -> None:
+    from custom_components.spotnav.battery.integration_versions import unverifiable_flag
+
+    for version in (None, "", "main", "dev"):
+        flag = unverifiable_flag("solis_modbus", version)
+        assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:solis_modbus:4.6.0"
+    assert unverifiable_flag("solis_modbus", "4.6.0") is None
+    assert unverifiable_flag("solis_modbus", "4.5.0") is None  # parses: `version_flag` blocks it
+    # No blocking floor for the domain: nothing to hold.
+    assert unverifiable_flag("sigen", None) is None
+    assert unverifiable_flag(None, None) is None
+
+
+async def test_a_field_tested_recipe_whose_blocking_floor_cannot_be_checked_stays_shadow_only(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    monkeypatch.setattr(versions, "FLOORS", (VersionFloor("sigen", "9.0.0", blocks=True),))
+    monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: "main" if domain else None)
+    control = await _started(hass, site, controller)
+    assert f"{NEED_TOO_OLD}:sigen:9.0.0" in control.status()["needs"]
+    assert control.options().shadow_only and control.state() == "shadow_only"
+    # A release that parses and meets the floor: control is back.
+    monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: "9.0.0" if domain else None)
+    assert not control.options().shadow_only
+    await control.async_stop()
