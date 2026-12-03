@@ -14,6 +14,7 @@ from .. import gate, optin
 from ..commands import control_for
 from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
+from ..power_freeze import BatteryFreezeWatch
 from ...notifications.safety import SafetyCase
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
@@ -33,6 +34,7 @@ class Status:
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
+    battery_freeze: BatteryFreezeWatch
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""
@@ -387,6 +389,8 @@ class Status:
             "reaction": self._reaction_block(),
             # The fuse checked on each reading between the timer's looks, and the looks that started.
             "fuse_watch": self._fuse_watch_block(),
+            # The battery's power reading taken as frozen: each episode, for field data (`battery/power_freeze.py`).
+            "battery_freeze": self.battery_freeze.snapshot(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
             # The battery integration's version where it is in a known bad range (`integration_versions`).
