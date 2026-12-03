@@ -1,5 +1,5 @@
 {
- "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the H1 G2 profile registers that SpotNav reads or that end like them (battery, grid CT, settings, versions). Hand-picked, not every entity of the family.",
+ "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the H1 G2 profile registers that SpotNav reads or that end like them (battery, grid CT, settings, versions). Hand-picked, not every entity of the family; the remote control's Force Discharge Power (entities/modbus_remote_control_config.py).",
  "manufacturer": "FoxESS",
  "model": "H1-5.0-E-G2 - TCP",
  "prefix": "",
@@ -234,6 +234,14 @@
    "name": "Max Discharge Current",
    "unit": "A",
    "device_class": "current",
+   "enabled": true
+  },
+  {
+   "domain": "number",
+   "key": "force_discharge_power",
+   "name": "Force Discharge Power",
+   "unit": "kW",
+   "device_class": "power",
    "enabled": true
   },
   {

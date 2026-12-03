@@ -4584,19 +4584,49 @@
  "foxess/-/balanced": {
   "facts": {
    "charge_block_s": null,
-   "executor_window_s": 1800,
+   "executor_window_s": 120,
    "fixed_charge": false,
-   "local_readback": false,
+   "local_readback": true,
    "readback_s": null,
    "role_readback": {
     "charge_current": {
      "kind": "register",
-     "settle_s": 0.0,
+     "settle_s": 60.0,
      "wait_s": null
     },
     "discharge_current": {
      "kind": "register",
+     "settle_s": 60.0,
+     "wait_s": null
+    },
+    "discharge_power": {
+     "kind": "echo",
      "settle_s": 0.0,
+     "wait_s": null
+    },
+    "volts": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
+    "volts_1": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
+    "volts_2": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
+    "volts_bms": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
+    "work_mode": {
+     "kind": "echo",
+     "settle_s": 60.0,
      "wait_s": null
     }
    },
@@ -4608,9 +4638,33 @@
     "discharge_current": {
      "answer": false,
      "lease": null
+    },
+    "discharge_power": {
+     "answer": false,
+     "lease": null
+    },
+    "volts": {
+     "answer": false,
+     "lease": null
+    },
+    "volts_1": {
+     "answer": false,
+     "lease": null
+    },
+    "volts_2": {
+     "answer": false,
+     "lease": null
+    },
+    "volts_bms": {
+     "answer": false,
+     "lease": null
+    },
+    "work_mode": {
+     "answer": false,
+     "lease": null
     }
    },
-   "settle_s": 0.0,
+   "settle_s": 60.0,
    "silence_fallback_s": null,
    "slow": false,
    "watchdog_renew_s": null,
@@ -5684,30 +5738,66 @@
   "wanted": {
    "discharge_house@1.0": {
     "charge_current": 0.0,
-    "discharge_current": "<snapshot>"
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
    },
    "discharge_house@3.0": {
     "charge_current": 0.0,
-    "discharge_current": "<snapshot>"
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
+   },
+   "export_discharge@1.0": {
+    "charge_current": "<snapshot>",
+    "discharge_current": "<amps_of:1.0>",
+    "discharge_power": 1.0,
+    "work_mode": "Force Discharge"
+   },
+   "export_discharge@3.0": {
+    "charge_current": "<snapshot>",
+    "discharge_current": "<amps_of:3.0>",
+    "discharge_power": 3.0,
+    "work_mode": "Force Discharge"
+   },
+   "grid_charge@1.0": {
+    "charge_current": "<amps_of:1.0>",
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "Back-up"
+   },
+   "grid_charge@3.0": {
+    "charge_current": "<amps_of:3.0>",
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "Back-up"
    },
    "hold@1.0": {
     "charge_current": "<snapshot>",
-    "discharge_current": 0.0
+    "discharge_current": 0.0,
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
    },
    "hold@3.0": {
     "charge_current": "<snapshot>",
-    "discharge_current": 0.0
+    "discharge_current": 0.0,
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
    },
    "self_consume@1.0": {
     "charge_current": "<snapshot>",
-    "discharge_current": "<snapshot>"
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
    },
    "self_consume@3.0": {
     "charge_current": "<snapshot>",
-    "discharge_current": "<snapshot>"
+    "discharge_current": "<snapshot>",
+    "discharge_power": "<snapshot>",
+    "work_mode": "<snapshot>"
    }
   },
-  "window_s": 1800
+  "window_s": 120
  },
  "fronius/-/balanced": {
   "facts": {

@@ -232,8 +232,11 @@ PLANT_REVERTED: Final = "plant_reverted"
 #: failure, before its readings could pass it; a sale step (`MODE_SALE`) that puts out more than commanded so ends as
 #: `aborted:not_obeyed:export_discharge:over`. The executor's own runaway rule waits minutes, longer than the hardware
 #: test's step. Sungrow SH hybrids: the protocol's table gives the forced power (13051) as % of the BDC rating on some
-#: models, in W on others; read as % any test power is over 100 %, the battery's full rating.
-CHARGE_OVER_CHECKED: Final = frozenset({"sungrow"})
+#: models, in W on others; read as % any test power is over 100 %, the battery's full rating. FoxESS: the charge is
+#: the work mode Back-up bounded only by the max charge current (`commands.FOXESS_CONTROL`), the state that stays if
+#: Home Assistant stops; a Back-up that charges far over the rate ignored the current, the bound the HA-down cap
+#: rests on, and fails the step by that name; a sale over its rate ignored the max discharge current.
+CHARGE_OVER_CHECKED: Final = frozenset({"sungrow", "foxess"})
 CHARGE_OVER_LOOKS: Final = 2
 CHARGE_OVER: Final = f"not_obeyed:{ACTION_GRID_CHARGE}:over"
 SALE_OVER: Final = f"not_obeyed:{ACTION_EXPORT_DISCHARGE}:over"
