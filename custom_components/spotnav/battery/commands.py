@@ -546,8 +546,11 @@ The entity keys, options and services below were checked against each integratio
   discharge power at its 10 W minimum (a limit safe to keep; the sun is still stored). A **grid charge** writes the
   forced power at the rate (rounded down to 100 W; never above the number's own maximum, `charge_power_bound`), then
   Forced mode, then Forced charge. A **discharge to the house** is the inverter's self-consumption, written as
-  nothing. **No sale**: a forced discharge would stand until the battery's floor with Home Assistant down, and the
-  hardware test never runs one (its house step writes nothing). The **hand-back** writes Stop first, while the
+  nothing. A **sale** is the same with Forced discharge: the battery's own power (the house first, the rest exported
+  within the inverter's export limit), bounded each look by the export side's fuse rule
+  (`gate.export_discharge_cap_kw`). It too stands until changed: with Home Assistant down it goes on until the
+  battery's min SoC, an economic risk only (an export adds no import). Since the house step writes nothing, the sale
+  has a hardware-test step of its own (`sale_step`, `verify.MODE_SALE`), and only its pass opens it. The **hand-back** writes Stop first, while the
   plant is still in Forced mode (a Stop written in self-consumption is accepted and ignored), then self-consumption,
   then the forced power and the limit as found. The forced power is a `mode_limits` row: on a change of rate one that
   falls is written before the command, one that rises after it, and in a hand-back it rises only once the command and
@@ -3078,12 +3081,17 @@ _SG_MAX_DISCHARGE = Role(
 )
 
 
-def _sg_charge(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
-    """The forced power first (so Forced mode never runs at a power left there), then Forced mode, then the charge."""
-    return (
-        Want("forced_power", native(_SG_POWER, rate_kw)), Want("ems_mode", SUNGROW_FORCED),
-        Want("forced_command", SUNGROW_CHARGE),
-    )
+def _sg_force(command: str) -> Callable[[float, int], tuple[Want, ...]]:
+    """The forced power first (so Forced mode never runs at a power left there), then Forced mode, then the command
+    (a charge, or a discharge for a sale)."""
+
+    def build(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        return (
+            Want("forced_power", native(_SG_POWER, rate_kw)), Want("ems_mode", SUNGROW_FORCED),
+            Want("forced_command", command),
+        )
+
+    return build
 
 
 SUNGROW_CONTROL: Final = BrandControl(
@@ -3094,11 +3102,13 @@ SUNGROW_CONTROL: Final = BrandControl(
         # A limit safe to keep: the inverter's own self-consumption, discharging (next to) nothing; the sun is still
         # stored (not an idle hold).
         ACTION_HOLD: lambda _rate, _w: (Want("max_discharge_power", SUNGROW_HOLD_W),),
-        ACTION_GRID_CHARGE: _sg_charge,
+        ACTION_GRID_CHARGE: _sg_force(SUNGROW_CHARGE),
         # The inverter's own self-consumption covers the house: nothing written.
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
-        # No sale: a forced discharge is never run by the hardware test (its house step writes nothing), and it
-        # would stand until the battery's floor if Home Assistant stopped (see the module).
+        # A sale: Forced discharge at the rate, the battery's own power (the house is covered first, the rest
+        # exported, within the export limit). It stands until changed (see the module), within the export side's
+        # fuse rule; opened only by its own hardware-test step (`sale_step`).
+        ACTION_EXPORT_DISCHARGE: _sg_force(SUNGROW_DISCHARGE),
     },
     # The limit first; the power before the mode and the command, so neither runs at a power left there. Back: the
     # command to Stop first (written while still in Forced mode, where it acts), then self-consumption, then the
@@ -3108,8 +3118,8 @@ SUNGROW_CONTROL: Final = BrandControl(
     # SpotNav's own Forced mode and charge are not someone else's while they run (the adapter's mode rules read both
     # selects and their registers).
     own_states={
-        "EMS mode": frozenset({SUNGROW_FORCED}), "forced command": frozenset({SUNGROW_CHARGE}),
-        "EMS mode register": frozenset({SUNGROW_FORCED}), "forced command register": frozenset({SUNGROW_CHARGE}),
+        "EMS mode": frozenset({SUNGROW_FORCED}), "forced command": SUNGROW_FOREIGN_COMMANDS,
+        "EMS mode register": frozenset({SUNGROW_FORCED}), "forced command register": SUNGROW_FOREIGN_COMMANDS,
     },
     # Read while SpotNav acts on nothing: another system's command (an aggregator's VPP, an outside EMS, a forced
     # mode set from the app or a script), marked externally controlled at once.
@@ -3121,7 +3131,10 @@ SUNGROW_CONTROL: Final = BrandControl(
     requires=(("forced_command", frozenset({SUNGROW_STOP}), "forced_command_left_standing"),
               ("ems_mode", frozenset({SUNGROW_SELF_CONSUMPTION}), "ems_mode_not_self_consumption")),
     # A hold's peak cover gives the discharge limit back; a charge's stop is the command to Stop.
-    peak_first={ACTION_HOLD: ("max_discharge_power",), ACTION_GRID_CHARGE: ("forced_command",)},
+    peak_first={
+        ACTION_HOLD: ("max_discharge_power",), ACTION_GRID_CHARGE: ("forced_command",),
+        ACTION_EXPORT_DISCHARGE: ("forced_command",),
+    },
     # The forced power acts in the forced command: on a change of rate one that falls is written first, one that
     # rises after the command.
     mode_limits=("forced_power",),
@@ -3139,9 +3152,16 @@ SUNGROW_CONTROL: Final = BrandControl(
     charge_power_bound="forced_power",
     # Never run on a device: nothing is written until a person's hardware test passed on the plant's firmware.
     hardware_test_first=True,
+    # The sale's own step in the test (Forced discharge is never written by the house step), and the time it adds:
+    # five steps, each after the executor's re-arm.
+    sale_step=True,
+    test_total_s=900.0,
+    # 2: the sale (Forced discharge), with its own hardware-test step (2026-12-03).
+    recipe_rev=2,
     note="Needs mkaiser's Sungrow Modbus YAML package. Hold: the maximum discharge power at its 10 W minimum. Grid"
     " charge: Forced mode with a forced charge at the rate, which the inverter keeps if Home Assistant stops (no"
-    " dead-man), so it runs under the HA-down cap, all on one phase. Never run on a device; writes only after a"
+    " dead-man), so it runs under the HA-down cap, all on one phase. Sale: Forced discharge at the rate, within the"
+    " export side's fuse rule, opened only by its own hardware-test step. Never run on a device; writes only after a"
     " passed hardware test.",
 )
 
@@ -3235,8 +3255,9 @@ SUNGROW_EXPORT_CONTROL: Final = BrandControl(
     zero_stated=True,
     restore_own_only=True,
     count_restores=True,
-    # 2: the battery control's Forced mode is SpotNav's own while that control runs (2026-12-03).
-    recipe_rev=2,
+    # 2: the battery control's Forced mode is SpotNav's own while that control runs; 3: its Forced discharge too
+    # (2026-12-03).
+    recipe_rev=3,
     note="Export power limit (13073, W) with its switch (13086); needs the Sungrow meter. It caps the battery's"
     " export too. One firmware was reported to take 13073 as 0.1 %: 0 is no export either way. Not tested on a"
     " plant.",

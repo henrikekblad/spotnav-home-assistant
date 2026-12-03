@@ -2502,7 +2502,7 @@
     "claims": {},
     "counters": {
      "2026-11-14": {
-      "confirmed": 22,
+      "confirmed": 24,
       "external": 0,
       "shadow_external": 0,
       "unconfirmed": 0
@@ -2514,7 +2514,7 @@
      "2026-11-14": {
       "no_effect": 0,
       "partial": 0,
-      "writes": 9
+      "writes": 10
      }
     },
     "watch": null
@@ -2536,23 +2536,23 @@
     "phase": "idle",
     "phase_kw": null,
     "phased": false,
-    "rate_changed_at": "2026-11-14T02:04:30+01:00",
+    "rate_changed_at": "2026-11-14T02:05:10+01:00",
     "rate_kw": 0.0,
     "reason": "plan_self_consume",
-    "released_at": "2026-11-14T02:05:30+01:00",
+    "released_at": "2026-11-14T02:06:10+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
     "retries": {},
     "sent": [],
-    "setpoint_writes_today": 12,
+    "setpoint_writes_today": 14,
     "snapshot": {},
     "snapshot_at": null,
     "target": {},
     "unrestored": [],
     "unsure": [],
     "variant": null,
-    "watchdog_at": "2026-11-14T02:04:30+01:00",
+    "watchdog_at": "2026-11-14T02:05:10+01:00",
     "writes_today": 9,
     "written": []
    },
@@ -2755,7 +2755,7 @@
     "persist_first": true
    },
    {
-    "digest": "e6df8cecc338c72e",
+    "digest": "c91c0651ed276e90",
     "events": [
      {
       "at": "2026-11-14T02:01:20+01:00",
@@ -2767,11 +2767,92 @@
      {
       "at": "2026-11-14T02:01:20+01:00",
       "kind": "change",
+      "rate_kw": 2.0,
+      "reason": "export_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "write",
+      "reason": "forced_power",
+      "restore": false,
+      "value": 2000.0
+     }
+    ],
+    "ops": [
+     [
+      "forced_power",
+      "number",
+      "number.sungrow_forced_power",
+      2000.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a9b7ac4472931179",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "confirmed",
+      "read": "2000",
+      "reason": "forced_power"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "write",
+      "reason": "forced_command",
+      "restore": false,
+      "value": "Forced discharge"
+     }
+    ],
+    "ops": [
+     [
+      "forced_command",
+      "select",
+      "select.sungrow_forced_command",
+      "Forced discharge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "25aba566e809cf2e",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "confirmed",
+      "read": "Forced discharge",
+      "reason": "forced_command"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "25aba566e809cf2e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e348e4a86ce1db8",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "change",
       "rate_kw": 0.0,
       "reason": "hold"
      },
      {
-      "at": "2026-11-14T02:01:20+01:00",
+      "at": "2026-11-14T02:02:00+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "write",
       "reason": "forced_power",
@@ -2792,17 +2873,17 @@
     "persist_first": false
    },
    {
-    "digest": "86b62f555a5b3558",
+    "digest": "4562d9d08976f8df",
     "events": [
      {
-      "at": "2026-11-14T02:01:30+01:00",
+      "at": "2026-11-14T02:02:10+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "confirmed",
       "read": "0",
       "reason": "forced_power"
      },
      {
-      "at": "2026-11-14T02:01:30+01:00",
+      "at": "2026-11-14T02:02:10+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "write",
       "reason": "forced_command",
@@ -2823,17 +2904,17 @@
     "persist_first": false
    },
    {
-    "digest": "3a785ea42400e5ca",
+    "digest": "ee7487b68f43d4b0",
     "events": [
      {
-      "at": "2026-11-14T02:01:40+01:00",
+      "at": "2026-11-14T02:02:20+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "confirmed",
       "read": "Stop (default)",
       "reason": "forced_command"
      },
      {
-      "at": "2026-11-14T02:01:40+01:00",
+      "at": "2026-11-14T02:02:20+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "write",
       "reason": "max_discharge_power",
@@ -2854,17 +2935,17 @@
     "persist_first": false
    },
    {
-    "digest": "0d8f72f9db9425cf",
+    "digest": "333d374fd010b21e",
     "events": [
      {
-      "at": "2026-11-14T02:01:50+01:00",
+      "at": "2026-11-14T02:02:30+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "confirmed",
       "read": "10",
       "reason": "max_discharge_power"
      },
      {
-      "at": "2026-11-14T02:01:50+01:00",
+      "at": "2026-11-14T02:02:30+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "write",
       "reason": "ems_mode",
@@ -2885,23 +2966,23 @@
     "persist_first": false
    },
    {
-    "digest": "0ae41e068d20b809",
+    "digest": "f0ade3c9b79e5de0",
     "events": [
      {
-      "at": "2026-11-14T02:02:00+01:00",
+      "at": "2026-11-14T02:02:40+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "confirmed",
       "read": "Self-consumption mode (default)",
       "reason": "ems_mode"
      },
      {
-      "at": "2026-11-14T02:02:00+01:00",
+      "at": "2026-11-14T02:02:40+01:00",
       "kind": "change",
       "rate_kw": 3.0,
       "reason": "grid_charge"
      },
      {
-      "at": "2026-11-14T02:02:00+01:00",
+      "at": "2026-11-14T02:02:40+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "write",
       "reason": "max_discharge_power",
@@ -2922,17 +3003,17 @@
     "persist_first": false
    },
    {
-    "digest": "08e9049821eb2764",
+    "digest": "07745ebdfb6c9b89",
     "events": [
      {
-      "at": "2026-11-14T02:02:10+01:00",
+      "at": "2026-11-14T02:02:50+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "confirmed",
       "read": "5000",
       "reason": "max_discharge_power"
      },
      {
-      "at": "2026-11-14T02:02:10+01:00",
+      "at": "2026-11-14T02:02:50+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "write",
       "reason": "ems_mode",
@@ -2953,17 +3034,17 @@
     "persist_first": false
    },
    {
-    "digest": "72857ee2f7f633fe",
+    "digest": "19f2a77e717d71f3",
     "events": [
      {
-      "at": "2026-11-14T02:02:20+01:00",
+      "at": "2026-11-14T02:03:00+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "confirmed",
       "read": "Forced mode",
       "reason": "ems_mode"
      },
      {
-      "at": "2026-11-14T02:02:20+01:00",
+      "at": "2026-11-14T02:03:00+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "write",
       "reason": "forced_command",
@@ -2984,17 +3065,17 @@
     "persist_first": false
    },
    {
-    "digest": "9dae6fb4ee6890e6",
+    "digest": "cec622f1258ef28c",
     "events": [
      {
-      "at": "2026-11-14T02:02:30+01:00",
+      "at": "2026-11-14T02:03:10+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "confirmed",
       "read": "Forced charge",
       "reason": "forced_command"
      },
      {
-      "at": "2026-11-14T02:02:30+01:00",
+      "at": "2026-11-14T02:03:10+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "write",
       "reason": "forced_power",
@@ -3015,23 +3096,23 @@
     "persist_first": false
    },
    {
-    "digest": "eb5726f4749fbb6d",
+    "digest": "4e89181cd6bbbe58",
     "events": [
      {
-      "at": "2026-11-14T02:02:40+01:00",
+      "at": "2026-11-14T02:03:20+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "confirmed",
       "read": "3000",
       "reason": "forced_power"
      },
      {
-      "at": "2026-11-14T02:02:40+01:00",
+      "at": "2026-11-14T02:03:20+01:00",
       "kind": "change",
       "rate_kw": 0.0,
       "reason": "discharge_house"
      },
      {
-      "at": "2026-11-14T02:02:40+01:00",
+      "at": "2026-11-14T02:03:20+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "write",
       "reason": "forced_power",
@@ -3052,17 +3133,17 @@
     "persist_first": false
    },
    {
-    "digest": "de0f2e727f37e477",
+    "digest": "2a800cce32f064b1",
     "events": [
      {
-      "at": "2026-11-14T02:02:50+01:00",
+      "at": "2026-11-14T02:03:30+01:00",
       "entity_id": "number.sungrow_forced_power",
       "kind": "confirmed",
       "read": "0",
       "reason": "forced_power"
      },
      {
-      "at": "2026-11-14T02:02:50+01:00",
+      "at": "2026-11-14T02:03:30+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "write",
       "reason": "forced_command",
@@ -3083,17 +3164,17 @@
     "persist_first": false
    },
    {
-    "digest": "b1d18b2da69f0bc7",
+    "digest": "0705f57b377c297f",
     "events": [
      {
-      "at": "2026-11-14T02:03:00+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "entity_id": "select.sungrow_forced_command",
       "kind": "confirmed",
       "read": "Stop (default)",
       "reason": "forced_command"
      },
      {
-      "at": "2026-11-14T02:03:00+01:00",
+      "at": "2026-11-14T02:03:40+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "write",
       "reason": "ems_mode",
@@ -3114,10 +3195,10 @@
     "persist_first": false
    },
    {
-    "digest": "f7e484989691e687",
+    "digest": "c5f492410f9b6430",
     "events": [
      {
-      "at": "2026-11-14T02:03:10+01:00",
+      "at": "2026-11-14T02:03:50+01:00",
       "entity_id": "select.sungrow_ems_mode",
       "kind": "confirmed",
       "read": "Self-consumption mode (default)",
@@ -3128,16 +3209,16 @@
     "persist_first": false
    },
    {
-    "digest": "db356db062f54082",
+    "digest": "c9c9d34b9d4bbd2f",
     "events": [
      {
-      "at": "2026-11-14T02:03:20+01:00",
+      "at": "2026-11-14T02:04:00+01:00",
       "kind": "change",
       "rate_kw": 0.0,
       "reason": "hold"
      },
      {
-      "at": "2026-11-14T02:03:20+01:00",
+      "at": "2026-11-14T02:04:00+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "write",
       "reason": "max_discharge_power",
@@ -3158,10 +3239,10 @@
     "persist_first": false
    },
    {
-    "digest": "b08acac41f5e336d",
+    "digest": "322cd3f3902d7257",
     "events": [
      {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:04:10+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "confirmed",
       "read": "10",
@@ -3172,163 +3253,163 @@
     "persist_first": false
    },
    {
-    "digest": "b08acac41f5e336d",
+    "digest": "322cd3f3902d7257",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "b08acac41f5e336d",
+    "digest": "322cd3f3902d7257",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "1fcee09a60f932d8",
-    "events": [
-     {
-      "at": "2026-11-14T02:04:00+01:00",
-      "kind": "change",
-      "rate_kw": 3.0,
-      "reason": "grid_charge"
-     },
-     {
-      "at": "2026-11-14T02:04:00+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "write",
-      "reason": "max_discharge_power",
-      "restore": false,
-      "value": 5000.0
-     }
-    ],
-    "ops": [
-     [
-      "max_discharge_power",
-      "number",
-      "number.sungrow_max_discharge_power",
-      5000.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "796c1ee9ab72e6fc",
-    "events": [
-     {
-      "at": "2026-11-14T02:04:10+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "confirmed",
-      "read": "5000",
-      "reason": "max_discharge_power"
-     },
-     {
-      "at": "2026-11-14T02:04:10+01:00",
-      "kind": "change",
-      "rate_kw": 0.0,
-      "reason": "hold"
-     },
-     {
-      "at": "2026-11-14T02:04:10+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "write",
-      "reason": "max_discharge_power",
-      "restore": false,
-      "value": 10.0
-     }
-    ],
-    "ops": [
-     [
-      "max_discharge_power",
-      "number",
-      "number.sungrow_max_discharge_power",
-      10.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "97aaff2201d8175d",
-    "events": [
-     {
-      "at": "2026-11-14T02:04:20+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "confirmed",
-      "read": "10",
-      "reason": "max_discharge_power"
-     },
-     {
-      "at": "2026-11-14T02:04:20+01:00",
-      "kind": "change",
-      "rate_kw": 3.0,
-      "reason": "grid_charge"
-     },
-     {
-      "at": "2026-11-14T02:04:20+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "write",
-      "reason": "max_discharge_power",
-      "restore": false,
-      "value": 5000.0
-     }
-    ],
-    "ops": [
-     [
-      "max_discharge_power",
-      "number",
-      "number.sungrow_max_discharge_power",
-      5000.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "61f96c3ee55679c4",
-    "events": [
-     {
-      "at": "2026-11-14T02:04:30+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "confirmed",
-      "read": "5000",
-      "reason": "max_discharge_power"
-     },
-     {
-      "at": "2026-11-14T02:04:30+01:00",
-      "kind": "change",
-      "rate_kw": 0.0,
-      "reason": "hold"
-     },
-     {
-      "at": "2026-11-14T02:04:30+01:00",
-      "entity_id": "number.sungrow_max_discharge_power",
-      "kind": "write",
-      "reason": "max_discharge_power",
-      "restore": false,
-      "value": 10.0
-     }
-    ],
-    "ops": [
-     [
-      "max_discharge_power",
-      "number",
-      "number.sungrow_max_discharge_power",
-      10.0,
-      false,
-      "DEVICE"
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "87dc96c02d293218",
+    "digest": "dd8a6b15d34784bd",
     "events": [
      {
       "at": "2026-11-14T02:04:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "write",
+      "reason": "max_discharge_power",
+      "restore": false,
+      "value": 5000.0
+     }
+    ],
+    "ops": [
+     [
+      "max_discharge_power",
+      "number",
+      "number.sungrow_max_discharge_power",
+      5000.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8dcccbb0a71f93bf",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "confirmed",
+      "read": "5000",
+      "reason": "max_discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "write",
+      "reason": "max_discharge_power",
+      "restore": false,
+      "value": 10.0
+     }
+    ],
+    "ops": [
+     [
+      "max_discharge_power",
+      "number",
+      "number.sungrow_max_discharge_power",
+      10.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8bcb5a4b1142ce9c",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "confirmed",
+      "read": "10",
+      "reason": "max_discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "write",
+      "reason": "max_discharge_power",
+      "restore": false,
+      "value": 5000.0
+     }
+    ],
+    "ops": [
+     [
+      "max_discharge_power",
+      "number",
+      "number.sungrow_max_discharge_power",
+      5000.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bdd5e0844fc6c158",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "confirmed",
+      "read": "5000",
+      "reason": "max_discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.sungrow_max_discharge_power",
+      "kind": "write",
+      "reason": "max_discharge_power",
+      "restore": false,
+      "value": 10.0
+     }
+    ],
+    "ops": [
+     [
+      "max_discharge_power",
+      "number",
+      "number.sungrow_max_discharge_power",
+      10.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5fa39623016d018d",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "confirmed",
       "read": "10",
@@ -3339,33 +3420,33 @@
     "persist_first": false
    },
    {
-    "digest": "87dc96c02d293218",
+    "digest": "5fa39623016d018d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "87dc96c02d293218",
+    "digest": "5fa39623016d018d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "87dc96c02d293218",
+    "digest": "5fa39623016d018d",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "da3424f168b845ea",
+    "digest": "9a04b895c5c5b24a",
     "events": [
      {
-      "at": "2026-11-14T02:05:20+01:00",
+      "at": "2026-11-14T02:06:00+01:00",
       "kind": "hand_back",
       "reason": "plan_self_consume"
      },
      {
-      "at": "2026-11-14T02:05:20+01:00",
+      "at": "2026-11-14T02:06:00+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "write",
       "reason": "max_discharge_power",
@@ -3386,17 +3467,17 @@
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [
      {
-      "at": "2026-11-14T02:05:30+01:00",
+      "at": "2026-11-14T02:06:10+01:00",
       "entity_id": "number.sungrow_max_discharge_power",
       "kind": "confirmed",
       "read": "5000",
       "reason": "max_discharge_power"
      },
      {
-      "at": "2026-11-14T02:05:30+01:00",
+      "at": "2026-11-14T02:06:10+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "plan_self_consume",
@@ -3412,49 +3493,49 @@
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "0c6ed0bfa3c8f2e3",
+    "digest": "997ad73d050f0738",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -6158,6 +6239,381 @@
    },
    {
     "digest": "a703069e64cd8c8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_export_discharge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 6,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "sungrow",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 3,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "ddbb4c7d2cbe531a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 2.0,
+      "reason": "export_discharge",
+      "snapshot": {
+       "ems_mode": "Self-consumption mode (default)",
+       "forced_command": "Stop (default)",
+       "forced_power": "0",
+       "max_discharge_power": "5000"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "write",
+      "reason": "forced_power",
+      "restore": false,
+      "value": 2000.0
+     }
+    ],
+    "ops": [
+     [
+      "forced_power",
+      "number",
+      "number.sungrow_forced_power",
+      2000.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "5acbe7d07b8a7d3f",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "confirmed",
+      "read": "2000",
+      "reason": "forced_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.sungrow_ems_mode",
+      "kind": "write",
+      "reason": "ems_mode",
+      "restore": false,
+      "value": "Forced mode"
+     }
+    ],
+    "ops": [
+     [
+      "ems_mode",
+      "select",
+      "select.sungrow_ems_mode",
+      "Forced mode",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "f94ce88173142252",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.sungrow_ems_mode",
+      "kind": "confirmed",
+      "read": "Forced mode",
+      "reason": "ems_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "write",
+      "reason": "forced_command",
+      "restore": false,
+      "value": "Forced discharge"
+     }
+    ],
+    "ops": [
+     [
+      "forced_command",
+      "select",
+      "select.sungrow_forced_command",
+      "Forced discharge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "8968adc9fe852fea",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "confirmed",
+      "read": "Forced discharge",
+      "reason": "forced_command"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8968adc9fe852fea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8968adc9fe852fea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8968adc9fe852fea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8968adc9fe852fea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b360d481310cb405",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "write",
+      "reason": "forced_command",
+      "restore": true,
+      "value": "Stop (default)"
+     }
+    ],
+    "ops": [
+     [
+      "forced_command",
+      "select",
+      "select.sungrow_forced_command",
+      "Stop (default)",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ba09778c19be19b5",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.sungrow_forced_command",
+      "kind": "confirmed",
+      "read": "Stop (default)",
+      "reason": "forced_command"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.sungrow_ems_mode",
+      "kind": "write",
+      "reason": "ems_mode",
+      "restore": true,
+      "value": "Self-consumption mode (default)"
+     }
+    ],
+    "ops": [
+     [
+      "ems_mode",
+      "select",
+      "select.sungrow_ems_mode",
+      "Self-consumption mode (default)",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "aee5f281faa936f3",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "select.sungrow_ems_mode",
+      "kind": "confirmed",
+      "read": "Self-consumption mode (default)",
+      "reason": "ems_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "write",
+      "reason": "forced_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "forced_power",
+      "number",
+      "number.sungrow_forced_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.sungrow_forced_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "forced_power"
+     },
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "forced_power",
+       "ems_mode",
+       "forced_command"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8daa216dad9a622b",
     "events": [],
     "ops": [],
     "persist_first": false

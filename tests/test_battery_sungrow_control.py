@@ -46,6 +46,7 @@ SELF = "Self-consumption mode (default)"
 FORCED = "Forced mode"
 STOP = "Stop (default)"
 CHARGE = "Forced charge"
+DISCHARGE = "Forced discharge"
 #: The package's unique ids per role (template numbers and selects).
 KEYS = {
     "ems_mode": ("select", "uid_ems_mode"),
@@ -90,6 +91,9 @@ class Hybrid(FakeBattery):
         if not self.obeys:
             return self.idle_kw
         if self.states["ems_mode"] == FORCED:
+            if self.states["forced_command"] == DISCHARGE:
+                power = float(self.states["forced_power"])
+                return -10.0 if self.percent and power > 100 else -power / 1000
             if self.states["forced_command"] != CHARGE:
                 return 0.0
             power = float(self.states["forced_power"])
@@ -122,20 +126,27 @@ def test_the_recipe_is_a_discharge_limit_for_a_hold_and_a_forced_charge_in_force
     # The inverter's own self-consumption covers the house, and normal is everything as found.
     assert all(value == "<snapshot>" for value in control.wanted("discharge_house", 2.0).values())
     assert all(value == "<snapshot>" for value in control.wanted("self_consume", 0.0).values())
-    # No sale (a forced discharge would stand until the floor with Home Assistant down), and the hold stores the sun.
-    assert not control.supports("export_discharge") and not control.hold_idle()
+    # A sale is Forced discharge at the rate, its power written first as for a charge; the hold stores the sun.
+    assert control.wanted("export_discharge", 1.25) == {
+        "max_discharge_power": "<snapshot>", "forced_power": 1200.0, "ems_mode": FORCED, "forced_command": DISCHARGE,
+    }
+    assert control.supports("export_discharge") and not control.hold_idle() and control.sale_step
+    assert not control.export_signed_by_charge(), "one unsigned power: the command says the direction"
     rows = [row for row in table() if row["brand"] == "sungrow"]
-    assert {row["action"] for row in rows} == {"hold", "grid_charge", "discharge_house", "self_consume"}
+    assert {row["action"] for row in rows} == {
+        "hold", "grid_charge", "discharge_house", "export_discharge", "self_consume",
+    }
     assert control.requires == (
         ("forced_command", frozenset({STOP}), "forced_command_left_standing"),
         ("ems_mode", frozenset({SELF}), "ems_mode_not_self_consumption"),
     )
     # SpotNav's own Forced mode and charge are its own while they run, on the selects and on their registers.
     assert control.own_states == {
-        "EMS mode": frozenset({FORCED}), "forced command": frozenset({CHARGE}),
-        "EMS mode register": frozenset({FORCED}), "forced command register": frozenset({CHARGE}),
+        "EMS mode": frozenset({FORCED}), "forced command": frozenset({CHARGE, DISCHARGE}),
+        "EMS mode register": frozenset({FORCED}), "forced command register": frozenset({CHARGE, DISCHARGE}),
     }
-    assert SUNGROW_EXPORT_CONTROL.own_states == control.own_states and SUNGROW_EXPORT_CONTROL.recipe_rev == 2
+    assert SUNGROW_EXPORT_CONTROL.own_states == control.own_states and SUNGROW_EXPORT_CONTROL.recipe_rev == 3
+    assert control.recipe_rev == 2
 
 
 def test_every_role_is_the_packages_unique_id_with_the_inverter_suffix() -> None:
@@ -289,6 +300,8 @@ def test_a_forced_mode_read_while_spotnav_acts_on_nothing_marks_the_battery_as_r
     assert not marked({"EMS mode": SELF, "forced command": STOP})
     # SpotNav's own Forced mode while it acts is its own.
     assert not marked({"EMS mode": FORCED, "forced command": CHARGE}, acting=True)
+    assert not marked({"EMS mode": FORCED, "forced command": DISCHARGE}, acting=True)
+    assert marked({"EMS mode": FORCED, "forced command": DISCHARGE})
 
 
 def test_a_near_fuse_stops_the_charge_in_one_look_and_a_holds_peak_is_covered_by_the_limit() -> None:
@@ -519,3 +532,140 @@ async def test_each_inverters_controls_are_its_own_and_several_inverters_are_cou
     assert package_plants(hass, config, SUNGROW_CONTROL) == 2
     # Not a package's battery: always one.
     assert package_plants(hass, {CONF_BATTERY_AGGREGATE_POWER_ENTITY: "sensor.none"}, SUNGROW_CONTROL) == 1
+
+
+# --- the sale --------------------------------------------------------------------------------------------------------
+
+
+def test_a_sale_writes_the_power_then_forced_mode_then_the_discharge_and_hands_back_stop_first() -> None:
+    executor, plant = _plant(house_kw=0.5)
+    now, results = run(executor, plant, T0, 8, "export_discharge", 1.0)
+    assert written(results) == [("forced_power", 1000.0), ("ems_mode", FORCED), ("forced_command", DISCHARGE)]
+    assert len(events(results, "confirmed")) == 3 and plant.ignored == []
+    assert plant.power_kw() == -1.0 and executor.state.phase == "active"
+    # A lower rate first lowers the power, a higher one too, both read back.
+    now, results = run(executor, plant, now, 3, "export_discharge", 0.6)
+    assert written(results) == [("forced_power", 600.0)]
+    now, results = run(executor, plant, now, 8, "self_consume")
+    assert written(results) == [("forced_command", STOP), ("ems_mode", SELF), ("forced_power", 0.0)]
+    assert _as_found(plant) and plant.ignored == [] and executor.state.phase == "idle"
+
+
+def test_a_change_between_sale_and_charge_never_runs_a_command_above_its_rate() -> None:
+    # Sale at 3 kW to a charge at 1 kW: the power falls first (the sale only slows), then the command.
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 8, "export_discharge", 3.0)
+    now, results = run(executor, plant, now, 6, "grid_charge", 1.0)
+    assert written(results) == [("forced_power", 1000.0), ("forced_command", CHARGE)]
+    # A charge at 1 kW to a sale at 2 kW: the command first at the lower power, then the power rises.
+    now, results = run(executor, plant, now + timedelta(minutes=10), 6, "export_discharge", 2.0)
+    assert written(results) == [("forced_command", DISCHARGE), ("forced_power", 2000.0)]
+    # A sale ends into a hold: the power falls first, Stop, the limit, then self-consumption.
+    _now, results = run(executor, plant, now + timedelta(minutes=20), 10, "hold")
+    assert written(results) == [
+        ("forced_power", 0.0), ("forced_command", STOP), ("max_discharge_power", 10.0), ("ems_mode", SELF),
+    ]
+
+
+def test_another_systems_command_under_spotnavs_sale_is_given_up() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 8, "export_discharge", 1.0)
+    plant.states.update(ems_mode="VPP")
+    _now, results = run(executor, plant, now, 40, "export_discharge", 1.0)
+    assert events(results, "hand_back") and plant.states["ems_mode"] == "VPP"
+    assert ("ems_mode", SELF) not in written(results)
+
+
+def test_the_sale_opens_only_on_its_own_step_and_other_brands_are_unchanged() -> None:
+    from custom_components.spotnav.battery.commands import SOLIS_CONTROL  # noqa: PLC0415
+    from custom_components.spotnav.battery.gate import Options, allowed_actions  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    options = Options(mode="max_profit")
+
+    def report(**outcomes: str) -> dict[str, Any]:
+        return {"modes": {name: {"outcome": outcome} for name, outcome in outcomes.items()}}
+
+    base = {"hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"}
+    # Sungrow: the house step alone never opens the sale; its own step does.
+    assert "export_discharge" not in allowed_actions(report(**base), options, export_needs_sale=True)
+    assert "export_discharge" in allowed_actions(report(**base, sale="obeyed"), options, export_needs_sale=True)
+    assert "export_discharge" not in allowed_actions(
+        report(**base, sale="not_judgeable:export_cap"), options, export_needs_sale=True
+    )
+    assert "export_discharge" not in allowed_actions(
+        report(**base, sale="obeyed"), Options(mode="self_consumption"), export_needs_sale=True
+    )
+    # Every other brand: as before, the house step opens it, and no sale step is ever run or waited for.
+    assert "export_discharge" in allowed_actions(report(**base), options)
+    for control in CONTROLS:
+        assert ("sale" in supported_modes(control)) == (control.brand == "sungrow"), control.brand
+        assert control.sale_step == (control.brand == "sungrow"), control.brand
+    assert "sale" not in supported_modes(SOLIS_CONTROL) and SOLIS_CONTROL.supports("export_discharge")
+
+
+def test_the_routine_runs_the_sale_step_only_when_named_and_judges_it_against_the_rate() -> None:
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    for quick in (False, True):
+        executor, plant = _plant()
+        verification = _verify(
+            executor, plant, quick=quick, modes=("hold", "charge", "discharge_house", "sale"), looks=600,
+        )
+        outcomes = _outcomes(verification)
+        assert outcomes == {
+            "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "sale": "obeyed", "normal": "restored",
+        }, (quick, outcomes)
+        assert verification.report()["modes"]["sale"]["rate_kw"] == 1.0
+        assert _as_found(plant) and executor.state.phase == "idle"
+    # Not named (another brand's run, or a run before this one): no sale step at all.
+    executor, plant = _plant()
+    assert "sale" not in _outcomes(_verify(executor, plant, quick=True))
+
+
+def test_the_sale_step_fails_by_name_on_a_revert_or_a_power_far_over_the_rate() -> None:
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    @dataclass
+    class _SaleReverting(Hybrid):
+        looks_forced: int = 0
+
+        def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+            if self.states["ems_mode"] == FORCED and self.states["forced_command"] == DISCHARGE:
+                self.looks_forced += 1
+                if self.looks_forced > 2:
+                    self.states["ems_mode"] = SELF
+            return super().power_kw(action, rate_kw)
+
+    executor = Executor(SUNGROW_CONTROL)
+    plant = _SaleReverting(SUNGROW_CONTROL, dict(STATES), idle_kw=-2.0)
+    outcomes = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600))
+    assert outcomes["sale"] == "aborted:plant_reverted:ems_mode" and mode_verdict(outcomes["sale"]) == "fail"
+    assert plant.states["forced_command"] == STOP and plant.states["ems_mode"] == SELF
+    executor, plant = _plant(percent=True)
+    outcomes = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600))
+    assert outcomes["sale"] == "aborted:not_obeyed:export_discharge:over" and mode_verdict(outcomes["sale"]) == "fail"
+    assert plant.states["ems_mode"] == SELF and plant.states["forced_command"] == STOP
+    # A failed sale step fails the hardware test; one not judgeable leaves it open but passes the rest.
+    from custom_components.spotnav.battery.gate import hardware_test_passed  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    base = {"hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"}
+    supported = supported_modes(SUNGROW_CONTROL)
+    for sale, passed in (("obeyed", True), ("not_judgeable:export_cap", True), (outcomes["sale"], False)):
+        modes = {name: {"outcome": outcome} for name, outcome in {**base, "sale": sale}.items()}
+        assert hardware_test_passed({"modes": modes}, supported) is passed, sale
+
+
+def test_the_hardware_tests_steps_show_the_sale_only_where_it_runs() -> None:
+    from custom_components.spotnav.hardware_test import SALE_STEP, battery_missing, battery_steps  # noqa: PLC0415
+
+    plain = {"modes": {"hold": {"outcome": "obeyed"}}}
+    assert [row["step"] for row in battery_steps(plain, None, False)] == ["hold", "charge", "discharge", "hand_back"]
+    sale = {"modes": {"hold": {"outcome": "obeyed"}, "sale": {"outcome": "aborted:plant_reverted:ems_mode"}}}
+    rows = battery_steps(sale, None, False)
+    assert [row["step"] for row in rows] == ["hold", "charge", "discharge", SALE_STEP[0], "hand_back"]
+    assert rows[3]["status"] == "failed" and rows[3]["reason"] == "plant_reverted:ems_mode"
+    assert battery_missing([{"mode": "sale", "outcome": "aborted:plant_reverted:ems_mode"}], rows) == [
+        {"step": "sale", "reason": "plant_reverted:ems_mode"},
+    ]

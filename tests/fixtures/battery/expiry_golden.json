@@ -22426,6 +22426,18 @@
     "forced_power": "<snapshot>",
     "max_discharge_power": "<snapshot>"
    },
+   "export_discharge@1.0": {
+    "ems_mode": "Forced mode",
+    "forced_command": "Forced discharge",
+    "forced_power": 1000.0,
+    "max_discharge_power": "<snapshot>"
+   },
+   "export_discharge@3.0": {
+    "ems_mode": "Forced mode",
+    "forced_command": "Forced discharge",
+    "forced_power": 3000.0,
+    "max_discharge_power": "<snapshot>"
+   },
    "grid_charge@1.0": {
     "ems_mode": "Forced mode",
     "forced_command": "Forced charge",
