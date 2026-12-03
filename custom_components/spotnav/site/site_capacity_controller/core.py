@@ -76,6 +76,7 @@ from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decis
 from .life import Life
 from .readings import Readings
 from .phases import Phases
+from .split_phase import SplitPhase
 from .regulation import Regulation
 from .credits import Credits
 from .apply import Apply
@@ -98,7 +99,7 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -205,6 +206,11 @@ class SiteCapacityController(
         self._phase_conflict_config: str | None = None
         self._phase_conflict_issue_raised = False
         self._phase_conflict_issue_settings: str | None = None
+        # A leg read 120 V (`split_phase.py`): when (`_yield_now`) last, which, and whether its issue is raised by this
+        # run (`None` until the first judgement).
+        self._split_seen_at: float | None = None
+        self._split_leg: str | None = None
+        self._split_issue_raised: bool | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
@@ -575,6 +581,7 @@ class SiteCapacityController(
         # A notice and a memory only: never in the way of a decision or a lowering.
         self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
+        self._sync_split_phase_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
         self._unread_judged = True

@@ -164,6 +164,8 @@ REASON_OBSERVING = "observing"
 # A site set up as single-phase (L1 alone) whose charger is measured drawing on more than one phase: the house has
 # phases the site does not watch, so nothing is allocated (`SiteCalculationConfig.phase_conflict`).
 REASON_PHASE_CONFLICT = "single_phase_site_charger_on_several_phases"
+#: A leg reads 120 V: a split-phase supply, not modelled yet (`site_capacity_controller/split_phase.py`).
+REASON_SPLIT_PHASE = "split_phase_not_supported"
 # An "Automatic" single-phase charger that cannot be reckoned on any phase: some phase's headroom is
 # unknown. `calculate_site_capacity` only allocates with every phase known, so it never gives this.
 REASON_UNKNOWN_PHASE = "single_phase_charger_wiring_unknown"
@@ -513,6 +515,9 @@ class SiteCalculationConfig:
     #: the phases the charger loads, so its measurement is unusable (`invalid_measurements`,
     #: `REASON_PHASE_CONFLICT`, no phase's current given) until the site is set up with all three.
     phase_conflict: bool = False
+    #: A leg reads 120 V (`site_capacity_controller/split_phase.py`): unusable as `phase_conflict` is
+    #: (`REASON_SPLIT_PHASE`) while SpotNav does not model split-phase.
+    split_phase: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1302,6 +1307,22 @@ def calculate_site_capacity(
     # A site that proposes nothing keeps the mode's confidence; "guarded" only
     # describes a proposal made from a flat reading.
     mode_confidence: Confidence = "high" if config.measurement_mode == "direct_phase_current" else "low"
+
+    if config.split_phase:
+        # As `phase_conflict` below, and before a phase's own problem: a split-phase site's missing third leg is no
+        # meter fault, and the reason is what the person can act on.
+        return _short_circuit(
+            "invalid_measurements",
+            REASON_SPLIT_PHASE,
+            config,
+            requests,
+            empty_currents,
+            empty_ages,
+            empty_headroom,
+            mode_confidence,
+            report_ages=empty_ages,
+            liveness=empty_liveness,
+        )
 
     if problem is not None:
         return _short_circuit(

@@ -169,6 +169,9 @@ class SiteHost(Protocol):
     _site_phases: tuple[PhaseName, ...] | None
     _skipped_while_busy: set[str]
     _solar_write_reservations: dict[str, tuple[float, tuple[PhaseName, ...], float]]
+    _split_issue_raised: bool | None
+    _split_leg: str | None
+    _split_seen_at: float | None
     _start_cap_cancels: list[Callable[[], None]]
     _start_credit_seq: int
     _start_credits: dict[str, StartCredit]
@@ -637,6 +640,9 @@ class SiteHost(Protocol):
     def _learn_switched_currents(self) -> None:
         ...
 
+    def _leg_volts(self) -> dict[str, float | None]:
+        ...
+
     def _log_active_control_outcome(self, charger_entry_id: str, decision: RegulatorDecision, *, outcome: Literal['wrote', 'held'], detail: str | None=..., detail_phase: PhaseName | None=..., setpoint: int | None=..., previous_setpoint: int | None=..., yield_verdict: YieldVerdict | None=...) -> None:
         ...
 
@@ -874,6 +880,9 @@ class SiteHost(Protocol):
     def _solar_reserved_a(self) -> dict[PhaseName, float]:
         ...
 
+    def _split_phase(self) -> bool:
+        ...
+
     def _start_needs_a(self, charger_entry_id: str) -> float:
         ...
 
@@ -902,6 +911,9 @@ class SiteHost(Protocol):
         ...
 
     def _sync_phase_conflict_issue(self) -> None:
+        ...
+
+    def _sync_split_phase_issue(self) -> None:
         ...
 
     def _target_ceiling_a(self, charger_entry_id: str) -> float | None:
