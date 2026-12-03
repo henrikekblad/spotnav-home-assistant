@@ -256,6 +256,30 @@ async def test_a_pairs_age_is_its_freshest_half_not_an_export_sitting_at_zero(ha
     assert snapshot["age_s"] == pytest.approx(9.0, abs=1.0)
 
 
+async def test_an_export_half_at_zero_that_is_not_reported_again_does_not_make_an_importing_pair_stale(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A P1 meter's export half at 0 W since the evening, not written again (no `last_reported` since): at 04:14 the
+    import is 10 s old and above 0, so the export is 0 on the one meter anyway, and the pair is fresh."""
+    _c, _s, site, *_ = await direct_solar_setup(hass, source={"power": TOTAL, "power_export": EXPORT_HALF})
+    _set_total(hass, EXPORT_HALF, 0.0)
+    freezer.tick(timedelta(hours=10))
+    _set_total(hass, TOTAL, 1800.0)
+    freezer.tick(timedelta(seconds=10))
+
+    assert site.grid_total_reading() == (1800.0, "fresh")
+
+
+async def test_an_old_export_half_still_makes_the_pair_stale_while_nothing_is_imported(hass: HomeAssistant, freezer) -> None:
+    _c, _s, site, *_ = await direct_solar_setup(hass, source={"power": TOTAL, "power_export": EXPORT_HALF})
+    _set_total(hass, EXPORT_HALF, 0.0)
+    freezer.tick(timedelta(hours=10))
+    _set_total(hass, TOTAL, 0.0)
+    freezer.tick(timedelta(seconds=10))
+
+    assert site.grid_total_reading() == (None, "stale")
+
+
 @pytest.mark.parametrize("half_state", ["unavailable", None])
 async def test_a_pair_with_a_missing_half_is_missing_never_zero_export(hass: HomeAssistant, half_state) -> None:
     _c, _s, site, *_ = await direct_solar_setup(hass, source={"power": TOTAL, "power_export": EXPORT_HALF})
