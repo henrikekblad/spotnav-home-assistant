@@ -342,6 +342,15 @@ battery_control_settings:
       required: false
       selector:
         boolean:
+    battery_control_deye_tou:
+      name: Deye time of use
+      description: >
+        Let SpotNav run a Deye's time-of-use table for grid charge and sale,
+        handing the table back as found. Only after the hardware test's time
+        of use steps passed.
+      required: false
+      selector:
+        boolean:
     export_curtail_enabled:
       name: No export at negative prices
       description: >

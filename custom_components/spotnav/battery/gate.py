@@ -154,6 +154,9 @@ CONF_ACCEPT_HA_DOWN_SETUP: Final = "battery_control_accept_ha_down_setup"
 #: "No export at negative prices" (`export_curtail.py`): the site's own switch for its export limit, whether it has
 #: a battery or not. Not `battery_control_*`: the battery opt-in does not arm it.
 CONF_EXPORT_CURTAIL: Final = "export_curtail_enabled"
+#: The person's opt-in to SpotNav running a Deye's time-of-use table for grid charge and sale (`deye_tou`): its own
+#: switch beside the battery's opt-in, off by default; never in the status payload's options.
+CONF_DEYE_TOU: Final = "battery_control_deye_tou"
 #: Every option and its default.
 DEFAULTS: Final[Mapping[str, bool]] = {
     CONF_ENABLED: False,
@@ -162,6 +165,7 @@ DEFAULTS: Final[Mapping[str, bool]] = {
     CONF_IMPORT_LIMIT_ACTS: False,
     CONF_ACCEPT_HA_DOWN: False,
     CONF_EXPORT_CURTAIL: False,
+    CONF_DEYE_TOU: False,
 }
 #: The keys a write may set: the booleans above, the mode and the wear.
 WRITABLE: Final = (*DEFAULTS, CONF_MODE, CONF_WEAR)
@@ -328,6 +332,7 @@ class Options:
     accept_ha_down: bool = False
     wear_minor_per_kwh: float | None = None
     export_curtail: bool = False
+    deye_tou: bool = False
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any], *, shadow_default: bool = True) -> Options:
@@ -342,6 +347,7 @@ class Options:
             accept_ha_down=_flag(config.get(CONF_ACCEPT_HA_DOWN), False),
             wear_minor_per_kwh=stored_wear(config),
             export_curtail=_flag(config.get(CONF_EXPORT_CURTAIL), False),
+            deye_tou=_flag(config.get(CONF_DEYE_TOU), False),
         )
 
     @property
@@ -662,6 +668,42 @@ def allowed_actions(
         if options.allow_sell and (not export_needs_charge or ("charge" in passed and not by_phases)):
             allowed.add(ACTION_EXPORT_DISCHARGE)
     return frozenset(allowed)
+
+
+#: The hardware test's time-of-use steps (`deye_tou.mask_test`): both must have passed on the plant's firmware.
+TOU_MODES: Final = ("tou_mask", "tou_persist")
+
+
+def tou_passed(passes: Mapping[str, Any] | None, firmware: str | None) -> bool:
+    """Whether a hardware test's time-of-use steps passed on this firmware (`passes`: the shell's record by the
+    firmware the header read, `{firmware: {mode: outcome}}`). Never on an unread firmware, never carried to another."""
+    if not firmware or not isinstance(passes, Mapping):
+        return False
+    row = passes.get(firmware)
+    return isinstance(row, Mapping) and all(mode_verdict(row.get(mode)) == "pass" for mode in TOU_MODES)
+
+
+def tou_actions(
+    report: Mapping[str, Any] | None, options: Options, *, tou_passed_here: bool, sale_refused: str | None,
+) -> tuple[frozenset[str], str | None]:
+    """The plan actions a Deye's time-of-use table may run (`deye_tou`), and why none may when that is so. Every one
+    of: control on (the opt-in, not shadow only) with the limits recipe's own check passed (`allowed_actions`, so its
+    hold, the emergency brake beside the table, runs), the person's own opt-in to the table (`deye_tou`), and the
+    hardware test's `tou_mask` and `tou_persist` passed on the plant's firmware (`tou_passed`: the weekday mask the
+    dead-man rests on obeyed). A sale needs as well the mode to sell (`Options.allow_sell`) and no `sale_refused`
+    (`deye_tou.sale_refusal`). The HA-down acceptance never counts here: a slot repeats every day."""
+    if not options.writes:
+        return frozenset(), "control_off"
+    if not options.deye_tou:
+        return frozenset(), "not_opted_in"
+    if not allowed_actions(report, options):
+        return frozenset(), "limits_not_passed"
+    if not tou_passed_here:
+        return frozenset(), "hardware_test_tou"
+    allowed = {ACTION_GRID_CHARGE}
+    if options.allow_sell and sale_refused is None:
+        allowed.add(ACTION_EXPORT_DISCHARGE)
+    return frozenset(allowed), None
 
 
 def charge_by_phases(report: Mapping[str, Any] | None) -> bool:

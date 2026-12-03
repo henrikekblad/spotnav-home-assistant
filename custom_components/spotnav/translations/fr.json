@@ -1219,6 +1219,10 @@
           "name": "Arrêt de Home Assistant accepté",
           "description": "La personne accepte qu'un fusible puisse sauter si Home Assistant s'arrête ou perd le contact avec la batterie ou le compteur électrique pendant une charge réseau de la batterie domestique ; la charge est alors limitée à ce que le fusible permet avec une maison vide."
         },
+        "battery_control_deye_tou": {
+          "name": "Deye time of use",
+          "description": "Let SpotNav run a Deye's time-of-use table for grid charge and sale, handing the table back as found. Only after the hardware test's time of use steps passed."
+        },
         "export_curtail_enabled": {
           "name": "Pas d'injection à prix négatifs",
           "description": "Met à zéro la limite d'injection de l'installation tant qu'un kWh vendu rapporte moins que rien, puis la rétablit. Pour une installation avec ou sans batterie ; l'interrupteur du pilotage de la batterie ne l'active pas."
