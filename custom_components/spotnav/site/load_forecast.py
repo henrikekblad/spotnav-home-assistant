@@ -25,7 +25,7 @@ release reach).
   electrically unheated house), when there are too few hours with a temperature, or for an hour without a forecast
   temperature.
 
-* **In-day adjustment** (Predbat's, `plans/research_integrations/predbat_lowhanging_2026-11-13.md` item 3): from
+* **In-day adjustment** (`plans/research_integrations/predbat_lowhanging_2026-11-13.md` item 3): from
   `INDAY_MIN_HOURS` completed hours of today on, the ratio of today's measured load to the raw model's median for those
   hours (the model as known at today's midnight, never the adjusted figure) scales the rest of today, damped
   (`INDAY_DAMPING`) and clamped (`INDAY_MIN`-`INDAY_MAX`). Tomorrow carries today's factor, falling linearly to none by

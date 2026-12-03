@@ -323,7 +323,7 @@ def test_a_hold_that_turns_into_a_grid_charge_raises_the_charge_limit_after_the_
 
 @dataclass
 class ForcedModeFour(FakeBattery):
-    """Mode 4 as haeo and Predbat read it: a charge at the charge limit, from the grid for what the sun does not give
+    """Mode 4 as planners read it: a charge at the charge limit, from the grid for what the sun does not give
     (the discharge limit does nothing in Maximum Self Consumption, as V2.7 says)."""
 
     def power_kw(self, action: str | None, rate_kw: float) -> float:

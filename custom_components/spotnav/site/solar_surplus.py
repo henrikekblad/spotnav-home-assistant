@@ -90,9 +90,8 @@ verdict says it (`SolarVerdict.switch_phases`, `SolarVerdict.start_phases`); car
 A solar start whose surplus carries one phase at the start minimum but not three starts on one phase. On
 three phases at the minimum, a surplus short of three phases at the minimum but carrying one is a reason to
 disarm; when the stop delay has run out the charge switches to one phase instead of stopping. It is the
-stop delay's own timer, never a second one (two timers resetting each other under clouds, evcc #34746), and
-a surplus that does not carry one phase at the minimum stops the charge as without switching (evcc #32991:
-a switch followed by a stop is two interruptions for nothing). On one phase at its maximum
+stop delay's own timer, never a second one (two timers resetting each other under clouds), and
+a surplus that does not carry one phase at the minimum stops the charge as without switching (a switch followed by a stop is two interruptions for nothing). On one phase at its maximum
 (`SolarObservation.one_phase_max_a`), a surplus of `UP_MARGIN` x three phases at the minimum, with room on
 the site for that (`SolarObservation.three_phase_room`), held for `UP_DELAY_S`, switches to three. The band
 between three phases at the minimum and one phase at its maximum plus the margin keeps it from flapping. At
@@ -134,11 +133,11 @@ FALSE_CREDIT_CONFIRM_S: float = 30.0
 FALSE_CREDIT_RAMP_S: float = 60.0
 
 #: A switch from one phase to three needs this share over three phases at the minimum current: arriving at exactly
-#: the minimum would leave the next cloud to switch straight back (evcc's `phaseScaleUpBuffer`).
+#: the minimum would leave the next cloud to switch straight back.
 UP_MARGIN: float = 1.1
-#: ... held this long (seconds) before switching up: longer than evcc's 60 s, since each switch interrupts the charge.
+#: ... held this long (seconds) before switching up: a long hold, since each switch interrupts the charge.
 UP_DELAY_S: float = 600.0
-#: At most this many switches per plug-in: some cars stop resuming after a few interruptions (evcc #34199).
+#: At most this many switches per plug-in: some cars stop resuming after a few interruptions.
 MAX_SWITCHES_PER_SESSION: int = 3
 #: At least this long (seconds) between two switches: well clear of a charger's own pause limits (Peblar: three
 #: pauses in ten minutes), and no back-and-forth under passing clouds.

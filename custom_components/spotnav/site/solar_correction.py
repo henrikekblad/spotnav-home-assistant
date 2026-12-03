@@ -11,7 +11,7 @@ one factor per *kind of hour* and multiplies the forecast by it:
   `MIN_FORECAST_KWH`, and only once `MIN_DAYS` days have such hours of that kind. Once per local day the factor
   moves `STEP_SHARE` (a fifth) of the way towards that ratio; it stays within `FACTOR_MIN`-`FACTOR_MAX`.
 
-Guard rails (Predbat's, which it learned the hard way):
+Guard rails:
 
 * **Down days** are skipped: a day whose production was below `DOWN_SHARE` of its forecast had the system off,
   not a bad forecast.

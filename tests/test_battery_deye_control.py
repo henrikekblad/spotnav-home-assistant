@@ -208,7 +208,7 @@ def test_a_limit_found_unknown_is_never_started_on() -> None:
 def test_a_limit_the_app_changed_under_a_hold_is_given_up_and_not_written_back_over() -> None:
     executor, plant = _plant()
     now, _results = run(executor, plant, T0, 4, ACTION_HOLD)
-    # The vendor app (or Predbat, evcc) sets its own discharge current while SpotNav holds.
+    # The vendor app (or another energy manager) sets its own discharge current while SpotNav holds.
     plant.states["discharge_current"] = "50"
     now, results = run(executor, plant, now, 40, ACTION_HOLD)
     assert ("discharge_current", 0.0) not in written(results), "never fought"

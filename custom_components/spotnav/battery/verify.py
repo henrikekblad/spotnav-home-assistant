@@ -1,8 +1,7 @@
 """The battery's verification routine: does this battery, on this firmware, do what each command asks? The gate of
 SpotNav's battery control (`control/`, `gate.py`): control is on only once it passed.
 
-Modelled on evcc's `evcc meter verifybatterymodes` (evcc `docs/features/battery.mdx`, docs commit 6c5bcd7 of
-2026-11-03; `plans/research_integrations/evcc_gap_2026-11-13.md` §2.1) and on the self-test of
+Modelled on a common community self-test (`plans/research_integrations/evcc_gap_2026-11-13.md` §2.1) and on the self-test of
 `battery_control_2026-10-03.md` §3.3: for each mode in turn (hold, charge at a set power, discharge to the house,
 back to normal) it commands the mode **through the executor** (so every write is read back by the ledger and every
 safety exit applies), waits for the write to be taken and the battery to settle (`SETTLE_S`), reads the battery's

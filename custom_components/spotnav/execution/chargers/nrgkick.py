@@ -4,7 +4,7 @@ The number's maximum is the attached connector's phase count, so a single-phase 
 `PhaseSwitch`. The integration hides the 0 the charger reports while it switches, so there is no switching status.
 
 Phases are set only right before a solar start, never while it charges (`PhaseSwitch.start_only`): a switch under
-load faulted a car (a Skoda Enyaq needed unplugging; evcc #25665), while pause, switch and resume worked. Until a
+load faulted a car (a Skoda Enyaq needed unplugging), while pause, switch and resume worked. Until a
 tester shows a live switch is fine, a charge that runs follows the rules without switching.
 """
 

@@ -128,12 +128,12 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
     E v1/v2 only, line 692, disabled by default). The mode is the select `user_work_mode` (43000, line 448: `manual`,
     `anti_feed` "Self Consumption", `trade_mode` "AI Optimization"), free only in `anti_feed`, and the switch
     `rs485_control_mode` (42000, line 566, disabled by default), free while off: on, an outside controller writes the
-    battery's force mode and powers (evcc keeps `user_work_mode` at `anti_feed` meanwhile). The firmware is the
+    battery's force mode and powers (`user_work_mode` stays at `anti_feed` meanwhile). The firmware is the
     computed `firmware_version` (line 930, "V<ems>.<bms>" or "V<ems>.<vms>.<bms>"). The battery's counters are
     `total_charging_energy` and `total_discharging_energy` (33000/33002, kWh, lines 187/198; on Venus A and D with
     their own PV input they may count PV energy to the house too, the integration's README says). No rating is read:
-    `max_charge_power` and `max_discharge_power` (44002/44003) are settings an outside controller writes (evcc writes
-    0 there to hold), not the battery's rating, so the ratings are learnt. The battery's power `battery_power`
+    `max_charge_power` and `max_discharge_power` (44002/44003) are settings an outside controller writes (a hold writes
+    0 there), not the battery's rating, so the ratings are learnt. The battery's power `battery_power`
     (32102, or 30001) is charge-positive (`site_detection.BATTERY_ROWS`).
   * Not read: the official `marstek` (MarstekEnergy/ha_marstek `6394e6a`, 0.3.0, `<stable id>_<key>`, `entity.py` line 32).
     Its keys (`battery_soc`, `battery_rated_capacity`, the lower-case `device_mode`) would match, but its
@@ -175,7 +175,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `TimeControl`) reads "None" when the inverter's smart or timed control is off, which SpotNav takes for no reading
   (`facts._NO_READING`), so core alone reads the mode as unknown. HACS `kostal_modbus_control` (mbuhansen
   `3bd84ac`, 4.3.0, Modbus TCP): `<config entry id>_<key>` (`sensor.py` line 269), `battery_soc` (register 514),
-  `battery_work_capacity` (1068, Wh, `sensor.py` line 844, disabled by default; its own Predbat sensor says the
+  `battery_work_capacity` (1068, Wh, `sensor.py` line 844, disabled by default; its own planner-mode sensor says the
   inverter's figure may be the gross size, so the size is the integration's own and not more), `software_version`
   (the inverter's UI/SW, `sensor.py` line 1044, disabled by default) and `battery_mgmt_mode` (register 1080, "No external
   battery management", "..via digital I/O" or "..via Modbus protocol", line 982, disabled by default), free in the
@@ -183,8 +183,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   from the integration's switches, `charge_start`, `discharge_start`, `block_charge`, `block_discharge` and
   `inverter_control`, free while off, and its `predbat_mode` sensor, free unless "Enabled"). Its `battery_max_charge_power_limit` and `battery_max_discharge_power_limit` are registers 1038 and 1040, the
   limits the integration itself writes (0 to block, `const.py` lines 37-38), not the battery's 1076/1078 rating: not read.
-  The battery's power is discharge-positive on both, negated by the site (core: Predbat's template uses
-  `scb_battery_power` as the discharge-positive power without inverting it, `templates/kostal.yaml` line 127; Modbus:
+  The battery's power is discharge-positive on both, negated by the site (core: a common community template uses
+  `scb_battery_power` as the discharge-positive power without inverting it; Modbus:
   register 582, "negative=charge", `const.py` line 124): sign unverified on hardware.
 
 * Fronius (Gen24, Gen24 Plus, Tauro, Verto Plus; BYD or Reserva battery), core `fronius` (home-assistant/core `42f4a32`,
@@ -312,7 +312,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   | min_soc..max_soc" and it builds `sg_battery_level_nom` (min + (max - min) x level) from it, so whether the register is
   the level inside the person's SoC window or the absolute level is not settled (a tester decides); it is read as it
   stands. The size is `uid_battery_capacity_high_precision` (5638, kWh). The rating is `sg_bdc_rated_power` (5627, the
-  battery converter's rated power, W; evcc uses it as the battery's charge and discharge power), one figure for both
+  battery converter's rated power, W; a common community template uses it as the battery's charge and discharge power), one figure for both
   directions. The counters are `sg_total_battery_charge` and `sg_total_battery_discharge` (kWh; the package's README
   says some firmware count the PV-to-battery path in the charge, which is the cells' energy, as wanted). The firmware is
   `sg_inverter_firmware_version` (13249, SH*T and newer only: it reads unavailable elsewhere, and then no firmware is
@@ -346,10 +346,10 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   that runs the dispatch; the device's `sw_version` is the fallback) and the floor `discharging_cutoff_soc` (the
   number and its sensor). The ratings are learnt: the registers give the BMS's present current limits and no voltage
   to multiply by is worked out. The modes are `dispatch_start` (1 while a dispatch runs: a Modbus controller's, an
-  automation's, or a supplier's virtual power plant writing the same registers, evcc issue 36201) and
+  automation's, or a supplier's virtual power plant writing the same registers) and
   `charging_time_period_control` (the app's grid-charge and discharge windows, 0 = none), each free only at 0. The
   battery's power is `power_battery` (register 0x0126), whose sign is DISPUTED: the vendor's register list says
-  "-: Charge, +: Discharge", the integration's own house-load formula `pv + battery + grid` and evcc's template
+  "-: Charge, +: Discharge", the integration's own house-load formula `pv + battery + grid` and a common community template
   (which feeds the raw register as the battery's power) need discharge-positive, but its own description string and
   its "remaining time" sensor read positive as charging. Read as discharge-positive (the vendor's list); sign
   unverified on hardware. Not read: the cloud integration `alphaess` (CharlesGillanders), whose unique id is
@@ -449,7 +449,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `battery_charge_percent` (local, OpenAPI, Connect) or `acculevel_now` (WebAPI), the counters `battery_total_charged` and
   `battery_total_discharged` (local, kWh; they exist only where the statistics are read) or the WebAPI's `accuexport_total` and
   `accuimport_total`, which the integration names "Battery charged" and "Battery discharged". The battery's power is the signed
-  `battery_state_power` (positive = charging, `senec_lala.py` line 1158; evcc negates the same raw value), which is in W on the
+  `battery_state_power` (positive = charging, `senec_lala.py` line 1158), which is in W on the
   local and OpenAPI entries and so read by its unit; the WebAPI has two unsigned kW sensors, `accuexport_now` ("Battery Charge
   Power") and `accuimport_now` ("Battery Discharge Power"), the site's pair. The size and the ratings are empty: no route has a
   size entity (the `battery_soh_remaining_capacity` is a percent) and `ratedPower` of the OpenAPI is usually 0, so both are
@@ -467,11 +467,11 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   default) and the keys are camel-cased, so every key is matched lower-cased by suffix. The level is `batEnergyPercent` (the
   inverter's side; the BMS block's `Bat1SOC` reads 0 % on an HS3, issue 201), the counters `bat_total_charge` and
   `bat_total_discharge` (disabled by default), the mode the `AppMode` sensor (0 self-use, 1 time-of-use, 2 backup, 3 passive,
-  10 peak shaving and 12 AI saving, the last two the SAJ app's own optimisers), free only in 0: evcc runs its hold in 2
+  10 peak shaving and 12 AI saving, the last two the SAJ app's own optimisers), free only in 0: a common community template runs its hold in 2
   (backup, whether it grid-charges is unknown) and its charge in 1. The battery's power is `batteryPower` (0x40A6, the
   aggregate), whose sign is DISPUTED: the integration's wiki (written with an AI, by the research's reading) says positive =
-  charging, ha-saj-local documents positive = discharge, and evcc's template feeds the same register as the battery's power,
-  its log in issue 34536 reading +441 W while the battery discharged. Read as discharge-positive; sign unverified on
+  charging, ha-saj-local documents positive = discharge, and a common community template feeds the same register as the battery's power,
+  its log reading +441 W while the battery discharged. Read as discharge-positive; sign unverified on
   hardware. Not read: the size (`BatCapcity` and `BatUserCap` carry no unit, likely Ah, which is unconfirmed, so a size from
   them times `BatVolt` would be a guess); the ratings (the limits are permille of a rated power that is no entity); the floor
   (`battery_on_grid_discharge_depth`, register 0x3644, is undocumented as a depth of discharge or a level, and one controller
@@ -525,23 +525,23 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `sensor-minimumpower` (W) are the person's settings, so both are learnt. The mode is the select `sensor-powerstrategy`
   (the strategy's name without `POWER_STRATEGY_`, lower-cased): free only in `nom` (null on the meter, the unit's own
   self-consumption); `roi` is Sessy's dynamic price schedule, `eco` its eco charging, `sessy_connect` Sessy's cloud,
-  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, evcc). The power setpoint number is not read.
+  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, for one). The power setpoint number is not read.
 * RCT Power (Power Storage DC with RCT Power Battery), `rct_power` (weltenwort/home-assistant-rct-power-integration
   `da9724f`, 0.14.2, library rctclient 0.0.3, local over RCT's serial protocol on TCP, read 2026-11-28): read only. Unique
   id `<config entry id>-<object id>`, the object id the rctclient registry's id in decimal (`lib/entity.py` `unique_id`), the
   entry id a ULID (26 letters and digits, lower-cased here). The battery's entities sit on the "RCT Power Battery" device
   (manufacturer "RCT Power", its `sw_version` the BMS's software), the battery power on the inverter's. The level is
   `battery.soc` (2509844671, the registry's 0..1 times 100 for a % entity, `lib/state_helpers.py`). The battery's power
-  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: evcc's RCT meter returns it as the battery's
-  power unchanged (`meter/rct.go` `CurrentPower`, evcc's battery power being discharge-positive) and the same registry's
+  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: a common community template returns it as the battery's
+  power unchanged and the same registry's
   `power_mng.battery_power_extern` reads "positive = discharge"; so it is negated, unverified on a unit. The counters are
   `battery.stored_energy` (1433419803, Wh, "Total energy flow into battery") and `battery.used_energy` (2835560576, Wh,
-  "Total energy flow from battery"), the ones evcc reads as the battery's energy. The floor is `power_mng.soc_min`
+  "Total energy flow from battery"), the ones a common community template reads as the battery's energy. The floor is `power_mng.soc_min`
   (3458625295, %, "Min SOC target"); the island floor `power_mng.soc_min_island` is not the floor on the grid. No size
-  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (evcc asks the person
-  for the capacity, and a dual-tower plant reads its level wrong, issue #396), and `battery.maximum_discharge_current`
+  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (a community template asks the person
+  for the capacity, and a dual-tower plant reads its level wrong), and `battery.maximum_discharge_current`
   is the BMS's limit of the moment with no charge counterpart, so both are learnt. No mode is an entity:
-  `power_mng.soc_strategy`, which evcc writes to hold the battery, is not exposed, so nothing is said of who runs it.
+  `power_mng.soc_strategy`, which a community template writes to hold the battery, is not exposed, so nothing is said of who runs it.
 * VARTA (element, pulse, pulse neo, link, flex storage), `varta_storage` (Vip0r/varta_storage `acc0f7c`, 0.1.9, library
   vartastorage 0.4.3, local Modbus TCP and optionally the unit's CGI pages, read 2026-11-28): read only. Unique id
   `<serial>-<key>` (`sensor.py`, the config entry's unique id the unit's serial), the key camel-cased and lower-cased here;
@@ -1790,7 +1790,7 @@ SAJ: Final = Adapter(
         "discharged_total": _key("bat_total_discharge"),
     },
     modes=(
-        # 3 passive (an outside controller), 1 time-of-use, 2 backup (evcc's hold), 10 and 12 the SAJ app's optimisers.
+        # 3 passive (an outside controller), 1 time-of-use, 2 backup (a community template's hold), 10 and 12 the SAJ app's optimisers.
         ModeRule(_key("appmode", "sensor"), frozenset({"0"}), "app mode"),
     ),
 )
