@@ -311,9 +311,10 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   battery entity's suffix names. The level is `sg_battery_level` (13022, 0.1 %): the package's own comment says "0..100 %
   | min_soc..max_soc" and it builds `sg_battery_level_nom` (min + (max - min) x level) from it, so whether the register is
   the level inside the person's SoC window or the absolute level is not settled (a tester decides); it is read as it
-  stands. The size is `uid_battery_capacity_high_precision` (5638, kWh). The rating is `sg_bdc_rated_power` (5627, the
-  battery converter's rated power, W; evcc uses it as the battery's charge and discharge power), one figure for both
-  directions. The counters are `sg_total_battery_charge` and `sg_total_battery_discharge` (kWh; the package's README
+  stands. The size is `uid_battery_capacity_high_precision` (5638, kWh). `sg_bdc_rated_power` (5627, the battery
+  converter's rated power, W) is the inverter side's figure, not the battery's: a plant read 30 kW beside a 16 kWh
+  battery. It is the inverter's limit each way (`charge_limits`, `discharge_limits`), an upper bound only, and the
+  battery's own rating is learnt under it. The counters are `sg_total_battery_charge` and `sg_total_battery_discharge` (kWh; the package's README
   says some firmware count the PV-to-battery path in the charge, which is the cells' energy, as wanted). The firmware is
   `sg_inverter_firmware_version` (13249, SH*T and newer only: it reads unavailable elsewhere, and then no firmware is
   known). The mode is the template selects `uid_ems_mode` (free only in "Self-consumption mode (default)") and
@@ -1584,12 +1585,14 @@ SUNGROW: Final = Adapter(
         # 13022, "0..100 % | min_soc..max_soc": the level inside the SoC window or the absolute one is not settled.
         "soc": _package("sg_battery_level"),
         "capacity": _package("uid_battery_capacity_high_precision"),
-        "rated_charge": _package("sg_bdc_rated_power"),
-        "rated_discharge": _package("sg_bdc_rated_power"),
         "charged_total": _package("sg_total_battery_charge"),
         "discharged_total": _package("sg_total_battery_discharge"),
         "firmware": _package("sg_inverter_firmware_version"),
     },
+    # 5627 is the battery converter's (BDC) rating, the inverter side's, not the battery's: an upper bound each way
+    # (a plant read 30 kW beside 16 kWh). The battery's own rating is learnt under it.
+    charge_limits=(_package("sg_bdc_rated_power"),),
+    discharge_limits=(_package("sg_bdc_rated_power"),),
     modes=(
         ModeRule(_package("uid_ems_mode", "select"), frozenset({"Self-consumption mode (default)"}), "EMS mode"),
         ModeRule(_package("uid_battery_forced_charge_discharge", "select"), frozenset({"Stop (default)"}), "forced command"),

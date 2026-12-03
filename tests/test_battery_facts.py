@@ -465,8 +465,9 @@ PLAN_REASON = {
     "anker": "no_rated_power",
     # Zendure states the size and the output's rating but not the charge rating (a raw sensor with no unit): learnt.
     "zendure": "no_rated_power",
-    # Sungrow's package states the size and the converter's rating: the plan has all it needs.
-    "sungrow": None,
+    # Sungrow's package states the size; the converter's rating is the inverter side's upper bound, not the
+    # battery's: the rating is learnt.
+    "sungrow": "no_rated_power",
     # Omnibattery states the system's level and size and no rating: learnt.
     "omnibattery": "no_rated_power",
     # sonnen states the rating (`max_power`) but its size sensor is disabled by default: learnt until it is enabled.
