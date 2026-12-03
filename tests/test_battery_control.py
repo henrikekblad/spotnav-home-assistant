@@ -1353,7 +1353,10 @@ def test_no_other_recipe_is_bounded_by_its_entitys_range(brand: str, monkeypatch
     # Every entity of the plant answers with that range.
     battery_patch.patch(monkeypatch, "plant_entity_id", lambda _hass, _config, _match: "number.any")
     assert bare._within_charge_power(5.0) == 5.0 and bare._within_charge_power(None) is None
-    assert [c.brand for c in commands_module.CONTROLS if c.charge_power_bound is not None] == ["marstek", "kostal"]
+    # Sungrow's forced power is a template number whose maximum is the package's own battery maximum (W).
+    assert [c.brand for c in commands_module.CONTROLS if c.charge_power_bound is not None] == [
+        "marstek", "kostal", "sungrow",
+    ]
 
 
 async def test_the_status_suggests_an_import_limit_that_covers_the_worst_phase_and_never_writes_it(

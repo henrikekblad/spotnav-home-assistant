@@ -123,7 +123,7 @@
   "recipe_rev": 1
  },
  "export:sungrow": {
-  "fingerprint": "c94f1f75feb623a5",
+  "fingerprint": "5f394320e4298095",
   "parts": {
    "expiry/sungrow/export": "b55fb8a6fa9dcb55",
    "golden/export_sungrow/day_cap": "6d8be438b94b3022",
@@ -135,9 +135,9 @@
    "golden/export_sungrow/restart_unread": "037ab4d480ac521c",
    "golden/export_sungrow/start_curtail_export": "037ab4d480ac521c",
    "golden/export_sungrow/write_drops": "d813a9564459d311",
-   "recipe": "ee06d1bc00d6bcc4"
+   "recipe": "9ccb1590484a6446"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "export:victron": {
   "fingerprint": "e99e9073f5923b29",
@@ -479,6 +479,29 @@
    "recipe": "5310a39d9da91ef7"
   },
   "recipe_rev": 2
+ },
+ "sungrow": {
+  "fingerprint": "c435d547b8a36f0f",
+  "parts": {
+   "expiry/sungrow/-/balanced": "dcd39c546f84d7a0",
+   "golden/sungrow/day_cap": "7d793e969923069b",
+   "golden/sungrow/expiry": "76293c4ebff74555",
+   "golden/sungrow/foreign": "02fe3a17eaeadee9",
+   "golden/sungrow/fuse_charge": "57baa658b6ece02f",
+   "golden/sungrow/fuse_hold": "551fa546ce31902a",
+   "golden/sungrow/mode_change": "6ff7b9a701f725a4",
+   "golden/sungrow/renewal": "7d793e969923069b",
+   "golden/sungrow/restart": "7d793e969923069b",
+   "golden/sungrow/restart_in_flight": "f6e456c9c00c6912",
+   "golden/sungrow/restart_not_taken": "dd16bdf70dd07485",
+   "golden/sungrow/restart_unread": "7d793e969923069b",
+   "golden/sungrow/start_discharge_house": "4f53cda18c2baa0c",
+   "golden/sungrow/start_grid_charge": "7d793e969923069b",
+   "golden/sungrow/start_hold": "76293c4ebff74555",
+   "golden/sungrow/write_drops": "d230cd580850bddd",
+   "recipe": "b24b7262570f8f26"
+  },
+  "recipe_rev": 1
  },
  "tesla": {
   "fingerprint": "50ba956520583f76",

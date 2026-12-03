@@ -524,6 +524,47 @@ The entity keys, options and services below were checked against each integratio
   change of action, read back, and capped at `DEYE_SETTING_WRITES` a day, every write counted (`count_restores`: a
   hand-back always runs, but counts, and a cap it spent refuses the next start). Live writes wait for a person's hardware
   test on the plant's firmware (`hardware_test_first`).
+* **Sungrow** SH hybrids (SH-RS 1p, SH-RT and SH-T 3p; `SUNGROW_CONTROL`; **never run on a device**), mkaiser's YAML
+  Modbus package `e2adb62` (`modbus_sungrow.yaml`, "Release date 2026-06-19", read 2026-11-23 and 2026-12-03;
+  `plans/research_integrations/sungrow_control_2026-11-23.md`, `plans/sungrow_control_build.md`). No integration:
+  `template` selects and numbers with fixed unique ids (`uid_<key>`, an `_inv_<n>` suffix in the multi-inverter
+  files), each writing its register with `modbus.write_register` and refreshing the holding register's sensor right
+  after, which is also its state: a register read-back. Select `uid_ems_mode` (13049: "Self-consumption mode
+  (default)" 0, "Forced mode" 2, "External EMS" 3, "VPP" 4), select `uid_battery_forced_charge_discharge` (13050:
+  "Stop (default)" 0xCC, "Forced charge" 0xAA, "Forced discharge" 0xBB), number
+  `uid_battery_forced_charge_discharge_power` (13051, W, 0 to the package's `sungrow_modbus_battery_max_power`
+  secret, step 100; one unsigned power for both directions) and number `uid_battery_max_discharge_power` (33047, W,
+  written as 0.01 kW, minimum 10 W). **Forced mode, no dead-man.** The protocol's only timeout is the External EMS
+  heartbeat (13079, 0-1000 s): in External EMS or VPP the inverter returns to self-consumption when it is not
+  refreshed. It is not used: whether 13050/13051 act in External EMS is not shown anywhere, the package has no
+  entity for 13079 (a write would need the person's hub name and device address, and nothing reads it back), and
+  the timeout's own semantics disagree between sources (the PDF's 20 s default against a 600 s reset). Forced mode
+  (2) has no timeout: a forced charge stands until the command changes, the battery is full or the SoC ceiling is
+  reached, so a grid charge always runs under the HA-down cap (`gate.grid_charge_cap_kw`), all of it on one phase:
+  how a three-phase SH-RT spreads a forced charge is not stated, one report saw one phase above 28 A at 9.6 kW, and
+  one saw the inverter's own import limit not curtail it (`import_limit` stays empty). A **hold** is the maximum
+  discharge power at its 10 W minimum (a limit safe to keep; the sun is still stored). A **grid charge** writes the
+  forced power at the rate (rounded down to 100 W; never above the number's own maximum, `charge_power_bound`), then
+  Forced mode, then Forced charge. A **discharge to the house** is the inverter's self-consumption, written as
+  nothing. **No sale**: a forced discharge would stand until the battery's floor with Home Assistant down, and the
+  hardware test never runs one (its house step writes nothing). The **hand-back** writes Stop first, while the
+  plant is still in Forced mode (a Stop written in self-consumption is accepted and ignored), then self-consumption,
+  then the forced power and the limit as found. The forced power is a `mode_limits` row: on a change of rate one that
+  falls is written before the command, one that rises after it, and in a hand-back it rises only once the command and
+  the mode read back. **Who else runs it.** A plant is taken only in self-consumption with the command at Stop
+  (`adapters.SUNGROW`'s mode rules, the selects and the raw registers behind them, since a select shows a value its
+  map does not know as its default), and nothing starts while the command reads otherwise (`requires`). Forced mode,
+  External EMS, VPP or a forced command read while SpotNav acts on nothing is another system's (an aggregator's VPP,
+  an outside EMS, a schedule): the battery is marked externally controlled at once (`foreign_states`) and never
+  written. One SpotNav changed under it is given up and handed back without writing over it. The inverter's own
+  time-of-use and forced-charge windows (33208-33219, iSolarCloud) run beside self-consumption and cannot be read
+  here. **Several inverters** (the multi-inverter files' `_inv_<n>`, or the single file beside one): each control is
+  found on the battery entity's own suffix, but the others would answer what SpotNav commands one of them, so nothing
+  starts (`ExecInputs.plants`, `several_plants`). **Unverified, for the hardware test**: the forced power in W (the
+  table says % of the BDC rating on some models: a charge far over the rate is handed back as `not_obeyed`), the
+  hold's limit in self-consumption, and that the plant keeps Forced mode and the command while they run (a revert
+  ends the step as `plant_reverted`, `verify.PLANT_REVERTS`). The modes and the power are setpoints the maker states
+  nothing about (500 a day); 33047 is a kept setting (96).
 * Enphase and brands without an adapter: **none**. (Enphase's controls in core are whole-mode switches or a reserve
   trick, see `battery_cycle_cost_and_modes_2026-11-13.md` part 3.)
 
@@ -546,7 +587,9 @@ from .adapters import (
 )
 from .adapters import FRONIUS, _fronius
 from .adapters import DEYE, _any_key
-from .adapters import SUNGROW, _package
+from .adapters import (
+    SUNGROW, SUNGROW_CHARGE, SUNGROW_DISCHARGE, SUNGROW_FORCED, SUNGROW_SELF_CONSUMPTION, SUNGROW_STOP, _package,
+)
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -3000,6 +3043,103 @@ DEYE_CONTROL: Final = BrandControl(
     " only after a passed hardware test.",
 )
 
+# --- Sungrow SH hybrids (mkaiser's YAML Modbus package, see the module) --------------------------------------------
+
+#: What the hold writes to the maximum discharge power (W): the least the package's number takes (its `min`, the
+#: register's 0.01 kW unit). 0 is refused by the number; 10 W is the battery covering next to nothing.
+SUNGROW_HOLD_W: Final = 10.0
+#: The EMS mode's states another system leaves standing: SpotNav never leaves Forced mode behind, and External EMS
+#: and VPP are an outside EMS's or an aggregator's (each reverts to self-consumption only once their heartbeat stops).
+SUNGROW_FOREIGN_MODES: Final = frozenset({SUNGROW_FORCED, "External EMS", "VPP"})
+SUNGROW_FOREIGN_COMMANDS: Final = frozenset({SUNGROW_CHARGE, SUNGROW_DISCHARGE})
+
+# 13049, the EMS mode (template select; its state is the holding register's sensor, refreshed right after the write).
+_SG_MODE = Role("ems_mode", "select", _package("uid_ems_mode", "select"), write_class="setpoint")
+# 13050, the forced command: acts only in Forced mode, and a Stop written in self-consumption is ignored.
+_SG_COMMAND = Role(
+    "forced_command", "select", _package("uid_battery_forced_charge_discharge", "select"), write_class="setpoint"
+)
+# 13051, the forced power (W, one unsigned power for both directions, 0 up to the package's battery maximum, step
+# 100 in the number; the inverter keeps 10 W steps). Restored as found: someone's own Forced mode would run at it.
+_SG_POWER = Role(
+    "forced_power", "number", _package("uid_battery_forced_charge_discharge_power", "number"), scale=1000.0,
+    step=100.0, write_class="setpoint",
+)
+# 33047, the battery's maximum discharge power (W; the register in 0.01 kW, minimum 10 W): a setting the inverter
+# keeps (a firmware update has reset it), restored as found. Read to the 10 W so a reset to 100 W is not the hold.
+_SG_MAX_DISCHARGE = Role(
+    "max_discharge_power", "number", _package("uid_battery_max_discharge_power", "number"), scale=1000.0,
+    step=100.0, tolerance=10.0,
+)
+
+
+def _sg_charge(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+    """The forced power first (so Forced mode never runs at a power left there), then Forced mode, then the charge."""
+    return (
+        Want("forced_power", native(_SG_POWER, rate_kw)), Want("ems_mode", SUNGROW_FORCED),
+        Want("forced_command", SUNGROW_CHARGE),
+    )
+
+
+SUNGROW_CONTROL: Final = BrandControl(
+    brand="sungrow",
+    adapter=SUNGROW,
+    roles=(_SG_MAX_DISCHARGE, _SG_POWER, _SG_MODE, _SG_COMMAND),
+    states={
+        # A limit safe to keep: the inverter's own self-consumption, discharging (next to) nothing; the sun is still
+        # stored (not an idle hold).
+        ACTION_HOLD: lambda _rate, _w: (Want("max_discharge_power", SUNGROW_HOLD_W),),
+        ACTION_GRID_CHARGE: _sg_charge,
+        # The inverter's own self-consumption covers the house: nothing written.
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
+        # No sale: a forced discharge is never run by the hardware test (its house step writes nothing), and it
+        # would stand until the battery's floor if Home Assistant stopped (see the module).
+    },
+    # The limit first; the power before the mode and the command, so neither runs at a power left there. Back: the
+    # command to Stop first (written while still in Forced mode, where it acts), then self-consumption, then the
+    # power and the limit as found.
+    enter_order=("max_discharge_power", "forced_power", "ems_mode", "forced_command"),
+    restore_order=("forced_command", "ems_mode", "forced_power", "max_discharge_power"),
+    # SpotNav's own Forced mode and charge are not someone else's while they run (the adapter's mode rules read both
+    # selects and their registers).
+    own_states={
+        "EMS mode": frozenset({SUNGROW_FORCED}), "forced command": frozenset({SUNGROW_CHARGE}),
+        "EMS mode register": frozenset({SUNGROW_FORCED}), "forced command register": frozenset({SUNGROW_CHARGE}),
+    },
+    # Read while SpotNav acts on nothing: another system's command (an aggregator's VPP, an outside EMS, a forced
+    # mode set from the app or a script), marked externally controlled at once.
+    foreign_states={
+        "EMS mode": SUNGROW_FOREIGN_MODES, "forced command": SUNGROW_FOREIGN_COMMANDS,
+        "EMS mode register": SUNGROW_FOREIGN_MODES, "forced command register": SUNGROW_FOREIGN_COMMANDS,
+    },
+    # A command left standing would run the moment Forced mode goes on.
+    requires=(("forced_command", frozenset({SUNGROW_STOP}), "forced_command_left_standing"),
+              ("ems_mode", frozenset({SUNGROW_SELF_CONSUMPTION}), "ems_mode_not_self_consumption")),
+    # A hold's peak cover gives the discharge limit back; a charge's stop is the command to Stop.
+    peak_first={ACTION_HOLD: ("max_discharge_power",), ACTION_GRID_CHARGE: ("forced_command",)},
+    # The forced power acts in the forced command: on a change of rate one that falls is written first, one that
+    # rises after the command.
+    mode_limits=("forced_power",),
+    # No dead-man in Forced mode (the protocol states none, a forced charge stays if Home Assistant stops), so a grid
+    # charge runs under the HA-down cap. How a three-phase SH-RT spreads it over its phases is not stated, and one
+    # report saw one phase carry far more: all of it on one phase.
+    expiry=NO_EXPIRY,
+    grid_charge_phases=1,
+    # A hold whose battery charges from the grid did not take: someone else's forced charge, or an iSolarCloud forced
+    # charge window, which runs beside self-consumption and shows in no entity. Handed back.
+    hold_grid_guard=True,
+    # The protocol says nothing of how often 13049-13051 may be written; 33047 is a kept setting (96 a day).
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # The forced power's number stops at the package's battery maximum (`sungrow_modbus_battery_max_power`).
+    charge_power_bound="forced_power",
+    # Never run on a device: nothing is written until a person's hardware test passed on the plant's firmware.
+    hardware_test_first=True,
+    note="Needs mkaiser's Sungrow Modbus YAML package. Hold: the maximum discharge power at its 10 W minimum. Grid"
+    " charge: Forced mode with a forced charge at the rate, which the inverter keeps if Home Assistant stops (no"
+    " dead-man), so it runs under the HA-down cap, all on one phase. Never run on a device; writes only after a"
+    " passed hardware test.",
+)
+
 #: The restore value of a role that has no snapshot of its own (never read before: a select unavailable while its
 #: switch is off, a service, a button).
 NORMAL: Final[Mapping[str, Mapping[str, Native]]] = {
@@ -3016,7 +3156,7 @@ NORMAL: Final[Mapping[str, Mapping[str, Native]]] = {
 CONTROLS: Final[tuple[BrandControl, ...]] = (
     SIGENERGY_CONTROL, SOLAREDGE_CONTROL, HUAWEI_CONTROL, SOLAX_CONTROL, SOLINTEG_CONTROL, FERROAMP_CONTROL,
     VICTRON_CONTROL, GOODWE_CONTROL, TESLA_CONTROL, FOXESS_CONTROL, ECOFLOW_CONTROL, MARSTEK_CONTROL, SOLIS_CONTROL,
-    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL,
+    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL,
 )
 
 
@@ -3076,6 +3216,9 @@ SUNGROW_EXPORT_CONTROL: Final = BrandControl(
     states={ACTION_CURTAIL_EXPORT: _curtail("export_enable")},
     enter_order=("export_limit", "export_enable"),
     restore_order=("export_enable", "export_limit"),
+    # The battery control's own Forced mode and charge (a grid charge at a negative price) are not the plant's own
+    # management while that control runs.
+    own_states=SUNGROW_CONTROL.own_states,
     # An inverter whose least limit is above 0 cannot stop its export: nothing is written.
     requires=(
         ("limit_min", frozenset({"zero", "above_zero"}), "limit_min_unread"),
@@ -3087,6 +3230,8 @@ SUNGROW_EXPORT_CONTROL: Final = BrandControl(
     zero_stated=True,
     restore_own_only=True,
     count_restores=True,
+    # 2: the battery control's Forced mode is SpotNav's own while that control runs (2026-12-03).
+    recipe_rev=2,
     note="Export power limit (13073, W) with its switch (13086); needs the Sungrow meter. It caps the battery's"
     " export too. One firmware was reported to take 13073 as 0.1 %: 0 is no export either way. Not tested on a"
     " plant.",
