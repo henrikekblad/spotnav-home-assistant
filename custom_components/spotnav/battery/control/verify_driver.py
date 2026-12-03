@@ -7,6 +7,7 @@ import logging
 import math
 from dataclasses import replace
 from datetime import datetime
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -27,6 +28,9 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class VerifyDriver:
     """The routine's check of a key. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own (`caps.Caps`), which this mixin calls.
+    _export_cap_kw: Callable[[], float]
 
     # ---- the verification routine
 
