@@ -733,6 +733,10 @@ class ModeRule:
     required: bool = True
     #: What a raw number stands for, where the entity can show the register itself (hass-victron's mode sensors).
     numbers: Mapping[int, str] = field(default_factory=dict, compare=False)
+    #: An entity that reads nothing (unavailable, unknown) is a battery not run by it, as a missing one is: a register
+    #: only some firmware has, whose entity the integration keeps but leaves unavailable elsewhere. Only for a rule
+    #: that is not `required`; a reading outside `free` still stops SpotNav.
+    unread_free: bool = False
 
     def named(self, state: str | None) -> str | None:
         """The state, a raw number by its name where it has one."""
