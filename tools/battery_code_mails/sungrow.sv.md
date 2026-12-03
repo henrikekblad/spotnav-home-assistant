@@ -12,7 +12,7 @@ ett annat system och håller sig borta i två dygn (en administratör kan häva 
 
 **Hårdvarutestet.** I SpotNav-kortet: Inställningar → Support → Hårdvarutest, tryck sedan på Start. Det är allt: du
 behöver inte göra eller titta på något mer. Testet väntar själv på ett lämpligt tillfälle (huset drar mer än solen
-ger, batteriet ligger mellan sina gränser, ingen bil laddar) och körs bara dagtid, 08–21. Det tar ungefär tio
+ger, batteriet ligger mellan sina gränser, ingen bil laddar) och körs bara dagtid, 08–21. Det tar ungefär femton
 minuter. Medan det pågår får dina telefoner med SpotNavs aviseringar ett meddelande med knappen "Stoppa testet".
 
 Vad det gör, via paketets entiteter:
@@ -23,7 +23,10 @@ Vad det gör, via paketets entiteter:
    växelriktaren själv slår tillbaka Forced mode, eller om batteriet laddar långt över den effekt det blev ombett.
 3. Täcka huset: Battery forced charge discharge "Stop (default)", EMS mode "Self-consumption mode (default)", Battery
    max discharge power tillbaka.
-4. Lämna tillbaka: allt som det var före testet.
+4. En liten försäljning: tvångseffekten på 1 kW (mindre om exportsidan kräver det), EMS mode "Forced mode", Battery
+   forced charge discharge "Forced discharge", sedan "Stop (default)" och self-consumption igen. Kontrolleras på
+   samma sätt som laddningen.
+5. Lämna tillbaka: allt som det var före testet.
 
 Testet avbryts direkt och lämnar tillbaka om en skrivning inte läses tillbaka, om batteriet inte gör som det blir
 tillsagt eller om en fas närmar sig huvudsäkringen. Resultatet skickas till mig av sig självt när testet är klart, så
@@ -72,10 +75,12 @@ Mellanslag och radbrytningar spelar ingen roll. Koden gäller bara din Home Assi
 Sedan kan du slå på styrningen i avsnittet Hembatteri ("Batteristyrning").
 
 Vad styrningen gör på din Sungrow: en hållning sätter Battery max discharge power till 10 W; en nätladdning sätter
-tvångseffekten, EMS mode "Forced mode" och "Forced charge"; varje återlämning sätter "Stop (default)", sedan
+tvångseffekten, EMS mode "Forced mode" och "Forced charge"; en försäljning (bara i ett läge som säljer) likadant
+med "Forced discharge"; varje återlämning sätter "Stop (default)", sedan
 "Self-consumption mode (default)", och effekterna tillbaka. Växelriktaren har ingen dödmansgrepp-funktion i Forced
 mode: en tvångsladdning fortsätter tills den blir tillsagd något annat, så SpotNav begränsar varje nätladdning för
-fallet att Home Assistant stannar, och räknar hela laddningen på en fas. När ett annat system (ett VPP, ett annat EMS,
+fallet att Home Assistant stannar, och räknar hela laddningen på en fas. En försäljning som blir stående så fortsätter
+tills batteriet når sin min-SoC: den ökar aldrig importen, men säljer till det pris timmarna råkar ha. När ett annat system (ett VPP, ett annat EMS,
 ett schema) styr batteriet tittar SpotNav bara.
 
 Efter en uppdatering av firmware eller paketet kontrollerar SpotNav batteriet själv; ingen ny kod behövs. Går den

@@ -13,7 +13,7 @@ card's battery section).
 
 **The hardware test.** In the SpotNav card: Settings → Support → Hardware test, then Start. That is all: there is
 nothing else to do or to watch. The test waits by itself for a suitable moment (the house using more than the sun
-gives, the battery between its limits, no car charging) and runs only in waking hours, 08–21. It takes about ten
+gives, the battery between its limits, no car charging) and runs only in waking hours, 08–21. It takes about fifteen
 minutes. While it runs, your phones with SpotNav's notices get a message with a "Stop the test" button.
 
 What it does, through the package's entities:
@@ -24,7 +24,10 @@ What it does, through the package's entities:
    the inverter turns Forced mode back by itself, or if the battery charges far above the power asked for.
 3. Cover the house: Battery forced charge discharge "Stop (default)", EMS mode "Self-consumption mode (default)",
    Battery max discharge power back.
-4. Hand back: everything as it was before the test.
+4. A small sale: the forced power at 1 kW (less if the export side needs it), EMS mode "Forced mode", Battery
+   forced charge discharge "Forced discharge", then "Stop (default)" and self-consumption again. Checked the same
+   way as the charge.
+5. Hand back: everything as it was before the test.
 
 It stops at once and hands back if a write does not read back, if the battery does not do as told or if a phase
 comes near the main fuse. The result is sent to me by itself when the test ends, while Beta tester is on.
@@ -71,10 +74,12 @@ do not matter. It works only on your Home Assistant installation and your Sungro
 on in the home battery section ("Battery control").
 
 What control does on your Sungrow: a hold sets Battery max discharge power to 10 W; a grid charge sets the forced
-power, EMS mode "Forced mode" and "Forced charge"; every hand-back sets "Stop (default)", then "Self-consumption mode
+power, EMS mode "Forced mode" and "Forced charge"; a sale (only in a mode that sells) the same with "Forced
+discharge"; every hand-back sets "Stop (default)", then "Self-consumption mode
 (default)", and the powers back. The inverter has no dead-man in Forced mode: a forced charge goes on until it is
 told otherwise, so SpotNav caps every grid charge for the case that Home Assistant stops, counting all of it on one
-phase. Whenever another system (a VPP, an outside EMS, a schedule) runs the battery, SpotNav only watches.
+phase. A sale left standing that way goes on until the battery's min SoC: it never adds import, but it sells at
+whatever price the hours bring. Whenever another system (a VPP, an outside EMS, a schedule) runs the battery, SpotNav only watches.
 
 After a firmware or package update SpotNav checks the battery again by itself; no new code is needed. If that check
 fails, the card asks for the hardware test again.
