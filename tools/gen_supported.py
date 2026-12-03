@@ -1049,7 +1049,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`sessy`, HACS (PimDoos/ha-sessy), local over the Sessy dongle's HTTP API",
         keys=("sessy",),
         adapter="sessy",
-        control="Not mapped: read only. A power setpoint and the power strategy exist locally (evcc drives the "
+        control="Not mapped: read only. A power setpoint and the power strategy exist locally (a community template drives the "
         "strategy); no timeout of a setpoint is documented",
         note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
         "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
@@ -1060,7 +1060,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`rct_power`, HACS (weltenwort/home-assistant-rct-power-integration), local over RCT's own protocol",
         keys=("rct_power",),
         adapter="rct_power",
-        control="Not mapped: read only. The integration writes nothing; evcc holds the battery through the inverter's "
+        control="Not mapped: read only. The integration writes nothing; a community template holds the battery through the inverter's "
         "SOC target strategy, which the integration does not expose",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "battery's amp-hour figure is not confirmed to be the whole battery's.",
@@ -1070,7 +1070,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`varta_storage`, HACS (Vip0r/varta_storage), local Modbus TCP and optionally the unit's web pages",
         keys=("varta_storage",),
         adapter="varta",
-        control="Not mapped: read only. The integration writes nothing; evcc holds and charges through Modbus on newer "
+        control="Not mapped: read only. The integration writes nothing; a community template holds and charges through Modbus on newer "
         "element firmware",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
@@ -1443,7 +1443,7 @@ HEAT_PUMPS: tuple[tuple[str, ...], ...] = (
         "SG Ready: its two input switches as the SG Ready path (input 2 blocks, input 1 raises), untested",
         "Comfort and eco targets (unverified)",
         "Read too: outdoor, supply, target and return temperatures, room and hot water. The \"SG Ready Active\" switch "
-        "must be on, which SpotNav does not switch. The inputs' meaning is evcc's template's, to be confirmed on a pump.",
+        "must be on, which SpotNav does not switch. The inputs' meaning is a community template's, to be confirmed on a pump.",
     ),
     (
         "Samsung EHS",
