@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -32,6 +32,12 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 class Inputs:
     """The reads and an executor's inputs. A mixin of `BatteryControl`, on its state."""
 
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        tou_owner: Any
+
+        def _tou_facts(self, facts: BatteryFacts) -> BatteryFacts: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
 
@@ -55,7 +61,9 @@ class Inputs:
 
     def _read_facts(self) -> BatteryFacts:
         power_kw, _age = self._battery_power()
-        return self._with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self.found_states()))
+        return self._tou_facts(
+            self._with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self.found_states()))
+        )
 
     def _with_outside(self, facts: BatteryFacts) -> BatteryFacts:
         """A battery the site's outside-control watch marks is another system's: every look refuses it. A level or
@@ -70,8 +78,13 @@ class Inputs:
 
     def acting(self) -> bool:
         """Whether this path acts on the battery or the export limit now (its writes are no one else's), and for
-        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late."""
+        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late.
+        A Deye's time-of-use table SpotNav owns (`tou.py`) is its own acting too: its grid charges and sales are no
+        one else's behaviour."""
         now = dt_util.now()
+        owner = self.tou_owner
+        if owner is not None and owner.phase == "owning":
+            return True
         for executor in (self.executor, self.export_executor):
             if executor is None:
                 continue

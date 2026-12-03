@@ -7,7 +7,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -32,6 +32,12 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Look:
     """The look and what it runs. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_holds(self) -> bool: ...
+        async def _async_tou_hand_back(self, reason: str) -> None: ...
+        async def _async_tou_look(self, now: datetime, options: gate.Options) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -81,7 +87,9 @@ class Look:
         return executor.state.phase in ("active", "restoring") or executor.state.holds_snapshot
 
     def _holds_anything(self) -> bool:
-        return any(executor is not None and self._holding(executor) for executor in (self.executor, self.export_executor))
+        return self._tou_holds() or any(
+            executor is not None and self._holding(executor) for executor in (self.executor, self.export_executor)
+        )
 
     def _look_failed(self, kind: str) -> None:
         if kind in self._look_failures:
@@ -141,6 +149,8 @@ class Look:
                 await self._async_release(now, "shadow_only" if state == "shadow_only" else f"control_{state}")
             if options.writes and trial is None:
                 await self._async_maybe_verify(now, options)
+        # A Deye's time-of-use table (`tou.py`; never beside a routine or a test action, which judge the battery).
+        await self._async_tou_look(now, options)
         # The export limit: its own switch and gates (`export_shell.py`), whatever the battery's options say.
         if trial is not None and trial.export:
             await self._async_export_step(now, ACTION_CURTAIL_EXPORT, allowed=True)

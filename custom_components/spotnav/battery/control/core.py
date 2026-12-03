@@ -39,6 +39,7 @@ from .reaction_watch import Reaction
 from .fuse_watch import FuseWatch
 from ..reaction import ResponseLog
 from .status import Status
+from .tou import TouRun
 
 if TYPE_CHECKING:
     from ...site.site_capacity_controller import SiteCapacityController
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
 class BatteryControl(
     Life, GateRecord, Report, PlanProof, Look, PerPhase, WritePath, VerifyDriver,
-    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, FuseWatch, Status,
+    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, FuseWatch, Status, TouRun,
 ):
     """One site's battery and export-limit write path (see the module)."""
 
@@ -76,6 +77,8 @@ class BatteryControl(
         #: one's report (never merged into `reports`).
         self._hw_run = False
         self.hardware_report: dict[str, Any] | None = None
+        #: A Deye's time-of-use table (`tou.py`, `battery/deye_tou/`).
+        self._tou_init()
         #: The firmware keys a person's hardware test passed on (hold and the hand-back passed, nothing failed): a
         #: recipe that writes only after one (`commands.BrandControl.hardware_test_first`) stays shadow only elsewhere.
         #: The brands a person's hardware test passed with on this plant (`commands.BrandControl.hardware_test_first`):

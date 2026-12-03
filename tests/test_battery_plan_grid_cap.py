@@ -261,6 +261,9 @@ def _control(
         def _within_charge_power(self, cap: float | None) -> float | None:
             return cap  # the plant's charge power entity says nothing here
 
+        def _tou_plan_cap(self, now: datetime) -> float | None:
+            return None  # a Deye's time-of-use table not opted in (`control/tou.py`)
+
     assert gate.MIN_RATE_KW == 0.5
     return Fake()
 

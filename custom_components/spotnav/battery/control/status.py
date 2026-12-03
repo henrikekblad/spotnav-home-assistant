@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -26,6 +26,11 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Status:
     """The store and what is shown. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_data(self) -> dict[str, Any] | None: ...
+        def tou_snapshot(self) -> dict[str, Any] | None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -108,6 +113,9 @@ class Status:
         if self._started:
             # The export limit's own gate (the migration, the day's stretches, the checks), executor or not.
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
+        tou = self._tou_data()
+        if tou is not None:
+            data["deye_tou"] = tou
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
         if self._uids:
@@ -369,6 +377,7 @@ class Status:
             "executor": None if executor is None else executor.as_dict(),
             "export": None if self.export_executor is None else self.export_executor.as_dict(),
             "export_gate": self.export.snapshot(),
+            "deye_tou": self.tou_snapshot(),
             "verification": None if self.verification is None else self.verification.report(),
             "reports": dict(self.reports),
             # The steps control runs on an earlier key's answer while the routine checks the key now, each with the

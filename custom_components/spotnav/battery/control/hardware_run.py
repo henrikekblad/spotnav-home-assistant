@@ -7,7 +7,7 @@ import logging
 import math
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -26,6 +26,14 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class HardwareRun:
     """A person's hardware test. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def tou_test_running(self) -> bool: ...
+        def tou_test_mode(self) -> str | None: ...
+        def tou_test_report(self, report: Any) -> dict[str, Any] | None: ...
+        def _tou_holds(self) -> bool: ...
+        async def _async_tou_test_end(self, now: datetime, reason: str) -> None: ...
 
     # ---- a person's hardware test
 
@@ -193,10 +201,14 @@ class HardwareRun:
         unload). Nothing when none runs."""
         async with self._lock:
             if not self._hw_run:
-                return
-            self._end_verification(dt_util.now())
-            if self.executor is not None and self._holding(self.executor):
-                await self._async_until_handed_back(reason)
+                if not self.tou_test_running():
+                    return
+                # A Deye's time-of-use steps after the battery's (`tou.py`): the table handed back.
+                await self._async_tou_test_end(dt_util.now(), reason)
+            else:
+                self._end_verification(dt_util.now())
+                if self.executor is not None and self._holding(self.executor):
+                    await self._async_until_handed_back(reason)
             await self._async_save()
 
     def hardware_test_progress(self) -> dict[str, Any]:
@@ -205,11 +217,15 @@ class HardwareRun:
         verification = self.verification if self._hw_run else None
         current = None if verification is None else verification.current
         executor = self.executor
+        holding = executor is not None and self._holding(executor)
+        # A Deye's time-of-use steps run after the battery steps (`tou.py`), with the table owned meanwhile.
+        tou = verification is None and self.tou_test_running()
+        report = verification.report() if verification is not None else self.hardware_report
         return {
-            "running": verification is not None,
-            "mode": None if current is None else current.mode,
-            "stage": None if verification is None else verification.stage,
-            "report": verification.report() if verification is not None else self.hardware_report,
-            "holding": executor is not None and self._holding(executor),
+            "running": verification is not None or tou,
+            "mode": self.tou_test_mode() if tou else (None if current is None else current.mode),
+            "stage": "tou" if tou else (None if verification is None else verification.stage),
+            "report": self.tou_test_report(report) if tou else report,
+            "holding": holding or (tou and self._tou_holds()),
             "firmware_key": self.firmware_key(),
         }

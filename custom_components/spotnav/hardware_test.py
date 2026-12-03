@@ -105,6 +105,9 @@ BATTERY_STEPS: Final = (("hold", "hold"), ("charge", "charge"), ("discharge", "d
 #: charge (`verify.Verification.expiry_first`); and the time it adds.
 DEADMAN_STEP: Final = ("deadman", "expiry")
 DEADMAN_EXTRA: Final = timedelta(minutes=5)
+#: A Deye's time-of-use steps (`battery/deye_tou/mask_test.py`), after the battery's own where its person opted in to
+#: the table: whether the inverter obeys the weekday mask (the table's dead-man) and keeps what was written.
+TOU_STEPS: Final = (("tou_mask", "tou_mask"), ("tou_persist", "tou_persist"))
 #: Refusals that mean the part is not there to test (no step shown), rather than not testable now.
 ABSENT: Final = frozenset({"no_battery_control", "not_enabled", "no_relay"})
 #: Abort reasons that are the plant or its integration not doing as told (read back missing, write refused).
@@ -213,6 +216,8 @@ def battery_steps(report: Mapping[str, Any] | None, current: str | None, running
     modes = (report or {}).get("modes") or {}
     steps = []
     order = BATTERY_STEPS if DEADMAN_STEP[1] not in modes else (BATTERY_STEPS[0], DEADMAN_STEP, *BATTERY_STEPS[1:])
+    if any(mode in modes for _step, mode in TOU_STEPS) or current in {mode for _step, mode in TOU_STEPS}:
+        order = (*order, *TOU_STEPS)
     for step, mode in order:
         outcome = (modes.get(mode) or {}).get("outcome")
         steps.append({
@@ -258,7 +263,7 @@ def battery_missing(missing: Any, steps: list[dict[str, Any]]) -> list[dict[str,
     """What the battery's gate still waits for (`BatteryControl.hardware_test_missing`: `[{mode, outcome}]`) as the
     card's steps: `[{step, reason}]`, the reason the step's own row gives (why it was aborted, skipped or could not
     be judged; a stop's or the deadline's for a step never reached). A dead-man per phase is the one step."""
-    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP)}
+    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP, *TOU_STEPS)}
     rows = {row.get("step"): row for row in steps if row.get("part") == "battery"}
     found: list[dict[str, Any]] = []
     for item in missing if isinstance(missing, list) else ():
@@ -720,6 +725,12 @@ class HardwareTest:
         if isinstance(recipe_s, (int, float)) and recipe_s > MAX_TEST.total_seconds():
             # A slow recipe (Tesla's cloud): each mode waits for its re-arm and read-backs (`verify.quick_for`).
             return timedelta(seconds=recipe_s)
+        tou_s = None
+        with contextlib.suppress(Exception):
+            tou_s = self.site.battery_control.hardware_test_tou_s()
+        if isinstance(tou_s, (int, float)) and not isinstance(tou_s, bool):
+            # A Deye's time-of-use steps after the battery's (`TOU_STEPS`).
+            return MAX_TEST + timedelta(seconds=tou_s)
         if not deadman:
             return MAX_TEST
         # A long dead-man (Solis's RC Timeout in minutes): the step's own span and two minutes for the hold before it.
