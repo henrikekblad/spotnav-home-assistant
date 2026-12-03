@@ -932,7 +932,8 @@ OVERVIEW: tuple[Overview, ...] = (
         "SpotNav's own. Grid charge and sale only through the time-of-use table, only once the hardware test's weekday "
         "steps passed and only through `solarman`'s register services: SpotNav then owns the whole table, hands it back as found, keeps "
         "Time of Use on for today and tomorrow only so it lapses by itself, writes at most 64 registers a day, and "
-        "gives up when someone else changes it. LV models only; sale on single phase only. Nothing is written until "
+        "gives up when someone else changes it. LV models only; sale on single phase only, after the hardware test's own "
+        "sale step. Nothing is written until "
         "a hardware test has passed on the plant's firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
         "`solarman` has learnt it, and the ratings and the floor are learnt. The mode is read from the time-of-use "
         "setting: with it on, the inverter runs its own programmes.",

@@ -394,13 +394,17 @@ passed are the whole gate, and then:
 * **The hardware test checks the weekday rule first.** On a Deye read through Solarman, the hardware test adds two
   steps after the battery's own (skipped on a model whose table is not mapped): *tou_mask* writes one small grid
   charge slot over now, with today left out of the weekdays (the battery must not charge), then in (it must), then out
-  again (it must stop); *tou_persist* checks the table still reads as written after five minutes. Then your table is
-  written back. Without both passed on your firmware there is no grid charge and no sale. The test takes about 15
-  minutes longer.
+  again (it must stop); *tou_persist* checks the table still reads as written after five minutes. Without both passed
+  on your firmware there is no grid charge and no sale. Where a sale may run (single phase, *Selling First*, your own
+  table on), a *sale* step follows: one small sale slot (about 1 kW, under the fuse) must sell about that much and
+  stop when today is taken out of the weekdays; it is tried without the programme's sell flag, then with it, and
+  SpotNav uses the flag only where only that try sold. A sale through the table opens only once this step passed.
+  Then your table is written back. The test takes up to about 30 minutes longer.
 
 What to know before you turn it on:
 
-* **Run the hardware test first.** Nothing is written until a hardware test (Settings → Support → Hardware test) has
+* **Reach out first, then run the hardware test.** Deye control is tested one plant at a time: get in touch before
+  you sign up. Nothing is written until a hardware test (Settings → Support → Hardware test) has
   passed once on this inverter and its result was approved with a control code (see
   [Becoming a tester](home-battery.md#becoming-a-tester)); until then control only logs what it would
   do, and the checklist says so.
