@@ -106,7 +106,7 @@ def measurement_problem(
         liveness = result.phase_liveness.get(phase)
         if value is None:
             problems.append(PhaseProblem(phase, "no_value", entities.get(phase), None))
-        elif liveness in ("unconfirmed_stale", "no_recent_report"):
+        elif liveness in ("unconfirmed_stale", "no_recent_report", "frozen"):
             problems.append(PhaseProblem(phase, "stale", entities.get(phase), result.phase_age_s.get(phase)))
     if not problems:
         return None
