@@ -363,11 +363,11 @@ device that names Deye or Sunsynk as its maker (see [supported](supported.md)). 
   back.
 * **Writes a day:** at most 48, every write counted (putting a limit back too).
 
-**Grid charge and sale through the time-of-use table** (only if you opt in, only through Solarman). The inverter has
-no power setpoint and nothing that ends a command by itself: a grid charge or a sale is one of the six time-of-use
-programmes (time, power, SoC and charge source), and the programmes **repeat every day** if nobody changes them. So
-this part is off unless you turn on *Deye time of use* (`battery_control_deye_tou`, for now through the action
-*SpotNav: Home battery control settings*), and then:
+**Grid charge and sale through the time-of-use table** (only through Solarman, only after the hardware test's
+time-of-use steps passed). The inverter has no power setpoint and nothing that ends a command by itself: a grid
+charge or a sale is one of the six time-of-use programmes (time, power, SoC and charge source), and the programmes
+**repeat every day** if nobody changes them. There is no separate setting: battery control on and the hardware test
+passed are the whole gate, and then:
 
 * **SpotNav owns the whole table while it runs it.** Before its first write it keeps your table, the Time of Use
   weekdays, the grid charge current and max sell power, and writes them back exactly when it stops: control or the
@@ -391,11 +391,12 @@ this part is off unless you turn on *Deye time of use* (`battery_control_deye_to
   models and a firmware whose table does not read as one are refused by name. Sale only on single phase, only in
   *Selling First* with your own time-of-use table on. A grid charge needs the inverter's own *Battery Grid Charging*
   switch on; SpotNav never turns it on, and never writes the work mode or the clock.
-* **The hardware test checks the weekday rule first.** With the opt-in on, the hardware test adds two steps after the
-  battery's own: *tou_mask* writes one small grid charge slot over now, with today left out of the weekdays (the
-  battery must not charge), then in (it must), then out again (it must stop); *tou_persist* checks the table still
-  reads as written after five minutes. Then your table is written back. Without both passed on your firmware there
-  is no grid charge and no sale. The test takes about 15 minutes longer.
+* **The hardware test checks the weekday rule first.** On a Deye read through Solarman, the hardware test adds two
+  steps after the battery's own (skipped on a model whose table is not mapped): *tou_mask* writes one small grid
+  charge slot over now, with today left out of the weekdays (the battery must not charge), then in (it must), then out
+  again (it must stop); *tou_persist* checks the table still reads as written after five minutes. Then your table is
+  written back. Without both passed on your firmware there is no grid charge and no sale. The test takes about 15
+  minutes longer.
 
 What to know before you turn it on:
 

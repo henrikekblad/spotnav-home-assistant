@@ -27,9 +27,9 @@ Testet avbryts direkt och lämnar tillbaka om en skrivning inte läses tillbaka,
 tillsagt eller om en fas närmar sig huvudsäkringen. Resultatet skickas till mig av sig självt när testet är klart,
 så länge Betatestare är på.
 
-**Nätladdning och försäljning via tidsprogrammet (valfritt, bara Solarman).** Vill du testa även detta, slå på det
-före testet: Utvecklarverktyg → Åtgärder → "SpotNav: Home battery control settings", kryssa i "Deye tidsprogram" och
-kör. Hårdvarutestet lägger då till två steg, ungefär 15 minuter till, efter de fyra ovan:
+**Nätladdning och försäljning via tidsprogrammet (bara Solarman).** Med Solarman-integrationen lägger hårdvarutestet
+till två steg, ungefär 15 minuter till, efter de fyra ovan (inget att slå på; på en modell vars tidsprogram SpotNav
+inte kartlagt hoppas de över):
 
 5. tou_mask: SpotNav sparar ditt tidsprogram, veckodagarna, nätladdningsströmmen och max sell power, och skriver
    sedan ett litet nätladdningsprogram över klockslaget just nu (ungefär 1,5 kW, under säkringen). Först med dagens
@@ -99,12 +99,11 @@ den kontrollen inte igenom ber kortet om hårdvarutestet igen.
 I 30 dagar från nu skickar betatestet en rapport per natt, så att jag kan se hur styrningen går. Avmarkera
 Betatestare under Support för att stoppa dem när du vill; koden fortsätter att gälla.
 
-Om du slog på "Deye tidsprogram" och hårdvarutestet klarade sina två steg för tidsprogrammet får SpotNav också
-ladda från nätet och (1-fas, Selling First) sälja via tidsprogrammet. Det tar då över hela programmet: skriver bara
-det som ändras, högst 64 register per dygn, håller Time of Use på bara för i dag och i morgon så att programmet upphör
-av sig självt inom två dygn om Home Assistant stannar, och skriver tillbaka ditt eget program när det slutar. Ändrar
-du eller ett annat verktyg programmet eller arbetsläget under tiden slutar SpotNav skriva och låter ditt stå som du
-satt det.
+Om hårdvarutestet också klarade sina två steg för tidsprogrammet får SpotNav också ladda från nätet och (1-fas,
+Selling First) sälja via tidsprogrammet. Det tar då över hela programmet: skriver bara det som ändras, högst 64
+register per dygn, håller Time of Use på bara för i dag och i morgon så att programmet upphör av sig självt inom två
+dygn om Home Assistant stannar, och skriver tillbaka ditt eget program när det slutar. Ändrar du eller ett annat
+verktyg programmet eller arbetsläget under tiden slutar SpotNav skriva och låter ditt stå som du satt det.
 
 **Återställ för hand** om du någon gång behöver: Battery Max Charging Current och Battery Max Discharging Current
 till dina värden, och slå sedan av SpotNavs batteriomkopplare. Med tidsprogrammet: dina program, veckodagarna för
