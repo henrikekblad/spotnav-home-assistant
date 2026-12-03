@@ -65,7 +65,7 @@ class Host(TouRun):
         self.facts = BatteryFacts(brand="deye", soc_pct=50.0, power_kw=-0.8, reserve_soc_pct=10.0,
                                   rated_discharge_kw=5.0)
         self.hardware_report: dict[str, Any] | None = None
-        self.opts = gate.Options(enabled=True, shadow_only=False, deye_tou=True, mode="max_profit")
+        self.opts = gate.Options(enabled=True, shadow_only=False, mode="max_profit")
         self.cap_kw = 3.0
         self.logged: list[dict[str, Any]] = []
         self.saves = 0
@@ -155,7 +155,7 @@ def test_nothing_is_taken_without_the_gate_and_a_closed_gate_hands_back() -> Non
     found = inverter.table()
     _look(host, inverter, NOW)
     assert host.tou_owner.holds()
-    host.opts = replace(host.opts, deye_tou=False)
+    host.opts = replace(host.opts, enabled=False)
     _look(host, inverter, NOW + timedelta(minutes=1))
     assert not host.tou_owner.holds() and inverter.table() == found
 
@@ -350,3 +350,17 @@ def test_the_plan_plans_a_grid_charge_only_where_the_table_may_run_one() -> None
     assert host._tou_plan_cap(NOW) == 0.0  # under the least rate: none
     host.tou_passes = {}
     assert host._tou_plan_cap(NOW) is None
+
+
+def test_a_plant_whose_table_is_not_mapped_skips_the_time_of_use_steps() -> None:
+    inverter = FakeInverter(device_type=0x0006)  # HV three phase
+    host = Host(inverter)
+    host.hardware_report = {"modes": {}}
+    host._tou_test_due = True
+    _look(host, inverter, NOW)
+    assert not host.tou_test_running() and inverter.writes == []
+    assert host.hardware_report["modes"][MODE_MASK] == {"outcome": "not_applicable:hv_three_phase"}
+    from custom_components.spotnav.hardware_test import battery_steps
+
+    rows = battery_steps(host.hardware_report, None, False)
+    assert [row["status"] for row in rows if row["step"].startswith("tou_")] == ["skipped", "skipped"]

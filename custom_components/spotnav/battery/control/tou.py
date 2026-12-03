@@ -449,12 +449,9 @@ class TouRun:
     # ---- the hardware test's time-of-use steps
 
     def _tou_test_wanted(self) -> bool:
-        """Whether a hardware test that passed its battery steps goes on with the time-of-use steps: a Deye whose
-        person opted in to the table (`gate.CONF_DEYE_TOU`), read through `solarman`."""
-        return (
-            self.facts.control_brand == "deye" and self.options().deye_tou and self._tou_owner() is not None
-            and not self._tou_holds()
-        )
+        """Whether a hardware test that passed its battery steps goes on with the time-of-use steps: a Deye read
+        through `solarman` (no setting of its own: the battery's opt-in and the test are the gate)."""
+        return self.facts.control_brand == "deye" and self._tou_owner() is not None and not self._tou_holds()
 
     def _tou_after_battery_steps(self, passed: bool) -> None:
         """Called as the hardware test's battery steps end: the time-of-use steps follow a pass."""
@@ -475,7 +472,8 @@ class TouRun:
                 return
             assert plant is not None
             if plant.tou_map is None:
-                why = f"aborted:{plant.refused}"
+                # A model or firmware whose table is not mapped: the steps do not apply (shown as skipped).
+                why = f"not_applicable:{plant.refused}"
                 self._tou_test_report({MODE_MASK: why, MODE_PERSIST: why}, None)
                 return
             reading = owner.last_read

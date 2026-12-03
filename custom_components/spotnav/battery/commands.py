@@ -518,7 +518,7 @@ The entity keys, options and services below were checked against each integratio
   **Grid charge and sale** have no power setpoint and no dead-man on any route: they are the inverter's six
   time-of-use slots (each slot's start, power, SoC target and grid-charge bit), which repeat every day. They run
   only through `deye_tou` (read 2026-12-03, `plans/research_integrations/deye_flash_2026-12-03.md`): with the
-  person's own opt-in (`gate.CONF_DEYE_TOU`), SpotNav owns the whole table, writes it by block through `solarman`'s
+  battery's opt-in and no setting of its own, SpotNav owns the whole table, writes it by block through `solarman`'s
   register services within a day's register budget, keeps the weekday mask on for today and tomorrow only as the
   dead-man, and hands the table back as found on every way out; only after the hardware test's `tou_mask` and
   `tou_persist` passed on the plant's firmware (`gate.tou_actions`). **Time of Use on** otherwise means the inverter
@@ -2979,8 +2979,8 @@ DEYE_CONTROL: Final = BrandControl(
         ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
         # It covers the house and stores nothing (a sun surplus is exported, or curtailed in a zero-export work mode).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
-        # No grid charge and no sale here: those are the time-of-use table's (`deye_tou`, `RECIPE_EXTRAS`), only with
-        # the person's own opt-in and the hardware test's time-of-use steps passed.
+        # No grid charge and no sale here: those are the time-of-use table's (`deye_tou`, `RECIPE_EXTRAS`), only once
+        # the hardware test's time-of-use steps passed.
     },
     enter_order=("discharge_current", "charge_current"),
     restore_order=("discharge_current", "charge_current"),
@@ -2997,7 +2997,7 @@ DEYE_CONTROL: Final = BrandControl(
     recipe_rev=2,
     note="Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
     " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
-    " time-of-use table SpotNav owns (`deye_tou`), with the person's own opt-in and the hardware test's mask steps"
+    " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"
     " passed. Never run on a device; writes only after a passed hardware test.",
 )
 

@@ -1,6 +1,6 @@
-"""Grid charge and sale on Deye / Sunsynk / Sol-Ark hybrids through the inverter's time-of-use table, with the
-person's opt-in, behind a passed hardware test (**mapped, never run on a device**; research and design:
-`plans/research_integrations/deye_flash_2026-12-03.md`, `plans/deye_tou_build.md`).
+"""Grid charge and sale on Deye / Sunsynk / Sol-Ark hybrids through the inverter's time-of-use table, under the
+battery's own opt-in with no setting of its own, behind a passed hardware test (**mapped, never run on a device**;
+research and design: `plans/research_integrations/deye_flash_2026-12-03.md`, `plans/deye_tou_build.md`).
 
 A Deye has no power setpoint and no dead-man: grid charge and sale exist only as the six slots of its time-of-use
 table (a start time, a power, a SoC target and a grid-charge bit each), which **repeat every day** and stay in the
@@ -8,7 +8,7 @@ inverter if Home Assistant stops. So this path is built around that:
 
 * **SpotNav owns the whole table while it runs it** (`owner.TouOwner`). The table, the weekday mask, the grid
   charge current and max sell power are read and kept (the snapshot, stored before the first write) and written
-  back exactly on every way out: control or the opt-in turned off, shadow only, the plan without a grid charge or
+  back exactly on every way out: control turned off, shadow only, the plan without a grid charge or
   sale in the next day, readings lost (`STALE_S`), an unload, an error, the day's write budget spent. A table or a
   work mode someone else changed while SpotNav owns it is theirs: given up, nothing written over it, not even the
   hand-back (`owner.TouOwner.give_up`), reported as controlled from outside.

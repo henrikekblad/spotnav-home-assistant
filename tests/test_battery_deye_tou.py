@@ -548,7 +548,7 @@ def test_tou_passed_by_firmware_only() -> None:
 
 def test_tou_actions_need_every_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset({ACTION_HOLD}))
-    on = gate.Options(enabled=True, shadow_only=False, deye_tou=True, mode="max_profit")
+    on = gate.Options(enabled=True, shadow_only=False, mode="max_profit")
     assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused=None) == (
         frozenset({ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE}), None,
     )
@@ -556,9 +556,6 @@ def test_tou_actions_need_every_gate(monkeypatch: pytest.MonkeyPatch) -> None:
         {ACTION_GRID_CHARGE}
     )
     assert gate.tou_actions(None, on, tou_passed_here=False, sale_refused=None) == (frozenset(), "hardware_test_tou")
-    assert gate.tou_actions(None, replace(on, deye_tou=False), tou_passed_here=True, sale_refused=None)[1] == (
-        "not_opted_in"
-    )
     assert gate.tou_actions(None, replace(on, shadow_only=True), tou_passed_here=True, sale_refused=None)[1] == (
         "control_off"
     )
@@ -570,11 +567,13 @@ def test_tou_actions_need_every_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     assert gate.tou_actions(None, on, tou_passed_here=True, sale_refused=None)[1] == "limits_not_passed"
 
 
-def test_opt_in_is_a_writable_option_off_by_default() -> None:
-    assert gate.CONF_DEYE_TOU in gate.WRITABLE
-    assert gate.Options.from_config({}).deye_tou is False
-    assert gate.Options.from_config({gate.CONF_DEYE_TOU: True}).deye_tou is True
-    assert gate.CONF_DEYE_TOU not in gate.Options(deye_tou=True).as_dict()
+def test_the_table_has_no_setting_of_its_own_and_an_old_stored_key_is_ignored() -> None:
+    # An early build's opt-in, if a site stored it, is read by nothing and writable by nobody.
+    key = "battery_control_deye_tou"
+    assert key not in gate.WRITABLE and not gate.valid_change(key, True)
+    stored = gate.Options.from_config({key: False, gate.CONF_ENABLED: True, gate.CONF_SHADOW_ONLY: False})
+    assert stored == gate.Options.from_config({gate.CONF_ENABLED: True, gate.CONF_SHADOW_ONLY: False})
+    assert not hasattr(stored, "deye_tou")
 
 
 def test_sale_refusals() -> None:

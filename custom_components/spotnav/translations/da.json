@@ -1219,10 +1219,6 @@
           "name": "Home Assistant nede accepteret",
           "description": "Personen accepterer, at en sikring kan springe, hvis Home Assistant stopper eller mister forbindelsen til batteriet eller elmåleren under en netopladning af husbatteriet; opladningen begrænses da til, hvad sikringen tåler med et tomt hus."
         },
-        "battery_control_deye_tou": {
-          "name": "Deye time of use",
-          "description": "Let SpotNav run a Deye's time-of-use table for grid charge and sale, handing the table back as found. Only after the hardware test's time of use steps passed."
-        },
         "export_curtail_enabled": {
           "name": "Ingen eksport ved negative priser",
           "description": "Sæt anlæggets eksportgrænse til nul, mens en solgt kWh giver mindre end nul, og sæt den tilbage bagefter. For et anlæg med eller uden batteri; kontakten til batteristyring slår den ikke til."
