@@ -207,6 +207,7 @@ async def _frozen_meter_run(hass, monkeypatch, freezer, entry_id: str, battery: 
     await halo.start(16)
     halo.switch("on")
     halo.reads(16.0)
+    freezer.tick(1.0)
     _site_a(hass, halo.site, 17.0, 17.0, 17.0)
     await hass.async_block_till_done()
     await halo.tick()
@@ -221,6 +222,9 @@ async def _frozen_meter_run(hass, monkeypatch, freezer, entry_id: str, battery: 
         halo.advance(10.0)
         # The meter reports again, its values the same.
         _site_a(hass, halo.site, 17.0, 17.0, 17.0)
+        for phase in ("l1", "l2", "l3"):
+            hass.states.async_set(f"sensor.{halo.site}_reactive_{phase}", "0", {"unit_of_measurement": "var"})
+            hass.states.async_set(f"sensor.{halo.site}_voltage_{phase}", "230.0", {"unit_of_measurement": "V"})
         await hass.async_block_till_done()
         await halo.tick()
     return halo
@@ -243,7 +247,16 @@ async def test_a_frozen_meter_holds_the_charger_at_its_minimum_until_it_changes(
     await halo.tick()
     assert controller.meter_freeze_snapshot()["frozen"] is False
     assert controller.result.state == "observing"
-    assert controller.meter_freeze_snapshot()["episodes"] == 1
+    snapshot = controller.meter_freeze_snapshot()
+    assert snapshot["episodes"] == 1
+    # Each episode is kept with what field data needs to judge it: the entities and their values and cadence,
+    # how far SpotNav's own power moved, and how long it lasted.
+    (episode,) = snapshot["recent"]
+    assert episode["own_moved_w"] == -6900 and episode["reports_after_move"] >= 3
+    assert episode["duration_s"] is not None and episode["ended_at"] is not None
+    power = f"sensor.{halo.site}_power_l1"
+    assert episode["entities"][power]["state"] == str(17.0 * 230.0)
+    assert "interval_s" in episode["entities"][power] and episode["mode"] == "derived_phase_current"
 
 
 async def test_a_battery_holding_the_grid_is_no_frozen_meter_on_the_site(hass, monkeypatch, freezer) -> None:

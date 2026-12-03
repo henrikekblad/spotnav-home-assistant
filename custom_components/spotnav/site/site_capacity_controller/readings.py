@@ -175,6 +175,7 @@ class Readings(_Host):
         now = dt_util.utcnow()
         watch.observe(now, self._meter_look())
         if watch.frozen and not was:
+            watch.log.note(self._meter_freeze_detail())
             # Once per episode; a meter taken for frozen again and again is told at most every `FREEZE_WARN_REPEAT_S`.
             last = self._meter_freeze_warned_at
             loud = last is None or (now - last).total_seconds() >= FREEZE_WARN_REPEAT_S
@@ -195,6 +196,38 @@ class Readings(_Host):
                 self.entry_id,
                 watch.last_duration_s or 0.0,
             )
+
+    def _meter_freeze_detail(self) -> dict[str, Any]:
+        """What an episode keeps of the meter (field data for false positives): each entity's state as it stood
+        and its report interval, the site's mode, and whether its voltage is read."""
+        entities: dict[str, Any] = {}
+        for entity_id in self.meter_entity_ids():
+            state = self.hass.states.get(entity_id)
+            interval = self._cadence.interval_s(entity_id)
+            entities[entity_id] = {
+                "state": None if state is None else state.state,
+                "interval_s": None if interval is None else round(interval, 1),
+            }
+        battery = self.battery_aggregate_power()
+        return {
+            "entities": entities,
+            "mode": self.config.get(CONF_MEASUREMENT_MODE),
+            "battery_w": None if battery is None or battery.value is None else round(battery.value),
+            "chargers": len(self.config.get(CONF_CHARGER_ENTRY_IDS) or []),
+        }
+
+    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, list[datetime]]:
+        """For a frozen-reading rule: the newest `last_updated` of `entity_ids` (`None` when one has no state or
+        there are none) and the instants Home Assistant heard from them (`last_reported`, from the cadence)."""
+        changed: list[datetime] = []
+        reports: list[datetime] = []
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                return None, []
+            changed.append(state.last_updated)
+            reports.extend(self._cadence.reports(entity_id))
+        return (max(changed) if changed else None), reports
 
     def meter_freeze_snapshot(self) -> dict[str, Any]:
         """The frozen-meter rule's state, for the diagnostics."""

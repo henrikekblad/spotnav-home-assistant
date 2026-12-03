@@ -37,7 +37,8 @@ moves SpotNav's own power back, says nothing of the meter. Pure: the controller 
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections import deque
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
@@ -50,6 +51,38 @@ MIN_S: Final = 30.0
 MIN_REPORTS: Final = 3
 #: A phase reading this little (A, magnitude) is "about zero": a held grid, judged only with the voltage read.
 NEAR_ZERO_A: Final = 1.0
+#: The episodes kept for the diagnostics (and so the nightly beta report): the latest ones.
+EPISODES_KEPT: Final = 20
+
+
+class Episodes:
+    """The latest frozen episodes, each with what the rule saw: when it began and ended, how long it lasted, and the
+    detail its owner noted (the entities and their values, how far SpotNav's own power moved, the meter's cadence).
+    Field data to judge false positives by; never decides anything."""
+
+    def __init__(self, kept: int = EPISODES_KEPT) -> None:
+        self.count = 0
+        self._items: deque[dict[str, Any]] = deque(maxlen=kept)
+        self._open: dict[str, Any] | None = None
+
+    def start(self, now: datetime, detail: Mapping[str, Any]) -> None:
+        self.count += 1
+        self._open = {"started_at": now.isoformat(), "ended_at": None, "duration_s": None, **detail}
+        self._items.append(self._open)
+
+    def note(self, detail: Mapping[str, Any]) -> None:
+        """More detail for the episode under way (none: nothing)."""
+        if self._open is not None:
+            self._open.update(detail)
+
+    def end(self, now: datetime, started: datetime) -> None:
+        if self._open is not None:
+            self._open["ended_at"] = now.isoformat()
+            self._open["duration_s"] = round(max(0.0, (now - started).total_seconds()))
+            self._open = None
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        return [dict(item) for item in self._items]
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,8 +114,9 @@ class MeterFreezeWatch:
         self._step_w: float = 0.0
         #: Since when the meter is taken for frozen; `None` while it is not.
         self.frozen_since: datetime | None = None
-        #: How many times it was, since the site loaded.
+        #: How many times it was, since the site loaded, and the latest of them (`Episodes`).
         self.episodes = 0
+        self.log = Episodes()
         #: When the last episode ended, and how long it lasted (s).
         self.cleared_at: datetime | None = None
         self.last_duration_s: float | None = None
@@ -127,6 +161,14 @@ class MeterFreezeWatch:
         if heard >= MIN_REPORTS and (now - self._step_at).total_seconds() >= MIN_S:
             self.frozen_since = now
             self.episodes += 1
+            self.log.start(now, {
+                "own_ref_w": round(self._ref_w),
+                "own_w": round(look.own_w),
+                "own_moved_w": round(moved),
+                "moved_for_s": round((now - self._step_at).total_seconds()),
+                "reports_after_move": heard,
+                "unchanged_since": look.changed_at.isoformat(),
+            })
             return True
         return False
 
@@ -135,6 +177,7 @@ class MeterFreezeWatch:
             return
         self.last_duration_s = max(0.0, (now - self.frozen_since).total_seconds())
         self.cleared_at = now
+        self.log.end(now, self.frozen_since)
         self.frozen_since = None
 
     @property
@@ -151,4 +194,5 @@ class MeterFreezeWatch:
             "own_moved_w": round(self._step_w),
             "last_cleared_at": None if self.cleared_at is None else self.cleared_at.isoformat(),
             "last_duration_s": None if self.last_duration_s is None else round(self.last_duration_s),
+            "recent": self.log.snapshot(),
         }

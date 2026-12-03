@@ -668,6 +668,9 @@ class SiteHost(Protocol):
     def _measurement_lost_failure(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
         ...
 
+    def _meter_freeze_detail(self) -> dict[str, Any]:
+        ...
+
     def _meter_look(self) -> MeterLook:
         ...
 
@@ -1199,6 +1202,9 @@ class SiteHost(Protocol):
         ...
 
     def prices_end(self, now: datetime) -> datetime | None:
+        ...
+
+    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, list[datetime]]:
         ...
 
     def reckoned_phases(self, charger_entry_id: str) -> tuple[int, PhaseName | None]:
