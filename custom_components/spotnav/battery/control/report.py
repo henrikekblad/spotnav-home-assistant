@@ -231,7 +231,8 @@ class Report:
         if self.state(options) != "on":
             return frozenset()
         return self._supported(gate.allowed_actions(
-            self.control_report(), options, export_needs_charge=self._export_needs_charge()
+            self.control_report(), options, export_needs_charge=self._export_needs_charge(),
+            export_needs_sale=self._export_needs_sale(),
         ))
 
     def _supported(self, actions: frozenset[str]) -> frozenset[str]:
@@ -249,6 +250,11 @@ class Report:
         """Whether this brand's discharge to the grid needs the charge step passed (`gate.allowed_actions`)."""
         control = control_for(self.facts.control_brand)
         return control is not None and control.export_signed_by_charge()
+
+    def _export_needs_sale(self) -> bool:
+        """Whether this brand's discharge to the grid opens only on its own sale step (`BrandControl.sale_step`)."""
+        control = control_for(self.facts.control_brand)
+        return control is not None and control.sale_step
 
     def _require(self, ok: bool, what: str) -> None:
         if not ok:

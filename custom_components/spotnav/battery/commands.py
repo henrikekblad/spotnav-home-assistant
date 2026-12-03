@@ -1239,6 +1239,11 @@ class BrandControl:
     #: it (a hand-back, a fuse's too, always runs), but a cap spent by them refuses the next start. For settings whose
     #: every write is a register write nobody states the wear of (Deye's current limits). `False`: not counted.
     count_restores: bool = False
+    #: The sale is a command of its own that the discharge to the house never writes (Sungrow: Forced discharge, where
+    #: the house is the inverter's self-consumption): the hardware test and the routine run it in a step of its own
+    #: (`verify.MODE_SALE`, a short small sale), and only that step's pass opens the sale (`gate.allowed_actions`'s
+    #: `export_needs_sale`), never `discharge_house`'s. `False`: the sale opens on `discharge_house` as before.
+    sale_step: bool = False
     #: On a phased control (`with_phases(True)`), the control it was made from, which `with_phases(False)` gives back:
     #: the recipe it was called on with all its fields, not the registry's by brand. `None` on an unphased control.
     unphased: BrandControl | None = field(default=None, compare=False, repr=False)

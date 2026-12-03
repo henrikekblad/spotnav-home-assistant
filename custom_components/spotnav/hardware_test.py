@@ -105,8 +105,11 @@ BATTERY_STEPS: Final = (("hold", "hold"), ("charge", "charge"), ("discharge", "d
 #: charge (`verify.Verification.expiry_first`); and the time it adds.
 DEADMAN_STEP: Final = ("deadman", "expiry")
 DEADMAN_EXTRA: Final = timedelta(minutes=5)
-#: A Deye's time-of-use steps (`battery/deye_tou/mask_test.py`), after the battery's own where its person opted in to
-#: the table: whether the inverter obeys the weekday mask (the table's dead-man) and keeps what was written.
+#: The step that runs a short sale through the recipe's own command (the verification's mode `sale`), shown only where
+#: the battery part runs it (`commands.BrandControl.sale_step`: Sungrow), after the discharge for the house.
+SALE_STEP: Final = ("sale", "sale")
+#: A Deye's time-of-use steps (`battery/deye_tou/mask_test.py`), after the battery's own on a Deye read through
+#: `solarman`: whether the inverter obeys the weekday mask (the table's dead-man) and keeps what was written.
 TOU_STEPS: Final = (("tou_mask", "tou_mask"), ("tou_persist", "tou_persist"))
 #: Refusals that mean the part is not there to test (no step shown), rather than not testable now.
 ABSENT: Final = frozenset({"no_battery_control", "not_enabled", "no_relay"})
@@ -216,6 +219,8 @@ def battery_steps(report: Mapping[str, Any] | None, current: str | None, running
     modes = (report or {}).get("modes") or {}
     steps = []
     order = BATTERY_STEPS if DEADMAN_STEP[1] not in modes else (BATTERY_STEPS[0], DEADMAN_STEP, *BATTERY_STEPS[1:])
+    if SALE_STEP[1] in modes:
+        order = (*order[:-1], SALE_STEP, order[-1])
     if any(mode in modes for _step, mode in TOU_STEPS) or current in {mode for _step, mode in TOU_STEPS}:
         order = (*order, *TOU_STEPS)
     for step, mode in order:
@@ -263,7 +268,7 @@ def battery_missing(missing: Any, steps: list[dict[str, Any]]) -> list[dict[str,
     """What the battery's gate still waits for (`BatteryControl.hardware_test_missing`: `[{mode, outcome}]`) as the
     card's steps: `[{step, reason}]`, the reason the step's own row gives (why it was aborted, skipped or could not
     be judged; a stop's or the deadline's for a step never reached). A dead-man per phase is the one step."""
-    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP, *TOU_STEPS)}
+    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP, SALE_STEP, *TOU_STEPS)}
     rows = {row.get("step"): row for row in steps if row.get("part") == "battery"}
     found: list[dict[str, Any]] = []
     for item in missing if isinstance(missing, list) else ():

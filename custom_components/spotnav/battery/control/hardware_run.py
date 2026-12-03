@@ -138,7 +138,11 @@ class HardwareRun:
             deadman = self._hardware_test_deadman(executor.control)
             self.verification = Verification(
                 executor, now, firmware=self.facts.firmware,
-                modes=(*gate.BATTERY_MODES, *((gate.MODE_EXPIRY,) if deadman is not None else ())),
+                modes=(
+                    *gate.BATTERY_MODES, *((gate.MODE_EXPIRY,) if deadman is not None else ()),
+                    # A recipe whose sale is a command of its own runs it in the test too (`BrandControl.sale_step`).
+                    *((gate.MODE_SALE,) if executor.control.sale_step else ()),
+                ),
                 tried=gate.variants_tried(self.report()), timing=quick_for(executor.control), stop_on_fail=True,
                 charge_soc_max_pct=TEST_CHARGE_SOC_MAX_PCT, expiry=deadman,
                 # The dead-man is timed on the hold right after it passed, before the first grid charge.
