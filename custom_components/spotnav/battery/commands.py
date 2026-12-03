@@ -1236,6 +1236,12 @@ class BrandControl:
     #: it (a hand-back, a fuse's too, always runs), but a cap spent by them refuses the next start. For settings whose
     #: every write is a register write nobody states the wear of (Deye's current limits). `False`: not counted.
     count_restores: bool = False
+    #: Mode-rule labels and the states that only a command left standing can show, read while SpotNav acts on
+    #: nothing: another system runs the battery, marked externally controlled at once (`outside_control`'s
+    #: `foreign_command`), as a recipe with a `command_role` marks its own command states. For a plant whose modes are
+    #: commands that stand until changed and that SpotNav never leaves standing (Sungrow's Forced mode, an
+    #: aggregator's VPP mode). Empty: only the `command_role` rule.
+    foreign_states: Mapping[str, frozenset[str]] = field(default_factory=dict)
     #: On a phased control (`with_phases(True)`), the control it was made from, which `with_phases(False)` gives back:
     #: the recipe it was called on with all its fields, not the registry's by brand. `None` on an unphased control.
     unphased: BrandControl | None = field(default=None, compare=False, repr=False)

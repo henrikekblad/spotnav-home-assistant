@@ -72,6 +72,8 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "deadman_must_pass"),
     ("BrandControl", "import_limit_trust"),
     ("BrandControl", "hacs_repo"),
+    # Which states mark another system's command before anything is written: it only ever refuses a start.
+    ("BrandControl", "foreign_states"),
     ("Expiry", "note"),
     ("Expiry", "evidence"),
     ("Expiry", "measured_on"),
