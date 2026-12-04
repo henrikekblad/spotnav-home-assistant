@@ -1955,10 +1955,13 @@ class AutoPlannerController:
         self, record: CatchUp, settings: AutoSettings, resolved: _EnergyResolution | AutoSnapshot
     ) -> bool:
         """Whether a catch-up's need is met now: a target read reached by the plan's rule, nothing left to charge, or a
-        target's stop since the departure; an energy need delivered by the count since the departure."""
+        target's stop since the departure; an energy need delivered by the count since the departure, or under "Fill"
+        the car read full at its own limit."""
         if isinstance(resolved, AutoSnapshot) and resolved.state == "nothing_to_charge":
             return resolved.reason != "waiting_for_vehicle_update"
         if record.energy_need:
+            if settings.driver == DRIVER_MANUAL_KWH and settings.fill_to_limit and self._car_full_under_fill(settings):
+                return True
             delivered = None if isinstance(resolved, AutoSnapshot) else resolved.delivered_kwh
             if delivered is None or isinstance(resolved, AutoSnapshot) or resolved.basis != "register":
                 return False
@@ -3546,8 +3549,10 @@ class AutoPlannerController:
         it) and no charge a person started runs. Only this appointment starts one: a restart never does.
 
         The need is the plan's: its target, met by the rule that ends a plan as reached (a reading within 1 percentage
-        point, an estimate within 3), or its requested energy, met once the count has delivered it. A need nothing can
-        judge (no level, no count) starts nothing."""
+        point, an estimate within 3), or its requested energy, met once the count has delivered it. Under "Fill" the
+        need is the car's room from its live level, met when the car reads full at its own limit (else 100 %) by that
+        same rule; only without a level does the count's room decide. A need nothing can judge (no level, no count)
+        starts nothing."""
         executor = self._executor
         snapshot = self._snapshot
         if executor is None or snapshot is None or self._shutdown:
@@ -3589,6 +3594,10 @@ class AutoPlannerController:
                 requested, delivered = counted
                 short = max(0.0, requested - delivered)
                 met = short <= catch_up_rules.EPSILON_KWH
+            if snapshot.fill == "battery":
+                full = self._car_full_under_fill(settings)
+                if full is not None:
+                    met = full
         if not catch_up_rules.starts(
             planned=planned,
             met=met,
@@ -3633,7 +3642,8 @@ class AutoPlannerController:
     def _departure_count(self, departure: datetime, snapshot: AutoSnapshot) -> tuple[float, float] | None:
         """An energy need's request for `departure` and what was delivered toward it, as the count for that departure
         says (its energy register, else the charger's recorded sessions when it has no register); `None` when nothing
-        counts it."""
+        counts it. Under "Fill" the need is the car's room from its live level, whatever the count says of the stored
+        amount."""
         baseline = self._baseline()
         if baseline is None or baseline.departure_key != departure.isoformat():
             return None
@@ -3643,7 +3653,7 @@ class AutoPlannerController:
         if snapshot.fill == "battery":
             # "Fill": the need is the car's room, from its live level, whatever the count says of the stored amount
             # (its `met_at` is set once that amount went in, with the car still short of its limit).
-            return requested, requested - snapshot.remaining_kwh
+            return requested, snapshot.delivered_kwh or 0.0
         if baseline.met_at is not None:
             return requested, requested
         if baseline.register_kwh is not None and baseline.last_register_kwh is not None:
@@ -3653,6 +3663,17 @@ class AutoPlannerController:
             if sessions is not None:
                 return requested, sessions
         return None
+
+    def _car_full_under_fill(self, settings: AutoSettings) -> bool | None:
+        """Under "Fill": whether the car reads full at its own limit (else 100 %), by the rule that ends a plan as
+        reached; `None` without a level."""
+        facts = None if self._vehicle_reader is None else self._vehicle_reader(settings.target.vehicle_id or "")
+        if facts is None or facts.soc_percent is None:
+            return None
+        return car_ended_full_percent(
+            facts.soc_percent, estimated=facts.soc_estimated, target_soc_percent=None,
+            vehicle_max_percent=facts.max_percent,
+        )
 
     def _cancel_departure(self) -> None:
         if self._departure_cancel is not None:
