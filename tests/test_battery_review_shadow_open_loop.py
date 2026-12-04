@@ -1,10 +1,11 @@
 """The night's review on a battery another controller runs (shadow): the plans are made from the real battery's SoC,
 which does not follow them, and the review replays each quarter hour's first action on a simulated battery that does.
 
-Pinned here as found (plans/balanced_hold_investigation.md): a grid charge planned again every quarter hour because the
-real battery never filled is run in full by the simulated one, which then holds the surplus through the dear hours
-where the plans meant only the real battery's level. The strict xfail turns into a failure once the review replays the
-plans against the energy level they asked for (or plans again from its own SoC), so the test is then flipped."""
+Found (plans/balanced_hold_investigation.md): a grid charge planned again every quarter hour because the real battery
+never filled is run in full by the simulated one, which then holds the surplus through the expensive hours where the
+plans meant only the real battery's level. The recorded actions are still what the review runs where the battery
+followed the plans (pinned below); on a shadow day it plans each mode again from its own simulated SoC
+(`battery/review_replay.py`), which ends no higher than the plans asked for."""
 
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from custom_components.spotnav.battery.plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, BatteryParams
-from custom_components.spotnav.battery.plan_shadow import BUCKET, Bucket, review_day
+from custom_components.spotnav.battery.plan_shadow import BUCKET, Bucket, PriceSlot, review_day
+from custom_components.spotnav.battery.review_replay import ReplayInputs, replay
 
 UTC = timezone.utc
 TZ = "Europe/Stockholm"
@@ -49,8 +51,31 @@ def test_the_open_loop_replay_fills_the_simulated_battery_as_found() -> None:
     assert review.self_consumption.end_soc_pct == pytest.approx(BATTERY.min_soc_pct)
 
 
-@pytest.mark.xfail(strict=True, reason="shadow review replays the plans open loop (plans/balanced_hold_investigation.md)")
 def test_the_review_does_not_hold_more_than_the_plans_asked_for() -> None:
-    review = review_day(date(2026, 11, 13), _shadow_day(), BATTERY, TZ, MIDNIGHT + timedelta(days=1, hours=1))
-    assert review is not None
+    day = date(2026, 11, 13)
+    buckets = _shadow_day()
+    # The day's inputs as the plans had them: its prices, the house as forecast (1 kW), no sun.
+    house = {MIDNIGHT + timedelta(hours=hour): 1.0 for hour in range(24)}
+    inputs = ReplayInputs(
+        day=day,
+        tz=TZ,
+        battery=BATTERY,
+        modes=("balanced", "max_profit"),
+        start_soc_pct=REAL_SOC,
+        wear=0.0,
+        sell_margin=100.0,
+        prices=tuple(PriceSlot(b.start, b.end, float(b.buy or 0.0), 0.0) for b in buckets),
+        house_by_hour=house,
+        solar_wh_by_hour=None,
+        buckets=tuple(buckets),
+    )
+    actions = replay(inputs)
+    assert actions is not None
+    review = review_day(
+        day, buckets, BATTERY, TZ, MIDNIGHT + timedelta(days=1, hours=1), ["balanced", "max_profit"], "balanced",
+        replayed=actions,
+    )
+    assert review is not None and review.replanned
     assert review.plan.end_soc_pct <= PLANNED_AFTER_CHARGE + 1.0
+    # Charged in the cheap night and spent in the expensive day: it beats self-consumption, which only has the 40 %.
+    assert review.saving > 0
