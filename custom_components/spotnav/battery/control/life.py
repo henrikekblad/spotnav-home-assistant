@@ -341,7 +341,7 @@ class Life:
         try:
             # A Deye's time-of-use table SpotNav still holds: its copy of the owner's table is the only one.
             held = await async_tou_hand_back_stored(hass, config or {}, data) or held
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - the store is kept: a removal never loses the owner's table
             _LOGGER.warning("SpotNav battery control: the time of use hand-back of a removed site failed", exc_info=True)
             held = True
         # The message names a site that is gone: nothing could act on it or clear it any more, held or not. What

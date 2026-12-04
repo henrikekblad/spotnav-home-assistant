@@ -83,7 +83,7 @@ def test_a_role_is_read_back_by_the_devices_answer_exactly_where_it_has_one() ->
 
 
 def test_read_back_kinds_per_brand_keep_the_old_control_facts() -> None:
-    from custom_components.spotnav.battery.commands import CONTROLS, FOXESS_FORCE_CONTROL  # noqa: PLC0415
+    from custom_components.spotnav.battery.commands import CONTROLS  # noqa: PLC0415
 
     kinds = {control.brand: {role.name: role.readback for role in control.roles} for control in CONTROLS}
     assert set(kinds["sigenergy"].values()) == {"register"} and set(kinds["solinteg"].values()) == {"register"}
@@ -97,14 +97,12 @@ def test_read_back_kinds_per_brand_keep_the_old_control_facts() -> None:
     # Kostal's switches and rate are the integration's own state (its loops send them); 1080 is read, never written.
     assert kinds["kostal"] == {"management_mode": "register", "block_discharge": "echo", "charge_rate": "echo",
                                "charge_start": "echo"}
-    # FoxESS's held-back force (`FOXESS_FORCE_CONTROL`): the work mode shows the integration's Force options from its
-    # own manager; the Force Discharge power is the integration's own number. The release's limits are registers.
-    force = {role.name: role.readback for role in FOXESS_FORCE_CONTROL.roles}
-    assert force["work_mode"] == "echo" and force["discharge_power"] == "echo" and force["charge_current"] == "register"
-    assert FOXESS_FORCE_CONTROL.local_readback
-    assert set(kinds["foxess"].values()) == {"register"}
+    # FoxESS's work mode shows the integration's Force options from its own manager; the Force Discharge power is the
+    # integration's own number.
+    assert kinds["foxess"]["work_mode"] == "echo" and kinds["foxess"]["discharge_power"] == "echo"
+    assert kinds["foxess"]["charge_current"] == "register"
     local = {control.brand for control in CONTROLS if control.local_readback}
-    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal"}
+    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal", "foxess"}
 
 
 def test_a_recipe_measurement_of_a_phase_expiry_names_its_phases() -> None:

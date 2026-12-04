@@ -315,7 +315,7 @@ The entity keys, options and services below were checked against each integratio
     `KEEP_CHARGED`. It has no entity for the maximum charge power.
 * **FoxESS**, `foxess_modbus`, nathanmarlor/foxess_modbus `94252f0` (read 2026-11-20, 2026-11-24 and 2026-12-03,
   `plans/v3_foxess.md`, `plans/foxess_force_build.md`). **Never run on a device.** The grid charge and sale below
-  are held back to 3.1.0b2 (`FOXESS_FORCE_ENABLED`): until then `FOXESS_LIMITS_CONTROL`, limits only, runs. Numbers `max_charge_current` and
+  run since 3.1.0b2 (`FOXESS_FORCE_ENABLED`; turned off, `FOXESS_LIMITS_CONTROL`, limits only, runs). Numbers `max_charge_current` and
   `max_discharge_current` (A, 0-50, step 0.1; holding 41007/41008 on H1, KH and H3, 46607/46608 on H3-Pro,
   H3-Smart, EVO and 1KOMMA5's `1K5-HI`, `entities/entity_descriptions.py` `_configuration_entities`; a sensor of the
   same key exists beside each and is not a role), and the select `work_mode` (41000 / 49203: "Self Use",
@@ -553,8 +553,8 @@ The entity keys, options and services below were checked against each integratio
   battery's opt-in and no setting of its own, SpotNav owns the whole table, writes it by block through `solarman`'s
   register services within a day's register budget, keeps the weekday mask on for today and tomorrow only as the
   dead-man, and hands the table back as found on every way out; only after the hardware test's `tou_mask` and
-  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). Held back to 3.1.0b2
-  (`deye_tou.DEYE_TOU_ENABLED` off): the limits alone run, as in 3.0.0. **Time of Use on** otherwise means the inverter
+  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). On since 3.1.0b2
+  (`deye_tou.DEYE_TOU_ENABLED`; turned off, the limits alone run, as in 3.0.0). **Time of Use on** otherwise means the inverter
   runs the owner's programmes: the battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work
   mode and the grid charge switch are never written; max sell power only lowered while SpotNav sells. **Writes**:
   every control is a settings register; flash wear is a common concern and no write limit is published, so the
@@ -2610,9 +2610,10 @@ FERROAMP_CONTROL: Final = BrandControl(
 
 # --- FoxESS (see the module) ---------------------------------------------------------------------------------------
 
-#: Held back to 3.1.0b2: the grid charge in Back-up and the sale through Force Discharge (`FOXESS_FORCE_CONTROL`) are
-#: unreachable while this is `False`; FoxESS runs `FOXESS_LIMITS_CONTROL`, the 3.0.0 recipe (limits only, revision 1).
-FOXESS_FORCE_ENABLED: Final = False
+#: The grid charge in Back-up and the sale through Force Discharge (`FOXESS_FORCE_CONTROL`), on since 3.1.0b2 (held back
+#: in 3.1.0b1). Turned off, they are unreachable and FoxESS runs `FOXESS_LIMITS_CONTROL`, the 3.0.0 recipe (limits
+#: only, revision 1).
+FOXESS_FORCE_ENABLED: Final = True
 
 #: The work mode select's options SpotNav writes (`foxess_modbus`'s `work_mode`): the owner's mode it takes the plant
 #: in and hands it back to, the mode a grid charge runs in (a plain register write, read back as polled), and the
@@ -3338,8 +3339,8 @@ DEYE_CONTROL: Final = BrandControl(
     count_restores=True,
     hardware_test_first=True,
     # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits; 3: a sale slot's sell
-    # flag where the hardware test's sale step needed it. Held back to 3.1.0b2 (`DEYE_TOU_ENABLED`): 1, the limits
-    # alone, as in 3.0.0.
+    # flag where the hardware test's sale step needed it. With the table turned off (`DEYE_TOU_ENABLED`, as in
+    # 3.1.0b1): 1, the limits alone, as in 3.0.0.
     recipe_rev=3 if DEYE_TOU_ENABLED else 1,
     note=(
         "Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
@@ -3574,7 +3575,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
 
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
 #: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
-#: Empty while the time-of-use table is held back (`DEYE_TOU_ENABLED`), so the Deye recipe fingerprints as in 3.0.0.
+#: Empty while the time-of-use table is turned off (`DEYE_TOU_ENABLED`), so the Deye recipe fingerprints as in 3.0.0.
 RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}} if DEYE_TOU_ENABLED else {}
 
 #: The restore value of a role that has no snapshot of its own (never read before: a select unavailable while its

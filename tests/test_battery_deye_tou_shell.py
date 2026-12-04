@@ -110,10 +110,9 @@ class Host(TouRun):
 @pytest.fixture(autouse=True)
 def _limits_passed(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset({ACTION_HOLD}))
-    # The table is held back in this release (`deye_tou.DEYE_TOU_ENABLED`); these tests run it turned on, except
-    # those that check it held back.
-    if "held_back" not in request.node.name:
-        monkeypatch.setattr(deye_tou, "DEYE_TOU_ENABLED", True)
+    # The table runs since 3.1.0b2 (`deye_tou.DEYE_TOU_ENABLED`); the tests that check it held back (as in 3.1.0b1)
+    # turn it off.
+    monkeypatch.setattr(deye_tou, "DEYE_TOU_ENABLED", "held_back" not in request.node.name)
 
 
 def _slot(hour: float, hours: float, action: str = ACTION_GRID_CHARGE, kw: float = 3.0, soc: float = 80.0) -> Slot:
@@ -648,3 +647,23 @@ def test_a_removed_site_hands_the_table_back_and_keeps_its_copy_until_then(monke
     assert inverter.table() == found and data["deye_tou"]["owner"]["phase"] == "idle"
     # Nothing held: nothing to keep.
     assert asyncio.run(tou_module.async_tou_hand_back_stored(None, {}, {"deye_tou": None})) is False  # type: ignore[arg-type]
+
+
+def test_the_switch_is_on_and_a_plant_tested_before_the_table_writes_nothing_to_it_until_a_persons_test() -> None:
+    """A Deye whose person's hardware test passed before the table existed (hold and house): those run on, but the
+    table's grid charge and sale stay closed (no take, no plan cap) until a person's test runs its time-of-use steps on
+    this firmware. The unattended routine never runs them: they follow only a person's test's battery steps."""
+    from custom_components.spotnav.battery.commands import DEYE_CONTROL, RECIPE_EXTRAS  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    assert "deye" in RECIPE_EXTRAS and DEYE_CONTROL.recipe_rev == 3
+    # The table adds no kind of command to the recipe itself: its own steps are its gate (`gate.tou_actions`).
+    assert supported_modes(DEYE_CONTROL) & {"charge", "sale"} == frozenset()
+    host, inverter = _setup([_slot(22, 2), _slot(18, 1, ACTION_EXPORT_DISCHARGE, 2.0, 30.0)])
+    host.tou_passes = {}
+    for minutes in range(0, 30, 3):
+        _look(host, inverter, NOW + timedelta(minutes=minutes))
+    host._tou_plant = asyncio.run(host.tou_owner.async_plant())
+    assert inverter.writes == [] and host._tou_plan_cap(NOW) is None and host.tou_reason == "hardware_test_tou"
+    host._tou_after_battery_steps(False)
+    assert not host.tou_test_running()
