@@ -20,6 +20,7 @@ from custom_components.spotnav.planning.demand_cost import (
     HourCeiling,
     level_count,
     marginal_price,
+    noadd_ceiling,
     part_cost,
     predicted_day_peaks,
     raise_cost,
@@ -236,6 +237,25 @@ def test_on_the_last_day_of_the_month_only_its_own_peak_is_predicted() -> None:
     assert set(part.predicted) == {date(2026, 11, 30)}
     # The house forecast at 4.0 kW today enters the month's top three: T is the third highest, 2.8 kW.
     assert part.threshold_kw == pytest.approx(2.8)
+
+
+def test_the_noadd_ceiling_is_the_soft_ceiling_raised_to_the_house_alone() -> None:
+    """S'_h = max(S_h, house_h): the house above S_h lifts the hour's ceiling to it, its price and day kept; an hour
+    the house keeps under, or without a forecast, keeps S_h."""
+    day = date(2026, 11, 16)
+    ceilings = {
+        at(2026, 11, 16, 7): HourCeiling(kw=5.0, price=45.0, day=day),
+        at(2026, 11, 16, 8): HourCeiling(kw=5.0, price=45.0, day=day),
+        at(2026, 11, 16, 9): HourCeiling(kw=5.0, price=45.0, day=day),
+    }
+    house = {at(2026, 11, 16, 7): 6.5, at(2026, 11, 16, 8): 3.0}
+    found = noadd_ceiling(ceilings, house)
+    assert found[at(2026, 11, 16, 7)] == HourCeiling(kw=6.5, price=45.0, day=day)
+    assert found[at(2026, 11, 16, 7)].day == day
+    assert found[at(2026, 11, 16, 8)] == ceilings[at(2026, 11, 16, 8)]
+    assert found[at(2026, 11, 16, 9)] == ceilings[at(2026, 11, 16, 9)]
+    # No ceiling, no hour: the house alone never makes one.
+    assert noadd_ceiling({}, house) == {}
 
 
 # ------------------------------------------------------------------------------------------------ power level

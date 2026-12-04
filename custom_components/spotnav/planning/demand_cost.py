@@ -25,6 +25,8 @@ plans (`plans/v3_power_tariff.md` §1). Nothing reads it yet: a later step makes
   the minimum billed (nothing under it costs more), and λ at T is the price above the step where T has reached it.
 * **Soft ceiling** (`soft_ceiling`, S_h and λ_h). Per hour: the lowest T among the priced parts that count it, and
   the sum of their λ (stacked parts add). An hour no priced part counts has no ceiling.
+* **Don't add** (`noadd_ceiling`, S'_h). `max(S_h, house_h)`: what SpotNav's own loads plan under, so they only
+  move energy in time and never lift an hour above the house's own forecast or S_h.
 * **Power level** (`level_count`). Göteborg Energi's tidsindelad tariff sells a power level (6, 10, 14 … kW) in its
   hours that may be exceeded `ALLOWED_EXCEEDANCES` times in a rolling 12 months. An exceedance is a complete hour
   (measured, or imported and shown complete) in those hours whose floor is above the level; an hour with a gap
@@ -307,6 +309,18 @@ def soft_ceiling(parts: Sequence[PartCost], starts: Iterable[datetime], tz: str)
             day=counted_day(lowest.component, start, tz),
         )
     return ceilings
+
+
+def noadd_ceiling(
+    ceilings: Mapping[datetime, HourCeiling], house_kw: Mapping[datetime, float]
+) -> dict[datetime, HourCeiling]:
+    """S'_h, the "don't add" ceiling (plan power_tariff_3_1_design §3.2): each hour's soft ceiling raised to the house's
+    own forecast there, `max(S_h, house_h)`, its price and day kept. SpotNav's own loads plan under it, so they never
+    lift an hour above what the house alone would import, nor above S_h; an hour without a forecast keeps S_h."""
+    return {
+        start: ceiling if start not in house_kw else replace(ceiling, kw=max(ceiling.kw, house_kw[start]))
+        for start, ceiling in ceilings.items()
+    }
 
 
 def raise_cost(ceiling: HourCeiling, kw: float) -> float:
