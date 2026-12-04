@@ -165,6 +165,7 @@ from .site.site_join import (
     prune_missing_members,
 )
 from .battery.control import BatteryControl
+from .battery.emaldo_mqtt import release as release_emaldo_mirror
 from .battery.runtime import BatteryShadow
 from .loads.runtime import SwitchLoadShadow
 from .site.solar_correction_shadow import SiteSolarCorrection
@@ -1090,6 +1091,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # No member charger's sun reads the controller once it is going.
         async_unbind_solar_execution(hass, site.controller)
         await site.controller.async_shutdown()
+        if not any(
+            other.entry_id != entry.entry_id and entry_kind(other) == ENTRY_TYPE_SITE
+            and other.state is ConfigEntryState.LOADED
+            for other in hass.config_entries.async_entries(DOMAIN)
+        ):
+            # The last site's battery is handed back: an Emaldo box's MQTT subscriptions end with it.
+            release_emaldo_mirror(hass)
         if entry.disabled_by is not None:
             # A disabled site does not come back by itself: as at a removal, a charge its load balancing held back is
             # given back or forgotten, since no regulator resumes it, and its single-phase conflict issue goes.

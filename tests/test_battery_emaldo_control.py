@@ -1066,3 +1066,54 @@ def test_the_hardware_tests_lease_step_requires_the_tail_at_0_w(tail: str, outco
     row = verification.report()["modes"]["expiry"]
     assert row["outcome"] == outcome, row
     assert box.states["override"] == COVER_DAILY
+
+
+async def test_a_reload_of_the_mqtt_entry_subscribes_again_and_keeps_what_was_sent(hass: HomeAssistant) -> None:
+    from homeassistant.config_entries import ConfigEntryState  # noqa: PLC0415
+
+    mirror, handlers = await _mirror(hass)
+    entry = hass.config_entries.async_entries("mqtt")[0]
+    sent = json.loads(mirror.publish_data(ENTITY, HOLD)["payload"])
+    topics = set(handlers)
+    assert f"{BASE}/policy/override" in topics
+
+    async def subscribe(_hass: Any, topic: str, handler: Any, _qos: int = 0) -> Any:
+        handlers[topic] = handler
+        return lambda: handlers.pop(topic, None)
+
+    with patch("homeassistant.components.mqtt.async_subscribe", subscribe):
+        entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+        assert not set(handlers) & topics, "the mirror's subscriptions end with the MQTT client"
+        entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+        await hass.async_block_till_done()
+    assert set(handlers) == topics
+    _send(handlers, "resp/set_override", {"ok": True})
+    _send(handlers, "policy/override", sent)
+    assert mirror.read(ENTITY, "override") == HOLD, "SpotNav's table is still known as its own"
+    emaldo_table.set_reader(None)
+
+
+async def test_releasing_the_mirror_ends_its_subscriptions_and_its_watch(hass: HomeAssistant) -> None:
+    from homeassistant.config_entries import ConfigEntryState  # noqa: PLC0415
+
+    mirror, handlers = await _mirror(hass)
+    entry = hass.config_entries.async_entries("mqtt")[0]
+    assert handlers
+    emaldo_mqtt.release(hass)
+    assert not handlers and not mirror.boxes and emaldo_table.mirrored(ENTITY, "override") is None
+    assert emaldo_mqtt._DATA not in hass.data
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    await hass.async_block_till_done()
+    assert not handlers, "a released mirror never subscribes again by itself"
+
+
+async def test_the_last_sites_unload_releases_the_mirror(hass: HomeAssistant) -> None:
+    from tests.world import setup_charger_and_site  # noqa: PLC0415
+
+    _charger, site = await setup_charger_and_site(hass)
+    assert site is not None
+    released: list[HomeAssistant] = []
+    with patch("custom_components.spotnav.release_emaldo_mirror", released.append):
+        assert await hass.config_entries.async_unload(site.entry_id)
+    assert released == [hass]

@@ -23,6 +23,11 @@ raised is not waited for (`publish_failed`). A hand-back clear (a box whose `ove
 taken only while that default still reads 101. Retained messages on the table, reply and default topics are ignored
 (none of them is retained by the firmware: a retained one is someone else's, or stale).
 
+**Subscriptions.** Made once per box through Home Assistant's `mqtt.async_subscribe`. A reload of the MQTT
+integration's entry ends them (its client goes): the mirror drops its own when the entry starts to unload and makes
+them again, for every box it follows, once the entry is loaded again; what it remembers of each box (SpotNav's tables)
+stays. `release` ends them all when SpotNav's last site unloads.
+
 **Guards.** `box_role`: `driver` only while `<base>/role` (retained) reads `driver`, `<base>/status` `online`, and no
 `bridge` was seen on the role topic since this mirror started (a bridge on the same prefix publishes a table of its
 own), unless the role has read `driver` and the status `online` for `BRIDGE_FORGET_S` since; `bridge`, `offline` or
@@ -47,6 +52,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -138,6 +144,8 @@ class Mirror:
         self.hass = hass
         self.boxes: dict[str, Box] = {}
         self._starting: set[str] = set()
+        #: The MQTT entries whose state the mirror follows (a reload re-subscribes), by entry id.
+        self._watched: dict[str, Any] = {}
 
     # --- reads -----------------------------------------------------------------------------------------------------
 
@@ -333,6 +341,13 @@ class Mirror:
             return
         box = Box(device_id=parts[1])
         self.boxes[entity_id] = box
+        self._watch_mqtt()
+        await self._async_follow(box)
+
+    async def _async_follow(self, box: Box) -> None:
+        """Subscribe to the box's discovery configs (which find its base topics: `_agree`)."""
+        from homeassistant.components import mqtt  # noqa: PLC0415 - only where an Emaldo box is read
+
         prefix = _discovery_prefix(self.hass)
 
         @callback
@@ -441,11 +456,47 @@ class Mirror:
             box.default = table.default_code(_text(message.payload))
         box.default_at = _clock()
 
-    def release(self) -> None:
-        """Every subscription ended (the integration unloads)."""
+    # --- the MQTT entry's reloads ---------------------------------------------------------------------------------------
+
+    def _watch_mqtt(self) -> None:
+        for entry in self.hass.config_entries.async_entries("mqtt"):
+            if entry.entry_id not in self._watched:
+                self._watched[entry.entry_id] = entry.async_on_state_change(self._state_watcher(entry))
+
+    def _state_watcher(self, entry: ConfigEntry) -> Any:
+        @callback
+        def changed() -> None:
+            if entry.state is ConfigEntryState.LOADED:
+                self.hass.async_create_background_task(self._async_resubscribe(), "spotnav emaldo mqtt resubscribe")
+            else:
+                # Unloading (or failed): its client and every subscription made through it go.
+                self._drop_subscriptions()
+
+        return changed
+
+    def _drop_subscriptions(self) -> None:
         for box in self.boxes.values():
             for unsub in (*box.discovery_unsubs, *box.base_unsubs):
-                unsub()
+                _unsubscribe(unsub)
+            box.discovery_unsubs, box.base_unsubs = [], []
+
+    async def _async_resubscribe(self) -> None:
+        """The MQTT entry is loaded again: every box followed as before, its memory kept."""
+        self._drop_subscriptions()
+        for entity_id, box in list(self.boxes.items()):
+            try:
+                await self._async_follow(box)
+                if box.base is not None:
+                    await self._async_subscribe_base(box, box.base)
+            except Exception as err:  # noqa: BLE001 - no topics: the box reads nothing and nothing is written
+                _LOGGER.warning("SpotNav: the Emaldo box behind %s could not be followed again: %s", entity_id, err)
+
+    def release(self) -> None:
+        """Every subscription and watch ended (SpotNav's last site unloads)."""
+        self._drop_subscriptions()
+        for unwatch in self._watched.values():
+            _unsubscribe(unwatch)
+        self._watched.clear()
         self.boxes.clear()
         self._starting.clear()
 
@@ -470,6 +521,14 @@ def _own(box: Box, fresh: dict[str, Any]) -> Sent | None:
         if sent.until == until and sent.slots == shown:
             return sent
     return None
+
+
+def _unsubscribe(unsub: Any) -> None:
+    """End one subscription or watch; one whose client is already gone (a reloaded MQTT entry's) is ended already."""
+    try:
+        unsub()
+    except (KeyError, ValueError):
+        pass
 
 
 def _discovery_prefix(hass: HomeAssistant) -> str:
@@ -520,6 +579,14 @@ def _base_of(payload: Any, key: str, suffix: str) -> str | None:
         return None
     base = topic[: -len(suffix)]
     return None if any(char in base for char in "#+") else base
+
+
+def release(hass: HomeAssistant) -> None:
+    """End this Home Assistant's mirror (SpotNav's last site unloads); the next read starts a new one."""
+    found = hass.data.pop(_DATA, None)
+    if isinstance(found, Mirror):
+        found.release()
+        table.set_reader(None)
 
 
 def mirror(hass: HomeAssistant) -> Mirror:
