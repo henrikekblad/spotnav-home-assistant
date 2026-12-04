@@ -238,10 +238,10 @@ integration (level and power, and what each states of its size and floor: see
 battery plan can run in shadow. It has no control for them and writes nothing to them. Both are read from the
 integration's source and not yet tested on a battery: [tell us](supported.md) how yours reads.
 
-## Emaldo (read only)
+## Emaldo
 
-**Read only: Emaldo.** SpotNav reads an Emaldo battery (Power Core, Power Store) these ways, and writes nothing to it on
-any of them:
+**Emaldo: read only through its cloud, controlled through Local control for Emaldo.** SpotNav reads an Emaldo battery
+(Power Core, Power Store) these ways:
 
 - **Through Emaldo's cloud**, with the HACS integration ha-emaldo (wertigpar/ha-emaldo) and your Emaldo login. SpotNav
   reads the level and the battery power; the size, the ratings and the round trip are learnt, as the integration
@@ -252,10 +252,36 @@ any of them:
   community project for a Power Core, for people who run servers): you run Emaldo's cloud endpoints yourself, and the
   project points the ha-emaldo integration above at them. It needs your own unit's identity, captured while Emaldo's
   servers still answer. SpotNav reads the battery through ha-emaldo as above; not tried on a unit with SpotNav.
-- **Locally, through emaldo-local** (johanneswilm/emaldo-local), a community driver on the unit's own module that
-  publishes to Home Assistant over MQTT. Its author calls it untested. SpotNav reads the level and the battery power
-  of the driver's device only; the rest is learnt. While the driver's own policy runs (optimize, charge, discharge or
-  idle) the battery is the driver's; in its hands-off mode (auto) it is free.
+- **Locally, through Local control for Emaldo** (formerly emaldo-local; johanneswilm/local-control-for-emaldo),
+  community firmware on the unit's own module that publishes to Home Assistant over MQTT. SpotNav reads the level,
+  the battery power and the box's charge and discharge power of the driver's device; the rest is learnt. While the
+  driver's own policy runs (optimize, charge, discharge or idle) the battery is the driver's; in auto it is free.
+
+**Control through Local control for Emaldo** (mapped, never run on a box: a hardware test and a control code first).
+SpotNav writes the box's override table with Home Assistant's `mqtt.publish`, to the command topic the box's own
+discovery names. It needs:
+
+- the driver role, version 0.5.5 or later (the device's software version), with its writes on (not read-only), and
+  no bridge role publishing on the same MQTT prefix;
+- the work mode (the Optimizer) at auto;
+- your own **daily table that covers the house**: 96 slots of 101, repeating. That is the box's normal under SpotNav
+  (it covers the house and stores the sun) and what every hand-back writes back. Set it once in Home Assistant
+  (Developer tools, Actions, `mqtt.publish`), with the topic `<your prefix>/cmd/set_override` (by default
+  `emaldo/powercore/cmd/set_override`) and the payload `{"slots": [101, 101, ...], "repeat": true}` with 101 written
+  96 times. On a firmware that publishes the setting `override_default` (what an empty table runs), that setting at
+  101 with an empty table does the same, and the hand-back is then a clear of SpotNav's table. SpotNav starts nothing
+  over any other table: someone else's schedule is never written over;
+- Max charge power and Max discharge power set on the box: a grid charge runs at the box's charge power, a sale at its
+  discharge power. SpotNav cannot set them, and refuses a grid charge whose power does not fit under the fuse cap
+  (counted on one phase).
+
+A hold (the idle slot), a grid charge (a charge slot) and a sale (a discharge slot) are one-shot tables: the action
+runs from the quarter now to a quarter boundary at least three minutes before the table's deadline, 30 minutes after
+it was sent; the box then drives the battery at 0 W and clears the table at the deadline. SpotNav sends the table again
+every five minutes while the action runs, so with Home Assistant down the action ends within 27 minutes. A write counts
+only when the box answered it ok and published the table back. The box's quarter must be Home Assistant's: a box
+whose clock or time zone differs is not controlled. The hardware test times the deadline on your box (about 30 minutes
+of its 50), and the sale has its own step.
 
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.

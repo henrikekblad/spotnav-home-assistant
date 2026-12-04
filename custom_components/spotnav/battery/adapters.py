@@ -399,22 +399,23 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `balancing_state` (FCR-N, FCR-D, mFRR, Emaldo's grid services) changes with every activation, so none of them is a
   mode here. `grid_power` (+ import) and `dual_power` (the house load) exist, but without a DC-side battery reading
   no conversion loss is learnt from them, so they are not mapped.
-* Emaldo through the community local driver emaldo-local (johanneswilm/emaldo-local `abfff0a`, GPL-3, "untested", read
-  2026-11-28), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
-  (`app/src/discovery.rs`): read only. Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
-  Emaldo is read (the driver's is "Emaldo (community Rust driver)"). Unique id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`
+* Emaldo through the community firmware Local control for Emaldo (formerly emaldo-local;
+  johanneswilm/local-control-for-emaldo, GPL-3; first read at `abfff0a` 2026-11-28, again at v0.6.0 `922c4fa`
+  2026-12-04), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
+  (`app/src/discovery.rs`). Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
+  Emaldo is read (the driver's is "Emaldo (community Rust driver)", unchanged by the rename). Unique id
+  `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`
   by default and the person's to change (bumped, `emaldo-local2`, to register the device again), so every key is
   anchored after the second colon and the prefix must begin `emaldo`: an unrelated prefix is not read, as a foreign
   device's `auto` there would read as free. The level is `battery_soc`
-  (%). The battery's power is `battery_power` (W), charge-positive ("+ = charging", `telemetry.rs` `BatteryState`;
-  "+ charge / - discharge", `web.rs`; the driver's own house load is PV plus grid less it), read from a register whose
-  names the driver itself calls provisional: sign unverified on hardware. No size, rating, floor, firmware or counter
-  is an entity, so they are learnt; `battery_temp` is one temperature, not the cells' average. The mode is the
-  "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves the hardware alone, `idle`, `charge`,
-  `discharge` and `optimize`, its own price planner, are setpoints the driver writes; `watchdog` and a warming-up text
-  are its own states), free only in `auto`. It is published only once the engine has run, so without it the mode is
-  unknown. Whether the driver's writes are on (`writes_enabled`) is an attribute only, so a dry run reads as its mode.
-  Override slots that it writes in `auto` too cannot be seen.
+  (%). The battery's power is `battery_power` (W, + charging, `telemetry.rs`). No size, rating, floor or counter is
+  an entity, so they are learnt; the device carries `sw_version` from 0.5.2. The whole bank's charge and discharge
+  limits (`charge_limit`, `discharge_limit`, numbers in W, read from 0.5.5) are the box's own rate each way, read
+  as the inverter's limits. The mode is the "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves
+  the hardware to the override table, `idle`, `charge`, `discharge` and `optimize`, its own price planner, are
+  setpoints the driver writes), free only in `auto`. It is published only once the engine has run, so without it the
+  mode is unknown. Control (driver 0.5.5 or later) is `commands.EMALDO_LOCAL_CONTROL`, by the override table
+  (`emaldo_table.py`, `emaldo_mqtt.py`).
 
 * Pixii Home (the PowerShaper behind a Pixii gateway), `pixiihome_controller` (lemehavit/pixiihome-controller-hacs
   `655328c`, 0.5.36, beta, local MQTT and the gateway's HTTPS scheduler, read 2026-11-28): read only. Unique id
@@ -1728,19 +1729,21 @@ EMALDO: Final = Adapter(
 
 
 def _emaldo_local(key: str, *domains: str) -> Match:
-    """emaldo-local's MQTT discovery id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local` or the person's
+    """Local control for Emaldo's MQTT discovery id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local` or the person's
     variant of it (`emaldo-local2`): another MQTT device's id of the same shape is never read."""
     return Match(domains or ("sensor",), re.compile(rf"^emaldo[^:]*:[^:]+:{re.escape(key)}$"))
 
 
-#: Emaldo through the community driver emaldo-local over MQTT discovery (see the module): read only. `mqtt` is shared,
-#: so only the driver's device is read.
+#: Emaldo through the community firmware Local control for Emaldo over MQTT discovery (see the module). `mqtt` is
+#: shared, so only the driver's device is read.
 EMALDO_LOCAL: Final = Adapter(
     brand="emaldo_local",
-    label="Emaldo (emaldo-local)",
+    label="Emaldo (Local control for Emaldo)",
     platforms=("mqtt",),
     manufacturer="emaldo",
     facts={"soc": _emaldo_local("battery_soc")},
+    charge_limits=(_emaldo_local("charge_limit", "number"),),
+    discharge_limits=(_emaldo_local("discharge_limit", "number"),),
     modes=(
         # `auto` leaves the hardware alone; every other policy mode is a setpoint the driver writes.
         ModeRule(_emaldo_local("optimizer"), frozenset({"auto"}), "driver policy"),

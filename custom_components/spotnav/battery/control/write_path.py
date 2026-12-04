@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..commands import service_call
+from ..emaldo_mqtt import publish_call
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
 from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
@@ -215,12 +216,16 @@ class WritePath:
         op = resolved
         domain, service = op.method, "no call"
         try:
-            domain, service, data = service_call(
-                op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
-                services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
-                duration=role.lease, power_field=role.power_field,
-                duration_field=role.duration_field,
-            )
+            if role.method == "publish":
+                # An Emaldo box's table, published to its own command topic (`emaldo_mqtt.py`).
+                domain, service, data = publish_call(self.hass, op.entity_id, op.value)
+            else:
+                domain, service, data = service_call(
+                    op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
+                    services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
+                    duration=role.lease, power_field=role.power_field,
+                    duration_field=role.duration_field,
+                )
             await _async_service(self.hass, domain, service, data)
         except Exception as err:  # noqa: BLE001 - any error (a Modbus library's too, a call given up on) is a write
             # not taken; the state must still be stored and a stop or unload must still hand back.

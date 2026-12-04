@@ -128,8 +128,8 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "integration's statement, not yet confirmed on a unit.",
     ("battery", "emaldo"): "Read from Emaldo's cloud (the integration polls a relay every few seconds). Which way "
     "the power counts is the integration's statement, not yet confirmed on a unit.",
-    ("battery", "mqtt/emaldo"): "emaldo-local is a community driver on the unit itself, in place of Emaldo's software or "
-    "beside it; its author calls it untested, and which way the power counts is not yet confirmed on a unit.",
+    ("battery", "mqtt/emaldo"): "Local control for Emaldo (formerly emaldo-local) is community firmware on the unit "
+    "itself, in place of Emaldo's software or beside it; which way the power counts is not yet confirmed on a unit.",
     ("meter", "edl21"): "Home Assistant writes each telegram that differs from the last, which on some meters is "
     "several times a second. Some readers time out with no meter data since Home Assistant 2026.10.4.",
 }
@@ -1115,14 +1115,16 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration's energy counters start again every day.",
     ),
     Overview(
-        "Emaldo (emaldo-local)",
-        "emaldo-local, a community driver on the unit (johanneswilm/emaldo-local), local over MQTT discovery; "
-        "untested by its author",
+        "Emaldo (Local control for Emaldo)",
+        "Local control for Emaldo (formerly emaldo-local), community firmware on the unit "
+        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 or later",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
-        control="Not mapped: read only. The driver takes commands over MQTT; control waits for a tester who runs it",
-        note="Only the level and the battery power are read; the size and the ratings are learnt. While the driver's "
-        "own policy runs (optimize, charge, discharge, idle) the battery is the driver's, not SpotNav's.",
+        note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "
+        "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs mode auto, the driver's writes "
+        "on and a box that covers the house by itself (your own daily table, or `override_default` 101 where the firmware has it). The grid charge runs at "
+        "the box's own charge power, refused when it does not fit under the fuse cap. Sale only after its own "
+        "hardware-test step passed.",
     ),
     Overview(
         "Pixii (Pixii Home)",

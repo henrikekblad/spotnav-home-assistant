@@ -29,7 +29,7 @@ from homeassistant.helpers import entity_registry as er
 
 from ..const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 from .adapters import ADAPTERS, Adapter, Match, _goodwe, _key, _tesla
-from .adapters import _fronius, _package
+from .adapters import _emaldo_local, _fronius, _package
 from .commands import FOXESS_FORCE_ENABLED
 from .facts import BatteryFacts
 
@@ -207,12 +207,14 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("select", "uid_ems_mode"),
         ("select", "uid_battery_forced_charge_discharge"),
     ),
+    # Local control for Emaldo: the table is written over MQTT; the Optimizer sensor anchors its roles.
+    "emaldo_local": (("sensor", "optimizer"),),
 }
 
 #: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`, `_package`);
 #: `_key` for the rest.
 _BUILDERS: Final[Mapping[str, Callable[..., Match]]] = {
-    "goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius, "sungrow": _package,
+    "goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius, "sungrow": _package, "emaldo_local": _emaldo_local,
 }
 
 #: The reasons an entity is disabled that a person's confirm may lift (not the config entry's or Home Assistant's).

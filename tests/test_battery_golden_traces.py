@@ -29,6 +29,7 @@ from custom_components.spotnav.battery.commands import (
     CONTROLS,
     DEYE_CONTROL,
     ECOFLOW_CONTROL,
+    EMALDO_LOCAL_CONTROL,
     EXPORT_CONTROLS,
     FERROAMP_CONTROL,
     FOXESS_CONTROL,
@@ -59,6 +60,7 @@ from custom_components.spotnav.battery.monitor import Monitor
 from tests import (
     test_battery_deye_control as deye,
     test_battery_ecoflow as ecoflow,
+    test_battery_emaldo_control as emaldo,
     test_battery_export_brands as export_brands,
     test_battery_foxess as foxess,
     test_battery_fronius_control as fronius,
@@ -168,6 +170,7 @@ RIGS: tuple[Rig, ...] = (
     Rig("foxess", FOXESS_CONTROL, foxess._inverter),
     Rig("marstek", MARSTEK_CONTROL, lambda: marstek._plant()[1]),
     Rig("sungrow", SUNGROW_CONTROL, lambda: sungrow._plant()[1]),
+    Rig("emaldo_local", EMALDO_LOCAL_CONTROL, lambda: emaldo._plant()[1]),
     Rig("solinteg", SOLINTEG_CONTROL, lambda: solinteg._plant()[1], _solinteg_look, follows=False),
     Rig(
         "solinteg_phased", SOLINTEG_CONTROL, lambda: solinteg._plant(solinteg.PHASED)[1], _solinteg_look,

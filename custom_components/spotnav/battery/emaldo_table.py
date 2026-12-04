@@ -1,0 +1,255 @@
+"""An Emaldo Power Core's override table under the community firmware "Local control for Emaldo" (formerly
+emaldo-local, johanneswilm/local-control-for-emaldo, driver role 0.5.5 or later): what SpotNav writes to it and how a
+published table reads back (pure; the MQTT side is `emaldo_mqtt.py`, the recipe `commands.EMALDO_LOCAL_CONTROL`).
+
+Read at v0.6.0 (`922c4fa`, 2026-12-04; `app/src/commands.rs`, `policy.rs`, `discovery.rs`, `main.rs`):
+
+* `<base>/cmd/set_override` takes `{"slots": [96 bytes], "repeat": bool, "until": <unix s>}`; `until` only for a
+  one-shot table; `{"slots": []}` clears. A slot is a local quarter of the box's day (`localtime_r`, as Home
+  Assistant's local time, DST days included): `0x80` no override (in `auto` with a table: setpoint 0 W), `0x00` idle,
+  `1..=100` charge to N % at the box's `charge_limit_w` (stopped at its `override_high`), `101` cover the house,
+  `0x81..=0xFF` discharge to (256 - N) % at its `discharge_limit_w` (the box's reserve clamps).
+* `<base>/policy/override` (republished on every telemetry change, not retained): `{slots, repeat, until, high, low}`.
+* `<base>/resp/set_override` (qos 1, not retained): `{"ok": true, ...}` or `{"ok": false, "error": ...}`.
+* `<base>/role` (retained) `driver` or `bridge`; `<base>/status` (retained) `online`, last will `offline`.
+
+**The one-shot deadline does not write 0 W** (`policy.rs`: at `until` the table is cleared, and `auto` with an empty
+table writes nothing, so the inverter keeps the last setpoint). SpotNav's table therefore ends its action at a quarter
+boundary at least `TAIL_S` before `until`: the quarters after it are `0x80`, which the box drives at 0 W (written and
+verified each tick) before the clear, so the setpoint latched after the clear is 0 W (`one_shot`).
+
+The values a table reads as (`decode`): `cover_daily` (the person's own daily table of 96 x 101, the box's normal under
+SpotNav), `hold`, `charge`, `sale` (SpotNav's one-shot tables), `clear` (empty, or a one-shot past its `until`: the
+lease's fallback) and `other` (anything else: another writer's table, never written over).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Mapping
+from datetime import datetime, tzinfo
+from typing import Any, Final
+
+from .integration_versions import below
+
+#: The firmware's own slot bytes.
+NEUTRAL: Final = 0x80
+COVER: Final = 101
+SLOTS: Final = 96
+QUARTER_S: Final = 900
+
+#: The values the override role reads and is written.
+COVER_DAILY: Final = "cover_daily"
+HOLD: Final = "hold"
+CHARGE: Final = "charge"
+SALE: Final = "sale"
+CLEAR: Final = "clear"
+OTHER: Final = "other"
+#: SpotNav's one-shot values and the byte each runs: idle, charge to 100 %, discharge to 1 % (the box's reserve
+#: clamps). The box's own limits set the power.
+RUN_BYTES: Final[Mapping[str, int]] = {HOLD: 0x00, CHARGE: 100, SALE: 0xFF}
+_BYTE_VALUES: Final = {byte: value for value, byte in RUN_BYTES.items()}
+
+#: A one-shot table's lease (s): `until` is the write plus this.
+LEASE_S: Final = 1800
+#: The action stops at the last quarter boundary at least this long (s) before `until`: the box writes 0 W in the
+#: neutral quarters after it before the clear (its loop ticks every 5 s and retries an unverified write every ~10 s).
+TAIL_S: Final = 180
+#: How often SpotNav renews its table (s): every renewal leaves the action at least `LEASE_S - TAIL_S - QUARTER_S`
+#: (12 min) ahead.
+RENEW_S: Final = 300
+#: The longest run of quarters a SpotNav table holds (the write's quarter and the next one).
+MAX_RUN: Final = 2
+#: The first driver release with the read-back, the reply and the absolute deadline (issue #4).
+MIN_VERSION: Final = "0.5.5"
+#: How near a quarter boundary (s) the box's quarter may be the one before or after HA's.
+CLOCK_SLACK_S: Final = 60
+
+#: The guard readings of the mirrored sensor roles (`commands.EMALDO_LOCAL_CONTROL`).
+DRIVER: Final = "driver"
+OK: Final = "ok"
+ON: Final = "on"
+
+
+def quarter_start(ts: float) -> int:
+    """The start (unix s) of the quarter `ts` is in: local quarters fall on whole 15 minutes of UTC in every zone."""
+    return int(math.floor(ts / QUARTER_S)) * QUARTER_S
+
+
+def slot_index(ts: float, tz: tzinfo) -> int:
+    """The table slot of the local quarter `ts` is in, as the box finds it (`localtime_r`)."""
+    local = datetime.fromtimestamp(ts, tz)
+    return (local.hour * 60 + local.minute) // 15
+
+
+def one_shot(value: str, now_ts: float, tz: tzinfo) -> dict[str, Any]:
+    """SpotNav's one-shot table for `value` written at `now_ts`: the run's byte from the quarter now up to the last
+    quarter boundary at least `TAIL_S` before `until`, every other slot neutral; `until` is `now_ts + LEASE_S`."""
+    byte = RUN_BYTES[value]
+    until = int(now_ts) + LEASE_S
+    end = quarter_start(until - TAIL_S)
+    slots = [NEUTRAL] * SLOTS
+    start = quarter_start(now_ts)
+    while start < end:
+        slots[slot_index(start, tz)] = byte
+        start += QUARTER_S
+    return {"slots": slots, "repeat": False, "until": until}
+
+
+def payload(value: str, now_ts: float, tz: tzinfo, request_id: str | None = None) -> dict[str, Any]:
+    """The `set_override` payload for a value: the daily cover table (the box's normal, written by a hand-back), an
+    empty clear (the hand-back of a box whose `override_default` covers the house), or one of SpotNav's one-shot
+    tables. Never `high` or `low` (the person's). `request_id` goes in as `id`: 0.5.5 to 0.6.0 read only the fields
+    they know (`commands.rs`, `args["slots"]` and the like, no unknown-field check), so it is ignored there, and a
+    firmware that echoes it in its reply lets the reply be matched to this command."""
+    if value == COVER_DAILY:
+        body: dict[str, Any] = {"slots": [COVER] * SLOTS, "repeat": True}
+    elif value == CLEAR:
+        body = {"slots": []}
+    elif value in RUN_BYTES:
+        body = one_shot(value, now_ts, tz)
+    else:
+        raise ValueError(f"no table for {value!r}")
+    if request_id is not None:
+        body["id"] = request_id
+    return body
+
+
+def _slots(raw: Any) -> list[int] | None:
+    if not isinstance(raw, list) or any(isinstance(item, bool) or not isinstance(item, int) for item in raw):
+        return None
+    if any(not 0 <= item <= 255 for item in raw):
+        return None
+    return list(raw)
+
+
+def _run(slots: list[int]) -> tuple[int, int] | None:
+    """The byte and length of the table's one run of non-neutral slots (cyclic: it may wrap midnight), `None` when the
+    non-neutral slots are not one run of one byte."""
+    marked = [index for index, byte in enumerate(slots) if byte != NEUTRAL]
+    if not marked or len({slots[index] for index in marked}) != 1:
+        return None
+    starts = [index for index in marked if slots[(index - 1) % len(slots)] == NEUTRAL]
+    if len(starts) != 1:
+        return None
+    return slots[marked[0]], len(marked)
+
+
+def decode(table: Mapping[str, Any] | None, now_ts: float) -> str | None:
+    """A published table (`policy/override`) as the override role reads it; `None` when it is not one."""
+    if not isinstance(table, Mapping):
+        return None
+    slots = _slots(table.get("slots"))
+    if slots is None:
+        return None
+    if not slots:
+        return CLEAR
+    if len(slots) != SLOTS:
+        return OTHER
+    repeat = table.get("repeat")
+    if repeat is True:
+        return COVER_DAILY if all(byte == COVER for byte in slots) else OTHER
+    if repeat is not False:
+        return None
+    until = table.get("until")
+    if isinstance(until, bool) or not isinstance(until, int) or until <= 0:
+        return OTHER
+    if until <= now_ts:
+        # Past its deadline: the box clears it on its next tick (the lease's fallback).
+        return CLEAR
+    run = _run(slots)
+    if run is None or run[1] > MAX_RUN:
+        return OTHER
+    return _BYTE_VALUES.get(run[0], OTHER)
+
+
+_REASON_SLOT: Final = re.compile(r"slot\[(\d+)\]=0x([0-9a-fA-F]{1,2})")
+
+
+def reason_slot(reason: Any) -> tuple[int, int] | None:
+    """The box's own quarter index and that slot's byte from the Optimizer's `reason` (`mode=..; slot[i]=0x..;`),
+    present in `auto` with a table; `None` without."""
+    if not isinstance(reason, str):
+        return None
+    match = _REASON_SLOT.search(reason)
+    return None if match is None else (int(match.group(1)), int(match.group(2), 16))
+
+
+def clock_agrees(reason: Any, table: Mapping[str, Any] | None, now_ts: float, tz: tzinfo) -> bool:
+    """Whether the box's quarter (from `reason`) is HA's quarter now, the one before or after only within
+    `CLOCK_SLACK_S` of a boundary, and the byte it applies is its published table's at that index. An empty table
+    shows no quarter (`reason` has no slot then): nothing to compare, so it agrees; the first table SpotNav writes
+    shows it, and a running action whose quarter disagrees is handed back (the guard is an `action_requires`)."""
+    found = reason_slot(reason)
+    slots = _slots(None if table is None else table.get("slots"))
+    if slots == []:
+        return True
+    if found is None or not slots or len(slots) != SLOTS:
+        return False
+    index, byte = found
+    if not 0 <= index < SLOTS or slots[index] != byte:
+        return False
+    allowed = {slot_index(now_ts, tz)}
+    if now_ts - quarter_start(now_ts) <= CLOCK_SLACK_S:
+        allowed.add(slot_index(now_ts - CLOCK_SLACK_S, tz))
+    if quarter_start(now_ts) + QUARTER_S - now_ts <= CLOCK_SLACK_S:
+        allowed.add(slot_index(now_ts + CLOCK_SLACK_S, tz))
+    return index in allowed
+
+
+def version_ok(sw_version: Any) -> bool:
+    """Whether the driver's version is `MIN_VERSION` or later; an unreadable one is not (fail closed)."""
+    if not isinstance(sw_version, str) or not sw_version.strip():
+        return False
+    return below(sw_version.strip(), MIN_VERSION) is False
+
+
+def default_code(raw: Any) -> int | None:
+    """The box's `override_default` (`<base>/policy/override_default`, asked of the author; not in 0.6.0): what an
+    empty table or a 0x80 slot runs, 0x80 idle (today's behaviour) or 101 cover the house. A number, or its text in
+    decimal or `0x` hex; `None` for anything else."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if 0 <= raw <= 255 else None
+    if isinstance(raw, str):
+        text = raw.strip().lower()
+        try:
+            value = int(text, 16) if text.startswith("0x") else int(text)
+        except ValueError:
+            return None
+        return value if 0 <= value <= 255 else None
+    return None
+
+
+def baseline(table: Mapping[str, Any] | None, default: int | None, now_ts: float) -> bool:
+    """Whether the box, as found, covers the house by itself: its own daily table of 96 x 101, or an empty table on a
+    box whose `override_default` is 101 (absent: today's firmware, where an empty table idles)."""
+    value = decode(table, now_ts)
+    if value == COVER_DAILY:
+        return True
+    slots = _slots(None if table is None else table.get("slots"))
+    return value == CLEAR and slots == [] and default == COVER
+
+
+# --- the mirror's hook: Home Assistant's side (`emaldo_mqtt.py`) registers it ----------------------------------------
+
+_READER: list[Callable[[str, str], str | None]] = []
+
+
+def set_reader(reader: Callable[[str, str], str | None] | None) -> None:
+    """Install (or remove) the reader of mirrored values (`emaldo_mqtt.Mirror.read`)."""
+    _READER.clear()
+    if reader is not None:
+        _READER.append(reader)
+
+
+def mirrored(entity_id: str | None, key: str) -> str | None:
+    """A mirrored role's reading (`commands.Role.mirror`): `None` (no reading) without a reader or an entity."""
+    if entity_id is None or not _READER:
+        return None
+    try:
+        return _READER[0](entity_id, key)
+    except Exception:  # noqa: BLE001 - a broken mirror is no reading, never a value
+        return None

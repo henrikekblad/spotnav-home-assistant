@@ -599,8 +599,8 @@ def test_the_sale_opens_only_on_its_own_step_and_other_brands_are_unchanged() ->
     # Every other brand: as before, the house step opens it, and no sale step is ever run or waited for.
     assert "export_discharge" in allowed_actions(report(**base), options)
     for control in CONTROLS:
-        assert ("sale" in supported_modes(control)) == (control.brand in ("sungrow", "fronius")), control.brand
-        assert control.sale_step == (control.brand in ("sungrow", "fronius")), control.brand
+        assert ("sale" in supported_modes(control)) == (control.brand in ("sungrow", "fronius", "emaldo_local")), control.brand
+        assert control.sale_step == (control.brand in ("sungrow", "fronius", "emaldo_local")), control.brand
     assert "sale" not in supported_modes(SOLIS_CONTROL) and SOLIS_CONTROL.supports("export_discharge")
 
 

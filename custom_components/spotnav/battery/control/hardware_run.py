@@ -176,7 +176,8 @@ class HardwareRun:
         window = expiry.window_s
         if (
             base.hardware_test_first and base.brand not in GATED_AFTER_RUNNING
-            and hold is not None and not base.slow and not base.fixed_charge
+            # A fixed rate (Emaldo's box) is no bar: the step holds, which charges nothing; a slow control (Tesla) is.
+            and hold is not None and not base.slow
             and expiry.kind in ("device_deadman", "device_lease") and expiry.renewer == "spotnav"
             and window is not None and window > 0
             and set(expiry.renewed_roles) <= {want.role for want in hold(0.0, int(window))}
