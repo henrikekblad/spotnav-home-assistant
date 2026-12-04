@@ -314,7 +314,8 @@ The entity keys, options and services below were checked against each integratio
     off from two's complement; and its ESS mode select names Hub4Mode's values 1 and 2 `SELF_CONSUMPTION` and
     `KEEP_CHARGED`. It has no entity for the maximum charge power.
 * **FoxESS**, `foxess_modbus`, nathanmarlor/foxess_modbus `94252f0` (read 2026-11-20, 2026-11-24 and 2026-12-03,
-  `plans/v3_foxess.md`, `plans/foxess_force_build.md`). **Never run on a device.** Numbers `max_charge_current` and
+  `plans/v3_foxess.md`, `plans/foxess_force_build.md`). **Never run on a device.** The grid charge and sale below
+  are held back to 3.1.0b2 (`FOXESS_FORCE_ENABLED`): until then `FOXESS_LIMITS_CONTROL`, limits only, runs. Numbers `max_charge_current` and
   `max_discharge_current` (A, 0-50, step 0.1; holding 41007/41008 on H1, KH and H3, 46607/46608 on H3-Pro,
   H3-Smart, EVO and 1KOMMA5's `1K5-HI`, `entities/entity_descriptions.py` `_configuration_entities`; a sensor of the
   same key exists beside each and is not a role), and the select `work_mode` (41000 / 49203: "Self Use",
@@ -2575,6 +2576,10 @@ FERROAMP_CONTROL: Final = BrandControl(
 
 # --- FoxESS (see the module) ---------------------------------------------------------------------------------------
 
+#: Held back to 3.1.0b2: the grid charge in Back-up and the sale through Force Discharge (`FOXESS_FORCE_CONTROL`) are
+#: unreachable while this is `False`; FoxESS runs `FOXESS_LIMITS_CONTROL`, the 3.0.0 recipe (limits only, revision 1).
+FOXESS_FORCE_ENABLED: Final = False
+
 #: The work mode select's options SpotNav writes (`foxess_modbus`'s `work_mode`): the owner's mode it takes the plant
 #: in and hands it back to, the mode a grid charge runs in (a plain register write, read back as polled), and the
 #: integration's remote control option a sale runs in (its manager renews it; the select shows it from the manager).
@@ -2637,7 +2642,7 @@ def _fx_sale(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
     )
 
 
-FOXESS_CONTROL: Final = BrandControl(
+FOXESS_FORCE_CONTROL: Final = BrandControl(
     brand="foxess",
     adapter=FOXESS,
     roles=(_FX_MODE, _FX_DISCHARGE, _FX_CHARGE, _FX_SALE_POWER, _FX_VOLTS, _FX_VOLTS_BMS, _FX_VOLTS_1, _FX_VOLTS_2),
@@ -2689,6 +2694,35 @@ FOXESS_CONTROL: Final = BrandControl(
     " current at the rate (what stays if Home Assistant stops); sale by the integration's Force Discharge with the"
     " max discharge current at the rate. Never run on a device; writes only after a passed hardware test.",
 )
+
+# The 3.0.0 recipe, run while the force is held back (`FOXESS_FORCE_ENABLED`): the battery's own current limits (A,
+# holding registers written at once; read back as polled), restored as found.
+_FX_DISCHARGE_LIMIT = Role("discharge_current", "number", _key("max_discharge_current", "number"), step=0.1)
+_FX_CHARGE_LIMIT = Role("charge_current", "number", _key("max_charge_current", "number"), step=0.1)
+
+FOXESS_LIMITS_CONTROL: Final = BrandControl(
+    brand="foxess",
+    adapter=FOXESS,
+    roles=(_FX_DISCHARGE_LIMIT, _FX_CHARGE_LIMIT),
+    states={
+        # The battery covers nothing; a sun surplus is still stored (not an idle hold).
+        ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
+        # It covers the house and stores nothing (a sun surplus is exported).
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
+        # No grid charge and no sale while the force is held back (`FOXESS_FORCE_ENABLED`).
+    },
+    enter_order=("discharge_current", "charge_current"),
+    restore_order=("discharge_current", "charge_current"),
+    # A hold's peak cover gives the discharge current back.
+    peak_first={ACTION_HOLD: ("discharge_current",)},
+    # Lower limits never add import, so nothing needs to end by itself (`NO_EXPIRY`, the default).
+    hardware_test_first=True,
+    note="Limits only: the battery's max discharge current at 0 to hold, its max charge current at 0 to cover the"
+    " house without storing. No grid charge or sale yet. Never run on a device; writes only after a passed hardware"
+    " test.",
+)
+#: The FoxESS recipe this release runs (see `FOXESS_FORCE_ENABLED`).
+FOXESS_CONTROL: Final = FOXESS_FORCE_CONTROL if FOXESS_FORCE_ENABLED else FOXESS_LIMITS_CONTROL
 
 # --- EcoFlow PowerOcean (see the module) ---------------------------------------------------------------------------
 

@@ -30,9 +30,23 @@ from homeassistant.helpers import entity_registry as er
 from ..const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 from .adapters import ADAPTERS, Adapter, Match, _goodwe, _key, _tesla
 from .adapters import _fronius, _package
+from .commands import FOXESS_FORCE_ENABLED
 from .facts import BatteryFacts
 
 _LOGGER = logging.getLogger(__name__)
+
+#: FoxESS's keys for the 3.0.0 recipe (`commands.FOXESS_LIMITS_CONTROL`) and for the held-back force
+#: (`commands.FOXESS_FORCE_CONTROL`).
+FOXESS_LIMITS_KEYS: Final = (("number", "max_discharge_current"), ("number", "max_charge_current"))
+FOXESS_FORCE_KEYS: Final = (
+    ("select", "work_mode"),
+    *FOXESS_LIMITS_KEYS,
+    ("number", "force_discharge_power"),
+    ("sensor", "invbatvolt"),
+    ("sensor", "batvolt"),
+    ("sensor", "invbatvolt_1"),
+    ("sensor", "invbatvolt_2"),
+)
 
 #: Per brand, the entities the control needs enabled: `(domain, key)`.
 ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
@@ -80,19 +94,10 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("select", "remotecontrol_power_control"),
         ("button", "remotecontrol_trigger"),
     ),
-    # FoxESS (`foxess_modbus`): the work mode, the battery's current limits and the Force Discharge power, enabled by
-    # default.
-    "foxess": (
-        ("select", "work_mode"),
-        ("number", "max_discharge_current"),
-        ("number", "max_charge_current"),
-        ("number", "force_discharge_power"),
-        # The battery's voltage per input, read for the currents worked out from a power.
-        ("sensor", "invbatvolt"),
-        ("sensor", "batvolt"),
-        ("sensor", "invbatvolt_1"),
-        ("sensor", "invbatvolt_2"),
-    ),
+    # FoxESS (`foxess_modbus`), enabled by default: the battery's current limits; with the force
+    # (`commands.FOXESS_FORCE_ENABLED`, held back to 3.1.0b2) also the work mode, the Force Discharge power and the
+    # battery's voltage per input, read for the currents worked out from a power.
+    "foxess": FOXESS_FORCE_KEYS if FOXESS_FORCE_ENABLED else FOXESS_LIMITS_KEYS,
     # Deye / Sunsynk: the battery's current limits, `solarman`'s numbers and kellerza's add-on's (published only once
     # the add-on's "advanced" or "battery" sensor group is listed).
     "deye": (

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.battery.adapters import adapter_for
-from custom_components.spotnav.battery.commands import control_for
+from custom_components.spotnav.battery.commands import FOXESS_FORCE_CONTROL, FOXESS_LIMITS_CONTROL, control_for
 from custom_components.spotnav.battery.plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -295,18 +295,24 @@ def test_foxess_control_finds_its_entities_on_every_family(name: str) -> None:
     found = facts(name, {"battery_soc": "50", "battery_soc_1": "50"})
 
     assert found.hold is None and found.grid_charge is None
-    control = control_for("foxess")
-    assert control is not None and control.hardware_test_first and not control.field_tested
-    # A hold, a discharge for the house, a grid charge in Back-up and a sale by Force Discharge.
-    assert set(control.states) == {ACTION_HOLD, ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE}
+    # The release's recipe: limits only (a hold and a discharge for the house) while the force is held back.
+    assert control_for("foxess") is FOXESS_LIMITS_CONTROL and set(FOXESS_LIMITS_CONTROL.states) == {
+        ACTION_HOLD, ACTION_DISCHARGE_HOUSE,
+    }
+    # The held-back force: a grid charge in Back-up and a sale by Force Discharge too.
+    assert set(FOXESS_FORCE_CONTROL.states) == {
+        ACTION_HOLD, ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE,
+    }
     data = fixture(name)
     expected = {**WRITTEN, **{role: ("sensor", key) for role, key in VOLTS[name].items()}}
-    for role in control.roles:
-        hits = [
-            (entity["domain"], entity["key"]) for entity in data["entities"]
-            if role.match.matches(entity["domain"], _ids(data, entity["key"])[1])
-        ]
-        assert hits == ([expected[role.name]] if role.name in expected else []), (role.name, hits)
+    for control in (FOXESS_LIMITS_CONTROL, FOXESS_FORCE_CONTROL):
+        assert control.hardware_test_first and not control.field_tested
+        for role in control.roles:
+            hits = [
+                (entity["domain"], entity["key"]) for entity in data["entities"]
+                if role.match.matches(entity["domain"], _ids(data, entity["key"])[1])
+            ]
+            assert hits == ([expected[role.name]] if role.name in expected else []), (role.name, hits)
 
 
 @pytest.mark.parametrize("name", FAMILIES)

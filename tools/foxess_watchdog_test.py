@@ -2,12 +2,12 @@
 """Supervised on-site test: what does a FoxESS inverter do when the `foxess_modbus` remote control stops being
 renewed, and which work mode does it show afterwards?
 
-SpotNav's FoxESS grid charge (`commands.FOXESS_CONTROL`) is the work mode Back-up with the max charge current at the
-rate, never the integration's remote control ("Force Charge" in the work mode select): before enabling that, the
-integration writes a fallback work mode, Back-up, which the inverter runs once the remote control times out (2 x the
-poll rate after the last renewal), and it never writes the mode back after a restart. Back-up charges as hard as the
-inverter can (the integration's own comment) unless the max charge current bounds it. This test shows, on the
-tester's plant, what really happens after the watchdog and whether Back-up keeps to the capped current.
+SpotNav's FoxESS control is limits only (`commands.FOXESS_CONTROL`): it has no grid charge, because the integration's
+only grid charge on H3, H3-Pro and 1KOMMA5 is its remote control ("Force Charge" in the work mode select), and before
+enabling it the integration writes a fallback work mode, Back-up, which the inverter runs once the remote control
+times out (2 x the poll rate after the last renewal). The integration never writes the mode back after a restart. Back-up
+charges as hard as the inverter can (the integration's own comment), so a Home Assistant that stops mid-charge could
+leave a plant charging at full power. This test shows, on the tester's plant, what really happens.
 
     python tools/foxess_watchdog_test.py --url http://HA:8123 --token-file ~/tokens/ha-token [--prefix foxess] \
         [--grid-entity sensor.grid_power] [--dry-run]
