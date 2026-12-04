@@ -194,7 +194,7 @@ def test_the_site_refreshes_as_its_inputs_move_and_logs_the_cost_once_a_day(patc
 def test_a_site_without_parts_has_none_and_says_why(patched) -> None:
     ceiling = patched(_site(()))
     assert ceiling.refresh(NOW) is None
-    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "shadow_reason": "no_ceiling", "plan_cost": []}
+    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "shadow_reason": "no_ceiling", "priced_since": None, "plan_cost": []}
 
 
 async def test_a_measuring_site_shows_it_in_its_diagnostics_and_the_house_answer(hass, freezer, offline_relay) -> None:
@@ -333,12 +333,22 @@ def _days(count: int, kw: float = 1.0) -> list[HourMean]:
     return [HourMean(start=last - timedelta(days=offset), kw=kw, floor_kw=kw, house_kw=kw) for offset in range(count)]
 
 
+def _priced_long_ago(ceiling: SiteDemandCeiling) -> SiteDemandCeiling:
+    """The site's parts priced as they are since October."""
+    from custom_components.spotnav.site.demand_ceiling import priced_keys
+    from custom_components.spotnav.pricing.price_source import site_demand_components
+
+    ceiling.priced_parts = priced_keys(site_demand_components(None, "site"))
+    ceiling.priced_since = local(10, 1, 0)
+    return ceiling
+
+
 def test_dont_add_acts_after_two_weeks_of_the_sites_own_hours(patched) -> None:
     from custom_components.spotnav.site.demand_ceiling import ACT_AFTER_DAYS, SHADOW_LEARNING
 
     site = _site((GBG_TID,))
     site.demand.tracker.hours = [*MONTH, *_days(ACT_AFTER_DAYS - 5)]
-    ceiling = patched(site)
+    ceiling = _priced_long_ago(patched(site))
     ceiling.refresh(NOW)
     assert not ceiling.acting and ceiling.acting_reason == SHADOW_LEARNING
     assert ceiling.soft_level_kw(local(11, 16, 9)) is None
@@ -356,7 +366,7 @@ def test_dont_add_acts_after_two_weeks_of_the_sites_own_hours(patched) -> None:
 def test_the_soft_level_is_the_ceiling_or_the_houses_own_forecast_lifted_to_the_days_peak(patched) -> None:
     site = _site((GBG_TID,))
     site.demand.tracker.hours = [*MONTH, *_days(14, kw=4.0)]
-    ceiling = patched(site)
+    ceiling = _priced_long_ago(patched(site))
     ceiling.refresh(NOW)
     # S_h is the usual working day's 4 kW (the history's median peak); the house's own forecast (with the heat
     # relay's change) is 5 kW in the window's hours: S'_h = 5 kW.
@@ -400,46 +410,70 @@ def test_the_cars_room_has_a_house_figure_for_every_hour_beyond_the_forecast(pat
     assert house_for_every_hour({}, [tuesday], [], NOW, TZ) == {}
 
 
-# ------------------------------------------------------------------ the self-gate for a top-1 part
+# ------------------------------------------------------------------ priced since, and parts with one peak a month
 
 
-def _reviews(noadd: float, unpriced: float, days: int = 14) -> list[Any]:
-    return [SimpleNamespace(bill_savings={"noadd": noadd, "unpriced": unpriced, "plan": 0.0}) for _ in range(days)]
+def test_dont_add_acts_only_two_weeks_after_a_part_is_priced_or_added(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_NEW_PRICE
+
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(14)]
+    ceiling = patched(site)
+    # Nothing kept (a new price, or a site priced before the date was kept): from the first time it is seen.
+    ceiling.refresh(NOW)
+    assert ceiling.priced_since == NOW and not ceiling.acting and ceiling.acting_reason == SHADOW_NEW_PRICE
+    later = NOW + timedelta(days=14)
+    ceiling.refresh(later)
+    assert ceiling.acting
+    # A new price on the same part keeps the date; an added part starts it again.
+    site.components = (replace_part(GBG_TID, price_winter=150.0),)
+    ceiling.refresh(later + timedelta(hours=1))
+    assert ceiling.priced_since == NOW and ceiling.acting
+    night = DemandComponent(top_n=3, price_winter=20.0, price_summer=0.0)
+    site.components = (GBG_TID, night)
+    ceiling.refresh(later + timedelta(hours=2))
+    assert ceiling.priced_since == later + timedelta(hours=2) and not ceiling.acting
+    # A part removed keeps the date; no priced part clears it.
+    site.components = (GBG_TID,)
+    ceiling.refresh(later + timedelta(hours=3))
+    assert ceiling.priced_since == later + timedelta(hours=2)
+    site.components = ()
+    ceiling.refresh(later + timedelta(hours=4))
+    assert ceiling.priced_since is None
 
 
-def test_the_self_gate_sums_the_last_two_weeks_of_priced_days() -> None:
-    from custom_components.spotnav.site.demand_ceiling import SHADOW_GATE_BILL, SHADOW_GATE_DAYS, self_gate
+async def test_priced_since_survives_a_restart(hass, hass_storage) -> None:
+    site = _site((GBG_TID,))
+    site.hass, site.entry_id = hass, "site"
+    hass_storage["spotnav.demand_priced.site"] = {
+        "version": 1, "key": "spotnav.demand_priced.site",
+        "data": {"since": local(10, 1, 0).isoformat(), "parts": ["x"]},
+    }
+    ceiling = SiteDemandCeiling(site)
+    await ceiling.async_load()
+    assert ceiling.priced_since == local(10, 1, 0) and ceiling.priced_parts == ("x",)
+    hass_storage["spotnav.demand_priced.site"]["data"] = "garbage"
+    fresh = SiteDemandCeiling(site)
+    await fresh.async_load()
+    assert fresh.priced_since is None
+    await SiteDemandCeiling.async_remove_stored(hass, "site")
 
-    assert self_gate(_reviews(10.0, 8.0, days=13)) == SHADOW_GATE_DAYS
-    assert self_gate(_reviews(10.0, 8.0)) is None
-    # Equal bills act; a dearer don't add does not.
-    assert self_gate(_reviews(8.0, 8.0)) is None
-    assert self_gate(_reviews(7.0, 8.0)) == SHADOW_GATE_BILL
-    # Only the last 14 count; a day without both runs (or without a demand cost) is not one of them.
-    old = _reviews(-100.0, 0.0, days=5)
-    unpriced = [SimpleNamespace(bill_savings=None), SimpleNamespace(bill_savings={"plan": 1.0})]
-    assert self_gate([*old, *unpriced, *_reviews(10.0, 8.0)]) is None
 
-
-def test_a_top_one_part_acts_only_through_the_self_gate_and_three_peaks_act_without_it(patched) -> None:
-    from custom_components.spotnav.site.demand_ceiling import SHADOW_GATE_BILL, SHADOW_GATE_DAYS
+def test_a_part_with_one_peak_a_month_never_acts(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_TOP_ONE
 
     single = DemandComponent(top_n=1, window=GBG_WINDOW, price_winter=135.0, price_summer=0.0)
     site = _site((single,))
     site.demand.tracker.hours = [*MONTH, *_days(14)]
-    ceiling = patched(site)
+    ceiling = _priced_long_ago(patched(site))
     ceiling.refresh(NOW)
-    assert not ceiling.acting and ceiling.acting_reason == SHADOW_GATE_DAYS
-    site.battery_shadow = SimpleNamespace(plan=None, reviews=_reviews(7.0, 8.0))
-    ceiling.refresh(NOW + timedelta(hours=1))
-    assert not ceiling.acting and ceiling.acting_reason == SHADOW_GATE_BILL
-    site.battery_shadow.reviews = _reviews(9.0, 8.0)
-    ceiling.refresh(NOW + timedelta(hours=2))
-    assert ceiling.acting
-    # Göteborg's three peaks: no gate, though the reviews are against it.
-    three = _site((GBG_TID,))
-    three.demand.tracker.hours = [*MONTH, *_days(14)]
-    three.battery_shadow = SimpleNamespace(plan=None, reviews=_reviews(7.0, 8.0))
-    other = patched(three)
-    other.refresh(NOW)
-    assert other.acting
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_TOP_ONE
+    assert ceiling.soft_level_kw(local(11, 16, 9)) is None
+    # Its ceiling is still made: the plans and reviews run in shadow.
+    assert ceiling.state is not None and ceiling.state.hours
+
+
+def replace_part(part: DemandComponent, **changes: Any) -> DemandComponent:
+    from dataclasses import replace
+
+    return replace(part, **changes)

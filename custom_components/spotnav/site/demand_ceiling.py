@@ -25,18 +25,16 @@ day the debug log says what the plans as made would cost against it.
 
 * **Month start** (`ceiling_state`): in a month's first days T is never below most of last month's house peak
   (`demand_cost.month_start_floor`, plan power_tariff_3_1_design §3.5, kept by the owner's decision of 2026-12-04).
-* **Don't add acts** (`acting`, plan power_tariff_3_1_design §3.6): once the site has `ACT_AFTER_DAYS` days of its own
-  measured hours (the house forecast has learnt by then, and the ceiling has been shown in shadow that long). The soft
-  level the live hold keeps the running hour (or quarter) under is then `soft_level_kw`: S'_h = max(S_h, the house's
-  own forecast), lifted to the running day's peak so far (room up to a peak the day already has is free), in hours a
-  priced part counts.
-* **The self-gate for a top-1 part** (`self_gate`, the owner's decision of 2026-12-04): where a priced part bills the
-  month's single highest hour or quarter (Flanders, Austria, an "alternativ" day/night tariff), one peak a month is a
-  single bet the forecast can lose, so don't add acts there only while the site's own nightly review shows, over its
-  last `GATE_DAYS` priced days, the full bill (energy and demand) of don't add's battery plan at or below the unpriced
-  plan's (`battery/plan_shadow.py`: `noadd` and `unpriced`, reviewed whichever is in force); it turns off by the same
-  rule. Without such reviews (no battery reviewed yet) it does not act. No setting. Parts with three or more peaks act
-  without it.
+* **Don't add acts** (`acting`, plan power_tariff_3_1_design §3.6, the owner's decisions of 2026-12-04): once the
+  site's demand parts have been priced for `ACT_AFTER_DAYS` days (`priced_since`, kept in the site's store: set when a
+  priced part is first seen, and again whenever a part is added, so a site that adds a price starts a fresh two weeks;
+  a site priced before the date was kept counts from the first time it is seen) and the site has as many days of its
+  own measured hours (the house forecast has learnt by then). The soft level the live hold keeps the running hour (or
+  quarter) under is then `soft_level_kw`: S'_h = max(S_h, the house's own forecast), lifted to the running day's peak
+  so far (room up to a peak the day already has is free), in hours a priced part counts.
+* **Parts with one peak a month stay in shadow** (Flanders, Austria, an "alternativ" day/night tariff: `top_n` 1): one
+  peak a month is a single bet the forecast can lose, and the backtest found no way to make it pay on every month
+  (plans/power_tariff_backtest_b2.md). A site with such a priced part never acts; its plans and reviews still run.
 
 * **The car's ceiling** (`car_inputs`): the same ceiling made without the asking charger's own installed plan (its
   plan is what is being made), with the house's forecast as the car's plan counts on it and the other cars' plans per
@@ -51,8 +49,11 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+import json
 import logging
 from typing import Any, Final
+
+from homeassistant.helpers.storage import Store
 
 from .. import time_zones
 from ..planning.auto_settings import DemandComponent
@@ -82,11 +83,12 @@ ACT_AFTER_DAYS: Final = 14
 #: Why don't add does not act yet (`SiteDemandCeiling.acting_reason`).
 SHADOW_NO_CEILING: Final = "no_ceiling"
 SHADOW_LEARNING: Final = "learning"
-#: A top-1 part's self-gate: fewer than `GATE_DAYS` priced days reviewed, or don't add's bill above the unpriced plan's.
-SHADOW_GATE_DAYS: Final = "gate_days"
-SHADOW_GATE_BILL: Final = "gate_bill"
-#: The priced days of the site's review the self-gate sums over.
-GATE_DAYS: Final = 14
+#: The parts were priced (or a part added) less than `ACT_AFTER_DAYS` days ago (`priced_since`).
+SHADOW_NEW_PRICE: Final = "new_price"
+#: A priced part bills one peak a month (`top_n` 1): shadow only in 3.1.
+SHADOW_TOP_ONE: Final = "top_one"
+#: The site's store of `priced_since` and the parts it was set for.
+STORE_VERSION: Final = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +254,54 @@ class SiteDemandCeiling:
     acting_reason: str | None = SHADOW_NO_CEILING
     #: S'_h per priced hour of the ceiling (`demand_cost.noadd_ceiling` on the house's own forecast), kW.
     soft: dict[datetime, float] = field(default_factory=dict)
+    #: Since when the site's demand parts have been priced as they are (a part added starts it again), and the parts
+    #: it was set for (`priced_keys`); kept in the site's store (`async_load`).
+    priced_since: datetime | None = None
+    priced_parts: tuple[str, ...] = ()
+    _store: Any = None
+
+    async def async_load(self) -> None:
+        """Read `priced_since` from the site's store. A site with nothing stored (priced before it was kept) counts
+        from the first time its parts are seen priced."""
+        from ..const import DOMAIN  # noqa: PLC0415
+
+        self._store = Store(self.site.hass, STORE_VERSION, f"{DOMAIN}.demand_priced.{self.site.entry_id}")
+        raw = await self._store.async_load()
+        if not isinstance(raw, dict):
+            return
+        since = raw.get("since")
+        try:
+            self.priced_since = None if since is None else datetime.fromisoformat(since)
+        except (TypeError, ValueError):
+            self.priced_since = None
+        parts = raw.get("parts")
+        self.priced_parts = tuple(str(part) for part in parts) if isinstance(parts, list) else ()
+
+    @staticmethod
+    async def async_remove_stored(hass: Any, entry_id: str) -> None:
+        """The site is gone for good: forget when its parts were priced."""
+        from ..const import DOMAIN  # noqa: PLC0415
+
+        await Store(hass, STORE_VERSION, f"{DOMAIN}.demand_priced.{entry_id}").async_remove()
+
+    def _note_priced(self, components: Sequence[DemandComponent], now: datetime) -> None:
+        """Start `priced_since` again where a priced part is new (none before, or one added); clear it without one."""
+        keys = priced_keys(components)
+        if keys == self.priced_parts and (self.priced_since is not None or not keys):
+            return
+        if not keys:
+            self.priced_since = None
+        elif self.priced_since is None or set(keys) - set(self.priced_parts):
+            self.priced_since = now
+        self.priced_parts = keys
+        if self._store is not None:
+            self._store.async_delay_save(
+                lambda: {
+                    "since": None if self.priced_since is None else self.priced_since.isoformat(),
+                    "parts": list(self.priced_parts),
+                },
+                1.0,
+            )
 
     def refresh(self, now: datetime) -> CeilingState | None:
         """Work the ceiling out again when its inputs moved (see the module). Never raises."""
@@ -278,6 +328,7 @@ class SiteDemandCeiling:
         if key == self._key:
             return self.state
         self._key = key
+        self._note_priced(components, now)
         if not components:
             self.state, self.reason = None, "no_parts"
             self._judge(now)
@@ -295,17 +346,18 @@ class SiteDemandCeiling:
         if not priced:
             self.acting, self.acting_reason, self.soft = False, SHADOW_NO_CEILING, {}
             return
+        assert state is not None
+        if any(part.component.top_n == 1 and (part.component.price_winter or part.component.price_summer)
+               for part in state.parts):
+            self.acting, self.acting_reason, self.soft = False, SHADOW_TOP_ONE, {}
+            return
+        if self.priced_since is None or now - self.priced_since < timedelta(days=ACT_AFTER_DAYS):
+            self.acting, self.acting_reason, self.soft = False, SHADOW_NEW_PRICE, {}
+            return
         tracker = self.site.demand.tracker
         if own_days([*tracker.previous, *tracker.hours], tracker.tz) < ACT_AFTER_DAYS:
             self.acting, self.acting_reason, self.soft = False, SHADOW_LEARNING, {}
             return
-        assert state is not None
-        if any(part.marginal > 0 and part.component.top_n == 1 for part in state.parts):
-            reviews = getattr(getattr(self.site, "battery_shadow", None), "reviews", None) or []
-            gated = self_gate(reviews)
-            if gated is not None:
-                self.acting, self.acting_reason, self.soft = False, gated, {}
-                return
         house = house_for_every_hour(
             self.site.house_forecast.plan_kw_by_hour(now), priced, [*tracker.previous, *tracker.hours], now,
             tracker.tz, _holidays([part.component for part in state.parts]),
@@ -441,6 +493,7 @@ class SiteDemandCeiling:
             "state": "acting" if self.acting else "shadow",
             "reason": self.reason,
             "shadow_reason": self.acting_reason,
+            "priced_since": None if self.priced_since is None else self.priced_since.isoformat(),
         }
         if self.state is not None:
             found.update(self.state.as_dict())
@@ -513,22 +566,16 @@ def _holidays(components: Sequence[DemandComponent]) -> tuple[date, ...]:
     return next((tuple(part.window.holidays) for part in components if part.window is not None), ())
 
 
-def self_gate(reviews: Sequence[Any]) -> str | None:
-    """`None` where don't add may act on a top-1 part (see the module), else why not: over the last `GATE_DAYS` reviewed
-    days with a demand cost and both runs (`DayReview.bill_savings`: each run's full bill against self-consumption,
-    so the higher saving is the lower bill), don't add's at or above the unpriced plan's."""
-    from ..battery.plan_shadow import VARIANT_NOADD, VARIANT_UNPRICED  # noqa: PLC0415 - it imports the battery plan
-
-    days = [
-        savings
-        for review in reviews
-        if (savings := review.bill_savings) and VARIANT_NOADD in savings and VARIANT_UNPRICED in savings
-    ][-GATE_DAYS:]
-    if len(days) < GATE_DAYS:
-        return SHADOW_GATE_DAYS
-    noadd = sum(day[VARIANT_NOADD] for day in days)
-    unpriced = sum(day[VARIANT_UNPRICED] for day in days)
-    return None if noadd >= unpriced - 1e-9 else SHADOW_GATE_BILL
+def priced_keys(components: Sequence[DemandComponent]) -> tuple[str, ...]:
+    """Each part with a price in some season, as the shape its peak is counted by (its price left out: a new price on
+    a part already priced is no new part)."""
+    found = {
+        json.dumps({key: value for key, value in part.as_dict().items() if key != "price_per_kw"}, sort_keys=True,
+                   default=str)
+        for part in components
+        if part.price_winter or part.price_summer
+    }
+    return tuple(sorted(found))
 
 
 def own_days(hours: Iterable[HourMean], tz: str) -> int:
