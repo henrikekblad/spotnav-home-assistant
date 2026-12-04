@@ -90,7 +90,14 @@ from .house_loads import async_loads_answer
 from .house_now import async_house_now
 from .plan import async_plan_answer
 from .power_month import PowerMonthRefusal
-from .grid_tariff import READS_FEE_BANDS, READS_POWER_LEVEL, without_fee_bands, without_power_level
+from .grid_tariff import (
+    READS_DEMAND_PLANS,
+    READS_FEE_BANDS,
+    READS_POWER_LEVEL,
+    without_demand_plans,
+    without_fee_bands,
+    without_power_level,
+)
 from .site_view import SITE_VIEW_API_VERSION, site_settings_view
 from .year_review import webhook_get_year_review, webhook_year_review_seen
 
@@ -188,6 +195,9 @@ def site_settings_view_handler(*, price_writable: bool) -> SiteHandler:
         if isinstance(prices, dict) and not _reads(payload, READS_POWER_LEVEL):
             # An app before the power level refuses a demand block with an unknown key (`webhook._grid_tariff_for_app`).
             view = {**view, "price_settings": {**prices, "grid_tariff": without_power_level(prices.get("grid_tariff"))}}
+        prices = view.get("price_settings")
+        if isinstance(prices, dict) and not _reads(payload, READS_DEMAND_PLANS):
+            view = {**view, "price_settings": {**prices, "grid_tariff": without_demand_plans(prices.get("grid_tariff"))}}
         prices = view.get("price_settings")
         if isinstance(prices, dict) and not _reads(payload, READS_FEE_BANDS):
             # Likewise an app before the fixed sell price and the fee bands refuses a block with them.

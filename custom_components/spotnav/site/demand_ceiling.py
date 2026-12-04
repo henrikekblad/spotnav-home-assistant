@@ -365,6 +365,11 @@ class SiteDemandCeiling:
         self.soft = {start: ceiling.kw for start, ceiling in noadd_ceiling(priced, house).items()}
         self.acting, self.acting_reason = True, None
 
+    def acts_from(self) -> datetime | None:
+        """When don't add acts at the earliest by the priced-since rule (`ACT_AFTER_DAYS` after `priced_since`), `None`
+        without a priced part."""
+        return None if self.priced_since is None else self.priced_since + timedelta(days=ACT_AFTER_DAYS)
+
     def soft_level_kw(self, now: datetime) -> float | None:
         """The level the live hold keeps the running hour (or quarter) under for don't add (kW, before the hold's
         margin): S'_h, lifted to the running day's peak so far; `None` while don't add does not act or no priced part
