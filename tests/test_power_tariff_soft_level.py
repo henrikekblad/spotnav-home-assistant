@@ -28,8 +28,31 @@ def _soft(monkeypatch, kw: float | None) -> None:
     monkeypatch.setattr(SiteDemandCeiling, "soft_level_kw", lambda _self, _now: kw)
 
 
+def _car_plan_counts(monkeypatch) -> None:
+    """The car's plan in force counts on the soft level (not built in 3.1): only then is the car held for it."""
+    from custom_components.spotnav.site.import_target_hold import ImportTargetHold
+
+    monkeypatch.setattr(ImportTargetHold, "_car_plan_counts_on_soft", staticmethod(lambda: True))
+
+
+async def test_the_soft_level_holds_no_car_while_its_plan_does_not_count_on_it(hass: HomeAssistant, monkeypatch) -> None:
+    _soft(monkeypatch, 6.0)
+    with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
+        world = await _world(hass, monkeypatch, frozen, "unheld", target_kw=None)
+        await world.step()
+        await _charging(world)
+        await world.run(10)
+        controller = world.halo.controller
+        charger = world.halo.charger.entry_id
+        # The car charges as the fuse lets it; the soft level applies (the battery and the water heater give way).
+        assert world.car_a == 16.0 and world.turn_offs == 0
+        assert controller.import_target_snapshot()["soft"] is True
+        assert controller.import_target_status(charger) is None
+
+
 async def test_the_soft_level_holds_the_car_and_says_nothing(hass: HomeAssistant, monkeypatch) -> None:
     _soft(monkeypatch, 6.0)
+    _car_plan_counts(monkeypatch)
     with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
         world = await _world(hass, monkeypatch, frozen, "soft", target_kw=None)
         await world.step()
@@ -79,6 +102,7 @@ async def test_a_target_set_wins_over_the_soft_level(hass: HomeAssistant, monkey
 
 async def test_a_departure_the_soft_level_would_miss_wins_without_a_word(hass: HomeAssistant, monkeypatch) -> None:
     _soft(monkeypatch, 6.0)
+    _car_plan_counts(monkeypatch)
     await hass.config.async_set_time_zone("Europe/Stockholm")
     with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
         world = await _world(hass, monkeypatch, frozen, "tight", target_kw=None)

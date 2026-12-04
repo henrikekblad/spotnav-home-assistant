@@ -203,9 +203,15 @@ class ImportTargetHold:
         ]
         shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
         if soft:
-            # The soft level never tells, asks or sets aside: a charge whose departure it would make miss is not held
-            # for it until that departure (`_soft_release`).
-            released = self._soft_release(members, budget, now)
+            # The soft level never tells, asks or sets aside. The car is held only where its plan in force counts on
+            # the soft level (`_car_plan_counts_on_soft`); else every charge goes on as the fuse lets it, and only the
+            # water heater and the battery's grid charge give way. A charge whose departure it would make miss is not
+            # held for it until that departure (`_soft_release`).
+            released = (
+                self._soft_release(members, budget, now)
+                if self._car_plan_counts_on_soft()
+                else {member.charger_entry_id: "" for member in members}
+            )
             if released:
                 members = [
                     self._target_member(
@@ -399,6 +405,13 @@ class ImportTargetHold:
         """Don't add's soft level for the running hour (`SiteDemandCeiling.soft_level_kw`), `None` without one."""
         ceiling = getattr(self._site, "demand_ceiling", None)
         return None if ceiling is None else ceiling.soft_level_kw(now)
+
+    @staticmethod
+    def _car_plan_counts_on_soft() -> bool:
+        """Whether the car's plan in force counts on the soft level (plan power_tariff_3_1_design §5 item 4, not
+        built): only then does the soft level hold a car. Held without it, the car's energy moves to the hours before
+        its departure and sets a peak there (plans/power_tariff_backtest_b2.md, stage 2)."""
+        return False
 
     def _drop_target_state(self) -> None:
         """No import target is set: what a target told, asked or set aside is over (as when it is removed)."""
