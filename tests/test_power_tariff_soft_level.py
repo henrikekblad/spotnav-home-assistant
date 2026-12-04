@@ -32,7 +32,7 @@ def _car_plan_counts(monkeypatch) -> None:
     """The car's plan in force counts on the soft level (not built in 3.1): only then is the car held for it."""
     from custom_components.spotnav.site.import_target_hold import ImportTargetHold
 
-    monkeypatch.setattr(ImportTargetHold, "_car_plan_counts_on_soft", staticmethod(lambda: True))
+    monkeypatch.setattr(ImportTargetHold, "_car_plan_counts_on_soft", lambda _self, _charger: True)
 
 
 async def test_the_soft_level_holds_no_car_while_its_plan_does_not_count_on_it(hass: HomeAssistant, monkeypatch) -> None:
