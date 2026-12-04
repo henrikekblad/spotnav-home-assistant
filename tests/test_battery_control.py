@@ -3826,3 +3826,74 @@ async def test_no_lasting_message_where_the_hand_back_is_done_or_a_start_follows
     await hass.async_block_till_done()
     assert _by_hand_issue(hass, site) is None
     plant.hangs = False
+
+
+# --- a recipe revision that adds a kind of command waits for a person's test of it ------------------------------------
+
+
+async def test_a_revision_that_adds_a_sale_step_waits_for_a_persons_test_before_the_routine_runs_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A recipe whose new revision adds its own sale (Sungrow's, Fronius's path) on a plant whose person's hardware
+    test passed the older revision: the unattended routine is never the first to run the new command. Control waits
+    for a person's test again, and runs once that test showed it."""
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    control.reports.clear()
+    _hardware_test_ends(control, **_LIMITS_ONLY_PASS)
+    assert control.hardware_test_due() is None and control.state() == "on"
+    assert control._data()["gate"]["hardware_modes"] == {"sigenergy": ["discharge_house", "hold"]}
+    recipe["control"] = replace(recipe["control"], sale_step=True, recipe_rev=recipe["control"].recipe_rev + 1)
+    assert control.hardware_test_due() == control_module.NEED_HARDWARE_TEST_AGAIN
+    assert control.options().shadow_only and not control.options().writes  # the routine cannot run either
+    _hardware_test_ends(control, **_LIMITS_ONLY_PASS, sale="obeyed")
+    assert control.hardware_test_due() is None and control.state() == "on"
+    await control.async_stop()
+
+
+async def test_a_plant_passed_before_the_modes_were_recorded_reads_them_from_its_reports(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    control.reports.clear()
+    _hardware_test_ends(control, **_LIMITS_ONLY_PASS)
+    control.hardware_modes = {}  # a store from before the record
+    assert control.hardware_test_due() is None
+    # A grid charge added (its step was skipped before: the recipe had none) and a sale: both new.
+    with_charge = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
+    recipe["control"] = with_charge
+    assert control.hardware_test_due() == control_module.NEED_HARDWARE_TEST_AGAIN
+    await control.async_stop()
+
+
+def test_field_tested_and_ungated_recipes_never_wait_for_a_new_mode() -> None:
+    for brand in ("sigenergy", "solis"):
+        control = commands_module.control_for(brand)
+        assert control is not None and (not control.hardware_test_first or control.field_tested), brand
+
+
+@pytest.mark.parametrize("brand", ["fronius", "sungrow"])
+def test_a_fronius_or_sungrow_plant_passed_without_the_sale_waits_for_a_persons_sale_step(brand: str) -> None:
+    """A plant of a brand whose recipe now sells by a command of its own (Fronius's charge limit below 0, Sungrow's
+    Forced discharge) whose person's test passed before the sale existed: the sale is unshown, so the person's test
+    is asked for again before the routine may run it."""
+    from custom_components.spotnav.battery.control.gate_record import GateRecord  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    recipe = commands_module.control_for(brand)
+    assert recipe is not None and recipe.sale_step
+
+    class Plant(GateRecord):
+        def __init__(self) -> None:
+            self.hardware_modes: dict[str, list[str]] = {}
+            self.reports = {"A | x 1": {"brand": brand, "modes": {
+                "hold": {"outcome": "obeyed"}, "charge": {"outcome": "obeyed"},
+                "discharge_house": {"outcome": "obeyed"}, "normal": {"outcome": "restored"},
+            }}}
+
+        def _supported_modes(self) -> frozenset[str]:
+            return supported_modes(recipe)
+
+    plant = Plant()
+    assert plant._modes_unshown(recipe) == {"sale"}
+    plant.hardware_modes = {brand: sorted(plant._test_modes())}
+    assert plant._modes_unshown(recipe) == frozenset()

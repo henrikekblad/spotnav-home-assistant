@@ -86,6 +86,7 @@ class Status:
             "reports": dict(self.reports),
             "gate": {"key": self._key, "enabled_seen": self._enabled_seen, "took_from_ai": self.took_from_ai,
                      "notes": [dict(note) for note in self.notes], "hardware_brands": list(self.hardware_brands),
+                     "hardware_modes": {brand: list(modes) for brand, modes in self.hardware_modes.items()},
                      "hardware_failed": list(self.hardware_failed), "carry_after": self.carry_after,
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),

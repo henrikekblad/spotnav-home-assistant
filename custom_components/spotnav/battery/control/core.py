@@ -89,6 +89,8 @@ class BatteryControl(
         #: the first pass needs the person; after it, the routine checks each firmware, integration version and recipe
         #: revision by itself, as for every brand.
         self.hardware_brands: list[str] = []
+        #: Per brand, the kinds of command the recipe had when a person's hardware test last passed here.
+        self.hardware_modes: dict[str, list[str]] = {}
         #: The keys (`firmware_key`) a later hardware test failed on, after the first pass: shadow only there until
         #: one passes again.
         self.hardware_failed: list[str] = []
