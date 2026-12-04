@@ -106,6 +106,10 @@ def _site_source_moved(source: Any, moved: dict[str, str]) -> dict[str, Any] | N
     return {**source, "entity_ids": {phase: moved[value] for phase, value in entity_ids.items()}}
 
 
+#: The site states whose running or starting setup may hold the data from before a move.
+_RUNNING_OR_STARTING = frozenset({ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS})
+
+
 @callback
 def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """At a charger's setup, before its controller reads the config: move stored current sensors that are another
@@ -133,9 +137,12 @@ def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool
                         },
                     },
                 )
-                if site.state is ConfigEntryState.LOADED:
-                    # A running site copied its data when it was built: reload it so it reads the moved sensors.
-                    hass.async_create_task(hass.config_entries.async_reload(site.entry_id))
+                if site.state in _RUNNING_OR_STARTING:
+                    # A running site copied its data when it was built, and one still setting up (a charger's
+                    # setup at HA start) may have copied it already: reload it so it reads the moved sensors. HA's
+                    # reload waits for a setup in progress to finish first. A site not loaded yet, or waiting to
+                    # retry, reads the moved data when it sets up.
+                    hass.config_entries.async_schedule_reload(site.entry_id)
     _LOGGER.info(
         "%s: the current sensors %s are another connector's; reading the charger's own %s instead",
         entry.title,
