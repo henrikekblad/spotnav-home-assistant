@@ -44,6 +44,11 @@ from typing import Final
 from .owner import DAY_PLANS, DAY_REGISTERS, WRITE_GAP_S
 from .registers import LP1, LP3, LV_MAX_V, TouMap
 
+#: Held back to 3.1.0b2: the time-of-use table is inert while this is `False` (no look, no write, no take or
+#: hand-back, no hardware-test steps, the Deye recipe at its 3.0.0 revision with the limits alone). Read at each use
+#: (`deye_tou.DEYE_TOU_ENABLED`), so tests may turn it on.
+DEYE_TOU_ENABLED: Final = False
+
 #: How long readings may fail while SpotNav owns the table before it is handed back (s).
 STALE_S: Final = 600.0
 #: How often the table is read while owned, to see another writer (s).

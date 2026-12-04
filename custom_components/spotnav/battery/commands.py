@@ -552,7 +552,8 @@ The entity keys, options and services below were checked against each integratio
   battery's opt-in and no setting of its own, SpotNav owns the whole table, writes it by block through `solarman`'s
   register services within a day's register budget, keeps the weekday mask on for today and tomorrow only as the
   dead-man, and hands the table back as found on every way out; only after the hardware test's `tou_mask` and
-  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). **Time of Use on** otherwise means the inverter
+  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). Held back to 3.1.0b2
+  (`deye_tou.DEYE_TOU_ENABLED` off): the limits alone run, as in 3.0.0. **Time of Use on** otherwise means the inverter
   runs the owner's programmes: the battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work
   mode and the grid charge switch are never written; max sell power only lowered while SpotNav sells. **Writes**:
   every control is a settings register; flash wear is a common concern and no write limit is published, so the
@@ -626,7 +627,7 @@ from .adapters import DEYE, _any_key
 from .adapters import (
     SUNGROW, SUNGROW_CHARGE, SUNGROW_DISCHARGE, SUNGROW_FORCED, SUNGROW_SELF_CONSUMPTION, SUNGROW_STOP, _package,
 )
-from .deye_tou import DEYE_TOU
+from .deye_tou import DEYE_TOU, DEYE_TOU_ENABLED
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -3269,12 +3270,19 @@ DEYE_CONTROL: Final = BrandControl(
     count_restores=True,
     hardware_test_first=True,
     # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits; 3: a sale slot's sell
-    # flag where the hardware test's sale step needed it.
-    recipe_rev=3,
-    note="Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
-    " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
-    " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"
-    " passed. Never run on a device; writes only after a passed hardware test.",
+    # flag where the hardware test's sale step needed it. Held back to 3.1.0b2 (`DEYE_TOU_ENABLED`): 1, the limits
+    # alone, as in 3.0.0.
+    recipe_rev=3 if DEYE_TOU_ENABLED else 1,
+    note=(
+        "Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
+        " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
+        " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"
+        " passed. Never run on a device; writes only after a passed hardware test."
+    ) if DEYE_TOU_ENABLED else (
+        "Limits only: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
+        " house without storing, only while Time of Use is off. No grid charge or sale. Never run on a device; writes"
+        " only after a passed hardware test."
+    ),
 )
 
 # --- Sungrow SH hybrids (mkaiser's YAML Modbus package, see the module) --------------------------------------------
@@ -3392,7 +3400,8 @@ SUNGROW_CONTROL: Final = BrandControl(
 )
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
 #: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
-RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}}
+#: Empty while the time-of-use table is held back (`DEYE_TOU_ENABLED`), so the Deye recipe fingerprints as in 3.0.0.
+RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}} if DEYE_TOU_ENABLED else {}
 
 #: The restore value of a role that has no snapshot of its own (never read before: a select unavailable while its
 #: switch is off, a service, a button).

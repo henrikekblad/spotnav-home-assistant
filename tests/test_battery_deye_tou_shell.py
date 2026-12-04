@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.spotnav.battery import gate
+from custom_components.spotnav.battery import deye_tou, gate
 from custom_components.spotnav.battery.commands import control_for
 from custom_components.spotnav.battery.control.const import NEED_CONTROL_CODE
 from custom_components.spotnav.battery.control.gate_record import GateRecord
@@ -108,8 +108,12 @@ class Host(TouRun):
 
 
 @pytest.fixture(autouse=True)
-def _limits_passed(monkeypatch: pytest.MonkeyPatch) -> None:
+def _limits_passed(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset({ACTION_HOLD}))
+    # The table is held back in this release (`deye_tou.DEYE_TOU_ENABLED`); these tests run it turned on, except
+    # those that check it held back.
+    if "held_back" not in request.node.name:
+        monkeypatch.setattr(deye_tou, "DEYE_TOU_ENABLED", True)
 
 
 def _slot(hour: float, hours: float, action: str = ACTION_GRID_CHARGE, kw: float = 3.0, soc: float = 80.0) -> Slot:
@@ -448,3 +452,28 @@ def test_no_time_of_use_write_without_the_control_code() -> None:
         host.control_codes = {"deye": {"entered_at": NOW.isoformat()}}
         _coded_look(host, inverter, NOW + timedelta(hours=1))
         assert inverter.writes and host.tou_owner.holds()
+
+
+# --- held back (`deye_tou.DEYE_TOU_ENABLED` off, as shipped in 3.1.0b1) ------------------------------------------------
+
+
+def test_held_back_a_planned_grid_charge_reads_and_writes_nothing() -> None:
+    assert deye_tou.DEYE_TOU_ENABLED is False
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    assert inverter.writes == [] and not host.tou_owner.holds() and host.logged == []
+    assert host._tou_plan_cap(NOW) is None and not host._tou_test_wanted()
+    host._tou_after_battery_steps(True)
+    assert not host.tou_test_running() and host.hardware_test_tou_s() is None
+
+
+def test_held_back_a_stored_owner_writes_nothing_not_even_the_hand_back(caplog: pytest.LogCaptureFixture) -> None:
+    host, inverter = _setup()
+    host.tou_owner = None
+    host._tou_stored = {"phase": "owning"}
+    _look(host, inverter, NOW)
+    asyncio.run(host._async_tou_hand_back("stopped"))
+    _look(host, inverter, NOW + timedelta(minutes=5))
+    assert inverter.writes == [] and not host._tou_holds()
+    assert host.tou_owner is None and host._tou_stored == {"phase": "owning"}
+    assert sum("held back" in record.getMessage() for record in caplog.records) == 1

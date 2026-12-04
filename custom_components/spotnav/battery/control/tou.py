@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from ...core.electric import phase_volts
 from ...planning.grid_voltage import stored_voltage_between_phases_v
-from .. import gate
+from .. import deye_tou, gate
 from ..adapters import DEYE
 from ..deye_tou import CLOCK_MAX_S, READ_EVERY_S, STALE_S, TEST_KW, sale_refusal
 from ..deye_tou.mask_test import MODE_MASK, MODE_PERSIST, TOTAL_S, MaskTest
@@ -117,6 +117,25 @@ class TouRun:
         self._tou_raised_at: datetime | None = None
         self._tou_empty_since: datetime | None = None
         self.tou_reason: str | None = None
+        self._tou_held_logged = False
+
+    def _tou_enabled(self) -> bool:
+        """Whether the time-of-use table runs in this release (`deye_tou.DEYE_TOU_ENABLED`). Held back, a stored owner
+        that still holds the table is left as it is: nothing is written, not even the hand-back (the weekday mask
+        lapses on the inverter by itself), and this is logged once."""
+        if deye_tou.DEYE_TOU_ENABLED:
+            return True
+        stored = self._tou_stored
+        if (
+            not self._tou_held_logged and isinstance(stored, Mapping)
+            and stored.get("phase") in ("owning", "restore_failed")
+        ):
+            self._tou_held_logged = True
+            _LOGGER.warning(
+                "SpotNav battery control: a stored Deye time-of-use state (%s) was found, but the time-of-use table is"
+                " held back in this release; nothing is written to it", stored.get("phase"),
+            )
+        return False
 
     def _tou_data(self) -> dict[str, Any] | None:
         """What the store keeps (`status._data`); before the store was read, what it held."""
@@ -155,6 +174,8 @@ class TouRun:
         return owner
 
     def _tou_holds(self) -> bool:
+        if not self._tou_enabled():
+            return False
         owner = self.tou_owner
         if owner is not None:
             return owner.holds()
@@ -167,7 +188,7 @@ class TouRun:
         management = facts.management
         owner = self.tou_owner
         if (
-            owner is None or owner.phase != "owning" or facts.control_brand != "deye"
+            not deye_tou.DEYE_TOU_ENABLED or owner is None or owner.phase != "owning" or facts.control_brand != "deye"
             or management.state != "self_managed" or not management.reason.startswith(f"{TOU_RULE}:")
             or "," in management.reason
         ):
@@ -223,6 +244,8 @@ class TouRun:
 
     async def _async_tou_look(self, now: datetime, options: gate.Options) -> None:
         """One look of the table (see the module). Never raises."""
+        if not self._tou_enabled():
+            return
         if self.facts.control_brand != "deye" and not self._tou_holds():
             return
         verification = self.verification
@@ -428,6 +451,8 @@ class TouRun:
 
     async def _async_tou_hand_back(self, reason: str) -> None:
         """Every stop: the table handed back (tried once here; a failure stays stored for the next start)."""
+        if not self._tou_enabled():
+            return
         owner = self.tou_owner if self.tou_owner is not None else (self._tou_owner() if self._tou_holds() else None)
         now = dt_util.now()
         if self.tou_test is not None:
@@ -446,7 +471,9 @@ class TouRun:
         `gate.tou_actions` allowing it): the HA-down cap without the acceptance. `None` elsewhere (the recipe's own
         rule)."""
         plant = self._tou_plant
-        if self.facts.control_brand != "deye" or plant is None or plant.tou_map is None:
+        if (
+            not self._tou_enabled() or self.facts.control_brand != "deye" or plant is None or plant.tou_map is None
+        ):
             return None
         options = self.options()
         allowed, _why = gate.tou_actions(
@@ -463,13 +490,19 @@ class TouRun:
     def _tou_test_wanted(self) -> bool:
         """Whether a hardware test that passed its battery steps goes on with the time-of-use steps: a Deye read
         through `solarman` (no setting of its own: the battery's opt-in and the test are the gate)."""
-        return self.facts.control_brand == "deye" and self._tou_owner() is not None and not self._tou_holds()
+        return (
+            self._tou_enabled() and self.facts.control_brand == "deye" and self._tou_owner() is not None
+            and not self._tou_holds()
+        )
 
     def _tou_after_battery_steps(self, passed: bool) -> None:
         """Called as the hardware test's battery steps end: the time-of-use steps follow a pass."""
         self._tou_test_due = passed and self._tou_test_wanted()
 
     async def _async_tou_test_look(self, now: datetime) -> None:
+        if not self._tou_enabled():
+            self._tou_test_due = False
+            return
         owner = self._tou_owner()
         if owner is None:
             self._tou_test_due = False
