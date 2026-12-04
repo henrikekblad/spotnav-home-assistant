@@ -200,6 +200,7 @@ class VerifyDriver:
             curtailing=self._curtailing(), soc_min_pct=inputs.facts.reserve_soc_pct or 0.0,
             headroom_a=inputs.headroom_a, phase_point_kw=inputs.phase_point_kw,
             volts_between_phases=inputs.volts_between_phases,
+            reads={name: read.state for name, read in inputs.reads.items()},
         )
         # The charge step never asks for more than the battery's rating, its own charge power entity or its BMS takes.
         charge_max_kw = _least(

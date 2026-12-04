@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -48,7 +48,7 @@ from custom_components.spotnav.battery.emaldo_table import (
 )
 from custom_components.spotnav.battery.executor import Executor, RoleRead
 from custom_components.spotnav.battery.facts import BatteryFacts, Management
-from tests.battery_control_fakes import T0, FakeBattery, events, run, written
+from tests.battery_control_fakes import T0, FakeBattery, events, inputs, run, written
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
 GUARDS_OK = {"box_role": "driver", "box_version": "ok", "box_writes": "on", "box_clock": "ok", "box_baseline": "ok"}
@@ -938,3 +938,131 @@ async def test_a_bridge_seen_once_is_forgotten_after_ten_minutes_of_driver_and_o
         _send(handlers, "role", "bridge")
         assert mirror.read(ENTITY, "box_role") == "bridge"
     emaldo_table.set_reader(None)
+
+
+def test_a_driver_newer_than_the_recipe_names_is_unverified() -> None:
+    from custom_components.spotnav.battery.emaldo_table import version_tested  # noqa: PLC0415
+
+    assert version_tested("0.5.5") and version_tested("0.6.0") and version_tested("0.6.9")
+    for newer in ("0.7.0", "0.7.0-rc1", "1.0", "1.0.0"):
+        assert version_ok(newer) and not version_tested(newer), newer
+    assert not version_tested(None) and not version_tested("x")
+
+
+@pytest.mark.parametrize("sw_version, reading", [("0.6.0", "ok"), ("0.7.0", "untested"), ("0.5.4", "too_old")])
+async def test_the_version_guard_reads_old_known_and_newer_releases(
+    hass: HomeAssistant, sw_version: str, reading: str
+) -> None:
+    mirror, _handlers = await _mirror(hass, sw_version=sw_version)
+    assert mirror.read(ENTITY, "box_version") == reading
+    emaldo_table.set_reader(None)
+
+
+def test_an_unverified_driver_starts_nothing_and_hands_a_running_action_back_with_its_own_reason() -> None:
+    executor, box = _plant()
+    box.states["box_version"] = "untested"
+    _now, results = run(executor, box, T0, 4, "hold")
+    assert written(results) == []
+    assert {event["reason"] for event in events(results, "not_started")} == {"emaldo_version_untested"}
+    executor, box = _plant()
+    now, _results = run(executor, box, T0, 4, "hold")
+    box.states["box_version"] = "untested"
+    _now, results = run(executor, box, now, 4, "hold")
+    assert [event["reason"] for event in events(results, "hand_back")] == ["emaldo_version_untested"]
+    assert box.states["override"] == COVER_DAILY
+
+
+async def test_the_tail_reads_zero_only_after_the_box_ran_its_neutral_quarter_at_0_w_and_the_battery_is_still(
+    hass: HomeAssistant,
+) -> None:
+    mirror, handlers = await _mirror(hass)
+    device_id = er.async_get(hass).async_get(ENTITY).device_id  # type: ignore[union-attr]
+    entry = hass.config_entries.async_entries("mqtt")[0]
+    er.async_get(hass).async_get_or_create(
+        "sensor", "mqtt", f"emaldo-local:{DEVICE}:battery_power", suggested_object_id="emaldo_battery_power",
+        device_id=device_id, config_entry=entry,
+    )
+    written_at = _ts("2026-12-04T10:04:00")
+    tz = patch("custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM)
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=written_at):
+        sent = json.loads(mirror.publish_data(ENTITY, HOLD)["payload"])
+        _send(handlers, "resp/set_override", {"ok": True})
+        _send(handlers, "policy/override", sent)
+        hass.states.async_set("sensor.emaldo_battery_power", "0", {"unit_of_measurement": "W"})
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=idle; slot[40]=0x00; soc=50%", "setpoint_w": 0})
+        assert mirror.read(ENTITY, "box_tail") == "unseen", "the run, not its tail"
+    tail_at = _ts("2026-12-04T10:31:00")  # 10:30 is neutral; until is 10:34
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=tail_at):
+        _send(handlers, "policy/override", sent)
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; slot[42]=0x80; soc=50%", "setpoint_w": 300})
+        assert mirror.read(ENTITY, "box_tail") == "unseen", "a neutral quarter not at 0 W"
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; slot[42]=0x80; soc=50%", "setpoint_w": 0})
+        assert mirror.read(ENTITY, "box_tail") == "zero"
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=sent["until"] + 20):
+        _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50%", "setpoint_w": 0})
+        assert mirror.read(ENTITY, "box_tail") == "zero"
+        hass.states.async_set("sensor.emaldo_battery_power", "-1.2", {"unit_of_measurement": "kW"})
+        assert mirror.read(ENTITY, "box_tail") == "unseen", "the battery not still after the clear"
+        _send(handlers, "policy/override_default", "101")
+        assert mirror.read(ENTITY, "box_tail") == "covers"
+    emaldo_table.set_reader(None)
+
+
+@dataclass
+class LeaseBox(Box):
+    """A box whose lease ends by itself: `LEASE_S` after SpotNav's last table the override reads `clear`; its tail
+    reads `tail` (what the mirror saw of the neutral quarters at 0 W)."""
+
+    now: datetime = T0
+    last_write: datetime | None = None
+    tail: str = "zero"
+
+    def _apply(self, op: Any) -> bool:
+        if op.role == "override" and op.value in (HOLD, CHARGE):
+            self.last_write = self.now
+            self.states["box_tail"] = "unseen"
+        return super()._apply(op)
+
+    def at(self, now: datetime) -> None:
+        self.now = now
+        if self.last_write is not None and (now - self.last_write).total_seconds() >= LEASE_S:
+            if self.states["override"] in (HOLD, CHARGE):
+                self.states["override"] = CLEAR
+                self.states["box_tail"] = self.tail
+
+
+@pytest.mark.parametrize("tail, outcome", [("zero", "obeyed"), ("unseen", "partial:fallback_unconfirmed")])
+def test_the_hardware_tests_lease_step_requires_the_tail_at_0_w(tail: str, outcome: str) -> None:
+    from custom_components.spotnav.battery import gate  # noqa: PLC0415
+    from custom_components.spotnav.battery.monitor import Capability  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import Sample, Timing, Verification  # noqa: PLC0415
+
+    executor = Executor(EMALDO_LOCAL_CONTROL)
+    box = LeaseBox(EMALDO_LOCAL_CONTROL, dict(STATES), idle_kw=-2.0, tail=tail)
+    box.states["box_tail"] = "unseen"
+    verification = Verification(
+        executor, T0, firmware="0.6.0", modes=("hold", gate.MODE_EXPIRY), timing=Timing.quick(), stop_on_fail=True,
+        expiry=EMALDO_LOCAL_CONTROL.expiry, expiry_first=True,
+    )
+    capability = Capability(rated_charge_kw=3.0, rated_discharge_kw=3.0)
+    now = T0
+    for _ in range(600):
+        box.at(now)
+        power = box.power_kw()
+        sample = Sample(power, 5.0, 50.0, 2.0, grid_kw=2.0 + power, headroom_a=20.0,
+                        reads=dict(box.states))  # type: ignore[arg-type]
+        action, rate = verification.command(now, sample, 3.0)
+        result = executor.step(inputs(
+            box, now, action, rate, power_kw=power, house_deficit_kw=2.0, headroom_a=20.0,
+            grid_import_kw=max(2.0 + power, 0.0), expiry_probe=verification.expiry_probe(),
+        ))
+        for op in result.ops:
+            box.apply(op)
+        verification.after(now, result, sample, capability)
+        now += timedelta(seconds=10)
+        if verification.done and executor.state.phase in ("idle", "blocked") and not result.ops:
+            break
+    row = verification.report()["modes"]["expiry"]
+    assert row["outcome"] == outcome, row
+    assert box.states["override"] == COVER_DAILY

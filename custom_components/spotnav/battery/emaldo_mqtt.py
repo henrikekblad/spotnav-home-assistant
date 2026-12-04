@@ -26,18 +26,22 @@ taken only while that default still reads 101. Retained messages on the table, r
 **Guards.** `box_role`: `driver` only while `<base>/role` (retained) reads `driver`, `<base>/status` `online`, and no
 `bridge` was seen on the role topic since this mirror started (a bridge on the same prefix publishes a table of its
 own), unless the role has read `driver` and the status `online` for `BRIDGE_FORGET_S` since; `bridge`, `offline` or
-no reading otherwise. `box_version`: the device's `sw_version` at least
-`emaldo_table.MIN_VERSION` (`ok`, else `too_old`). `box_writes`: the Optimizer's attribute `writes_enabled` (`on`,
+no reading otherwise. `box_version`: the device's `sw_version` at least `emaldo_table.MIN_VERSION` and of a release
+line the recipe names (`emaldo_table.TESTED_UP_TO`): `ok`; older or unreadable `too_old`; newer `untested`. `box_writes`: the Optimizer's attribute `writes_enabled` (`on`,
 `off`). `box_baseline`: the box as found covers the house by itself (`emaldo_table.baseline`: its daily table of
 96 x 101, or an empty table with `<base>/policy/override_default` 101; `ok`, else `none`). `box_clock`: the box's quarter and byte in the Optimizer's `reason` against Home Assistant's clock and the
 published table (`ok`, `mismatch`); the byte may disagree for `CLOCK_BYTE_SLACK_S` after the table changed (the box
-applies a new table on its next tick).
+applies a new table on its next tick). `box_tail`: the tail of SpotNav's last one-shot table as the hardware test's
+dead-man step requires it (`Expiry.fallback_confirm`): `zero` once the Optimizer's `reason` showed one of its neutral
+quarters (`slot[i]=0x80`) with `setpoint_w` 0 while it stood, and the battery's power is within
+`emaldo_table.TAIL_IDLE_W` of 0 now; `covers` on a box whose `override_default` covers the house; `unseen` else.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -121,6 +125,8 @@ class Box:
     table_changed_at: float | None = None
     other_since: float | None = None
     driver_since: float | None = None
+    #: The `until` of SpotNav's one-shot table whose neutral tail the box was seen to run at 0 W (`box_tail`).
+    tail_until: int | None = None
     discovery_unsubs: list[Any] = field(default_factory=list)
     base_unsubs: list[Any] = field(default_factory=list)
 
@@ -143,7 +149,10 @@ class Mirror:
             return None
         now = _clock()
         if key == "box_version":
-            return table.OK if table.version_ok(self._sw_version(entity_id)) else "too_old"
+            version = self._sw_version(entity_id)
+            if not table.version_ok(version):
+                return "too_old"
+            return table.OK if table.version_tested(version) else "untested"
         if key == "box_writes":
             state = self.hass.states.get(entity_id)
             if state is None:
@@ -178,6 +187,44 @@ class Mirror:
             return table.OK if agrees else "mismatch"
         if key == "override":
             return self._override(box, fresh, now)
+        if key == "box_tail":
+            return self._tail(box, entity_id, fresh, now)
+        return None
+
+    def _tail(self, box: Box, entity_id: str, fresh: dict[str, Any] | None, now: float) -> str:
+        """`box_tail` (see the module); each read also looks for the tail of the table standing now."""
+        if self._default(box, now) == table.COVER:
+            return table.TAIL_COVERS
+        state = self.hass.states.get(entity_id)
+        own = None if fresh is None else _own(box, fresh)
+        if state is not None and own is not None and own.until > now:
+            found = table.reason_slot(state.attributes.get("reason"))
+            setpoint = _number(state.attributes.get("setpoint_w"))
+            if (
+                found is not None and found[1] == table.NEUTRAL and 0 <= found[0] < len(own.slots)
+                and own.slots[found[0]] == table.NEUTRAL and setpoint is not None and abs(setpoint) < 1.0
+            ):
+                box.tail_until = own.until
+        last = box.sent[-1] if box.sent else None
+        if last is None or box.tail_until != last.until:
+            return "unseen"
+        power = self._battery_w(entity_id)
+        return table.TAIL_ZERO if power is not None and abs(power) <= table.TAIL_IDLE_W else "unseen"
+
+    def _battery_w(self, entity_id: str) -> float | None:
+        """The box's battery power (W) from its own `battery_power` sensor on the Optimizer's device."""
+        registry = er.async_get(self.hass)
+        entry = registry.async_get(entity_id)
+        if entry is None or entry.device_id is None:
+            return None
+        for candidate in er.async_entries_for_device(registry, entry.device_id):
+            if candidate.domain != "sensor" or not str(candidate.unique_id).endswith(":battery_power"):
+                continue
+            state = self.hass.states.get(candidate.entity_id)
+            value = None if state is None else _number(state.state)
+            if value is None or state is None:
+                return None
+            return value * 1000.0 if state.attributes.get("unit_of_measurement") == "kW" else value
         return None
 
     @staticmethod
@@ -442,6 +489,17 @@ def _text(payload: Any) -> str | None:
         except UnicodeDecodeError:
             return None
     return payload.strip() if isinstance(payload, str) else None
+
+
+def _number(raw: Any) -> float | None:
+    """A finite number from a state or an attribute; `None` for anything else."""
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 def _json(payload: Any) -> Any:

@@ -67,6 +67,15 @@ RENEW_S: Final = 300
 MAX_RUN: Final = 2
 #: The first driver release with the read-back, the reply and the absolute deadline (issue #4).
 MIN_VERSION: Final = "0.5.5"
+#: The newest release line the recipe was read against (0.6.x, read at 0.6.0): a later one (0.7.0 and its
+#: pre-releases on) is unverified until the recipe names it, and control waits (shadow only, a named reason).
+TESTED_UP_TO: Final = (0, 6)
+#: The tail of SpotNav's lease, as the hardware test's dead-man step requires it (`Expiry.fallback_confirm`): the
+#: box's neutral quarter seen at setpoint 0 W, and the battery near 0 W after the clear (W).
+TAIL_IDLE_W: Final = 100.0
+TAIL_ZERO: Final = "zero"
+#: A box whose `override_default` covers the house: its neutral quarters cover it, no 0 W tail to see.
+TAIL_COVERS: Final = "covers"
 #: How near a quarter boundary (s) the box's quarter may be the one before or after HA's.
 CLOCK_SLACK_S: Final = 60
 
@@ -209,6 +218,15 @@ def version_ok(sw_version: Any) -> bool:
     if not isinstance(sw_version, str) or not sw_version.strip():
         return False
     return below(sw_version.strip(), MIN_VERSION) is False
+
+
+_MAJOR_MINOR: Final = re.compile(r"^\s*v?(\d+)\.(\d+)")
+
+
+def version_tested(sw_version: Any) -> bool:
+    """Whether the driver's release line is one the recipe names (`TESTED_UP_TO` or older); unreadable: not."""
+    match = _MAJOR_MINOR.match(sw_version) if isinstance(sw_version, str) else None
+    return match is not None and (int(match.group(1)), int(match.group(2))) <= TESTED_UP_TO
 
 
 def default_code(raw: Any) -> int | None:

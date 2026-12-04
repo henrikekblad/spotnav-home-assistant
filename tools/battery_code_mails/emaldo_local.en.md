@@ -8,8 +8,9 @@ control for Emaldo. Here is what happens next.
 **Please write to me first.** Reply to this e-mail before you start anything below, and wait for my answer. This
 control has never run on a box, and I want to go through your setup with you before the first test.
 
-**Before the test.** SpotNav controls the box only through the firmware's driver role, version 0.5.5 or later, over
-MQTT (Home Assistant's MQTT integration with the box's discovery), and only while:
+**Before the test.** SpotNav controls the box only through the firmware's driver role, version 0.5.5 to 0.6.x (a
+newer release is only watched until SpotNav names it), over MQTT (Home Assistant's MQTT integration with the box's
+discovery), and only while:
 
 - the box's work mode (the Optimizer) reads auto, and the driver's writes are on (not read-only);
 - the box's own role topic says driver, and no bridge role publishes on the same MQTT prefix;

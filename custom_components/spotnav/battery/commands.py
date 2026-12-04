@@ -639,6 +639,8 @@ from .emaldo_table import LEASE_S as EM_LEASE_S
 from .emaldo_table import OK as EM_OK
 from .emaldo_table import ON as EM_ON
 from .emaldo_table import RENEW_S as EM_RENEW_S
+from .emaldo_table import TAIL_COVERS as EM_TAIL_COVERS
+from .emaldo_table import TAIL_ZERO as EM_TAIL_ZERO
 from .emaldo_table import mirrored
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
@@ -763,6 +765,10 @@ class Expiry:
     #: the device's own fallback can be timed. Only a person's hardware test writes them (`gate.deadman_testable`,
     #: the verification's mode `expiry`). Empty: SpotNav cannot make the silence itself.
     silence: tuple[tuple[str, Native], ...] = ()
+    #: Readings of the recipe's roles that must hold when the hardware test's dead-man step sees the documented
+    #: fallback (`(role, allowed readings)`): the device's own sign that the command ended cleanly (an Emaldo box ran
+    #: its lease's neutral tail at 0 W and the battery is still). Missing for a few looks: the step fails.
+    fallback_confirm: tuple[tuple[str, frozenset[str]], ...] = ()
 
     def __post_init__(self) -> None:
         if self.silence and (self.kind != "device_deadman" or self.renewer != "integration"):
@@ -3470,20 +3476,26 @@ _EM_OVERRIDE = Role(
     "override", "publish", _EMALDO_OPTIMIZER, restored=True, write_class="setpoint", mirror="override",
 )
 #: The guards, read from the same mirror (never written): the publishing role, the driver's version, its own write
-#: switch, and the box's quarter against Home Assistant's.
+#: switch, and the box's quarter against Home Assistant's; and the tail of SpotNav's last table, for the hardware
+#: test's dead-man step (`Expiry.fallback_confirm`).
 _EM_GUARDS: Final = (
     Role("box_role", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_role"),
     Role("box_version", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_version"),
     Role("box_writes", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_writes"),
     Role("box_clock", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_clock"),
     Role("box_baseline", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_baseline"),
+    Role("box_tail", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_tail"),
 )
-_EM_GUARD_READS: Final = (
-    ("box_role", frozenset({EM_DRIVER}), "emaldo_not_driver"),
-    ("box_version", frozenset({EM_OK}), "emaldo_version_too_old"),
-    ("box_writes", frozenset({EM_ON}), "driver_writes_off"),
-    ("box_clock", frozenset({EM_OK}), "emaldo_clock_mismatch"),
+#: Each guard's readings that let control start, those that stop a running action (every other one, and no reading
+#: at all: `forbidden_read`), and the reason. The version twice: too old, or newer than the recipe names.
+_EM_GUARD_RULES: Final = (
+    ("box_role", frozenset({EM_DRIVER}), frozenset({"bridge", "offline"}), "emaldo_not_driver"),
+    ("box_version", frozenset({EM_OK, "untested"}), frozenset({"too_old"}), "emaldo_version_too_old"),
+    ("box_version", frozenset({EM_OK, "too_old"}), frozenset({"untested"}), "emaldo_version_untested"),
+    ("box_writes", frozenset({EM_ON}), frozenset({"off"}), "driver_writes_off"),
+    ("box_clock", frozenset({EM_OK}), frozenset({"mismatch"}), "emaldo_clock_mismatch"),
 )
+_EM_GUARD_READS: Final = tuple((name, ok, why) for name, ok, _not, why in _EM_GUARD_RULES)
 
 
 def _em(value: str) -> Callable[[float, int], tuple[Want, ...]]:
@@ -3493,15 +3505,6 @@ def _em(value: str) -> Callable[[float, int], tuple[Want, ...]]:
     return build
 
 
-#: The guards' readings that stop a running action (`action_requires` takes forbidden states): every reading but the
-#: one wanted, and no reading at all (`forbidden_read`).
-_EM_NOT: Final = {
-    "box_role": frozenset({"bridge", "offline"}),
-    "box_version": frozenset({"too_old"}),
-    "box_writes": frozenset({"off"}),
-    "box_clock": frozenset({"mismatch"}),
-}
-
 EMALDO_LOCAL_CONTROL: Final = BrandControl(
     brand="emaldo_local",
     adapter=EMALDO_LOCAL,
@@ -3509,8 +3512,9 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     hardware_test_first=True,
     # 2: a box whose `override_default` covers the house is taken from its empty table and handed back by a clear;
     # every command carries an `id` (2026-12-04, before any release). 3: no sale (its rate is the box's own,
-    # unbounded by the export cap), the version's upper bound and the tail's check (2026-12-04, before any release).
-    recipe_rev=3,
+    # unbounded by the export cap). 4: the version's upper bound and the lease tail's check (both 2026-12-04, before
+    # any release).
+    recipe_rev=4,
     roles=(_EM_OVERRIDE, *_EM_GUARDS),
     states={
         ACTION_HOLD: _em(EM_HOLD),
@@ -3535,15 +3539,18 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     ),
     # While an action runs: a guard that fails hands it back.
     action_requires=tuple(
-        (action, name, _EM_NOT[name], why)
+        (action, name, forbidden, why)
         for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_DISCHARGE_HOUSE)
-        for name, _ok, why in _EM_GUARD_READS
+        for name, _ok, forbidden, why in _EM_GUARD_RULES
     ),
     peak_first={ACTION_HOLD: ("override",), ACTION_GRID_CHARGE: ("override",)},
     # A one-shot table with an absolute deadline: a lease SpotNav renews; past it the table reads `clear`.
     expiry=Expiry(
         "device_lease", "spotnav", float(EM_LEASE_S), ("override",), renew_s=EM_RENEW_S,
         fallback_values=(("override", EM_CLEAR),),
+        # The clear counts only once the box was seen running the neutral tail at 0 W and the battery is still (on a
+        # box whose default covers the house, its tail is that cover).
+        fallback_confirm=(("box_tail", frozenset({EM_TAIL_ZERO, EM_TAIL_COVERS})),),
         note="one-shot table, until = write + 1800 s; the action ends >= 180 s before it, then 0 W, then cleared",
     ),
     deadman_must_pass=True,
@@ -3561,7 +3568,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     test_total_s=900.0,
     # Every renewal is one `set_override` the box saves; changes of action are few.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
-    note="Never run on a box. Needs the driver role 0.5.5 or later, mode auto, its writes on, and a box that covers the"
+    note="Never run on a box. Needs the driver role 0.5.5 to 0.6.x, mode auto, its writes on, and a box that covers the"
     " house by itself as its normal: the person's daily table (96 x 101), or override_default 101 with an empty table. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
     " action, then 0 W, then the table clears.",
 )

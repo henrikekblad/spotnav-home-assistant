@@ -403,6 +403,14 @@ def quick_for(control: BrandControl) -> Timing:
     )
 
 
+
+def _fallback_unconfirmed(expiry: Expiry, sample: Sample) -> dict[str, str | None]:
+    """The roles of `Expiry.fallback_confirm` that do not read one of their allowed values now, with their reading."""
+    reads = sample.reads or {}
+    return {
+        name: reads.get(name) for name, allowed in expiry.fallback_confirm if reads.get(name) not in allowed
+    }
+
 @dataclass(frozen=True, slots=True)
 class Sample:
     """The battery now: power (kW, + charging), its age (s), SoC (%) and the house's deficit (kW, for a discharge).
@@ -427,6 +435,9 @@ class Sample:
     #: grid), `None` when not read; and the site's voltage between phases.
     phase_point_kw: Phases | None = None
     volts_between_phases: float = TN_VOLTS_BETWEEN_PHASES
+    #: The recipe's roles as read now (`RoleRead.state`), for an expiry that confirms its fallback by them
+    #: (`Expiry.fallback_confirm`); `None` when not given.
+    reads: Mapping[str, str | None] | None = None
 
 
 @dataclass(slots=True)
@@ -1225,6 +1236,15 @@ class Verification:
                         "at": now.isoformat(), "fallback": list(result.expired),
                         "cross_check": "covering" if sample.power_kw < -FLOOR_KW else "not_covering",
                     })
+                unconfirmed = _fallback_unconfirmed(expiry, sample)
+                if unconfirmed:
+                    # The device's own sign that the command ended cleanly is missing (`Expiry.fallback_confirm`): a
+                    # few looks for it to show, then the step fails.
+                    self.expiry_fallback_looks += 1
+                    if self.expiry_fallback_looks >= READINGS:
+                        result.readings.append({"at": now.isoformat(), "unconfirmed": unconfirmed})
+                        self._expiry_outcome(now, result, "partial:fallback_unconfirmed")
+                    return
                 self._expiry_decide(now, result, expiry, (self.expiry_fallback_at - last_write).total_seconds())
                 return
             if (now - last_write).total_seconds() >= expiry_deadline_s(expiry.window_s) or (
@@ -1266,15 +1286,20 @@ class Verification:
         """The mode `expiry` before its silence: the command as written, obeyed, and nothing owed to it (a write
         still to go out in the silence would renew it)."""
         state = step.state
+        expiry = self.expiry
+        renewing = (
+            expiry is not None and expiry.window_s is not None and expiry_long(expiry.window_s) and not expiry.silence
+        )
         if step.ops or state.pending is not None or state.in_flight or state.renew:
-            if (now - self.stage_at).total_seconds() >= self.timing.command_timeout_s:
+            # A long dead-man's renewal, awaited below, is itself a write owed: it may come as late as its interval
+            # (an Emaldo box's 5 minutes, longer than a command's wait).
+            owed_s = self.timing.command_timeout_s + (
+                (expiry.renew_s or WATCHDOG_RENEW_S) if renewing and expiry is not None else 0.0
+            )
+            if (now - self.stage_at).total_seconds() >= owed_s:
                 self._expiry_outcome(now, result, "not_judgeable:writes_owed")
             return
-        expiry = self.expiry
-        if (
-            expiry is not None and expiry.window_s is not None and expiry_long(expiry.window_s) and not expiry.silence
-            and self.expiry_writes < 2
-        ):
+        if renewing and expiry is not None and self.expiry_writes < 2:
             # A long dead-man: one renewal after the command's own write first, so the fallback timed from it shows the
             # renewal restarted the timer (`_expiry_decide`).
             renew_s = expiry.renew_s or WATCHDOG_RENEW_S

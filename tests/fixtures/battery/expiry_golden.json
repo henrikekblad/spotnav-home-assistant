@@ -2310,6 +2310,11 @@
      "settle_s": 0.0,
      "wait_s": null
     },
+    "box_tail": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
     "box_version": {
      "kind": "register",
      "settle_s": 0.0,
@@ -2336,6 +2341,10 @@
      "lease": null
     },
     "box_role": {
+     "answer": false,
+     "lease": null
+    },
+    "box_tail": {
      "answer": false,
      "lease": null
     },

@@ -8,8 +8,9 @@ Emaldo. Så här går det till.
 **Skriv till mig först.** Svara på det här mejlet innan du gör något av det som står nedan, och vänta på mitt svar.
 Styrningen har aldrig körts på en enhet, och jag vill gå igenom din uppsättning med dig före det första testet.
 
-**Före testet.** SpotNav styr enheten bara via programvarans drivrutinsroll (driver), version 0.5.5 eller senare, över
-MQTT (Home Assistants MQTT-integration med enhetens discovery), och bara medan:
+**Före testet.** SpotNav styr enheten bara via programvarans drivrutinsroll (driver), version 0.5.5 till 0.6.x (en
+nyare version bevakas bara tills SpotNav tar upp den), över MQTT (Home Assistants MQTT-integration med enhetens
+discovery), och bara medan:
 
 - enhetens arbetsläge (Optimizer) visar auto, och drivrutinens skrivningar är på (inte skrivskyddad);
 - enhetens rollämne säger driver, och ingen bridge-roll publicerar på samma MQTT-prefix;

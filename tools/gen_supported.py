@@ -1117,7 +1117,7 @@ OVERVIEW: tuple[Overview, ...] = (
     Overview(
         "Emaldo (Local control for Emaldo)",
         "Local control for Emaldo (formerly emaldo-local), community firmware on the unit "
-        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 or later",
+        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 to 0.6.x (a newer release waits until SpotNav names it)",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
         note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "

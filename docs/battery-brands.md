@@ -261,8 +261,8 @@ integration's source and not yet tested on a battery: [tell us](supported.md) ho
 SpotNav writes the box's override table with Home Assistant's `mqtt.publish`, to the command topic the box's own
 discovery names. It needs:
 
-- the driver role, version 0.5.5 or later (the device's software version), with its writes on (not read-only), and
-  no bridge role publishing on the same MQTT prefix;
+- the driver role, version 0.5.5 to 0.6.x (the device's software version; a newer release is only watched until
+  SpotNav names it), with its writes on (not read-only), and no bridge role publishing on the same MQTT prefix;
 - the work mode (the Optimizer) at auto;
 - your own **daily table that covers the house**: 96 slots of 101, repeating. That is the box's normal under SpotNav
   (it covers the house and stores the sun) and what every hand-back writes back. Set it once in Home Assistant
