@@ -12,13 +12,16 @@ fresh (`STALE_S`). Once SpotNav published to the box, a table counts only when t
 `ok` (`<base>/resp/set_override`, received after it) and the table itself was received after that answer (so a table
 published before the box took the command is never read as its result); a one-shot table must carry the `until` sent,
 and SpotNav's one-shot value of another kind reads `other`. No answer, or `ok: false`: no reading (the write is not
-taken).
+taken). Every publish carries an `id` (ignored by 0.5.5 to 0.6.0); a reply that echoes another `id` is not taken, and
+once the box has echoed one of SpotNav's, a reply without SpotNav's last `id` is not taken either. A hand-back clear (a
+box whose `override_default` covers the house) is taken only while that default still reads 101.
 
 **Guards.** `box_role`: `driver` only while `<base>/role` (retained) reads `driver`, `<base>/status` `online`, and no
 `bridge` was seen on the role topic since this mirror started (a bridge on the same prefix publishes a table of its
 own); `bridge`, `offline` or no reading otherwise. `box_version`: the device's `sw_version` at least
 `emaldo_table.MIN_VERSION` (`ok`, else `too_old`). `box_writes`: the Optimizer's attribute `writes_enabled` (`on`,
-`off`). `box_clock`: the box's quarter and byte in the Optimizer's `reason` against Home Assistant's clock and the
+`off`). `box_baseline`: the box as found covers the house by itself (`emaldo_table.baseline`: its daily table of
+96 x 101, or an empty table with `<base>/policy/override_default` 101; `ok`, else `none`). `box_clock`: the box's quarter and byte in the Optimizer's `reason` against Home Assistant's clock and the
 published table (`ok`, `mismatch`).
 """
 
@@ -62,9 +65,17 @@ class Box:
     table_at: float | None = None
     resp_ok: bool | None = None
     resp_at: float | None = None
+    #: The `id` the last reply taken echoed (`None`: it echoed none), and whether the box ever echoed one of SpotNav's.
+    resp_id: str | None = None
+    echoes_id: bool = False
+    #: The box's `override_default` (`emaldo_table.default_code`) and when it was read; `None`: never published.
+    default: int | None = None
+    default_at: float | None = None
     sent_at: float | None = None
     sent_value: str | None = None
     sent_until: int | None = None
+    sent_id: str | None = None
+    sent_count: int = 0
     discovery_unsubs: list[Any] = field(default_factory=list)
     base_unsubs: list[Any] = field(default_factory=list)
 
@@ -102,6 +113,10 @@ class Mirror:
                 return "offline"
             return table.DRIVER if box.role == table.DRIVER else None
         fresh = box.table if box.table_at is not None and now - box.table_at <= STALE_S else None
+        if key == "box_baseline":
+            if fresh is None:
+                return None
+            return table.OK if table.baseline(fresh, self._default(box, now), now) else "none"
         if key == "box_clock":
             state = self.hass.states.get(entity_id)
             if state is None or fresh is None:
@@ -114,16 +129,32 @@ class Mirror:
         return None
 
     @staticmethod
-    def _override(box: Box, fresh: dict[str, Any] | None, now: float) -> str | None:
+    def _default(box: Box, now: float) -> int | None:
+        """The box's `override_default` while fresh (`STALE_S`); `None`: not published (today's firmware) or stale."""
+        if box.default_at is None or now - box.default_at > STALE_S:
+            return None
+        return box.default
+
+    def _override(self, box: Box, fresh: dict[str, Any] | None, now: float) -> str | None:
         if fresh is None:
             return None
         if box.sent_at is not None:
             # A publish of SpotNav's counts only once the box answered it `ok`, and the table after that answer.
             if box.resp_ok is not True or box.resp_at is None or box.resp_at < box.sent_at:
                 return None
+            if box.echoes_id and box.resp_id != box.sent_id:
+                # A box that echoes the request's `id`: only the answer to SpotNav's own last command counts.
+                return None
             if box.table_at is None or box.table_at < box.resp_at:
                 return None
         value = table.decode(fresh, now)
+        if (
+            box.sent_value == table.CLEAR and value == table.CLEAR and fresh.get("slots") == []
+            and self._default(box, now) != table.COVER
+        ):
+            # SpotNav's hand-back clear on a box whose own default covers the house: taken only while that default
+            # still reads 101 (otherwise the empty table idles, which is not the box as found).
+            return None
         if box.sent_at is not None and value in table.RUN_BYTES:
             if value != box.sent_value or fresh.get("until") != box.sent_until:
                 return table.OTHER
@@ -147,8 +178,10 @@ class Mirror:
         if not isinstance(value, str):
             raise ValueError(f"no table for {value!r}")
         now = time.time()
-        body = table.payload(value, now, dt_util.get_default_time_zone())
-        box.sent_at, box.sent_value = now, value
+        box.sent_count += 1
+        request_id = f"spotnav-{int(now)}-{box.sent_count}"
+        body = table.payload(value, now, dt_util.get_default_time_zone(), request_id)
+        box.sent_at, box.sent_value, box.sent_id = now, value, request_id
         box.sent_until = body.get("until")
         return {"topic": f"{box.base}/cmd/set_override", "payload": json.dumps(body), "qos": 1, "retain": False}
 
@@ -206,7 +239,8 @@ class Mirror:
             unsub()
         box.base_unsubs = []
         box.base, box.role, box.status, box.table, box.table_at = base, None, None, None, None
-        box.resp_ok = box.resp_at = None
+        box.resp_ok = box.resp_at = box.resp_id = None
+        box.default = box.default_at = None
         if base is not None:
             self.hass.async_create_background_task(self._async_subscribe_base(box, base), "spotnav emaldo base")
 
@@ -233,12 +267,27 @@ class Mirror:
         @callback
         def on_resp(message: Any) -> None:
             parsed = _json(message.payload)
+            echoed = parsed.get("id") if isinstance(parsed, dict) else None
+            if echoed is not None and echoed != box.sent_id:
+                # Another command's answer (or an older one of SpotNav's): never taken for the last one.
+                return
+            if echoed is not None:
+                box.echoes_id = True
             box.resp_ok = isinstance(parsed, dict) and parsed.get("ok") is True
             box.resp_at = time.time()
+            box.resp_id = echoed if isinstance(echoed, str) else None
+
+        @callback
+        def on_default(message: Any) -> None:
+            box.default = table.default_code(_json(message.payload))
+            if box.default is None:
+                box.default = table.default_code(_text(message.payload))
+            box.default_at = time.time()
 
         unsubs = []
         for topic, handler in (
             ("role", on_role), ("status", on_status), ("policy/override", on_table), ("resp/set_override", on_resp),
+            ("policy/override_default", on_default),
         ):
             unsubs.append(await mqtt.async_subscribe(self.hass, f"{base}/{topic}", handler, 1))
         if box.base != base:

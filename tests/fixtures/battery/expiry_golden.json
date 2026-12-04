@@ -2295,6 +2295,11 @@
    "local_readback": false,
    "readback_s": null,
    "role_readback": {
+    "box_baseline": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
     "box_clock": {
      "kind": "register",
      "settle_s": 0.0,
@@ -2322,6 +2327,10 @@
     }
    },
    "roles": {
+    "box_baseline": {
+     "answer": false,
+     "lease": null
+    },
     "box_clock": {
      "answer": false,
      "lease": null
@@ -3418,10 +3427,10 @@
   "services": {},
   "wanted": {
    "discharge_house@1.0": {
-    "override": "cover_daily"
+    "override": "<snapshot>"
    },
    "discharge_house@3.0": {
-    "override": "cover_daily"
+    "override": "<snapshot>"
    },
    "export_discharge@1.0": {
     "override": "sale"

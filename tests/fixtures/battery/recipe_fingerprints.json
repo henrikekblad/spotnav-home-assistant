@@ -56,9 +56,9 @@
   "recipe_rev": 1
  },
  "emaldo_local": {
-  "fingerprint": "8f41617fcf25ad8e",
+  "fingerprint": "2639f6f790adf59a",
   "parts": {
-   "expiry/emaldo_local/idle/balanced": "d15c5decbcff9c8e",
+   "expiry/emaldo_local/idle/balanced": "bef9eb12440604b7",
    "golden/emaldo_local/day_cap": "d8bc3ef3042df362",
    "golden/emaldo_local/expiry": "39a9e71f390b10e3",
    "golden/emaldo_local/foreign": "851ed5662a8df5ae",
@@ -78,9 +78,9 @@
    "golden/emaldo_local/start_grid_charge": "d8bc3ef3042df362",
    "golden/emaldo_local/start_hold": "7dcf064add794804",
    "golden/emaldo_local/write_drops": "851ed5662a8df5ae",
-   "recipe": "77c24dca5b0177e1"
+   "recipe": "0ea38ff76fcf713f"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "export:goodwe": {
   "fingerprint": "47c4b1e45c06d076",

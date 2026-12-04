@@ -97,16 +97,23 @@ def one_shot(value: str, now_ts: float, tz: tzinfo) -> dict[str, Any]:
     return {"slots": slots, "repeat": False, "until": until}
 
 
-def payload(value: str, now_ts: float, tz: tzinfo) -> dict[str, Any]:
+def payload(value: str, now_ts: float, tz: tzinfo, request_id: str | None = None) -> dict[str, Any]:
     """The `set_override` payload for a value: the daily cover table (the box's normal, written by a hand-back), an
-    empty clear, or one of SpotNav's one-shot tables. Never `high` or `low` (the person's)."""
+    empty clear (the hand-back of a box whose `override_default` covers the house), or one of SpotNav's one-shot
+    tables. Never `high` or `low` (the person's). `request_id` goes in as `id`: 0.5.5 to 0.6.0 read only the fields
+    they know (`commands.rs`, `args["slots"]` and the like, no unknown-field check), so it is ignored there, and a
+    firmware that echoes it in its reply lets the reply be matched to this command."""
     if value == COVER_DAILY:
-        return {"slots": [COVER] * SLOTS, "repeat": True}
-    if value == CLEAR:
-        return {"slots": []}
-    if value in RUN_BYTES:
-        return one_shot(value, now_ts, tz)
-    raise ValueError(f"no table for {value!r}")
+        body: dict[str, Any] = {"slots": [COVER] * SLOTS, "repeat": True}
+    elif value == CLEAR:
+        body = {"slots": []}
+    elif value in RUN_BYTES:
+        body = one_shot(value, now_ts, tz)
+    else:
+        raise ValueError(f"no table for {value!r}")
+    if request_id is not None:
+        body["id"] = request_id
+    return body
 
 
 def _slots(raw: Any) -> list[int] | None:
@@ -171,9 +178,13 @@ def reason_slot(reason: Any) -> tuple[int, int] | None:
 
 def clock_agrees(reason: Any, table: Mapping[str, Any] | None, now_ts: float, tz: tzinfo) -> bool:
     """Whether the box's quarter (from `reason`) is HA's quarter now, the one before or after only within
-    `CLOCK_SLACK_S` of a boundary, and the byte it applies is its published table's at that index."""
+    `CLOCK_SLACK_S` of a boundary, and the byte it applies is its published table's at that index. An empty table
+    shows no quarter (`reason` has no slot then): nothing to compare, so it agrees; the first table SpotNav writes
+    shows it, and a running action whose quarter disagrees is handed back (the guard is an `action_requires`)."""
     found = reason_slot(reason)
     slots = _slots(None if table is None else table.get("slots"))
+    if slots == []:
+        return True
     if found is None or not slots or len(slots) != SLOTS:
         return False
     index, byte = found
@@ -192,6 +203,34 @@ def version_ok(sw_version: Any) -> bool:
     if not isinstance(sw_version, str) or not sw_version.strip():
         return False
     return below(sw_version.strip(), MIN_VERSION) is False
+
+
+def default_code(raw: Any) -> int | None:
+    """The box's `override_default` (`<base>/policy/override_default`, asked of the author; not in 0.6.0): what an
+    empty table or a 0x80 slot runs, 0x80 idle (today's behaviour) or 101 cover the house. A number, or its text in
+    decimal or `0x` hex; `None` for anything else."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if 0 <= raw <= 255 else None
+    if isinstance(raw, str):
+        text = raw.strip().lower()
+        try:
+            value = int(text, 16) if text.startswith("0x") else int(text)
+        except ValueError:
+            return None
+        return value if 0 <= value <= 255 else None
+    return None
+
+
+def baseline(table: Mapping[str, Any] | None, default: int | None, now_ts: float) -> bool:
+    """Whether the box, as found, covers the house by itself: its own daily table of 96 x 101, or an empty table on a
+    box whose `override_default` is 101 (absent: today's firmware, where an empty table idles)."""
+    value = decode(table, now_ts)
+    if value == COVER_DAILY:
+        return True
+    slots = _slots(None if table is None else table.get("slots"))
+    return value == CLEAR and slots == [] and default == COVER
 
 
 # --- the mirror's hook: Home Assistant's side (`emaldo_mqtt.py`) registers it ----------------------------------------

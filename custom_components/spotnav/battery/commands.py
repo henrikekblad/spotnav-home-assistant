@@ -3435,6 +3435,7 @@ _EM_GUARDS: Final = (
     Role("box_version", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_version"),
     Role("box_writes", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_writes"),
     Role("box_clock", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_clock"),
+    Role("box_baseline", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_baseline"),
 )
 _EM_GUARD_READS: Final = (
     ("box_role", frozenset({EM_DRIVER}), "emaldo_not_driver"),
@@ -3465,20 +3466,29 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     adapter=EMALDO_LOCAL,
     # Never run on a box: writes only after a passed hardware test on the firmware the box runs.
     hardware_test_first=True,
+    # 2: a box whose `override_default` covers the house is taken from its empty table and handed back by a clear;
+    # every command carries an `id` (2026-12-04, before any release).
+    recipe_rev=2,
     roles=(_EM_OVERRIDE, *_EM_GUARDS),
     states={
         ACTION_HOLD: _em(EM_HOLD),
         ACTION_GRID_CHARGE: _em(EM_CHARGE),
-        # The box's own daily cover table, the value found: nothing new is written (as Ferroamp's `auto`).
-        ACTION_DISCHARGE_HOUSE: _em(EM_COVER_DAILY),
+        # The box as found covers the house (its daily table, or its default 101 with an empty table): nothing new
+        # is written.
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
         ACTION_EXPORT_DISCHARGE: _em(EM_SALE),
     },
     enter_order=("override",),
     restore_order=("override",),
     command_role="override",
-    # Before the first write: the guards, and the person's daily cover table as the box's normal (any other table is
-    # someone's schedule, never written over).
-    requires=(*_EM_GUARD_READS, ("override", frozenset({EM_COVER_DAILY}), "emaldo_base_table")),
+    # Before the first write: the guards, and a box that covers the house by itself as its normal: the person's daily
+    # table of 96 x 101, or an empty table with its `override_default` at 101 (whose hand-back is then the clear). Any
+    # other table is someone's schedule, never written over.
+    requires=(
+        *_EM_GUARD_READS,
+        ("override", frozenset({EM_COVER_DAILY, EM_CLEAR}), "emaldo_base_table"),
+        ("box_baseline", frozenset({EM_OK}), "emaldo_base_table"),
+    ),
     # While an action runs: a guard that fails hands it back.
     action_requires=tuple(
         (action, name, _EM_NOT[name], why)
@@ -3509,8 +3519,8 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     test_total_s=900.0,
     # Every renewal is one `set_override` the box saves; changes of action are few.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
-    note="Never run on a box. Needs the driver role 0.5.5 or later, mode auto, its writes on, and the person's daily"
-    " cover table (96 x 101) as the box's normal. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
+    note="Never run on a box. Needs the driver role 0.5.5 or later, mode auto, its writes on, and a box that covers the"
+    " house by itself as its normal: the person's daily table (96 x 101), or override_default 101 with an empty table. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
     " action, then 0 W, then the table clears.",
 )
 

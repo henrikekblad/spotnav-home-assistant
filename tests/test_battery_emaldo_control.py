@@ -51,7 +51,7 @@ from custom_components.spotnav.battery.facts import BatteryFacts, Management
 from tests.battery_control_fakes import T0, FakeBattery, events, run, written
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
-GUARDS_OK = {"box_role": "driver", "box_version": "ok", "box_writes": "on", "box_clock": "ok"}
+GUARDS_OK = {"box_role": "driver", "box_version": "ok", "box_writes": "on", "box_clock": "ok", "box_baseline": "ok"}
 STATES = {"override": COVER_DAILY, **GUARDS_OK}
 
 
@@ -66,6 +66,8 @@ class Box(FakeBattery):
     charge_limit_kw: float | None = 3.0
     discharge_limit_kw: float = 3.0
     mode: str = "auto"
+    #: The box's `override_default` is 101: an empty table covers the house.
+    default_cover: bool = False
     #: Tables the box was sent (the values, in order).
     tables: list[str] = field(default_factory=list)
 
@@ -97,7 +99,7 @@ class Box(FakeBattery):
         if not self.obeys:
             return self.idle_kw
         table = self.states["override"]
-        if table == COVER_DAILY:
+        if table == COVER_DAILY or (table == CLEAR and self.default_cover):
             return -min(self.house_kw, self.discharge_limit_kw)
         if table == CHARGE:
             return self.charge_limit_kw or 0.0
@@ -224,7 +226,7 @@ def test_the_recipe_writes_one_table_role_and_waits_for_a_hardware_test() -> Non
     assert control.wanted("hold", 3.0)["override"] == HOLD
     assert control.wanted("grid_charge", 3.0)["override"] == CHARGE
     assert control.wanted("export_discharge", 3.0)["override"] == SALE
-    assert control.wanted("discharge_house", 3.0)["override"] == COVER_DAILY
+    assert control.wanted("discharge_house", 3.0) == {"override": "<snapshot>"}
     assert control.wanted("self_consume", 3.0) == {"override": "<snapshot>"}
     assert control.command_role == "override" and control.sale_step and control.deadman_must_pass
     assert control.expiry.kind == "device_lease" and control.expiry.window_s == LEASE_S
@@ -269,6 +271,7 @@ def test_a_discharge_to_the_house_is_the_boxs_own_table_and_writes_nothing() -> 
 def test_nothing_starts_without_the_persons_daily_cover_table(found: str) -> None:
     executor, box = _plant()
     box.states["override"] = found
+    box.states["box_baseline"] = "none"  # an empty table idles on today's firmware
     _now, results = run(executor, box, T0, 4, "hold")
     assert written(results) == [] and box.states["override"] == found
     assert {event["reason"] for event in events(results, "not_started")} == {"emaldo_base_table"}
@@ -524,3 +527,118 @@ def test_the_hardware_test_s_deadline_has_room_for_the_sale_step_and_the_lease()
     test = SimpleNamespace(site=SimpleNamespace(battery_control=control))
     deadline = HardwareTest._max_test(test)  # type: ignore[arg-type]
     assert deadline.total_seconds() == 900.0 + step_s + 120.0 > MAX_TEST.total_seconds() + step_s
+
+
+def test_a_box_whose_default_covers_the_house_is_taken_from_its_empty_table_and_handed_back_by_a_clear() -> None:
+    executor, box = _plant(default_cover=True)
+    box.states["override"] = CLEAR
+    now, results = run(executor, box, T0, 4, "grid_charge", 3.0)
+    assert written(results) == [("override", CHARGE)] and box.power_kw() == 3.0
+    _now, results = run(executor, box, now, 4, None)
+    assert written(results) == [("override", CLEAR)] and box.states["override"] == CLEAR
+    assert executor.state.phase == "idle" and box.power_kw() == -2.0
+    # Covering the house is the box's own: nothing is written for it.
+    executor, box = _plant(default_cover=True)
+    box.states["override"] = CLEAR
+    _now, results = run(executor, box, T0, 4, "discharge_house")
+    assert written(results) == []
+
+
+def test_a_lease_that_ran_out_on_a_default_covering_box_is_handed_back_without_a_write() -> None:
+    executor, box = _plant(default_cover=True)
+    box.states["override"] = CLEAR
+    now, _results = run(executor, box, T0, 4, "hold")
+    box.states["override"] = CLEAR  # the box cleared its table at the deadline; its default covers the house
+    _now, results = run(executor, box, now, 40, "hold")
+    # Handed back with nothing to write (the empty table is the box as found), then the hold is started again.
+    assert events(results, "lapsed") and events(results, "handed_back")
+    assert written(results) == [("override", HOLD)] and executor.state.phase == "active"
+
+
+def test_the_baseline_is_the_daily_table_or_an_empty_table_with_the_default_at_101() -> None:
+    now = _ts("2026-12-04T10:04:00")
+    daily = {"slots": [COVER] * 96, "repeat": True}
+    empty = {"slots": [], "repeat": False, "until": 0}
+    assert emaldo_table.baseline(daily, None, now) and emaldo_table.baseline(daily, NEUTRAL, now)
+    assert emaldo_table.baseline(empty, COVER, now)
+    assert not emaldo_table.baseline(empty, None, now), "no default published: today's firmware idles"
+    assert not emaldo_table.baseline(empty, NEUTRAL, now) and not emaldo_table.baseline(empty, 0, now)
+    assert not emaldo_table.baseline(one_shot(HOLD, now, STOCKHOLM), COVER, now)
+    expired = one_shot(HOLD, now - LEASE_S - 60, STOCKHOLM)
+    assert not emaldo_table.baseline(expired, COVER, now), "only an empty table is the default's"
+    for raw, code in ((101, 101), ("101", 101), ("0x65", 101), ("0x80", 128), (128, 128), (True, None), ("x", None),
+                      (300, None), (None, None)):
+        assert emaldo_table.default_code(raw) == code, raw
+
+
+def test_every_command_carries_an_id_the_firmware_ignores_today() -> None:
+    body = payload(CHARGE, _ts("2026-12-04T10:04:00"), STOCKHOLM, "spotnav-1-1")
+    assert body["id"] == "spotnav-1-1" and decode(body, _ts("2026-12-04T10:05:00")) == CHARGE
+    assert payload(CLEAR, 0, STOCKHOLM, "x") == {"slots": [], "id": "x"}
+
+
+async def test_a_reply_echoing_another_id_is_not_taken_and_an_echoing_box_must_echo_spotnavs(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    _send(handlers, "policy/override", {"slots": [COVER] * 96, "repeat": True})
+    sent = json.loads(mirror.publish_data(ENTITY, HOLD)["payload"])
+    request_id = sent["id"]
+    assert request_id.startswith("spotnav-")
+    _send(handlers, "resp/set_override", {"ok": True, "id": "someone-else"})
+    _send(handlers, "policy/override", sent)
+    assert mirror.read(ENTITY, "override") is None, "another command's answer"
+    _send(handlers, "resp/set_override", {"ok": True, "id": request_id})
+    _send(handlers, "policy/override", sent)
+    assert mirror.read(ENTITY, "override") == HOLD
+    # The box echoes ids: the next command's answer without SpotNav's id is not taken.
+    renewed = json.loads(mirror.publish_data(ENTITY, HOLD)["payload"])
+    assert renewed["id"] != request_id
+    _send(handlers, "resp/set_override", {"ok": True})
+    _send(handlers, "policy/override", renewed)
+    assert mirror.read(ENTITY, "override") is None
+    _send(handlers, "resp/set_override", {"ok": True, "id": renewed["id"]})
+    _send(handlers, "policy/override", renewed)
+    assert mirror.read(ENTITY, "override") == HOLD
+    emaldo_table.set_reader(None)
+
+
+async def test_a_box_that_echoes_no_id_keeps_todays_rule(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    sent = json.loads(mirror.publish_data(ENTITY, SALE)["payload"])
+    _send(handlers, "resp/set_override", {"ok": True, "result": "override set"})
+    _send(handlers, "policy/override", sent)
+    assert mirror.read(ENTITY, "override") == SALE
+    emaldo_table.set_reader(None)
+
+
+async def test_the_default_topic_makes_an_empty_table_the_baseline_and_its_clear_the_hand_back(
+    hass: HomeAssistant,
+) -> None:
+    mirror, handlers = await _mirror(hass)
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    assert mirror.read(ENTITY, "box_baseline") == "none", "no default published: an empty table idles"
+    _send(handlers, "policy/override_default", "128")
+    assert mirror.read(ENTITY, "box_baseline") == "none"
+    _send(handlers, "policy/override_default", "101")
+    assert mirror.read(ENTITY, "box_baseline") == "ok"
+    assert mirror.read(ENTITY, "override") == CLEAR
+    # Control ran; the hand-back is a clear, taken while the default still reads 101.
+    sent = json.loads(mirror.publish_data(ENTITY, CLEAR)["payload"])
+    assert sent["slots"] == [] and "until" not in sent
+    _send(handlers, "resp/set_override", {"ok": True})
+    _send(handlers, "policy/override_default", "0x80")
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    assert mirror.read(ENTITY, "override") is None, "the default no longer covers the house"
+    _send(handlers, "policy/override_default", 101)
+    assert mirror.read(ENTITY, "override") == CLEAR
+    # A default not republished for STALE_S is unknown again.
+    mirror.boxes[ENTITY].default_at -= emaldo_mqtt.STALE_S + 1  # type: ignore[operator]
+    assert mirror.read(ENTITY, "box_baseline") == "none"
+    emaldo_table.set_reader(None)
+
+
+async def test_an_empty_table_shows_no_quarter_and_passes_the_clock_guard(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50.0%"})
+    assert mirror.read(ENTITY, "box_clock") == "ok"
+    emaldo_table.set_reader(None)
