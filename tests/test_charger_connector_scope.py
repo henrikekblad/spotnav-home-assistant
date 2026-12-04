@@ -285,3 +285,50 @@ async def test_a_site_not_loaded_yet_is_not_reloaded(hass: HomeAssistant) -> Non
         reload.assert_not_called()
         moved = site.data[CONF_PHASE_WIRING]["halo"][CONF_MEASURED_CURRENT_SOURCE]["entity_ids"]
         assert moved == dict(zip(("L1", "L2", "L3"), own))
+
+
+async def test_a_site_removed_before_its_reload_runs_is_skipped(hass: HomeAssistant) -> None:
+    """The site entry can be deleted between the move and the reload task: no unhandled UnknownEntry."""
+    from unittest.mock import patch
+
+    from homeassistant.config_entries import ConfigEntryState, UnknownEntry
+
+    charger, site, _socket, _own = await _stored_on_the_socket(hass)
+    site.mock_state(hass, ConfigEntryState.LOADED)
+    # Removed while the reload waits for the site's lock: the reload itself finds no entry.
+    with patch.object(hass.config_entries, "async_reload", side_effect=UnknownEntry(site.entry_id)) as reload:
+        assert async_move_to_own_connector(hass, charger) is True
+        await hass.async_block_till_done()
+    reload.assert_called_once_with(site.entry_id)
+    # Removed before the task starts: no reload is tried at all.
+    hass.config_entries.async_update_entry(charger, data={**charger.data, CONF_CHARGER_CURRENT_ENTITIES: _socket})
+    hass.config_entries.async_update_entry(
+        site,
+        data={
+            **site.data,
+            CONF_PHASE_WIRING: {
+                "halo": {
+                    **site.data[CONF_PHASE_WIRING]["halo"],
+                    CONF_MEASURED_CURRENT_SOURCE: {
+                        "kind": "separate_entities",
+                        "entity_ids": dict(zip(("L1", "L2", "L3"), _socket)),
+                    },
+                }
+            },
+        },
+    )
+    real_get = hass.config_entries.async_get_entry
+    with (
+        patch.object(hass.config_entries, "async_reload", return_value=True) as reload,
+        patch.object(hass.config_entries, "async_schedule_reload") as scheduled,
+        patch.object(
+            hass.config_entries,
+            "async_get_entry",
+            lambda entry_id: None if entry_id == site.entry_id else real_get(entry_id),
+        ),
+    ):
+        # HA starts the task eagerly, so the entry is gone from the move on.
+        assert async_move_to_own_connector(hass, charger) is True
+        await hass.async_block_till_done()
+    scheduled.assert_not_called()
+    reload.assert_not_called()

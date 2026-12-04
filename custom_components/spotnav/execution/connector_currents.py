@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, UnknownEntry
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -110,6 +110,17 @@ def _site_source_moved(source: Any, moved: dict[str, str]) -> dict[str, Any] | N
 _RUNNING_OR_STARTING = frozenset({ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS})
 
 
+async def _async_reload_site(hass: HomeAssistant, entry_id: str) -> None:
+    """Reload the site after a move; a site deleted meanwhile (before the task runs or while the reload waits for its
+    setup) has nothing to reload."""
+    if hass.config_entries.async_get_entry(entry_id) is None:
+        return
+    try:
+        await hass.config_entries.async_reload(entry_id)
+    except UnknownEntry:
+        _LOGGER.debug("The site %s was removed before its reload", entry_id)
+
+
 @callback
 def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """At a charger's setup, before its controller reads the config: move stored current sensors that are another
@@ -142,7 +153,7 @@ def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool
                     # setup at HA start) may have copied it already: reload it so it reads the moved sensors. HA's
                     # reload waits for a setup in progress to finish first. A site not loaded yet, or waiting to
                     # retry, reads the moved data when it sets up.
-                    hass.config_entries.async_schedule_reload(site.entry_id)
+                    hass.async_create_task(_async_reload_site(hass, site.entry_id), f"reload site {site.entry_id}")
     _LOGGER.info(
         "%s: the current sensors %s are another connector's; reading the charger's own %s instead",
         entry.title,
