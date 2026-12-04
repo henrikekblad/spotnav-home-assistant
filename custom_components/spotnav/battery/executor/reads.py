@@ -19,7 +19,7 @@ def role_reads(control: BrandControl, entities: Sequence[EntityFact], battery: E
         found = find_entity(role.match, entities, battery, own_device_only=shared and role.name in written)
         if found is None:
             continue
-        state = answered(role, found.state, found.attributes)
+        state = answered(role, found.state, found.attributes, found.entity_id)
         if role.compose is not None:
             # Read back from more than its own entity (`commands.Role.parts`): no part, no reading.
             parts = tuple(find_entity(match, entities, battery) for match in role.parts)

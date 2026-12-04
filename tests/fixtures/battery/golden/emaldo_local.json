@@ -1,0 +1,8335 @@
+{
+ "day_cap": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-15": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-15": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-15",
+    "device_id": null,
+    "entered_at": "2026-11-15T02:02:20+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-15T02:02:20+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-15T02:03:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-15T02:02:20+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9394f4cfbf00e575",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "824180f333aca456",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "094ffcaecc32ed45",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "838feab9da497156",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc387fdcf7e70b44",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8a8828d4d5d71fcb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c56a03f10e9f6c77",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5937c7c713226b22",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6fa9780bc55a2c29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d0b3ac5f2e9fea50",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "487070d9743e23d2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "expiry": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 3,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:10:50+01:00",
+    "renew": [],
+    "renewals_today": 1,
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:09:20+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "38fae0d074f19c76",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "c8284715ae36a2e4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9eac68831f0d794e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24482c204ec910dd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c60fb139dbb289b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99320906ee4e696e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "61db8647e4b2b691",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec1fd95275f2195a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ea6fe9f819943196",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7a770b50032e4fb1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "daa48f9fe74fc22b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55dda203bda2e18f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "04b63d27f8cbd78b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ed07f6dd58d3ee10",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [
+     {
+      "at": "2026-11-14T02:07:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "expired",
+      "read": "clear",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d06c204c49fc25bf",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "062343b18ac44d5b",
+    "events": [
+     {
+      "at": "2026-11-14T02:09:20+01:00",
+      "kind": "renew",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:09:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "39f375fe621294e8",
+    "events": [
+     {
+      "at": "2026-11-14T02:09:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4b82962504799b67",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b389fdce2fc6f9a0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4c71258258050e3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e32d6d7702e6fb80",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fdab0ff0e52925e2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63771afe6bc4e5f8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d0e3e5b88e90f155",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:10:50+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c227a274f4be12d5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 1,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "changed_outside_spotnav:override",
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [
+     "override"
+    ],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "changed_outside_spotnav:override",
+    "released_at": "2026-11-14T02:01:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "foreign": true,
+      "kind": "external",
+      "read": "Someone Else",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "left_alone",
+      "reason": "override",
+      "roles": [
+       "override"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "changed_outside_spotnav:override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "changed_outside_spotnav:override",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign_command_altered": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 1,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "altered_ended:override",
+    "released_at": "2026-11-14T02:02:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "foreign": true,
+      "kind": "external",
+      "read": "charge:1",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "left_alone",
+      "reason": "override",
+      "roles": [
+       "override"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "altered",
+      "read": "charge:1",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d997f353b05c9af7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "kind": "hand_back",
+      "reason": "altered_ended:override"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "altered_ended:override",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8f4e1f4bacf4940a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign_command_kind": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 1,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "changed_outside_spotnav:override",
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [
+     "override"
+    ],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "changed_outside_spotnav:override",
+    "released_at": "2026-11-14T02:01:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "foreign": true,
+      "kind": "external",
+      "read": "Someone Else",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "left_alone",
+      "reason": "override",
+      "roles": [
+       "override"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "changed_outside_spotnav:override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "changed_outside_spotnav:override",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37504ee2a44bcdfe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign_command_lapsed": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "lapses_today": 1,
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "lapsed:override",
+    "released_at": "2026-11-14T02:03:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a462ad27fb834b8",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "lapsed",
+      "lapses_today": 1,
+      "read": "clear",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "lapsed:override"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c981c278a42294f3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c981c278a42294f3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c981c278a42294f3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c981c278a42294f3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c981c278a42294f3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "299fab8b3ef1051c",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "kind": "not_taken",
+      "read": "clear",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "299fab8b3ef1051c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "299fab8b3ef1051c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0e0fa451a38b08b9",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "lapsed:override",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee8e500bd3dd6446",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0bd56b816c8653aa",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc1a309f71f6f7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:18:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:18:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:19:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 3,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:18:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "38fae0d074f19c76",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "c8284715ae36a2e4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9eac68831f0d794e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24482c204ec910dd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c60fb139dbb289b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99320906ee4e696e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0485de7a6743ee36",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "headroom_a": 1.2,
+      "kind": "peak_cover",
+      "reason": "hold",
+      "roles": [
+       "override"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ed5a5d7ddbc7e635",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f270d1ce8ec58fc8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fd58fd44eec531",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dcbaa5ea6edf34ae",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "a99640b5b6ebdb65",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "eb34c6e9cc7c2ec5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6ad290ff981c5646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8fb72180fc99c4eb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4c343d602695cd5c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0ee8bbf694a309ca",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62d8cdadcf37597c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "mode_change": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 12,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 10
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:05:10+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:06:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 11,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:05:10+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "38fae0d074f19c76",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "c8284715ae36a2e4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9eac68831f0d794e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24482c204ec910dd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3ffa518eaec93e9b",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0e266ad809addbb3",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "985e336a6b34b594",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1fae58822674f6d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "97628f2f180a8696",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "change",
+      "rate_kw": 2.0,
+      "reason": "export_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "sale"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "sale",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "93e1f6c469e3215f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "sale",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a47f4a558895009a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ea6255d71ca288b9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f27838d732b7140",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c96c1c72f38f4495",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6180c197c0aaecdc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5138174d74c2d1e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "795dc5b514869802",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ad083feb4ff3a7de",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f176402a1903c0c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f5dabc4c3b11a902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ae23962ad56314d2",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "discharge_house"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d3d8dc9ecb4a11aa",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd1719c8239c2d7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2330c087d189b85d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2e4ea9213bcc66",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a3db2fd9e6ae176d",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "325cea142114dff2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4be79d93dad95aec",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3954f1ab7b6d3f39",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7450fd544673d17c",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fadfcca17f4d12fc",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6da992aa78932c82",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0b4ec953bc187365",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "07a8839b8415158c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff7ba091a6724341",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9bf3a83a7a59eade",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "029ba312331c135d",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0471ad6a72e7c164",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "renewal": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:14:10+01:00",
+    "renew": [],
+    "renewals_today": 2,
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 2,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:12:20+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1be427744eac2b00",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "kind": "renew",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b98db9bdd2710f12",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e6760ed3f9a0e8c1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fc86e1188af96065",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c888ede03b153b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6d7ea86ad316fe02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fad72464b96de795",
+    "events": [
+     {
+      "at": "2026-11-14T02:12:20+01:00",
+      "kind": "renew",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:12:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "830ea162d7cce2d1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "830ea162d7cce2d1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "830ea162d7cce2d1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "830ea162d7cce2d1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "830ea162d7cce2d1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec2a2ffba19b9a00",
+    "events": [
+     {
+      "at": "2026-11-14T02:13:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:13:20+01:00",
+      "detail": {
+       "at": "2026-11-14T02:13:20+01:00",
+       "command": {
+        "at": "2026-11-14T02:00:00+01:00",
+        "before_kw": -2.0,
+        "idle": false,
+        "kind": "charge",
+        "rate_kw": 1.0,
+        "slot_end": null,
+        "written": true
+       },
+       "expected_kw": 1.0,
+       "kind": "proved",
+       "outcome": "ok",
+       "readings": [
+        {
+         "at": "2026-11-14T02:06:20+01:00",
+         "expected_kw": 1.0,
+         "grid_kw": 1.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:12:20+01:00",
+         "expected_kw": 1.0,
+         "grid_kw": 1.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:13:20+01:00",
+         "expected_kw": 1.0,
+         "grid_kw": 1.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        }
+       ]
+      },
+      "kind": "proved",
+      "reason": "grid_charge",
+      "variant": "idle"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "40211c01893f1404",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a56b360cd3cad3af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "65b4b8b4be5d4889",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7652d7385f74a40",
+    "events": [
+     {
+      "at": "2026-11-14T02:14:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:14:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [
+     {
+      "at": "2026-11-14T02:14:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:14:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "562e56e86bd91969",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "847e44906542adbb",
+    "restart": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "3353c167f77c197d",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d368dc6981c221b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_in_flight": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:00:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "847e44906542adbb",
+    "restart": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "ecc2e49fa59d05df",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54e9b68627b7ce02",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_not_taken": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 6
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restore_again",
+    "released_at": "2026-11-14T05:56:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "847e44906542adbb",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "c5a5dd41a3baa974",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "596a22ff2656d2ef",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b08868e0cb8c09a6",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b08868e0cb8c09a6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "eea7d5ef72eec600",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ce582711e20b9389",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "70d8f96c46894f65",
+    "events": [
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "70d8f96c46894f65",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9b02449a7c638d63",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "dc116ae536a36500",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fb286bb6cb7eb2a8",
+    "events": [
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fb286bb6cb7eb2a8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9605b0e3d09b266d",
+    "events": [
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4945f7bdbb2cee5a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "13cfbb9992a618ff",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f45f7bdd5e9834d0",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "89083eff7f6cc5ae",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0758de78e1c323c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "75758b018c22fda7",
+    "events": [
+     {
+      "at": "2026-11-14T03:40:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "81d3aa16e0b3606a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "81d3aa16e0b3606a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "81d3aa16e0b3606a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "not_taken",
+      "read": "charge",
+      "reason": "override",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "restore_failed",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "restore_failed",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1de45b30a7187b2b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e6a913ea005d46b1",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "kind": "hand_back",
+      "reason": "restore_again"
+     },
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restore_again",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8921d27da71c80ca",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_unread": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "847e44906542adbb",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3eaab1fe576a1986",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5e8e647d594fdc9b",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "37b931e09fef1981",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_discharge_house": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "17e146f2e8529338",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "discharge_house",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     }
+    ],
+    "ops": [],
+    "persist_first": true
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17e146f2e8529338",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": []
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "655e37a7b635cfaa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_export_discharge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "af14844f87d8e57e",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 2.0,
+      "reason": "export_discharge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "sale"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "sale",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "168c2a170a6ad576",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "sale",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7c9ef5b040318bf3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9ba0aff14ed00dec",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c12a4189a593e6e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2e26144febb3a6c7",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e3507a15398a4028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "87f9a4642e5b4366",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7db792166794ef57",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_grid_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2284cfc8a53cdbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "38fae0d074f19c76",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "hold"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "hold",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "c8284715ae36a2e4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "hold",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9eac68831f0d794e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24482c204ec910dd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c60fb139dbb289b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "99320906ee4e696e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "61db8647e4b2b691",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec1fd95275f2195a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "979796fa7cacba2f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee444565bdf0673b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_drops": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 0,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:override:no_read_back",
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "override": [
+      "cover_daily",
+      "cover_daily",
+      "charge",
+      "sensor.emaldo_power_core_optimizer",
+      "2026-11-14T02:01:00+01:00",
+      "2026-11-14T03:01:00+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:override:no_read_back",
+    "released_at": "2026-11-14T02:01:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "30c0b05e457fec05",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "30c0b05e457fec05",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "30c0b05e457fec05",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "30c0b05e457fec05",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "30c0b05e457fec05",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "not_taken",
+      "read": "cover_daily",
+      "reason": "override",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:override:no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:override:no_read_back",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bdefbf5f5be36e99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:override:service_failed",
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "override": [
+      "cover_daily",
+      "cover_daily",
+      "charge",
+      "sensor.emaldo_power_core_optimizer",
+      "2026-11-14T02:00:10+01:00",
+      "2026-11-14T03:00:10+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:override:service_failed",
+    "released_at": "2026-11-14T02:00:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "override",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:override:service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:override:service_failed",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e2e1c2d40ecc8d1c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises_on_hand_back": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:02:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3caf620640db259a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ff924aefe10cb390",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "acdb2bce5673d2a3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2606b045610fe7a5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "439565db8bf3836a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "376fb9e91cad02d9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31a88d9b63c9a57c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2284cfc8a53cdbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "603310ef86c09c30",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "not_taken",
+      "reason": "override",
+      "why": "service_failed"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "603310ef86c09c30",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "603310ef86c09c30",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "31fdaed785d6a844",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e9403532f6b9fdf4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_times_out": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "emaldo_local",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:23:40+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:23:40+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:25:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 2,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "idle",
+    "watchdog_at": "2026-11-14T02:23:40+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "4831052eb9218987",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "override",
+      "why": "call_timeout"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "call_timeout:override"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "call_timeout:override",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a0ca3f61f038b235",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f04ae66e1f62486e",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "unblocked",
+      "reason": "call_timeout:override"
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "override": "cover_daily"
+      }
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": false,
+      "value": "charge"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "17b99631809f980e",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "charge",
+      "reason": "override"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "df31a84d0a45321e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7561defe6db6e55c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6b108de1b600694c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be8c47e41d006318",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4a898e7b7b22b10b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b0332c25c22f70ed",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "25b663cc4fe1b713",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "write",
+      "reason": "override",
+      "restore": true,
+      "value": "cover_daily"
+     }
+    ],
+    "ops": [
+     [
+      "override",
+      "publish",
+      "sensor.emaldo_power_core_optimizer",
+      "cover_daily",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "sensor.emaldo_power_core_optimizer",
+      "kind": "confirmed",
+      "read": "cover_daily",
+      "reason": "override"
+     },
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "override"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7867a08b579efc26",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ }
+}

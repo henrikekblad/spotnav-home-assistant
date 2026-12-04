@@ -275,12 +275,12 @@ def test_the_recipes_whose_integration_states_no_rating_are_the_ones_named() -> 
         return "rated_charge" in facts or {"charge_current", "voltage"} <= set(facts)
 
     unrated = {control.brand for control in CONTROLS if not rated(control)}
-    assert unrated == {"ecoflow", "marstek", "kostal", "ferroamp", "tesla", "deye", "sungrow"}
+    assert unrated == {"ecoflow", "marstek", "kostal", "ferroamp", "tesla", "deye", "sungrow", "emaldo_local"}
     # Those whose first hardware test needs the charge step shown (Deye's recipe has no grid charge).
     assert {
         control.brand for control in CONTROLS
         if control.brand in unrated and control.hardware_test_first and "charge" in supported_modes(control)
-    } == {"ecoflow", "marstek", "kostal", "ferroamp", "tesla", "sungrow"}
+    } == {"ecoflow", "marstek", "kostal", "ferroamp", "tesla", "sungrow", "emaldo_local"}
 
 
 def test_a_later_run_tries_only_the_modes_left_and_always_ends_with_the_hand_back_check() -> None:

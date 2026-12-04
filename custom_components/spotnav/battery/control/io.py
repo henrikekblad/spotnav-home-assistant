@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from ...util import error_text
 from ..commands import FOLLOWS_MAX, service_call
+from ..emaldo_mqtt import mirror, publish_call
 from ..executor import Executor, Op, RoleRead
 from .const import CALL_TIMEOUT_S
 from .helpers import _answer_seen, _float, _state_of
@@ -22,6 +23,8 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 def stored_reads(hass: HomeAssistant, executor: Executor) -> dict[str, RoleRead]:
     """Each control the executor wrote, read by its stored entity (no registry lookup)."""
     reads: dict[str, RoleRead] = {}
+    if any(role.mirror is not None for role in executor.control.roles):
+        mirror(hass)
     for name, entity_id in executor.state.entities.items():
         state = hass.states.get(entity_id)
         reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
@@ -49,12 +52,17 @@ async def _async_call(hass: HomeAssistant, op: Op, executor: Executor) -> str | 
         _LOGGER.warning("Battery control: %s shows no maximum to follow; it was not written", op.role)
         return "service_failed"
     op = resolved
-    domain, service, data = service_call(
-        op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
-        services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field, duration=role.lease,
-        power_field=role.power_field, duration_field=role.duration_field,
-    )
+    domain, service = op.method, "no call"
     try:
+        if role.method == "publish":
+            # An Emaldo box's table, published to its own command topic (`emaldo_mqtt.py`).
+            domain, service, data = publish_call(hass, op.entity_id, op.value)
+        else:
+            domain, service, data = service_call(
+                op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
+                services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
+                duration=role.lease, power_field=role.power_field, duration_field=role.duration_field,
+            )
         await _async_service(hass, domain, service, data)
     except Exception as err:  # noqa: BLE001 - any error (a Modbus library's too) is a write not taken
         _LOGGER.warning("Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err))

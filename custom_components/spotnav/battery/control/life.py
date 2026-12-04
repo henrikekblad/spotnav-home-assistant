@@ -225,6 +225,7 @@ class Life:
                 continue
             services = (
                 [tuple(full.split(".", 1)) for full in role.services.values()] if role.method == "service"
+                else [("mqtt", "publish")] if role.method == "publish"
                 else [(role.method, service) for service in _METHOD_SERVICES.get(role.method, ())]
             )
             if not all(self.hass.services.has_service(domain, service) for domain, service in services):

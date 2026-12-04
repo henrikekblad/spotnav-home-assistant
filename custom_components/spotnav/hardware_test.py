@@ -730,9 +730,13 @@ class HardwareTest:
         with contextlib.suppress(Exception):
             recipe = self.site.battery_control.recipe()
             recipe_s = None if recipe is None else recipe.test_total_s
+        base = MAX_TEST
         if isinstance(recipe_s, (int, float)) and recipe_s > MAX_TEST.total_seconds():
-            # A slow recipe (Tesla's cloud): each mode waits for its re-arm and read-backs (`verify.quick_for`).
-            return timedelta(seconds=recipe_s)
+            # A slow recipe (Tesla's cloud): each mode waits for its re-arm and read-backs (`verify.quick_for`); a
+            # recipe with a sale step of its own runs a step more. A dead-man step (Emaldo's lease) comes on top.
+            if not deadman:
+                return timedelta(seconds=recipe_s)
+            base = timedelta(seconds=recipe_s)
         tou_s = None
         with contextlib.suppress(Exception):
             tou_s = self.site.battery_control.hardware_test_tou_s()
@@ -743,7 +747,7 @@ class HardwareTest:
             return MAX_TEST
         # A long dead-man (Solis's RC Timeout in minutes): the step's own span and two minutes for the hold before it.
         long_extra = timedelta(seconds=step_s + 120.0) if isinstance(step_s, (int, float)) else DEADMAN_EXTRA
-        return MAX_TEST + max(DEADMAN_EXTRA, long_extra)
+        return base + max(DEADMAN_EXTRA, long_extra)
 
     async def _async_run(self, started: datetime) -> None:
         # Counted in real time: a local time added to runs an hour long or short over a change of the local hour.

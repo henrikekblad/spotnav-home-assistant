@@ -1,6 +1,7 @@
-"""Emaldo, read only: through its cloud integration `emaldo` (wertigpar/ha-emaldo `dfb7d88`, 1.0.0-beta54), unique ids
-`<uid base>_<key>`, and through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local
-`abfff0a`), unique ids `<prefix>:<device id>:<object id>`.
+"""Emaldo: read only through its cloud integration `emaldo` (wertigpar/ha-emaldo `dfb7d88`, 1.0.0-beta54), unique ids
+`<uid base>_<key>`; through the community firmware Local control for Emaldo (formerly emaldo-local,
+johanneswilm/local-control-for-emaldo) over MQTT discovery, unique ids `<prefix>:<device id>:<object id>`, read here
+and controlled by `commands.EMALDO_LOCAL_CONTROL` (`test_battery_emaldo_control.py`).
 
 The registries are the fixtures `emaldo` and `emaldo_local` in `tests/fixtures/battery/brands.json`.
 """
@@ -20,10 +21,11 @@ from tests.test_site_detection import Registry
 UID = "HMvSUfAafuYCokvv"
 
 
-def test_both_routes_are_read_only() -> None:
+def test_the_cloud_route_is_read_only_and_the_local_firmware_has_a_recipe() -> None:
     assert adapter_for("emaldo", "Emaldo") is EMALDO
     assert adapter_for("mqtt", "Emaldo (community Rust driver)") is EMALDO_LOCAL
-    assert all(control.brand not in {"emaldo", "emaldo_local"} for control in commands.CONTROLS)
+    assert all(control.brand != "emaldo" for control in commands.CONTROLS)
+    assert commands.control_for("emaldo_local") is commands.EMALDO_LOCAL_CONTROL
     for adapter in (EMALDO, EMALDO_LOCAL):
         assert adapter.hold is None and adapter.grid_charge is None and adapter.reserves == ()
 

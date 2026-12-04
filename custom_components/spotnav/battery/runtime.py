@@ -53,6 +53,7 @@ from .commands import (
     export_table,
 )
 from .dry_run import SECTION_LEDGER, SECTION_MONITOR, HoldDryRun
+from .emaldo_mqtt import mirror as emaldo_mirror
 from .executor import ExecInputs, RoleRead, preview, role_reads
 from .export_curtail import CurtailLook, CurtailShadow, curtails
 from .adapters import Adapter, Match, PackageScope, package_of
@@ -388,6 +389,9 @@ def read_role_reads(hass: HomeAssistant, config: dict[str, Any], control: BrandC
     found = _plant_entities(hass, config)
     if found is None:
         return {}
+    if any(role.mirror is not None for role in control.roles):
+        # An Emaldo box's table and guards are read from its MQTT topics (`emaldo_mqtt.py`).
+        emaldo_mirror(hass)
     entities, battery = found
     return role_reads(control, entities, battery)
 

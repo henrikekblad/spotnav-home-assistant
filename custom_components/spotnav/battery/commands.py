@@ -627,6 +627,18 @@ from .adapters import (
     SUNGROW, SUNGROW_CHARGE, SUNGROW_DISCHARGE, SUNGROW_FORCED, SUNGROW_SELF_CONSUMPTION, SUNGROW_STOP, _package,
 )
 from .deye_tou import DEYE_TOU
+from .adapters import EMALDO_LOCAL, _emaldo_local
+from .emaldo_table import CHARGE as EM_CHARGE
+from .emaldo_table import CLEAR as EM_CLEAR
+from .emaldo_table import COVER_DAILY as EM_COVER_DAILY
+from .emaldo_table import DRIVER as EM_DRIVER
+from .emaldo_table import HOLD as EM_HOLD
+from .emaldo_table import LEASE_S as EM_LEASE_S
+from .emaldo_table import OK as EM_OK
+from .emaldo_table import ON as EM_ON
+from .emaldo_table import RENEW_S as EM_RENEW_S
+from .emaldo_table import SALE as EM_SALE
+from .emaldo_table import mirrored
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -665,7 +677,8 @@ BATTERY_VOLTS_RANGE: Final = (40.0, 1000.0)
 WATCHDOG_S: Final = 1800
 WATCHDOG_RENEW_S: Final = 900
 
-RoleMethod = Literal["number", "select", "switch", "button", "service", "sensor"]
+#: `publish`: a value sent as an MQTT message (`mqtt.publish`) that the HA side builds (`emaldo_mqtt.Mirror.publish_data`).
+RoleMethod = Literal["number", "select", "switch", "button", "service", "sensor", "publish"]
 #: What a role is, for how often it may be written in a day (`BrandControl.write_caps`): a `setting` (a limit, a mode,
 #: a switch: possibly stored in flash) or a `setpoint` made for continuous outside control.
 WriteClass = Literal["setting", "setpoint"]
@@ -874,6 +887,9 @@ class Role:
     #: A number SpotNav lowers for an action but never raises above the value found (FoxESS's max charge current: the
     #: current of the rate, never more than the owner's own limit). `False`: the action's value as it is.
     at_most_found: bool = False
+    #: The role is read from a mirror of MQTT topics the entity does not show (`emaldo_table.mirrored`, keyed by the
+    #: entity and this name), never from the entity's own state: an Emaldo box's published table, role and clock.
+    mirror: str | None = None
 
     def __post_init__(self) -> None:
         if (self.readback == "answer") != (self.answer is not None):
@@ -1247,6 +1263,9 @@ class BrandControl:
     #: it is larger.
     fixed_charge_kw: float = 0.0
     fixed_unit_kwh: float = 13.5
+    #: The fixed rate is the plant's own charge limit as read (`facts.inverter_charge_kw`: an Emaldo box's whole-bank
+    #: `charge_limit_w`), not a figure per unit: unread or not above 0, every grid charge is refused (infinite).
+    fixed_rate_read: bool = False
     #: Roles that exist only in a custom integration: not found, the status says `needs_hacs_integration` (GoodWe's
     #: eco power and SoC numbers are the HACS fork's, not core's).
     hacs_roles: tuple[str, ...] = ()
@@ -1654,9 +1673,14 @@ def fixed_rate_kw(control: BrandControl, facts: Any) -> float | None:
     """The rate a plant charges at when the recipe cannot set it (`BrandControl.fixed_charge`), in kW: the larger of
     its own rating (`facts.max_charge_kw`) and the recipe's figure per unit of battery size. Infinite while the
     battery's size is not read (the number of units is then unknown: two Powerwalls are not checked as one), so every
-    such charge is refused. `None` for a control that sets its rate."""
+    such charge is refused. `None` for a control that sets its rate. A recipe whose rate is read from the plant
+    (`BrandControl.fixed_rate_read`) takes that reading alone, infinite while it reads none."""
     if not control.fixed_charge:
         return None
+    if control.fixed_rate_read:
+        limit = getattr(facts, "inverter_charge_kw", None)
+        usable = isinstance(limit, (int, float)) and not isinstance(limit, bool) and math.isfinite(limit)
+        return float(limit) if usable and limit > 0 else math.inf  # type: ignore[operator, arg-type]
     capacity = getattr(facts, "capacity_kwh", None)
     if not isinstance(capacity, (int, float)) or isinstance(capacity, bool) or not math.isfinite(capacity) or capacity <= 0:
         return math.inf
@@ -1697,13 +1721,18 @@ def reading(role: Role, state: str | None) -> str | None:
     return state
 
 
-def answered(role: Role, state: str | None, attributes: Mapping[str, Any] | None) -> str | None:
+def answered(
+    role: Role, state: str | None, attributes: Mapping[str, Any] | None, entity_id: str | None = None
+) -> str | None:
     """The state a role is read by (before `reading`). For a role whose state shows the last request whoever sent it
     and whose device answers each request in the attributes (`Role.answer`), the state counts only once the device
     took that request: while the answer is awaited, and after a refusal, the read is `unavailable`, no evidence, so a
     write is never confirmed by its own request (the ledger waits, then retries or hands back) and a refused one is
     never someone else's change. Without a transaction in the attributes (no request seen since the integration
-    started; a restart does not restore the attributes) the state is read as it is."""
+    started; a restart does not restore the attributes) the state is read as it is. A mirrored role (`Role.mirror`) is
+    read from the mirror by its entity, never from the state."""
+    if role.mirror is not None:
+        return mirrored(entity_id, role.mirror)
     if (
         role.follows_max is not None and attributes and attributes.get(role.follows_max) is True
         and state is not None and state.strip().lower() not in _NO_READING
@@ -3390,6 +3419,101 @@ SUNGROW_CONTROL: Final = BrandControl(
     " export side's fuse rule, opened only by its own hardware-test step. Never run on a device; writes only after a"
     " passed hardware test.",
 )
+# --- Emaldo through the community firmware Local control for Emaldo (see `emaldo_table.py`) ----------------------------
+
+_EMALDO_OPTIMIZER: Final = _emaldo_local("optimizer")
+#: The override table: written by `mqtt.publish` to the box's `set_override` (topic from its discovery), read from its
+#: published table and taken only on its `ok` reply (`emaldo_mqtt.py`). The value found (the person's daily cover
+#: table) is the hand-back.
+_EM_OVERRIDE = Role(
+    "override", "publish", _EMALDO_OPTIMIZER, restored=True, write_class="setpoint", mirror="override",
+)
+#: The guards, read from the same mirror (never written): the publishing role, the driver's version, its own write
+#: switch, and the box's quarter against Home Assistant's.
+_EM_GUARDS: Final = (
+    Role("box_role", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_role"),
+    Role("box_version", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_version"),
+    Role("box_writes", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_writes"),
+    Role("box_clock", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_clock"),
+)
+_EM_GUARD_READS: Final = (
+    ("box_role", frozenset({EM_DRIVER}), "emaldo_not_driver"),
+    ("box_version", frozenset({EM_OK}), "emaldo_version_too_old"),
+    ("box_writes", frozenset({EM_ON}), "driver_writes_off"),
+    ("box_clock", frozenset({EM_OK}), "emaldo_clock_mismatch"),
+)
+
+
+def _em(value: str) -> Callable[[float, int], tuple[Want, ...]]:
+    def build(_rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        return (Want("override", value),)
+
+    return build
+
+
+#: The guards' readings that stop a running action (`action_requires` takes forbidden states): every reading but the
+#: one wanted, and no reading at all (`forbidden_read`).
+_EM_NOT: Final = {
+    "box_role": frozenset({"bridge", "offline"}),
+    "box_version": frozenset({"too_old"}),
+    "box_writes": frozenset({"off"}),
+    "box_clock": frozenset({"mismatch"}),
+}
+
+EMALDO_LOCAL_CONTROL: Final = BrandControl(
+    brand="emaldo_local",
+    adapter=EMALDO_LOCAL,
+    # Never run on a box: writes only after a passed hardware test on the firmware the box runs.
+    hardware_test_first=True,
+    roles=(_EM_OVERRIDE, *_EM_GUARDS),
+    states={
+        ACTION_HOLD: _em(EM_HOLD),
+        ACTION_GRID_CHARGE: _em(EM_CHARGE),
+        # The box's own daily cover table, the value found: nothing new is written (as Ferroamp's `auto`).
+        ACTION_DISCHARGE_HOUSE: _em(EM_COVER_DAILY),
+        ACTION_EXPORT_DISCHARGE: _em(EM_SALE),
+    },
+    enter_order=("override",),
+    restore_order=("override",),
+    command_role="override",
+    # Before the first write: the guards, and the person's daily cover table as the box's normal (any other table is
+    # someone's schedule, never written over).
+    requires=(*_EM_GUARD_READS, ("override", frozenset({EM_COVER_DAILY}), "emaldo_base_table")),
+    # While an action runs: a guard that fails hands it back.
+    action_requires=tuple(
+        (action, name, _EM_NOT[name], why)
+        for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE)
+        for name, _ok, why in _EM_GUARD_READS
+    ),
+    peak_first={ACTION_HOLD: ("override",), ACTION_GRID_CHARGE: ("override",)},
+    # A one-shot table with an absolute deadline: a lease SpotNav renews; past it the table reads `clear`.
+    expiry=Expiry(
+        "device_lease", "spotnav", float(EM_LEASE_S), ("override",), renew_s=EM_RENEW_S,
+        fallback_values=(("override", EM_CLEAR),),
+        note="one-shot table, until = write + 1800 s; the action ends >= 180 s before it, then 0 W, then cleared",
+    ),
+    deadman_must_pass=True,
+    # The box's rate is its own `charge_limit_w` (whole bank), read each look; nothing here sets it.
+    fixed_charge=True,
+    fixed_rate_read=True,
+    # The driver splits a setpoint evenly over its phase inverters, but a unit's inverters per phase are not read:
+    # all on one phase until a box has shown the split.
+    grid_charge_phases=1,
+    hold_variants=(
+        HoldVariant("idle", _em(EM_HOLD), ("override",), "idle slot (0x00)", idle=True),
+    ),
+    variant="idle",
+    # The sale is a slot of its own (discharge at the box's limit): its own hardware-test step opens it.
+    sale_step=True,
+    # Fifteen minutes for the five steps (as Sungrow's); the lease's step adds its own span (`hardware_test`).
+    test_total_s=900.0,
+    # Every renewal is one `set_override` the box saves; changes of action are few.
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    note="Never run on a box. Needs the driver role 0.5.5 or later, mode auto, its writes on, and the person's daily"
+    " cover table (96 x 101) as the box's normal. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
+    " action, then 0 W, then the table clears.",
+)
+
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
 #: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
 RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}}
@@ -3410,7 +3534,7 @@ NORMAL: Final[Mapping[str, Mapping[str, Native]]] = {
 CONTROLS: Final[tuple[BrandControl, ...]] = (
     SIGENERGY_CONTROL, SOLAREDGE_CONTROL, HUAWEI_CONTROL, SOLAX_CONTROL, SOLINTEG_CONTROL, FERROAMP_CONTROL,
     VICTRON_CONTROL, GOODWE_CONTROL, TESLA_CONTROL, FOXESS_CONTROL, ECOFLOW_CONTROL, MARSTEK_CONTROL, SOLIS_CONTROL,
-    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL,
+    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL, EMALDO_LOCAL_CONTROL,
 )
 
 

@@ -70,8 +70,8 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   (`plans/research_integrations/alphaess_control_2026-11-23.md`).
 * Emaldo's own control is its AI's plan of 15-minute slots, which overrides written through the app or `emaldo`'s services
   replace slot by slot, a manual sale, an emergency charge, and the grid services (FCR-N, FCR-D, mFRR) Emaldo runs with
-  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community driver emaldo-local (johanneswilm `abfff0a`)
-  replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
+  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community firmware Local control for Emaldo (formerly emaldo-local,
+  johanneswilm/local-control-for-emaldo) replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
 * Sessy's own control is its power strategy: Dynamic (`roi`, the unit's own price schedule from the day-ahead prices),
   Eco charging, Sessy Connect (Sessy's cloud) and an outside setpoint over its local API (`api`), beside null on the
   meter, its self-consumption (PimDoos/ha-sessy `d9d908d`, `select.py`, sessypy 0.2.6 `SessyPowerStrategy`).
@@ -159,10 +159,11 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     Coexistence("emaldo", "Emaldo", ("emaldo",),
                 "Emaldo app: its AI's 15-minute plan, the person's overrides of it, and grid services (FCR, mFRR)",
                 ("Bixia, Grid Rewards guarantee plan [V]",)),
-    # The community driver emaldo-local (johanneswilm `abfff0a`) on the unit itself: its policy engine, or the vendor's app
-    # beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
-    Coexistence("emaldo_local", "Emaldo (emaldo-local)", (),
-                "emaldo-local's policy engine (idle, charge, discharge, its optimize planner), or Emaldo's app in its bridge role"),
+    # The community firmware Local control for Emaldo (formerly emaldo-local, johanneswilm/local-control-for-emaldo) on the
+    # unit itself: its policy engine, a person's own override table, or the vendor's app beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
+    Coexistence("emaldo_local", "Emaldo (Local control for Emaldo)", (),
+                "Local control for Emaldo's policy engine (idle, charge, discharge, its optimize planner), its override"
+                " table, or Emaldo's app in its bridge role"),
     Coexistence("sessy", "Sessy", ("sessy",),
                 "Sessy app and portal: Dynamic (its own price schedule), Eco charging and Sessy Connect"),
     Coexistence("rct_power", "RCT Power", ("rct_power",),

@@ -55,7 +55,7 @@ CODE_KIND = "battery_test_result"
 #: The brands whose recipe waits for a person's hardware test (`commands.BrandControl.hardware_test_first`).
 GATED_BRANDS = (
     "foxess", "ecoflow", "marstek", "kostal", "fronius", "deye", "sungrow",
-    "solaredge", "huawei", "solax", "solinteg", "victron", "goodwe", "tesla", "ferroamp",
+    "solaredge", "huawei", "solax", "solinteg", "victron", "goodwe", "tesla", "ferroamp", "emaldo_local",
 )
 _REF = re.compile(r"SN-[A-Z0-9]{4}")
 
