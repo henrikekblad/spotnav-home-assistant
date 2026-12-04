@@ -45,7 +45,8 @@ def test_sungrow_is_read_only_and_chosen_by_the_packages_unique_id() -> None:
     assert adapter_for("modbus") is None
     assert adapter_for("modbus", None, "garage_battery_power") is None
     assert adapter_for("sungrow", "Sungrow", "123_battery_power") is None
-    assert all(control.brand != "sungrow" for control in commands.CONTROLS)
+    # Control is the recipe's (`test_battery_sungrow_control.py`), not the adapter's own hold or charge spec.
+    assert commands.control_for("sungrow") is commands.SUNGROW_CONTROL
     assert SUNGROW.hold is None and SUNGROW.grid_charge is None
 
 

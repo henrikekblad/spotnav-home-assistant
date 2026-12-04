@@ -82,6 +82,10 @@ class ExecInputs:
     #: The person acknowledged that SpotNav may take the plant over from its own optimiser (`BrandControl.takeover`,
     #: Sigenergy's AI mode); without it such a plant is only watched.
     takeover: bool = False
+    #: How many plants answer the battery's controls (`runtime.package_plants`: a YAML package with more than one
+    #: inverter's entities). Above 1 nothing starts (`several_plants`): the other inverters would answer what SpotNav
+    #: commands one of them, and the plan knows only that one's battery.
+    plants: int = 1
     #: The HA-down cap of a grid charge on L1, L2 and L3 (kW, `gate.grid_charge_phase_caps_kw`). Given, a control
     #: that runs targets per phase (`BrandControl.phased`) charges each phase on its own; `None`: the brand's own
     #: balanced charge.

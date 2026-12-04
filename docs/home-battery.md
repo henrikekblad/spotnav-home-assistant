@@ -51,7 +51,8 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | EcoFlow PowerOcean | EF-PowerOcean-TcpModbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | The EcoFlow app is locked while SpotNav controls. |
 | Kostal Plenticore | Kostal Plenticore Battery Control (HACS) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Needs the installer setting *External via protocol (Modbus TCP)*. |
 | Fronius Gen24 (BYD, Reserva) | Fronius (core, Home Assistant 2026.11 or later) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No sale yet. |
-| Sofar, Growatt, Sungrow, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Sessy, RCT Power, VARTA, LuxPower, Zonneplan, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
+| Sungrow (SH-RS, SH-RT, SH-T) | mkaiser's Sungrow Modbus YAML package (not the `sungrow` integration) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. Sale only after its own hardware-test step passed. Not with several inverters, nor while an aggregator or another system runs the battery. |
+| Sofar, Growatt, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Sessy, RCT Power, VARTA, LuxPower, Zonneplan, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
 
 "Mapped" means SpotNav has the commands, read from the integration's source, behind the same switch and the same
 check: nothing is written until a hardware test has passed on your plant and its result was approved with a control
@@ -245,8 +246,8 @@ Assistant runs is unchanged. When it is shown, what it changes and when it turns
 ### Becoming a tester
 
 Control of every brand but Sigenergy and Solis (SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla Powerwall,
-Ferroamp, FoxESS, EcoFlow, Marstek, Kostal Plenticore, Fronius and Deye / Sunsynk) has not yet been tested on a real
-plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
+Ferroamp, FoxESS, EcoFlow, Marstek, Kostal Plenticore, Fronius, Deye / Sunsynk and Sungrow) has not yet been tested on
+a real plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
 and every early plant is known and looked at. Sigenergy needs none of this.
 
 **Control that already runs stays on.** A plant of SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla

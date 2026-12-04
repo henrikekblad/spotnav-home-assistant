@@ -29,7 +29,7 @@ from homeassistant.helpers import entity_registry as er
 
 from ..const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 from .adapters import ADAPTERS, Adapter, Match, _goodwe, _key, _tesla
-from .adapters import _fronius
+from .adapters import _fronius, _package
 from .facts import BatteryFacts
 
 _LOGGER = logging.getLogger(__name__)
@@ -186,11 +186,21 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("switch", "battery_discharge_power_limit_enabled"),
         ("switch", "battery_grid_charging"),
     ),
+    # mkaiser's Sungrow YAML package: its unique ids are the whole key (`adapters._package`). Its entities belong to no
+    # config entry, so nothing of them is ever offered here (`_scope`); listed so the recipe's keys stay checked.
+    "sungrow": (
+        ("number", "uid_battery_max_discharge_power"),
+        ("number", "uid_battery_forced_charge_discharge_power"),
+        ("select", "uid_ems_mode"),
+        ("select", "uid_battery_forced_charge_discharge"),
+    ),
 }
 
-#: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`); `_key` for
-#: the rest.
-_BUILDERS: Final[Mapping[str, Callable[..., Match]]] = {"goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius}
+#: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`, `_package`);
+#: `_key` for the rest.
+_BUILDERS: Final[Mapping[str, Callable[..., Match]]] = {
+    "goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius, "sungrow": _package,
+}
 
 #: The reasons an entity is disabled that a person's confirm may lift (not the config entry's or Home Assistant's).
 _LIFTABLE: Final = (er.RegistryEntryDisabler.INTEGRATION, er.RegistryEntryDisabler.USER)

@@ -21,7 +21,9 @@ from ..executor import ExecInputs, Executor, RoleRead
 from ..export_curtail import curtails
 from ..facts import BatteryFacts
 from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
-from ..runtime import read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w
+from ..runtime import (
+    package_plants, read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w,
+)
 from .const import ACTING_GRACE_S, _UNSET
 from .helpers import _answer_seen, _float, _state_of
 from .io import stored_reads
@@ -248,6 +250,7 @@ class Inputs:
             other_writes_today=self._export_writes_today(now),
             takeover=options.ai_takeover_ack,
             own_import_a=self._own_import_a(control_for(self.facts.control_brand), live=True),
+            plants=package_plants(self.hass, config, control),
         )
 
     def _shedding(self, now: datetime, config: dict[str, Any]) -> tuple[bool, bool]:

@@ -859,10 +859,15 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration)",
         keys=("sungrow", "modbus"),
         adapter="sungrow",
-        control="Not mapped: read only. Forced charge and discharge exist locally",
+        control="Mapped, never run on a device: a hardware test and a control code first",
         note="Battery level, size and mode are read through the Modbus package only, not through the `sungrow` "
         "integration; its level may be the level inside the SoC limits you set, which is not yet confirmed. "
-        "iSolarCloud entries update only every 5 minutes.",
+        "iSolarCloud entries update only every 5 minutes. Control needs the Modbus package: a hold sets the maximum "
+        "discharge power to its 10 W minimum, a grid charge is Forced mode with a forced charge, which the inverter "
+        "keeps if Home Assistant stops (no dead-man), so SpotNav caps it as all on one phase. A sale is Forced "
+        "discharge, opened only by its own hardware-test step. Not controlled with "
+        "several inverters, nor while EMS mode is Forced, External EMS or VPP (an aggregator's). Nothing is written "
+        "until a hardware test has passed on the inverter's firmware.",
     ),
     Overview(
         "GoodWe (ET, EH)",

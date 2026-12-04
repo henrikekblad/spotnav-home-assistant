@@ -292,6 +292,8 @@ class Rules:
             return problem
         if facts.brand != self.control.brand:
             return "brand_mismatch"
+        if inputs.plants > 1:
+            return "several_plants"
         management = management_problem(facts, self.control, active=inputs.sibling_active, takeover=inputs.takeover)
         if management is not None:
             return management
