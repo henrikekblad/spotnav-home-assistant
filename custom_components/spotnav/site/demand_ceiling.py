@@ -30,6 +30,13 @@ day the debug log says what the plans as made would cost against it.
   level the live hold keeps the running hour (or quarter) under is then `soft_level_kw`: S'_h = max(S_h, the house's
   own forecast), lifted to the running day's peak so far (room up to a peak the day already has is free), in hours a
   priced part counts.
+* **The self-gate for a top-1 part** (`self_gate`, the owner's decision of 2026-12-04): where a priced part bills the
+  month's single highest hour or quarter (Flanders, Austria, an "alternativ" day/night tariff), one peak a month is a
+  single bet the forecast can lose, so don't add acts there only while the site's own nightly review shows, over its
+  last `GATE_DAYS` priced days, the full bill (energy and demand) of don't add's battery plan at or below the unpriced
+  plan's (`battery/plan_shadow.py`: `noadd` and `unpriced`, reviewed whichever is in force); it turns off by the same
+  rule. Without such reviews (no battery reviewed yet) it does not act. No setting. Parts with three or more peaks act
+  without it.
 
 * **The car's ceiling** (`car_inputs`): the same ceiling made without the asking charger's own installed plan (its
   plan is what is being made), with the house's forecast as the car's plan counts on it and the other cars' plans per
@@ -75,6 +82,11 @@ ACT_AFTER_DAYS: Final = 14
 #: Why don't add does not act yet (`SiteDemandCeiling.acting_reason`).
 SHADOW_NO_CEILING: Final = "no_ceiling"
 SHADOW_LEARNING: Final = "learning"
+#: A top-1 part's self-gate: fewer than `GATE_DAYS` priced days reviewed, or don't add's bill above the unpriced plan's.
+SHADOW_GATE_DAYS: Final = "gate_days"
+SHADOW_GATE_BILL: Final = "gate_bill"
+#: The priced days of the site's review the self-gate sums over.
+GATE_DAYS: Final = 14
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,9 +299,16 @@ class SiteDemandCeiling:
         if own_days([*tracker.previous, *tracker.hours], tracker.tz) < ACT_AFTER_DAYS:
             self.acting, self.acting_reason, self.soft = False, SHADOW_LEARNING, {}
             return
+        assert state is not None
+        if any(part.marginal > 0 and part.component.top_n == 1 for part in state.parts):
+            reviews = getattr(getattr(self.site, "battery_shadow", None), "reviews", None) or []
+            gated = self_gate(reviews)
+            if gated is not None:
+                self.acting, self.acting_reason, self.soft = False, gated, {}
+                return
         house = house_for_every_hour(
             self.site.house_forecast.plan_kw_by_hour(now), priced, [*tracker.previous, *tracker.hours], now,
-            tracker.tz, _holidays([part.component for part in state.parts]),  # type: ignore[union-attr]
+            tracker.tz, _holidays([part.component for part in state.parts]),
         )
         self.soft = {start: ceiling.kw for start, ceiling in noadd_ceiling(priced, house).items()}
         self.acting, self.acting_reason = True, None
@@ -492,6 +511,24 @@ def house_for_every_hour(
 def _holidays(components: Sequence[DemandComponent]) -> tuple[date, ...]:
     """The public holidays the parts' windows leave out (the day type of an hour beyond the forecast)."""
     return next((tuple(part.window.holidays) for part in components if part.window is not None), ())
+
+
+def self_gate(reviews: Sequence[Any]) -> str | None:
+    """`None` where don't add may act on a top-1 part (see the module), else why not: over the last `GATE_DAYS` reviewed
+    days with a demand cost and both runs (`DayReview.bill_savings`: each run's full bill against self-consumption,
+    so the higher saving is the lower bill), don't add's at or above the unpriced plan's."""
+    from ..battery.plan_shadow import VARIANT_NOADD, VARIANT_UNPRICED  # noqa: PLC0415 - it imports the battery plan
+
+    days = [
+        savings
+        for review in reviews
+        if (savings := review.bill_savings) and VARIANT_NOADD in savings and VARIANT_UNPRICED in savings
+    ][-GATE_DAYS:]
+    if len(days) < GATE_DAYS:
+        return SHADOW_GATE_DAYS
+    noadd = sum(day[VARIANT_NOADD] for day in days)
+    unpriced = sum(day[VARIANT_UNPRICED] for day in days)
+    return None if noadd >= unpriced - 1e-9 else SHADOW_GATE_BILL
 
 
 def own_days(hours: Iterable[HourMean], tz: str) -> int:

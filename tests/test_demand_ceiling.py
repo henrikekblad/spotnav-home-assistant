@@ -398,3 +398,48 @@ def test_the_cars_room_has_a_house_figure_for_every_hour_beyond_the_forecast(pat
     assert local(11, 17, 9) not in inputs.house_kw
     assert inputs.house_kw[local(11, 16, 9)] == 5.0
     assert house_for_every_hour({}, [tuesday], [], NOW, TZ) == {}
+
+
+# ------------------------------------------------------------------ the self-gate for a top-1 part
+
+
+def _reviews(noadd: float, unpriced: float, days: int = 14) -> list[Any]:
+    return [SimpleNamespace(bill_savings={"noadd": noadd, "unpriced": unpriced, "plan": 0.0}) for _ in range(days)]
+
+
+def test_the_self_gate_sums_the_last_two_weeks_of_priced_days() -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_GATE_BILL, SHADOW_GATE_DAYS, self_gate
+
+    assert self_gate(_reviews(10.0, 8.0, days=13)) == SHADOW_GATE_DAYS
+    assert self_gate(_reviews(10.0, 8.0)) is None
+    # Equal bills act; a dearer don't add does not.
+    assert self_gate(_reviews(8.0, 8.0)) is None
+    assert self_gate(_reviews(7.0, 8.0)) == SHADOW_GATE_BILL
+    # Only the last 14 count; a day without both runs (or without a demand cost) is not one of them.
+    old = _reviews(-100.0, 0.0, days=5)
+    unpriced = [SimpleNamespace(bill_savings=None), SimpleNamespace(bill_savings={"plan": 1.0})]
+    assert self_gate([*old, *unpriced, *_reviews(10.0, 8.0)]) is None
+
+
+def test_a_top_one_part_acts_only_through_the_self_gate_and_three_peaks_act_without_it(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_GATE_BILL, SHADOW_GATE_DAYS
+
+    single = DemandComponent(top_n=1, window=GBG_WINDOW, price_winter=135.0, price_summer=0.0)
+    site = _site((single,))
+    site.demand.tracker.hours = [*MONTH, *_days(14)]
+    ceiling = patched(site)
+    ceiling.refresh(NOW)
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_GATE_DAYS
+    site.battery_shadow = SimpleNamespace(plan=None, reviews=_reviews(7.0, 8.0))
+    ceiling.refresh(NOW + timedelta(hours=1))
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_GATE_BILL
+    site.battery_shadow.reviews = _reviews(9.0, 8.0)
+    ceiling.refresh(NOW + timedelta(hours=2))
+    assert ceiling.acting
+    # Göteborg's three peaks: no gate, though the reviews are against it.
+    three = _site((GBG_TID,))
+    three.demand.tracker.hours = [*MONTH, *_days(14)]
+    three.battery_shadow = SimpleNamespace(plan=None, reviews=_reviews(7.0, 8.0))
+    other = patched(three)
+    other.refresh(NOW)
+    assert other.acting
