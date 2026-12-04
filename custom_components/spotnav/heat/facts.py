@@ -7,7 +7,7 @@ entry, on the anchor's own device first, else the only one in the entry while th
 
 A reading is a value only when it is one: `unknown`, `unavailable`, a disabled entity, a wrong unit, NIBE's
 "no sensor" marker (-32768, scaled -3276.8) and a figure outside the role's plausible band all read as missing, with
-the reason in `missing`, never as a number (EffektGuard's lesson: a mis-scaled BT1 of -105 °C is not weather).
+the reason in `missing`, never as a number (a mis-scaled BT1 of -105 °C is not weather).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ _NO_READING: Final = frozenset({"", "unavailable", "unknown", "none"})
 #: NIBE's "no sensor" value, raw and scaled by 10.
 _NO_SENSOR: Final = frozenset({-32768.0, -3276.8})
 
-#: Plausible bands per numeric role (EffektGuard's, `const.py` NIBE_*_PLAUSIBLE_*): outside them a reading is
+#: Plausible bands per numeric role (common NIBE ranges): outside them a reading is
 #: implausible, not weather.
 _BANDS: Final[dict[FactRole, tuple[float, float]]] = {
     "outdoor_temp": (-50.0, 50.0),
@@ -440,7 +440,7 @@ def heat_pump_facts(
     other_controllers: Iterable[str] = (),
 ) -> HeatPumpFacts:
     """What SpotNav reads of one pump: `entities` are its config entry's, `single` that the entry holds no other
-    pump, `other_controllers` the heat controllers found running (EffektGuard)."""
+    pump, `other_controllers` the heat controllers found running."""
     scope = _Scope(anchor, entities, single)
     values: dict[FactRole, float | str] = {}
     sources: dict[str, str] = {}

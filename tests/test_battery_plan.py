@@ -626,7 +626,7 @@ def test_run_slot_prices_one_slot() -> None:
     assert decision.soc_end_pct == pytest.approx(BATTERY.max_soc_pct)
 
 
-# ----------------------------------------------------------------- stability (Predbat item 6)
+# ----------------------------------------------------------------- stability
 
 
 def test_a_running_action_is_kept_when_the_new_plan_gains_too_little() -> None:

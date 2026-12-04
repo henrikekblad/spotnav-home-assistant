@@ -190,7 +190,7 @@ def _quarter(start: datetime, kw: float, soc_from: float, soc_to: float) -> Buck
 
 
 def test_a_single_quarter_hour_whose_soc_bears_it_out_lifts_the_rating_both_ways() -> None:
-    # A SolaX under Predbat (no rating read): a grid charge in single quarter hours at 9.3 kW, else 3.3 kW held twice
+    # A SolaX under a planner (no rating read): a grid charge in single quarter hours at 9.3 kW, else 3.3 kW held twice
     # in a row. 9.26 kW for a quarter hour is 2.3 kWh, 18 points of 12.3 kWh: the SoC moved 19.
     learned = LearnedBattery()
     learned.learn(

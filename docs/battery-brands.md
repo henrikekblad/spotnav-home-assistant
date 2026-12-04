@@ -565,7 +565,7 @@ and control runs on meanwhile; only if that check fails does the checklist ask f
 
 * A **hold** sets *Max Discharge Power* to 0. The battery stays in its own self-consumption: it still stores a sun
   surplus and covers nothing. This is a limit that is safe if it is left standing. On a Venus A or D with its own
-  solar input, a hold at 100 % may also stop its own panels (evcc issue 36206).
+  solar input, a hold at 100 % may also stop its own panels.
 * A **grid charge** turns *RS485 Control Mode* on, sets *Set Charge Power* (in steps of 50 W, at most 2500 W, and
   never more than the entity itself takes: 1500 W on a Venus A) and then *Force Mode* to charge. The battery keeps a
   force charge until it is told otherwise: there is **no dead-man**, so if Home Assistant stops, the charge goes on
@@ -603,7 +603,7 @@ The test stops at once and hands back if a write does not read back, if the batt
 if a phase comes near the main fuse. If something is left behind (Home Assistant restarted mid-test, say), restore by
 hand: *Force Mode* to standby, *RS485 Control Mode* off, *Max Discharge Power* to your value (often 2500 W, or 800 W in
 Germany), then turn SpotNav's switch off. If the battery's maximum powers read 800 W after the test, toggle them in the
-Marstek app (evcc issue 36110 saw that after its own stop). Send the result: it tells which firmware the control worked
+Marstek app (seen after a stop in one field report). Send the result: it tells which firmware the control worked
 on. The test passes when the hold, the charge and the hand-back passed and nothing failed; only then does SpotNav
 write outside the test.
 
@@ -828,7 +828,7 @@ Assistant stopping (the integration's switches also start off after a restart). 
 runs and only SpotNav is stuck. SpotNav therefore does not count on it: a grid charge's fuse cap is reckoned as for a
 battery that keeps its command (the house at its learned peak, the whole charge on one phase). The hardware test does
 not time it, since no write stops the integration's repeats without also ending the command. Kostal does not state
-whether these registers are kept in flash; the integration and evcc treat them as values that lapse with the timeout.
+whether these registers are kept in flash; the integration and community templates treat them as values that lapse with the timeout.
 
 **The hardware test first.** Nobody has run this on a plant yet, so on a Plenticore SpotNav only shows what it would do
 (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run

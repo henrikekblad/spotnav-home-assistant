@@ -27,8 +27,8 @@ or there writes to a device: the plan is a shadow and a benchmark (wave 2 of 3.0
   changes only for a gain above `keep_min_gain`.
 * **Stability** (`keep_min_gain`): the running slot keeps the action the plan before gave it unless the new plan is
   better by more than `KEEP_MIN_MINOR` (5 öre; the same money in the area's currency, `plan_model.keep_min_minor`)
-  or `KEEP_DAY_SHARE` of a day's cost (Predbat item 6).
-* **Reasons** (`explain`): each slot's reasons as stable codes with typed params (Predbat item 8, the same pattern
+  or `KEEP_DAY_SHARE` of a day's cost.
+* **Reasons** (`explain`): each slot's reasons as stable codes with typed params (the same pattern
   as `planning/status_compose.py`); a client words them.
 * **Actuals** (`PlanActuals`): per quarter hour, what the meters say (import, export, the cars, the battery, its SoC),
   the slot's prices and cap, the first action planned for it and the action the plan had when it began. A battery
@@ -150,7 +150,7 @@ NO_FEES: Final = "no_fees"
 NO_HOUSE_FORECAST: Final = "no_house_forecast"
 FAILED: Final = "failed"
 
-# What the plan assumed (estimate markers, Predbat item 8).
+# What the plan assumed (estimate markers).
 EST_MIN_SOC: Final = "min_soc_assumed"
 EST_ROUND_TRIP: Final = "round_trip_assumed"
 EST_HOUSE_COUNTS_BATTERY: Final = "house_counts_battery"

@@ -46,11 +46,11 @@ Sources, read 2026-11-15 (background: `plans/research_integrations/heat_pump_sur
   the curve asks for now) and the hot water `actual_temperature_water`. The compressor's binary sensor `compressor_on`
   reads on/off and is not read as its state. **SG Ready over Modbus**, as three switches on every controller family
   (`switch.py`, registers 4001-4003): `sg_ready_active` (4001, "SG Ready on and off", which lets the inputs act),
-  `sg_ready_input_1` (4002) and `sg_ready_input_2` (4003). Their meaning is evcc's Stiebel template's
-  (`templates/definition/charger/stiebel.tpl` `15b0195`; Stiebel's ISG Modbus document is not public): both off is
+  `sg_ready_input_1` (4002) and `sg_ready_input_2` (4003). Their meaning is a community template's
+  (Stiebel's ISG Modbus document is not public): both off is
   state 2 (normal), input 1 alone state 3 (raised) and input 2 alone state 1 (the frost-protection block), so input 2
   is SpotNav's contact A and input 1 its contact B, the reverse of a two-relay SG Ready's order. The state the pump is
-  in, `sg_ready_state` (register 5001, 1..4), is a sensor. evcc's template notes that the controller follows SG Ready
+  in, `sg_ready_state` (register 5001, 1..4), is a sensor. a community template notes that the controller follows SG Ready
   only in its automatic (programme) and hot-water modes, not in comfort mode. The write is held by the integration
   until the ISG reads it back; nothing says where the ISG keeps the inputs, so they count as stored settings, as the
   relay path's switches do.
@@ -179,7 +179,7 @@ NIBE_F: Final = Adapter(
         "return_temp": (_dash("40012"),),
         "room_temp": (_dash("40033"),),
         "hot_water_temp": (_dash("40013"),),
-        # 16 bit first (the Modbus one EffektGuard reads), then 32 bit.
+        # 16 bit first (the Modbus one), then 32 bit.
         "degree_minutes": (_dash("43005", *_DM_DOMAINS), _dash("40940", *_DM_DOMAINS)),
         "compressor_speed": (_dash("43136"),),
         "compressor_state": (_dash("43427"),),

@@ -1,5 +1,5 @@
 """Stiebel Eltron through its ISG (`stiebel_eltron_isg`, pail23/stiebel_eltron_isg_component `a137ca3`): its SG Ready
-inputs offered as SpotNav's SG Ready path, input 2 (the block) as contact A and input 1 (the raise) as B, by evcc's
+inputs offered as SpotNav's SG Ready path, input 2 (the block) as contact A and input 1 (the raise) as B, by a community
 Stiebel template; the card marks the path untested on this integration."""
 
 from __future__ import annotations
