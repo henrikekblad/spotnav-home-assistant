@@ -934,14 +934,11 @@ OVERVIEW: tuple[Overview, ...] = (
         "cloud integrations",
         keys=("solarman", "mqtt/sunsynk"),
         adapter="deye",
-        note="A hold sets the battery's max discharging current to 0 A, a discharge for the house its max charging "
-        "current, both handed back as found, at most 48 writes a day, and only while Time of Use is off or "
-        "SpotNav's own. Grid charge and sale only through the time-of-use table, only once the hardware test's weekday "
-        "steps passed and only through `solarman`'s register services: SpotNav then owns the whole table, hands it back as found, keeps "
-        "Time of Use on for today and tomorrow only so it lapses by itself, writes at most 64 registers a day, and "
-        "gives up when someone else changes it. LV models only; sale on single phase only, after the hardware test's own "
-        "sale step. Nothing is written until "
-        "a hardware test has passed on the plant's firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
+        note="Control is limits only: a hold sets the battery's max discharging current to 0 A, a discharge for the "
+        "house its max charging current, both handed back as found, at most 48 writes a day, and only while Time "
+        "of Use is off. No grid charge or sale: that would mean rewriting the owner's time-of-use programmes, and "
+        "there is no setpoint and no dead-man. Nothing is written until a hardware test has passed on the plant's "
+        "firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
         "`solarman` has learnt it, and the ratings and the floor are learnt. The mode is read from the time-of-use "
         "setting: with it on, the inverter runs its own programmes.",
     ),
@@ -966,11 +963,10 @@ OVERVIEW: tuple[Overview, ...] = (
         "`foxess_modbus`, HACS (nathanmarlor/foxess_modbus). The cloud integration (`foxess`) is not read",
         keys=("foxess_modbus",),
         adapter="foxess",
-        note="A hold sets the battery's max discharge current to 0, a discharge for the house its max charge current. "
-        "A grid charge is the work mode Back-up with the max charge current at the rate, so it stays capped if Home "
-        "Assistant stops; a sale is the integration's Force Discharge with the max discharge current at the rate, "
-        "opened by its own hardware-test step. Not on the H1 LAN, EVO, Kuara H3 or AIO-H3 (hold and house only). "
-        "Nothing is written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
+        note="Control is limits only: a hold sets the battery's max discharge current to 0, a discharge for the house "
+        "its max charge current, both handed back as found. No grid charge or sale yet: the integration's force "
+        "charge falls back to Back-up mode, which charges at full power, when Home Assistant stops. Nothing is "
+        "written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
         "the grid per phase; H1 and KH need their own grid meter. The size is learnt everywhere, and the ratings too "
         "except on H1 and KH with the two BMS rate sensors enabled. The H3-Pro and H3-Smart report a level per "
         "battery pack, which SpotNav combines.",
