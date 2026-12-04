@@ -449,6 +449,9 @@ class SiteHost(Protocol):
     def _charger_read_at(decision: RegulatorDecision) -> float | None:
         ...
 
+    def _charger_reading_entity_ids(self) -> dict[str, list[str]]:
+        ...
+
     def _charger_requested_current(self, charger_entry_id: str) -> float | None:
         ...
 
@@ -648,6 +651,9 @@ class SiteHost(Protocol):
     def _leg_volts(self) -> dict[str, float | None]:
         ...
 
+    def _load_balances(self) -> bool:
+        ...
+
     def _log_active_control_outcome(self, charger_entry_id: str, decision: RegulatorDecision, *, outcome: Literal['wrote', 'held'], detail: str | None=..., detail_phase: PhaseName | None=..., setpoint: int | None=..., previous_setpoint: int | None=..., yield_verdict: YieldVerdict | None=...) -> None:
         ...
 
@@ -679,6 +685,9 @@ class SiteHost(Protocol):
         ...
 
     def _meter_look(self) -> MeterLook:
+        ...
+
+    def _meter_power_w(self) -> float | None:
         ...
 
     def _min_current_a(self, charger_entry_id: str) -> float:
