@@ -449,7 +449,9 @@ times the BMS's voltage, an estimate; the size is learnt (the integration's *Bat
 not the bank the BMS reports). SpotNav counts the battery as running itself only in the *Storage Mode* "Self-Use" with
 neither *RC Force Battery Charge* nor *RC Force Battery Discharge* on; with the integration's "essential sensors only"
 option those entities are missing and SpotNav cannot tell (and has nothing to control). A time-of-use period switched
-on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. The control follows.
+on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. With *Dispatch Active* on (Remote
+Dispatch, register 44100, read on firmware that has it), another system is steering the inverter: SpotNav starts
+nothing and hands back what it runs. The control follows.
 
 **Use Solis Modbus 4.6.0 or newer.** On firmware that reports the battery's power signed (the S6-EH3P...-H, for one),
 earlier releases give *Battery Power Net* the sign twice, so a discharge reads as a charge (the integration's issue

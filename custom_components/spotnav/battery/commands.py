@@ -446,7 +446,9 @@ The entity keys, options and services below were checked against each integratio
   (`AutonomousImport`, from the research, unverified), counted only while the SoC is near 43018
   (`near_reserve_only`). A power set from outside under SpotNav's own force (the same kind, another power) is left
   standing, nothing written, and stopped by SpotNav only for the fuse (`executor`'s `altered`); after a restart a
-  hand-back waits for a reading of the force first (`_command_unread`). Remote Dispatch (44100) and SolisCloud's strategy are not read.
+  hand-back waits for a reading of the force first (`_command_unread`). Remote Dispatch's master (44100) on is
+  another controller's dispatch (the adapter's mode rule): SpotNav starts nothing and hands back. SolisCloud's
+  strategy is not read.
   **Phases** (owner decision 2026-11-26): a three-phase hybrid is counted as balanced, its grid charge and its
   discharge a third on each phase (`balanced_output`; a tester's S6-EH3P 15 kW put out the same on each phase within
   90 W while it covered a 4.7 kW house). Three-phase is read from the inverter itself, never from the model picked

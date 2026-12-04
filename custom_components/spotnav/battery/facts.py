@@ -584,7 +584,7 @@ def _management(
     for rule in adapter.modes:
         matched = [entity for entity in entities if rule.match.matches(entity.domain, entity.unique_id)]
         entity = find_entity(rule.match, _without_leftovers(matched), battery)
-        if entity is None or entity.disabled:
+        if entity is None or entity.disabled or (rule.unread_free and not rule.required and not entity.available):
             if rule.required:
                 unknown.append(f"{rule.label}:not_found")
                 settings[rule.label] = None
