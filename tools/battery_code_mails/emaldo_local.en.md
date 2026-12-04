@@ -15,7 +15,8 @@ MQTT (Home Assistant's MQTT integration with the box's discovery), and only whil
 - the box's own role topic says driver, and no bridge role publishes on the same MQTT prefix;
 - the box's own table is a daily table that covers the house in every quarter (96 slots of 101, repeating). That
   table is the box's normal under SpotNav: it covers the house and stores the sun, and every hand-back writes it
-  back. SpotNav's documentation (home battery brands, Emaldo) shows the one MQTT message that sets it;
+  back. SpotNav's documentation (home battery brands, Emaldo) shows the one MQTT message that sets it. On a firmware
+  that has the setting override_default, that setting at 101 with an empty table does the same;
 - Max charge power and Max discharge power are set on the box (SpotNav cannot set them; a grid charge runs at the
   charge power, and it must fit under the fuse cap, else it is refused).
 

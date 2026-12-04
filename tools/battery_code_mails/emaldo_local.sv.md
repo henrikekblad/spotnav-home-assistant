@@ -15,7 +15,8 @@ MQTT (Home Assistants MQTT-integration med enhetens discovery), och bara medan:
 - enhetens rollämne säger driver, och ingen bridge-roll publicerar på samma MQTT-prefix;
 - enhetens egen tabell är en daglig tabell som täcker huset varje kvart (96 platser med 101, som upprepas). Den
   tabellen är enhetens normalläge under SpotNav: den täcker huset och lagrar solen, och varje återlämning skriver
-  tillbaka den. SpotNavs dokumentation (hembatterier, Emaldo) visar det MQTT-meddelande som sätter den;
+  tillbaka den. SpotNavs dokumentation (hembatterier, Emaldo) visar det MQTT-meddelande som sätter den. På en
+  programvara som har inställningen override_default gör den inställningen på 101 med en tom tabell samma sak;
 - Max charge power och Max discharge power är satta på enheten (SpotNav kan inte sätta dem; en nätladdning går med
   laddeffekten, och den måste rymmas under taket för säkringen, annars görs den inte).
 

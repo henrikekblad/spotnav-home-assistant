@@ -269,7 +269,9 @@ discovery names. It needs:
   (it covers the house and stores the sun) and what every hand-back writes back. Set it once in Home Assistant
   (Developer tools, Actions, `mqtt.publish`), with the topic `<your prefix>/cmd/set_override` (by default
   `emaldo/powercore/cmd/set_override`) and the payload `{"slots": [101, 101, ...], "repeat": true}` with 101 written
-  96 times. SpotNav starts nothing over any other table: someone else's schedule is never written over;
+  96 times. On a firmware that publishes the setting `override_default` (what an empty table runs), that setting at
+  101 with an empty table does the same, and the hand-back is then a clear of SpotNav's table. SpotNav starts nothing
+  over any other table: someone else's schedule is never written over;
 - Max charge power and Max discharge power set on the box: a grid charge runs at the box's charge power, a sale at its
   discharge power. SpotNav cannot set them, and refuses a grid charge whose power does not fit under the fuse cap
   (counted on one phase).
