@@ -23,17 +23,25 @@ day the debug log says what the plans as made would cost against it.
   shadow) among the hours with a ceiling, and what raising the day's peak there would cost (`raise_cost`). Logged
   once per local day in the site's change log (`demand_ceiling`), kept for the debug bundle.
 
+* **Month start** (`ceiling_state`): in a month's first days T is never below most of last month's house peak
+  (`demand_cost.month_start_floor`, plan power_tariff_3_1_design §3.5, kept by the owner's decision of 2026-12-04).
+* **Don't add acts** (`acting`, plan power_tariff_3_1_design §3.6): once the site has `ACT_AFTER_DAYS` days of its own
+  measured hours (the house forecast has learnt by then, and the ceiling has been shown in shadow that long). The soft
+  level the live hold keeps the running hour (or quarter) under is then `soft_level_kw`: S'_h = max(S_h, the house's
+  own forecast), lifted to the running day's peak so far (room up to a peak the day already has is free), in hours a
+  priced part counts.
+
 * **The car's ceiling** (`car_inputs`): the same ceiling made without the asking charger's own installed plan (its
   plan is what is being made), with the house's forecast as the car's plan counts on it and the other cars' plans per
   hour, for the car's plan under the ceiling in shadow (`planning/car_demand.py`). Made again only when the site's
   ceiling or the other cars' plans moved (one per charger kept): it runs on the event loop, beside every plan.
 
-Nothing here decides anything a charger, battery or heat pump is told.
+Until don't add acts, nothing here decides anything a charger, battery or heat pump is told.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
@@ -46,6 +54,8 @@ from ..planning.car_demand import CarCeiling
 from ..planning.demand_charge import hour_start, HourMean, month_of
 from ..planning.demand_cost import (
     HourCeiling,
+    month_start_floor,
+    noadd_ceiling,
     part_cost,
     PartCost,
     PREDICTED_QUANTILE,
@@ -58,6 +68,11 @@ _LOGGER = logging.getLogger(__name__)
 #: How many hours ahead the ceiling is worked out, the running one included.
 HORIZON_H: Final = 48
 HOUR: Final = timedelta(hours=1)
+#: Days of the site's own measured hours (not read from Home Assistant's statistics) before don't add acts.
+ACT_AFTER_DAYS: Final = 14
+#: Why don't add does not act yet (`SiteDemandCeiling.acting_reason`).
+SHADOW_NO_CEILING: Final = "no_ceiling"
+SHADOW_LEARNING: Final = "learning"
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +139,11 @@ def ceiling_state(
     """The soft ceiling over the horizon from the parts, the month's hours, the house's history, its forecast at
     `PREDICTED_QUANTILE` and the cars' predicted `charges` (see the module). Pure."""
     parts = tuple(
-        part_cost(component, month_hours, house_by_hour, history, now, tz, charges) for component in components
+        part_cost(
+            component, month_hours, house_by_hour, history, now, tz, charges,
+            start_floor_kw=month_start_floor(component, history, now, tz),
+        )
+        for component in components
     )
     starts = horizon(now, tz)
     return CeilingState(
@@ -214,6 +233,11 @@ class SiteDemandCeiling:
     _charges: tuple[datetime, tuple[Charge, ...]] | None = None
     #: Per charger, the ceiling made without its own installed plan and what it was made from (`_car_inputs`).
     _without: dict[str, tuple[Any, CeilingState]] = field(default_factory=dict)
+    #: Whether don't add acts (`acting`), and why not while it does not.
+    acting: bool = False
+    acting_reason: str | None = SHADOW_NO_CEILING
+    #: S'_h per priced hour of the ceiling (`demand_cost.noadd_ceiling` on the house's own forecast), kW.
+    soft: dict[datetime, float] = field(default_factory=dict)
 
     def refresh(self, now: datetime) -> CeilingState | None:
         """Work the ceiling out again when its inputs moved (see the module). Never raises."""
@@ -222,6 +246,7 @@ class SiteDemandCeiling:
         except Exception:  # noqa: BLE001 - a shadow figure never disturbs the site
             _LOGGER.debug("SpotNav site demand ceiling: could not be worked out", exc_info=True)
             self.state, self.reason, self._key = None, "failed", None
+            self.acting, self.acting_reason, self.soft = False, SHADOW_NO_CEILING, {}
             return None
 
     def _refresh(self, now: datetime) -> CeilingState | None:
@@ -241,11 +266,47 @@ class SiteDemandCeiling:
         self._key = key
         if not components:
             self.state, self.reason = None, "no_parts"
+            self._judge(now)
             return None
         self.state = self._make(components, windows, charges, now)
         self.reason = None
+        self._judge(now)
         self._log_day(now)
         return self.state
+
+    def _judge(self, now: datetime) -> None:
+        """Whether don't add acts (see the module), and S'_h per priced hour while it does."""
+        state = self.state
+        priced = {} if state is None else {start: c for start, c in state.hours.items() if c.price > 0}
+        if not priced:
+            self.acting, self.acting_reason, self.soft = False, SHADOW_NO_CEILING, {}
+            return
+        tracker = self.site.demand.tracker
+        if own_days([*tracker.previous, *tracker.hours], tracker.tz) < ACT_AFTER_DAYS:
+            self.acting, self.acting_reason, self.soft = False, SHADOW_LEARNING, {}
+            return
+        house = self.site.house_forecast.plan_kw_by_hour(now)
+        self.soft = {start: ceiling.kw for start, ceiling in noadd_ceiling(priced, house).items()}
+        self.acting, self.acting_reason = True, None
+
+    def soft_level_kw(self, now: datetime) -> float | None:
+        """The level the live hold keeps the running hour (or quarter) under for don't add (kW, before the hold's
+        margin): S'_h, lifted to the running day's peak so far; `None` while don't add does not act or no priced part
+        counts the running hour. Never raises."""
+        try:
+            if not self.acting or self.state is None:
+                return None
+            tz = self.site.demand.tracker.tz
+            kw = self.soft.get(hour_start(now, tz))
+            if kw is None:
+                return None
+            from ..battery.demand_plan import peak_so_far  # noqa: PLC0415 - it imports the battery plan
+
+            peak = peak_so_far(self.state.parts, now, tz)
+            return kw if peak is None else max(kw, peak)
+        except Exception:  # noqa: BLE001 - no soft level: nothing held for it
+            _LOGGER.debug("SpotNav site demand ceiling: no soft level", exc_info=True)
+            return None
 
     def _make(
         self,
@@ -343,11 +404,17 @@ class SiteDemandCeiling:
         )
 
     def as_dict(self) -> dict[str, Any]:
-        """The diagnostics' and the house answer's `demand_ceiling`: `{state: "shadow", reason, ...the state,
-        plan_cost}`."""
-        found: dict[str, Any] = {"state": "shadow", "reason": self.reason}
+        """The diagnostics' and the house answer's `demand_ceiling`: `{state: "acting" | "shadow", reason,
+        shadow_reason, ...the state, soft, plan_cost}`."""
+        found: dict[str, Any] = {
+            "state": "acting" if self.acting else "shadow",
+            "reason": self.reason,
+            "shadow_reason": self.acting_reason,
+        }
         if self.state is not None:
             found.update(self.state.as_dict())
+        if self.soft:
+            found["soft"] = [[start.isoformat(), round(kw, 3)] for start, kw in sorted(self.soft.items())]
         found["plan_cost"] = [cost.as_dict() for cost in self.last_cost]
         return found
 
@@ -381,6 +448,12 @@ def _car_windows(site: Any, exclude: str | None = None) -> list[tuple[datetime, 
         return site_car_windows(site.hass, site, exclude=exclude)
     except Exception:  # noqa: BLE001 - no car plan: none counted
         return []
+
+
+def own_days(hours: Iterable[HourMean], tz: str) -> int:
+    """How many local days have a complete hour the site measured itself (not one read from the statistics)."""
+    zone = time_zones.require_zone(tz)
+    return len({hour.start.astimezone(zone).date() for hour in hours if not hour.imported and not hour.incomplete})
 
 
 def last_day_of_month(now: datetime, tz: str) -> date:

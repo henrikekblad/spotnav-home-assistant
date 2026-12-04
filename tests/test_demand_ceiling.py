@@ -45,6 +45,12 @@ def measured(day: int, hour: int, kw: float) -> HourMean:
     return HourMean(start=local(11, day, hour), kw=kw, floor_kw=kw, house_kw=kw)
 
 
+def replace_hour(hour: HourMean, **changes: Any) -> HourMean:
+    from dataclasses import replace
+
+    return replace(hour, **changes)
+
+
 NOW = local(11, 16, 6) + timedelta(minutes=30)
 #: Three working days with peaks measured this month: 5, 4 and 3 kW.
 MONTH = [measured(2, 18, 5.0), measured(3, 18, 4.0), measured(4, 18, 3.0), measured(5, 22, 9.0)]
@@ -188,7 +194,7 @@ def test_the_site_refreshes_as_its_inputs_move_and_logs_the_cost_once_a_day(patc
 def test_a_site_without_parts_has_none_and_says_why(patched) -> None:
     ceiling = patched(_site(()))
     assert ceiling.refresh(NOW) is None
-    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "plan_cost": []}
+    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "shadow_reason": "no_ceiling", "plan_cost": []}
 
 
 async def test_a_measuring_site_shows_it_in_its_diagnostics_and_the_house_answer(hass, freezer, offline_relay) -> None:
@@ -316,3 +322,63 @@ def test_past_charges_run_from_the_plug_in_to_the_departure(monkeypatch) -> None
     assert charge.max_kw == pytest.approx(10.0) and charge.energy_kwh == 20.0
     # Without intervals: the mean over the charge.
     assert session_max_kw(old) == pytest.approx(10.0)
+
+
+# ------------------------------------------------------------------ don't add acts
+
+
+def _days(count: int, kw: float = 1.0) -> list[HourMean]:
+    """One measured hour (18:00) on each of `count` days up to 15 November."""
+    last = local(11, 15, 18)
+    return [HourMean(start=last - timedelta(days=offset), kw=kw, floor_kw=kw, house_kw=kw) for offset in range(count)]
+
+
+def test_dont_add_acts_after_two_weeks_of_the_sites_own_hours(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import ACT_AFTER_DAYS, SHADOW_LEARNING
+
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(ACT_AFTER_DAYS - 5)]
+    ceiling = patched(site)
+    ceiling.refresh(NOW)
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_LEARNING
+    assert ceiling.soft_level_kw(local(11, 16, 9)) is None
+    # Hours read from Home Assistant's statistics do not count.
+    imported = [replace_hour(hour, imported=True) for hour in _days(ACT_AFTER_DAYS + 5)]
+    site.demand.tracker.previous = imported
+    ceiling.refresh(NOW + timedelta(hours=1))
+    assert not ceiling.acting
+    site.demand.tracker.hours = [*MONTH, *_days(ACT_AFTER_DAYS)]
+    ceiling.refresh(NOW + timedelta(hours=2))
+    assert ceiling.acting and ceiling.acting_reason is None
+    assert ceiling.as_dict()["state"] == "acting"
+
+
+def test_the_soft_level_is_the_ceiling_or_the_houses_own_forecast_lifted_to_the_days_peak(patched) -> None:
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(14, kw=4.0)]
+    ceiling = patched(site)
+    ceiling.refresh(NOW)
+    # S_h is the usual working day's 4 kW (the history's median peak); the house's own forecast (with the heat
+    # relay's change) is 5 kW in the window's hours: S'_h = 5 kW.
+    assert ceiling.state.hours[local(11, 16, 9)].kw == pytest.approx(4.0)
+    assert ceiling.soft_level_kw(local(11, 16, 9) + timedelta(minutes=10)) == pytest.approx(5.0)
+    # An hour no priced part counts (06:00, before the window): nothing.
+    assert ceiling.soft_level_kw(NOW) is None
+    # A day that has already reached 6.5 kW may go on up to it.
+    site.demand.tracker.month_hours = lambda _now: [*MONTH, measured(16, 7, 6.5)]
+    site.demand.tracker.hours.append(measured(16, 7, 6.5))
+    ceiling.refresh(local(11, 16, 9))
+    assert ceiling.soft_level_kw(local(11, 16, 9) + timedelta(minutes=10)) == pytest.approx(6.5)
+
+
+def test_the_first_days_of_a_month_keep_most_of_last_months_house_peak() -> None:
+    # Last month's third highest working-day peak 5 kW: on 2 December T is at least 4 kW (0.8 of it), though the
+    # forecast alone predicts 2 kW.
+    november = [measured(day, 18, kw) for day, kw in ((2, 6.0), (3, 5.5), (4, 5.0), (5, 3.0))]
+    early = datetime(2026, 12, 2, 6, tzinfo=STOCKHOLM).astimezone(UTC)
+    house = {early + timedelta(hours=offset): 2.0 for offset in range(18)}
+    state = ceiling_state([GBG_TID], [], november, house, early, TZ)
+    assert state.parts[0].threshold_kw == pytest.approx(4.0)
+    # From the fourth day on, the predictions alone.
+    later = datetime(2026, 12, 7, 6, tzinfo=STOCKHOLM).astimezone(UTC)
+    assert ceiling_state([GBG_TID], [], [], house, later, TZ).parts[0].threshold_kw < 4.0
