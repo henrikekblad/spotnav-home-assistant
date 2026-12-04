@@ -202,6 +202,7 @@ class ImportTargetHold:
             for request in ordered
         ]
         shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
+        held_cars: list[TargetMember] = []
         if soft:
             # The soft level never tells, asks or sets aside. A car is held only where its plan in force counts on
             # the soft level (`_car_plan_counts_on_soft`); any other charge goes on as the fuse lets it, and the water
@@ -212,6 +213,7 @@ class ImportTargetHold:
                 **{member.charger_entry_id: "" for member in members if member not in counting},
                 **self._soft_release(counting, budget, now),
             }
+            held_cars = [member for member in counting if member.charger_entry_id not in released]
             if released:
                 members = [
                     self._target_member(
@@ -293,6 +295,8 @@ class ImportTargetHold:
             budget = replace(budget, allowed_w=min(max(0.0, budget.rate_w - budget.house_w + credit_w), ceiling_w))
             self._site._target_budget = budget
             shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
+        if held_cars:
+            shares = self._soft_floors(shares, held_cars, now)
         self._site._target_shares = shares
         self._site._target_write_wait = {member.charger_entry_id: member.write_wait_s for member in members}
         # The hour's last minutes raise nothing the target held this hour above what it held it to: what is left of
@@ -415,6 +419,43 @@ class ImportTargetHold:
         stage 2)."""
         preview = preview_for(self._site.hass, charger_entry_id)
         return bool(getattr(preview, "planned_under_soft", False))
+
+    def _soft_floors(
+        self, shares: dict[str, TargetShare], members: Sequence[TargetMember], now: datetime
+    ) -> dict[str, TargetShare]:
+        """The soft level never holds a car below the power its departure needs, spread evenly over its plan's windows
+        left (`_soft_need_a`): what it held back earlier is caught up within the plan's room, a little in every hour,
+        never at full power in the last ones (plans/power_tariff_backtest_b2.md, stage 2)."""
+        found = dict(shares)
+        for member in members:
+            share = found.get(member.charger_entry_id)
+            if share is None or share.cap_a is None:
+                continue
+            need_a = self._soft_need_a(member, now)
+            if need_a is not None and share.cap_a < need_a:
+                found[member.charger_entry_id] = TargetShare(ACTION_HELD, need_a, max(share.room_a or 0.0, need_a))
+        return found
+
+    def _soft_need_a(self, member: TargetMember, now: datetime) -> float | None:
+        """The whole amps (at least the charger's minimum, at most what it asks) that deliver what the car's plan still
+        needs before its departure evenly over its windows' time left; `None` without a plan, a departure or time."""
+        charger_controller = controller_for(self._site.hass, member.charger_entry_id)
+        plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
+        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
+        if departure is None or departure.tzinfo is None:
+            return None
+        left_s = sum(
+            max(0.0, (min(end, departure) - max(start, now)).total_seconds()) for start, end in plan.windows
+        )
+        if left_s <= 0:
+            return None
+        need_kwh = plan_remaining_kwh(plan.windows, _plan_power_kw(plan), now, departure)
+        preview = preview_for(self._site.hass, member.charger_entry_id)
+        if preview is not None:
+            need_kwh += preview.import_target_shortfall_kwh()
+        watts = need_kwh * 1000.0 * 3600.0 / left_s
+        amps = float(math.ceil(watts / member_w(member.phases, 1.0) - 1e-9))
+        return min(max(amps, member.min_a), max(member.wants_a, member.min_a))
 
     def _drop_target_state(self) -> None:
         """No import target is set: what a target told, asked or set aside is over (as when it is removed)."""

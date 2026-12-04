@@ -135,3 +135,26 @@ async def test_the_battery_charge_is_held_to_what_the_period_leaves(hass: HomeAs
         assert rate is not None and 10.0 < rate < 11.0
         _soft(monkeypatch, None)
         assert controller.soft_level_rate_kw(now) is None
+
+
+async def test_a_held_car_is_never_held_below_what_its_departure_needs_spread_over_its_windows(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    from custom_components.spotnav.site.import_target_hold import ImportTargetHold
+
+    _soft(monkeypatch, 6.0)
+    _car_plan_counts(monkeypatch)
+    monkeypatch.setattr(ImportTargetHold, "_soft_release", lambda _self, _members, _budget, _now: {})
+    with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
+        world = await _world(hass, monkeypatch, frozen, "floor", target_kw=None)
+        await world.step()
+        now = dt_util.utcnow()
+        # 15.9 kWh over three hours of window: 5.3 kW, 8 A on three phases; the soft level alone would leave 7 A. (The
+        # departure check is left out here: without a house forecast it counts later hours at the soft level too.)
+        departure = now + timedelta(hours=3)
+        world.halo.cc.plan = replace(_plan(now, departure, [(now, departure)]), energy_kwh=15.9)
+        await _charging(world)
+        await world.run(5)
+        assert world.car_a == 8.0
