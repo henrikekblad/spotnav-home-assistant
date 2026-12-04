@@ -281,6 +281,18 @@ class Inputs:
             if cap is not None and slot[1] > cap:
                 slot = (slot[0], cap, slot[2]) if cap >= gate.MIN_RATE_KW else (ACTION_SELF_CONSUME, 0.0, slot[2])
                 phase_caps = phase_caps if cap >= gate.MIN_RATE_KW else None
+            soft = self._soft_charge_kw(now, grid_import_kw, facts.power_kw)
+            if slot[0] == ACTION_GRID_CHARGE and soft is not None and slot[1] > soft:
+                # Don't add's live guard (plan power_tariff_3_1_design §3.7): the grid charge never lifts the running
+                # hour (or quarter) above the soft level; below the least rate it stops, as under the cap above.
+                # A plant that charges at its own fixed rate cannot be lowered: it stops.
+                runs = soft >= gate.MIN_RATE_KW and not control.fixed_charge
+                slot = (slot[0], soft, slot[2]) if runs else (ACTION_SELF_CONSUME, 0.0, slot[2])
+                if not runs:
+                    phase_caps = None
+                elif phase_caps is not None:
+                    share = soft / max(sum(phase_caps), soft)
+                    phase_caps = (phase_caps[0] * share, phase_caps[1] * share, phase_caps[2] * share)
         # A recipe whose targets per phase are the grid's reads the plant's power per phase at its own point: the
         # load behind the point less the power at it.
         grid_phases = self._grid_phases()
@@ -329,6 +341,25 @@ class Inputs:
             own_import_a=self._own_import_a(control_for(self.facts.control_brand), live=True),
             plants=package_plants(self.hass, config, control),
         )
+
+    def _soft_charge_kw(
+        self, now: datetime, grid_import_kw: float | None, battery_kw: float | None
+    ) -> float | None:
+        """The most the battery's grid charge may take under don't add's soft level now (kW): what the rest of the
+        period may still import on average (`SiteCapacityController.soft_level_rate_kw`) less what the site imports
+        without the battery (the grid's import less the battery's own power, charging positive; a sun surplus leaves it
+        more, so the sun's surplus may still be stored). `None` where the soft level holds nothing, or the grid or
+        the battery is not read now (the fuse's caps alone then, as before)."""
+        if grid_import_kw is None or battery_kw is None:
+            return None
+        try:
+            rate = self.site.soft_level_rate_kw(now)
+        except Exception:  # noqa: BLE001 - the soft level is money, never safety: no guard rather than no charge
+            self._look_failed("soft_level")
+            return None
+        if rate is None:
+            return None
+        return max(0.0, rate - (grid_import_kw - battery_kw))
 
     def _shedding(self, now: datetime, config: dict[str, Any]) -> tuple[bool, bool]:
         """`(car_first, car_held)` for the executor: whether the battery's grid charge yields to a held car, and

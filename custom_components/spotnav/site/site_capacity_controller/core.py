@@ -324,6 +324,11 @@ class SiteCapacityController(
         # The running hour's hold only: plans and the later hours of the departure's check count on the target as set.
         self._target_effective: EffectiveTarget | None = None
         self._target_effective_key: tuple[Any, ...] | None = None
+        # The hold keeps the running hour under don't add's soft level (`SiteDemandCeiling.soft_level_kw`), not an
+        # import target or power level: nothing is told, asked or set aside for it (`ImportTargetHold.hold`). Per
+        # charger the departure its plan needs that the soft level gave way to, until it passes or moves.
+        self._target_soft = False
+        self._soft_released: dict[str, str] = {}
         self._target_not_applied: str | None = None
         self._target_shares: dict[str, TargetShare] = {}
         self._target_lowered: set[str] = set()

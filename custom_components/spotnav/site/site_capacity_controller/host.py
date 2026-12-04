@@ -188,6 +188,8 @@ class SiteHost(Protocol):
     _switched_seen_charging: dict[str, bool]
     _target_acknowledged: dict[str, str]
     _target_auto_released: dict[str, str]
+    _target_soft: bool
+    _soft_released: dict[str, str]
     _target_budget: HourBudget | None
     _target_effective: EffectiveTarget | None
     _target_effective_key: tuple[Any, ...] | None
