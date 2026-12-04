@@ -162,7 +162,10 @@ class ClosedLoop:
         battery = item.battery
         start, self._end = day_bounds(item.day, item.tz)
         self._next_end = day_bounds(item.day + timedelta(days=1), item.tz)[1]
-        self.moment = start
+        # A day measured from part way (SpotNav started then): planned from the hour its first measured quarter hour
+        # falls in, where the review's runs start.
+        measured = [b.start for b in item.buckets if start <= b.start < self._end and b.covered and b.buy is not None]
+        self.moment = max(start, hour_start(min(measured), item.tz)) if measured else start
         kwh = min(battery.max_kwh, max(battery.min_kwh, battery.usable_kwh * item.start_soc_pct / 100))
         self.runs = {name: _ModeRun(kwh) for name in item.modes if MODE_DEFS[name].plans}
         self._by_start = {bucket.start: bucket for bucket in item.buckets}
