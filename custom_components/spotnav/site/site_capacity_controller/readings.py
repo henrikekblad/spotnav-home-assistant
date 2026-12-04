@@ -361,6 +361,7 @@ class Readings(_Host):
         key = (
             self._readings_key(),
             self._single_phase_conflict(),
+            self._split_phase(),
             self.site_phases,
             self._meter_freeze.frozen,
             tuple(self._charger_key(charger_entry_id) for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []),
@@ -471,6 +472,7 @@ class Readings(_Host):
             phases=self.site_phases,
             phase_conflict=self._single_phase_conflict(),
             meter_frozen=self._meter_freeze.frozen,
+            split_phase=self._split_phase(),
         )
 
     def _read_battery_estimate(self) -> BatteryYieldEstimate | None:

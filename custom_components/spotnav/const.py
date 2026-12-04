@@ -11,6 +11,8 @@ HARDWARE_TEST_OUT_OF_SERVICE_ISSUE = "hardware_test_out_of_service"
 BATTERY_SET_BY_HAND_ISSUE = "battery_set_back_by_hand"
 # A site set up as single-phase whose charger is measured drawing on more than one phase (one issue per site).
 SINGLE_PHASE_SITE_CONFLICT_ISSUE = "single_phase_site_charger_on_several_phases"
+#: A site whose legs read 120 V (North American split-phase), not supported yet (`site_capacity_controller/split_phase.py`).
+SPLIT_PHASE_SITE_ISSUE = "split_phase_not_supported"
 #: A charger whose own current reading cannot be used while it charges (one issue per charger, raised and deleted by
 #: its site: `site/site_capacity_controller/unread.py`).
 CHARGER_CURRENT_UNREAD_ISSUE = "charger_current_unread"

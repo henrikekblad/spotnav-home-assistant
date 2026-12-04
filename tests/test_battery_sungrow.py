@@ -17,6 +17,7 @@ from custom_components.spotnav.battery import commands
 from custom_components.spotnav.battery.adapters import SUNGROW, adapter_for
 from custom_components.spotnav.battery.coexist import coexistence_for
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts
+from custom_components.spotnav.battery.gate import firmware_key, firmware_known
 from custom_components.spotnav.battery.runtime import read_battery_facts
 from custom_components.spotnav.const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 
@@ -56,8 +57,10 @@ def test_it_reads_level_size_rating_counters_and_firmware() -> None:
     assert facts.brand == "sungrow" and facts.integration == "modbus"
     assert facts.soc_pct == 63.5
     assert facts.capacity_kwh == pytest.approx(9.6)
-    # One figure, the battery converter's rating, for both directions.
-    assert facts.rated_charge_kw == 5.0 and facts.rated_discharge_kw == 5.0
+    # The battery converter's rating (5627) is the inverter side's limit, not the battery's: the rating is learnt.
+    assert facts.rated_charge_kw is None and facts.rated_discharge_kw is None
+    assert facts.inverter_charge_kw == 5.0 and facts.inverter_discharge_kw == 5.0
+    assert facts.sources["inverter_charge"] == "sensor.bdc_rated_power"
     assert facts.charged_total_kwh == pytest.approx(812.4)
     assert facts.discharged_total_kwh == pytest.approx(741.0)
     assert facts.firmware == "SAPPHIRE-H_P_V11 V01 B 95.14"
@@ -141,8 +144,8 @@ def test_two_inverters_are_read_each_from_its_own_suffix() -> None:
     one = _read(both, "sensor.battery_power_inv_1")
     two = _read(both, "sensor.battery_power_inv_2")
 
-    assert one.soc_pct == 40.0 and one.rated_charge_kw == 6.0 and one.management.state == "free"
-    assert two.soc_pct == 80.0 and two.rated_charge_kw == 5.0 and two.management.state == "self_managed"
+    assert one.soc_pct == 40.0 and one.inverter_charge_kw == 6.0 and one.management.state == "free"
+    assert two.soc_pct == 80.0 and two.inverter_charge_kw == 5.0 and two.management.state == "self_managed"
     assert one.sources["soc"] == "sensor.battery_level_inv_1" and two.sources["soc"] == "sensor.battery_level_inv_2"
 
 
@@ -196,3 +199,36 @@ async def test_the_registry_read_finds_the_package_without_a_config_entry(hass: 
     assert facts.capacity_kwh == pytest.approx(9.6)
     assert facts.management.state == "free"
     assert facts.sources["soc"] == "sensor.battery_level_inv_2"
+
+
+def test_a_firmware_of_only_nul_bytes_is_no_firmware() -> None:
+    """A plant whose firmware register reads 30 NUL bytes: no firmware, never a key made of them."""
+    facts = _facts("sungrow", **{"sensor.inverter_firmware_version": {"state": "\x00" * 30}})
+
+    assert facts.firmware is None and "firmware" not in facts.sources
+    key = firmware_key(facts.firmware, facts.integration, None)
+    assert key == "unknown | modbus unknown" and not firmware_known(key)
+
+
+def test_a_converter_rating_far_above_the_battery_is_no_rating_and_bounds_the_learnt_one() -> None:
+    """A plant whose 5627 reads 30 kW beside a 16 kWh battery: no rating of 30 kW either way, nothing the plan takes
+    until the battery's own power is learnt, and what is learnt never above the converter's figure."""
+    from custom_components.spotnav.battery.learned import LearnedBattery, with_learned
+
+    facts = _facts(
+        "sungrow",
+        **{
+            "sensor.bdc_rated_power": {"state": "30000"},
+            "sensor.battery_capacity_high_precision": {"state": "16.0"},
+        },
+    )
+    assert facts.rated_charge_kw is None and facts.rated_discharge_kw is None
+    assert facts.max_charge_kw is None and facts.max_discharge_kw is None
+    assert facts.inverter_charge_kw == 30.0
+
+    learned = LearnedBattery()
+    learned.rated_charge_kw, learned.rated_discharge_kw = 8.0, 7.5
+    known = with_learned(facts, learned)
+    assert (known.max_charge_kw, known.max_discharge_kw) == (8.0, 7.5)
+    small = with_learned(_facts("sungrow", **{"sensor.bdc_rated_power": {"state": "5000"}}), learned)
+    assert (small.max_charge_kw, small.max_discharge_kw) == (5.0, 5.0)

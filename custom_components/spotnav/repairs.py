@@ -40,6 +40,7 @@ from .const import (
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
     PRICE_SOURCE_MISSING_ISSUE,
     SINGLE_PHASE_SITE_CONFLICT_ISSUE,
+    SPLIT_PHASE_SITE_ISSUE,
 )
 from .vehicles.duplicate_chargers import duplicate_pairs
 from .vehicles.choices import (
@@ -172,6 +173,10 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_"):
             # A single-phase site's conflict (`site/site_capacity_controller/phases.py`): raised and deleted by the
             # site, kept through a reload.
+            continue
+        if issue_id.startswith(f"{SPLIT_PHASE_SITE_ISSUE}_"):
+            # A site whose legs read 120 V (`site/site_capacity_controller/split_phase.py`): raised and deleted by
+            # the site.
             continue
         if issue_id.startswith(f"{CHARGER_CURRENT_UNREAD_ISSUE}_"):
             # A charger's current that cannot be read (`site/site_capacity_controller/unread.py`): raised and deleted

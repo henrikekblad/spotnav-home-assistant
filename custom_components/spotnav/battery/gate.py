@@ -119,6 +119,7 @@ from typing import Any, Final, Literal
 
 from ..core.electric import phase_volts
 from .commands import ACTION_CURTAIL_EXPORT, Expiry
+from .facts import blank_firmware
 from .tick import TICK_S
 from .plan_model import (
     DEFAULT_CYCLE_COST,
@@ -460,8 +461,8 @@ def parse_time(value: Any) -> datetime | None:
 
 def firmware_key(firmware: str | None, integration: str | None, version: str | None) -> str:
     """What a verification report is kept under: the plant's firmware and its integration's version (a change of
-    either can change what the plant does with a command)."""
-    return f"{firmware or 'unknown'} | {integration or 'unknown'} {version or 'unknown'}"
+    either can change what the plant does with a command). A firmware of only whitespace and NUL bytes is unknown."""
+    return f"{'unknown' if blank_firmware(firmware) else firmware} | {integration or 'unknown'} {version or 'unknown'}"
 
 
 def firmware_known(key: str) -> bool:

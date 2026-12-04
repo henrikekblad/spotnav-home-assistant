@@ -643,3 +643,89 @@ async def test_a_thermostat_s_own_rounding_is_no_one_s_change(hass: HomeAssistan
     await _look(zones, now, 300, 330, 360, 390)
     status = zones.status(FLOOR)
     assert status is not None and (status["reason"], status["home_c"], status["held_c"]) == ("foreign_change", 20.5, None)
+
+
+# ---- a cloud thermostat's poll that shows the old value for a while
+
+
+async def _cloud_lowering(hass: HomeAssistant, freezer: Any) -> tuple[ZonesControl, Thermostat, datetime]:
+    """A zone at 6 °C lowered to 5 at 30 s past the hour, read back at once (a cloud heater's own write)."""
+    _entry, zones, thermostat, now = await _running(hass, freezer, {0: "lower", 1: "lower"})
+    thermostat.set_by_hand(6.0)
+    await _look(zones, now, 30)
+    assert thermostat.calls == [5.0]
+    await _look(zones, now, 60)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["home_c"], status["held_c"], status["check"]) == (6.0, 5.0, "passed")
+    return zones, thermostat, now
+
+
+async def test_a_cloud_poll_showing_the_old_value_for_a_while_is_no_one_s_change(hass: HomeAssistant, freezer) -> None:
+    """The heater's cloud gives the value before the write back on one poll a minute after it was read back, then
+    SpotNav's again two polls on: still held, and SpotNav's value never becomes the person's."""
+    zones, thermostat, now = await _cloud_lowering(hass, freezer)
+    await _look(zones, now, 90)
+    thermostat.set_by_hand(6.0)  # 18:01:31
+    await _look(zones, now, 120, 150, 156, 180, 210)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["state"], status["held_c"], status["paused_until"]) == ("running", 5.0, None)
+    thermostat.set_by_hand(5.0)  # 18:03:33
+    await _look(zones, now, 240, 270, 300, 600)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["state"], status["home_c"], status["held_c"]) == ("running", 6.0, 5.0)
+    assert thermostat.calls == [5.0]
+    # The plan's end gives the person's 6 back.
+    await _look(zones, now, 2 * 3600 + 60, 2 * 3600 + 90)
+    assert thermostat.calls == [5.0, 6.0] and zones.status(FLOOR)["home_c"] == 6.0  # type: ignore[index]
+
+
+async def test_the_old_value_kept_past_the_settle_window_ends_the_lowering_and_a_late_own_value_is_set_back(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The value before the write still read once the window and the foreign wait are over is someone's: the lowering
+    ends and the zone is paused. SpotNav's own 5 shown after that is not the person's: their 6 is written back."""
+    zones, thermostat, now = await _cloud_lowering(hass, freezer)
+    thermostat.set_by_hand(6.0)
+    for second in range(90, 9 * 60, 30):
+        await _look(zones, now, second)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["reason"], status["home_c"], status["held_c"]) == ("foreign_change", 6.0, None)
+    assert status["paused_until"] is not None and thermostat.calls == [5.0]
+    thermostat.set_by_hand(5.0)
+    await _look(zones, now, 600, 630, 660, 690)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["home_c"], thermostat.setpoint) == (6.0, 6.0)
+    assert thermostat.calls == [5.0, 6.0]
+
+
+async def test_another_value_within_the_settle_window_still_ends_the_lowering(hass: HomeAssistant, freezer) -> None:
+    zones, thermostat, now = await _cloud_lowering(hass, freezer)
+    thermostat.set_by_hand(7.0)
+    await _look(zones, now, 90, 120, 150, 180)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["reason"], status["home_c"], status["held_c"]) == ("foreign_change", 7.0, None)
+    assert thermostat.calls == [5.0]
+
+
+async def test_the_old_value_set_by_a_user_within_the_settle_window_ends_the_lowering(hass: HomeAssistant, freezer) -> None:
+    from homeassistant.core import Context
+
+    zones, thermostat, now = await _cloud_lowering(hass, freezer)
+    hass.states.async_set(FLOOR, "heat", {**thermostat.attributes, "temperature": 6.0}, context=Context(user_id="someone"))
+    await _look(zones, now, 90, 120, 150, 180)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["reason"], status["home_c"], status["held_c"]) == ("foreign_change", 6.0, None)
+
+
+async def test_a_cloud_poll_showing_the_lowered_value_after_the_hand_back_is_not_the_person_s(hass: HomeAssistant, freezer) -> None:
+    zones, thermostat, now = await _cloud_lowering(hass, freezer)
+    end = 2 * 3600
+    await _look(zones, now, end + 30, end + 60)
+    assert thermostat.calls == [5.0, 6.0] and zones.status(FLOOR)["held_c"] is None  # type: ignore[index]
+    thermostat.set_by_hand(5.0)  # the old value from the cloud for a poll or two
+    await _look(zones, now, end + 90, end + 120, end + 150)
+    assert zones.status(FLOOR)["home_c"] == 6.0  # type: ignore[index]
+    thermostat.set_by_hand(6.0)
+    await _look(zones, now, end + 180, end + 600)
+    assert zones.status(FLOOR)["home_c"] == 6.0  # type: ignore[index]
+    assert thermostat.calls == [5.0, 6.0]
