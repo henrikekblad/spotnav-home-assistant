@@ -29,6 +29,7 @@ from custom_components.spotnav.battery.commands import (
     CONTROLS,
     DEYE_CONTROL,
     ECOFLOW_CONTROL,
+    EMALDO_LOCAL_CONTROL,
     EXPORT_CONTROLS,
     FERROAMP_CONTROL,
     FOXESS_CONTROL,
@@ -46,6 +47,7 @@ from custom_components.spotnav.battery.commands import (
     SOLINTEG_CONTROL,
     SOLIS_CONTROL,
     SOLIS_EXPORT_CONTROL,
+    SUNGROW_CONTROL,
     SUNGROW_EXPORT_CONTROL,
     TESLA_CONTROL,
     VICTRON_CONTROL,
@@ -58,6 +60,7 @@ from custom_components.spotnav.battery.monitor import Monitor
 from tests import (
     test_battery_deye_control as deye,
     test_battery_ecoflow as ecoflow,
+    test_battery_emaldo_control as emaldo,
     test_battery_export_brands as export_brands,
     test_battery_foxess as foxess,
     test_battery_fronius_control as fronius,
@@ -66,6 +69,7 @@ from tests import (
     test_battery_marstek_control as marstek,
     test_battery_solinteg as solinteg,
     test_battery_solis_control as solis,
+    test_battery_sungrow_control as sungrow,
     test_battery_victron as victron,
 )
 from tests.battery_control_fakes import (
@@ -165,6 +169,8 @@ RIGS: tuple[Rig, ...] = (
     Rig("ecoflow", ECOFLOW_CONTROL, lambda: ecoflow._ocean()[1], _fake_look(clocked=True), follows=False),
     Rig("foxess", FOXESS_CONTROL, foxess._inverter),
     Rig("marstek", MARSTEK_CONTROL, lambda: marstek._plant()[1]),
+    Rig("sungrow", SUNGROW_CONTROL, lambda: sungrow._plant()[1]),
+    Rig("emaldo_local", EMALDO_LOCAL_CONTROL, lambda: emaldo._plant()[1]),
     Rig("solinteg", SOLINTEG_CONTROL, lambda: solinteg._plant()[1], _solinteg_look, follows=False),
     Rig(
         "solinteg_phased", SOLINTEG_CONTROL, lambda: solinteg._plant(solinteg.PHASED)[1], _solinteg_look,

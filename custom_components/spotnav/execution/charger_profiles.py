@@ -322,7 +322,7 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         disconnected_values=("disconnected",),
         current_sensor_keys=("current",),
         # Easee reports the input terminals, not phases: T2 is the neutral on a TN network and T3, T4,
-        # T5 are L1, L2, L3 (evcc reads them so); on an IT network there is no neutral and T2, T3, T4
+        # T5 are L1, L2, L3; on an IT network there is no neutral and T2, T3, T4
         # are L1, L2, L3 (Easee's output phase configurations, e.g. P2_T2_T3_T4_IT = L1+L2, L2+L3).
         current_attribute_sensor_key="current",
         current_attributes=("state_inCurrentT3", "state_inCurrentT4", "state_inCurrentT5"),

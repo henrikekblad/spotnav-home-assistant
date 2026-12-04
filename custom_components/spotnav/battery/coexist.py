@@ -22,14 +22,14 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   `plans/research_integrations/solinteg_m2ht_2026-11.md`).
 * FoxESS's own modes are the options of `foxess_modbus`'s `work_mode` select (nathanmarlor `94252f0`). That
   1KOMMA5's Heartbeat steers its `1K5-HI` units is an assumption of `plans/v3_foxess.md` [U].
-* Solis's own optimiser is SolisCloud's "Solis AI" / "Smart Strategy" (evcc's `solis-hybrid-s` template asks for it
+* Solis's own optimiser is SolisCloud's "Solis AI" / "Smart Strategy" (a common community template asks for it
   to be turned off for local control [F]); its local modes are the options of `solis_modbus`'s "Storage Mode"
-  select (Pho3niX90 v4.5.0). Enequi (QuiPower) running a Solis S6-EH3P is a field report (2026-11-22) [F].
+  select (Pho3niX90 v4.5.0). An energy manager running a Solis S6-EH3P is a field report (2026-11-22) [F].
 * Marstek's own modes are the local API's "AI" (its optimiser), "Manual" (time slots) and "Passive" (a setpoint
   from outside; the official `marstek` has `device_mode` `auto`, `ai`, `manual`, `passive` and `ups`, MarstekEnergy/ha_marstek
   `6394e6a`), and the Modbus integration's `user_work_mode` "trade_mode" ("AI Optimization") and `manual`
-  (jaapp/ha-marstek-local-api `624881c`, ViperRNMC/marstek_venus_modbus 2026.10.1). evcc drives Venus batteries
-  over Modbus (its `marstek-venus-e` template), a planner rather than an aggregator [V]; no aggregator is known.
+  (jaapp/ha-marstek-local-api `624881c`, ViperRNMC/marstek_venus_modbus 2026.10.1). Venus batteries are also driven
+  over Modbus by a community template, a planner rather than an aggregator [V]; no aggregator is known.
 * EcoFlow's own modes are the options of `ef_powerocean_tcpmodbus`'s `operating_mode` (`self_consumption`, `ai`) and of
   `ecoflow_energy`'s `work_mode` (`self_use`, `ai_schedule`; MaxGrmm `56331de`, shuette42 `771b646`). EcoFlow's planned
   Tibber integration and CheckWatt readiness (Elmia Solar 2026) are announcements, not live [U], so no aggregator is
@@ -41,7 +41,7 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   battery-control integration for it, set up for control but also for readings.
 * Fronius's own control is what the inverter's web UI holds and Home Assistant cannot see: battery time-of-use
   schedules, the Energy Cost Assistant in Solar.web and a grid operator's dynamic power reduction, all of which outrank or
-  precede Modbus limits ([EVCC] requirement text in `plans/research_integrations/fronius_control_2026-11-23.md`). No
+  precede Modbus limits (a community requirement text in `plans/research_integrations/fronius_control_2026-11-23.md`). No
   aggregator is named: no Nordic one was found.
 * Homevolt's Smart Control and Grid Rewards are Tibber's cloud schedules, which the unit replaces its local ones with
   while its `local_mode` is off (tibber/homevolt-local-api-doc `58af3c4`, core `homevolt` `42f4a32`); the unit has no
@@ -64,14 +64,14 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   Tibber VPP (sonnenVPP, since 2024 in Sweden [V]) running the battery
   (`plans/research_integrations/sonnen_control_2026-11-23.md`).
 * Alpha ESS's own control is the app's two time-window sets (`charging_time_period_control`) and the vendor's dispatch block,
-  whose registers a supplier's cloud writes too: evcc issue 36201 reads a dispatch nobody at the house started on a Frank
+  whose registers a supplier's cloud writes too: a field report reads a dispatch nobody at the house started on a Frank
   Energie battery (start 1, mode 2, 1800 s) [F]; no Nordic aggregator was found. The integration domains are senalse's
   `alphaess_modbus` (v1.15.0) and CharlesGillanders' cloud `alphaess` (v0.9.0)
   (`plans/research_integrations/alphaess_control_2026-11-23.md`).
 * Emaldo's own control is its AI's plan of 15-minute slots, which overrides written through the app or `emaldo`'s services
   replace slot by slot, a manual sale, an emergency charge, and the grid services (FCR-N, FCR-D, mFRR) Emaldo runs with
-  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community driver emaldo-local (johanneswilm `abfff0a`)
-  replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
+  its Grid Rewards plan (wertigpar/ha-emaldo `dfb7d88`, README). The community firmware Local control for Emaldo (formerly emaldo-local,
+  johanneswilm/local-control-for-emaldo) replaces the vendor stack on the unit and has its own policy engine and planner, or runs beside the vendor's app.
 * Sessy's own control is its power strategy: Dynamic (`roi`, the unit's own price schedule from the day-ahead prices),
   Eco charging, Sessy Connect (Sessy's cloud) and an outside setpoint over its local API (`api`), beside null on the
   meter, its self-consumption (PimDoos/ha-sessy `d9d908d`, `select.py`, sessypy 0.2.6 `SessyPowerStrategy`).
@@ -79,7 +79,7 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   optimisation or day-ahead arbitrage is chosen in its app, and Zonneplan pools the batteries in its Powerplay
   (home-assistant/core `4c39d6e`, `zonneplan/select.py`, pyzonneplan 0.3.2 `BatteryMode`).
 * E3/DC's own control is the portal's AI360 and Smart-Charge (price-driven charging that "overrides external charge
-  commands", the E3DC Maestro README and evcc's template note), the idle periods and the weather-regulated charge;
+  commands", the E3DC Maestro README and a community template note), the idle periods and the weather-regulated charge;
   none of them is readable from Home Assistant. `e3dc_maestro` (TommiG1 `72c9754`) is a controller that calls
   `e3dc_rscp`'s services and exists only to drive the battery: an outside integration that runs it. No aggregator is
   named: no Nordic E3/DC owner was found (`plans/research_integrations/e3dc_control_2026-11-23.md`).
@@ -99,7 +99,7 @@ markers kept: [V] verified on the vendor's or the aggregator's page, [F] forum o
   it runs, from a LinkedIn post only [U]; no other aggregator was found
   (`plans/research_integrations/saj_control_2026-11-23.md`).
 * SMA's own control is the Sunny Portal's Forecast-based Charging, the Sunny Home Manager's energy management (both must be
-  off for any outside control, evcc's template and SMA's Modbus document say) and the inverter's own protective grid charge at
+  off for any outside control, a community template and SMA's Modbus document say) and the inverter's own protective grid charge at
   a very low level (10-15 minutes, the SMA manual); none shows in a Home Assistant entity. No aggregator was found, and no
   Nordic SMA battery owner either (`plans/research_integrations/sma_control_2026-11-23.md`).
 * GivEnergy's own control is the app's and the portal's charge and discharge slots, which the inverter runs every day on its own
@@ -159,10 +159,11 @@ COEXISTENCE: Final[tuple[Coexistence, ...]] = (
     Coexistence("emaldo", "Emaldo", ("emaldo",),
                 "Emaldo app: its AI's 15-minute plan, the person's overrides of it, and grid services (FCR, mFRR)",
                 ("Bixia, Grid Rewards guarantee plan [V]",)),
-    # The community driver emaldo-local (johanneswilm `abfff0a`) on the unit itself: its policy engine, or the vendor's app
-    # beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
-    Coexistence("emaldo_local", "Emaldo (emaldo-local)", (),
-                "emaldo-local's policy engine (idle, charge, discharge, its optimize planner), or Emaldo's app in its bridge role"),
+    # The community firmware Local control for Emaldo (formerly emaldo-local, johanneswilm/local-control-for-emaldo) on the
+    # unit itself: its policy engine, a person's own override table, or the vendor's app beside it in the bridge role. Not "mqtt", the platform it is read through: found by the brand of the facts.
+    Coexistence("emaldo_local", "Emaldo (Local control for Emaldo)", (),
+                "Local control for Emaldo's policy engine (idle, charge, discharge, its optimize planner), its override"
+                " table, or Emaldo's app in its bridge role"),
     Coexistence("sessy", "Sessy", ("sessy",),
                 "Sessy app and portal: Dynamic (its own price schedule), Eco charging and Sessy Connect"),
     Coexistence("rct_power", "RCT Power", ("rct_power",),

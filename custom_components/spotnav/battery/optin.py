@@ -29,10 +29,24 @@ from homeassistant.helpers import entity_registry as er
 
 from ..const import CONF_BATTERY_AGGREGATE_POWER_ENTITY
 from .adapters import ADAPTERS, Adapter, Match, _goodwe, _key, _tesla
-from .adapters import _fronius
+from .adapters import _emaldo_local, _fronius, _package
+from .commands import FOXESS_FORCE_ENABLED
 from .facts import BatteryFacts
 
 _LOGGER = logging.getLogger(__name__)
+
+#: FoxESS's keys for the 3.0.0 recipe (`commands.FOXESS_LIMITS_CONTROL`) and for the held-back force
+#: (`commands.FOXESS_FORCE_CONTROL`).
+FOXESS_LIMITS_KEYS: Final = (("number", "max_discharge_current"), ("number", "max_charge_current"))
+FOXESS_FORCE_KEYS: Final = (
+    ("select", "work_mode"),
+    *FOXESS_LIMITS_KEYS,
+    ("number", "force_discharge_power"),
+    ("sensor", "invbatvolt"),
+    ("sensor", "batvolt"),
+    ("sensor", "invbatvolt_1"),
+    ("sensor", "invbatvolt_2"),
+)
 
 #: Per brand, the entities the control needs enabled: `(domain, key)`.
 ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
@@ -80,11 +94,10 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("select", "remotecontrol_power_control"),
         ("button", "remotecontrol_trigger"),
     ),
-    # FoxESS (`foxess_modbus`): the battery's current limits, enabled by default.
-    "foxess": (
-        ("number", "max_discharge_current"),
-        ("number", "max_charge_current"),
-    ),
+    # FoxESS (`foxess_modbus`), enabled by default: the battery's current limits; with the force
+    # (`commands.FOXESS_FORCE_ENABLED`, held back to 3.1.0b2) also the work mode, the Force Discharge power and the
+    # battery's voltage per input, read for the currents worked out from a power.
+    "foxess": FOXESS_FORCE_KEYS if FOXESS_FORCE_ENABLED else FOXESS_LIMITS_KEYS,
     # Deye / Sunsynk: the battery's current limits, `solarman`'s numbers and kellerza's add-on's (published only once
     # the add-on's "advanced" or "battery" sensor group is listed).
     "deye": (
@@ -186,11 +199,23 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("switch", "battery_discharge_power_limit_enabled"),
         ("switch", "battery_grid_charging"),
     ),
+    # mkaiser's Sungrow YAML package: its unique ids are the whole key (`adapters._package`). Its entities belong to no
+    # config entry, so nothing of them is ever offered here (`_scope`); listed so the recipe's keys stay checked.
+    "sungrow": (
+        ("number", "uid_battery_max_discharge_power"),
+        ("number", "uid_battery_forced_charge_discharge_power"),
+        ("select", "uid_ems_mode"),
+        ("select", "uid_battery_forced_charge_discharge"),
+    ),
+    # Local control for Emaldo: the table is written over MQTT; the Optimizer sensor anchors its roles.
+    "emaldo_local": (("sensor", "optimizer"),),
 }
 
-#: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`); `_key` for
-#: the rest.
-_BUILDERS: Final[Mapping[str, Callable[..., Match]]] = {"goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius}
+#: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`, `_package`);
+#: `_key` for the rest.
+_BUILDERS: Final[Mapping[str, Callable[..., Match]]] = {
+    "goodwe": _goodwe, "tesla": _tesla, "fronius": _fronius, "sungrow": _package, "emaldo_local": _emaldo_local,
+}
 
 #: The reasons an entity is disabled that a person's confirm may lift (not the config entry's or Home Assistant's).
 _LIFTABLE: Final = (er.RegistryEntryDisabler.INTEGRATION, er.RegistryEntryDisabler.USER)

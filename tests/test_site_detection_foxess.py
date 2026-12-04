@@ -1,4 +1,4 @@
-"""FoxESS Modbus (`foxess_modbus`) in the site detection table, the battery adapter and its limits-only control.
+"""FoxESS Modbus (`foxess_modbus`) in the site detection table, the battery adapter and its control.
 
 Each fixture (`tests/fixtures/foxess/`) is one model family's entities as the integration names them, hand-picked from
 its source at the commit its `_source` names: the keys SpotNav reads and the ones that end like them (the per-input
@@ -15,8 +15,13 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.battery.adapters import adapter_for
-from custom_components.spotnav.battery.commands import control_for
-from custom_components.spotnav.battery.plan_model import ACTION_DISCHARGE_HOUSE, ACTION_HOLD
+from custom_components.spotnav.battery.commands import FOXESS_FORCE_CONTROL, FOXESS_LIMITS_CONTROL, control_for
+from custom_components.spotnav.battery.plan_model import (
+    ACTION_DISCHARGE_HOUSE,
+    ACTION_EXPORT_DISCHARGE,
+    ACTION_GRID_CHARGE,
+    ACTION_HOLD,
+)
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts
 from custom_components.spotnav.battery.plan_shadow import battery_params
 from custom_components.spotnav.const import MEASUREMENT_MODE_DERIVED
@@ -271,25 +276,43 @@ def test_a_family_without_a_work_mode_is_not_unknown() -> None:
     assert found.management.state == "free" and found.management.settings == {}
 
 
+#: Per family, the battery voltage roles it has (the inverter's own on H1 and KH, the BMS's on H3, each input's on
+#: H3-Pro and 1K5).
+VOLTS = {
+    "h1_g2": {"volts": "invbatvolt"}, "kh": {"volts": "invbatvolt"}, "h3": {"volts_bms": "batvolt"},
+    "h3_pro": {"volts_1": "invbatvolt_1", "volts_2": "invbatvolt_2"},
+    "one_komma_five": {"volts_1": "invbatvolt_1", "volts_2": "invbatvolt_2"},
+}
+#: The written roles and the one entity each finds on every family: the number, never the sensor of the same key.
+WRITTEN = {
+    "work_mode": ("select", "work_mode"), "charge_current": ("number", "max_charge_current"),
+    "discharge_current": ("number", "max_discharge_current"), "discharge_power": ("number", "force_discharge_power"),
+}
+
+
 @pytest.mark.parametrize("name", FAMILIES)
-def test_foxess_control_is_limits_only_and_finds_its_two_numbers_on_every_family(name: str) -> None:
+def test_foxess_control_finds_its_entities_on_every_family(name: str) -> None:
     found = facts(name, {"battery_soc": "50", "battery_soc_1": "50"})
 
     assert found.hold is None and found.grid_charge is None
-    control = control_for("foxess")
-    assert control is not None and control.hardware_test_first and not control.field_tested
-    # A hold and a discharge for the house; no grid charge and no sale (the remote control falls back to Back-up).
-    assert set(control.states) == {ACTION_HOLD, ACTION_DISCHARGE_HOUSE}
+    # The release's recipe: limits only (a hold and a discharge for the house) while the force is held back.
+    assert control_for("foxess") is FOXESS_LIMITS_CONTROL and set(FOXESS_LIMITS_CONTROL.states) == {
+        ACTION_HOLD, ACTION_DISCHARGE_HOUSE,
+    }
+    # The held-back force: a grid charge in Back-up and a sale by Force Discharge too.
+    assert set(FOXESS_FORCE_CONTROL.states) == {
+        ACTION_HOLD, ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE,
+    }
     data = fixture(name)
-    for role in control.roles:
-        hits = [
-            entity for entity in data["entities"]
-            if role.match.matches(entity["domain"], _ids(data, entity["key"])[1])
-        ]
-        # The number only, never the sensor of the same key beside it.
-        assert [(entity["domain"], entity["key"]) for entity in hits] == [
-            ("number", f"max_{role.name}")
-        ], role.name
+    expected = {**WRITTEN, **{role: ("sensor", key) for role, key in VOLTS[name].items()}}
+    for control in (FOXESS_LIMITS_CONTROL, FOXESS_FORCE_CONTROL):
+        assert control.hardware_test_first and not control.field_tested
+        for role in control.roles:
+            hits = [
+                (entity["domain"], entity["key"]) for entity in data["entities"]
+                if role.match.matches(entity["domain"], _ids(data, entity["key"])[1])
+            ]
+            assert hits == ([expected[role.name]] if role.name in expected else []), (role.name, hits)
 
 
 @pytest.mark.parametrize("name", FAMILIES)

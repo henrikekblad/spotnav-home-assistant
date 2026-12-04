@@ -37,7 +37,11 @@ SIGEN_KEYS = [
 
 def _uid(brand: str, key: str) -> str:
     """A unique id as the brand's integration builds it (GoodWe: `goodwe-<key>-<serial>`, Tesla: `<site id>-<key>`,
-    Fronius: `<inverter id>-modbus-<key>`)."""
+    Fronius: `<inverter id>-modbus-<key>`, Sungrow's YAML package: the key itself, `sg_` before a register's)."""
+    if brand == "sungrow":
+        return key if key.startswith(("uid_", "sg_")) else f"sg_{key}"
+    if brand == "emaldo_local":
+        return f"emaldo-local:PLANT:{key}"
     return {"goodwe": f"goodwe-{key}-SN1", "tesla": f"1234-{key}", "fronius": f"123456789-modbus-{key}"}.get(
         brand, f"PLANT_{key}"
     )

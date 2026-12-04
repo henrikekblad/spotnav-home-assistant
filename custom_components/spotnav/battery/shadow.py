@@ -12,8 +12,7 @@ writes and hand-back that route would make.
 
 The log is bounded by count and by age and survives a restart with the rest of the book (`as_dict`, `from_dict`).
 
-Each entry is shaped for the confirmed-write ledger that comes with the first real write (Predbat's
-`control_ledger.py`, `plans/research_integrations/predbat_lowhanging_2026-11-13.md` items 1 and 5): `read` is what
+Each entry is shaped for the confirmed-write ledger that comes with the first real write (`plans/research_integrations/predbat_lowhanging_2026-11-13.md` items 1 and 5): `read` is what
 the entity read when the decision was made, and `written`/`read_back` stay `False`/`None` in shadow. Once a part
 writes, the value it owns is the value read back after the write, never the value sent; an `unavailable` read never
 contradicts it, and a difference counts as someone else's change only after `MIN_DIVERGENCE_S`. The control-failure

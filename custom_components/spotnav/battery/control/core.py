@@ -35,10 +35,12 @@ from .expiry import ExpiryCheck
 from .import_limit import ImportLimit
 from .caps import Caps
 from .exec_inputs import Inputs
+from ..power_freeze import BatteryFreezeWatch
 from .reaction_watch import Reaction
 from .fuse_watch import FuseWatch
 from ..reaction import ResponseLog
 from .status import Status
+from .tou import TouRun
 
 if TYPE_CHECKING:
     from ...site.site_capacity_controller import SiteCapacityController
@@ -46,7 +48,7 @@ if TYPE_CHECKING:
 
 class BatteryControl(
     Life, GateRecord, Report, PlanProof, Look, PerPhase, WritePath, VerifyDriver,
-    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, FuseWatch, Status,
+    HardwareRun, TrialRun, ExpiryCheck, ImportLimit, Caps, Inputs, Reaction, FuseWatch, Status, TouRun,
 ):
     """One site's battery and export-limit write path (see the module)."""
 
@@ -61,6 +63,9 @@ class BatteryControl(
         self._sell_source = sell_source
         self._watchdog_s = watchdog_s
         self.executor: Executor | None = None
+        #: A battery power reading that stays the same while SpotNav's command to it moved is stale
+        #: (`battery/power_freeze.py`). Not persisted.
+        self.battery_freeze = BatteryFreezeWatch()
         #: The export limit's executor (`commands.EXPORT_CONTROLS`), `None` when the site has none.
         self.export_executor: Executor | None = None
         #: The export limit's own switch, gates and status (`export_shell.py`).
@@ -76,12 +81,16 @@ class BatteryControl(
         #: one's report (never merged into `reports`).
         self._hw_run = False
         self.hardware_report: dict[str, Any] | None = None
+        #: A Deye's time-of-use table (`tou.py`, `battery/deye_tou/`).
+        self._tou_init()
         #: The firmware keys a person's hardware test passed on (hold and the hand-back passed, nothing failed): a
         #: recipe that writes only after one (`commands.BrandControl.hardware_test_first`) stays shadow only elsewhere.
         #: The brands a person's hardware test passed with on this plant (`commands.BrandControl.hardware_test_first`):
         #: the first pass needs the person; after it, the routine checks each firmware, integration version and recipe
         #: revision by itself, as for every brand.
         self.hardware_brands: list[str] = []
+        #: Per brand, the kinds of command the recipe had when a person's hardware test last passed here.
+        self.hardware_modes: dict[str, list[str]] = {}
         #: The keys (`firmware_key`) a later hardware test failed on, after the first pass: shadow only there until
         #: one passes again.
         self.hardware_failed: list[str] = []

@@ -128,8 +128,8 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "integration's statement, not yet confirmed on a unit.",
     ("battery", "emaldo"): "Read from Emaldo's cloud (the integration polls a relay every few seconds). Which way "
     "the power counts is the integration's statement, not yet confirmed on a unit.",
-    ("battery", "mqtt/emaldo"): "emaldo-local is a community driver on the unit itself, in place of Emaldo's software or "
-    "beside it; its author calls it untested, and which way the power counts is not yet confirmed on a unit.",
+    ("battery", "mqtt/emaldo"): "Local control for Emaldo (formerly emaldo-local) is community firmware on the unit "
+    "itself, in place of Emaldo's software or beside it; which way the power counts is not yet confirmed on a unit.",
     ("meter", "edl21"): "Home Assistant writes each telegram that differs from the last, which on some meters is "
     "several times a second. Some readers time out with no meter data since Home Assistant 2026.10.4.",
 }
@@ -859,10 +859,15 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration)",
         keys=("sungrow", "modbus"),
         adapter="sungrow",
-        control="Not mapped: read only. Forced charge and discharge exist locally",
+        control="Mapped, never run on a device: a hardware test and a control code first",
         note="Battery level, size and mode are read through the Modbus package only, not through the `sungrow` "
         "integration; its level may be the level inside the SoC limits you set, which is not yet confirmed. "
-        "iSolarCloud entries update only every 5 minutes.",
+        "iSolarCloud entries update only every 5 minutes. Control needs the Modbus package: a hold sets the maximum "
+        "discharge power to its 10 W minimum, a grid charge is Forced mode with a forced charge, which the inverter "
+        "keeps if Home Assistant stops (no dead-man), so SpotNav caps it as all on one phase. A sale is Forced "
+        "discharge, opened only by its own hardware-test step. Not controlled with "
+        "several inverters, nor while EMS mode is Forced, External EMS or VPP (an aggregator's). Nothing is written "
+        "until a hardware test has passed on the inverter's firmware.",
     ),
     Overview(
         "GoodWe (ET, EH)",
@@ -882,10 +887,12 @@ OVERVIEW: tuple[Overview, ...] = (
         adapter="fronius",
         note="Control is core's Modbus battery limits (Home Assistant 2026.11 or later, \"Inverter control via "
         "Modbus\" on): the discharge limit at 0 to hold, below 0 to charge from the grid, the charge limit at 0 to "
-        "cover the house; no sale yet. It runs only after the site's own hardware test passed on its firmware. "
+        "cover the house; a sale is the charge limit below 0 with the discharge limit as its cap, opened only by its "
+        "own hardware-test step. It runs only after the site's own hardware test passed on its firmware. "
         "Grid charging and the reserve are never set. A limit stays until changed, or about an hour after Home "
         "Assistant stops with the integration's revert option on, so a grid charge is capped as all on one phase. "
-        "Web-UI schedules and the Energy Cost Assistant cannot be read. The meter updates about once a minute. "
+        "Web-UI schedules, the Energy Cost Assistant and dynamic power reduction cannot be read: with a grid "
+        "operator's export cap, dynamic power reduction must outrank Modbus. The meter updates about once a minute. "
         "The ratings, the floor and the counters are read only where the inverter accepts control over Modbus; the "
         "size is the battery's designed capacity.",
     ),
@@ -1049,7 +1056,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`sessy`, HACS (PimDoos/ha-sessy), local over the Sessy dongle's HTTP API",
         keys=("sessy",),
         adapter="sessy",
-        control="Not mapped: read only. A power setpoint and the power strategy exist locally (evcc drives the "
+        control="Not mapped: read only. A power setpoint and the power strategy exist locally (a community template drives the "
         "strategy); no timeout of a setpoint is documented",
         note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
         "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
@@ -1060,7 +1067,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`rct_power`, HACS (weltenwort/home-assistant-rct-power-integration), local over RCT's own protocol",
         keys=("rct_power",),
         adapter="rct_power",
-        control="Not mapped: read only. The integration writes nothing; evcc holds the battery through the inverter's "
+        control="Not mapped: read only. The integration writes nothing; a community template holds the battery through the inverter's "
         "SOC target strategy, which the integration does not expose",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "battery's amp-hour figure is not confirmed to be the whole battery's.",
@@ -1070,7 +1077,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`varta_storage`, HACS (Vip0r/varta_storage), local Modbus TCP and optionally the unit's web pages",
         keys=("varta_storage",),
         adapter="varta",
-        control="Not mapped: read only. The integration writes nothing; evcc holds and charges through Modbus on newer "
+        control="Not mapped: read only. The integration writes nothing; a community template holds and charges through Modbus on newer "
         "element firmware",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
@@ -1108,14 +1115,16 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration's energy counters start again every day.",
     ),
     Overview(
-        "Emaldo (emaldo-local)",
-        "emaldo-local, a community driver on the unit (johanneswilm/emaldo-local), local over MQTT discovery; "
-        "untested by its author",
+        "Emaldo (Local control for Emaldo)",
+        "Local control for Emaldo (formerly emaldo-local), community firmware on the unit "
+        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 to 0.6.x (a newer release waits until SpotNav names it)",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
-        control="Not mapped: read only. The driver takes commands over MQTT; control waits for a tester who runs it",
-        note="Only the level and the battery power are read; the size and the ratings are learnt. While the driver's "
-        "own policy runs (optimize, charge, discharge, idle) the battery is the driver's, not SpotNav's.",
+        note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "
+        "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs mode auto, the driver's writes "
+        "on and a box that covers the house by itself (your own daily table, or `override_default` 101 where the firmware has it). The grid charge runs at "
+        "the box's own charge power, refused when it does not fit under the fuse cap. No sale yet: a discharge "
+        "slot runs at the box's own limit, which SpotNav cannot bound by an export cap.",
     ),
     Overview(
         "Pixii (Pixii Home)",
@@ -1443,7 +1452,7 @@ HEAT_PUMPS: tuple[tuple[str, ...], ...] = (
         "SG Ready: its two input switches as the SG Ready path (input 2 blocks, input 1 raises), untested",
         "Comfort and eco targets (unverified)",
         "Read too: outdoor, supply, target and return temperatures, room and hot water. The \"SG Ready Active\" switch "
-        "must be on, which SpotNav does not switch. The inputs' meaning is evcc's template's, to be confirmed on a pump.",
+        "must be on, which SpotNav does not switch. The inputs' meaning is a community template's, to be confirmed on a pump.",
     ),
     (
         "Samsung EHS",

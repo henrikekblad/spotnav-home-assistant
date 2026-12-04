@@ -15,6 +15,13 @@ written without it.
    the person's: the person's value is written back. Once per write: the same value read again after that is the
    person's, as is one Home Assistant says a user set. Another value read meanwhile ends it, and a write Home
    Assistant refused is not waited for.
+   **A cloud thermostat's lag**: after a write reads back (or the person's value is handed back), the value shown
+   before it may come back for a poll or two (a cloud's poll returning the old value) before the written one shows
+   again. Within `settle_window` (two of the thermostat's own update intervals, learnt from its `last_reported`, at
+   least `SETTLE`) that is no one's change: still held, and nothing taken for the person's value. Seen there and still
+   read when the window and `FOREIGN_CONFIRM` are over, it is someone's: the lowering ends as below, but SpotNav's
+   written value showing after that is a late write (`LATE`), never the person's. A value Home Assistant says a user
+   set, and any other value, are someone's at once.
 2. **The person's value** (`home_c`) is the setpoint read while SpotNav holds nothing, taken again on every change it
    did not make. **Someone else's change wins**: the setpoint reading other than SpotNav's last write for
    `FOREIGN_CONFIRM` while it holds one gives the zone up: nothing written back, the value read becomes the person's,
@@ -129,6 +136,12 @@ LATE: Final = timedelta(hours=1)
 #: How long on end a thermostat that cannot be read is waited for before such a write is forgotten.
 LATE_UNREAD: Final = timedelta(days=1)
 FOREIGN_CONFIRM: Final = timedelta(seconds=60)
+#: The shortest window after a write in which the value before it shown again is a cloud's lag (see the module).
+SETTLE: Final = timedelta(minutes=3)
+#: The longest such window, however slowly the thermostat updates.
+SETTLE_MAX: Final = timedelta(minutes=15)
+#: A thermostat's update intervals kept to learn its window.
+POLLS_KEPT: Final = 4
 FRESH_PLAN: Final = timedelta(hours=2)
 EFFECT_GRACE: Final = timedelta(minutes=10)
 EFFECT_SHARE: Final = 0.3
@@ -231,6 +244,14 @@ class ZoneState:
         self.home_failures = 0
         #: The next try to write the person's value back after `HOME_TRIES` that did not show.
         self.home_retry_at: datetime | None = None
+        #: What the thermostat showed before SpotNav's last write that read back (the held value for a hand-back), and
+        #: until when it showing again is a cloud's lag (`settle_window`); `lag_seen`: it was shown again then.
+        self.before_c: float | None = None
+        self.settle_until: datetime | None = None
+        self.lag_seen = False
+        #: The thermostat's last `last_reported` and its last update intervals (its poll, for a cloud one).
+        self.reported: datetime | None = None
+        self.polls: deque[timedelta] = deque(maxlen=POLLS_KEPT)
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -301,6 +322,36 @@ class ZoneState:
 
     def forget_late(self) -> None:
         self.late_c = self.late_until = self.late_unread = None
+
+    def heard(self, state: State | None) -> None:
+        """Learn the thermostat's update interval from its `last_reported`."""
+        reported = None if state is None else state.last_reported
+        if reported is None:
+            return
+        if self.reported is not None and reported > self.reported:
+            self.polls.append(reported - self.reported)
+        self.reported = reported
+
+    def settle_window(self) -> timedelta:
+        """Two of the thermostat's update intervals, within `SETTLE` and `SETTLE_MAX`."""
+        poll = max(self.polls, default=timedelta(0))
+        return min(SETTLE_MAX, max(SETTLE, 2 * poll))
+
+    def settle(self, before: float | None, now: datetime) -> None:
+        self.before_c, self.lag_seen = before, False
+        self.settle_until = None if before is None else now + self.settle_window()
+
+    def settling(self, read: float | None, limits: Limits, now: datetime) -> bool:
+        """Whether the setpoint read is the value before SpotNav's last write, shown again within the window."""
+        return self.settle_until is not None and now < self.settle_until and near(read, self.before_c, limits)
+
+    def lagged(self, read: float | None, limits: Limits) -> bool:
+        """Whether the setpoint read is the value before the write, first shown again within the window."""
+        return self.lag_seen and near(read, self.before_c, limits)
+
+    def forget_settle(self) -> None:
+        self.before_c = self.settle_until = None
+        self.lag_seen = False
 
 
 class ZonesControl:
@@ -559,6 +610,7 @@ class ZonesControl:
         read = finite_number(attributes.get("temperature"))
         available = mode is not None and mode not in ("unavailable", "unknown")
         zone.why = qualifies(mode, attributes)
+        zone.heard(state)
 
         if enabled and zone.was_enabled is False:
             # Turned on again: a failed check and a pause are tried afresh.
@@ -647,24 +699,45 @@ class ZonesControl:
                 self._pause(zone, now, WAIT_FOREIGN_CHANGE)
                 zone.state, zone.reason = STATE_WAITING, WAIT_FOREIGN_CHANGE
                 return
-            if not zone.ours(read, limits):
+            if zone.settling(read, limits, now) and not _set_by_user(state):
+                # The value before the write shown again soon after it read back: a cloud's lag, still held.
+                if not zone.lag_seen:
+                    self._log(now, zone, "lag", read=read)
+                zone.lag_seen = True
+                zone.foreign_since = None
+            elif not zone.ours(read, limits):
                 zone.foreign_since = zone.foreign_since or now
                 if now - zone.foreign_since >= FOREIGN_CONFIRM:
                     self._log(now, zone, "foreign_change", read=read, mode=mode)
                     _LOGGER.info("SpotNav zones: %s was changed by someone else; given up for the day", zone.entity_id)
                     self._end(zone, now)
+                    written = zone.written_c
+                    # The value before the write, shown again within the window and kept: SpotNav's own value may
+                    # still show after it, and is then a late write (never the person's).
+                    lagged = zone.lagged(read, limits) and not _set_by_user(state)
+                    older = None if not lagged or near(read, zone.home_c, limits) else zone.before_c
                     zone.written_c = zone.prior_c = zone.action = None
                     zone.unshown = False
                     zone.forget_late()
-                    if read is not None:
-                        zone.home_c = read
+                    zone.forget_settle()
+                    if lagged and written is not None:
+                        zone.late_c, zone.late_until = written, now + LATE
                     zone.foreign_since = None
                     self._pause(zone, now, WAIT_FOREIGN_CHANGE)
                     zone.state, zone.reason = STATE_WAITING, WAIT_FOREIGN_CHANGE
+                    if older is not None:
+                        # SpotNav's own earlier value still shows: held there, and the person's value written back.
+                        zone.written_c = older
+                        await self._async_exit(zone, now, WAIT_FOREIGN_CHANGE)
+                        return
+                    if read is not None:
+                        zone.home_c = read
                     return
                 zone.state, zone.reason = STATE_WAITING, WAIT_FOREIGN_CHANGE
                 return
-            zone.foreign_since = None
+            else:
+                zone.foreign_since = None
+                zone.lag_seen = False
         elif read is not None and zone.pending is None:
             if (
                 zone.late_c is not None
@@ -687,8 +760,13 @@ class ZonesControl:
             if zone.late_c is not None and not near(read, zone.home_c, limits):
                 # Someone else's value wins, and the late write is not waited for any more.
                 zone.forget_late()
+            lag = zone.settling(read, limits, now) and not near(read, zone.home_c, limits) and not _set_by_user(state)
+            if lag and not zone.lag_seen:
+                # SpotNav's value shown again soon after the hand-back: a cloud's lag, not the person's.
+                self._log(now, zone, "lag", read=read)
+            zone.lag_seen = zone.lag_seen or lag
             # Holding nothing: what the thermostat reads is the person's value.
-            if zone.home_c is None or not same(read, zone.home_c, limits):
+            if not lag and (zone.home_c is None or not same(read, zone.home_c, limits)):
                 if zone.home_c is not None:
                     self._log(now, zone, "home", value=read)
                 zone.home_c = read
@@ -862,6 +940,7 @@ class ZonesControl:
         zone.prior_c = None
         zone.unshown = False
         zone.forget_late()
+        zone.settle(pending.before, now)
         if zone.check is None and zone.effect is None:
             zone.check = {"result": CHECK_PASSED, "at": now.isoformat(), "why": "read_back"}
             self._log(now, zone, "check_passed", why="read_back")
@@ -871,6 +950,7 @@ class ZonesControl:
     def _handed_back(self, zone: ZoneState, now: datetime) -> None:
         zone.home_failures = 0
         zone.home_retry_at = None
+        zone.settle(zone.written_c, now)
         self._end(zone, now)
         zone.written_c = zone.prior_c = zone.action = None
         zone.unshown = False
@@ -898,7 +978,10 @@ class ZonesControl:
         if zone.home_c is None or not zone.ours(read, limits):
             self._log(now, zone, "given_up", why=why, read=read)
             self._end(zone, now)
-            if near(read, zone.home_c, limits):
+            if near(read, zone.home_c, limits) and zone.lagged(read, limits) and zone.written_c is not None:
+                # The value before the write shown again since it read back: SpotNav's may still show after it.
+                zone.late_c, zone.late_until = zone.written_c, now + LATE
+            elif near(read, zone.home_c, limits):
                 # It still reads the person's value: a write that has not shown may show late (a restart before it
                 # was read back too).
                 zone.await_late(now)

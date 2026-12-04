@@ -141,7 +141,9 @@ Confidence = Literal["high", "low", "guarded", "none"]
 
 # Why a phase's value has not changed (see `classify_phase_liveness`); the first
 # two are accepted for headroom, the last two block.
-PhaseLiveness = Literal["fresh", "confirmed_unchanged", "unconfirmed_stale", "no_recent_report"]
+# `frozen`: the meter keeps reporting values that no longer change while SpotNav's own loads moved
+# (`site/meter_freeze.py`); it blocks as a stale value does, whatever its age.
+PhaseLiveness = Literal["fresh", "confirmed_unchanged", "unconfirmed_stale", "no_recent_report", "frozen"]
 
 # Why a per-phase diagnostic is `None`: "missing"/"invalid" mirror `PhaseProblem`;
 # "stale" is checked separately against `max_age_s` at the point of use.
@@ -164,6 +166,8 @@ REASON_OBSERVING = "observing"
 # A site set up as single-phase (L1 alone) whose charger is measured drawing on more than one phase: the house has
 # phases the site does not watch, so nothing is allocated (`SiteCalculationConfig.phase_conflict`).
 REASON_PHASE_CONFLICT = "single_phase_site_charger_on_several_phases"
+#: A leg reads 120 V: a split-phase supply, not modelled yet (`site_capacity_controller/split_phase.py`).
+REASON_SPLIT_PHASE = "split_phase_not_supported"
 # An "Automatic" single-phase charger that cannot be reckoned on any phase: some phase's headroom is
 # unknown. `calculate_site_capacity` only allocates with every phase known, so it never gives this.
 REASON_UNKNOWN_PHASE = "single_phase_charger_wiring_unknown"
@@ -513,6 +517,12 @@ class SiteCalculationConfig:
     #: the phases the charger loads, so its measurement is unusable (`invalid_measurements`,
     #: `REASON_PHASE_CONFLICT`, no phase's current given) until the site is set up with all three.
     phase_conflict: bool = False
+    #: The meter keeps reporting the same values while SpotNav's own loads moved (`site/meter_freeze.py`): every
+    #: phase with a value is taken as stale (`frozen`), so every reader holds as for a lost meter.
+    meter_frozen: bool = False
+    #: A leg reads 120 V (`site_capacity_controller/split_phase.py`): unusable as `phase_conflict` is
+    #: (`REASON_SPLIT_PHASE`) while SpotNav does not model split-phase.
+    split_phase: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1303,6 +1313,22 @@ def calculate_site_capacity(
     # describes a proposal made from a flat reading.
     mode_confidence: Confidence = "high" if config.measurement_mode == "direct_phase_current" else "low"
 
+    if config.split_phase:
+        # As `phase_conflict` below, and before a phase's own problem: a split-phase site's missing third leg is no
+        # meter fault, and the reason is what the person can act on.
+        return _short_circuit(
+            "invalid_measurements",
+            REASON_SPLIT_PHASE,
+            config,
+            requests,
+            empty_currents,
+            empty_ages,
+            empty_headroom,
+            mode_confidence,
+            report_ages=empty_ages,
+            liveness=empty_liveness,
+        )
+
     if problem is not None:
         return _short_circuit(
             problem,
@@ -1796,7 +1822,9 @@ def _resolve_measurements(
             liveness[phase] = None
             continue
         # `fresh` and `confirmed_unchanged` are accepted; see `_liveness_allows_headroom`.
-        liveness_value = classify_phase_liveness(age_s, report_age_s, config.max_age_s)
+        liveness_value = (
+            "frozen" if config.meter_frozen else classify_phase_liveness(age_s, report_age_s, config.max_age_s)
+        )
         liveness[phase] = liveness_value
         if not _liveness_allows_headroom(liveness_value, age_s):
             problems.add("stale_measurements")

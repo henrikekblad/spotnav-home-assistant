@@ -53,6 +53,7 @@ from .commands import (
     export_table,
 )
 from .dry_run import SECTION_LEDGER, SECTION_MONITOR, HoldDryRun
+from .emaldo_mqtt import mirror as emaldo_mirror
 from .executor import ExecInputs, RoleRead, preview, role_reads
 from .export_curtail import CurtailLook, CurtailShadow, curtails
 from .adapters import Adapter, Match, PackageScope, package_of
@@ -327,18 +328,72 @@ def read_battery_facts(
     )
 
 
-def read_role_reads(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> dict[str, RoleRead]:
-    """Each of the brand's control roles (`commands.py`) as found in the battery's config entry; none without one."""
-    if control is None:
-        return {}
+def _plant_entities(
+    hass: HomeAssistant, config: dict[str, Any]
+) -> tuple[list[EntityFact], EntityFact] | None:
+    """The battery integration's entities and the battery's own entity, where the controls are looked for: the
+    battery's config entry (its platform's entities), or for a YAML package (Sungrow's: no config entry and no device)
+    the registry's entities of the package's platforms with the battery's inverter suffix, as `read_battery_facts`
+    reads them. `None` without either."""
     registry = er.async_get(hass)
     entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
     battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
-    if battery_entry is None or battery_entry.config_entry_id is None:
-        return {}
+    if battery_entry is None:
+        return None
+    package = package_of(battery_entry.platform, str(battery_entry.unique_id or ""))
+    if package is not None and battery_entry.config_entry_id is None and battery_entry.device_id is None:
+        scope, suffix = package
+        entries = [
+            entry for entry in registry.entities.values()
+            if scope.admits(entry.platform, str(entry.unique_id or ""), suffix)
+        ]
+        return [_entity_fact(entry, hass) for entry in entries], _entity_fact(battery_entry, hass)
+    if battery_entry.config_entry_id is None:
+        return None
     entries = er.async_entries_for_config_entry(registry, battery_entry.config_entry_id)
     entities = [_entity_fact(entry, hass) for entry in entries if entry.platform == battery_entry.platform]
-    return role_reads(control, entities, _entity_fact(battery_entry, hass))
+    return entities, _entity_fact(battery_entry, hass)
+
+
+def package_plants(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> int:
+    """How many plants of a YAML package the registry holds a control of `control`'s for (one per inverter suffix,
+    `_inv_<n>`, the single-inverter file's none among them), when the site's battery is such a package's; 1 for
+    every other battery. More than one: the package's other inverters would answer what SpotNav commands one of them,
+    and the plan knows only that one's battery (`executor`'s `several_plants`)."""
+    if control is None:
+        return 1
+    registry = er.async_get(hass)
+    entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
+    battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
+    if battery_entry is None or battery_entry.config_entry_id is not None or battery_entry.device_id is not None:
+        return 1
+    package = package_of(battery_entry.platform, str(battery_entry.unique_id or ""))
+    if package is None:
+        return 1
+    scope = package[0]
+    written = [role.match for role in control.roles if role.method != "sensor"]
+    suffixes: set[str] = set()
+    for entry in registry.entities.values():
+        unique_id = str(entry.unique_id or "")
+        suffix = scope.suffix(unique_id) if entry.platform in scope.platforms else None
+        if suffix is not None and any(match.matches(entry.domain, unique_id) for match in written):
+            suffixes.add(suffix)
+    return max(len(suffixes), 1)
+
+
+def read_role_reads(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> dict[str, RoleRead]:
+    """Each of the brand's control roles (`commands.py`) as found among the battery integration's entities
+    (`_plant_entities`); none without them."""
+    if control is None:
+        return {}
+    found = _plant_entities(hass, config)
+    if found is None:
+        return {}
+    if any(role.mirror is not None for role in control.roles):
+        # An Emaldo box's table and guards are read from its MQTT topics (`emaldo_mqtt.py`).
+        emaldo_mirror(hass)
+    entities, battery = found
+    return role_reads(control, entities, battery)
 
 
 def read_plant_entity(hass: HomeAssistant, config: dict[str, Any], match: Match | None) -> str | None:
@@ -360,14 +415,11 @@ def plant_entity_id(hass: HomeAssistant, config: dict[str, Any], match: Match | 
 def _plant_entity(hass: HomeAssistant, config: dict[str, Any], match: Match | None) -> EntityFact | None:
     if match is None:
         return None
-    registry = er.async_get(hass)
-    entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
-    battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
-    if battery_entry is None or battery_entry.config_entry_id is None:
+    found = _plant_entities(hass, config)
+    if found is None:
         return None
-    entries = er.async_entries_for_config_entry(registry, battery_entry.config_entry_id)
-    entities = [_entity_fact(entry, hass) for entry in entries if entry.platform == battery_entry.platform]
-    return find_entity(match, entities, _entity_fact(battery_entry, hass))
+    entities, battery = found
+    return find_entity(match, entities, battery)
 
 
 def _export_package(entry: er.RegistryEntry) -> tuple[Adapter, PackageScope, str] | None:
@@ -634,13 +686,16 @@ class BatteryShadow:
 
     def _foreign_command(self, facts: BatteryFacts) -> bool:
         """Whether a command SpotNav did not write stands on the plant: for a recipe that holds its whole command in
-        one place (`commands.BrandControl.command_role`), one of its own command states (`own_states`) read while
-        SpotNav acts on nothing (`outside_control.REASON_FOREIGN_COMMAND`)."""
+        one place (`commands.BrandControl.command_role`), one of its own command states (`own_states`), and for a
+        recipe that names them, one of its `foreign_states` (Sungrow's Forced mode, a VPP mode), read while SpotNav
+        acts on nothing (`outside_control.REASON_FOREIGN_COMMAND`)."""
         control = control_for(facts.brand)
-        if control is None or control.command_role is None or self.spotnav_acting():
+        if control is None or self.spotnav_acting():
             return False
         settings = facts.management.settings
-        return any(settings.get(label) in states for label, states in control.own_states.items())
+        marks = [*(control.own_states.items() if control.command_role is not None else ()),
+                 *control.foreign_states.items()]
+        return any(settings.get(label) in states for label, states in marks)
 
     def _top_up_reserve_pct(self, facts: BatteryFacts) -> float | None:
         """The reserve (%) the plant tops itself up to from the grid, where its recipe declares such a top-up

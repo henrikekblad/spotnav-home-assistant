@@ -465,8 +465,9 @@ PLAN_REASON = {
     "anker": "no_rated_power",
     # Zendure states the size and the output's rating but not the charge rating (a raw sensor with no unit): learnt.
     "zendure": "no_rated_power",
-    # Sungrow's package states the size and the converter's rating: the plan has all it needs.
-    "sungrow": None,
+    # Sungrow's package states the size; the converter's rating is the inverter side's upper bound, not the
+    # battery's: the rating is learnt.
+    "sungrow": "no_rated_power",
     # Omnibattery states the system's level and size and no rating: learnt.
     "omnibattery": "no_rated_power",
     # sonnen states the rating (`max_power`) but its size sensor is disabled by default: learnt until it is enabled.
@@ -777,3 +778,12 @@ def test_no_discharge_limit_is_learnt_while_dynamic_ess_runs_the_battery() -> No
         fact = EntityFact("sensor.victron_dess", "victron", "100_settings_dynamicess_mode", device_id="system", state=dess)
         facts = battery_facts(battery, [*entities, *modes, fact])
         assert facts is not None and (house_deficit_kw(facts, -3.0, 2.0, 0.0) is not None) is learns
+
+
+@pytest.mark.parametrize("blank", ["\x00" * 30, " \x00\x00 ", "\x00 \x00\n"])
+def test_a_firmware_of_nul_bytes_and_blanks_is_no_firmware(blank: str) -> None:
+    facts = _solax(_solax_entity("software_version", blank), sw_version="DSP v3.05 ARM v3.12")
+    assert facts.firmware == "DSP v3.05 ARM v3.12"
+    assert _solax(sw_version=blank).firmware is None
+    assert firmware_key(blank, "solax_modbus", "2026.11.04") == "unknown | solax_modbus 2026.11.04"
+    assert not firmware_known(firmware_key(blank, "solax_modbus", "2026.11.04"))

@@ -5,6 +5,7 @@ history and confirmed current sign."""
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import replace
 from datetime import datetime
@@ -36,11 +37,12 @@ from ...const import (
     MEASUREMENT_MODE_DERIVED,
     MEASUREMENT_MODE_DIRECT,
 )
-from ...core.electric import stored_safety_margin_a
+from ...core.electric import PHASE_V, stored_safety_margin_a
 from ...planning.grid_voltage import stored_voltage_between_phases_v
 from ...runtime import controller_for
 from ..measurement_problem import measurement_problem, MeasurementProblem, UNHEALTHY_STATES
 from ..meter_cadence import solar_liveness
+from ..meter_freeze import MeterLook, NEAR_ZERO_A
 from ..site_detection import UPDATE_BEHAVIOUR
 from ..measurement_source import (
     combine_power_pair,
@@ -71,7 +73,7 @@ from ..site_capacity import (
     SiteCalculationConfig,
     SiteCapacityResult,
 )
-from .const import CALCULATION_REUSE_S
+from .const import CALCULATION_REUSE_S, FREEZE_WARN_REPEAT_S
 from .helpers import _source_entity_ids
 
 
@@ -80,15 +82,207 @@ if TYPE_CHECKING:
 else:
     _Host = object
 
+_LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
+
 
 class Readings(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _observe_reports(self) -> None:
-        for entity_id in self.cadence_entity_ids():
+        # The chargers' own readings too, only for the frozen meter's episodes (`_meter_freeze_detail`): never judged
+        # for load balancing's cadence.
+        charger_ids = [entity_id for ids in self._charger_reading_entity_ids().values() for entity_id in ids]
+        for entity_id in {*self.cadence_entity_ids(), *charger_ids}:
             state = self.hass.states.get(entity_id)
             if state is not None:
                 self._cadence.observe(entity_id, getattr(state, "last_reported", None) or state.last_updated)
+
+    def _charger_reading_entity_ids(self) -> dict[str, list[str]]:
+        """Per charger, the entities its measured current is read from (none configured: no row)."""
+        phase_wiring: dict[str, dict[str, Any]] = self.config.get(CONF_PHASE_WIRING) or {}
+        out: dict[str, list[str]] = {}
+        for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []:
+            source = source_from_dict((phase_wiring.get(charger_entry_id) or {}).get(CONF_MEASURED_CURRENT_SOURCE))
+            if source is not None:
+                out[charger_entry_id] = sorted(_source_entity_ids(source))
+        return out
+
+    def meter_entity_ids(self) -> list[str]:
+        """Every entity the site's meter is read from: load balancing's (each phase's, with the voltage and the
+        reactive or apparent power a derived site reads) and the total grid power's."""
+        entity_ids = set(self.load_balancing_entity_ids())
+        grid_total = grid_power_source_from_dict(self.config.get(CONF_GRID_POWER_SOURCE))
+        if grid_total is not None:
+            entity_ids.update(grid_total.entity_ids)
+        return sorted(entity_ids)
+
+    def _own_power_look(self) -> tuple[float | None, tuple[Any, ...]]:
+        """SpotNav's own measured power now (W, + draw) for the frozen-meter rule (`site/meter_freeze.py`), and
+        which readings it is made of: each charger's measured current over the phases it reads a value on, plus the
+        home battery's charge power. `None` when a charger has no reading configured, reads no phase, or reads one
+        that is invalid, and when a battery is set up whose power cannot be read: no balance without them."""
+        total = 0.0
+        shape: list[Any] = []
+        for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []:
+            measured = self.charger_measured_current(charger_entry_id)
+            if measured is None:
+                return None, ()
+            read: list[str] = []
+            for phase in PHASES:
+                value = measured.get(phase)
+                if value.problem == "invalid":
+                    return None, ()
+                if value.value is None or value.problem is not None:
+                    continue
+                total += abs(value.value) * PHASE_V
+                read.append(phase)
+            if not read:
+                return None, ()
+            shape.append((charger_entry_id, tuple(read)))
+        battery = self.battery_aggregate_power()
+        if battery is not None:
+            if battery.value is None or battery.problem is not None or not math.isfinite(battery.value):
+                return None, ()
+            total += battery.value
+            shape.append("battery")
+        return total, tuple(shape)
+
+    def _meter_power_w(self) -> float | None:
+        """The meter's reading now as power (W, + import) for a late echo (`meter_freeze.ECHO_S`): the total grid
+        power where it reads, else the site's phases (a direct site's currents times the phase voltage, a derived
+        site's active powers). `None` where a phase reads nothing."""
+        total = self.grid_total_power()
+        if total is not None and total.value is not None and total.problem is None:
+            return total.value
+        mode = self.config.get(CONF_MEASUREMENT_MODE)
+        values: list[float | None]
+        if mode == MEASUREMENT_MODE_DIRECT:
+            direct = self._read_direct_entities()
+            values = [
+                None if direct.get(phase).value is None else direct.get(phase).value * PHASE_V  # type: ignore[operator]
+                for phase in self.site_phases
+            ]
+        elif mode == MEASUREMENT_MODE_DERIVED:
+            derived = self._read_derived_entities()
+            values = [derived.get(phase).active_power_w.value for phase in self.site_phases]
+        else:
+            return None
+        if not values or any(value is None or not math.isfinite(value) for value in values):
+            return None
+        return float(sum(value for value in values if value is not None))
+
+    def _meter_look(self) -> MeterLook:
+        """What the frozen-meter rule reads of the meter now (`MeterLook`)."""
+        changed: list[datetime] = []
+        reports: dict[str, list[datetime]] = {}
+        missing = False
+        for entity_id in self.meter_entity_ids():
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                missing = True
+                continue
+            changed.append(state.last_updated)
+            reports[entity_id] = self._cadence.reports(entity_id)
+        own_w, shape = self._own_power_look()
+        currents = [
+            value for phase, value in self.result.measured_phase_current_a.items() if phase in self.site_phases
+        ]
+        held_looking = bool(currents) and all(value is not None and abs(value) <= NEAR_ZERO_A for value in currents)
+        voltage_read = self.config.get(CONF_MEASUREMENT_MODE) == MEASUREMENT_MODE_DERIVED and any(
+            (phase_entities or {}).get("voltage")
+            for phase, phase_entities in (self.config.get(CONF_DERIVED_ENTITIES) or {}).items()
+            if phase in self.site_phases
+        )
+        return MeterLook(
+            changed_at=None if missing or not changed else max(changed),
+            reports=reports,
+            own_w=own_w,
+            own_shape=shape,
+            judgeable=voltage_read or not held_looking,
+            meter_w=self._meter_power_w(),
+        )
+
+    def _observe_meter_freeze(self) -> None:
+        """Feed the frozen-meter rule (`site/meter_freeze.py`) one look; say when the meter is taken for frozen and
+        when it changes again. A site that does not measure is never judged. One without chargers is judged on the
+        home battery's move alone (its grid charge is capped by this meter), and one with neither never moves."""
+        watch = self._meter_freeze
+        if self.config.get(CONF_MEASUREMENT_MODE) not in (MEASUREMENT_MODE_DIRECT, MEASUREMENT_MODE_DERIVED):
+            return
+        was = watch.frozen
+        episodes = watch.episodes
+        now = dt_util.utcnow()
+        watch.observe(now, self._meter_look())
+        if watch.frozen and not was:
+            watch.log.note(self._meter_freeze_detail())
+            # Once per episode; a meter taken for frozen again and again is told at most every `FREEZE_WARN_REPEAT_S`.
+            last = self._meter_freeze_warned_at
+            loud = last is None or (now - last).total_seconds() >= FREEZE_WARN_REPEAT_S
+            if loud:
+                self._meter_freeze_warned_at = now
+            _LOGGER.log(
+                logging.WARNING if loud else logging.DEBUG,
+                "SpotNav site %s: the grid meter's readings (%s) have not changed while SpotNav's own loads moved by "
+                "%.0f W; they are taken as stale until they change (episode %d)",
+                self.entry_id,
+                ", ".join(self.meter_entity_ids()),
+                watch.step_w,
+                episodes + 1,
+            )
+        elif was and not watch.frozen:
+            _LOGGER.info(
+                "SpotNav site %s: the grid meter's readings change again after %.0f s; used again",
+                self.entry_id,
+                watch.last_duration_s or 0.0,
+            )
+
+    def _meter_freeze_detail(self) -> dict[str, Any]:
+        """What an episode keeps of the meter (field data for false positives): each entity's state as it stood
+        and its report interval, the site's mode, and whether its voltage is read."""
+        entities: dict[str, Any] = {}
+        for entity_id in self.meter_entity_ids():
+            state = self.hass.states.get(entity_id)
+            interval = self._cadence.interval_s(entity_id)
+            entities[entity_id] = {
+                "state": None if state is None else state.state,
+                "interval_s": None if interval is None else round(interval, 1),
+            }
+        chargers: dict[str, Any] = {}
+        for charger_entry_id, entity_ids in self._charger_reading_entity_ids().items():
+            for entity_id in entity_ids:
+                state = self.hass.states.get(entity_id)
+                interval = self._cadence.interval_s(entity_id)
+                chargers[entity_id] = {
+                    "charger": charger_entry_id,
+                    "state": None if state is None else state.state,
+                    "last_updated": None if state is None else state.last_updated.isoformat(),
+                    "interval_s": None if interval is None else round(interval, 1),
+                }
+        battery = self.battery_aggregate_power()
+        return {
+            "entities": entities,
+            "charger_readings": chargers,
+            "mode": self.config.get(CONF_MEASUREMENT_MODE),
+            "battery_w": None if battery is None or battery.value is None else round(battery.value),
+            "chargers": len(self.config.get(CONF_CHARGER_ENTRY_IDS) or []),
+        }
+
+    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, dict[str, list[datetime]]]:
+        """For a frozen-reading rule: the newest `last_updated` of `entity_ids` (`None` when one has no state or
+        there are none) and the instants Home Assistant heard from them (`last_reported`, from the cadence)."""
+        changed: list[datetime] = []
+        reports: dict[str, list[datetime]] = {}
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                return None, {}
+            changed.append(state.last_updated)
+            reports[entity_id] = self._cadence.reports(entity_id)
+        return (max(changed) if changed else None), reports
+
+    def meter_freeze_snapshot(self) -> dict[str, Any]:
+        """The frozen-meter rule's state, for the diagnostics."""
+        return self._meter_freeze.snapshot()
 
     def load_balancing_entity_ids(self) -> list[str]:
         """The entities load balancing reads the site's phases from: the direct source's, or every
@@ -107,10 +301,7 @@ class Readings(_Host):
     def cadence_entity_ids(self) -> list[str]:
         """The measurement entities whose update interval is watched: load balancing's, the total grid
         power's and the home battery's."""
-        entity_ids = set(self.load_balancing_entity_ids())
-        grid_total = grid_power_source_from_dict(self.config.get(CONF_GRID_POWER_SOURCE))
-        if grid_total is not None:
-            entity_ids.update(grid_total.entity_ids)
+        entity_ids = set(self.meter_entity_ids())
         entity_ids.update(self.battery_entity_ids())
         return sorted(entity_ids)
 
@@ -221,7 +412,9 @@ class Readings(_Host):
         key = (
             self._readings_key(),
             self._single_phase_conflict(),
+            self._split_phase(),
             self.site_phases,
+            self._meter_freeze.frozen,
             tuple(self._charger_key(charger_entry_id) for charger_entry_id in self.config.get(CONF_CHARGER_ENTRY_IDS) or []),
         )
         now = dt_util.utcnow()
@@ -329,6 +522,8 @@ class Readings(_Host):
             direct_sign_confirmed=self._current_sign.confirmed if direct_signed is not None else (),
             phases=self.site_phases,
             phase_conflict=self._single_phase_conflict(),
+            meter_frozen=self._meter_freeze.frozen,
+            split_phase=self._split_phase(),
         )
 
     def _read_battery_estimate(self) -> BatteryYieldEstimate | None:
@@ -481,6 +676,9 @@ class Readings(_Host):
         total = self.grid_total_power()
         if total is None:
             return None, "not_configured"
+        if self._meter_freeze.frozen:
+            # Its values no longer change while SpotNav's own loads moved (`site/meter_freeze.py`).
+            return None, "stale"
         if total.problem == "invalid":
             return None, "invalid"
         if total.problem is not None or total.value is None:

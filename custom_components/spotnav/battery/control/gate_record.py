@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import instance_id
 from homeassistant.util import dt as dt_util
@@ -15,15 +15,29 @@ from homeassistant.util import dt as dt_util
 from ...beta import beta_on
 from .. import codes, gate
 from ..commands import GATED_AFTER_RUNNING, BrandControl, control_for, blocked
+from ..plan_model import ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from ..verify import MAX_REPORTS
 from . import safety
 from .const import NEED_CONTROL_CODE, NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
+#: The kinds of command a person's hardware test runs and the unattended routine must never be the first to run on a
+#: plant (`hardware_test_due`): a recipe revision that adds one waits for a person's test of it.
+PERSON_TEST_MODES: frozenset[str] = frozenset({"hold", "charge", "discharge_house", gate.MODE_SALE})
+#: The plan action each of those runs.
+MODE_ACTIONS: dict[str, str] = {
+    "hold": ACTION_HOLD, "charge": ACTION_GRID_CHARGE, "discharge_house": ACTION_DISCHARGE_HOUSE,
+    gate.MODE_SALE: ACTION_EXPORT_DISCHARGE,
+}
+
 
 class GateRecord:
     """The gate's record of the plant. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # `report.Report`'s, on the same `BatteryControl` (seen by the type checker only).
+        def _supported_modes(self) -> frozenset[str] | None: ...
 
     def _load_gate(self, raw: Any) -> None:
         data = raw if isinstance(raw, dict) else {}
@@ -36,6 +50,11 @@ class GateRecord:
         self.notes = [dict(note) for note in notes if isinstance(note, dict)] if isinstance(notes, list) else []
         brands, failed = data.get("hardware_brands"), data.get("hardware_failed")
         self.hardware_brands = [brand for brand in brands if isinstance(brand, str)] if isinstance(brands, list) else []
+        modes = data.get("hardware_modes")
+        self.hardware_modes = {
+            brand: sorted(str(mode) for mode in row if isinstance(mode, str))
+            for brand, row in modes.items() if isinstance(brand, str) and isinstance(row, list)
+        } if isinstance(modes, dict) else {}
         self.hardware_failed = (
             [key for key in failed if isinstance(key, str)][-MAX_REPORTS:] if isinstance(failed, list) else []
         )
@@ -152,7 +171,8 @@ class GateRecord:
         code per plant and brand); after both, `hardware_test_again` once the routine's check on the key now failed
         (or gave up), or a later hardware test failed on it. A change of firmware, integration version or recipe
         revision after the first pass is checked by the routine by itself, and control runs on meanwhile on the
-        brand's last passed report here (`control_report`): no new code is needed."""
+        brand's last passed report here (`control_report`): no new code is needed. A kind of command a revision added
+        stays closed on its own (`unshown_modes`), never the rest."""
         control = self._gated_control()
         if control is None:
             return None
@@ -164,6 +184,50 @@ class GateRecord:
         if key in self.hardware_failed or gate.report_status(self.reports.get(key)) == "failed":
             return NEED_HARDWARE_TEST_AGAIN
         return None
+
+    def unshown_modes(self) -> frozenset[str]:
+        """The kinds of command a recipe revision added that no person's hardware test on this plant ran
+        (`_modes_unshown`), for a recipe that writes only after a person's test and passed one here; empty for
+        every other plant. They stay closed (the plan's actions, `closed_actions`, and the unattended routine's
+        steps), while every kind a person's test showed runs on: an update never stops control that ran."""
+        control = self._gated_control()
+        if control is None or control.brand not in self.hardware_brands:
+            return frozenset()
+        return self._modes_unshown(control)
+
+    def closed_actions(self) -> frozenset[str]:
+        """The plan actions `unshown_modes` keeps closed: a grid charge for `charge`, a sale for `sale` (and for
+        `discharge_house` where the house step opens the sale), the discharge to the house for `discharge_house`."""
+        unshown = self.unshown_modes()
+        if not unshown:
+            return frozenset()
+        control = self._gated_control()
+        closed = {MODE_ACTIONS[mode] for mode in unshown if mode in MODE_ACTIONS}
+        if "discharge_house" in unshown and control is not None and not control.sale_step:
+            closed.add(ACTION_EXPORT_DISCHARGE)
+        return frozenset(closed)
+
+    def _test_modes(self) -> frozenset[str]:
+        """The kinds of command the plant's recipe has now that a person's hardware test runs."""
+        return (self._supported_modes() or frozenset()) & PERSON_TEST_MODES
+
+    def _modes_unshown(self, control: BrandControl) -> frozenset[str]:
+        """The recipe's kinds of command (`_test_modes`) that no person's hardware test passed with on this plant: the
+        ones the recipe had when a person's test last passed here (`hardware_modes`). A store from before that record
+        reads them from the brand's reports instead: every step a run there tried (a step `skipped` is a command the
+        recipe did not have then)."""
+        shown = self.hardware_modes.get(control.brand)
+        if shown is None:
+            tried: set[str] = set()
+            for report in self.reports.values():
+                if not isinstance(report, Mapping) or report.get("brand") != control.brand:
+                    continue
+                modes = report.get("modes")
+                for name, row in (modes.items() if isinstance(modes, Mapping) else ()):
+                    if isinstance(row, Mapping) and row.get("outcome") not in (None, "skipped"):
+                        tried.add(str(name))
+            shown = sorted(tried)
+        return self._test_modes() - set(shown)
 
     def _gated_control(self) -> BrandControl | None:
         """The plant's recipe when it writes only after a person's hardware test and the developer's control code
@@ -247,6 +311,8 @@ class GateRecord:
         ):
             if control.brand not in self.hardware_brands:
                 self.hardware_brands.append(control.brand)
+            # The kinds of command this pass ran under the person's eye (`_modes_unshown`).
+            self.hardware_modes = dict(self.hardware_modes) | {control.brand: sorted(self._test_modes())}
             self.hardware_failed = [known for known in self.hardware_failed if known != key]
             self._keep_report(key, gate.merge_report(None, report, key=key, attempts=1, now=now))
         elif control.brand in self.hardware_brands and (

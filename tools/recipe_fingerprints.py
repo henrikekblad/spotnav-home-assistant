@@ -14,6 +14,8 @@ A brand's fingerprint is made of parts, each hashed on its own:
   function returns at a fixed set of rates (and house loads, phase powers); any other function by its name. Fields
   that only document or gate a recipe are left out (`SKIPPED`): notes, `field_tested`, `hardware_test_first`, the
   revision itself, the test's length, an expiry's evidence and the firmware it was measured on.
+* what the brand writes outside its `BrandControl` (`commands.RECIPE_EXTRAS`: a Deye's time-of-use table, by its
+  maps, budget and pacing), each its own part.
 * each golden scenario that writes to the brand's plant: the writes alone, in order, never the logs, times, events
   or digests (so a write moved to a later look changes no part; a revision raised for that is named by `--since`
   as raised with the same writes): the executor's ops (`golden/<rig>.json`: role, method, entity, value, restore, device), the control
@@ -72,6 +74,10 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "deadman_must_pass"),
     ("BrandControl", "import_limit_trust"),
     ("BrandControl", "hacs_repo"),
+    # Which states mark another system's command before anything is written: it only ever refuses a start.
+    ("BrandControl", "foreign_states"),
+    # Which hardware-test step opens the sale: it gates the sale, the recipe's writes are its states.
+    ("BrandControl", "sale_step"),
     ("Expiry", "note"),
     ("Expiry", "evidence"),
     ("Expiry", "measured_on"),
@@ -80,6 +86,18 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("HoldVariant", "note"),
     ("AutonomousImport", "why"),
     ("ImportLimitPhases", "field_tested"),
+})
+
+#: Fields added after most recipes were fingerprinted that change nothing at their default (`(class name, field)`):
+#: left out of the canonical form while they hold it, so adding one leaves every other recipe's hash as it was, and
+#: in it as soon as a recipe sets one.
+OMITTED_AT_DEFAULT: frozenset[tuple[str, str]] = frozenset({
+    ("BrandControl", "battery_volts"),
+    ("BrandControl", "action_needs"),
+    ("Role", "at_most_found"),
+    ("Role", "mirror"),
+    ("BrandControl", "fixed_rate_read"),
+    ("Expiry", "fallback_confirm"),
 })
 
 #: The scenarios left out of the fingerprint, by the start of their name (the last part of a part's key): those
@@ -139,8 +157,12 @@ def _canon(value: Any, field: str | None = None) -> Any:
             return {"adapter": value.brand}  # type: ignore[attr-defined]
         out: dict[str, Any] = {"<type>": name}
         for item in dataclasses.fields(value):
-            if item.compare and (name, item.name) not in SKIPPED:
-                out[item.name] = _canon(getattr(value, item.name), item.name)
+            if not item.compare or (name, item.name) in SKIPPED:
+                continue
+            current = getattr(value, item.name)
+            if (name, item.name) in OMITTED_AT_DEFAULT and current == _default(item):
+                continue
+            out[item.name] = _canon(current, item.name)
         return out
     if isinstance(value, Mapping):
         return {str(key): _canon(item, field) for key, item in sorted(value.items(), key=lambda kv: str(kv[0]))}
@@ -151,6 +173,15 @@ def _canon(value: Any, field: str | None = None) -> Any:
     if callable(value):
         return _function(value, field)
     raise TypeError(f"no canonical form for {type(value).__name__} in {field}")
+
+
+def _default(item: dataclasses.Field[Any]) -> Any:
+    """A dataclass field's default value (its factory's for a mutable one)."""
+    if item.default is not dataclasses.MISSING:
+        return item.default
+    if item.default_factory is not dataclasses.MISSING:
+        return item.default_factory()
+    return dataclasses.MISSING
 
 
 def _hash(value: Any) -> str:
@@ -207,7 +238,11 @@ def compute(root: Path = ROOT) -> dict[str, dict[str, Any]]:
     controls = [(c.brand, c) for c in commands.CONTROLS]
     controls += [(f"export:{c.brand}", c) for c in commands.EXPORT_CONTROLS]
     for key, control in controls:
-        data = {"recipe": _canon(control), **writes.get(key, {})}
+        extras = getattr(commands, "RECIPE_EXTRAS", {}).get(key, {})
+        data = {
+            "recipe": _canon(control), **{part: _canon(value) for part, value in extras.items()},
+            **writes.get(key, {}),
+        }
         out[key] = {
             "recipe_rev": control.recipe_rev,
             "data": data,

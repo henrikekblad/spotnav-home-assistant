@@ -40,6 +40,7 @@ from ...hardware_test import HardwareTest
 from ...battery.runtime import BatteryShadow
 from ...loads.runtime import SwitchLoadShadow
 from ..meter_cadence import ReportCadence
+from ..meter_freeze import MeterFreezeWatch
 from ..charger_test_hold import ChargerTestHold
 from ...heat.control import HeatControl
 from ...heat.water_heater_control import WaterHeaterControl
@@ -76,6 +77,7 @@ from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decis
 from .life import Life
 from .readings import Readings
 from .phases import Phases
+from .split_phase import SplitPhase
 from .regulation import Regulation
 from .credits import Credits
 from .apply import Apply
@@ -98,7 +100,7 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -205,6 +207,12 @@ class SiteCapacityController(
         self._phase_conflict_config: str | None = None
         self._phase_conflict_issue_raised = False
         self._phase_conflict_issue_settings: str | None = None
+        # A leg read 120 V (`split_phase.py`): when (`_yield_now`) last, which; Home Assistant's country that holds the
+        # site; and what its issue says as raised by this run (`False`: none; `None` until the first judgement).
+        self._split_seen_at: float | None = None
+        self._split_leg: str | None = None
+        self._split_country: str | None = None
+        self._split_issue_raised: str | bool | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
@@ -391,6 +399,10 @@ class SiteCapacityController(
         # How often each measurement entity reports (`site/meter_cadence.py`): fed from every state
         # write Home Assistant reports, changed or not, and sampled on each recompute.
         self._cadence = ReportCadence()
+        # A meter that keeps reporting the same values while SpotNav's own loads move is taken as stale
+        # (`site/meter_freeze.py`); when it was last told as a warning. Not persisted.
+        self._meter_freeze = MeterFreezeWatch()
+        self._meter_freeze_warned_at: datetime | None = None
         self._report_listener_cancel: Callable[[], None] | None = None
         # Per charger load balancing governs, since when (`_yield_now`) the site's measurement has been lost on a
         # phase it may draw on (`_update_measurement_lost`); and how often, and when last (wall clock), a charger was
@@ -559,6 +571,7 @@ class SiteCapacityController(
         previous_conflicts = self._last_logged_conflicts
         current_conflicts = self.membership_conflicts
         self._observe_reports()
+        self._recompute_part("watching for a frozen grid meter", self._observe_meter_freeze)
         # The site's phases judged once a recompute, the dead phases' hold moved on here only.
         self._site_phases = self._judge_site_phases()
         self.result = self._calculate()
@@ -575,6 +588,7 @@ class SiteCapacityController(
         # A notice and a memory only: never in the way of a decision or a lowering.
         self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
+        self._sync_split_phase_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
         self._unread_judged = True

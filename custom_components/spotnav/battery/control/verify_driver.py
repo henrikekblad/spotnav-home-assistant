@@ -7,16 +7,17 @@ import logging
 import math
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
 from ...planning.grid_voltage import stored_voltage_between_phases_v
 from .. import gate
-from ..commands import BrandControl, control_for
+from ..commands import WATCHDOG_S, BrandControl, control_for
 from ..executor import Executor, StepResult, preview
 from ..monitor import Capability
-from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from ..runtime import plant_entity_id
 from ..verify import Sample, Verification, phase_charge_step
 from .const import EXCLUSIVE_BOUND_MARGIN
@@ -27,6 +28,18 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class VerifyDriver:
     """The routine's check of a key. A mixin of `BatteryControl`, on its state."""
+
+    # `BatteryControl`'s own (`caps.Caps`), which this mixin calls.
+    _export_cap_kw: Callable[[], float]
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_after_battery_steps(self, passed: bool) -> None: ...
+        # `report.Report`'s, on the same `BatteryControl`.
+        def options(self) -> gate.Options: ...
+        def _supported_modes(self) -> frozenset[str] | None: ...
+        # `gate_record.GateRecord`'s.
+        def unshown_modes(self) -> frozenset[str]: ...
 
     # ---- the verification routine
 
@@ -50,7 +63,12 @@ class VerifyDriver:
         attempt = (previous or {}).get("attempts")
         self._verify_attempt = (attempt if isinstance(attempt, int) else 0) + 1
         self._verify_key = key
-        modes = gate.BATTERY_MODES if previous is None else gate.modes_to_run(previous, self._supported_modes())
+        routine = self._routine_modes()
+        first = tuple(
+            mode for mode in (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step else ()))
+            if routine is None or mode in routine
+        )
+        modes = first if previous is None else gate.modes_to_run(previous, self._routine_modes())
         if self._per_phase_due(previous):
             modes = (*modes, gate.MODE_PER_PHASE)
         expiry = self._expiry_to_test(previous) if self._expiry_due(previous) else None
@@ -83,6 +101,10 @@ class VerifyDriver:
             self._hw_run = False
             self.hardware_report = {**verification.report(), "completed": verification.done}
             self._keep_hardware_verdict(verification.done, now)
+            # A Deye's time-of-use steps follow battery steps that passed (`tou.py`).
+            self._tou_after_battery_steps(
+                verification.done and gate.report_status(self.hardware_report) == "passed"
+            )
             self._log([{"at": now.isoformat(), "kind": "hardware_test_done" if verification.done else
                         "hardware_test_stopped", "modes": {
                             result.mode: result.outcome for result in verification.results}}])
@@ -113,6 +135,19 @@ class VerifyDriver:
         if entity_kw is None:
             return cap
         return entity_kw if cap is None else min(cap, entity_kw)
+
+    def _within_sale_power(self, cap: float) -> float:
+        """A sale's cap lowered to the same entity's maximum where the recipe's sale writes the role that bounds its
+        grid charge (`BrandControl.charge_power_bound`: Sungrow's forced power, one number for both directions);
+        never raised, and unchanged for every other recipe."""
+        control = control_for(self.facts.control_brand)
+        if control is None or control.charge_power_bound is None or not control.supports(ACTION_EXPORT_DISCHARGE):
+            return cap
+        written = {want.role for want in control.states[ACTION_EXPORT_DISCHARGE](1.0, WATCHDOG_S)}
+        if control.charge_power_bound not in written:
+            return cap
+        bound = self._charge_entity_max_kw(control)
+        return cap if bound is None else min(cap, bound)
 
     def _bms_charge_kw(self, control: BrandControl) -> float | None:
         """What the battery's BMS takes now (kW: its present charge-current limit times the voltage,
@@ -165,6 +200,7 @@ class VerifyDriver:
             curtailing=self._curtailing(), soc_min_pct=inputs.facts.reserve_soc_pct or 0.0,
             headroom_a=inputs.headroom_a, phase_point_kw=inputs.phase_point_kw,
             volts_between_phases=inputs.volts_between_phases,
+            reads={name: read.state for name, read in inputs.reads.items()},
         )
         # The charge step never asks for more than the battery's rating, its own charge power entity or its BMS takes.
         charge_max_kw = _least(
@@ -206,6 +242,15 @@ class VerifyDriver:
                 action, rate = verification.command(now, sample, charge_max_kw)
                 probe = verification.probe()
             rate = rate if cap is None or probe is not None else min(rate, cap)
+        if action == ACTION_EXPORT_DISCHARGE:
+            # The sale step (`verify.MODE_SALE`) keeps the export side's fuse rule, as a planned sale does.
+            export_cap = self._export_cap_kw()
+            if export_cap < gate.MIN_RATE_KW:
+                verification.not_judgeable(now, "export_cap")
+                action, rate = verification.command(now, sample, charge_max_kw)
+                probe = verification.probe()
+            else:
+                rate = min(rate, export_cap)
         # The probe of `per_phase` is a discharge on one phase (`Verification.probe`), which needs no cap; `charge`
         # tried per phase is a charge on one phase, under the phases' HA-down caps and the executor's live room per
         # phase as any charge per phase. The reads are the control's as it is now (a phased mode has just made it
@@ -254,11 +299,22 @@ class VerifyDriver:
             self._begin_verification(now)
             await self._async_verify(now)
 
+    def _routine_modes(self) -> frozenset[str] | None:
+        """The modes the unattended routine may run: the recipe's (`_supported_modes`), the sale only in a mode that
+        sells (`Options.allow_sell`; the person's hardware test runs it whatever the mode), and none a revision added
+        that no person's test here has shown (`GateRecord.unshown_modes`)."""
+        supported = self._supported_modes()
+        if supported is None:
+            return supported
+        # Never a kind of command a revision added before a person's hardware test here showed it.
+        supported = supported - self.unshown_modes()
+        return supported if self.options().allow_sell else supported - {gate.MODE_SALE}
+
     def _check_due(self, report: dict[str, Any] | None) -> bool:
         """Whether the routine has anything left to try on the key's own report (`gate.needs_run`, the capability
         per phase, an expiry)."""
         return (
-            gate.needs_run(report, self._supported_modes()) or self._per_phase_due(report) or self._expiry_due(report)
+            gate.needs_run(report, self._routine_modes()) or self._per_phase_due(report) or self._expiry_due(report)
         )
 
     def _reverifying(self) -> bool:

@@ -97,6 +97,8 @@ class Hybrid(FakeBattery):
     charged: list[float] = field(default_factory=list)
     #: The integration has not read the plant yet (after a restart): the force's switches read nothing.
     unread: bool = False
+    #: Remote Dispatch's master (44100) as the adapter names it (`on`, `off`); `None`: firmware without it.
+    dispatch: str | None = None
 
     def __post_init__(self) -> None:
         self._shown_from_registers()
@@ -211,6 +213,10 @@ class Hybrid(FakeBattery):
             "storage mode": "Self-Use", "remote force charge": "on" if force == 1 else "off",
             "remote force discharge": "on" if force == 2 else "off",
         }
+        if self.dispatch is not None:
+            settings["remote dispatch"] = self.dispatch
+            if self.dispatch != "off":
+                return Management("self_managed", f"remote dispatch:{self.dispatch}", settings)
         if force == 0:
             return Management("free", "self_consumption", settings)
         label = "remote force charge" if force == 1 else "remote force discharge"
@@ -273,9 +279,13 @@ def test_the_recipe_is_the_rc_force_sent_by_the_integrations_services() -> None:
     ]
     assert [label for label, free in labels[3:] if free == frozenset({"off"})] == [
         *(f"time-of-use charge period {n}" for n in range(1, 7)),
-        *(f"time-of-use discharge period {n}" for n in range(1, 7)),
+        *(f"time-of-use discharge period {n}" for n in range(1, 7)), "remote dispatch",
     ]
-    assert all(rule.match.matches("switch", f"2403123456_43707_{bit}") for bit, rule in enumerate(SOLIS.modes[3:]))
+    assert all(rule.match.matches("switch", f"2403123456_43707_{bit}") for bit, rule in enumerate(SOLIS.modes[3:15]))
+    # Someone else's Remote Dispatch (44100): its sensor reads 0/1, and firmware without it leaves it unavailable.
+    dispatch = SOLIS.modes[15]
+    assert dispatch.match.matches("sensor", "solis_modbus_2403123456_solis_modbus_inverter_dispatch_active")
+    assert not dispatch.required and dispatch.unread_free and dict(dispatch.numbers) == {0: "off", 1: "on"}
     assert control.own_states == {
         "remote force charge": frozenset({"on"}), "remote force discharge": frozenset({"on"}),
     }
@@ -538,6 +548,36 @@ def test_it_starts_only_with_no_force_running_and_never_over_an_outside_ems() ->
     _now, results = _run(executor, plant, T0, 2, "hold", management=Management(
         "externally_controlled", "foreign_command", {"storage mode": "Self-Use"}))
     assert written(results) == [] and events(results, "not_started")[0]["reason"].startswith("externally_controlled")
+
+
+@pytest.mark.parametrize("action", ["hold", "grid_charge", "export_discharge"])
+def test_nothing_starts_while_someone_elses_remote_dispatch_is_on(action: str) -> None:
+    executor, plant = _plant(bms_kw=10.0, dispatch="on")
+    _now, results = _run(executor, plant, T0, 4, action, 2.0)
+    assert written(results) == [] and plant.calls == [] and executor.state.phase == "idle"
+    assert events(results, "not_started")[0]["reason"] == "self_managed:remote dispatch:on"
+
+
+@pytest.mark.parametrize("dispatch", [None, "off"])
+def test_with_the_dispatch_master_off_or_absent_a_hold_runs_as_before(dispatch: str | None) -> None:
+    executor, plant = _plant(dispatch=dispatch)
+    _now, results = _run(executor, plant, T0, 8, "hold")
+    reference, plain = _plant()
+    _now, expected = _run(reference, plain, T0, 8, "hold")
+    assert written(results) == written(expected) and plant.calls == plain.calls
+    assert plant.reg[43135] == 1 and executor.state.phase == "active"
+
+
+def test_a_remote_dispatch_turned_on_under_spotnavs_force_hands_back_and_starts_nothing_more() -> None:
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    assert plant.reg[43135] == 1 and executor.state.phase == "active"
+    plant.dispatch = "on"
+    now, results = _run(executor, plant, now, 6, "grid_charge", 2.0)
+    assert executor.state.phase != "active" and plant.reg[43135] == 0
+    assert ("rc_force", SOLIS_RC_STOP) in written(results)
+    _now, later = _run(executor, plant, now, 10, "grid_charge", 2.0)
+    assert written(later) == [] and plant.reg[43135] == 0
 
 
 @pytest.mark.parametrize("offset", range(14))

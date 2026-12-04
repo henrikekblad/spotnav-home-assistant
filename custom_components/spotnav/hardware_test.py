@@ -105,6 +105,13 @@ BATTERY_STEPS: Final = (("hold", "hold"), ("charge", "charge"), ("discharge", "d
 #: charge (`verify.Verification.expiry_first`); and the time it adds.
 DEADMAN_STEP: Final = ("deadman", "expiry")
 DEADMAN_EXTRA: Final = timedelta(minutes=5)
+#: The step that runs a short sale through the recipe's own command (the verification's mode `sale`), shown only where
+#: the battery part runs it (`commands.BrandControl.sale_step`: Sungrow, Fronius, FoxESS), after the discharge for
+#: the house.
+SALE_STEP: Final = ("sale", "sale")
+#: A Deye's time-of-use steps (`battery/deye_tou/mask_test.py`), after the battery's own on a Deye read through
+#: `solarman`: whether the inverter obeys the weekday mask (the table's dead-man) and keeps what was written.
+TOU_STEPS: Final = (("tou_mask", "tou_mask"), ("tou_persist", "tou_persist"))
 #: Refusals that mean the part is not there to test (no step shown), rather than not testable now.
 ABSENT: Final = frozenset({"no_battery_control", "not_enabled", "no_relay"})
 #: Abort reasons that are the plant or its integration not doing as told (read back missing, write refused).
@@ -213,6 +220,12 @@ def battery_steps(report: Mapping[str, Any] | None, current: str | None, running
     modes = (report or {}).get("modes") or {}
     steps = []
     order = BATTERY_STEPS if DEADMAN_STEP[1] not in modes else (BATTERY_STEPS[0], DEADMAN_STEP, *BATTERY_STEPS[1:])
+    tou = any(mode in modes for _step, mode in TOU_STEPS) or current in {mode for _step, mode in TOU_STEPS}
+    if SALE_STEP[1] in modes and not tou:
+        order = (*order[:-1], SALE_STEP, order[-1])
+    if tou:
+        # A Deye's sale step runs on its time-of-use table, after the table's own steps.
+        order = (*order, *TOU_STEPS, *((SALE_STEP,) if SALE_STEP[1] in modes or current == SALE_STEP[1] else ()))
     for step, mode in order:
         outcome = (modes.get(mode) or {}).get("outcome")
         steps.append({
@@ -258,7 +271,7 @@ def battery_missing(missing: Any, steps: list[dict[str, Any]]) -> list[dict[str,
     """What the battery's gate still waits for (`BatteryControl.hardware_test_missing`: `[{mode, outcome}]`) as the
     card's steps: `[{step, reason}]`, the reason the step's own row gives (why it was aborted, skipped or could not
     be judged; a stop's or the deadline's for a step never reached). A dead-man per phase is the one step."""
-    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP)}
+    names = {mode: step for step, mode in (*BATTERY_STEPS, DEADMAN_STEP, SALE_STEP, *TOU_STEPS)}
     rows = {row.get("step"): row for row in steps if row.get("part") == "battery"}
     found: list[dict[str, Any]] = []
     for item in missing if isinstance(missing, list) else ():
@@ -717,14 +730,24 @@ class HardwareTest:
         with contextlib.suppress(Exception):
             recipe = self.site.battery_control.recipe()
             recipe_s = None if recipe is None else recipe.test_total_s
+        base = MAX_TEST
         if isinstance(recipe_s, (int, float)) and recipe_s > MAX_TEST.total_seconds():
-            # A slow recipe (Tesla's cloud): each mode waits for its re-arm and read-backs (`verify.quick_for`).
-            return timedelta(seconds=recipe_s)
+            # A slow recipe (Tesla's cloud): each mode waits for its re-arm and read-backs (`verify.quick_for`); a
+            # recipe with a sale step of its own runs a step more. A dead-man step (Emaldo's lease) comes on top.
+            if not deadman:
+                return timedelta(seconds=recipe_s)
+            base = timedelta(seconds=recipe_s)
+        tou_s = None
+        with contextlib.suppress(Exception):
+            tou_s = self.site.battery_control.hardware_test_tou_s()
+        if isinstance(tou_s, (int, float)) and not isinstance(tou_s, bool):
+            # A Deye's time-of-use steps after the battery's (`TOU_STEPS`).
+            return MAX_TEST + timedelta(seconds=tou_s)
         if not deadman:
             return MAX_TEST
         # A long dead-man (Solis's RC Timeout in minutes): the step's own span and two minutes for the hold before it.
         long_extra = timedelta(seconds=step_s + 120.0) if isinstance(step_s, (int, float)) else DEADMAN_EXTRA
-        return MAX_TEST + max(DEADMAN_EXTRA, long_extra)
+        return base + max(DEADMAN_EXTRA, long_extra)
 
     async def _async_run(self, started: datetime) -> None:
         # Counted in real time: a local time added to runs an hour long or short over a change of the local hour.

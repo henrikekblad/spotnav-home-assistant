@@ -46,6 +46,8 @@ if TYPE_CHECKING:
     from ..measurement_problem import MeasurementProblem
     from ..measurement_source import PhaseMeasurementSource
     from ..meter_cadence import ReportCadence
+    from ..meter_freeze import MeterFreezeWatch
+    from ..meter_freeze import MeterLook
     from ..overload_episodes import OverloadEpisodes
     from ..phase_peaks import SitePhasePeaks
     from ..regulator import ApplyabilityFailure
@@ -141,6 +143,8 @@ class SiteHost(Protocol):
     _measurement_lost_steps: int
     _measurement_lost_warned_at: dict[str, float]
     _measurement_unhealthy_since: float | None
+    _meter_freeze: MeterFreezeWatch
+    _meter_freeze_warned_at: datetime | None
     _other_phase_seen_live: bool
     _phase_conflict_charger: str | None
     _phase_conflict_config: str | None
@@ -169,6 +173,10 @@ class SiteHost(Protocol):
     _site_phases: tuple[PhaseName, ...] | None
     _skipped_while_busy: set[str]
     _solar_write_reservations: dict[str, tuple[float, tuple[PhaseName, ...], float]]
+    _split_country: str | None
+    _split_issue_raised: str | bool | None
+    _split_leg: str | None
+    _split_seen_at: float | None
     _start_cap_cancels: list[Callable[[], None]]
     _start_credit_seq: int
     _start_credits: dict[str, StartCredit]
@@ -441,6 +449,9 @@ class SiteHost(Protocol):
     def _charger_read_at(decision: RegulatorDecision) -> float | None:
         ...
 
+    def _charger_reading_entity_ids(self) -> dict[str, list[str]]:
+        ...
+
     def _charger_requested_current(self, charger_entry_id: str) -> float | None:
         ...
 
@@ -637,6 +648,12 @@ class SiteHost(Protocol):
     def _learn_switched_currents(self) -> None:
         ...
 
+    def _leg_volts(self) -> dict[str, float | None]:
+        ...
+
+    def _load_balances(self) -> bool:
+        ...
+
     def _log_active_control_outcome(self, charger_entry_id: str, decision: RegulatorDecision, *, outcome: Literal['wrote', 'held'], detail: str | None=..., detail_phase: PhaseName | None=..., setpoint: int | None=..., previous_setpoint: int | None=..., yield_verdict: YieldVerdict | None=...) -> None:
         ...
 
@@ -662,6 +679,15 @@ class SiteHost(Protocol):
         ...
 
     def _measurement_lost_failure(self, charger_entry_id: str, result: SiteCapacityResult) -> ApplyabilityFailure | None:
+        ...
+
+    def _meter_freeze_detail(self) -> dict[str, Any]:
+        ...
+
+    def _meter_look(self) -> MeterLook:
+        ...
+
+    def _meter_power_w(self) -> float | None:
         ...
 
     def _min_current_a(self, charger_entry_id: str) -> float:
@@ -700,6 +726,9 @@ class SiteHost(Protocol):
     def _observe_grid_sign(self) -> None:
         ...
 
+    def _observe_meter_freeze(self) -> None:
+        ...
+
     def _observe_reports(self) -> None:
         ...
 
@@ -719,6 +748,9 @@ class SiteHost(Protocol):
         ...
 
     def _own_highest_reading(self, charger_entry_id: str) -> tuple[float, float] | None:
+        ...
+
+    def _own_power_look(self) -> tuple[float | None, tuple[Any, ...]]:
         ...
 
     def _persons_start(self, charger_entry_id: str, charger_controller: Any) -> bool:
@@ -874,6 +906,9 @@ class SiteHost(Protocol):
     def _solar_reserved_a(self) -> dict[PhaseName, float]:
         ...
 
+    def _split_phase(self) -> bool:
+        ...
+
     def _start_needs_a(self, charger_entry_id: str) -> float:
         ...
 
@@ -902,6 +937,9 @@ class SiteHost(Protocol):
         ...
 
     def _sync_phase_conflict_issue(self) -> None:
+        ...
+
+    def _sync_split_phase_issue(self) -> None:
         ...
 
     def _target_ceiling_a(self, charger_entry_id: str) -> float | None:
@@ -1164,6 +1202,12 @@ class SiteHost(Protocol):
     def membership_conflicts(self) -> list[SiteMembershipConflict]:
         ...
 
+    def meter_entity_ids(self) -> list[str]:
+        ...
+
+    def meter_freeze_snapshot(self) -> dict[str, Any]:
+        ...
+
     def note_charger_write(self, charger_entry_id: str, amps: float, reason: str) -> None:
         ...
 
@@ -1180,6 +1224,9 @@ class SiteHost(Protocol):
         ...
 
     def prices_end(self, now: datetime) -> datetime | None:
+        ...
+
+    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, dict[str, list[datetime]]]:
         ...
 
     def reckoned_phases(self, charger_entry_id: str) -> tuple[int, PhaseName | None]:

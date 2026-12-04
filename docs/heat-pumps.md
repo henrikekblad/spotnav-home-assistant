@@ -406,14 +406,14 @@ The Stiebel Eltron ISG integration has SG Ready's two inputs as switches, so no 
 offers them as the **SG Ready** path: choosing it fills **SG Ready Input 2** in as contact A (the block) and **SG Ready
 Input 1** as contact B (the raise). That order is the reverse of two wired relays: input 2 alone is Stiebel's state 1
 (the frost-protection block), input 1 alone state 3 (raised) and both off state 2 (normal). The mapping comes from
-evcc's Stiebel template, as Stiebel's own Modbus document is not public: **confirming it is the first thing to do on a
+a community template, as Stiebel's own Modbus document is not public: **confirming it is the first thing to do on a
 real pump** (the integration's **SG Ready State** sensor shows the state the pump is in).
 
 Everything else is the SG Ready path's: the same rules, the check, both inputs off as every way out and (1,1) never.
 Before you turn **Control the heat** on, turn the integration's **SG Ready Active** switch on yourself: the inputs do
 nothing while it is off, SpotNav does not switch it, and with it off the check finds no effect and control stays off.
 The pump follows SG Ready only in its automatic (programme) mode and in hot-water mode, not in comfort mode
-(evcc's notes on the same controller). The card marks the path untried on this integration.
+(a community template notes the same). The card marks the path untried on this integration.
 
 ### The heating curve offset
 

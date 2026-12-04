@@ -190,6 +190,9 @@ def _control(
                 return cap
             return charge_entity_kw if cap is None else min(cap, charge_entity_kw)
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
     return Fake()
 
 
@@ -208,7 +211,9 @@ def _control(
         ({"brand": "solax", "live": (12.0, "learned"), "expiry": True}, (12.0, BEST_LIVE)),
         # Tesla (slow, its own rate): no acceptance applies.
         ({"brand": "tesla", "live": (0.0, "conservative")}, (0.0, BEST_LIVE)),
-        # FoxESS: limits only, never a grid charge.
+        # Deye: limits only, never a grid charge.
+        ({"brand": "deye", "live": (0.0, "no_grid_charge")}, (0.0, BEST_LIVE)),
+        # FoxESS: limits only while its grid charge is held back (`commands.FOXESS_FORCE_ENABLED`).
         ({"brand": "foxess", "live": (0.0, "no_grid_charge")}, (0.0, BEST_LIVE)),
     ],
 )

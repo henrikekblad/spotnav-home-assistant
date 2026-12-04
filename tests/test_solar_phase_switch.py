@@ -175,7 +175,7 @@ def test_a_cloud_shorter_than_the_stop_delay_does_nothing():
 
 
 def test_a_surplus_that_does_not_carry_one_phase_stops_without_a_switch():
-    """evcc #32991: a switch followed by a stop is two interruptions for nothing."""
+    """A switch followed by a stop is two interruptions for nothing."""
     solar = _running()
     verdicts = _run(solar, 0.0, solar.config.stop_delay_s, ONE_MIN_W - 100.0, step=1.0)
     assert _switches(verdicts) == []

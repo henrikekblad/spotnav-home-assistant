@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -14,12 +14,13 @@ from .. import gate, optin
 from ..commands import control_for
 from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
+from ..power_freeze import BatteryFreezeWatch
 from ...notifications.safety import SafetyCase
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
 from . import follow, safety
 from .by_hand import by_hand_rows
-from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
+from .const import NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -27,12 +28,21 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 class Status:
     """The store and what is shown. A mixin of `BatteryControl`, on its state."""
 
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_data(self) -> dict[str, Any] | None: ...
+        def tou_snapshot(self) -> dict[str, Any] | None: ...
+        # `gate_record.GateRecord`'s.
+        def unshown_modes(self) -> frozenset[str]: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     ai_reminder_owed: bool
+    hardware_modes: dict[str, list[str]]
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
+    battery_freeze: BatteryFreezeWatch
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""
@@ -79,6 +89,7 @@ class Status:
             "reports": dict(self.reports),
             "gate": {"key": self._key, "enabled_seen": self._enabled_seen, "took_from_ai": self.took_from_ai,
                      "notes": [dict(note) for note in self.notes], "hardware_brands": list(self.hardware_brands),
+                     "hardware_modes": {brand: list(modes) for brand, modes in self.hardware_modes.items()},
                      "hardware_failed": list(self.hardware_failed), "carry_after": self.carry_after,
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),
@@ -108,6 +119,9 @@ class Status:
         if self._started:
             # The export limit's own gate (the migration, the day's stretches, the checks), executor or not.
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
+        tou = self._tou_data()
+        if tou is not None:
+            data["deye_tou"] = tou
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
         if self._uids:
@@ -174,6 +188,9 @@ class Status:
                 due = NEED_TESTER_SIGNUP
             if due is not None:
                 needs.append(due)
+            elif unshown := self.unshown_modes():
+                # Control runs on; only the kinds of command a revision added wait for a person's hardware test.
+                needs.append(f"{NEED_HARDWARE_TEST_AGAIN}:{','.join(sorted(unshown))}")
         return needs
 
     def safety_cases(self, now: datetime) -> list[SafetyCase] | None:
@@ -369,6 +386,7 @@ class Status:
             "executor": None if executor is None else executor.as_dict(),
             "export": None if self.export_executor is None else self.export_executor.as_dict(),
             "export_gate": self.export.snapshot(),
+            "deye_tou": self.tou_snapshot(),
             "verification": None if self.verification is None else self.verification.report(),
             "reports": dict(self.reports),
             # The steps control runs on an earlier key's answer while the routine checks the key now, each with the
@@ -387,6 +405,8 @@ class Status:
             "reaction": self._reaction_block(),
             # The fuse checked on each reading between the timer's looks, and the looks that started.
             "fuse_watch": self._fuse_watch_block(),
+            # The battery's power reading taken as frozen: each episode, for field data (`battery/power_freeze.py`).
+            "battery_freeze": self.battery_freeze.snapshot(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
             # The battery integration's version where it is in a known bad range (`integration_versions`).

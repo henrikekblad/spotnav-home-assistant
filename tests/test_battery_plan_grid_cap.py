@@ -176,6 +176,9 @@ def test_the_controls_cap_is_the_one_charge_limits_gives() -> None:
         def _within_charge_power(self, cap: float | None) -> float | None:
             return cap  # the plant's charge power entity says nothing here
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
     assert BatteryControl.plan_grid_charge_cap(Fake(), NOW) == (4.5, "conservative")  # type: ignore[arg-type]
     assert seen == {"phased": True}
 
@@ -261,6 +264,13 @@ def _control(
         def _within_charge_power(self, cap: float | None) -> float | None:
             return cap  # the plant's charge power entity says nothing here
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
+        def _tou_plan_cap(self, now: datetime) -> float | None:
+            return None  # a Deye's time-of-use table whose hardware test steps never passed (`control/tou.py`)
+
+
     assert gate.MIN_RATE_KW == 0.5
     return Fake()
 
@@ -280,9 +290,9 @@ def _control(
         ({"cap": 4.0, "per_phase_only": True}, 0.0),  # shown only per phase, no caps per phase: the balanced one never runs
         ({"cap": None, "per_phase_only": True}, 0.0),
         ({"cap": 4.0, "per_phase_only": True, "caps": (1.0, 1.0, 2.0)}, 4.0),
-        ({"cap": 4.0, "brand": "foxess"}, 0.0),  # a limits-only recipe: no grid charge at all
-        ({"cap": None, "brand": "foxess"}, 0.0),
-        ({"cap": 4.0, "brand": "deye"}, 0.0),  # Deye / Sunsynk: limits only too
+        ({"cap": 4.0, "brand": "deye"}, 0.0),  # Deye / Sunsynk: a limits-only recipe, no grid charge at all
+        ({"cap": None, "brand": "deye"}, 0.0),
+        ({"cap": 4.0, "brand": "foxess"}, 0.0),  # FoxESS: limits only while its grid charge is held back
     ],
 )
 def test_the_plans_cap_is_zero_where_control_runs_no_grid_charge(kwargs: dict[str, Any], expected: float | None) -> None:

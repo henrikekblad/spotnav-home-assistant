@@ -98,7 +98,7 @@ EASEE_LIMIT_SENSOR_KEY: Final = "dynamic_charger_limit"
 EASEE_CIRCUIT_LIMIT_SENSOR_KEY: Final = "dynamic_circuit_limit"
 _EASEE_CIRCUIT_PHASE_ATTRIBUTES: Final = tuple(f"state_dynamiccircuitcurrentp{n}" for n in (1, 2, 3))
 #: After a charge was started or re-sent at the floor, the regulator may not take it lower for this
-#: long: a fast 7 A to 6 A drop aborts charges on slow cars (evcc#33963).
+#: long: a fast 7 A to 6 A drop aborts charges on slow cars.
 EASEE_START_HOLD_S: Final = 60.0
 #: After a pause of ours, a `charging` status for this long is taken as the cloud not having reported
 #: the pause yet, unless a status other than `charging` came first. The cloud usually reports it within

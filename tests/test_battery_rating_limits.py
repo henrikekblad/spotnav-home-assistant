@@ -136,7 +136,9 @@ def test_the_modbus_integration_reads_dvcc_and_the_discharge_power() -> None:
     assert (facts.max_charge_kw, facts.max_discharge_kw) == (2.5, 3.0)
 
 
-@pytest.mark.parametrize("name", sorted(BRANDS))
+# Sungrow reads its battery converter's rating as the inverter's limit each way, not as the battery's rating
+# (`test_battery_sungrow.py`): a brand with a lower limit.
+@pytest.mark.parametrize("name", sorted(set(BRANDS) - {"sungrow"}))
 def test_a_brand_without_a_lower_limit_keeps_its_rating(name: str) -> None:
     facts = _facts(name)
 

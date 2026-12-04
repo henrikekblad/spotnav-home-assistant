@@ -1,8 +1,7 @@
 """The battery's verification routine: does this battery, on this firmware, do what each command asks? The gate of
 SpotNav's battery control (`control/`, `gate.py`): control is on only once it passed.
 
-Modelled on evcc's `evcc meter verifybatterymodes` (evcc `docs/features/battery.mdx`, docs commit 6c5bcd7 of
-2026-11-03; `plans/research_integrations/evcc_gap_2026-11-13.md` §2.1) and on the self-test of
+Modelled on a common community self-test (`plans/research_integrations/evcc_gap_2026-11-13.md` §2.1) and on the self-test of
 `battery_control_2026-10-03.md` §3.3: for each mode in turn (hold, charge at a set power, discharge to the house,
 back to normal) it commands the mode **through the executor** (so every write is read back by the ledger and every
 safety exit applies), waits for the write to be taken and the battery to settle (`SETTLE_S`), reads the battery's
@@ -178,7 +177,7 @@ from datetime import datetime
 from typing import Any, Final, Literal
 
 from .commands import ACTION_CURTAIL_EXPORT, WATCHDOG_RENEW_S, BrandControl, Expiry, Phases
-from .executor import HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
+from .executor import CHARGE_OVER_KW, HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
 from .ledger import READBACK_DEADLINE_S, same
 from ..core.clock import fixed_offset
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, phase_volts
@@ -187,6 +186,7 @@ from .gate import (
     MIN_RATE_KW,
     MODE_EXPIRY,
     MODE_PER_PHASE,
+    MODE_SALE,
     PHASE_NAMES,
     SILENCE_FALLBACK_MAX_S,
     expiry_mode,
@@ -205,7 +205,9 @@ from .monitor import (
     deliverable_kw,
     judge,
 )
-from .plan_model import ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
+from .plan_model import (
+    ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME,
+)
 
 #: How long a mode settles after its writes are taken before readings count (s), as the monitor's grace.
 SETTLE_S: Final = 300.0
@@ -215,12 +217,40 @@ SETTLE_S: Final = 300.0
 #: as the command ignored or as another writer's change. Marstek Venus E (firmware 148 to 151.119.115): RS485 control
 #: turns itself off within 5-40 s of a forced charge (ViperRNMC/marstek_venus_modbus#306, #294). The charge stops with
 #: it, so it fails safe; Marstek's firmware V151 is said to fix the timeouts behind it.
-PLANT_REVERTS: Final[Mapping[str, tuple[str, ...]]] = {"marstek": ("rs485_control",)}
+#: Sungrow SH hybrids (`commands.SUNGROW_CONTROL`): an EMS mode set by hand has been seen to fall back to
+#: self-consumption by itself within 20-30 s (External EMS without its heartbeat); Forced mode is documented to stay,
+#: which the hardware test is the first to show, for the mode and for the forced command both.
+PLANT_REVERTS: Final[Mapping[str, tuple[str, ...]]] = {
+    "marstek": ("rs485_control",), "sungrow": ("ems_mode", "forced_command"),
+}
 #: The abort reason of such a revert (`gate.FAILING_ABORTS`).
 PLANT_REVERTED: Final = "plant_reverted"
+#: Brands whose charge power's unit is not settled on every model, per brand: a checked charge step (the hardware
+#: test's too) whose battery takes more than commanded, by the executor's runaway margin (`CHARGE_OVER_KW` or a
+#: quarter of the rate), in `CHARGE_OVER_LOOKS` looks in a row ends as `aborted:not_obeyed:grid_charge:over`, a
+#: failure, before its readings could pass it; a sale step (`MODE_SALE`) that puts out more than commanded so ends as
+#: `aborted:not_obeyed:export_discharge:over`. The executor's own runaway rule waits minutes, longer than the hardware
+#: test's step. Sungrow SH hybrids: the protocol's table gives the forced power (13051) as % of the BDC rating on some
+#: models, in W on others; read as % any test power is over 100 %, the battery's full rating. Fronius: its limits are
+#: shares of WChaMax as the plant reads it, and a forced rate is a minimum held only by the other limit as its cap: a
+#: rating read on another base, or a cap the firmware does not hold, would force more than asked, so a sale far over
+#: its rate must not open.
+#: FoxESS: the charge is the work mode Back-up bounded only by the max charge current (`commands.FOXESS_CONTROL`), the
+#: state that stays if Home Assistant stops; a Back-up that charges far over the rate ignored the current, the bound
+#: the HA-down cap rests on, and fails the step by that name; a sale over its rate ignored the max discharge current.
+CHARGE_OVER_CHECKED: Final = frozenset({"sungrow", "fronius", "foxess"})
+CHARGE_OVER_LOOKS: Final = 2
+CHARGE_OVER: Final = f"not_obeyed:{ACTION_GRID_CHARGE}:over"
+SALE_OVER: Final = f"not_obeyed:{ACTION_EXPORT_DISCHARGE}:over"
 READINGS: Final = 3
 #: The charge power tried (kW), at most the battery's own rating.
 TEST_CHARGE_KW: Final = 2.0
+#: A sale step is judged only while the house takes less than this share of its rate (`house_deficit_kw`): a battery
+#: that ignores the sale and only covers the house puts out about that much as well, so a larger house shows no export.
+SALE_HOUSE_SHARE: Final = 0.5
+#: The sale tried in the mode `sale` (kW): small, at most the battery's rated discharge and the export side's fuse rule
+#: (`gate.export_discharge_cap_kw`, the shell's), judged as a charge is, against what was commanded.
+TEST_SALE_KW: Final = 1.0
 #: The state of charge up to which the hardware test's charge step is tried (%), where everything else stops judging
 #: a charge at `CHARGE_TAPER_SOC_PCT` (see the module, "The hardware test").
 TEST_CHARGE_SOC_MAX_PCT: Final = 98.0
@@ -301,12 +331,14 @@ MODES: Final[tuple[tuple[str, str], ...]] = (
     ("hold", ACTION_HOLD),
     ("charge", ACTION_GRID_CHARGE),
     ("discharge_house", ACTION_DISCHARGE_HOUSE),
+    (MODE_SALE, ACTION_EXPORT_DISCHARGE),
     (MODE_PER_PHASE, ACTION_GRID_CHARGE),
     (MODE_EXPIRY, ACTION_HOLD),
     ("normal", ACTION_SELF_CONSUME),
 )
 #: Modes a run without a list of its own (the hardware test) leaves out.
-_NAMED_ONLY: Final = frozenset({MODE_PER_PHASE, MODE_EXPIRY})
+#: `sale` runs only for a recipe that declares it (`commands.BrandControl.sale_step`), and only when named.
+_NAMED_ONLY: Final = frozenset({MODE_PER_PHASE, MODE_EXPIRY, MODE_SALE})
 
 #: The export limit's modes: the export stopped, then handed back.
 EXPORT_MODES: Final[tuple[tuple[str, str], ...]] = (
@@ -371,6 +403,14 @@ def quick_for(control: BrandControl) -> Timing:
     )
 
 
+
+def _fallback_unconfirmed(expiry: Expiry, sample: Sample) -> dict[str, str | None]:
+    """The roles of `Expiry.fallback_confirm` that do not read one of their allowed values now, with their reading."""
+    reads = sample.reads or {}
+    return {
+        name: reads.get(name) for name, allowed in expiry.fallback_confirm if reads.get(name) not in allowed
+    }
+
 @dataclass(frozen=True, slots=True)
 class Sample:
     """The battery now: power (kW, + charging), its age (s), SoC (%) and the house's deficit (kW, for a discharge).
@@ -395,6 +435,9 @@ class Sample:
     #: grid), `None` when not read; and the site's voltage between phases.
     phase_point_kw: Phases | None = None
     volts_between_phases: float = TN_VOLTS_BETWEEN_PHASES
+    #: The recipe's roles as read now (`RoleRead.state`), for an expiry that confirms its fallback by them
+    #: (`Expiry.fallback_confirm`); `None` when not given.
+    reads: Mapping[str, str | None] | None = None
 
 
 @dataclass(slots=True)
@@ -492,6 +535,8 @@ class Verification:
         #: The looks in the mode `expiry` that wrote a renewed role: a long dead-man (`expiry_long`) goes silent only
         #: once one renewal followed the command's own write, so the timing also shows a renewal restarts it.
         self.expiry_writes = 0
+        #: Looks in a row in which a charge step of a `CHARGE_OVER_CHECKED` brand took more than commanded.
+        self.over_looks = 0
         #: For a silence the test wrote (`Expiry.silence`, a dead-man the integration renews): since when the plant is
         #: being taken back after the outcome (the discharge to the house, the integration's own state again) before
         #: the hand-back; `None` otherwise.
@@ -630,6 +675,8 @@ class Verification:
             self.charge_low_kw = None
             if result.action == ACTION_GRID_CHARGE:
                 result.rate_kw = min(self.charge_kw, rated_charge_kw) if rated_charge_kw else self.charge_kw
+            elif result.action == ACTION_EXPORT_DISCHARGE:
+                result.rate_kw = TEST_SALE_KW
         return result.action, result.rate_kw
 
     def _expiry_refusal(self, now: datetime, sample: Sample) -> str | None:
@@ -809,6 +856,10 @@ class Verification:
                 # The plant turned SpotNav's control back by itself (`PLANT_REVERTS`): this step's answer, by name.
                 self._abort(now, f"aborted:{PLANT_REVERTED}:{reverted}")
                 return
+            if self._charge_over(step, sample, result.action, result.phased):
+                # Far more than commanded (`CHARGE_OVER_CHECKED`): the power is not read as written.
+                self._abort(now, f"aborted:{CHARGE_OVER if result.action == ACTION_GRID_CHARGE else SALE_OVER}")
+                return
         if result.action != ACTION_SELF_CONSUME and self.stage != "hand_back":
             hand_back = next((event for event in step.events if event["kind"] == "hand_back"), None)
             not_started = next((event for event in step.events if event["kind"] == "not_started"), None)
@@ -902,6 +953,27 @@ class Verification:
                 return
             self._next(now)
 
+    def _charge_over(self, step: StepResult, sample: Sample, action: str, phased: bool) -> bool:
+        """Whether a balanced charge of a `CHARGE_OVER_CHECKED` brand has taken more than the rate commanded now (the
+        lesser of the battery's charge and the site's import, where that is known, as the executor's runaway rule),
+        or its sale put out more (the battery's discharge), for `CHARGE_OVER_LOOKS` looks in a row."""
+        state = step.state
+        power = sample.power_kw
+        if (
+            self.executor.control.brand not in CHARGE_OVER_CHECKED
+            or action not in (ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE) or phased
+            or state.phase != "active" or state.pending is not None or power is None or not math.isfinite(power)
+        ):
+            self.over_looks = 0
+            return False
+        if action == ACTION_EXPORT_DISCHARGE:
+            taken = -power
+        else:
+            taken = power if sample.grid_kw is None or not math.isfinite(sample.grid_kw) else min(power, sample.grid_kw)
+        rate = state.rate_kw
+        self.over_looks = self.over_looks + 1 if taken > rate + max(CHARGE_OVER_KW, 0.25 * rate) else 0
+        return self.over_looks >= CHARGE_OVER_LOOKS
+
     def _plant_reverted(self) -> str | None:
         """A control of `PLANT_REVERTS` the executor wrote and read back that now reads otherwise (the ledger's
         last reading), `None` while none has."""
@@ -938,10 +1010,12 @@ class Verification:
         self.last_reading_at = now
         # The export limit is judged as a hold, on the grid's power: what left the site must stop.
         kind = {ACTION_HOLD: "hold", ACTION_GRID_CHARGE: "charge", ACTION_DISCHARGE_HOUSE: "discharge",
-                ACTION_CURTAIL_EXPORT: "hold"}[result.action]
-        rate = result.rate_kw if kind == "charge" else (sample.house_deficit_kw or 0.0)
+                ACTION_EXPORT_DISCHARGE: "discharge", ACTION_CURTAIL_EXPORT: "hold"}[result.action]
+        # A sale (`MODE_SALE`) is judged as a charge is: against the rate commanded, not the house's deficit.
+        sale = result.action == ACTION_EXPORT_DISCHARGE
+        rate = result.rate_kw if kind == "charge" or sale else (sample.house_deficit_kw or 0.0)
         judged_kw: float | None = None
-        if kind == "charge":
+        if kind == "charge" or sale:
             low = commanded_kw if self.charge_low_kw is None else min(self.charge_low_kw, commanded_kw)
             judged_kw = min(rate, low)
             self.charge_low_kw = commanded_kw
@@ -960,16 +1034,19 @@ class Verification:
                 expected = 0.0
         elif kind == "hold" and (result.before_kw is None or result.before_kw > -FLOOR_KW):
             why = "battery_not_discharging"
-        elif kind == "discharge" and sample.house_deficit_kw is None:
+        elif kind == "discharge" and not sale and sample.house_deficit_kw is None:
             why = "house_deficit_unknown"
         elif judged_kw is not None and judged_kw < MIN_RATE_KW - 1e-9:
             # Under the least charge the executor runs: nothing a plant could show.
             why = "fuse_headroom"
         else:
-            cap = capability if kind != "discharge" else Capability(
+            cap = capability if kind != "discharge" or sale else Capability(
                 capability.rated_charge_kw, capability.rated_discharge_kw, capability.soc_min_pct,
                 capability.soc_max_pct, sample.house_deficit_kw,
             )
+            if sale and cap.rated_discharge_kw is None:
+                # No rating read: judged against the rate commanded, as a charge is.
+                cap = replace(cap, rated_discharge_kw=command.rate_kw)
             if kind == "charge" and cap.rated_charge_kw is None:
                 # No rating read: judged against the rate commanded (see the module).
                 cap = replace(cap, rated_charge_kw=command.rate_kw)
@@ -986,14 +1063,26 @@ class Verification:
         assert expected is not None and sample.power_kw is not None
         grid = sample.grid_kw if kind == "hold" and result.action == ACTION_HOLD else None
         verdict = judge(command, expected, sample.power_kw, grid, sample.soc_pct)
-        result.readings.append(
-            {"at": now.isoformat(), "power_kw": round(sample.power_kw, 3), "soc_pct": sample.soc_pct,
-             "expected_kw": round(expected, 3), "verdict": verdict}
-        )
+        row: dict[str, Any] = {
+            "at": now.isoformat(), "power_kw": round(sample.power_kw, 3), "soc_pct": sample.soc_pct,
+            "expected_kw": round(expected, 3), "verdict": verdict,
+        }
+        if sale:
+            row["house_kw"] = None if sample.house_deficit_kw is None else round(sample.house_deficit_kw, 3)
+        result.readings.append(row)
         if len(result.readings) < self.timing.readings:
             return
         verdicts = {row["verdict"] for row in result.readings}
         result.outcome = "obeyed" if verdicts == {"ok"} else "ignored" if verdicts == {"no_effect"} else "partial"
+        if sale and result.outcome != "ignored":
+            houses = [row.get("house_kw") for row in result.readings]
+            if any(house is None for house in houses):
+                # Without the house, a battery that only covers it cannot be told from one that sells.
+                result.outcome = "not_judgeable:house_deficit_unknown"
+            elif max(house for house in houses if house is not None) >= SALE_HOUSE_SHARE * rate:
+                # The house took most of the sale: covering it alone looks the same, no export shown
+                # (`SALE_HOUSE_SHARE`).
+                result.outcome = "not_judgeable:house_covers_sale"
         if kind == "charge" and result.outcome != "obeyed" and _near_full(sample):
             # A battery near full takes less than a charge asks: nothing to judge (see the module).
             result.outcome = "not_judgeable:battery_full"
@@ -1147,6 +1236,15 @@ class Verification:
                         "at": now.isoformat(), "fallback": list(result.expired),
                         "cross_check": "covering" if sample.power_kw < -FLOOR_KW else "not_covering",
                     })
+                unconfirmed = _fallback_unconfirmed(expiry, sample)
+                if unconfirmed:
+                    # The device's own sign that the command ended cleanly is missing (`Expiry.fallback_confirm`): a
+                    # few looks for it to show, then the step fails.
+                    self.expiry_fallback_looks += 1
+                    if self.expiry_fallback_looks >= READINGS:
+                        result.readings.append({"at": now.isoformat(), "unconfirmed": unconfirmed})
+                        self._expiry_outcome(now, result, "partial:fallback_unconfirmed")
+                    return
                 self._expiry_decide(now, result, expiry, (self.expiry_fallback_at - last_write).total_seconds())
                 return
             if (now - last_write).total_seconds() >= expiry_deadline_s(expiry.window_s) or (
@@ -1188,15 +1286,20 @@ class Verification:
         """The mode `expiry` before its silence: the command as written, obeyed, and nothing owed to it (a write
         still to go out in the silence would renew it)."""
         state = step.state
+        expiry = self.expiry
+        renewing = (
+            expiry is not None and expiry.window_s is not None and expiry_long(expiry.window_s) and not expiry.silence
+        )
         if step.ops or state.pending is not None or state.in_flight or state.renew:
-            if (now - self.stage_at).total_seconds() >= self.timing.command_timeout_s:
+            # A long dead-man's renewal, awaited below, is itself a write owed: it may come as late as its interval
+            # (an Emaldo box's 5 minutes, longer than a command's wait).
+            owed_s = self.timing.command_timeout_s + (
+                (expiry.renew_s or WATCHDOG_RENEW_S) if renewing and expiry is not None else 0.0
+            )
+            if (now - self.stage_at).total_seconds() >= owed_s:
                 self._expiry_outcome(now, result, "not_judgeable:writes_owed")
             return
-        expiry = self.expiry
-        if (
-            expiry is not None and expiry.window_s is not None and expiry_long(expiry.window_s) and not expiry.silence
-            and self.expiry_writes < 2
-        ):
+        if renewing and expiry is not None and self.expiry_writes < 2:
             # A long dead-man: one renewal after the command's own write first, so the fallback timed from it shows the
             # renewal restarted the timer (`_expiry_decide`).
             renew_s = expiry.renew_s or WATCHDOG_RENEW_S
@@ -1501,8 +1604,12 @@ class Verification:
 
 def supported_modes(control: BrandControl) -> frozenset[str]:
     """The battery modes whose action the recipe has (`gate.modes_to_run`'s `supported`): a limits-only recipe has
-    no grid charge, so its routine never waits for a charge step."""
-    return frozenset(name for name, action in MODES if action == ACTION_SELF_CONSUME or control.supports(action))
+    no grid charge, so its routine never waits for a charge step; `sale` only for a recipe that declares its own sale
+    step (`BrandControl.sale_step`)."""
+    return frozenset(
+        name for name, action in MODES
+        if (action == ACTION_SELF_CONSUME or control.supports(action)) and (name != MODE_SALE or control.sale_step)
+    )
 
 
 def phase_charge_step(caps_kw: Phases, volts_between_phases: float) -> tuple[int, float] | None:

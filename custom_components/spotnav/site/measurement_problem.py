@@ -20,7 +20,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from .site_capacity import PHASES, REASON_PHASE_CONFLICT, PhaseName, SiteCapacityResult
+from .site_capacity import PHASES, REASON_PHASE_CONFLICT, REASON_SPLIT_PHASE, PhaseName, SiteCapacityResult
 
 #: The result states that stop a measurement being used.
 UNHEALTHY_STATES: Final = frozenset({"missing_measurements", "invalid_measurements", "stale_measurements"})
@@ -96,7 +96,7 @@ def measurement_problem(
     to the integration that provides it; `negative` are the phases that read a negative current on a
     site not set to read a signed one.
     """
-    if result.state not in UNHEALTHY_STATES or result.reason == REASON_PHASE_CONFLICT:
+    if result.state not in UNHEALTHY_STATES or result.reason in (REASON_PHASE_CONFLICT, REASON_SPLIT_PHASE):
         # A single-phase site whose charger draws on several phases has no phase's sensor to name: its own
         # Repairs issue says what to do (`SiteCapacityController._sync_phase_conflict_issue`).
         return None
@@ -106,7 +106,7 @@ def measurement_problem(
         liveness = result.phase_liveness.get(phase)
         if value is None:
             problems.append(PhaseProblem(phase, "no_value", entities.get(phase), None))
-        elif liveness in ("unconfirmed_stale", "no_recent_report"):
+        elif liveness in ("unconfirmed_stale", "no_recent_report", "frozen"):
             problems.append(PhaseProblem(phase, "stale", entities.get(phase), result.phase_age_s.get(phase)))
     if not problems:
         return None

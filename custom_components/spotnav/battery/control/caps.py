@@ -8,7 +8,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -31,6 +31,14 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Caps:
     """The HA-down caps. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_plan_cap(self, now: datetime) -> float | None: ...
+        # `verify_driver.VerifyDriver`'s, on the same `BatteryControl`.
+        def _within_sale_power(self, cap: float) -> float: ...
+        # `gate_record.GateRecord`'s.
+        def closed_actions(self) -> frozenset[str]: ...
 
     def _main_fuse_a(self) -> float | None:
         fuse_a = self.site.config.get(CONF_MAIN_FUSE_A)
@@ -168,9 +176,17 @@ class Caps:
         own import limit guards the fuse); a cap that cannot be worked out is 0 with the rule `error`, never no cap."""
         try:
             control = control_for(self.facts.control_brand)
+            options = self.options()
+            tou_cap = self._tou_plan_cap(now) if control is not None and control.brand == "deye" else None
+            if tou_cap is not None:
+                # A Deye's time-of-use table charges from the grid (`tou.py`): under the HA-down cap counted as
+                # standing (the acceptance never lifts it: a slot repeats every day), named by the rule it rests on.
+                rule = self._cap_rule(replace(options, accept_ha_down=False), tou_cap, False, self._learned(now))
+                return tou_cap, rule
             if control is not None and not control.supports(ACTION_GRID_CHARGE):
                 return 0.0, RULE_NO_GRID_CHARGE  # a limits-only recipe: control never charges from the grid
-            options = self.options()
+            if ACTION_GRID_CHARGE in self.closed_actions():
+                return 0.0, RULE_NO_GRID_CHARGE  # a grid charge a revision added, not yet shown by a person's test
             executor = self.executor
             phased = executor is not None and executor.control.phased
             cap, caps = self._charge_limits(now, options, phased=phased)
@@ -321,7 +337,8 @@ class Caps:
         }
 
     def _export_cap_kw(self) -> float:
-        """The fuse rule on the export side (`gate.export_discharge_cap_kw`) on the site's phases now."""
+        """The fuse rule on the export side (`gate.export_discharge_cap_kw`) on the site's phases now, at most what
+        the recipe's sale entity takes (`_within_sale_power`: Sungrow's forced power)."""
         volts = stored_voltage_between_phases_v(self.site.config)
         exports = self._phase_export_a(volts)
         control = control_for(self.facts.control_brand)
@@ -335,10 +352,10 @@ class Caps:
         ):
             # What the battery measurably discharges, at most what it was told: never more of the export than its own.
             share_a = min(executor.state.rate_kw, -battery_kw) * 1000.0 / (phases * phase_volts(volts))
-        return gate.export_discharge_cap_kw(
+        return self._within_sale_power(gate.export_discharge_cap_kw(
             self._main_fuse_a(), volts, margin_a=HEADROOM_MARGIN_A, phase_export_a=exports, battery_share_a=share_a,
             plant_phases=phases,
-        )
+        ))
 
     def _phase_export_a(self, volts_between_phases: float) -> list[float] | None:
         """The export now on each phase the site has (A, 0 where it imports; L1 alone on a single-phase site,

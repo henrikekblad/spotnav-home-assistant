@@ -475,8 +475,8 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
     # summed from the phases by `ThreePhaseFerroampSensor`). It counts import as positive: in the hub
     # message the integration's tests replay (`tests/test_sensor.py` L95-L133), each phase's load `pload`
     # is exactly `pext - pinv` while the inverter delivers (`pinv` -2224.66 W, `pext` -1595.28 W, `pload`
-    # 629.38 W on L1), so a negative `pext` is the 5.3 kW the site exports; evcc reads the hub's grid power
-    # (Modbus 3100) as import-positive too (`ferroamp-energyhub.yaml`).
+    # 629.38 W on L1), so a negative `pext` is the 5.3 kW the site exports; a common community template reads the hub's grid power
+    # (Modbus 3100) as import-positive too.
     MeterRow(
         platforms=("ferroamp",),
         patterns=(_p("current", r"-iext-l(?P<n>[123])$"),),
@@ -631,8 +631,8 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
     # Sofar (`plugin_sofar.py`, "Sofar Solar": HYD hybrids and KTL-X PV inverters; the "Sofar Old" plugin has
     # other keys and is not read). The PCC block is the grid connection point: `active_power_pcc_l1..3` and
     # `active_power_pcc_total` (kW, signed), `current_pcc_l1..3` (A, unsigned: a magnitude) and `voltage_l1..3`.
-    # The plugin states no sign; evcc reads the same registers (0x0488, 0x0493...) times -10 into its
-    # import-positive grid power (`sofarsolar-g3.yaml`, evcc `1d62b73`), so the power is export-positive:
+    # The plugin states no sign; a common community template reads the same registers (0x0488, 0x0493...) times -10 into an
+    # import-positive grid power, so the power is export-positive:
     # negated. The off-grid (EPS) output's `offgrid_voltage_l1..3` end the same way and are left out, as are
     # the split-phase `..._l1n` and `..._l2n` and the line voltages `voltage_line_l1..3`.
     MeterRow(
@@ -652,8 +652,8 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
     # Growatt (`plugin_growatt.py`, "Growatt New Energy"). Only the three-phase storage family the plugin
     # calls GEN3 (SPH TL3 BH-UP) has the meter per phase: `ac_power_to_user_l1..3` (from the grid: import) and
     # `ac_power_to_grid_l1..3` (export), two entities that are both >= 0, with `ac_power_to_user_total` and
-    # `ac_power_to_grid_total` (evcc adds the first and subtracts the second for its import-positive grid
-    # power, `growatt-hybrid.yaml`). `grid_voltage_l1..3` is the inverter's AC voltage. The TL-XH, TL3-XH and
+    # `ac_power_to_grid_total` (a common community template adds the first and subtracts the second for an import-positive grid
+    # power). `grid_voltage_l1..3` is the inverter's AC voltage. The TL-XH, TL3-XH and
     # WIT hybrids (GEN4) and the single-phase SPH report totals only (`total_forward_power`,
     # `total_reverse_power`), which make no meter per phase: such a site keeps its own grid meter. The backup
     # output's `backup_grid_voltage_l1..3` are left out.
@@ -678,7 +678,7 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
     # be put right. `measured_power_l1..3` ("Meter Active Power L1", registers 10994-10998, disabled by
     # default) and `measured_power` (11000) are the meter's: the plugin's house load is the inverter's AC
     # power minus the meter's, and its Energy dashboard grid power is the meter's negated, so the power is
-    # export-positive (evcc reads it times -1, `solinteg-gen3.yaml`): negated. `grid_voltage_l1..3` is named
+    # export-positive (a common community template reads it times -1): negated. `grid_voltage_l1..3` is named
     # "Inverter Voltage" and is the voltage at the inverter. The meter has no current per phase:
     # `grid_current_l1..3` is named "Inverter Current" and is the inverter's own, so the current is estimated
     # from the power. A single-phase unit has neither the voltages nor L2 and L3, and makes no meter. The
@@ -754,8 +754,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # The Sofar plugin (wills106 `4acd644`): `battery_power_total` ("Battery Power Total", register 0x0667, kW
     # in steps of 0.1) is all the battery inputs together; the per-input `battery_power_1..8` are left out.
     # The plugin states no sign for it. Its passive mode's battery power limits are "positive values indicate
-    # charging" (`docs/sofar-energy-storage-modes.md`), and evcc reads the inputs' power times -10 into its
-    # discharge-positive battery power (`sofarsolar-g3.yaml`, evcc `1d62b73`), so it is charge-positive.
+    # charging" (`docs/sofar-energy-storage-modes.md`), and a common community template reads the inputs' power times -10 into a
+    # discharge-positive battery power, so it is charge-positive.
     BatteryRow(
         ("solax_modbus",),
         _re(r"(?:^|_)battery_power_total$"),
@@ -826,7 +826,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # The Solinteg plugin of `solax_modbus` (wills106 `4acd644`): `battery_power` (register 30258, W). The
     # plugin's own "Battery Charge Direction" reads "charge" while it is zero or negative and "discharge"
     # while positive, and its Energy dashboard battery power (discharge-positive, SolaX's charge power negated)
-    # takes it as it is, as evcc does (`solinteg-gen3.yaml`). The Energy dashboard's own `battery_power`, on
+    # takes it as it is, as a common community template does. The Energy dashboard's own `battery_power`, on
     # the integration's virtual device, has another manufacturer and is not read.
     BatteryRow(
         ("solax_modbus",),
@@ -848,7 +848,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # Ferroamp EnergyHub (henricm, `aad7f8f`): `<slug>_ehub-pbat`, the hub's battery power passed on unchanged
     # (`sensor.py` L737-L744). Discharge-positive: in the hub message the integration's tests replay
     # (`tests/test_sensor.py` L95-L133) the solar's 10.1 kW goes 6.7 kW to the inverter (`pinv` -6722 W over the
-    # phases) while `pbat` reads -3219 W, the rest, going into the battery. evcc's Modbus template reads the
+    # phases) while `pbat` reads -3219 W, the rest, going into the battery. a community Modbus template reads the
     # hub's battery output power the same way ("negative implies charging").
     BatteryRow(("ferroamp",), _re(r"-pbat$"), inverted=True),
     # Zendure (`zendure_ha`, `8d59bac`). Each SolarFlow, Hyper or AIO is its own device, with `outputPackPower`
@@ -893,7 +893,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     BatteryRow(("sonnenbatterie",), _re(r"_state_battery_inout$"), inverted=True, label="sonnenBatterie"),
     # Alpha ESS (`alphaess_modbus`, senalse `b256f55`): `<entry id>_power_battery`, register 0x0126. The vendor's register
     # list says "-: Charge, +: Discharge", the integration's house-load formula `pv + battery + grid` needs the same, and
-    # evcc reads it as the battery's power as it is; the integration's own description string says the opposite. Read as
+    # a common community template reads it as the battery's power as it is; the integration's own description string says the opposite. Read as
     # discharge-positive: sign unverified on hardware.
     BatteryRow(("alphaess_modbus",), _re(r"_power_battery$"), inverted=True, label="Alpha ESS (Modbus)"),
     # E3/DC (`e3dc_rscp`, torbennehmer `3fd5ab0`): two unsigned sensors, `<serial>_battery-charge` and
@@ -909,7 +909,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # `battery_w` passed on as it is, "positive means the battery is discharging" (`sensor.py` `_battery_power`), so
     # negated. Sign from the source, unverified on hardware.
     BatteryRow(("emaldo",), _re(r"(?:^|_)battery_power$"), inverted=True, label="Emaldo (cloud)"),
-    # Emaldo through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local `abfff0a`):
+    # Emaldo through the community firmware Local control for Emaldo (formerly emaldo-local,
+    # johanneswilm/local-control-for-emaldo) over MQTT discovery:
     # `<prefix>:<device id>:battery_power` (the prefix `emaldo-local` or a variant of it), "+ = charging" (`telemetry.rs`),
     # so as it is. `mqtt` is every device's: only a device whose maker names Emaldo ("Emaldo (community Rust driver)").
     # Sign from the source, unverified on hardware.
@@ -917,7 +918,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         ("mqtt",),
         _re(r"^emaldo[^:]*:[^:]+:battery_power$"),
         device_manufacturer="emaldo",
-        label="Emaldo (emaldo-local, MQTT)",
+        label="Emaldo (Local control for Emaldo, MQTT)",
     ),
     # Pixii through `pixiihome_controller` (lemehavit/pixiihome-controller-hacs `655328c`): `<gateway serial>_battery_power`,
     # the gateway's `batt_w`, "positive charging, negative discharging" (`docs/entities.md`), so as it is. Sign from the
@@ -928,8 +929,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # `growatt_modbus_<serial>_<key>` of the same domain.
     BatteryRow(("growatt_modbus",), _re(r"^[0-9a-z]{26,32}_battery_power$"), label="Growatt (Modbus)"),
     # SENEC (`senec`, marq24 `32eed20`): `senec.<entry title>_battery_state_power`, the signed power of the local (V2.1, V3),
-    # OpenAPI and SENEC.Connect entries, "positive when battery is charging" (`senec_lala.py` L1158-L1166; evcc negates the
-    # same value to its discharge-positive). Its unit is the entity's own. The WebAPI entry has two unsigned kW sensors named
+    # OpenAPI and SENEC.Connect entries, "positive when battery is charging" (`senec_lala.py` L1158-L1166; a community template negates the
+    # same value to discharge-positive). Its unit is the entity's own. The WebAPI entry has two unsigned kW sensors named
     # by the integration "Battery Charge Power" (`accuexport_now`) and "Battery Discharge Power" (`accuimport_now`), the way
     # round its totals "Battery charged" and "Battery discharged" agree with; not seen on hardware.
     BatteryRow(("senec",), _re(r"_battery_state_power$"), label="SENEC"),
@@ -937,7 +938,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         ("senec",), _re(r"_accuexport_now$"), discharge_regex=_re(r"_accuimport_now$"), label="SENEC (WebAPI)"
     ),
     # SAJ (`saj_h2_modbus`, stanus74 `3f5cd84`): `<entry name>_batteryPower`, the aggregate 0x40A6, whose `fast_` copy is
-    # disabled by default and left out. Sign DISPUTED: ha-saj-local documents positive = discharge and evcc's template reads
+    # disabled by default and left out. Sign DISPUTED: ha-saj-local documents positive = discharge and a common community template reads
     # the same register so (its log shows +441 W while the battery discharges); the integration's wiki says charging. Read
     # as discharge-positive: sign unverified on hardware.
     BatteryRow(
@@ -966,7 +967,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # discharge-positive and negated. The dongle's P1 and CT meter powers have other names. Sign unverified on hardware.
     BatteryRow(("sessy",), _re(r"^sessy-.+-sensor-power$"), inverted=True, label="Sessy"),
     # RCT Power (`rct_power`, weltenwort `da9724f`): `<entry id>-1074725211`, rctclient's `g_sync.p_acc_lp` "Battery power",
-    # which evcc returns unchanged as its discharge-positive battery power (`meter/rct.go`): negated. Sign unverified on
+    # which a common community template returns unchanged as a discharge-positive battery power: negated. Sign unverified on
     # hardware.
     BatteryRow(("rct_power",), _re(r"^[0-9a-z]{26,32}-1074725211$"), inverted=True, label="RCT Power"),
     # VARTA (`varta_storage`, Vip0r `acc0f7c`): `<serial>-powerActive`, register 1066, "Positive = Charge, Negative =
@@ -990,7 +991,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     BatteryRow(("ecoflow_cloud",), _re(r"-ocean-batt-pwr$"), label="EcoFlow Ocean Pro"),
     # PowerOcean over local Modbus (`ef_powerocean_tcpmodbus`, MaxGrmm `56331de`): `<entry id>_battery_power`
     # (40525), charge-positive: the integration's own "charge battery" control has sign +1 on it
-    # (`powerocean/const.py` L170-L176), and evcc negates it into its discharge-positive power.
+    # (`powerocean/const.py` L170-L176), and a common community template negates it into a discharge-positive power.
     BatteryRow(("ef_powerocean_tcpmodbus",), _re(r"(?:^|_)battery_power$"), label="EcoFlow PowerOcean (Modbus)"),
     # The same inverter through `ecoflow_energy` (shuette42 `771b646`): `<device sn>_batt_w`, the system battery power
     # "the app shows (positive = charging)" (`stream_proto.py` L28; the Modbus register 0x020C is read as it is). The
@@ -998,8 +999,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # no underscore, so only the unique id with one is read.
     BatteryRow(("ecoflow_energy",), _re(r"^[^_]+_batt_w$"), label="EcoFlow PowerOcean and STREAM (ecoflow_energy)"),
     # Kostal Plenticore. Core `kostal_plenticore`: `<entry id>_devices:local:battery_P` (the REST process value
-    # `devices:local:battery`.`P`), read as discharge-positive: Predbat's Kostal template feeds `scb_battery_power` to
-    # its discharge-positive battery power without inverting it (`templates/kostal.yaml` L127). The Modbus integration
+    # `devices:local:battery`.`P`), read as discharge-positive: a community Kostal template feeds `scb_battery_power` to
+    # a discharge-positive battery power without inverting it. The Modbus integration
     # (`kostal_modbus_control`, mbuhansen 4.3.0) reads register 582, "negative=charge" (`const.py` L124). Sign
     # unverified on hardware: the research found no owner's reading.
     BatteryRow(("kostal_plenticore",), _re(r"_devices:local:battery_p$"), inverted=True, label="Kostal Plenticore"),
@@ -1030,8 +1031,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # integration's own conversion efficiency takes a positive one as charging (DC below AC: `sensor.py` L502-L509),
     # and ffunes/Marstek-Venus-Energy-Manager (`410926f`), which reads the same registers, counts a battery as
     # charging when it is positive (`charge_delay.py` L354, `consumption_tracker.py` L1012) and its AC power, the
-    # other way round, as charging when negative (`aggregate_sensors.py` L355), as evcc reads that AC power as
-    # discharge-positive (`marstek-venus-e.yaml`). Read from the code, not yet seen on a battery.
+    # other way round, as charging when negative (`aggregate_sensors.py` L355), as a common community template reads that AC power as
+    # discharge-positive. Read from the code, not yet seen on a battery.
     BatteryRow(("marstek_modbus",), _re(r"(?:^|_)battery_power$"), label="Marstek (Modbus)"),
 )
 

@@ -51,7 +51,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
 * GoodWe, core `goodwe` (goodwe 0.4.10): `goodwe-<key>-<serial>`, the key in the middle.
 * Enphase, core `enphase_envoy`: `<serial>_<key>`.
 * FoxESS, `foxess_modbus` (nathanmarlor/foxess_modbus `94252f0`, read 2026-11-20, `plans/v3_foxess.md`): unique id
-  `foxess_modbus_[<prefix>_]<key>`, control is limits only (`commands.FOXESS_CONTROL`). One integration for the H1 (G1, G2, LAN), AC1,
+  `foxess_modbus_[<prefix>_]<key>`, control by the current limits (the work mode's grid charge and sale held back, `commands.FOXESS_CONTROL`). One integration for the H1 (G1, G2, LAN), AC1,
   KH, H3, AC3, AIO-H3, H3-Pro and H3-Smart families; the 1KOMMA5 `1K5-HI-<kW>-V1` is read as an H3-Smart. The
   level is `battery_soc` on H1, KH and H3; the H3-Pro and H3-Smart (and 1K5) have no total, only `battery_soc_1` and
   `battery_soc_2` per battery input, which are combined (`soc_packs`, weighted by each pack's `bms_kwh_remaining`;
@@ -92,7 +92,9 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   so it is not used. The selects and switches are left out in the integration's essential-only (read-only) mode,
   so the mode is then unknown. On firmware with the V2 time-of-use (register 33289
   = 0xAA55) the charge and discharge periods are twelve switches (43707, `switch_sensors.py` line 217) beside a
-  "Self-Use" mode; each is read (`43707_<bit>`), and one on is the inverter's own schedule (not free). The firmware is
+  "Self-Use" mode; each is read (`43707_<bit>`), and one on is the inverter's own schedule (not free). Remote
+  Dispatch's master (44100, sensor "Dispatch Active", v4.2.0 on) is read too: on is another controller dispatching
+  the inverter (not free); unavailable on firmware without the dispatch block, which is no dispatch. The firmware is
   `hmi_version` (33002, line 41; the device's `sw_version` is "Protocol <n>", the Modbus protocol, not the
   firmware). The battery's counters are `total_battery_charge_energy` and `total_battery_discharge_energy`
   (33161/33165, kWh in whole kWh, lines 901/932). The battery's power is the derived "Battery Power Net"
@@ -128,12 +130,12 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
     E v1/v2 only, line 692, disabled by default). The mode is the select `user_work_mode` (43000, line 448: `manual`,
     `anti_feed` "Self Consumption", `trade_mode` "AI Optimization"), free only in `anti_feed`, and the switch
     `rs485_control_mode` (42000, line 566, disabled by default), free while off: on, an outside controller writes the
-    battery's force mode and powers (evcc keeps `user_work_mode` at `anti_feed` meanwhile). The firmware is the
+    battery's force mode and powers (`user_work_mode` stays at `anti_feed` meanwhile). The firmware is the
     computed `firmware_version` (line 930, "V<ems>.<bms>" or "V<ems>.<vms>.<bms>"). The battery's counters are
     `total_charging_energy` and `total_discharging_energy` (33000/33002, kWh, lines 187/198; on Venus A and D with
     their own PV input they may count PV energy to the house too, the integration's README says). No rating is read:
-    `max_charge_power` and `max_discharge_power` (44002/44003) are settings an outside controller writes (evcc writes
-    0 there to hold), not the battery's rating, so the ratings are learnt. The battery's power `battery_power`
+    `max_charge_power` and `max_discharge_power` (44002/44003) are settings an outside controller writes (a hold writes
+    0 there), not the battery's rating, so the ratings are learnt. The battery's power `battery_power`
     (32102, or 30001) is charge-positive (`site_detection.BATTERY_ROWS`).
   * Not read: the official `marstek` (MarstekEnergy/ha_marstek `6394e6a`, 0.3.0, `<stable id>_<key>`, `entity.py` line 32).
     Its keys (`battery_soc`, `battery_rated_capacity`, the lower-case `device_mode`) would match, but its
@@ -175,7 +177,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `TimeControl`) reads "None" when the inverter's smart or timed control is off, which SpotNav takes for no reading
   (`facts._NO_READING`), so core alone reads the mode as unknown. HACS `kostal_modbus_control` (mbuhansen
   `3bd84ac`, 4.3.0, Modbus TCP): `<config entry id>_<key>` (`sensor.py` line 269), `battery_soc` (register 514),
-  `battery_work_capacity` (1068, Wh, `sensor.py` line 844, disabled by default; its own Predbat sensor says the
+  `battery_work_capacity` (1068, Wh, `sensor.py` line 844, disabled by default; its own planner-mode sensor says the
   inverter's figure may be the gross size, so the size is the integration's own and not more), `software_version`
   (the inverter's UI/SW, `sensor.py` line 1044, disabled by default) and `battery_mgmt_mode` (register 1080, "No external
   battery management", "..via digital I/O" or "..via Modbus protocol", line 982, disabled by default), free in the
@@ -183,8 +185,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   from the integration's switches, `charge_start`, `discharge_start`, `block_charge`, `block_discharge` and
   `inverter_control`, free while off, and its `predbat_mode` sensor, free unless "Enabled"). Its `battery_max_charge_power_limit` and `battery_max_discharge_power_limit` are registers 1038 and 1040, the
   limits the integration itself writes (0 to block, `const.py` lines 37-38), not the battery's 1076/1078 rating: not read.
-  The battery's power is discharge-positive on both, negated by the site (core: Predbat's template uses
-  `scb_battery_power` as the discharge-positive power without inverting it, `templates/kostal.yaml` line 127; Modbus:
+  The battery's power is discharge-positive on both, negated by the site (core: a common community template uses
+  `scb_battery_power` as the discharge-positive power without inverting it; Modbus:
   register 582, "negative=charge", `const.py` line 124): sign unverified on hardware.
 
 * Fronius (Gen24, Gen24 Plus, Tauro, Verto Plus; BYD or Reserva battery), core `fronius` (home-assistant/core `42f4a32`,
@@ -303,7 +305,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
 
 * Sungrow SH hybrids (SH-RS 1p, SH-RT 3p) through mkaiser's YAML Modbus package (mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant
   `e2adb62`, read 2026-11-23, `plans/research_integrations/sungrow_control_2026-11-23.md`), read only (the mode and power
-  registers have a watchdog only in External EMS, which nothing here writes). It is no integration: its entities are
+  registers have a watchdog only in External EMS, which nothing here writes; the control recipe is
+  `commands.SUNGROW_CONTROL`). It is no integration: its entities are
   `modbus` sensors (unique ids `sg_<key>`) and `template` numbers and selects (`uid_<key>`), with no config entry and no
   device. `modbus` is every YAML Modbus device's platform, so the adapter is chosen by the battery entity's unique id
   too (`PackageScope`: `sg_` or `uid_`, an optional `_inv_<n>` suffix on every id of the multi-inverter files
@@ -311,14 +314,19 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   battery entity's suffix names. The level is `sg_battery_level` (13022, 0.1 %): the package's own comment says "0..100 %
   | min_soc..max_soc" and it builds `sg_battery_level_nom` (min + (max - min) x level) from it, so whether the register is
   the level inside the person's SoC window or the absolute level is not settled (a tester decides); it is read as it
-  stands. The size is `uid_battery_capacity_high_precision` (5638, kWh). The rating is `sg_bdc_rated_power` (5627, the
-  battery converter's rated power, W; evcc uses it as the battery's charge and discharge power), one figure for both
-  directions. The counters are `sg_total_battery_charge` and `sg_total_battery_discharge` (kWh; the package's README
+  stands. The size is `uid_battery_capacity_high_precision` (5638, kWh). `sg_bdc_rated_power` (5627, the battery
+  converter's rated power, W) is the inverter side's figure, not the battery's: a plant read 30 kW beside a 16 kWh
+  battery. It is the inverter's limit each way (`charge_limits`, `discharge_limits`), an upper bound only, and the
+  battery's own rating is learnt under it. The counters are `sg_total_battery_charge` and `sg_total_battery_discharge` (kWh; the package's README
   says some firmware count the PV-to-battery path in the charge, which is the cells' energy, as wanted). The firmware is
   `sg_inverter_firmware_version` (13249, SH*T and newer only: it reads unavailable elsewhere, and then no firmware is
   known). The mode is the template selects `uid_ems_mode` (free only in "Self-consumption mode (default)") and
   `uid_battery_forced_charge_discharge` (free only at "Stop (default)"); the inverter's own time-of-use windows run
-  beside self-consumption and are not seen by either. The battery's power `sg_battery_power` (5213) is
+  beside self-consumption and are not seen by either. Both selects show a register value their map does not know as
+  their default ("Self-consumption mode (default)", "Stop (default)": the template's `fallback`), so the raw holding
+  registers behind them, `sg_ems_mode_selection_raw` (13049) and `sg_battery_forced_charge_discharge_cmd_raw` (13050),
+  are read as well where they exist, each value by its name (0 self-consumption, 2 forced, 3 External EMS, 4 VPP;
+  0xCC stop, 0xAA charge, 0xBB discharge) and any other number as itself, which is never free. The battery's power `sg_battery_power` (5213) is
   discharge-positive ("negative: Battery charging"), negated by the site. No floor is read: the SoC limits
   (`uid_battery_min_soc`) are the person's, and what the level means against them is open.
 
@@ -346,10 +354,10 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   that runs the dispatch; the device's `sw_version` is the fallback) and the floor `discharging_cutoff_soc` (the
   number and its sensor). The ratings are learnt: the registers give the BMS's present current limits and no voltage
   to multiply by is worked out. The modes are `dispatch_start` (1 while a dispatch runs: a Modbus controller's, an
-  automation's, or a supplier's virtual power plant writing the same registers, evcc issue 36201) and
+  automation's, or a supplier's virtual power plant writing the same registers) and
   `charging_time_period_control` (the app's grid-charge and discharge windows, 0 = none), each free only at 0. The
   battery's power is `power_battery` (register 0x0126), whose sign is DISPUTED: the vendor's register list says
-  "-: Charge, +: Discharge", the integration's own house-load formula `pv + battery + grid` and evcc's template
+  "-: Charge, +: Discharge", the integration's own house-load formula `pv + battery + grid` and a common community template
   (which feeds the raw register as the battery's power) need discharge-positive, but its own description string and
   its "remaining time" sensor read positive as charging. Read as discharge-positive (the vendor's list); sign
   unverified on hardware. Not read: the cloud integration `alphaess` (CharlesGillanders), whose unique id is
@@ -391,22 +399,23 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `balancing_state` (FCR-N, FCR-D, mFRR, Emaldo's grid services) changes with every activation, so none of them is a
   mode here. `grid_power` (+ import) and `dual_power` (the house load) exist, but without a DC-side battery reading
   no conversion loss is learnt from them, so they are not mapped.
-* Emaldo through the community local driver emaldo-local (johanneswilm/emaldo-local `abfff0a`, GPL-3, "untested", read
-  2026-11-28), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
-  (`app/src/discovery.rs`): read only. Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
-  Emaldo is read (the driver's is "Emaldo (community Rust driver)"). Unique id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`
+* Emaldo through the community firmware Local control for Emaldo (formerly emaldo-local;
+  johanneswilm/local-control-for-emaldo, GPL-3; first read at `abfff0a` 2026-11-28, again at v0.6.0 `922c4fa`
+  2026-12-04), its driver role on the Power Core's own IoT module publishing Home Assistant MQTT discovery
+  (`app/src/discovery.rs`). Platform `mqtt`, every MQTT device's, so only a device whose manufacturer names
+  Emaldo is read (the driver's is "Emaldo (community Rust driver)", unchanged by the rename). Unique id
+  `<prefix>:<device id>:<object id>`, the prefix `emaldo-local`
   by default and the person's to change (bumped, `emaldo-local2`, to register the device again), so every key is
   anchored after the second colon and the prefix must begin `emaldo`: an unrelated prefix is not read, as a foreign
   device's `auto` there would read as free. The level is `battery_soc`
-  (%). The battery's power is `battery_power` (W), charge-positive ("+ = charging", `telemetry.rs` `BatteryState`;
-  "+ charge / - discharge", `web.rs`; the driver's own house load is PV plus grid less it), read from a register whose
-  names the driver itself calls provisional: sign unverified on hardware. No size, rating, floor, firmware or counter
-  is an entity, so they are learnt; `battery_temp` is one temperature, not the cells' average. The mode is the
-  "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves the hardware alone, `idle`, `charge`,
-  `discharge` and `optimize`, its own price planner, are setpoints the driver writes; `watchdog` and a warming-up text
-  are its own states), free only in `auto`. It is published only once the engine has run, so without it the mode is
-  unknown. Whether the driver's writes are on (`writes_enabled`) is an attribute only, so a dry run reads as its mode.
-  Override slots that it writes in `auto` too cannot be seen.
+  (%). The battery's power is `battery_power` (W, + charging, `telemetry.rs`). No size, rating, floor or counter is
+  an entity, so they are learnt; the device carries `sw_version` from 0.5.2. The whole bank's charge and discharge
+  limits (`charge_limit`, `discharge_limit`, numbers in W, read from 0.5.5) are the box's own rate each way, read
+  as the inverter's limits. The mode is the "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves
+  the hardware to the override table, `idle`, `charge`, `discharge` and `optimize`, its own price planner, are
+  setpoints the driver writes), free only in `auto`. It is published only once the engine has run, so without it the
+  mode is unknown. Control (driver 0.5.5 or later) is `commands.EMALDO_LOCAL_CONTROL`, by the override table
+  (`emaldo_table.py`, `emaldo_mqtt.py`).
 
 * Pixii Home (the PowerShaper behind a Pixii gateway), `pixiihome_controller` (lemehavit/pixiihome-controller-hacs
   `655328c`, 0.5.36, beta, local MQTT and the gateway's HTTPS scheduler, read 2026-11-28): read only. Unique id
@@ -449,7 +458,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `battery_charge_percent` (local, OpenAPI, Connect) or `acculevel_now` (WebAPI), the counters `battery_total_charged` and
   `battery_total_discharged` (local, kWh; they exist only where the statistics are read) or the WebAPI's `accuexport_total` and
   `accuimport_total`, which the integration names "Battery charged" and "Battery discharged". The battery's power is the signed
-  `battery_state_power` (positive = charging, `senec_lala.py` line 1158; evcc negates the same raw value), which is in W on the
+  `battery_state_power` (positive = charging, `senec_lala.py` line 1158), which is in W on the
   local and OpenAPI entries and so read by its unit; the WebAPI has two unsigned kW sensors, `accuexport_now` ("Battery Charge
   Power") and `accuimport_now` ("Battery Discharge Power"), the site's pair. The size and the ratings are empty: no route has a
   size entity (the `battery_soh_remaining_capacity` is a percent) and `ratedPower` of the OpenAPI is usually 0, so both are
@@ -467,11 +476,11 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   default) and the keys are camel-cased, so every key is matched lower-cased by suffix. The level is `batEnergyPercent` (the
   inverter's side; the BMS block's `Bat1SOC` reads 0 % on an HS3, issue 201), the counters `bat_total_charge` and
   `bat_total_discharge` (disabled by default), the mode the `AppMode` sensor (0 self-use, 1 time-of-use, 2 backup, 3 passive,
-  10 peak shaving and 12 AI saving, the last two the SAJ app's own optimisers), free only in 0: evcc runs its hold in 2
+  10 peak shaving and 12 AI saving, the last two the SAJ app's own optimisers), free only in 0: a common community template runs its hold in 2
   (backup, whether it grid-charges is unknown) and its charge in 1. The battery's power is `batteryPower` (0x40A6, the
   aggregate), whose sign is DISPUTED: the integration's wiki (written with an AI, by the research's reading) says positive =
-  charging, ha-saj-local documents positive = discharge, and evcc's template feeds the same register as the battery's power,
-  its log in issue 34536 reading +441 W while the battery discharged. Read as discharge-positive; sign unverified on
+  charging, ha-saj-local documents positive = discharge, and a common community template feeds the same register as the battery's power,
+  its log reading +441 W while the battery discharged. Read as discharge-positive; sign unverified on
   hardware. Not read: the size (`BatCapcity` and `BatUserCap` carry no unit, likely Ah, which is unconfirmed, so a size from
   them times `BatVolt` would be a guess); the ratings (the limits are permille of a rated power that is no entity); the floor
   (`battery_on_grid_discharge_depth`, register 0x3644, is undocumented as a depth of discharge or a level, and one controller
@@ -525,23 +534,23 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   `sensor-minimumpower` (W) are the person's settings, so both are learnt. The mode is the select `sensor-powerstrategy`
   (the strategy's name without `POWER_STRATEGY_`, lower-cased): free only in `nom` (null on the meter, the unit's own
   self-consumption); `roi` is Sessy's dynamic price schedule, `eco` its eco charging, `sessy_connect` Sessy's cloud,
-  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, evcc). The power setpoint number is not read.
+  `idle` a hold and `api` a setpoint someone else writes (Omnibattery, for one). The power setpoint number is not read.
 * RCT Power (Power Storage DC with RCT Power Battery), `rct_power` (weltenwort/home-assistant-rct-power-integration
   `da9724f`, 0.14.2, library rctclient 0.0.3, local over RCT's serial protocol on TCP, read 2026-11-28): read only. Unique
   id `<config entry id>-<object id>`, the object id the rctclient registry's id in decimal (`lib/entity.py` `unique_id`), the
   entry id a ULID (26 letters and digits, lower-cased here). The battery's entities sit on the "RCT Power Battery" device
   (manufacturer "RCT Power", its `sw_version` the BMS's software), the battery power on the inverter's. The level is
   `battery.soc` (2509844671, the registry's 0..1 times 100 for a % entity, `lib/state_helpers.py`). The battery's power
-  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: evcc's RCT meter returns it as the battery's
-  power unchanged (`meter/rct.go` `CurrentPower`, evcc's battery power being discharge-positive) and the same registry's
+  is `g_sync.p_acc_lp` (1074725211, W, "Battery power"), discharge-positive: a common community template returns it as the battery's
+  power unchanged and the same registry's
   `power_mng.battery_power_extern` reads "positive = discharge"; so it is negated, unverified on a unit. The counters are
   `battery.stored_energy` (1433419803, Wh, "Total energy flow into battery") and `battery.used_energy` (2835560576, Wh,
-  "Total energy flow from battery"), the ones evcc reads as the battery's energy. The floor is `power_mng.soc_min`
+  "Total energy flow from battery"), the ones a common community template reads as the battery's energy. The floor is `power_mng.soc_min`
   (3458625295, %, "Min SOC target"); the island floor `power_mng.soc_min_island` is not the floor on the grid. No size
-  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (evcc asks the person
-  for the capacity, and a dual-tower plant reads its level wrong, issue #396), and `battery.maximum_discharge_current`
+  and no rating is read: `battery.ah_capacity` (Ah) is not confirmed to be the whole battery's (a community template asks the person
+  for the capacity, and a dual-tower plant reads its level wrong), and `battery.maximum_discharge_current`
   is the BMS's limit of the moment with no charge counterpart, so both are learnt. No mode is an entity:
-  `power_mng.soc_strategy`, which evcc writes to hold the battery, is not exposed, so nothing is said of who runs it.
+  `power_mng.soc_strategy`, which a community template writes to hold the battery, is not exposed, so nothing is said of who runs it.
 * VARTA (element, pulse, pulse neo, link, flex storage), `varta_storage` (Vip0r/varta_storage `acc0f7c`, 0.1.9, library
   vartastorage 0.4.3, local Modbus TCP and optionally the unit's CGI pages, read 2026-11-28): read only. Unique id
   `<serial>-<key>` (`sensor.py`, the config entry's unique id the unit's serial), the key camel-cased and lower-cased here;
@@ -733,6 +742,10 @@ class ModeRule:
     required: bool = True
     #: What a raw number stands for, where the entity can show the register itself (hass-victron's mode sensors).
     numbers: Mapping[int, str] = field(default_factory=dict, compare=False)
+    #: An entity that reads nothing (unavailable, unknown) is a battery not run by it, as a missing one is: a register
+    #: only some firmware has, whose entity the integration keeps but leaves unavailable elsewhere. Only for a rule
+    #: that is not `required`; a reading outside `free` still stops SpotNav.
+    unread_free: bool = False
 
     def named(self, state: str | None) -> str | None:
         """The state, a raw number by its name where it has one."""
@@ -1350,6 +1363,13 @@ SOLIS: Final = Adapter(
                      required=False)
             for bit, kind in ((bit, "charge" if bit < 6 else "discharge") for bit in range(12))
         ),
+        # Remote Dispatch's master (44100, sensor "Dispatch Active", raw 0/1, `sensor_data/hybrid_sensors.py`, v4.2.0
+        # on): on is another controller steering the inverter, since SpotNav's RC force never writes 44100. Firmware
+        # without the dispatch block keeps the entity unavailable, which is no dispatch.
+        ModeRule(
+            _key("solis_modbus_inverter_dispatch_active"), frozenset({"off"}), "remote dispatch", required=False,
+            numbers={0: "off", 1: "on"}, unread_free=True,
+        ),
     ),
     reserves=(ReserveSource(_key("solis_modbus_inverter_overdischarge_soc", "number", "sensor")),),
     # The inverter's rated output, from the model chosen in the integration's setup: the advisory `device_limit` (W)
@@ -1574,7 +1594,17 @@ def _package(key: str, *domains: str) -> Match:
     return Match(domains or ("sensor",), re.compile(rf"^{re.escape(key)}(?:_inv_\d+)?$"))
 
 
-#: Sungrow through mkaiser's YAML Modbus package (see the module): read only.
+#: The options of the package's selects `uid_ems_mode` (13049) and `uid_battery_forced_charge_discharge` (13050) by
+#: the register's value (`modbus_sungrow.yaml`, the selects' `map`).
+SUNGROW_SELF_CONSUMPTION: Final = "Self-consumption mode (default)"
+SUNGROW_FORCED: Final = "Forced mode"
+SUNGROW_STOP: Final = "Stop (default)"
+SUNGROW_CHARGE: Final = "Forced charge"
+SUNGROW_DISCHARGE: Final = "Forced discharge"
+SUNGROW_EMS_MODES: Final[Mapping[int, str]] = {0: SUNGROW_SELF_CONSUMPTION, 2: SUNGROW_FORCED, 3: "External EMS", 4: "VPP"}
+SUNGROW_COMMANDS: Final[Mapping[int, str]] = {0xCC: SUNGROW_STOP, 0xAA: SUNGROW_CHARGE, 0xBB: SUNGROW_DISCHARGE}
+
+#: Sungrow through mkaiser's YAML Modbus package (see the module); its control is `commands.SUNGROW_CONTROL`.
 SUNGROW: Final = Adapter(
     brand="sungrow",
     label="Sungrow",
@@ -1584,15 +1614,27 @@ SUNGROW: Final = Adapter(
         # 13022, "0..100 % | min_soc..max_soc": the level inside the SoC window or the absolute one is not settled.
         "soc": _package("sg_battery_level"),
         "capacity": _package("uid_battery_capacity_high_precision"),
-        "rated_charge": _package("sg_bdc_rated_power"),
-        "rated_discharge": _package("sg_bdc_rated_power"),
         "charged_total": _package("sg_total_battery_charge"),
         "discharged_total": _package("sg_total_battery_discharge"),
         "firmware": _package("sg_inverter_firmware_version"),
     },
+    # 5627 is the battery converter's (BDC) rating, the inverter side's, not the battery's: an upper bound each way
+    # (a plant read 30 kW beside 16 kWh). The battery's own rating is learnt under it.
+    charge_limits=(_package("sg_bdc_rated_power"),),
+    discharge_limits=(_package("sg_bdc_rated_power"),),
     modes=(
-        ModeRule(_package("uid_ems_mode", "select"), frozenset({"Self-consumption mode (default)"}), "EMS mode"),
-        ModeRule(_package("uid_battery_forced_charge_discharge", "select"), frozenset({"Stop (default)"}), "forced command"),
+        ModeRule(_package("uid_ems_mode", "select"), frozenset({SUNGROW_SELF_CONSUMPTION}), "EMS mode"),
+        ModeRule(_package("uid_battery_forced_charge_discharge", "select"), frozenset({SUNGROW_STOP}), "forced command"),
+        # The registers behind the two selects: a value their map does not know (8, Microgrid, among them) reads as the
+        # select's default there, and as its own number here.
+        ModeRule(
+            _package("sg_ems_mode_selection_raw"), frozenset({SUNGROW_SELF_CONSUMPTION}), "EMS mode register",
+            required=False, numbers=SUNGROW_EMS_MODES,
+        ),
+        ModeRule(
+            _package("sg_battery_forced_charge_discharge_cmd_raw"), frozenset({SUNGROW_STOP}), "forced command register",
+            required=False, numbers=SUNGROW_COMMANDS,
+        ),
     ),
 )
 
@@ -1687,19 +1729,21 @@ EMALDO: Final = Adapter(
 
 
 def _emaldo_local(key: str, *domains: str) -> Match:
-    """emaldo-local's MQTT discovery id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local` or the person's
+    """Local control for Emaldo's MQTT discovery id `<prefix>:<device id>:<object id>`, the prefix `emaldo-local` or the person's
     variant of it (`emaldo-local2`): another MQTT device's id of the same shape is never read."""
     return Match(domains or ("sensor",), re.compile(rf"^emaldo[^:]*:[^:]+:{re.escape(key)}$"))
 
 
-#: Emaldo through the community driver emaldo-local over MQTT discovery (see the module): read only. `mqtt` is shared,
-#: so only the driver's device is read.
+#: Emaldo through the community firmware Local control for Emaldo over MQTT discovery (see the module). `mqtt` is
+#: shared, so only the driver's device is read.
 EMALDO_LOCAL: Final = Adapter(
     brand="emaldo_local",
-    label="Emaldo (emaldo-local)",
+    label="Emaldo (Local control for Emaldo)",
     platforms=("mqtt",),
     manufacturer="emaldo",
     facts={"soc": _emaldo_local("battery_soc")},
+    charge_limits=(_emaldo_local("charge_limit", "number"),),
+    discharge_limits=(_emaldo_local("discharge_limit", "number"),),
     modes=(
         # `auto` leaves the hardware alone; every other policy mode is a setpoint the driver writes.
         ModeRule(_emaldo_local("optimizer"), frozenset({"auto"}), "driver policy"),
@@ -1790,7 +1834,7 @@ SAJ: Final = Adapter(
         "discharged_total": _key("bat_total_discharge"),
     },
     modes=(
-        # 3 passive (an outside controller), 1 time-of-use, 2 backup (evcc's hold), 10 and 12 the SAJ app's optimisers.
+        # 3 passive (an outside controller), 1 time-of-use, 2 backup (a community template's hold), 10 and 12 the SAJ app's optimisers.
         ModeRule(_key("appmode", "sensor"), frozenset({"0"}), "app mode"),
     ),
 )

@@ -574,6 +574,33 @@ export function exportCurtailFacts(block: SiteExportCurtail | null): (SiteExport
   return block === null ? null : { ...block, brandName: block.brand === null ? "" : brandName(block.brand) };
 }
 
+/** The battery's kinds of command in a need (`hardware_test_again:<kinds>`), by the backend's mode names. */
+const NEED_KINDS: Record<string, TranslationKey> = {
+  charge: "battery.need.kind.charge",
+  sale: "battery.need.kind.sale",
+  discharge_house: "battery.need.kind.dischargeHouse",
+  hold: "battery.need.kind.hold",
+};
+
+/** Only the kinds of command a recipe revision added wait for a person's hardware test; the rest of the control
+ * runs on. The whole plant waiting keeps `battery.need.hardwareTestAgain`. */
+function hardwareTestAgainKinds(language: Language, param: string): string {
+  const names = param
+    .split(",")
+    .map((kind) => NEED_KINDS[kind])
+    .filter((key): key is TranslationKey => key !== undefined)
+    .map((key) => translate(language, key));
+  if (names.length === 0) {
+    return translate(language, "battery.need.hardwareTestAgain");
+  }
+  const joined = new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(names);
+  const kinds = joined.charAt(0).toLocaleUpperCase(language) + joined.slice(1);
+  return translate(
+    language, names.length === 1 ? "battery.need.hardwareTestAgainKindsOne" : "battery.need.hardwareTestAgainKindsMany",
+    { kinds },
+  );
+}
+
 export function batteryNeed(language: Language, need: string): string {
   const [kind, param] = need.split(":");
   switch (kind) {
@@ -599,7 +626,7 @@ export function batteryNeed(language: Language, need: string): string {
     case "hardware_test_first":
       return translate(language, "battery.need.hardwareTestFirst");
     case "hardware_test_again":
-      return translate(language, "battery.need.hardwareTestAgain");
+      return param ? hardwareTestAgainKinds(language, param) : translate(language, "battery.need.hardwareTestAgain");
     case "recipe_blocked":
       return translate(language, "battery.need.recipeBlocked");
     case "integration_update":

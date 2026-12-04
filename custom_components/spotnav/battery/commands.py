@@ -85,7 +85,7 @@ The entity keys, options and services below were checked against each integratio
   the "Forcible charge" summary sensor (`<serial>_forcible_charge_discharge_write`, `sensor.py`
   `HuaweiSolarForcibleChargeEntity`: "Stopped", "Charging at <W>W for <min> minutes", ...). The duration is the
   watchdog. Hold and "store nothing" use the numbers `storage_maximum_discharging_power` /
-  `storage_maximum_charging_power` (W, `number.py`), as Predbat's Huawei template does.
+  `storage_maximum_charging_power` (W, `number.py`), as a common community template does.
 * **SolaX Modbus**, `solax_modbus`, wills106 `5d734b13a87afb9d5dd59915163aa397d73aa862`: remote control mode 1
   (`plugin_solax.py`): select `remotecontrol_power_control` (Disabled, Enabled Battery Control, Enabled Self Use,
   Enabled No Discharge, ...), number `remotecontrol_active_power` (W, + charge, step 100), number
@@ -313,29 +313,48 @@ The entity keys, options and services below were checked against each integratio
     written back; a negative number is written as 65535 plus the value (`number.py` `async_set_native_value`), one
     off from two's complement; and its ESS mode select names Hub4Mode's values 1 and 2 `SELF_CONSUMPTION` and
     `KEEP_CHARGED`. It has no entity for the maximum charge power.
-* **FoxESS**, `foxess_modbus`, nathanmarlor/foxess_modbus `94252f0` (read 2026-11-20 and 2026-11-24,
-  `plans/v3_foxess.md`). **Never run on a device; limits only.** Numbers `max_charge_current` and
+* **FoxESS**, `foxess_modbus`, nathanmarlor/foxess_modbus `94252f0` (read 2026-11-20, 2026-11-24 and 2026-12-03,
+  `plans/v3_foxess.md`, `plans/foxess_force_build.md`). **Never run on a device.** The grid charge and sale below
+  are held back to 3.1.0b2 (`FOXESS_FORCE_ENABLED`): until then `FOXESS_LIMITS_CONTROL`, limits only, runs. Numbers `max_charge_current` and
   `max_discharge_current` (A, 0-50, step 0.1; holding 41007/41008 on H1, KH and H3, 46607/46608 on H3-Pro,
   H3-Smart, EVO and 1KOMMA5's `1K5-HI`, `entities/entity_descriptions.py` `_configuration_entities`; a sensor of the
-  same key exists beside each and is not a role). Each write goes to the inverter at once (`modbus_number.py`
-  `async_set_native_value`, which raises on a Modbus error); the entity shows the value written for a few seconds
-  (`written_value`) and then the register as polled, so a value the inverter refused shows at the next poll as a
-  change by someone else. A **hold** is the discharge current at 0 (the battery covers nothing; a sun surplus is still
-  stored), a **discharge for the house** the charge current at 0 (it covers the house and stores nothing). Both are
-  only lower limits in the work mode the owner runs ("Self Use", `adapters.FOXESS`'s mode rule: a plant found in any
-  other mode is someone else's), and a limit left standing never adds import, so if Home Assistant stops the battery
-  only covers less: no fuse cap is needed and nothing expires (`NO_EXPIRY`). The hand-back writes both back as found.
-  **No grid charge and no sale.** The integration's only way to charge from the grid on H3, H3-Pro and 1K5 is its
-  remote control (the work mode select's "Force Charge" / "Force Discharge" with the numbers `force_charge_power` /
-  `force_discharge_power`, `remote_control_manager.py`). It renews the inverter's remote control on every poll and
-  the inverter drops it 2 x poll rate after the last renewal, but before enabling it the integration writes a
-  fallback work mode, **Back-up for a charge** (it charges as hard as it can) and Feed-in First for a discharge, and
-  after a restart it never writes the mode back (`_disable_remote_control` with no mode, "let the watchdog catch it"):
-  a Home Assistant that stops mid-charge would leave a plant charging at its maximum with no fuse cap of SpotNav's.
-  So it is not mapped until a supervised test on a plant has shown what the inverter does after the watchdog and
-  after a restart (`tools/foxess_watchdog_test.py`, which bounds that charge by a low max charge current first).
-  Whether 41007/41008 and 46607/46608 are kept in flash is not stated anywhere: settings, 96 writes a day. Live writes
-  wait for a person's hardware test on the plant's firmware (`hardware_test_first`).
+  same key exists beside each and is not a role), and the select `work_mode` (41000 / 49203: "Self Use",
+  "Feed-in First", "Back-up", "Peak Shaving", and where the integration has remote control "Force Charge" and
+  "Force Discharge", `entities/modbus_work_mode_select.py`). Each write goes to the inverter at once
+  (`modbus_number.py` `async_set_native_value`, which raises on a Modbus error); the entity shows the value written
+  for a few seconds (`written_value`) and then the register as polled, so a value the inverter refused shows again at
+  the next poll (watched a minute after a hand-back, `settle_s`). A **hold** is the discharge current at 0 (the
+  battery covers nothing; a sun surplus is still stored), a **discharge for the house** the charge current at 0. Both
+  run in the work mode the owner runs ("Self Use", `adapters.FOXESS`'s mode rule).
+  **Grid charge: Back-up bounded by the max charge current.** The integration's remote control ("Force Charge") writes
+  Back-up as its fallback before each renewal and at max SoC (`remote_control_manager.py` `_update_charge`), so a
+  Force Charge left by a Home Assistant that stopped ends in Back-up whatever SpotNav does: the only bound there is
+  what bounds Back-up. SpotNav's grid charge is therefore Back-up itself, a plain register write read back as polled:
+  the max charge current is written first to the current of the rate (`amps_of`: 0.9 of the rate over the battery's
+  highest voltage read, per battery input that reads one, never above the owner's own value), then the work mode.
+  The state that stays if Home Assistant stops is the one commanded, so the charge is commanded under the HA-down cap
+  (`gate.grid_charge_cap_kw`, all on one phase) as Sigenergy's is, and every charge's readings show the bound acting:
+  a Back-up that charges far over the rate fails the hardware test's charge step by name
+  (`verify.CHARGE_OVER_CHECKED`), one that takes nothing from the grid fails it as ignored. The hand-back writes Self
+  Use first and raises the current only once the mode reads back (`mode_limits`). After a restart the stored
+  snapshot is handed back the same way (Back-up is SpotNav's own value in its ledger).
+  **Sale: Force Discharge** with the max discharge current at the rate's current and the integration's
+  `force_discharge_power` (kW, its own number, sent by its manager each poll) at the rate, opened only by its own
+  hardware-test step (`sale_step`). The manager renews the remote control each poll and the inverter drops it
+  2 x the poll rate after the last renewal into the fallback the integration wrote first, Feed-in First
+  (`expiry`, renewed by the integration, never lifting anything): read during a sale it is the sale lapsing, handed
+  back to Self Use and started again. Feed-in First exports no more than the inverter's AC rating, as a sunny Self
+  Use day does: the risk of a sale left by a stopped Home Assistant is the owner's money, bounded by the discharge
+  current. The select shows the Force options from the manager, not the register (`readback` echo): the battery's
+  power judges the effect.
+  **Families** (`action_needs`): a charge and a sale need the work mode (not on the H1 LAN: `work_mode_missing`) and
+  the Force Discharge power, which the integration makes exactly where it has remote control (not on EVO, Kuara H3,
+  AIO-H3: `no_remote_control`). **Another writer**: the work mode is the command role; a plant in Back-up or Force
+  Discharge while SpotNav runs nothing is someone else's command; a mode set during SpotNav's own command that is none
+  of its values is given up at once, the currents with it. The Fox cloud's own use of the remote control registers
+  (44000/46001) is not readable here. Whether 41000/49203 and 41007/41008, 46607/46608 are kept in flash is not
+  stated anywhere: settings, 96 writes a day. Live writes wait for a person's hardware test on the plant's firmware
+  (`hardware_test_first`).
 * **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; **never run on a plant**), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
   TcpModbus `56331de` (2.10.1, read 2026-11-24; `plans/research_integrations/ecoflow_control_2026-11-23.md`), local
   Modbus TCP, which EcoFlow support or the installer must first enable on the inverter. Unique id `<config entry
@@ -374,20 +393,20 @@ The entity keys, options and services below were checked against each integratio
   register (the integration polls the control block again a few seconds after a write, and every 10 s).
   **Limits first, and no dead-man.** No timeout or watchdog register is documented on any route but the local API's
   Passive countdown, which is unreliable in the field and has no read-back (research §3, §5.2): not used. So the hold
-  is a limit that is safe if left standing (evcc's `holddischarge`): the maximum discharge power at 0, with the
+  is a limit that is safe if left standing: the maximum discharge power at 0, with the
   battery's own self-consumption (`user_work_mode` `anti_feed`) still storing a sun surplus. A grid charge is a force
   command that stays until changed (RS485 control on, the charge power, then the force mode `charge`), so it runs
   only under the HA-down cap (`gate.grid_charge_cap_kw`, all of it on the one phase the battery is on:
   `grid_charge_phases` 1); the battery's own `charge_to_soc` (42011) is never written, as nothing shows it ends a
   force charge. The hand-back is the force mode back to `standby`, then RS485 control off,
-  which lands the battery back in its own work mode (evcc's templates note that turning it off "resets the device":
+  which lands the battery back in its own work mode (a community template notes that turning it off "resets the device":
   to be seen in the hardware test); the discharge limit goes back to its value found. The charge power is never
   written back: it acts only in a force charge, a 42xxx write needs RS485 control on, and a change of action turns
   that off in the same pass; the next charge writes its own before the mode. A discharge to the house is
   the battery's own self-consumption, written as nothing; a discharge to the grid and the battery's maximum charge
   power (44002) are not mapped. A plant is taken only in `anti_feed` with RS485 control off (`adapters.MARSTEK`'s
   mode rules) and with the force mode at `standby` (`requires`: a force mode left standing would run the moment
-  RS485 control goes on). evcc #36110 saw the maximum powers reset to 800 W after its own stop until toggled in the
+  RS485 control goes on). A field report saw the maximum powers reset to 800 W after a stop until toggled in the
   app: the limit's read-back and the hand-back's settle check show such a change. The local API (`marstek_local_api`)
   and Marstek's own `marstek` have none of these entities: the status names this integration as the one needed
   (`hacs_roles`). A battery run by Omnibattery is not this recipe's: Omnibattery is the Modbus client itself (one
@@ -428,7 +447,9 @@ The entity keys, options and services below were checked against each integratio
   (`AutonomousImport`, from the research, unverified), counted only while the SoC is near 43018
   (`near_reserve_only`). A power set from outside under SpotNav's own force (the same kind, another power) is left
   standing, nothing written, and stopped by SpotNav only for the fuse (`executor`'s `altered`); after a restart a
-  hand-back waits for a reading of the force first (`_command_unread`). Remote Dispatch (44100) and SolisCloud's strategy are not read.
+  hand-back waits for a reading of the force first (`_command_unread`). Remote Dispatch's master (44100) on is
+  another controller's dispatch (the adapter's mode rule): SpotNav starts nothing and hands back. SolisCloud's
+  strategy is not read.
   **Phases** (owner decision 2026-11-26): a three-phase hybrid is counted as balanced, its grid charge and its
   discharge a third on each phase (`balanced_output`; a tester's S6-EH3P 15 kW put out the same on each phase within
   90 W while it covered a 4.7 kW house). Three-phase is read from the inverter itself, never from the model picked
@@ -469,7 +490,7 @@ The entity keys, options and services below were checked against each integratio
   Inverter Control, EMS Grid Protection (left as found; it only ever lowers a charge), the SoC limits, the I/O
   outputs. The others' switches and an active Predbat (whose Charge Start runs Predbat's logic and whose reserve hold
   writes 1042) are read by `adapters.KOSTAL`'s mode rules. Nothing in Kostal's interface description says whether the
-  battery registers are kept in flash; the integration and evcc say they are volatile and lapse with the timeout:
+  battery registers are kept in flash; the integration and a community template say they are volatile and lapse with the timeout:
   setpoints at `SETPOINT_WRITES_UNSTATED`.
 * **Fronius** (Gen24, Gen24 Plus, Tauro, Verto Plus with a BYD or Reserva battery), core `fronius` over Modbus TCP
   (SunSpec model 124; home-assistant/core `d33dfe3a`, 2026-11-23, in releases from 2026.11.0; `number.py`, `switch.py`,
@@ -482,11 +503,22 @@ The entity keys, options and services below were checked against each integratio
   grid charge the discharge limit at minus the rate's share of WChaMax, rounded down, 1 % at least (a minimum),
   with the charge limit at the same share as its cap (the research note: +p is what holds the total, so neither
   the sun nor the grid takes it above the rate). The rate is a share of the rating **as read** (`rating_read`): a learnt rating
-  (WChaMax unread) is no base, the charge then does not start (`rated_unknown`). No discharge to the grid: a
-  negative charge limit would be the first write of its kind and its sign is unconfirmed on a plant. The values
+  (WChaMax unread) is no base, the charge then does not start (`rated_unknown`). A **sale** is the grid charge
+  mirrored: the charge limit at minus the rate's share (core's docs: a forced discharge "at least" that fast, "more
+  if the house needs it and the discharge limit allows") with the discharge limit at the same share as its cap, so
+  the battery puts out the rate and no more, the house first and the rest exported; the rate is bounded each look by
+  the export side's fuse rule (`gate.export_discharge_cap_kw`). A negative charge limit is written by no other action
+  and its sign is documented by core but not yet seen on a plant: the sale has a hardware-test step of its own
+  (`sale_step`, `verify.MODE_SALE`) and only its pass opens it; a sale far over its rate fails that step by name
+  (`verify.CHARGE_OVER_CHECKED`: a misread WChaMax would force more than the rule allows). With Home Assistant down
+  it stands until the minimum reserve, or an hour with core's revert option on: an economic risk only, as Sungrow's.
+  A grid operator's export cap is the web UI's dynamic power reduction, which Home Assistant cannot read: should
+  Modbus outrank it in the DNO Editor, a forced discharge might pass it (core's docs warn so for the AC limit, which is
+  never written here), so the docs ask that dynamic power reduction outrank Modbus where such a cap exists. The values
   are written before the switches, a switch turned off before the other one comes on where it matters
-  (`peak_first` for the grid charge), and in a grid charge (both on, +p and -p) the limit that rises first
-  (`rising_first`): core refuses a pair of enabled limits
+  (`peak_first`: a grid charge's stop is the discharge limit's switch, a sale's the charge limit's), and in a grid
+  charge or a sale (both on, +p and -p) the limit that rises first (`rising_first`): core refuses a pair of enabled
+  limits
   whose sum is below 0 (`_refused_battery_limits`), and a found negative value is handed back as 100, no limit
   (`Role.restored_below`), so a momentary pair never sums below 0. The core writes the setpoint, writes the
   enable bit again where it was already on (the device takes a changed limit only so) and reads the model back at
@@ -511,19 +543,66 @@ The entity keys, options and services below were checked against each integratio
   108/109). `solarman` reads the register first and skips a write of the value it holds, writes it with FC16 and
   shows the value only once the logger acknowledged the write (`entity.py` `write`); the next poll shows the register.
   Nothing else is written with it (no companion registers, no cache). A **hold** is the discharge current at 0 (the
-  battery covers nothing; a sun surplus is still stored: evcc's `holddischarge` on the 3p template), a **discharge for
+  battery covers nothing; a sun surplus is still stored), a **discharge for
   the house** the charge current at 0. Both only lower a limit, so if Home Assistant stops the battery only covers
   less: no fuse cap is needed and nothing expires (`NO_EXPIRY`). The hand-back writes both back as found; a limit
   someone else changed meanwhile (the vendor app, Predbat, evcc) is given up and not written back over them.
-  **No grid charge and no sale.** There is no power setpoint and no dead-man on any route: a grid charge is the
-  owner's six time-of-use programmes (each slot's SoC, power and charge source), which would have to be rewritten
-  (evcc #34394, #36312), so it is not mapped. **Time of Use on** means the inverter runs its own programmes: the
-  battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work mode, the grid charge switch and
-  current, and the export and peak shaving settings are never written. **Writes**: every control is a settings
-  register, and the community fears flash wear (kellerza #706; no limit is stated anywhere), so writes are only on a
-  change of action, read back, and capped at `DEYE_SETTING_WRITES` a day, every write counted (`count_restores`: a
-  hand-back always runs, but counts, and a cap it spent refuses the next start). Live writes wait for a person's hardware
-  test on the plant's firmware (`hardware_test_first`).
+  **Grid charge and sale** have no power setpoint and no dead-man on any route: they are the inverter's six
+  time-of-use slots (each slot's start, power, SoC target and grid-charge bit), which repeat every day. They run
+  only through `deye_tou` (read 2026-12-03, `plans/research_integrations/deye_flash_2026-12-03.md`): with the
+  battery's opt-in and no setting of its own, SpotNav owns the whole table, writes it by block through `solarman`'s
+  register services within a day's register budget, keeps the weekday mask on for today and tomorrow only as the
+  dead-man, and hands the table back as found on every way out; only after the hardware test's `tou_mask` and
+  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). Held back to 3.1.0b2
+  (`deye_tou.DEYE_TOU_ENABLED` off): the limits alone run, as in 3.0.0. **Time of Use on** otherwise means the inverter
+  runs the owner's programmes: the battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work
+  mode and the grid charge switch are never written; max sell power only lowered while SpotNav sells. **Writes**:
+  every control is a settings register; flash wear is a common concern and no write limit is published, so the
+  limits are written only on a change of action, read back, and capped at `DEYE_SETTING_WRITES` a day. Live writes wait for a person's hardware test on the plant's firmware (`hardware_test_first`).
+* **Sungrow** SH hybrids (SH-RS 1p, SH-RT and SH-T 3p; `SUNGROW_CONTROL`; **never run on a device**), mkaiser's YAML
+  Modbus package `e2adb62` (`modbus_sungrow.yaml`, "Release date 2026-06-19", read 2026-11-23 and 2026-12-03;
+  `plans/research_integrations/sungrow_control_2026-11-23.md`, `plans/sungrow_control_build.md`). No integration:
+  `template` selects and numbers with fixed unique ids (`uid_<key>`, an `_inv_<n>` suffix in the multi-inverter
+  files), each writing its register with `modbus.write_register` and refreshing the holding register's sensor right
+  after, which is also its state: a register read-back. Select `uid_ems_mode` (13049: "Self-consumption mode
+  (default)" 0, "Forced mode" 2, "External EMS" 3, "VPP" 4), select `uid_battery_forced_charge_discharge` (13050:
+  "Stop (default)" 0xCC, "Forced charge" 0xAA, "Forced discharge" 0xBB), number
+  `uid_battery_forced_charge_discharge_power` (13051, W, 0 to the package's `sungrow_modbus_battery_max_power`
+  secret, step 100; one unsigned power for both directions) and number `uid_battery_max_discharge_power` (33047, W,
+  written as 0.01 kW, minimum 10 W). **Forced mode, no dead-man.** The protocol's only timeout is the External EMS
+  heartbeat (13079, 0-1000 s): in External EMS or VPP the inverter returns to self-consumption when it is not
+  refreshed. It is not used: whether 13050/13051 act in External EMS is not shown anywhere, the package has no
+  entity for 13079 (a write would need the person's hub name and device address, and nothing reads it back), and
+  the timeout's own semantics disagree between sources (the PDF's 20 s default against a 600 s reset). Forced mode
+  (2) has no timeout: a forced charge stands until the command changes, the battery is full or the SoC ceiling is
+  reached, so a grid charge always runs under the HA-down cap (`gate.grid_charge_cap_kw`), all of it on one phase:
+  how a three-phase SH-RT spreads a forced charge is not stated, one report saw one phase above 28 A at 9.6 kW, and
+  one saw the inverter's own import limit not curtail it (`import_limit` stays empty). A **hold** is the maximum
+  discharge power at its 10 W minimum (a limit safe to keep; the sun is still stored). A **grid charge** writes the
+  forced power at the rate (rounded down to 100 W; never above the number's own maximum, `charge_power_bound`), then
+  Forced mode, then Forced charge. A **discharge to the house** is the inverter's self-consumption, written as
+  nothing. A **sale** is the same with Forced discharge: the battery's own power (the house first, the rest exported
+  within the inverter's export limit), bounded each look by the export side's fuse rule
+  (`gate.export_discharge_cap_kw`). It too stands until changed: with Home Assistant down it goes on until the
+  battery's min SoC, an economic risk only (an export adds no import). Since the house step writes nothing, the sale
+  has a hardware-test step of its own (`sale_step`, `verify.MODE_SALE`), and only its pass opens it. The **hand-back** writes Stop first, while the
+  plant is still in Forced mode (a Stop written in self-consumption is accepted and ignored), then self-consumption,
+  then the forced power and the limit as found. The forced power is a `mode_limits` row: on a change of rate one that
+  falls is written before the command, one that rises after it, and in a hand-back it rises only once the command and
+  the mode read back. **Who else runs it.** A plant is taken only in self-consumption with the command at Stop
+  (`adapters.SUNGROW`'s mode rules, the selects and the raw registers behind them, since a select shows a value its
+  map does not know as its default), and nothing starts while the command reads otherwise (`requires`). Forced mode,
+  External EMS, VPP or a forced command read while SpotNav acts on nothing is another system's (an aggregator's VPP,
+  an outside EMS, a schedule): the battery is marked externally controlled at once (`foreign_states`) and never
+  written. One SpotNav changed under it is given up and handed back without writing over it. The inverter's own
+  time-of-use and forced-charge windows (33208-33219, iSolarCloud) run beside self-consumption and cannot be read
+  here. **Several inverters** (the multi-inverter files' `_inv_<n>`, or the single file beside one): each control is
+  found on the battery entity's own suffix, but the others would answer what SpotNav commands one of them, so nothing
+  starts (`ExecInputs.plants`, `several_plants`). **Unverified, for the hardware test**: the forced power in W (the
+  table says % of the BDC rating on some models: a charge far over the rate is handed back as `not_obeyed`), the
+  hold's limit in self-consumption, and that the plant keeps Forced mode and the command while they run (a revert
+  ends the step as `plant_reverted`, `verify.PLANT_REVERTS`). The modes and the power are setpoints the maker states
+  nothing about (500 a day); 33047 is a kept setting (96).
 * Enphase and brands without an adapter: **none**. (Enphase's controls in core are whole-mode switches or a reserve
   trick, see `battery_cycle_cost_and_modes_2026-11-13.md` part 3.)
 
@@ -546,7 +625,23 @@ from .adapters import (
 )
 from .adapters import FRONIUS, _fronius
 from .adapters import DEYE, _any_key
-from .adapters import SUNGROW, _package
+from .adapters import (
+    SUNGROW, SUNGROW_CHARGE, SUNGROW_DISCHARGE, SUNGROW_FORCED, SUNGROW_SELF_CONSUMPTION, SUNGROW_STOP, _package,
+)
+from .deye_tou import DEYE_TOU, DEYE_TOU_ENABLED
+from .adapters import EMALDO_LOCAL, _emaldo_local
+from .emaldo_table import CHARGE as EM_CHARGE
+from .emaldo_table import CLEAR as EM_CLEAR
+from .emaldo_table import COVER_DAILY as EM_COVER_DAILY
+from .emaldo_table import DRIVER as EM_DRIVER
+from .emaldo_table import HOLD as EM_HOLD
+from .emaldo_table import LEASE_S as EM_LEASE_S
+from .emaldo_table import OK as EM_OK
+from .emaldo_table import ON as EM_ON
+from .emaldo_table import RENEW_S as EM_RENEW_S
+from .emaldo_table import TAIL_COVERS as EM_TAIL_COVERS
+from .emaldo_table import TAIL_ZERO as EM_TAIL_ZERO
+from .emaldo_table import mirrored
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -569,13 +664,24 @@ SOC_DEPTH: Final = "<soc_depth>"
 _PCT_PREFIX: Final = "<pct_of_rated:"
 #: A charge ceiling one block ahead of the SoC now (`soc_ceiling`, `BrandControl.charge_block_s`).
 _CEILING_PREFIX: Final = "<soc_ceiling:"
+#: A current (A) for a power in kW (`amps_of`), from the battery's voltage (`BrandControl.battery_volts`).
+_AMPS_PREFIX: Final = "<amps_of:"
+#: The share of a power a current worked out from it carries (`amps_of`): the inverter's loss on the grid side (a few
+#: per cent) and the battery's voltage rising over a charge (some 5 %) both make the grid's power more than the
+#: current times the voltage read when it was set, so the current is set this much lower.
+AMPS_SHARE: Final = 0.9
+#: The least current written for a power (A): the step of the numbers it is written to.
+AMPS_MIN: Final = 0.1
+#: A battery voltage that can be one (V): a reading outside is no reading (an input with no pack reads 0 or less).
+BATTERY_VOLTS_RANGE: Final = (40.0, 1000.0)
 
 #: How long a brand's own watchdog runs (s) and when SpotNav renews it: a command SpotNav stops renewing (HA died)
 #: falls back by itself within this.
 WATCHDOG_S: Final = 1800
 WATCHDOG_RENEW_S: Final = 900
 
-RoleMethod = Literal["number", "select", "switch", "button", "service", "sensor"]
+#: `publish`: a value sent as an MQTT message (`mqtt.publish`) that the HA side builds (`emaldo_mqtt.Mirror.publish_data`).
+RoleMethod = Literal["number", "select", "switch", "button", "service", "sensor", "publish"]
 #: What a role is, for how often it may be written in a day (`BrandControl.write_caps`): a `setting` (a limit, a mode,
 #: a switch: possibly stored in flash) or a `setpoint` made for continuous outside control.
 WriteClass = Literal["setting", "setpoint"]
@@ -659,6 +765,10 @@ class Expiry:
     #: the device's own fallback can be timed. Only a person's hardware test writes them (`gate.deadman_testable`,
     #: the verification's mode `expiry`). Empty: SpotNav cannot make the silence itself.
     silence: tuple[tuple[str, Native], ...] = ()
+    #: Readings of the recipe's roles that must hold when the hardware test's dead-man step sees the documented
+    #: fallback (`(role, allowed readings)`): the device's own sign that the command ended cleanly (an Emaldo box ran
+    #: its lease's neutral tail at 0 W and the battery is still). Missing for a few looks: the step fails.
+    fallback_confirm: tuple[tuple[str, frozenset[str]], ...] = ()
 
     def __post_init__(self) -> None:
         if self.silence and (self.kind != "device_deadman" or self.renewer != "integration"):
@@ -684,7 +794,11 @@ class Expiry:
             and self.window_s <= WATCHDOG_RENEW_S
         ):
             raise ValueError("a window shorter than the shared renewal needs its own renew_s")
-        if any(role not in self.renewed_roles for role, _value in self.fallback_values):
+        if any(role not in self.renewed_roles for role, _value in self.fallback_values) and not (
+            self.kind == "device_deadman" and self.renewer == "integration"
+        ):
+            # A dead-man the integration renews may name the value its own fallback leaves (FoxESS's Feed-in First
+            # after a Force Discharge): read so, the command lapsed, it is no other system's.
             raise ValueError("a documented fallback value is for a renewed role")
         if not self.measured_phases <= {"L1", "L2", "L3"} or (self.measured_phases and self.evidence != "measured"):
             raise ValueError("measured_phases names L1, L2 or L3, and only for a measured expiry")
@@ -777,6 +891,12 @@ class Role:
     #: none. Found so, it is handed back exactly (never moved into a range), a read below it is no value at all
     #: (`executor._restore_value`), and the diagnostics name it (`export_table`).
     no_limit: Native | None = None
+    #: A number SpotNav lowers for an action but never raises above the value found (FoxESS's max charge current: the
+    #: current of the rate, never more than the owner's own limit). `False`: the action's value as it is.
+    at_most_found: bool = False
+    #: The role is read from a mirror of MQTT topics the entity does not show (`emaldo_table.mirrored`, keyed by the
+    #: entity and this name), never from the entity's own state: an Emaldo box's published table, role and clock.
+    mirror: str | None = None
 
     def __post_init__(self) -> None:
         if (self.readback == "answer") != (self.answer is not None):
@@ -1150,6 +1270,9 @@ class BrandControl:
     #: it is larger.
     fixed_charge_kw: float = 0.0
     fixed_unit_kwh: float = 13.5
+    #: The fixed rate is the plant's own charge limit as read (`facts.inverter_charge_kw`: an Emaldo box's whole-bank
+    #: `charge_limit_w`), not a figure per unit: unread or not above 0, every grid charge is refused (infinite).
+    fixed_rate_read: bool = False
     #: Roles that exist only in a custom integration: not found, the status says `needs_hacs_integration` (GoodWe's
     #: eco power and SoC numbers are the HACS fork's, not core's).
     hacs_roles: tuple[str, ...] = ()
@@ -1236,6 +1359,26 @@ class BrandControl:
     #: it (a hand-back, a fuse's too, always runs), but a cap spent by them refuses the next start. For settings whose
     #: every write is a register write nobody states the wear of (Deye's current limits). `False`: not counted.
     count_restores: bool = False
+    #: Mode-rule labels and the states that only a command left standing can show, read while SpotNav acts on
+    #: nothing: another system runs the battery, marked externally controlled at once (`outside_control`'s
+    #: `foreign_command`), as a recipe with a `command_role` marks its own command states. For a plant whose modes are
+    #: commands that stand until changed and that SpotNav never leaves standing (Sungrow's Forced mode, an
+    #: aggregator's VPP mode). Empty: only the `command_role` rule.
+    foreign_states: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    #: The battery's voltage per battery input, as sensor roles (read, never written): for a value in amps worked out
+    #: from a power (`amps_of`). Each inner tuple is one input's roles; the highest voltage any of them reads counts,
+    #: and the number of inputs that read one divides the current (a limit that may act per input, FoxESS H3-Pro's
+    #: two packs, never adds up to more than the power). Empty: no such value.
+    battery_volts: tuple[tuple[str, ...], ...] = ()
+    #: Per action, optional roles it cannot run without (`(role, reason)`): a plant whose integration does not make
+    #: the role (FoxESS's H1 LAN without a work mode, an EVO without remote control) never starts the action, named
+    #: by the reason. Other actions run as before. Empty: none.
+    action_needs: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
+    #: The sale is a command of its own that the discharge to the house never writes (Sungrow: Forced discharge, where
+    #: the house is the inverter's self-consumption): the hardware test and the routine run it in a step of its own
+    #: (`verify.MODE_SALE`, a short small sale), and only that step's pass opens the sale (`gate.allowed_actions`'s
+    #: `export_needs_sale`), never `discharge_house`'s. `False`: the sale opens on `discharge_house` as before.
+    sale_step: bool = False
     #: On a phased control (`with_phases(True)`), the control it was made from, which `with_phases(False)` gives back:
     #: the recipe it was called on with all its fields, not the registry's by brand. `None` on an unphased control.
     unphased: BrandControl | None = field(default=None, compare=False, repr=False)
@@ -1395,13 +1538,15 @@ class BrandControl:
         self, action: str, rate_kw: float, watchdog_s: int = WATCHDOG_S, phases: Phases | None = None, *,
         house_kw: float | None = None, behind_kw: Phases | None = None, soc_pct: float | None = None,
         rated_kw: float | None = None, absent: frozenset[str] = frozenset(), capacity_kwh: float | None = None,
+        volts: float | None = None, inputs: int = 1,
     ) -> dict[str, Native]:
         """Every restored role's wanted value for the action (`SNAPSHOT` where the action leaves it). `phases`: a
         grid charge per phase on a phased control (kW on L1, L2, L3, negative for a discharge), instead of the
         brand's own charge at `rate_kw`; `behind_kw`: the load behind each phase's point, for a `grid` target.
         `house_kw`: the house's net load now, for an action the brand runs by the grid's power (`house_states`).
         `soc_pct`, `rated_kw` and `capacity_kwh` fill in what depends on the plant (`SOC_FLOOR`, `SOC_DEPTH`,
-        `pct_of_rated`, `soc_ceiling`); `absent` are optional roles the plant does not have."""
+        `pct_of_rated`, `soc_ceiling`), `volts` and `inputs` a current (`amps_of`, `battery_volts`); `absent` are
+        optional roles the plant does not have."""
         wanted: dict[str, Native] = {role.name: SNAPSHOT for role in self.roles if role.restored}
         if action != ACTION_SELF_CONSUME:
             spec = self.phase_control
@@ -1413,7 +1558,8 @@ class BrandControl:
                 wants = self.states[action](rate_kw, watchdog_s)
             for want in wants:
                 wanted[want.role] = _resolve(
-                    want.value, soc_pct, rated_kw, self.soc_floor_margin_pct, capacity_kwh, self.charge_block_s
+                    want.value, soc_pct, rated_kw, self.soc_floor_margin_pct, capacity_kwh, self.charge_block_s,
+                    volts, inputs,
                 )
         for name in absent:
             wanted.pop(name, None)
@@ -1429,6 +1575,8 @@ class BrandControl:
                 return "rated_unknown"
             if isinstance(value, str) and value.startswith(_CEILING_PREFIX):
                 return "size_unknown"
+            if isinstance(value, str) and value.startswith(_AMPS_PREFIX):
+                return "voltage_unknown"
         return None
 
     def optional_names(self) -> frozenset[str]:
@@ -1450,6 +1598,36 @@ def pct_of_rated(kw: float) -> str:
     return f"{_PCT_PREFIX}{kw!r}>"
 
 
+def amps_of(kw: float) -> str:
+    """A current (A) for a power in kW, for a limit in amps that bounds the power (FoxESS's max charge current):
+    resolved by `BrandControl.wanted` with the battery's voltage and its inputs as `AMPS_SHARE` of the power over the
+    voltage, per input, rounded down to 0.1 A and at least `AMPS_MIN`."""
+    return f"{_AMPS_PREFIX}{kw!r}>"
+
+
+def battery_volts(control: BrandControl, reads: Mapping[str, Any]) -> tuple[float | None, int]:
+    """The battery's highest voltage its `battery_volts` roles read now (V, `None` when none reads one in
+    `BATTERY_VOLTS_RANGE`) and how many of its inputs read one (at least 1). `reads`: role reads by name, each with a
+    `found` flag and a `state`."""
+    best: float | None = None
+    inputs = 0
+    for group in control.battery_volts:
+        seen = False
+        for name in group:
+            read = reads.get(name)
+            if read is None or not getattr(read, "found", False):
+                continue
+            try:
+                value = float(getattr(read, "state", None) or "nan")
+            except ValueError:
+                continue
+            if math.isfinite(value) and BATTERY_VOLTS_RANGE[0] <= value <= BATTERY_VOLTS_RANGE[1]:
+                seen = True
+                best = value if best is None else max(best, value)
+        inputs += seen
+    return best, max(inputs, 1)
+
+
 def soc_ceiling(kw: float) -> str:
     """A SoC ceiling (%) for a charge at `kw`: what the battery reaches in one block (`BrandControl.charge_block_s`)
     at that rate from the SoC now, rounded up, at most 100; resolved by `BrandControl.wanted` with the SoC and the
@@ -1459,10 +1637,20 @@ def soc_ceiling(kw: float) -> str:
 
 def _resolve(
     value: Native, soc_pct: float | None, rated_kw: float | None, margin_pct: float = 0.0,
-    capacity_kwh: float | None = None, block_s: float | None = None,
+    capacity_kwh: float | None = None, block_s: float | None = None, volts: float | None = None, inputs: int = 1,
 ) -> Native:
     """A value that depends on the plant, filled in; itself when the reading it needs is missing. A floor at the SoC
-    is rounded down and kept `margin_pct` below it (never above the SoC); a ceiling is one block ahead of it."""
+    is rounded down and kept `margin_pct` below it (never above the SoC); a ceiling is one block ahead of it; a current
+    is the power's share over the voltage, split over the inputs (`amps_of`)."""
+    if isinstance(value, str) and value.startswith(_AMPS_PREFIX):
+        if (
+            volts is None or isinstance(volts, bool) or not math.isfinite(volts)
+            or not BATTERY_VOLTS_RANGE[0] <= volts <= BATTERY_VOLTS_RANGE[1]
+        ):
+            return value
+        kw = max(float(value[len(_AMPS_PREFIX):-1]), 0.0)
+        amps = kw * 1000.0 * AMPS_SHARE / volts / max(int(inputs), 1)
+        return round(max(math.floor(amps * 10.0 + 1e-9) / 10.0, AMPS_MIN), 1)
     if isinstance(value, str) and value.startswith(_CEILING_PREFIX):
         if (
             soc_pct is None or not math.isfinite(soc_pct) or capacity_kwh is None or not math.isfinite(capacity_kwh)
@@ -1492,9 +1680,14 @@ def fixed_rate_kw(control: BrandControl, facts: Any) -> float | None:
     """The rate a plant charges at when the recipe cannot set it (`BrandControl.fixed_charge`), in kW: the larger of
     its own rating (`facts.max_charge_kw`) and the recipe's figure per unit of battery size. Infinite while the
     battery's size is not read (the number of units is then unknown: two Powerwalls are not checked as one), so every
-    such charge is refused. `None` for a control that sets its rate."""
+    such charge is refused. `None` for a control that sets its rate. A recipe whose rate is read from the plant
+    (`BrandControl.fixed_rate_read`) takes that reading alone, infinite while it reads none."""
     if not control.fixed_charge:
         return None
+    if control.fixed_rate_read:
+        limit = getattr(facts, "inverter_charge_kw", None)
+        usable = isinstance(limit, (int, float)) and not isinstance(limit, bool) and math.isfinite(limit)
+        return float(limit) if usable and limit > 0 else math.inf  # type: ignore[operator, arg-type]
     capacity = getattr(facts, "capacity_kwh", None)
     if not isinstance(capacity, (int, float)) or isinstance(capacity, bool) or not math.isfinite(capacity) or capacity <= 0:
         return math.inf
@@ -1535,13 +1728,18 @@ def reading(role: Role, state: str | None) -> str | None:
     return state
 
 
-def answered(role: Role, state: str | None, attributes: Mapping[str, Any] | None) -> str | None:
+def answered(
+    role: Role, state: str | None, attributes: Mapping[str, Any] | None, entity_id: str | None = None
+) -> str | None:
     """The state a role is read by (before `reading`). For a role whose state shows the last request whoever sent it
     and whose device answers each request in the attributes (`Role.answer`), the state counts only once the device
     took that request: while the answer is awaited, and after a refusal, the read is `unavailable`, no evidence, so a
     write is never confirmed by its own request (the ledger waits, then retries or hands back) and a refused one is
     never someone else's change. Without a transaction in the attributes (no request seen since the integration
-    started; a restart does not restore the attributes) the state is read as it is."""
+    started; a restart does not restore the attributes) the state is read as it is. A mirrored role (`Role.mirror`) is
+    read from the mirror by its entity, never from the state."""
+    if role.mirror is not None:
+        return mirrored(entity_id, role.mirror)
     if (
         role.follows_max is not None and attributes and attributes.get(role.follows_max) is True
         and state is not None and state.strip().lower() not in _NO_READING
@@ -2410,22 +2608,142 @@ FERROAMP_CONTROL: Final = BrandControl(
     note="Untested. A request stays until another one or `auto`; one request at a time, a second is nak'd.",
 )
 
-# --- FoxESS (limits only; see the module) --------------------------------------------------------------------------
+# --- FoxESS (see the module) ---------------------------------------------------------------------------------------
 
-# The battery's own current limits (A, holding registers written at once; read back as polled). Restored as found.
-_FX_DISCHARGE = Role("discharge_current", "number", _key("max_discharge_current", "number"), step=0.1)
-_FX_CHARGE = Role("charge_current", "number", _key("max_charge_current", "number"), step=0.1)
+#: Held back to 3.1.0b2: the grid charge in Back-up and the sale through Force Discharge (`FOXESS_FORCE_CONTROL`) are
+#: unreachable while this is `False`; FoxESS runs `FOXESS_LIMITS_CONTROL`, the 3.0.0 recipe (limits only, revision 1).
+FOXESS_FORCE_ENABLED: Final = False
 
-FOXESS_CONTROL: Final = BrandControl(
+#: The work mode select's options SpotNav writes (`foxess_modbus`'s `work_mode`): the owner's mode it takes the plant
+#: in and hands it back to, the mode a grid charge runs in (a plain register write, read back as polled), and the
+#: integration's remote control option a sale runs in (its manager renews it; the select shows it from the manager).
+FOXESS_SELF_USE: Final = "Self Use"
+FOXESS_BACK_UP: Final = "Back-up"
+FOXESS_FORCE_DISCHARGE: Final = "Force Discharge"
+#: The fallback the integration writes before it enables remote control for a discharge (`_update_discharge`): the
+#: work mode the inverter runs in once the remote control's own timeout passed with nothing renewing it.
+FOXESS_FEED_IN_FIRST: Final = "Feed-in First"
+#: The integration's remote-control timeout is 2 x its poll rate (10 s by default, 15 s over a W610 TCP link; the
+#: poll rate is the person's to set): the window stated here only bounds how long a hand-back after a restart waits for
+#: the work mode to read (`executor._command_unread`). Never measured, never lifting a cap (an integration's renewal).
+FOXESS_RC_WINDOW_S: Final = 120.0
+
+# The work mode select (41000 on H1, KH and H3; 49203 on H3-Pro, H3-Smart, 1K5 and EVO). Its "Force ..." options are
+# the integration's manager's, shown from the manager and not from the register: Home Assistant's echo. The others are
+# the register, written at once and read back as polled; a value the inverter refused shows again at a later poll,
+# so a hand-back is watched for a minute. Absent on the H1 LAN (no work mode): hold and house run without it.
+_FX_MODE = Role(
+    "work_mode", "select", _key("work_mode", "select"), readback="echo", settle_s=60.0, optional=True,
+)
+# The battery's own current limits (A, holding registers written at once; read back as polled). Restored as found; a
+# grid charge's or a sale's current never above the owner's own (`at_most_found`).
+_FX_DISCHARGE = Role(
+    "discharge_current", "number", _key("max_discharge_current", "number"), step=0.1, settle_s=60.0,
+    at_most_found=True,
+)
+_FX_CHARGE = Role(
+    "charge_current", "number", _key("max_charge_current", "number"), step=0.1, settle_s=60.0, at_most_found=True,
+)
+# The integration's Force Discharge power (kW, kept by the integration and sent by its manager at each poll while the
+# work mode is Force Discharge; never written to the inverter by itself). Found exactly where the integration has
+# remote control (not on EVO, Kuara H3, AIO-H3): the sale's family test (`action_needs`).
+_FX_SALE_POWER = Role(
+    "discharge_power", "number", _key("force_discharge_power", "number"), step=0.001, readback="echo",
+    write_class="setpoint", optional=True,
+)
+# The battery's voltage per input (read only, for the currents worked out from a power): the inverter's own reading on
+# H1 and KH (`invbatvolt`), the BMS's on H3 (`batvolt`), each input's on H3-Pro, H3-Smart and 1K5.
+_FX_VOLTS = Role("volts", "sensor", _key("invbatvolt"), restored=False, optional=True)
+_FX_VOLTS_BMS = Role("volts_bms", "sensor", _key("batvolt"), restored=False, optional=True)
+_FX_VOLTS_1 = Role("volts_1", "sensor", _key("invbatvolt_1"), restored=False, optional=True)
+_FX_VOLTS_2 = Role("volts_2", "sensor", _key("invbatvolt_2"), restored=False, optional=True)
+#: What a grid charge and a sale need found beside the currents (`BrandControl.action_needs`).
+_FX_NEEDS: Final = (("work_mode", "work_mode_missing"), ("discharge_power", "no_remote_control"))
+
+
+def _fx_charge(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+    """A grid charge: the max charge current to the current of the rate, then the work mode Back-up (it charges from
+    the grid at that current, and stays so if Home Assistant stops)."""
+    return Want("charge_current", amps_of(rate_kw)), Want("work_mode", FOXESS_BACK_UP)
+
+
+def _fx_sale(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+    """A sale: the max discharge current to the current of the rate and the Force Discharge power to the rate, then
+    the work mode Force Discharge (the integration's remote control; its fallback Feed-in First)."""
+    return (
+        Want("discharge_current", amps_of(rate_kw)), Want("discharge_power", round(max(rate_kw, 0.0), 3)),
+        Want("work_mode", FOXESS_FORCE_DISCHARGE),
+    )
+
+
+FOXESS_FORCE_CONTROL: Final = BrandControl(
     brand="foxess",
     adapter=FOXESS,
-    roles=(_FX_DISCHARGE, _FX_CHARGE),
+    roles=(_FX_MODE, _FX_DISCHARGE, _FX_CHARGE, _FX_SALE_POWER, _FX_VOLTS, _FX_VOLTS_BMS, _FX_VOLTS_1, _FX_VOLTS_2),
     states={
         # The battery covers nothing; a sun surplus is still stored (not an idle hold).
         ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
         # It covers the house and stores nothing (a sun surplus is exported).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
-        # No grid charge and no sale: the integration's remote control falls back to Back-up (see the module).
+        ACTION_GRID_CHARGE: _fx_charge,
+        ACTION_EXPORT_DISCHARGE: _fx_sale,
+    },
+    # Currents first (one that falls is written before the mode, `mode_limits`), the sale's power, the mode last.
+    # Back: the mode first (Self Use), then the power and the currents; a current that rises waits until the mode
+    # reads back (`executor._limit_waits`), so Back-up never runs on a raised current, also when the mode's write is
+    # lost.
+    enter_order=("charge_current", "discharge_current", "discharge_power", "work_mode"),
+    restore_order=("work_mode", "discharge_power", "discharge_current", "charge_current"),
+    mode_limits=("charge_current", "discharge_current"),
+    # A hold's peak cover gives the discharge current back; a charge's and a sale's stop is the mode.
+    peak_first={
+        ACTION_HOLD: ("discharge_current",), ACTION_GRID_CHARGE: ("work_mode",),
+        ACTION_EXPORT_DISCHARGE: ("work_mode",),
+    },
+    # The work mode holds the whole command: a plant in Back-up or Force Discharge while SpotNav runs nothing is
+    # another system's (`own_states`, `runtime._foreign_command`); a mode set during SpotNav's own command that is none
+    # of its values is given up at once with the currents (never fought).
+    command_role="work_mode",
+    own_states={"work mode": frozenset({FOXESS_BACK_UP, FOXESS_FORCE_DISCHARGE})},
+    action_needs={ACTION_GRID_CHARGE: _FX_NEEDS, ACTION_EXPORT_DISCHARGE: _FX_NEEDS},
+    battery_volts=(("volts", "volts_bms", "volts_1"), ("volts_2",)),
+    # The sale's remote control is renewed by the integration at each poll and dropped by the inverter 2 x the poll
+    # rate after the last, into the fallback the integration wrote first: Feed-in First, read as the sale lapsing.
+    expiry=Expiry(
+        "device_deadman", "integration", FOXESS_RC_WINDOW_S, integration="foxess_modbus",
+        note="remote control timeout 2 x the poll rate, renewed by foxess_modbus each poll; fallback Feed-in First",
+        fallback_values=(("work_mode", FOXESS_FEED_IN_FIRST),),
+    ),
+    # A grid charge in Back-up stays until written: no expiry, under the HA-down cap as Sigenergy's.
+    expiry_by_action={ACTION_GRID_CHARGE: NO_EXPIRY},
+    # Its own sale step opens the sale (Force Discharge is a command the house step never writes).
+    sale_step=True,
+    test_total_s=900.0,
+    # Nobody states how an H3 spreads a charge over its phases: all on one (the default).
+    grid_charge_phases=1,
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    hardware_test_first=True,
+    recipe_rev=2,
+    note="Hold and house by the battery's current limits in Self Use; grid charge in Back-up with the max charge"
+    " current at the rate (what stays if Home Assistant stops); sale by the integration's Force Discharge with the"
+    " max discharge current at the rate. Never run on a device; writes only after a passed hardware test.",
+)
+
+# The 3.0.0 recipe, run while the force is held back (`FOXESS_FORCE_ENABLED`): the battery's own current limits (A,
+# holding registers written at once; read back as polled), restored as found.
+_FX_DISCHARGE_LIMIT = Role("discharge_current", "number", _key("max_discharge_current", "number"), step=0.1)
+_FX_CHARGE_LIMIT = Role("charge_current", "number", _key("max_charge_current", "number"), step=0.1)
+
+FOXESS_LIMITS_CONTROL: Final = BrandControl(
+    brand="foxess",
+    adapter=FOXESS,
+    roles=(_FX_DISCHARGE_LIMIT, _FX_CHARGE_LIMIT),
+    states={
+        # The battery covers nothing; a sun surplus is still stored (not an idle hold).
+        ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
+        # It covers the house and stores nothing (a sun surplus is exported).
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
+        # No grid charge and no sale while the force is held back (`FOXESS_FORCE_ENABLED`).
     },
     enter_order=("discharge_current", "charge_current"),
     restore_order=("discharge_current", "charge_current"),
@@ -2437,6 +2755,8 @@ FOXESS_CONTROL: Final = BrandControl(
     " house without storing. No grid charge or sale yet. Never run on a device; writes only after a passed hardware"
     " test.",
 )
+#: The FoxESS recipe this release runs (see `FOXESS_FORCE_ENABLED`).
+FOXESS_CONTROL: Final = FOXESS_FORCE_CONTROL if FOXESS_FORCE_ENABLED else FOXESS_LIMITS_CONTROL
 
 # --- EcoFlow PowerOcean (see the module) ---------------------------------------------------------------------------
 
@@ -2817,7 +3137,7 @@ KOSTAL_CONTROL: Final = BrandControl(
     peak_first={ACTION_HOLD: ("block_discharge",), ACTION_GRID_CHARGE: ("charge_start",)},
     # The inverter's own timeout, renewed by the integration's loops (not by SpotNav): it ends a command when Home
     # Assistant stops, never when SpotNav alone stalls, so it never lifts a cap (`gate.expiry_lifts`). Stated by the
-    # integration, evcc and owners; no write of SpotNav's stops the loops and leaves the command standing (turning a
+    # integration, community templates and owners; no write of SpotNav's stops the loops and leaves the command standing (turning a
     # switch off writes the stop at once), so it has no silence and is not timed by the hardware test.
     expiry=Expiry(
         "device_deadman", "integration", KOSTAL_TIMEOUT_S, integration="kostal_modbus_control",
@@ -2834,7 +3154,7 @@ KOSTAL_CONTROL: Final = BrandControl(
     hold_grid_guard=True,
     hacs_roles=("management_mode", "block_discharge", "charge_rate", "charge_start"),
     hacs_repo="mbuhansen/kostal_plenticore_battery_control",
-    # Kostal's interface description says nothing of flash; the integration and evcc call the registers volatile.
+    # Kostal's interface description says nothing of flash; the integration and community templates call the registers volatile.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     charge_power_bound="charge_rate",
     charge_power_bound_exclusive=True,
@@ -2893,6 +3213,20 @@ def _fr_charge(rate_kw: float, watchdog_s: int) -> tuple[Want, ...]:
     )
 
 
+def _fr_sale(rate_kw: float, watchdog_s: int) -> tuple[Want, ...]:
+    """The charge limit at minus the rate's share of WChaMax: a forced discharge at least that fast (core's docs:
+    "more if the house needs it and the discharge limit allows"); and the discharge limit at the same share: at most
+    that fast, so the battery never puts out more than the rate the export side's fuse rule gave
+    (`gate.export_discharge_cap_kw`), whatever the house. The grid charge mirrored: the pair sums to 0, which core
+    accepts. A rate of nothing is a hold."""
+    if rate_kw <= 0:
+        return _fr_hold(rate_kw, watchdog_s)
+    return (
+        Want("charge_limit", pct_of_rated(-rate_kw)), Want("charge_limit_on", True),
+        Want("discharge_limit", pct_of_rated(rate_kw)), Want("discharge_limit_on", True),
+    )
+
+
 FRONIUS_CONTROL: Final = BrandControl(
     brand="fronius",
     adapter=FRONIUS,
@@ -2903,7 +3237,9 @@ FRONIUS_CONTROL: Final = BrandControl(
         ACTION_GRID_CHARGE: _fr_charge,
         # It covers the house and stores nothing (a sun surplus is exported).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_limit", 0.0), Want("charge_limit_on", True)),
-        # No sale yet: a negative charge limit has not been seen on a plant (see the module).
+        # A sale: the charge limit below 0 (a forced discharge at the rate's share) with the discharge limit at the
+        # same share as its cap; opened only by its own hardware-test step (`sale_step`, see the module).
+        ACTION_EXPORT_DISCHARGE: _fr_sale,
     },
     # The values first (a value written while its switch is off does nothing), the charge limit's switch before the
     # discharge limit's: from a discharge to the house into a hold or a charge it goes off before the other comes on.
@@ -2912,14 +3248,19 @@ FRONIUS_CONTROL: Final = BrandControl(
     restore_order=("discharge_limit_on", "charge_limit_on", "discharge_limit", "charge_limit"),
     # SpotNav's own limits are not someone else's while they run (the adapter's mode rules read the two switches).
     own_states={"charge limit": frozenset({"on"}), "discharge limit": frozenset({"on"})},
-    # A limit in force when SpotNav would start is another controller's (evcc, a script, a person).
+    # A limit in force when SpotNav would start is another controller's (a script, a person, another energy manager).
     requires=(
         ("charge_limit_on", frozenset({"off"}), "charge_limit_in_force"),
         ("discharge_limit_on", frozenset({"off"}), "discharge_limit_in_force"),
     ),
     action_requires=((ACTION_GRID_CHARGE, "grid_charging", frozenset({"off"}), "grid_charging_off"),),
     # A hold's peak cover and a charge's stop: the discharge limit's switch off, the battery covers the house again.
-    peak_first={ACTION_HOLD: ("discharge_limit_on",), ACTION_GRID_CHARGE: ("discharge_limit_on",)},
+    # A sale's stop: the charge limit's switch off, the forced discharge ends at once (its cap stays until the next
+    # write), so a change from a sale to a charge never forces both ways on the way.
+    peak_first={
+        ACTION_HOLD: ("discharge_limit_on",), ACTION_GRID_CHARGE: ("discharge_limit_on",),
+        ACTION_EXPORT_DISCHARGE: ("charge_limit_on",),
+    },
     # The inverter's revert timer, written and renewed by core only with its option on: a dead-man the integration
     # keeps alive (never SpotNav, so a stalled SpotNav's limit stands while Home Assistant runs), never lifting a cap.
     expiry=Expiry(
@@ -2932,17 +3273,23 @@ FRONIUS_CONTROL: Final = BrandControl(
     grid_charge_phases=1,
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     rating_read=True,
-    # A grid charge holds both limits on at +p and -p: a change of rate writes the one that rises first, so the pair
-    # never sums below 0 on the way (core refuses that pair).
+    # A grid charge (+p and -p) and a sale (-p and +p) hold both limits on: a change of rate writes the one that
+    # rises first, so the pair never sums below 0 on the way (core refuses that pair).
     rising_first=("charge_limit", "discharge_limit"),
     hardware_test_first=True,
+    # The sale's own step in the test (the house step never writes a negative charge limit), and the time it adds:
+    # five steps, each after the executor's re-arm.
+    sale_step=True,
+    test_total_s=900.0,
     # 2: in a hand-back for the fuse the charge limit is raised only once the write that stops the charge has read
-    # back, a look after it at the soonest (2026-11-29).
-    recipe_rev=2,
+    # back, a look after it at the soonest (2026-11-29). 3: the sale, with its own hardware-test step (2026-12-03).
+    recipe_rev=3,
     note="Modbus limits through core fronius (HA 2026.11 or later). Hold: the discharge limit at 0; grid charge: the"
-    " discharge limit below 0 (a forced charge at the rate's share of WChaMax); house: the charge limit at 0. No"
-    " sale. Core's revert option is the only dead-man and never lifts a cap. Never run on a device; writes only"
-    " after a passed hardware test.",
+    " discharge limit below 0 (a forced charge at the rate's share of WChaMax) with the charge limit as its cap;"
+    " house: the charge limit at 0; sale: the charge limit below 0 (a forced discharge at the rate's share) with"
+    " the discharge limit as its cap, within the export side's fuse rule, opened only by its own hardware-test step."
+    " Core's revert option is the only dead-man and never lifts a cap. Never run on a device; writes only after a"
+    " passed hardware test.",
 )
 
 # --- Deye / Sunsynk / Sol-Ark (limits only; see the module) --------------------------------------------------------
@@ -2963,8 +3310,8 @@ _DY_CHARGE = Role(
     step=1.0,
 )
 #: Register writes a day, every one counted (restores and peak covers too, `BrandControl.count_restores`): half a
-#: setting's, as both limits are inverter settings that nobody says are kept out of flash, and the community worries
-#: about wear (kellerza #706).
+#: setting's, as both limits are inverter settings that nobody says are kept out of flash; flash wear is a common
+#: concern and no write limit is published.
 DEYE_SETTING_WRITES: Final = 48
 
 DEYE_CONTROL: Final = BrandControl(
@@ -2972,11 +3319,12 @@ DEYE_CONTROL: Final = BrandControl(
     adapter=DEYE,
     roles=(_DY_DISCHARGE, _DY_CHARGE),
     states={
-        # The battery covers nothing; a sun surplus is still stored (evcc's `holddischarge`; not an idle hold).
+        # The battery covers nothing; a sun surplus is still stored (not an idle hold).
         ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
         # It covers the house and stores nothing (a sun surplus is exported, or curtailed in a zero-export work mode).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
-        # No grid charge and no sale: only by rewriting the owner's time-of-use programmes (see the module).
+        # No grid charge and no sale here: those are the time-of-use table's (`deye_tou`, `RECIPE_EXTRAS`), only once
+        # the hardware test's time-of-use steps passed.
     },
     enter_order=("discharge_current", "charge_current"),
     restore_order=("discharge_current", "charge_current"),
@@ -2989,10 +3337,245 @@ DEYE_CONTROL: Final = BrandControl(
     # Every register write counts against the 48, the hand-backs too (they always run; the next start waits).
     count_restores=True,
     hardware_test_first=True,
-    note="Limits only: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
-    " house without storing, only while Time of Use is off. No grid charge or sale. Never run on a device; writes"
-    " only after a passed hardware test.",
+    # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits; 3: a sale slot's sell
+    # flag where the hardware test's sale step needed it. Held back to 3.1.0b2 (`DEYE_TOU_ENABLED`): 1, the limits
+    # alone, as in 3.0.0.
+    recipe_rev=3 if DEYE_TOU_ENABLED else 1,
+    note=(
+        "Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
+        " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
+        " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"
+        " passed. Never run on a device; writes only after a passed hardware test."
+    ) if DEYE_TOU_ENABLED else (
+        "Limits only: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
+        " house without storing, only while Time of Use is off. No grid charge or sale. Never run on a device; writes"
+        " only after a passed hardware test."
+    ),
 )
+
+# --- Sungrow SH hybrids (mkaiser's YAML Modbus package, see the module) --------------------------------------------
+
+#: What the hold writes to the maximum discharge power (W): the least the package's number takes (its `min`, the
+#: register's 0.01 kW unit). 0 is refused by the number; 10 W is the battery covering next to nothing.
+SUNGROW_HOLD_W: Final = 10.0
+#: The EMS mode's states another system leaves standing: SpotNav never leaves Forced mode behind, and External EMS
+#: and VPP are an outside EMS's or an aggregator's (each reverts to self-consumption only once their heartbeat stops).
+SUNGROW_FOREIGN_MODES: Final = frozenset({SUNGROW_FORCED, "External EMS", "VPP"})
+SUNGROW_FOREIGN_COMMANDS: Final = frozenset({SUNGROW_CHARGE, SUNGROW_DISCHARGE})
+
+# 13049, the EMS mode (template select; its state is the holding register's sensor, refreshed right after the write).
+_SG_MODE = Role("ems_mode", "select", _package("uid_ems_mode", "select"), write_class="setpoint")
+# 13050, the forced command: acts only in Forced mode, and a Stop written in self-consumption is ignored.
+_SG_COMMAND = Role(
+    "forced_command", "select", _package("uid_battery_forced_charge_discharge", "select"), write_class="setpoint"
+)
+# 13051, the forced power (W, one unsigned power for both directions, 0 up to the package's battery maximum, step
+# 100 in the number; the inverter keeps 10 W steps). Restored as found: someone's own Forced mode would run at it.
+_SG_POWER = Role(
+    "forced_power", "number", _package("uid_battery_forced_charge_discharge_power", "number"), scale=1000.0,
+    step=100.0, write_class="setpoint",
+)
+# 33047, the battery's maximum discharge power (W; the register in 0.01 kW, minimum 10 W): a setting the inverter
+# keeps (a firmware update has reset it), restored as found. Read to the 10 W so a reset to 100 W is not the hold.
+_SG_MAX_DISCHARGE = Role(
+    "max_discharge_power", "number", _package("uid_battery_max_discharge_power", "number"), scale=1000.0,
+    step=100.0, tolerance=10.0,
+)
+
+
+def _sg_force(command: str) -> Callable[[float, int], tuple[Want, ...]]:
+    """The forced power first (so Forced mode never runs at a power left there), then Forced mode, then the command
+    (a charge, or a discharge for a sale)."""
+
+    def build(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        return (
+            Want("forced_power", native(_SG_POWER, rate_kw)), Want("ems_mode", SUNGROW_FORCED),
+            Want("forced_command", command),
+        )
+
+    return build
+
+
+SUNGROW_CONTROL: Final = BrandControl(
+    brand="sungrow",
+    adapter=SUNGROW,
+    roles=(_SG_MAX_DISCHARGE, _SG_POWER, _SG_MODE, _SG_COMMAND),
+    states={
+        # A limit safe to keep: the inverter's own self-consumption, discharging (next to) nothing; the sun is still
+        # stored (not an idle hold).
+        ACTION_HOLD: lambda _rate, _w: (Want("max_discharge_power", SUNGROW_HOLD_W),),
+        ACTION_GRID_CHARGE: _sg_force(SUNGROW_CHARGE),
+        # The inverter's own self-consumption covers the house: nothing written.
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
+        # A sale: Forced discharge at the rate, the battery's own power (the house is covered first, the rest
+        # exported, within the export limit). It stands until changed (see the module), within the export side's
+        # fuse rule; opened only by its own hardware-test step (`sale_step`).
+        ACTION_EXPORT_DISCHARGE: _sg_force(SUNGROW_DISCHARGE),
+    },
+    # The limit first; the power before the mode and the command, so neither runs at a power left there. Back: the
+    # command to Stop first (written while still in Forced mode, where it acts), then self-consumption, then the
+    # power and the limit as found.
+    enter_order=("max_discharge_power", "forced_power", "ems_mode", "forced_command"),
+    restore_order=("forced_command", "ems_mode", "forced_power", "max_discharge_power"),
+    # SpotNav's own Forced mode and charge are not someone else's while they run (the adapter's mode rules read both
+    # selects and their registers).
+    own_states={
+        "EMS mode": frozenset({SUNGROW_FORCED}), "forced command": SUNGROW_FOREIGN_COMMANDS,
+        "EMS mode register": frozenset({SUNGROW_FORCED}), "forced command register": SUNGROW_FOREIGN_COMMANDS,
+    },
+    # Read while SpotNav acts on nothing: another system's command (an aggregator's VPP, an outside EMS, a forced
+    # mode set from the app or a script), marked externally controlled at once.
+    foreign_states={
+        "EMS mode": SUNGROW_FOREIGN_MODES, "forced command": SUNGROW_FOREIGN_COMMANDS,
+        "EMS mode register": SUNGROW_FOREIGN_MODES, "forced command register": SUNGROW_FOREIGN_COMMANDS,
+    },
+    # A command left standing would run the moment Forced mode goes on.
+    requires=(("forced_command", frozenset({SUNGROW_STOP}), "forced_command_left_standing"),
+              ("ems_mode", frozenset({SUNGROW_SELF_CONSUMPTION}), "ems_mode_not_self_consumption")),
+    # A hold's peak cover gives the discharge limit back; a charge's stop is the command to Stop.
+    peak_first={
+        ACTION_HOLD: ("max_discharge_power",), ACTION_GRID_CHARGE: ("forced_command",),
+        ACTION_EXPORT_DISCHARGE: ("forced_command",),
+    },
+    # The forced power acts in the forced command: on a change of rate one that falls is written first, one that
+    # rises after the command.
+    mode_limits=("forced_power",),
+    # No dead-man in Forced mode (the protocol states none, a forced charge stays if Home Assistant stops), so a grid
+    # charge runs under the HA-down cap. How a three-phase SH-RT spreads it over its phases is not stated, and one
+    # report saw one phase carry far more: all of it on one phase.
+    expiry=NO_EXPIRY,
+    grid_charge_phases=1,
+    # A hold whose battery charges from the grid did not take: someone else's forced charge, or an iSolarCloud forced
+    # charge window, which runs beside self-consumption and shows in no entity. Handed back.
+    hold_grid_guard=True,
+    # The protocol says nothing of how often 13049-13051 may be written; 33047 is a kept setting (96 a day).
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # The forced power's number stops at the package's battery maximum (`sungrow_modbus_battery_max_power`).
+    charge_power_bound="forced_power",
+    # Never run on a device: nothing is written until a person's hardware test passed on the plant's firmware.
+    hardware_test_first=True,
+    # The sale's own step in the test (Forced discharge is never written by the house step), and the time it adds:
+    # five steps, each after the executor's re-arm.
+    sale_step=True,
+    test_total_s=900.0,
+    # 2: the sale (Forced discharge), with its own hardware-test step (2026-12-03).
+    recipe_rev=2,
+    note="Needs mkaiser's Sungrow Modbus YAML package. Hold: the maximum discharge power at its 10 W minimum. Grid"
+    " charge: Forced mode with a forced charge at the rate, which the inverter keeps if Home Assistant stops (no"
+    " dead-man), so it runs under the HA-down cap, all on one phase. Sale: Forced discharge at the rate, within the"
+    " export side's fuse rule, opened only by its own hardware-test step. Never run on a device; writes only after a"
+    " passed hardware test.",
+)
+# --- Emaldo through the community firmware Local control for Emaldo (see `emaldo_table.py`) ----------------------------
+
+_EMALDO_OPTIMIZER: Final = _emaldo_local("optimizer")
+#: The override table: written by `mqtt.publish` to the box's `set_override` (topic from its discovery), read from its
+#: published table and taken only on its `ok` reply (`emaldo_mqtt.py`). The value found (the person's daily cover
+#: table) is the hand-back.
+_EM_OVERRIDE = Role(
+    "override", "publish", _EMALDO_OPTIMIZER, restored=True, write_class="setpoint", mirror="override",
+)
+#: The guards, read from the same mirror (never written): the publishing role, the driver's version, its own write
+#: switch, and the box's quarter against Home Assistant's; and the tail of SpotNav's last table, for the hardware
+#: test's dead-man step (`Expiry.fallback_confirm`).
+_EM_GUARDS: Final = (
+    Role("box_role", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_role"),
+    Role("box_version", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_version"),
+    Role("box_writes", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_writes"),
+    Role("box_clock", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_clock"),
+    Role("box_baseline", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_baseline"),
+    Role("box_tail", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_tail"),
+)
+#: Each guard's readings that let control start, those that stop a running action (every other one, and no reading
+#: at all: `forbidden_read`), and the reason. The version twice: too old, or newer than the recipe names.
+_EM_GUARD_RULES: Final = (
+    ("box_role", frozenset({EM_DRIVER}), frozenset({"bridge", "offline"}), "emaldo_not_driver"),
+    ("box_version", frozenset({EM_OK, "untested"}), frozenset({"too_old"}), "emaldo_version_too_old"),
+    ("box_version", frozenset({EM_OK, "too_old"}), frozenset({"untested"}), "emaldo_version_untested"),
+    ("box_writes", frozenset({EM_ON}), frozenset({"off"}), "driver_writes_off"),
+    ("box_clock", frozenset({EM_OK}), frozenset({"mismatch"}), "emaldo_clock_mismatch"),
+)
+_EM_GUARD_READS: Final = tuple((name, ok, why) for name, ok, _not, why in _EM_GUARD_RULES)
+
+
+def _em(value: str) -> Callable[[float, int], tuple[Want, ...]]:
+    def build(_rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        return (Want("override", value),)
+
+    return build
+
+
+EMALDO_LOCAL_CONTROL: Final = BrandControl(
+    brand="emaldo_local",
+    adapter=EMALDO_LOCAL,
+    # Never run on a box: writes only after a passed hardware test on the firmware the box runs.
+    hardware_test_first=True,
+    # 2: a box whose `override_default` covers the house is taken from its empty table and handed back by a clear;
+    # every command carries an `id` (2026-12-04, before any release). 3: no sale (its rate is the box's own,
+    # unbounded by the export cap). 4: the version's upper bound and the lease tail's check (both 2026-12-04, before
+    # any release).
+    recipe_rev=4,
+    roles=(_EM_OVERRIDE, *_EM_GUARDS),
+    states={
+        ACTION_HOLD: _em(EM_HOLD),
+        ACTION_GRID_CHARGE: _em(EM_CHARGE),
+        # The box as found covers the house (its daily table, or its default 101 with an empty table): nothing new
+        # is written.
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
+        # No sale yet: the box discharges at its own `discharge_limit_w` whatever the export cap allows (the cap
+        # lowers only a commanded rate); a sale needs the fixed-rate rule the grid charge has (refused when the
+        # box's limit is unread or above the export cap) before it can come back.
+    },
+    enter_order=("override",),
+    restore_order=("override",),
+    command_role="override",
+    # Before the first write: the guards, and a box that covers the house by itself as its normal: the person's daily
+    # table of 96 x 101, or an empty table with its `override_default` at 101 (whose hand-back is then the clear). Any
+    # other table is someone's schedule, never written over.
+    requires=(
+        *_EM_GUARD_READS,
+        ("override", frozenset({EM_COVER_DAILY, EM_CLEAR}), "emaldo_base_table"),
+        ("box_baseline", frozenset({EM_OK}), "emaldo_base_table"),
+    ),
+    # While an action runs: a guard that fails hands it back.
+    action_requires=tuple(
+        (action, name, forbidden, why)
+        for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_DISCHARGE_HOUSE)
+        for name, _ok, forbidden, why in _EM_GUARD_RULES
+    ),
+    peak_first={ACTION_HOLD: ("override",), ACTION_GRID_CHARGE: ("override",)},
+    # A one-shot table with an absolute deadline: a lease SpotNav renews; past it the table reads `clear`.
+    expiry=Expiry(
+        "device_lease", "spotnav", float(EM_LEASE_S), ("override",), renew_s=EM_RENEW_S,
+        fallback_values=(("override", EM_CLEAR),),
+        # The clear counts only once the box was seen running the neutral tail at 0 W and the battery is still (on a
+        # box whose default covers the house, its tail is that cover).
+        fallback_confirm=(("box_tail", frozenset({EM_TAIL_ZERO, EM_TAIL_COVERS})),),
+        note="one-shot table, until = write + 1800 s; the action ends >= 180 s before it, then 0 W, then cleared",
+    ),
+    deadman_must_pass=True,
+    # The box's rate is its own `charge_limit_w` (whole bank), read each look; nothing here sets it.
+    fixed_charge=True,
+    fixed_rate_read=True,
+    # The driver splits a setpoint evenly over its phase inverters, but a unit's inverters per phase are not read:
+    # all on one phase until a box has shown the split.
+    grid_charge_phases=1,
+    hold_variants=(
+        HoldVariant("idle", _em(EM_HOLD), ("override",), "idle slot (0x00)", idle=True),
+    ),
+    variant="idle",
+    # The test's usual ten minutes for its four steps; the lease's step adds its own span (`hardware_test`).
+    # Every renewal is one `set_override` the box saves; changes of action are few.
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    note="Never run on a box. Needs the driver role 0.5.5 to 0.6.x, mode auto, its writes on, and a box that covers the"
+    " house by itself as its normal: the person's daily table (96 x 101), or override_default 101 with an empty table. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
+    " action, then 0 W, then the table clears.",
+)
+
+#: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
+#: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
+#: Empty while the time-of-use table is held back (`DEYE_TOU_ENABLED`), so the Deye recipe fingerprints as in 3.0.0.
+RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}} if DEYE_TOU_ENABLED else {}
 
 #: The restore value of a role that has no snapshot of its own (never read before: a select unavailable while its
 #: switch is off, a service, a button).
@@ -3010,7 +3593,7 @@ NORMAL: Final[Mapping[str, Mapping[str, Native]]] = {
 CONTROLS: Final[tuple[BrandControl, ...]] = (
     SIGENERGY_CONTROL, SOLAREDGE_CONTROL, HUAWEI_CONTROL, SOLAX_CONTROL, SOLINTEG_CONTROL, FERROAMP_CONTROL,
     VICTRON_CONTROL, GOODWE_CONTROL, TESLA_CONTROL, FOXESS_CONTROL, ECOFLOW_CONTROL, MARSTEK_CONTROL, SOLIS_CONTROL,
-    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL,
+    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL, EMALDO_LOCAL_CONTROL,
 )
 
 
@@ -3070,6 +3653,9 @@ SUNGROW_EXPORT_CONTROL: Final = BrandControl(
     states={ACTION_CURTAIL_EXPORT: _curtail("export_enable")},
     enter_order=("export_limit", "export_enable"),
     restore_order=("export_enable", "export_limit"),
+    # The battery control's own Forced mode and charge (a grid charge at a negative price) are not the plant's own
+    # management while that control runs.
+    own_states=SUNGROW_CONTROL.own_states,
     # An inverter whose least limit is above 0 cannot stop its export: nothing is written.
     requires=(
         ("limit_min", frozenset({"zero", "above_zero"}), "limit_min_unread"),
@@ -3081,6 +3667,9 @@ SUNGROW_EXPORT_CONTROL: Final = BrandControl(
     zero_stated=True,
     restore_own_only=True,
     count_restores=True,
+    # 2: the battery control's Forced mode is SpotNav's own while that control runs; 3: its Forced discharge too
+    # (2026-12-03).
+    recipe_rev=3,
     note="Export power limit (13073, W) with its switch (13086); needs the Sungrow meter. It caps the battery's"
     " export too. One firmware was reported to take 13073 as 0.1 %: 0 is no export either way. Not tested on a"
     " plant.",

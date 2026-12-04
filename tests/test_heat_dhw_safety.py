@@ -876,6 +876,42 @@ async def test_fuse_b1_the_shed_does_not_wait_on_spotnavs_own_charge(hass: HomeA
     assert len(writes.calls) == 2
 
 
+@pytest.mark.parametrize("state", ["missing_measurements", "invalid_measurements", "stale_measurements"])
+async def test_a_boost_is_ended_when_the_site_measurement_is_lost(
+    hass: HomeAssistant, freezer, monkeypatch, state: str
+) -> None:
+    """With the site's measurement lost no phase can be judged: SpotNav's own boost is ended after `SHED_LOOKS`
+    looks, as a charger is stepped to its minimum, and the day is not given up for it."""
+    controller, hot_water, at, writes = await _fuse_site(hass, freezer, monkeypatch)
+    _own_battery(monkeypatch, controller, None)
+    _fuse(monkeypatch, hot_water, "observing", {"l1": 20.0, "l2": 20.0, "l3": 20.0})
+    hot_water.tick(at)
+    await settle(hass)
+    assert len(writes.calls) == 1
+    _fuse(monkeypatch, hot_water, state, {})
+    hot_water.tick(at + timedelta(minutes=1))
+    await settle(hass)
+    assert len(writes.calls) == 1, "one look lost is not yet a loss"
+    for minute in (2, 3):
+        hot_water.tick(at + timedelta(minutes=minute))
+        await settle(hass)
+    assert len(writes.calls) == 2  # the stop
+    assert hot_water.shed_day is None
+
+
+async def test_a_boost_is_kept_through_a_single_lost_look(hass: HomeAssistant, freezer, monkeypatch) -> None:
+    controller, hot_water, at, writes = await _fuse_site(hass, freezer, monkeypatch)
+    _own_battery(monkeypatch, controller, None)
+    _fuse(monkeypatch, hot_water, "observing", {"l1": 20.0, "l2": 20.0, "l3": 20.0})
+    hot_water.tick(at)
+    await settle(hass)
+    for minute, state in ((1, "stale_measurements"), (2, "observing"), (3, "stale_measurements"), (4, "observing")):
+        _fuse(monkeypatch, hot_water, state, {} if state != "observing" else {"l1": 20.0, "l2": 20.0, "l3": 20.0})
+        hot_water.tick(at + timedelta(minutes=minute))
+        await settle(hass)
+    assert len(writes.calls) == 1
+
+
 async def test_fuse_b1_the_button_refuses_on_the_measured_margin(hass: HomeAssistant, freezer, monkeypatch) -> None:
     from .test_heat_dhw_runtime import press
 
