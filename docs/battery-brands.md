@@ -14,7 +14,7 @@ The table of brands is at [Brands at a glance](home-battery.md#brands-at-a-glanc
 
 In short:
 
-- Only Sigenergy has run on a real plant. Every other brand is mapped from its integration's source and waits for a
+- Brands marked field-tested have run on real plants. Every other brand is mapped from its integration's source and waits for a
   first tester: nothing is written until a hardware test has passed on your plant and its result was approved with a
   control code ([Becoming a tester](home-battery.md#becoming-a-tester)).
 - Before you turn control on, note the values the page names under **Restore by hand** for your brand.

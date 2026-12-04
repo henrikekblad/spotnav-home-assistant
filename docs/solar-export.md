@@ -17,7 +17,7 @@ section: Solar and forecasts
   A home battery is not needed.
 - **What to do.** Turn on **Settings → Solar → No export at negative prices** (administrators). Turn it off, and
   SpotNav puts the limit back.
-- **In testing.** Only Sigenergy has run it on a real plant. For now it writes only on a beta tester's installation.
+- **In testing.** Not every brand has run it on a real plant yet. For now it writes only on a beta tester's installation.
 
 When an exported kWh costs you money, SpotNav can tell the inverter to stop exporting. "Costs money" means the spot
 price plus any credit you get per exported kWh is below zero: with a 5 öre credit, the spot price must be below
@@ -63,7 +63,7 @@ with a button that opens it.
 | GoodWe | Home Assistant's GoodWe integration, or the HACS one (mletenay) | Number **Grid export limit**; with the HACS integration also switch **Grid export limit switch** | With Home Assistant's own integration SpotNav cannot turn the limit on: it works only if export limiting is already enabled in the inverter. |
 | SolaX | `solax_modbus` (HACS, wills106) | Number **Export Control User Limit** | A setting in the inverter. No switch. |
 
-None of these but Sigenergy has run on a real inverter yet. For every brand in the table:
+Most of these have not yet run on a real inverter. For every brand in the table:
 
 - **Beta testers only for now.** Until a brand has been seen to work on a real plant, SpotNav writes its export
   limit only on an installation where **Beta tester** is ticked (Settings → Support). Elsewhere the row says so and
