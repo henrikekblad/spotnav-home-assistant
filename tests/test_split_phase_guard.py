@@ -226,3 +226,23 @@ def test_a_120_v_leg_is_split_phase_only_with_no_other_leg_at_200_v_or_more() ->
     assert reads_split_phase({"L1": 120.0, "L2": 121.0, "L3": None}) == "L1"
     assert reads_split_phase({"L1": 230.0, "L2": 230.0, "L3": 115.0}) is None
     assert reads_split_phase({"L1": 115.0, "L2": 199.0}) == "L1"
+
+
+@pytest.mark.parametrize("entry", [{"main_fuse_a": None}, {"measurement_mode": "none"}])
+async def test_a_site_that_does_not_load_balance_gets_no_country_hold_or_issue(
+    hass: HomeAssistant, entry: dict[str, Any]
+) -> None:
+    from .helpers import make_site_entry, set_current_sensor
+    from .world import controller_of
+
+    hass.config.country = "US"
+    for phase in ("l1", "l2", "l3"):
+        set_current_sensor(hass, f"sensor.nb_{phase}", 6.0)
+    site_entry = make_site_entry(hass, entry_id="nb", **{"main_fuse_a": 100.0, **entry})
+    assert await hass.config_entries.async_setup(site_entry.entry_id)
+    await hass.async_block_till_done()
+    site = controller_of(hass, site_entry.entry_id)
+    _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE
+    assert site._split_country is None  # noqa: SLF001 - no hold counted
+    assert _issue(hass, site.entry_id) is None

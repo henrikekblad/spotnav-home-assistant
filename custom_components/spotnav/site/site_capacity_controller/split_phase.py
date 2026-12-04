@@ -13,7 +13,8 @@ Two hints, either holds:
   third leg; 230/230/115 V is a lost phase or a meter's fault). Never on a site set to 230 V between phases or in a
   country of `grid_voltage.IT_NETWORK_COUNTRIES`: an IT network reads about 133 V from each phase to earth.
 * **Home Assistant's country** (`hass.config.country`) in `SPLIT_PHASE_COUNTRIES`: homes there are on 100-127 V to
-  neutral, so a direct site or a derived one at the nominal voltage, which read no voltage, are held too. A reading of
+  neutral, so a direct site or a derived one at the nominal voltage, which read no voltage, are held too; only a site
+  that balances loads (a direct or derived measurement and a main fuse set): elsewhere no hold and no issue. A reading of
   200-250 V on every leg does not lift it: a split-phase pair reads 240 V between its legs, which a meter may report
   per leg. The hold by country ends at once when the country changes (no reading to wait out); one by a reading ends
   `SPLIT_RELEASE_S` after the last one. A country not set changes nothing."""
@@ -33,11 +34,13 @@ from ...core.electric import stored_voltage_between_phases_v
 from ...planning.grid_voltage import IT_NETWORK_COUNTRIES
 from ...const import (
     CONF_DERIVED_ENTITIES,
+    CONF_MAIN_FUSE_A,
     CONF_MAX_AGE_S,
     CONF_MEASUREMENT_MODE,
     DEFAULT_MAX_AGE_S,
     DOMAIN,
     MEASUREMENT_MODE_DERIVED,
+    MEASUREMENT_MODE_DIRECT,
     SPLIT_PHASE_SITE_ISSUE,
 )
 from ..site_capacity import PHASES
@@ -120,10 +123,18 @@ class SplitPhase(_Host):
             volts[phase] = supply_reading(state.state, unit, "voltage", age_s=age_s, max_age_s=max_age_s)
         return volts
 
+    def _load_balances(self) -> bool:
+        """Whether the site balances loads under a fuse: a direct or derived measurement and a main fuse set. Only
+        such a site is held by its country (a site without either has nothing to hold, and no issue)."""
+        fuse = self.config.get(CONF_MAIN_FUSE_A)
+        return self.config.get(CONF_MEASUREMENT_MODE) in (MEASUREMENT_MODE_DIRECT, MEASUREMENT_MODE_DERIVED) and (
+            isinstance(fuse, (int, float)) and not isinstance(fuse, bool) and fuse > 0
+        )
+
     def _split_phase(self) -> bool:
-        """Whether the site is held as split-phase (see the module): Home Assistant's country says so, or a leg reads
-        120 V now or did within `SPLIT_RELEASE_S`."""
-        country = split_phase_country(self.hass.config.country)
+        """Whether the site is held as split-phase (see the module): Home Assistant's country says so on a site that
+        balances loads (`_load_balances`), or a leg reads 120 V now or did within `SPLIT_RELEASE_S`."""
+        country = split_phase_country(self.hass.config.country) if self._load_balances() else None
         if country != self._split_country:
             if country is not None:
                 _LOGGER.warning(
