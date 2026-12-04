@@ -36,6 +36,8 @@
   "custom_components/spotnav/battery/control/tou.py": 2,
   "custom_components/spotnav/battery/control/write_path.py": 2,
   "custom_components/spotnav/battery/deye_tou/transport.py": 2,
+  "custom_components/spotnav/battery/emaldo_mqtt.py": 1,
+  "custom_components/spotnav/battery/emaldo_table.py": 1,
   "custom_components/spotnav/battery/export_shell.py": 6,
   "custom_components/spotnav/battery/plan_runtime.py": 24,
   "custom_components/spotnav/battery/runtime.py": 10,
