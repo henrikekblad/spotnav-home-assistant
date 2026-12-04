@@ -235,3 +235,53 @@ async def test_a_loaded_site_is_reloaded_to_read_the_moved_sensors(hass: HomeAss
         assert async_move_to_own_connector(hass, charger) is True
         await hass.async_block_till_done()
     reload.assert_called_once_with(site.entry_id)
+
+
+async def test_a_site_still_setting_up_is_reloaded_to_read_the_moved_sensors(hass: HomeAssistant) -> None:
+    """At HA start the charger's setup can run while the site's own is in progress (SN-SEZV): reload it once."""
+    from unittest.mock import patch
+
+    from homeassistant.config_entries import ConfigEntryState
+
+    charger, site, _socket, _own = await _stored_on_the_socket(hass)
+    site.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
+        assert async_move_to_own_connector(hass, charger) is True
+        await hass.async_block_till_done()
+        reload.assert_called_once_with(site.entry_id)
+        # Once moved, a second setup of the charger finds nothing to move and does not reload again.
+        site.mock_state(hass, ConfigEntryState.LOADED)
+        assert async_move_to_own_connector(hass, charger) is False
+        await hass.async_block_till_done()
+    reload.assert_called_once_with(site.entry_id)
+
+
+async def test_a_site_not_loaded_yet_is_not_reloaded(hass: HomeAssistant) -> None:
+    """A site that has not set up reads the moved sensors when it does."""
+    from unittest.mock import patch
+
+    from homeassistant.config_entries import ConfigEntryState
+
+    charger, site, _socket, own = await _stored_on_the_socket(hass)
+    for state in (ConfigEntryState.NOT_LOADED, ConfigEntryState.SETUP_RETRY, ConfigEntryState.SETUP_ERROR):
+        site.mock_state(hass, state)
+        hass.config_entries.async_update_entry(charger, data={**charger.data, CONF_CHARGER_CURRENT_ENTITIES: _socket})
+        source = site.data[CONF_PHASE_WIRING]["halo"][CONF_MEASURED_CURRENT_SOURCE]
+        hass.config_entries.async_update_entry(
+            site,
+            data={
+                **site.data,
+                CONF_PHASE_WIRING: {
+                    "halo": {
+                        **site.data[CONF_PHASE_WIRING]["halo"],
+                        CONF_MEASURED_CURRENT_SOURCE: {**source, "entity_ids": dict(zip(("L1", "L2", "L3"), _socket))},
+                    }
+                },
+            },
+        )
+        with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
+            assert async_move_to_own_connector(hass, charger) is True
+            await hass.async_block_till_done()
+        reload.assert_not_called()
+        moved = site.data[CONF_PHASE_WIRING]["halo"][CONF_MEASURED_CURRENT_SOURCE]["entity_ids"]
+        assert moved == dict(zip(("L1", "L2", "L3"), own))
