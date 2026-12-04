@@ -156,3 +156,24 @@ def test_the_control_reads_a_frozen_battery_as_having_no_age(freezer) -> None:
     # The executor's own test of a fresh reading then fails: its stale path (ride out, then hand back) takes over.
     assert not _fresh(SimpleNamespace(battery_age_s=age, facts=SimpleNamespace(power_kw=power)))  # type: ignore[arg-type]
     assert watch.snapshot()["recent"][0]["entities"] == ["sensor.battery_power"]
+
+
+def test_reports_count_per_entity_for_an_import_export_pair() -> None:
+    """An import/export pair each reporting once a minute, staggered: together they reach `MIN_REPORTS` long before
+    either did after the command."""
+    watch = BatteryFreezeWatch()
+    offsets = {"sensor.charge": 0.0, "sensor.discharge": 30.0}
+    frozen: list[float] = []
+    for second in range(0, 400, 5):
+        now = T0 + timedelta(seconds=second)
+        reports = {
+            entity_id: [T0 + timedelta(seconds=offset + 60.0 * index)
+                        for index in range(int(((now - T0).total_seconds() - offset) // 60) + 1)]
+            for entity_id, offset in offsets.items()
+        }
+        command = None if second < 10 else CHARGE_5
+        if watch.observe(now, BatteryLook(CHANGED, reports, 0.0, command, 50.0)):
+            frozen.append(second)
+    # The first entity to report three times after the command at 10 s is the discharge's (30, 90, 150 s); both
+    # together had by 90 s.
+    assert frozen and frozen[0] >= 150

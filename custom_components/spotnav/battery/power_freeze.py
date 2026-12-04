@@ -16,7 +16,8 @@ SpotNav's own loads (`site/meter_freeze.py`, its thresholds).
 * the battery is not at the end it is asked to move towards: charging with its level below `CEILING_PCT`, or
   selling with its level above its floor (`floor_pct`, else `FLOOR_PCT`) by `LEVEL_MARGIN_PCT`; a level not known
   gives no judgement;
-* that lasted `MIN_S`, and Home Assistant heard from the reading `MIN_REPORTS` times after the command changed.
+* that lasted `MIN_S`, and Home Assistant heard from the reading `MIN_REPORTS` times after the command changed (per
+  entity: the most any one of a pair's entities reported).
 
 Once frozen it stays frozen until the reading changes. The battery's existing stale path takes it from there: a
 running command rides it out within its grace and is then handed back (`stale_data`), a new one does not start.
@@ -25,12 +26,11 @@ Pure: the battery control feeds what it read.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
-from ..site.meter_freeze import MIN_REPORTS, MIN_S, STEP_W, Episodes
+from ..site.meter_freeze import MIN_REPORTS, MIN_S, STEP_W, Episodes, Reports, heard_after
 
 #: Charging is not expected to move a battery at or above this level (%): the BMS tapers or stops.
 CEILING_PCT: Final = 97.0
@@ -58,8 +58,9 @@ class BatteryCommand:
 class BatteryLook:
     #: The reading's `last_updated` (the newest of an import/export pair); `None` when it has no state.
     changed_at: datetime | None
-    #: When Home Assistant heard from it (`last_reported`, changed or not), any order.
-    reports: Sequence[datetime]
+    #: When Home Assistant heard from it (`last_reported`, changed or not), any order: per entity id (an import/export
+    #: pair's two, counted each on its own, `meter_freeze.heard_after`), or one sequence for a single entity.
+    reports: Reports
     #: The reading (kW, + charge), `None` when it cannot be read.
     power_kw: float | None
     #: SpotNav's command now, `None` when it names no power (nothing run, a hold, the plant's own mode, a write not
@@ -118,7 +119,7 @@ class BatteryFreezeWatch:
         expected = self._expected_kw(look)
         if self._commanded_at is None or expected is None:
             return False
-        heard = sum(1 for reported in set(look.reports) if reported > self._commanded_at)
+        heard = heard_after(look.reports, self._commanded_at)
         if heard >= MIN_REPORTS and (now - self._commanded_at).total_seconds() >= MIN_S:
             self.frozen_since = now
             self.episodes += 1

@@ -1217,7 +1217,7 @@ class SiteHost(Protocol):
     def prices_end(self, now: datetime) -> datetime | None:
         ...
 
-    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, list[datetime]]:
+    def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, dict[str, list[datetime]]]:
         ...
 
     def reckoned_phases(self, charger_entry_id: str) -> tuple[int, PhaseName | None]:

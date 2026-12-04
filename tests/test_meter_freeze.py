@@ -155,6 +155,76 @@ def test_an_entity_with_no_state_is_missing_not_frozen() -> None:
     assert watch.observe(now, MeterLook(None, meter.reports(now), 11_000.0, (CAR,), True)) is False
 
 
+def test_reports_count_per_entity_not_as_one_union() -> None:
+    """Three slow entities (a minute each), staggered: their instants together reach `MIN_REPORTS` long before any
+    one of them reported that often after the move. The count is per entity, the most any one has."""
+    watch = MeterFreezeWatch()
+    offsets = {"sensor.l1": 0.0, "sensor.l2": 20.0, "sensor.l3": 40.0}
+
+    def reports(now: datetime) -> dict[str, list[datetime]]:
+        out: dict[str, list[datetime]] = {}
+        for entity_id, offset in offsets.items():
+            seconds = (now - T0).total_seconds() - offset
+            out[entity_id] = [T0 + timedelta(seconds=offset + 60.0 * index) for index in range(int(seconds // 60) + 1)]
+        return out
+
+    frozen: list[float] = []
+    for second in range(0, 400, 5):
+        now = T0 + timedelta(seconds=second)
+        look = MeterLook(CHANGED, reports(now), 0.0 if second < 10 else 11_000.0, (CAR,), True)
+        if watch.observe(now, look):
+            frozen.append(second)
+    # The first entity to report three times after the move at 10 s is l2 (20, 80, 140 s); all three together had
+    # by 60 s.
+    assert frozen and frozen[0] >= 140
+
+
+def _echo_run(meter_w: dict[float, float], changes: list[float], own: dict[float, float], until_s: float) -> list[float]:
+    """Looks every 5 s from -120 s; the meter's value from `meter_w` and its last change the latest of `changes` at
+    or before each second; own power from `own`."""
+    watch = MeterFreezeWatch()
+    frozen: list[float] = []
+    second = -120.0
+    while second <= until_s:
+        now = T0 + timedelta(seconds=second)
+        changed = T0 + timedelta(seconds=max(key for key in changes if key <= second))
+        reports = [T0 + timedelta(seconds=second - 5.0 * index) for index in range(9)]
+        look = MeterLook(
+            changed, reports, own[max(key for key in own if key <= second)], (CAR,), True,
+            meter_w=meter_w[max(key for key in meter_w if key <= second)],
+        )
+        if watch.observe(now, look):
+            frozen.append(second)
+        second += 5.0
+    return frozen
+
+
+def test_a_late_charger_reading_after_the_meter_moved_alike_is_no_frozen_meter() -> None:
+    """A cloud or OCPP charger's reading that comes a minute after the meter already showed the car: the meter moved
+    by about as much, the same way, shortly before SpotNav's own power did. An echo, not a frozen meter."""
+    assert _echo_run({-200: 1_000.0, 0: 11_800.0}, [-200, 0], {-200: 0.0, 70: 11_000.0}, 600) == []
+
+
+def test_a_frozen_meter_is_still_found_beside_the_echo_rule() -> None:
+    # The meter never moves.
+    frozen = _echo_run({-200: 1_000.0}, [-200], {-200: 0.0, 70: 11_000.0}, 300)
+    assert frozen and frozen[0] >= 70 + MIN_S
+    # It moved the other way shortly before: no echo of SpotNav's move.
+    frozen = _echo_run({-200: 12_000.0, 0: 1_000.0}, [-200, 0], {-200: 0.0, 70: 11_000.0}, 300)
+    assert frozen
+    # It moved alike, but long before (more than the echo window): no echo.
+    frozen = _echo_run({-200: 1_000.0, -100: 11_800.0}, [-200, -100], {-200: 0.0, 70: 11_000.0}, 400)
+    assert frozen
+
+
+def test_a_battery_only_site_is_judged_on_the_battery_s_move() -> None:
+    """No charger: SpotNav's own power is the battery's charge, which its commands move; a frozen meter then is
+    still found (the battery's grid charge is capped by the meter)."""
+    watch, meter = MeterFreezeWatch(), Meter()
+    frozen = _run(watch, meter, {0: 0.0, 10: 5_000.0}, 120, shape=("battery",))
+    assert frozen and frozen[0] >= 10 + MIN_S
+
+
 # -- what the site makes of it
 
 
@@ -257,9 +327,49 @@ async def test_a_frozen_meter_holds_the_charger_at_its_minimum_until_it_changes(
     power = f"sensor.{halo.site}_power_l1"
     assert episode["entities"][power]["state"] == str(17.0 * 230.0)
     assert "interval_s" in episode["entities"][power] and episode["mode"] == "derived_phase_current"
+    # And the chargers' own readings, when each last changed and how often it reports: a late cloud or OCPP reading
+    # is told from a frozen meter by them.
+    readings = episode["charger_readings"]
+    assert readings and all(
+        {"charger", "state", "last_updated", "interval_s"} <= set(row) for row in readings.values()
+    )
 
 
 async def test_a_battery_holding_the_grid_is_no_frozen_meter_on_the_site(hass, monkeypatch, freezer) -> None:
     halo = await _frozen_meter_run(hass, monkeypatch, freezer, "held_meter", battery="sensor.held_meter_battery_power")
     assert halo.controller.meter_freeze_snapshot()["episodes"] == 0
+    assert halo.controller.result.state == "observing"
+
+
+async def test_a_late_ocpp_charger_reading_is_no_frozen_meter_on_the_site(hass, monkeypatch, freezer) -> None:
+    """The meter shows the car taking 10 A less at once; the OCPP charger's own reading says so only a minute later,
+    and the meter then holds still (the house steady). A late echo, never an episode."""
+    from .test_lb_start_credit import _halo, _site_a
+
+    halo = await _halo(hass, monkeypatch, "late_echo", l1=1.0, l2=1.0, l3=1.0)
+    await halo.start(16)
+    halo.switch("on")
+    halo.reads(16.0)
+    freezer.tick(1.0)
+    _site_a(hass, halo.site, 17.0, 17.0, 17.0)
+    await hass.async_block_till_done()
+    await halo.tick()
+
+    def meter_reports() -> None:
+        for phase in ("l1", "l2", "l3"):
+            hass.states.async_set(f"sensor.{halo.site}_reactive_{phase}", "0", {"unit_of_measurement": "var"})
+            hass.states.async_set(f"sensor.{halo.site}_voltage_{phase}", "230.0", {"unit_of_measurement": "V"})
+
+    for second in range(0, 240, 10):
+        freezer.tick(10.0)
+        halo.advance(10.0)
+        # The meter at once; the charger's reading a minute later.
+        _site_a(hass, halo.site, 7.0, 7.0, 7.0)
+        if second >= 60:
+            halo.reads(6.0)
+        meter_reports()
+        await hass.async_block_till_done()
+        await halo.tick()
+    snapshot = halo.controller.meter_freeze_snapshot()
+    assert snapshot["episodes"] == 0 and snapshot["echoes"] >= 1
     assert halo.controller.result.state == "observing"
