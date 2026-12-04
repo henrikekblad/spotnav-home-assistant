@@ -4,7 +4,7 @@ one carried from the last key that passed), the state and the actions allowed, a
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -26,6 +26,8 @@ class Report:
 
     # `BatteryControl`'s own, which this mixin works on.
     _hw_run: bool
+    # `gate_record.GateRecord`'s, on the same `BatteryControl`.
+    closed_actions: Callable[[], frozenset[str]]
 
     # ---- the gate
 
