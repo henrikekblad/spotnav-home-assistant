@@ -195,6 +195,11 @@ class Ordering:
                 return False
             if before in self.control.mode_limits or before not in state.target:
                 continue
+            if before == self.control.command_role and before in state.given_up and before not in state.written:
+                # The command role someone else set during an action that never wrote it (a cover of the house by
+                # the limits alone): no command of SpotNav's runs through it, so nothing a raised limit could feed.
+                # The limit SpotNav wrote goes back to the owner's own value.
+                continue
             if not self._satisfied(
                 self.control.role(before), state.target[before], inputs.reads.get(before), restoring=True
             ):

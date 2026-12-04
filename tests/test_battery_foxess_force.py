@@ -243,6 +243,65 @@ def test_a_restart_waits_for_the_work_mode_to_read_and_never_writes_it_blind() -
     assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)] and _as_found(plant)
 
 
+def test_a_restart_mid_charge_waits_for_the_work_mode_however_long_it_stays_unread() -> None:
+    """Back-up has no expiry: SpotNav's own grid charge stays until written. A work mode unread for longer than the
+    sale's remote-control window is no reason to give the hand-back up: it waits, writes nothing blind, and hands
+    back once the mode reads."""
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = "unavailable"
+    now, results = run(again, plant, now, 60, None, stopping="restart")  # ten minutes
+    assert written(results) == [] and "work_mode" not in again.state.given_up
+    assert again.state.phase == "restoring"
+    plant.states["work_mode"] = BACK_UP
+    _now, results = run(again, plant, now, 10, None, stopping="restart")
+    assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)] and _as_found(plant)
+
+
+def test_a_restart_mid_sale_waits_only_the_remote_controls_window() -> None:
+    """Force Discharge falls back by itself within its window (Feed-in First): past it nothing of SpotNav's command
+    runs, and the mode unread is left alone rather than written blind."""
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 8, ACTION_EXPORT_DISCHARGE, 2.0)
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = "unavailable"
+    now, results = run(again, plant, now, 6, None, stopping="restart")
+    assert ("work_mode", SELF_USE) not in written(results) and "work_mode" not in again.state.given_up
+    _now, results = run(again, plant, now, 12, None, stopping="restart")
+    # Past the window: the mode left as it is, the hand-back over.
+    assert ("work_mode", SELF_USE) not in written(results) and again.state.phase != "restoring"
+
+
+def test_a_restart_mid_hold_does_not_wait_for_a_work_mode_it_never_wrote() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 4, ACTION_HOLD)
+    assert float(plant.states["discharge_current"]) == 0.0
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = "unavailable"
+    _now, results = run(again, plant, now, 4, None, stopping="restart")
+    # The current handed back at once; the mode, never written, is not written (nor waited for).
+    assert written(results) == [("discharge_current", 25.0)]
+    assert "work_mode" not in again.state.given_up and again.state.phase == "idle"
+
+
+def test_the_owner_changing_the_mode_while_the_battery_covers_the_house_gets_the_current_back() -> None:
+    """A cover of the house writes only the max charge current (0 A); the work mode is not SpotNav's. The owner
+    picking another mode meanwhile is left alone, but the 0 A SpotNav wrote is handed back, never left standing."""
+    executor, plant = _plant()
+    now, results = run(executor, plant, T0, 4, ACTION_DISCHARGE_HOUSE)
+    assert written(results) == [("charge_current", 0.0)]
+    plant.states["work_mode"] = FEED_IN
+    _now, results = run(executor, plant, now, 10, ACTION_DISCHARGE_HOUSE)
+    assert ("work_mode", SELF_USE) not in written(results)
+    assert ("charge_current", 25.0) in written(results)
+    assert plant.states["work_mode"] == FEED_IN and float(plant.states["charge_current"]) == 25.0
+    assert events(results, "handed_back") and not events(results, "restore_failed")
+
+
 def test_another_writers_mode_during_a_charge_is_left_alone_with_the_current() -> None:
     executor, plant = _plant()
     now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
