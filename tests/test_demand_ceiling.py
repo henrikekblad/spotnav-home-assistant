@@ -382,3 +382,19 @@ def test_the_first_days_of_a_month_keep_most_of_last_months_house_peak() -> None
     # From the fourth day on, the predictions alone.
     later = datetime(2026, 12, 7, 6, tzinfo=STOCKHOLM).astimezone(UTC)
     assert ceiling_state([GBG_TID], [], [], house, later, TZ).parts[0].threshold_kw < 4.0
+
+
+def test_the_cars_room_has_a_house_figure_for_every_hour_beyond_the_forecast(patched, monkeypatch) -> None:
+    from custom_components.spotnav.site.demand_ceiling import house_for_every_hour
+
+    site = _site((GBG_TID,))
+    ceiling = patched(site)
+    inputs = ceiling.car_inputs("car", NOW)
+    assert inputs is not None
+    # The forecast ends with Monday; Tuesday's 18:00 is the house's usual working-day 18:00 (5, 4 and 3 kW: 4 kW).
+    tuesday = local(11, 17, 18)
+    assert tuesday in inputs.ceilings and inputs.house_kw[tuesday] == pytest.approx(4.0)
+    # An hour no history knows is left out; the forecast's own hours are kept.
+    assert local(11, 17, 9) not in inputs.house_kw
+    assert inputs.house_kw[local(11, 16, 9)] == 5.0
+    assert house_for_every_hour({}, [tuesday], [], NOW, TZ) == {}

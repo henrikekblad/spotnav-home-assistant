@@ -53,6 +53,8 @@ from ..planning.car_days import Charge, plugged_window, predicted_charges, WEEKS
 from ..planning.car_demand import CarCeiling
 from ..planning.demand_charge import hour_start, HourMean, month_of
 from ..planning.demand_cost import (
+    day_kind,
+    history_hour_profile,
     HourCeiling,
     month_start_floor,
     noadd_ceiling,
@@ -285,7 +287,10 @@ class SiteDemandCeiling:
         if own_days([*tracker.previous, *tracker.hours], tracker.tz) < ACT_AFTER_DAYS:
             self.acting, self.acting_reason, self.soft = False, SHADOW_LEARNING, {}
             return
-        house = self.site.house_forecast.plan_kw_by_hour(now)
+        house = house_for_every_hour(
+            self.site.house_forecast.plan_kw_by_hour(now), priced, [*tracker.previous, *tracker.hours], now,
+            tracker.tz, _holidays([part.component for part in state.parts]),  # type: ignore[union-attr]
+        )
         self.soft = {start: ceiling.kw for start, ceiling in noadd_ceiling(priced, house).items()}
         self.acting, self.acting_reason = True, None
 
@@ -375,9 +380,16 @@ class SiteDemandCeiling:
                 components = site_demand_components(site.hass, site.entry_id)
                 state = self._make(components, others, state.charges, now)
                 self._without[charger_entry_id] = (key, state)
+        ceilings = {start: ceiling for start, ceiling in state.hours.items() if ceiling.price > 0}
+        tracker = site.demand.tracker
         return CarCeiling(
-            ceilings={start: ceiling for start, ceiling in state.hours.items() if ceiling.price > 0},
-            house_kw=site.house_forecast.plan_kw_by_hour(now),
+            ceilings=ceilings,
+            # Every hour of the car's window with a house figure, beyond the forecast too: an hour without one would
+            # leave the car's room uncapped there.
+            house_kw=house_for_every_hour(
+                site.house_forecast.plan_kw_by_hour(now), ceilings, [*tracker.previous, *tracker.hours], now, tz,
+                _holidays([part.component for part in state.parts]),
+            ),
             others_kw={start: car_kw_in(start, start + HOUR, others) for start in state.hours},
             tz=tz,
         )
@@ -448,6 +460,38 @@ def _car_windows(site: Any, exclude: str | None = None) -> list[tuple[datetime, 
         return site_car_windows(site.hass, site, exclude=exclude)
     except Exception:  # noqa: BLE001 - no car plan: none counted
         return []
+
+
+def house_for_every_hour(
+    by_hour: Mapping[datetime, float],
+    starts: Iterable[datetime],
+    history: Sequence[HourMean],
+    now: datetime,
+    tz: str,
+    holidays: Iterable[date] = (),
+) -> dict[datetime, float]:
+    """The house per hour (`by_hour`, its forecast) with each hour of `starts` the forecast does not know filled with
+    the house's median for that local hour and day type over its last days (`demand_cost.history_hour_profile`, every
+    hour counted): the forecast ends within a day, a car's window and the ceiling's 48 hours run past it. An hour no
+    history knows is left out."""
+    missing = [start for start in starts if start not in by_hour]
+    found = dict(by_hour)
+    if not missing:
+        return found
+    profile = history_hour_profile(DemandComponent(), history, now, tz)
+    zone = time_zones.require_zone(tz)
+    days_off = tuple(holidays)
+    for start in missing:
+        local = start.astimezone(zone)
+        kw = profile.get((day_kind(local.date(), days_off), local.hour))
+        if kw is not None:
+            found[start] = kw
+    return found
+
+
+def _holidays(components: Sequence[DemandComponent]) -> tuple[date, ...]:
+    """The public holidays the parts' windows leave out (the day type of an hour beyond the forecast)."""
+    return next((tuple(part.window.holidays) for part in components if part.window is not None), ())
 
 
 def own_days(hours: Iterable[HourMean], tz: str) -> int:
