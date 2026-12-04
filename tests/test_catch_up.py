@@ -394,11 +394,11 @@ async def test_a_plain_amount_met_before_the_departure_starts_nothing(hass: Home
 # "Fill": an amount whose need is the car's room.
 
 
-async def _fill_car(hass: HomeAssistant, frozen: Any) -> tuple[Car, str]:
+async def _fill_car(hass: HomeAssistant, frozen: Any, capacity: float | None = 77.0) -> tuple[Car, str]:
     """30 kWh stored with "Fill" on, a car at 24 % of a 77 kWh pack (no limit of its own: 100 %), plugged in at 08:00
     with a 10:00 departure; 31 kWh are counted before the departure, so the stored amount is met."""
     charger, _, soc = await charger_and_car(
-        hass, soc_percent="24", driver=DRIVER_MANUAL_KWH, requested_kwh=30.0, target=TargetSocIntent(),
+        hass, capacity=capacity, soc_percent="24", driver=DRIVER_MANUAL_KWH, requested_kwh=30.0, target=TargetSocIntent(),
         amps=32, phases=3, fill_to_limit=True, departure=time(10, 0), departure_enabled=True,
     )
     car = Car(hass, frozen, charger)
@@ -427,6 +427,11 @@ async def test_fill_with_room_left_at_the_departure_charges_on_after_it(hass: Ho
         assert record.short_kwh == pytest.approx(77.0 * 0.23 / 0.9, abs=0.1), "the car's room, not the stored amount"
         assert car.controller.charging
 
+        _set_soc(hass, soc, 100)
+        await car.settle()
+        await car.preview.async_recalculate()
+        assert _record(car) is None, "the car reads full at its limit: the need is met"
+
 
 async def test_fill_with_the_car_at_its_limit_at_the_departure_starts_nothing(
     hass: HomeAssistant, transport: Any
@@ -440,6 +445,32 @@ async def test_fill_with_the_car_at_its_limit_at_the_departure_starts_nothing(
         await car.preview.async_recalculate()
         await _past_departure(car, frozen)
         assert _record(car) is None
+
+
+async def test_fill_with_the_car_within_a_point_of_its_limit_starts_nothing(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    serve_prices(transport, rising=True)
+    _record_charger_commands(hass)
+    with freeze_time(NOW) as frozen:
+        car, soc = await _fill_car(hass, frozen)
+        _set_soc(hass, soc, 99)
+        await car.settle()
+        await car.preview.async_recalculate()
+        await _past_departure(car, frozen)
+        assert _record(car) is None, "a reading within one percentage point of the limit is full"
+
+
+async def test_fill_without_a_room_and_the_stored_amount_met_starts_nothing(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    serve_prices(transport, rising=True)
+    _record_charger_commands(hass)
+    with freeze_time(NOW) as frozen:
+        car, _ = await _fill_car(hass, frozen, capacity=None)
+        assert car.preview.snapshot().fill == "unknown_room"
+        await _past_departure(car, frozen)
+        assert _record(car) is None, "the stored amount stands as the need, and it was delivered"
 
 
 def test_an_app_that_does_not_read_it_gets_the_ordinary_charging_line() -> None:
