@@ -3897,3 +3897,29 @@ def test_a_fronius_or_sungrow_plant_passed_without_the_sale_waits_for_a_persons_
     assert plant._modes_unshown(recipe) == {"sale"}
     plant.hardware_modes = {brand: sorted(plant._test_modes())}
     assert plant._modes_unshown(recipe) == frozenset()
+
+
+async def test_the_routine_runs_the_sale_step_only_in_a_mode_that_sells(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """The unattended routine never sells for a site whose mode does not sell (Self-consumption); the person's hardware
+    test still runs its sale step."""
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    recipe["control"] = replace(recipe["control"], sale_step=True)
+    hass.config_entries.async_update_entry(site, data={**site.data, gate.CONF_MODE: "self_consumption"})
+    assert not control.options().allow_sell
+    key = control.firmware_key()
+    control.reports[key] = {"brand": "sigenergy", "attempts": 1, "modes": {
+        "hold": {"outcome": "obeyed"}, "discharge_house": {"outcome": "not_judgeable:house_deficit_unknown"},
+        "normal": {"outcome": "restored"},
+    }}
+    assert control._begin_verification(dt_util.now()) is not None
+    assert [result.mode for result in control.verification.results if result.mode != "normal"] == ["discharge_house"]
+    control.verification = None
+    # A pending sale alone is nothing for the routine to do here.
+    control.reports[key]["modes"]["discharge_house"] = {"outcome": "obeyed"}
+    assert not control._check_due(control.reports[key])
+    hass.config_entries.async_update_entry(site, data={**site.data, gate.CONF_MODE: "max_profit"})
+    assert control._check_due(control.reports[key])
+    control.verification = None
+    await control.async_stop()

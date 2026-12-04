@@ -58,8 +58,9 @@ class VerifyDriver:
         attempt = (previous or {}).get("attempts")
         self._verify_attempt = (attempt if isinstance(attempt, int) else 0) + 1
         self._verify_key = key
-        first = (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step else ()))
-        modes = first if previous is None else gate.modes_to_run(previous, self._supported_modes())
+        sells = self.options().allow_sell
+        first = (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step and sells else ()))
+        modes = first if previous is None else gate.modes_to_run(previous, self._routine_modes())
         if self._per_phase_due(previous):
             modes = (*modes, gate.MODE_PER_PHASE)
         expiry = self._expiry_to_test(previous) if self._expiry_due(previous) else None
@@ -276,11 +277,19 @@ class VerifyDriver:
             self._begin_verification(now)
             await self._async_verify(now)
 
+    def _routine_modes(self) -> frozenset[str] | None:
+        """The modes the unattended routine may run: the recipe's (`_supported_modes`), the sale only in a mode that
+        sells (`Options.allow_sell`; the person's hardware test runs it whatever the mode)."""
+        supported = self._supported_modes()
+        if supported is None or self.options().allow_sell:
+            return supported
+        return supported - {gate.MODE_SALE}
+
     def _check_due(self, report: dict[str, Any] | None) -> bool:
         """Whether the routine has anything left to try on the key's own report (`gate.needs_run`, the capability
         per phase, an expiry)."""
         return (
-            gate.needs_run(report, self._supported_modes()) or self._per_phase_due(report) or self._expiry_due(report)
+            gate.needs_run(report, self._routine_modes()) or self._per_phase_due(report) or self._expiry_due(report)
         )
 
     def _reverifying(self) -> bool:
