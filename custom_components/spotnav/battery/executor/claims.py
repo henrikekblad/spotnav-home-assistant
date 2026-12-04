@@ -212,11 +212,18 @@ class Claims:
     def _gave_up(self, now: datetime, role: str, entity_id: str, read: str | None, **detail: Any) -> list[dict[str, Any]]:
         """A role someone else changed: given up (never fought); an active part hands the rest back. The role that
         holds the whole command (`BrandControl.command_role`) takes the limits that act in it along: another system's
-        command runs on them, so the hand-back writes none of them (`left_alone`, logged)."""
+        command runs on them, so the hand-back writes none of them (`left_alone`, logged). Where SpotNav never wrote
+        the command role in this command (a hold or a cover of the house by the limits alone, the owner changing the
+        mode meanwhile), the limits SpotNav wrote are its own and are handed back: none would otherwise ever give a
+        current at 0 A back."""
         given = (*self.state.given_up, role) if role not in self.state.given_up else self.state.given_up
         events: list[dict[str, Any]] = []
         if role == self.control.command_role:
-            left = tuple(name for name in self.control.mode_limits if name not in given)
+            own_command = role in self.state.written
+            left = tuple(
+                name for name in self.control.mode_limits
+                if name not in given and (own_command or name not in self.state.written)
+            )
             given = (*given, *left)
             events.append(_event(now, "left_alone", role, roles=[role, *left]))
         self.state = replace(
@@ -257,14 +264,18 @@ class Claims:
         writes anything: after a restart the integration may not have read the plant yet, and a command found then
         may be another system's (`_foreign` judges it once it reads). Never for a hand-back begun for the fuse; and
         not in a look in which a near fuse hurries the hand-back while the battery's power shows that the command
-        may still run (`HandBack._hurry`). Bounded by the command's
-        own expiry window (SpotNav's own command has ended by then): past it, the command and its limits are left as
-        they are (`left_alone`), nothing written blind."""
+        may still run (`HandBack._hurry`). Not for a command role SpotNav never wrote in this command (a hold or a
+        cover of the house by the limits alone): nothing of SpotNav's stands in it, and an unread role never written
+        is never written back (`_satisfied`). Bounded by the expiry window of the action handed back
+        (`BrandControl.expiry_by_action`, else `expiry`): past it SpotNav's own command has ended by itself, and the
+        command and its limits are left as they are (`left_alone`), nothing written blind. An action without such a
+        window (a FoxESS grid charge in Back-up stays until written) waits until the role reads: giving up there
+        would leave SpotNav's own command running for good."""
         state = self.state
         name = self.control.command_role
         if (
             name is None or name in state.given_up or name not in state.target or state.reason in _FUSE_REASONS
-            or self._fuse_blind
+            or self._fuse_blind or name not in state.written
         ):
             self.command_wait_since = None
             return False
@@ -274,7 +285,8 @@ class Claims:
             return False
         since = self.command_wait_since or inputs.now
         self.command_wait_since = since
-        if (inputs.now - since).total_seconds() < (self.control.expiry.window_s or 0.0):
+        window_s = self.control.expiry_by_action.get(state.leaving or state.action or "", self.control.expiry).window_s
+        if not window_s or (inputs.now - since).total_seconds() < window_s:
             return True
         left = tuple(item for item in (name, *self.control.mode_limits) if item not in state.given_up)
         self.state = replace(state, given_up=(*state.given_up, *left))

@@ -36,6 +36,7 @@ from .const import (
 )
 from . import by_hand, follow
 from .stored import _orphans, async_hand_back_stored, store_key
+from .tou import async_tou_hand_back_stored
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -47,6 +48,8 @@ class Life:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_load(self, data: Any) -> None: ...
         async def _async_tou_hand_back(self, reason: str) -> None: ...
+        async def _async_tou_task_end(self) -> None: ...
+        async def _async_tou_task_end(self) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -287,6 +290,9 @@ class Life:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
+        # A Deye's time-of-use look in progress (its own task) ends before the hand-back takes the table's lock.
+        with contextlib.suppress(Exception):
+            await self._async_tou_task_end()
         if self._started or self._holds_anything():
             # Also when the start did not finish: an executor it made from the store may hold a snapshot.
             try:
@@ -331,6 +337,12 @@ class Life:
             held = await async_hand_back_stored(hass, config or {}, data)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("SpotNav battery control: the hand-back of a removed site failed", exc_info=True)
+            held = True
+        try:
+            # A Deye's time-of-use table SpotNav still holds: its copy of the owner's table is the only one.
+            held = await async_tou_hand_back_stored(hass, config or {}, data) or held
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("SpotNav battery control: the time of use hand-back of a removed site failed", exc_info=True)
             held = True
         # The message names a site that is gone: nothing could act on it or clear it any more, held or not. What
         # is still held stays in the log below and in the kept store.

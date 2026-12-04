@@ -32,6 +32,7 @@ class Status:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_data(self) -> dict[str, Any] | None: ...
         def tou_snapshot(self) -> dict[str, Any] | None: ...
+        def tou_release_external(self, now: datetime, why: str) -> bool: ...
         # `gate_record.GateRecord`'s.
         def unshown_modes(self) -> frozenset[str]: ...
 
@@ -240,9 +241,11 @@ class Status:
     def clear_outside_control(self) -> bool:
         """An administrator's "it was me" for the outside-control verdict (`BatteryShadow.clear_outside_by_person`):
         `False` when none a person may clear stands (none, or an integration's or a planner's)."""
+        # A Deye's time-of-use table given up to another writer ends with it: the table may be taken again.
+        released = self.tou_release_external(dt_util.now(), "person")
         battery_shadow = getattr(self.site, "battery_shadow", None)
         if battery_shadow is None or not battery_shadow.clear_outside_by_person(dt_util.now()):
-            return False
+            return released
         self.facts = self._read_facts()
         return True
 

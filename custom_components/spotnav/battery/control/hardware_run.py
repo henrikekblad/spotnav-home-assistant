@@ -33,7 +33,7 @@ class HardwareRun:
         def tou_test_mode(self) -> str | None: ...
         def tou_test_report(self, report: Any) -> dict[str, Any] | None: ...
         def _tou_holds(self) -> bool: ...
-        async def _async_tou_test_end(self, now: datetime, reason: str) -> None: ...
+        async def async_tou_test_stop(self, now: datetime, reason: str) -> None: ...
 
     # ---- a person's hardware test
 
@@ -209,7 +209,7 @@ class HardwareRun:
                 if not self.tou_test_running():
                     return
                 # A Deye's time-of-use steps after the battery's (`tou.py`): the table handed back.
-                await self._async_tou_test_end(dt_util.now(), reason)
+                await self.async_tou_test_stop(dt_util.now(), reason)
             else:
                 self._end_verification(dt_util.now())
                 if self.executor is not None and self._holding(self.executor):
