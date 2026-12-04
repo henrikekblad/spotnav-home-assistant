@@ -182,9 +182,10 @@ def test_a_published_table_decodes_to_the_value_and_anything_else_is_another_wri
     mixed[40] = 100
     assert decode({"slots": mixed, "repeat": True}, now) == OTHER
     future = int(now) + 600
-    two_runs = [NEUTRAL] * 96
-    two_runs[40] = two_runs[50] = 100
-    assert decode({"slots": two_runs, "repeat": False, "until": future}, now) == OTHER
+    two_apart = [NEUTRAL] * 96
+    two_apart[40] = two_apart[50] = 100
+    # Two quarters apart is SpotNav's shape on a DST night: with nothing sent to compare to, read as its value.
+    assert decode({"slots": two_apart, "repeat": False, "until": future}, now) == CHARGE
     long_run = [NEUTRAL] * 96
     long_run[40:43] = [100, 100, 100]
     assert decode({"slots": long_run, "repeat": False, "until": future}, now) == OTHER
@@ -458,7 +459,10 @@ async def test_a_write_is_taken_only_on_the_boxs_ok_and_the_table_after_it(hass:
     assert mirror.read(ENTITY, "override") == CHARGE
     # Another `until` (someone else's one-shot of the same kind): not SpotNav's.
     _send(handlers, "policy/override", {**sent, "until": sent["until"] + 60})
-    assert mirror.read(ENTITY, "override") == OTHER
+    assert mirror.read(ENTITY, "override") is None, "other only once it is read on a later look"
+    later = emaldo_mqtt._clock() + emaldo_mqtt.OTHER_CONFIRM_S
+    with patch.object(emaldo_mqtt, "_clock", return_value=later):
+        assert mirror.read(ENTITY, "override") == OTHER
     # A table older than STALE_S is no reading.
     mirror.boxes[ENTITY].table_at -= emaldo_mqtt.STALE_S + 1  # type: ignore[operator]
     assert mirror.read(ENTITY, "override") is None
@@ -644,4 +648,293 @@ async def test_an_empty_table_shows_no_quarter_and_passes_the_clock_guard(hass: 
     _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
     hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50.0%"})
     assert mirror.read(ENTITY, "box_clock") == "ok"
+    emaldo_table.set_reader(None)
+
+
+# --- review fixes ----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "written_at, marked",
+    [
+        # Spring: 01:50 CET runs the 01:45 quarter, then 03:00 CEST (02:00-03:00 never comes).
+        (datetime(2027, 3, 28, 0, 50, tzinfo=ZoneInfo("UTC")).timestamp(), [7, 12]),
+        # Autumn: 02:50 CEST runs the 02:45 quarter, then the second 02:00 (CET).
+        (datetime(2026, 10, 25, 0, 50, tzinfo=ZoneInfo("UTC")).timestamp(), [8, 11]),
+    ],
+)
+def test_spotnavs_own_table_on_a_dst_night_reads_as_its_value(written_at: float, marked: list[int]) -> None:
+    table = one_shot(HOLD, written_at, STOCKHOLM)
+    assert [index for index, byte in enumerate(table["slots"]) if byte != NEUTRAL] == marked
+    assert decode(table, written_at + 60) == HOLD
+
+
+async def test_a_table_is_spotnavs_only_with_the_exact_slots_and_until_it_sent(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    spring = datetime(2027, 3, 28, 0, 50, tzinfo=ZoneInfo("UTC")).timestamp()
+    with patch("custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM), \
+            patch.object(emaldo_mqtt, "_clock", return_value=spring):
+        sent = json.loads(mirror.publish_data(ENTITY, HOLD)["payload"])
+        _send(handlers, "resp/set_override", {"ok": True})
+        _send(handlers, "policy/override", sent)
+        assert mirror.read(ENTITY, "override") == HOLD
+        moved = list(sent["slots"])
+        moved[12], moved[13] = NEUTRAL, 0x00
+        _send(handlers, "policy/override", {**sent, "slots": moved})
+        mirror.read(ENTITY, "override")
+    with patch("custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM), \
+            patch.object(emaldo_mqtt, "_clock", return_value=spring + 10):
+        assert mirror.read(ENTITY, "override") == OTHER, "the same until with other slots is not SpotNav's"
+    emaldo_table.set_reader(None)
+
+
+def test_after_a_restart_with_no_memory_one_or_two_marked_slots_of_one_byte_read_as_spotnavs() -> None:
+    now = _ts("2026-12-04T10:04:00")
+    until = int(now) + 600
+    for marked in ([40], [40, 41], [40, 50]):
+        slots = [NEUTRAL] * 96
+        for index in marked:
+            slots[index] = 100
+        assert decode({"slots": slots, "repeat": False, "until": until}, now) == CHARGE, marked
+    three = [NEUTRAL] * 96
+    three[40] = three[41] = three[50] = 100
+    assert decode({"slots": three, "repeat": False, "until": until}, now) == OTHER
+    mixed = [NEUTRAL] * 96
+    mixed[40], mixed[41] = 100, 0x00
+    assert decode({"slots": mixed, "repeat": False, "until": until}, now) == OTHER
+
+
+@dataclass
+class MirroredBox(Box):
+    """A Power Core whose override role SpotNav reads through the real mirror (`emaldo_mqtt.Mirror`): the box takes
+    each publish it receives, answers it and republishes its table every look, unless told otherwise. `lose`: replies
+    lost (the box takes the table); `refuse`: answers `ok: false` and keeps its table; `raises`: the publish's service
+    call raises (nothing reaches the box); `offline`: the box hears nothing and publishes nothing."""
+
+    clock: list[float] = field(default_factory=lambda: [T0.timestamp()])
+    looks: int = 0
+    lose: bool = False
+    refuse: bool = False
+    offline: bool = False
+    publish_raises: bool = False
+    shown: dict[str, Any] = field(default_factory=lambda: {"slots": [COVER] * 96, "repeat": True, "until": 0})
+    mirror: Any = None
+
+    def __post_init__(self) -> None:
+        self.mirror = emaldo_mqtt.Mirror(None)  # type: ignore[arg-type]
+        self.mirror.boxes[ENTITY] = emaldo_mqtt.Box(device_id=DEVICE, base=BASE, role="driver", status="online")
+        self.states["override"] = None  # type: ignore[assignment]
+
+    @property
+    def record(self) -> emaldo_mqtt.Box:
+        return self.mirror.boxes[ENTITY]
+
+    def _at(self) -> Any:
+        return patch.object(emaldo_mqtt, "_clock", return_value=self.clock[0])
+
+    def reads(self) -> dict[str, RoleRead]:
+        if self.looks:
+            self.clock[0] += 10.0
+        self.looks += 1
+        with self._at():
+            if not self.offline:
+                self.mirror.on_table(self.record, _Message(payload=json.dumps(self.shown), retain=False))
+            self.states["override"] = self.mirror.read(ENTITY, "override")  # type: ignore[assignment]
+        return super().reads()
+
+    def _apply(self, op: Any) -> bool:
+        self.writes.append(op)
+        with self._at(), patch(
+            "custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM
+        ):
+            data = self.mirror.publish_data(ENTITY, op.value)
+            if self.publish_raises:
+                self.mirror.publish_failed(ENTITY, data)
+                return False
+            if self.offline:
+                return True
+            body = json.loads(data["payload"])
+            body.pop("id")
+            if self.refuse:
+                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": False, "error": "busy"})))
+                return True
+            self.shown = {"repeat": False, "until": 0, **body}
+            self.tables.append(str(op.value))
+            if not self.lose:
+                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": True})))
+            self.mirror.on_table(self.record, _Message(payload=json.dumps(self.shown), retain=False))
+        return True
+
+    def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+        value = decode(self.shown, self.clock[0])
+        if value == COVER_DAILY:
+            return -min(self.house_kw, self.discharge_limit_kw)
+        if value == CHARGE:
+            return self.charge_limit_kw or 0.0
+        return 0.0
+
+
+def _mirrored() -> tuple[Executor, MirroredBox]:
+    return Executor(EMALDO_LOCAL_CONTROL), MirroredBox(EMALDO_LOCAL_CONTROL, dict(STATES), idle_kw=-2.0)
+
+
+def _hand_back_then_control(executor: Executor, box: MirroredBox, now: datetime) -> None:
+    """The fault cleared: the hand-back completes (the daily table on the box) and a new hold runs, no restart."""
+    box.lose = box.refuse = box.offline = box.publish_raises = False
+    now, _results = run(executor, box, now, 200, None)
+    assert decode(box.shown, box.clock[0]) == COVER_DAILY and not executor.state.holds_snapshot, executor.state
+    assert "override" not in executor.state.given_up
+    if executor.state.phase == "blocked":
+        # A running action whose write failed blocks control, as on every brand, until the battery switch resets it.
+        assert (executor.state.blocked or "").startswith("write_not_taken"), executor.state.blocked
+        executor.reset()
+    _now, results = run(executor, box, now, 12, "hold")
+    assert ("override", HOLD) in written(results) and executor.state.phase == "active"
+    assert decode(box.shown, box.clock[0]) == HOLD
+
+
+@pytest.mark.parametrize("fault", ["lose", "refuse", "publish_raises", "offline"])
+def test_a_hand_back_that_meets_a_fault_is_retried_and_completes_without_a_restart(fault: str) -> None:
+    executor, box = _mirrored()
+    now, _results = run(executor, box, T0, 6, "hold")
+    assert executor.state.phase == "active" and decode(box.shown, box.clock[0]) == HOLD
+    setattr(box, fault, True)
+    # The plan hands back while the fault lasts ten minutes.
+    now, _results = run(executor, box, now, 60, None)
+    assert "override" not in executor.state.given_up, "never given up on the box's daily table"
+    _hand_back_then_control(executor, box, now)
+
+
+@pytest.mark.parametrize("fault", ["lose", "refuse", "publish_raises", "offline"])
+def test_a_renewal_that_meets_a_fault_never_gives_the_box_up(fault: str) -> None:
+    executor, box = _mirrored()
+    now, _results = run(executor, box, T0, 6, "grid_charge", 3.0)
+    setattr(box, fault, True)
+    now, results = run(executor, box, now, 70, "grid_charge", 3.0)
+    assert not events(results, "external") and "override" not in executor.state.given_up
+    _hand_back_then_control(executor, box, now)
+
+
+def test_a_lost_reply_leaves_the_mirror_reading_the_table_after_the_writes_deadline() -> None:
+    _executor, box = _mirrored()
+    record = box.record
+    with box._at(), patch(
+        "custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM
+    ):
+        box.mirror.publish_data(ENTITY, COVER_DAILY)
+        box.mirror.on_table(record, _Message(payload=json.dumps(box.shown), retain=False))
+        assert box.mirror.read(ENTITY, "override") is None
+    box.clock[0] += emaldo_mqtt.ANSWER_WAIT_S
+    with box._at():
+        assert box.mirror.read(ENTITY, "override") == COVER_DAILY
+
+
+def test_a_late_reply_or_a_table_from_before_the_command_is_spotnavs_own_not_another_writers() -> None:
+    _executor, box = _mirrored()
+    record = box.record
+    tz = patch("custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM)
+    with box._at(), tz:
+        first = json.loads(box.mirror.publish_data(ENTITY, HOLD)["payload"])
+        box.mirror.on_resp(record, _Message(payload=json.dumps({"ok": True})))
+        box.mirror.on_table(record, _Message(payload=json.dumps(first), retain=False))
+        assert box.mirror.read(ENTITY, "override") == HOLD
+    box.clock[0] += 300
+    with box._at(), tz:
+        box.mirror.publish_data(ENTITY, HOLD)  # the renewal
+        # The first command's late reply, then the table from before the renewal: both SpotNav's own.
+        box.mirror.on_resp(record, _Message(payload=json.dumps({"ok": True})))
+        box.mirror.on_table(record, _Message(payload=json.dumps(first), retain=False))
+        assert box.mirror.read(ENTITY, "override") == HOLD
+    box.clock[0] += 10
+    with box._at():
+        assert box.mirror.read(ENTITY, "override") == HOLD
+
+
+def test_another_writers_table_counts_only_on_a_second_look() -> None:
+    _executor, box = _mirrored()
+    record = box.record
+    with box._at(), patch(
+        "custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM
+    ):
+        sent = json.loads(box.mirror.publish_data(ENTITY, HOLD)["payload"])
+        box.mirror.on_resp(record, _Message(payload=json.dumps({"ok": True})))
+        foreign = {**sent, "until": sent["until"] + 120}
+        box.mirror.on_table(record, _Message(payload=json.dumps(foreign), retain=False))
+        assert box.mirror.read(ENTITY, "override") is None
+        box.mirror.on_table(record, _Message(payload=json.dumps(sent), retain=False))
+        assert box.mirror.read(ENTITY, "override") == HOLD
+    box.clock[0] += 10
+    with box._at():
+        box.mirror.on_table(record, _Message(payload=json.dumps(foreign), retain=False))
+        assert box.mirror.read(ENTITY, "override") is None, "a new sighting starts again"
+    box.clock[0] += 10
+    with box._at():
+        assert box.mirror.read(ENTITY, "override") == OTHER
+
+
+async def test_a_publish_whose_call_raises_is_not_waited_for(hass: HomeAssistant) -> None:
+    from custom_components.spotnav.battery.control.io import _async_call  # noqa: PLC0415
+    from custom_components.spotnav.battery.executor import Op  # noqa: PLC0415
+
+    mirror, handlers = await _mirror(hass)
+    _send(handlers, "policy/override", {"slots": [COVER] * 96, "repeat": True})
+    assert mirror.read(ENTITY, "override") == COVER_DAILY
+    # No `mqtt.publish` service: the call raises, and the mirror goes on reading the box as before.
+    op = Op("override", "publish", ENTITY, HOLD, device_id="DEVICE")
+    assert await _async_call(hass, op, Executor(EMALDO_LOCAL_CONTROL)) == "service_failed"
+    assert mirror.boxes[ENTITY].sent_at is None
+    assert mirror.read(ENTITY, "override") == COVER_DAILY
+    emaldo_table.set_reader(None)
+
+
+async def test_retained_tables_replies_and_defaults_are_not_the_boxs(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    for topic, body in (
+        ("policy/override", {"slots": [COVER] * 96, "repeat": True}), ("resp/set_override", {"ok": True}),
+        ("policy/override_default", "101"),
+    ):
+        handlers[f"{BASE}/{topic}"](_Message(payload=json.dumps(body), retain=True))
+    box = mirror.boxes[ENTITY]
+    assert box.table is None and box.resp_ok is None and box.default is None
+    emaldo_table.set_reader(None)
+
+
+async def test_the_clock_guard_lets_the_byte_lag_just_after_the_table_changed(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    start = _ts("2026-12-04T10:07:00")
+    tz = patch("custom_components.spotnav.battery.emaldo_mqtt.dt_util.get_default_time_zone", return_value=STOCKHOLM)
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=start):
+        _send(handlers, "policy/override", {"slots": [COVER] * 96, "repeat": True})
+    hold = one_shot(HOLD, start + 100, STOCKHOLM)
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=start + 100):
+        _send(handlers, "policy/override", hold)
+        # The box still applies the old table's byte at its quarter on this tick.
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=selfuse; slot[40]=0x65; soc=50%"})
+        assert mirror.read(ENTITY, "box_clock") == "ok"
+    with tz, patch.object(emaldo_mqtt, "_clock", return_value=start + 100 + emaldo_mqtt.CLOCK_BYTE_SLACK_S + 1):
+        assert mirror.read(ENTITY, "box_clock") == "mismatch"
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=idle; slot[40]=0x00; soc=50%"})
+        assert mirror.read(ENTITY, "box_clock") == "ok"
+        hass.states.async_set(ENTITY, "auto", {"reason": "mode=idle; slot[44]=0x00; soc=50%"})
+        assert mirror.read(ENTITY, "box_clock") == "mismatch", "the quarter itself never lags"
+    emaldo_table.set_reader(None)
+
+
+async def test_a_bridge_seen_once_is_forgotten_after_ten_minutes_of_driver_and_online(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass)
+    start = _ts("2026-12-04T10:00:00")
+    with patch.object(emaldo_mqtt, "_clock", return_value=start):
+        _send(handlers, "status", "online")
+        _send(handlers, "role", "bridge")
+        _send(handlers, "role", "driver")
+        assert mirror.read(ENTITY, "box_role") == "bridge"
+    with patch.object(emaldo_mqtt, "_clock", return_value=start + 300):
+        _send(handlers, "status", "offline")
+        _send(handlers, "status", "online")
+    with patch.object(emaldo_mqtt, "_clock", return_value=start + 300 + emaldo_mqtt.BRIDGE_FORGET_S - 1):
+        assert mirror.read(ENTITY, "box_role") == "bridge", "the ten minutes start again after an outage"
+    with patch.object(emaldo_mqtt, "_clock", return_value=start + 300 + emaldo_mqtt.BRIDGE_FORGET_S):
+        assert mirror.read(ENTITY, "box_role") == "driver"
+        _send(handlers, "role", "bridge")
+        assert mirror.read(ENTITY, "box_role") == "bridge"
     emaldo_table.set_reader(None)

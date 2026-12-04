@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from ...util import error_text
 from ..commands import FOLLOWS_MAX, service_call
-from ..emaldo_mqtt import mirror, publish_call
+from ..emaldo_mqtt import mirror, publish_call, publish_failed
 from ..executor import Executor, Op, RoleRead
 from .const import CALL_TIMEOUT_S
 from .helpers import _answer_seen, _float, _state_of
@@ -53,6 +53,7 @@ async def _async_call(hass: HomeAssistant, op: Op, executor: Executor) -> str | 
         return "service_failed"
     op = resolved
     domain, service = op.method, "no call"
+    data: dict[str, Any] | None = None
     try:
         if role.method == "publish":
             # An Emaldo box's table, published to its own command topic (`emaldo_mqtt.py`).
@@ -65,6 +66,9 @@ async def _async_call(hass: HomeAssistant, op: Op, executor: Executor) -> str | 
             )
         await _async_service(hass, domain, service, data)
     except Exception as err:  # noqa: BLE001 - any error (a Modbus library's too) is a write not taken
+        if role.method == "publish":
+            # The Emaldo box's mirror does not wait for this publish's answer.
+            publish_failed(hass, op.entity_id, data)
         _LOGGER.warning("Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err))
         return _failure(err)
     return None

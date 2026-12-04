@@ -63,7 +63,7 @@ TAIL_S: Final = 180
 #: How often SpotNav renews its table (s): every renewal leaves the action at least `LEASE_S - TAIL_S - QUARTER_S`
 #: (12 min) ahead.
 RENEW_S: Final = 300
-#: The longest run of quarters a SpotNav table holds (the write's quarter and the next one).
+#: The most quarters a SpotNav table marks (the write's quarter and the next one).
 MAX_RUN: Final = 2
 #: The first driver release with the read-back, the reply and the absolute deadline (issue #4).
 MIN_VERSION: Final = "0.5.5"
@@ -129,13 +129,12 @@ def _slots(raw: Any) -> list[int] | None:
 
 
 def _run(slots: list[int]) -> tuple[int, int] | None:
-    """The byte and length of the table's one run of non-neutral slots (cyclic: it may wrap midnight), `None` when the
-    non-neutral slots are not one run of one byte."""
+    """The byte and count of the table's non-neutral slots, `None` when they are not all one byte. They need not be
+    next to each other: on a DST night SpotNav's two quarters are two slots apart (spring: 01:45 and 03:00) or run
+    backwards (autumn: 02:45 CEST, then 02:00 CET). The mirror compares a table to the exact slots SpotNav sent
+    (`emaldo_mqtt`); this shape is all that is checked after a restart, with nothing sent to compare to."""
     marked = [index for index, byte in enumerate(slots) if byte != NEUTRAL]
     if not marked or len({slots[index] for index in marked}) != 1:
-        return None
-    starts = [index for index in marked if slots[(index - 1) % len(slots)] == NEUTRAL]
-    if len(starts) != 1:
         return None
     return slots[marked[0]], len(marked)
 
@@ -180,11 +179,14 @@ def reason_slot(reason: Any) -> tuple[int, int] | None:
     return None if match is None else (int(match.group(1)), int(match.group(2), 16))
 
 
-def clock_agrees(reason: Any, table: Mapping[str, Any] | None, now_ts: float, tz: tzinfo) -> bool:
+def clock_agrees(
+    reason: Any, table: Mapping[str, Any] | None, now_ts: float, tz: tzinfo, *, any_byte: bool = False
+) -> bool:
     """Whether the box's quarter (from `reason`) is HA's quarter now, the one before or after only within
-    `CLOCK_SLACK_S` of a boundary, and the byte it applies is its published table's at that index. An empty table
-    shows no quarter (`reason` has no slot then): nothing to compare, so it agrees; the first table SpotNav writes
-    shows it, and a running action whose quarter disagrees is handed back (the guard is an `action_requires`)."""
+    `CLOCK_SLACK_S` of a boundary, and the byte it applies is its published table's at that index (`any_byte`: not
+    compared, the table having just changed: the box applies it on its next tick). An empty table shows no quarter
+    (`reason` has no slot then): nothing to compare, so it agrees; the first table SpotNav writes shows it, and a
+    running action whose quarter disagrees is handed back (the guard is an `action_requires`)."""
     found = reason_slot(reason)
     slots = _slots(None if table is None else table.get("slots"))
     if slots == []:
@@ -192,7 +194,7 @@ def clock_agrees(reason: Any, table: Mapping[str, Any] | None, now_ts: float, tz
     if found is None or not slots or len(slots) != SLOTS:
         return False
     index, byte = found
-    if not 0 <= index < SLOTS or slots[index] != byte:
+    if not 0 <= index < SLOTS or (slots[index] != byte and not any_byte):
         return False
     allowed = {slot_index(now_ts, tz)}
     if now_ts - quarter_start(now_ts) <= CLOCK_SLACK_S:
