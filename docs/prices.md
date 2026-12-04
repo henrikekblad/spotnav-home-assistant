@@ -377,8 +377,9 @@ separate export meter, or where it already has a figure.
 ### A demand charge
 
 Some network operators charge per kW of the month's highest hourly mean of import (a demand charge, *effektavgift*)
-on top of the energy fees. The plans in force do not price it yet (the 3.0 betas do so in [shadow](#a-power-level-and-the-demand-charge-in-shadow-30-beta)); SpotNav measures it on the site's meter and shows it,
-so you can compare it with your operator's figures. In the card's Settings the price section has one row,
+on top of the energy fees. SpotNav measures it on the site's meter and shows it, so you can compare it with your
+operator's figures, and from 3.1 the plans keep the month's peaks low where a part counts three or more peaks
+([The demand charge in the plans](#the-demand-charge-in-the-plans-31)). In the card's Settings the price section has one row,
 *Demand charge: None*, until you add a part. A demand charge has up to three parts, each with:
 
 - **Hours that count**: all hours, or only certain hours, set like the high-load hours (the days, the first and
@@ -387,8 +388,8 @@ so you can compare it with your operator's figures. In the card's Settings the p
   hours ([Public holidays](#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)): a holiday
   hour sets no peak, as on the bill.
 - **Peaks per month**: the highest hour, or the mean of the 3 or 5 highest hours, each on a different day.
-- **Price per kW** in November to March and in April to October, in the area's currency. Either may stay empty;
-  no plan in force is priced with it yet, it is shown beside the part (and used by the shadow below).
+- **Price per kW** in November to March and in April to October, in the area's currency. Either may stay empty: a
+  season without a price is measured and shown, and the plans leave it alone.
 
 Linköping's alternative tariff (Tekniska verken) is two parts with one peak each: every day 06-23 all year at
 45 / 23 kr/kW, and every day 23-06 all year at 12 / 8 kr/kW. Göteborg Energi's standard tariff is one part: all
@@ -409,7 +410,7 @@ site was not measuring: an hour with more than ten minutes without a reading is 
 The month day by day is in the charge history's [Power view](card.md#power): each day's highest hour, with the
 days that hold each part's counted peak outlined and numbered, and a tapped day's hours.
 
-### A power level, and the demand charge in shadow (3.0 beta)
+### A power level
 
 Some grid companies sell a **power level** (Göteborg Energi's *tidsindelad* tariff, for one): an hourly mean you stay
 under in its hours, which you may exceed a few times a year before you are moved to another tariff. Add it in the
@@ -418,16 +419,39 @@ holds them under an [import target](site-and-load-balancing.md#holding-the-charg
 plans above it, and counts its exceedances over the last 12 months ("Exceedances: 1 of 3 in the last 12 months");
 allowing the peak for a charge says which exceedance it would be.
 
-In the 3.0 betas the demand charge's price is also worked into a **soft ceiling** for the plans, in **shadow** only:
-SpotNav works out what it would do and logs it, and holds nothing back for it.
+### The demand charge in the plans (3.1)
 
-* **The home battery**: each night the battery plan's demand variant is reviewed against the plan in force.
-* **The car** (since 3.0.0b3): the cars' charges for the rest of the month are predicted from their weekday habits
-  (the charge history's last four weeks, to each charger's daily departure) and counted in the day peaks beside the
-  house forecast. After each plan of a car SpotNav plans it once more under the soft ceiling, less the house and the
-  other cars, and where that misses the departure, with the least raise of the ceiling that is ready in time. Both
-  plans are costed against the ceiling, and the shadow plan is kept in the diagnostics' plan watch and the site's
-  change log. It is made again only when the plan or its ceiling moved.
+From the month's peaks so far and the house's own forecast, SpotNav works out per hour a level that each counted
+hour should stay under: the lowest peak the month will most likely pay for anyway. Raising an hour above it costs the
+part's price per kW, divided by its number of peaks. SpotNav's own loads then **don't add** to the peak: they move
+energy to other hours rather than lift an hour above that level or above what the house alone imports there.
+
+* **The car** is planned under the level: in each counted hour it takes the room the level leaves above the house's
+  expected load and the other cars. Where that would miss the departure, the level is raised as little as needed,
+  the same in every counted hour, and the car is ready in time. While it charges, the hour is held at the level: the
+  car is lowered when the house uses more than forecast, never below what its departure needs spread over the plan's
+  time left, and never at all where holding it would make it miss its departure.
+* **The home battery** is planned so that its grid charge never lifts a counted hour above the level, and while it
+  charges from the grid it is held to what the hour (or quarter hour) has left. The sun's surplus is always stored.
+  It does not discharge to cut a peak in 3.1.
+* **The water heater** under SpotNav's control is paused in a cheap window when the hour would go over the level,
+  under the same rules as for an import target.
+* **Heat** is not held back for it.
+
+When this starts:
+
+* Only for a part that counts the **3 or 5 highest** days. A part that bills **the single highest hour or quarter**
+  of the month (Flanders, Austria, Linköping's alternative tariff) is shown only: one peak a month is decided by one
+  hour the forecast cannot place, and a backtest on a real house showed that the plans cost more than they saved there
+  in some months. Its figures are still worked out, so you can see what the plans would have done.
+* **14 days after the price is entered**: the card's part row says the date. Adding a part starts the 14 days again;
+  a new price on the same part does not. The site also needs 14 days of its own measurements.
+* Not while an import target or a power level holds the hour: those come first, as before.
+
+Under each part the card shows the level the plans keep it under (*The plans keep the peak under 5.0 kW*), or why
+they only show it. The demand charge never sends a notice, never asks and is never a "does not fit": what it
+changes is in the plans and their reasons. The fuse's rules always come first, and it only ever lowers what the fuse
+allows.
 
 **Belgium (Flanders) and Austria.** A part added in the Belgian area takes Flanders' capacity tariff rules by
 itself: the month's highest **quarter-hour** peak, at least **2.5 kW** billed (VREG). Add one part, all hours, the
@@ -444,12 +468,7 @@ draft tariff regulation has the upper price at 1.5 times the lower in every netw
 do not match it); SpotNav keeps 1.5 until the regulation is final. The prices per network area are still a draft, so
 enter yours from your bill.
 
-These rules are why the demand charge of these two countries is the clearest case for pricing it in the plans. The
-plans still do so only in shadow: the shadow is held back for the planning itself (a backtest and two weeks of shadow
-on the testers' sites), not for the rules of any country.
-
-The shadow ceiling is never a "does not fit" and is never shed for: only an import target or a power level does
-that. A part can also carry its grid company's peak rules as data (a quarter-hour peak period, a least billed kW, a
+Both countries bill one peak a month, so in 3.1 their parts are shown only (see above). A part can also carry its grid company's peak rules as data (a quarter-hour peak period, a least billed kW, a
 price step above a kW, and a power level counted on quarter hours): where a tariff counts quarter hours, the import
 target holds the running quarter hour instead of the hour. The card does not edit these rules; it keeps them as
 they are stored.
