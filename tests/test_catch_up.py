@@ -17,7 +17,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.spotnav.core.session import OWNER_PLAN
 from custom_components.spotnav.execution import catch_up as rules
 from custom_components.spotnav.execution.catch_up import CatchUp
-from custom_components.spotnav.planning.auto_settings import PAUSE_UNTIL_RESUMED
+from custom_components.spotnav.planning.auto_settings import DRIVER_MANUAL_KWH, PAUSE_UNTIL_RESUMED, TargetSocIntent
 from custom_components.spotnav.runtime import domain_data
 from tests.relay import serve as serve_prices
 
@@ -375,6 +375,71 @@ async def test_an_amount_short_at_the_departure_charges_until_it_is_delivered_an
         snapshot = car.preview.snapshot()
         assert snapshot.catch_up is None
         assert snapshot.remaining_kwh == pytest.approx(10.0 - 6.5), "the next departure counts what it delivered"
+
+
+async def test_a_plain_amount_met_before_the_departure_starts_nothing(hass: HomeAssistant, transport: Any) -> None:
+    serve_prices(transport, rising=True)
+    _record_charger_commands(hass)
+    with freeze_time(NOW) as frozen:
+        car = await _car(hass, frozen, kwh=10.0, departure=time(10, 0), departure_enabled=True)
+        _meter(hass, 1000.0)
+        await car.settle()
+        await _delivered(hass, frozen, 1010.0, minutes=60)
+        await car.preview.async_recalculate()
+        assert car.baseline().met_at is not None
+        await _past_departure(car, frozen)
+        assert _record(car) is None
+
+
+# "Fill": an amount whose need is the car's room.
+
+
+async def _fill_car(hass: HomeAssistant, frozen: Any) -> tuple[Car, str]:
+    """30 kWh stored with "Fill" on, a car at 24 % of a 77 kWh pack (no limit of its own: 100 %), plugged in at 08:00
+    with a 10:00 departure; 31 kWh are counted before the departure, so the stored amount is met."""
+    charger, _, soc = await charger_and_car(
+        hass, soc_percent="24", driver=DRIVER_MANUAL_KWH, requested_kwh=30.0, target=TargetSocIntent(),
+        amps=32, phases=3, fill_to_limit=True, departure=time(10, 0), departure_enabled=True,
+    )
+    car = Car(hass, frozen, charger)
+    await car.plug.set(True)
+    await car.settle()
+    for step in range(1, 5):
+        await _delivered(hass, frozen, 1000.0 + 7.75 * step, minutes=25)
+    await car.preview.async_recalculate()
+    assert car.baseline().met_at is not None, "the stored amount was counted as delivered"
+    return car, soc
+
+
+async def test_fill_with_room_left_at_the_departure_charges_on_after_it(hass: HomeAssistant, transport: Any) -> None:
+    serve_prices(transport, rising=True)
+    _record_charger_commands(hass)
+    with freeze_time(NOW) as frozen:
+        car, soc = await _fill_car(hass, frozen)
+        _set_soc(hass, soc, 77)
+        await car.settle()
+        await car.preview.async_recalculate()
+        assert car.preview.snapshot().fill == "battery"
+        await _past_departure(car, frozen)
+
+        record = _record(car)
+        assert record is not None and record.target_percent is None
+        assert record.short_kwh == pytest.approx(77.0 * 0.23 / 0.9, abs=0.1), "the car's room, not the stored amount"
+        assert car.controller.charging
+
+
+async def test_fill_with_the_car_at_its_limit_at_the_departure_starts_nothing(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    serve_prices(transport, rising=True)
+    _record_charger_commands(hass)
+    with freeze_time(NOW) as frozen:
+        car, soc = await _fill_car(hass, frozen)
+        _set_soc(hass, soc, 100)
+        await car.settle()
+        await car.preview.async_recalculate()
+        await _past_departure(car, frozen)
+        assert _record(car) is None
 
 
 def test_an_app_that_does_not_read_it_gets_the_ordinary_charging_line() -> None:

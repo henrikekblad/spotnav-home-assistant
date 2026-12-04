@@ -3640,6 +3640,10 @@ class AutoPlannerController:
         if snapshot.remaining_kwh is None:
             return None
         requested = snapshot.remaining_kwh + (snapshot.delivered_kwh or 0.0)
+        if snapshot.fill == "battery":
+            # "Fill": the need is the car's room, from its live level, whatever the count says of the stored amount
+            # (its `met_at` is set once that amount went in, with the car still short of its limit).
+            return requested, requested - snapshot.remaining_kwh
         if baseline.met_at is not None:
             return requested, requested
         if baseline.register_kwh is not None and baseline.last_register_kwh is not None:
