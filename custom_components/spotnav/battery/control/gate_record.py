@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import instance_id
 from homeassistant.util import dt as dt_util
@@ -28,6 +28,10 @@ PERSON_TEST_MODES: frozenset[str] = frozenset({"hold", "charge", "discharge_hous
 
 class GateRecord:
     """The gate's record of the plant. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # `report.Report`'s, on the same `BatteryControl` (seen by the type checker only).
+        def _supported_modes(self) -> frozenset[str] | None: ...
 
     def _load_gate(self, raw: Any) -> None:
         data = raw if isinstance(raw, dict) else {}

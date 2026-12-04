@@ -36,6 +36,7 @@ class Status:
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     ai_reminder_owed: bool
+    hardware_modes: dict[str, list[str]]
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None

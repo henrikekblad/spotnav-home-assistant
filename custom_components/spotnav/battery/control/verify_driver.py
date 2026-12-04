@@ -35,6 +35,9 @@ class VerifyDriver:
     if TYPE_CHECKING:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_after_battery_steps(self, passed: bool) -> None: ...
+        # `report.Report`'s, on the same `BatteryControl`.
+        def options(self) -> gate.Options: ...
+        def _supported_modes(self) -> frozenset[str] | None: ...
 
     # ---- the verification routine
 
