@@ -407,6 +407,9 @@ class CodedHost(Host):
     def hardware_test_due(self) -> str | None:
         return GateRecord.hardware_test_due(self)  # type: ignore[arg-type]
 
+    def _modes_unshown(self, _control: Any) -> frozenset[str]:
+        return frozenset()  # the person's test passed with every kind of command the recipe has
+
     def _stored_options(self) -> gate.Options:
         return self.opts
 
