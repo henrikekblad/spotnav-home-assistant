@@ -20,7 +20,8 @@ from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, Phases, control_for
 from ..executor import ExecInputs, Executor, RoleRead
 from ..export_curtail import curtails
 from ..facts import BatteryFacts
-from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
+from ..power_freeze import BatteryCommand, BatteryFreezeWatch, BatteryLook
 from ..runtime import (
     package_plants, read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w,
 )
@@ -42,6 +43,8 @@ class Inputs:
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
+    #: The frozen battery-reading rule (`battery/power_freeze.py`).
+    battery_freeze: BatteryFreezeWatch
 
     # ---- reads
 
@@ -55,11 +58,69 @@ class Inputs:
         return self.executor
 
     def _battery_power(self) -> tuple[float | None, float | None]:
-        reading = self.site.battery_aggregate_power()
+        """The battery's power (kW, + charge) and how old the reading is (s): its value's age or its last report's,
+        whichever is newer. The age is `None` (never fresh) while the reading is taken for frozen
+        (`battery/power_freeze.py`)."""
+        host: Any = self  # `BatteryControl`, whose site and look record this mixin reads
+        reading = host.site.battery_aggregate_power()
         if reading is None or reading.value is None:
             return None, None
+        power_kw = reading.value / 1000.0
         ages = [age for age in (reading.age_s, reading.report_age_s) if age is not None]
-        return reading.value / 1000.0, min(ages) if ages else None
+        try:
+            frozen = self._observe_battery_freeze(power_kw)
+        except Exception:  # noqa: BLE001 - the rule only ever takes a reading away, never holds a look up
+            host._look_failed("battery_freeze")
+            frozen = False
+        return power_kw, None if frozen or not ages else min(ages)
+
+    def _battery_command(self) -> BatteryCommand | None:
+        """SpotNav's command to the battery as power (`power_freeze.BatteryCommand`): a grid charge's rate or a
+        sale's, run and read back, bounded by the limits the plant reads that way; `None` for anything else."""
+        executor = self.executor
+        state = None if executor is None else executor.state
+        if state is None or state.phase != "active" or state.pending is not None or state.rate_kw <= 0:
+            return None
+        facts = self.facts
+        if state.action == ACTION_GRID_CHARGE:
+            limits = (facts.rated_charge_kw, facts.bms_charge_kw, facts.inverter_charge_kw, facts.plant_max_kw)
+            kw = state.rate_kw
+        elif state.action == ACTION_EXPORT_DISCHARGE:
+            limits = (facts.rated_discharge_kw, facts.inverter_discharge_kw, facts.plant_max_kw)
+            kw = -state.rate_kw
+        else:
+            return None
+        known = [limit for limit in limits if limit is not None and math.isfinite(limit) and limit > 0]
+        return BatteryCommand(kw, min(known) if known else None)
+
+    def _observe_battery_freeze(self, power_kw: float) -> bool:
+        """Feed the frozen battery-reading rule one look (`battery/power_freeze.py`); whether the reading is frozen."""
+        watch = self.battery_freeze
+        host: Any = self
+        site = host.site
+        entity_ids = site.battery_entity_ids()
+        changed, reports = site.reading_instants(entity_ids)
+        was = watch.frozen
+        frozen = watch.observe(
+            dt_util.utcnow(),
+            BatteryLook(
+                changed_at=changed,
+                reports=reports,
+                power_kw=power_kw,
+                command=self._battery_command(),
+                soc_pct=self.facts.soc_pct,
+                floor_pct=self.facts.reserve_soc_pct,
+            ),
+        )
+        if frozen and not was:
+            watch.log.note({"entities": list(entity_ids), "brand": self.facts.brand})
+            _LOGGER.warning(
+                "SpotNav battery: its power reading (%s) has not changed while SpotNav's command moved; it is taken "
+                "as stale until it changes (episode %d)", ", ".join(entity_ids), watch.episodes,
+            )
+        elif was and not frozen:
+            _LOGGER.info("SpotNav battery: its power reading changes again; used again")
+        return frozen
 
     def _read_facts(self) -> BatteryFacts:
         power_kw, _age = self._battery_power()

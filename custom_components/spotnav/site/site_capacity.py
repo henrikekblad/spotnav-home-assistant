@@ -141,7 +141,9 @@ Confidence = Literal["high", "low", "guarded", "none"]
 
 # Why a phase's value has not changed (see `classify_phase_liveness`); the first
 # two are accepted for headroom, the last two block.
-PhaseLiveness = Literal["fresh", "confirmed_unchanged", "unconfirmed_stale", "no_recent_report"]
+# `frozen`: the meter keeps reporting values that no longer change while SpotNav's own loads moved
+# (`site/meter_freeze.py`); it blocks as a stale value does, whatever its age.
+PhaseLiveness = Literal["fresh", "confirmed_unchanged", "unconfirmed_stale", "no_recent_report", "frozen"]
 
 # Why a per-phase diagnostic is `None`: "missing"/"invalid" mirror `PhaseProblem`;
 # "stale" is checked separately against `max_age_s` at the point of use.
@@ -513,6 +515,9 @@ class SiteCalculationConfig:
     #: the phases the charger loads, so its measurement is unusable (`invalid_measurements`,
     #: `REASON_PHASE_CONFLICT`, no phase's current given) until the site is set up with all three.
     phase_conflict: bool = False
+    #: The meter keeps reporting the same values while SpotNav's own loads moved (`site/meter_freeze.py`): every
+    #: phase with a value is taken as stale (`frozen`), so every reader holds as for a lost meter.
+    meter_frozen: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1796,7 +1801,9 @@ def _resolve_measurements(
             liveness[phase] = None
             continue
         # `fresh` and `confirmed_unchanged` are accepted; see `_liveness_allows_headroom`.
-        liveness_value = classify_phase_liveness(age_s, report_age_s, config.max_age_s)
+        liveness_value = (
+            "frozen" if config.meter_frozen else classify_phase_liveness(age_s, report_age_s, config.max_age_s)
+        )
         liveness[phase] = liveness_value
         if not _liveness_allows_headroom(liveness_value, age_s):
             problems.add("stale_measurements")

@@ -227,3 +227,7 @@ DRAWN_ABOVE_FALLING_A = 0.5
 #: How often a charger still held at its minimum on a lost measurement is warned of again (s): it is noticed, and
 #: never more than hourly.
 MEASUREMENT_LOST_REPEAT_S = 3600.0
+
+#: A grid meter taken for frozen (`site/meter_freeze.py`) is told as a warning at most this often (s); every other
+#: episode is logged at debug and counted in the diagnostics.
+FREEZE_WARN_REPEAT_S = 3600.0

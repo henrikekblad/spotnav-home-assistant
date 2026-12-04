@@ -24,7 +24,8 @@ least 24/28 of it per day), not per calendar day.
 * **Now** (`decide`): on in a chosen quarter hour; on when a deadline has no slack left (every quarter hour to it is
   needed, also with no prices at all); on below the **comfort floor** (a temperature sensor read below the floor, until
   it is `FLOOR_HYSTERESIS_C` above it: SEM #1338's cold shower), whatever the price. Off whenever the site's measured
-  headroom cannot take the load's current: the fuse comes first, also before the floor.
+  headroom cannot take the load's current, or is not known (no meter, its measurement lost or frozen): the fuse comes
+  first, also before the floor.
 
 The load's current per phase is an assumption, there being no setting for it: single-phase up to `SINGLE_PHASE_MAX_KW`
 (16 A), three-phase above.
@@ -82,6 +83,8 @@ REASON_CHEAP: Final = "cheap_hour"
 REASON_DEADLINE: Final = "deadline"
 REASON_FLOOR: Final = "below_floor"
 REASON_FUSE: Final = "fuse"
+#: Off: the site's headroom is not known (no meter set up, or its measurement lost or frozen).
+REASON_HEADROOM_UNKNOWN: Final = "headroom_unknown"
 REASON_WAITING: Final = "waiting_for_cheaper"
 REASON_NO_PRICES: Final = "waiting_for_prices"
 #: Off with nothing to run within the published prices.
@@ -457,11 +460,13 @@ def decide(inputs: SwitchInputs) -> SwitchDecision:
     else:
         return SwitchDecision(False, _off_reason(inputs.plan, first), floor)
     amps = config.phase_amps(inputs.volts_between_phases)
-    if inputs.headroom_a is not None:
-        room = inputs.headroom_a + (amps if inputs.switch_on else 0.0)
-        detail = {"wanted": want, "load_a": round(amps, 1), "room_a": round(room, 1)}
-        if room < amps:
-            return SwitchDecision(False, REASON_FUSE, floor, detail)
+    if inputs.headroom_a is None or not math.isfinite(inputs.headroom_a):
+        # Fails safe: nothing says the fuse can take it.
+        return SwitchDecision(False, REASON_HEADROOM_UNKNOWN, floor, {"wanted": want, "load_a": round(amps, 1)})
+    room = inputs.headroom_a + (amps if inputs.switch_on else 0.0)
+    detail = {"wanted": want, "load_a": round(amps, 1), "room_a": round(room, 1)}
+    if room < amps:
+        return SwitchDecision(False, REASON_FUSE, floor, detail)
     return SwitchDecision(True, want, floor, detail)
 
 

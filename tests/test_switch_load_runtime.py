@@ -15,7 +15,13 @@ from custom_components.spotnav.battery.shadow import PART_SWITCH_LOAD
 from custom_components.spotnav.debug_bundle import async_build_debug_bundle
 from custom_components.spotnav.diagnostics import async_get_config_entry_diagnostics
 from custom_components.spotnav.loads.runtime import SwitchLoadShadow
-from custom_components.spotnav.loads.switch_load import QUARTER, REASON_CHEAP, REASON_FLOOR, quarter_start
+from custom_components.spotnav.loads.switch_load import (
+    QUARTER,
+    REASON_CHEAP,
+    REASON_FLOOR,
+    REASON_HEADROOM_UNKNOWN,
+    quarter_start,
+)
 from custom_components.spotnav.planning.planner import FiscalChoice, PlanningSlot
 from custom_components.spotnav.runtime import site_controller_for
 
@@ -39,7 +45,11 @@ def _prices(monkeypatch: pytest.MonkeyPatch, first: datetime, cheap_hour: int = 
     )
 
 
-async def _site(hass: HomeAssistant, load: dict[str, Any] | None = LOAD, switch_state: str | None = "off"):
+async def _site(
+    hass: HomeAssistant, load: dict[str, Any] | None = LOAD, switch_state: str | None = "off", room_a: float | None = 40.0
+):
+    """The site with the load; `room_a`: the site's least headroom the load reads (A), `None` for the site's own
+    (its meter reads nothing here)."""
     if switch_state is not None:
         hass.states.async_set(SWITCH, switch_state)
     extra = {} if load is None else {"switch_load": dict(load)}
@@ -47,6 +57,8 @@ async def _site(hass: HomeAssistant, load: dict[str, Any] | None = LOAD, switch_
     assert site is not None
     controller = site_controller_for(hass, site.entry_id)
     assert controller is not None
+    if room_a is not None:
+        controller.switch_load._headroom_a = lambda: room_a  # type: ignore[method-assign]
     return site, controller
 
 
@@ -94,6 +106,22 @@ async def test_the_cheap_hour_would_switch_it_on_and_nothing_is_written(
     assert diagnostics["now"]["reason"] == REASON_CHEAP
     bundle = await async_build_debug_bundle(hass)
     assert bundle["sites"][0]["diagnostics"]["switch_load"]["config"]["entity_id"] == SWITCH
+
+
+async def test_a_site_whose_headroom_is_unknown_keeps_it_off(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The site's meter reads nothing: the cheap hour wants the load on, the unknown headroom keeps it off."""
+    now = quarter_start(dt_util.now())
+    _prices(monkeypatch, now)
+    site, controller = await _site(hass, room_a=None)
+    load = controller.switch_load
+    assert load._headroom_a() is None
+    load.history.tracked_since = now - timedelta(hours=20)
+    load._plan_key = None
+    await load.async_replan(now + timedelta(seconds=5))
+    load.tick(now + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    assert load.decision is not None and not load.decision.on
+    assert load.decision.reason == REASON_HEADROOM_UNKNOWN and load.decision.detail["wanted"] == REASON_CHEAP
 
 
 async def test_the_time_it_would_run_is_its_history_and_each_day_is_tallied(

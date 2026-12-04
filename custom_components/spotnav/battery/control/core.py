@@ -35,6 +35,7 @@ from .expiry import ExpiryCheck
 from .import_limit import ImportLimit
 from .caps import Caps
 from .exec_inputs import Inputs
+from ..power_freeze import BatteryFreezeWatch
 from .reaction_watch import Reaction
 from .fuse_watch import FuseWatch
 from ..reaction import ResponseLog
@@ -62,6 +63,9 @@ class BatteryControl(
         self._sell_source = sell_source
         self._watchdog_s = watchdog_s
         self.executor: Executor | None = None
+        #: A battery power reading that stays the same while SpotNav's command to it moved is stale
+        #: (`battery/power_freeze.py`). Not persisted.
+        self.battery_freeze = BatteryFreezeWatch()
         #: The export limit's executor (`commands.EXPORT_CONTROLS`), `None` when the site has none.
         self.export_executor: Executor | None = None
         #: The export limit's own switch, gates and status (`export_shell.py`).
