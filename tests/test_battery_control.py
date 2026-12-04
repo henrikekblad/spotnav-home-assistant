@@ -3923,3 +3923,24 @@ async def test_the_routine_runs_the_sale_step_only_in_a_mode_that_sells(
     assert control._check_due(control.reports[key])
     control.verification = None
     await control.async_stop()
+
+
+async def test_spotnavs_own_command_left_after_a_failed_hand_back_is_its_own_acting(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A hand-back that could not write the plant back keeps the snapshot: what the plant shows meanwhile is SpotNav's
+    own leftover command, never another system's."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    battery_patch.patch(monkeypatch, "CALL_TIMEOUT_S", 0.05)
+    control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    await _looks(control, dt_util.now(), 6)
+    assert control.executor.state.phase == "active"
+    plant.hangs = True
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 0.1)
+    async with asyncio.timeout(5):
+        await control.async_update_options({gate.CONF_ENABLED: False})
+    assert control.executor.state.holds_snapshot
+    # The hand-back given up on (the plant never answered), long after any hand-back's grace.
+    control.executor.state = replace(control.executor.state, phase="blocked", released_at=None)
+    assert control.acting()
+    plant.hangs = False

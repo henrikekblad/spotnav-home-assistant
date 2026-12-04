@@ -141,7 +141,8 @@ class Inputs:
 
     def acting(self) -> bool:
         """Whether this path acts on the battery or the export limit now (its writes are no one else's), and for
-        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late.
+        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late; and
+        while a snapshot is still held (a hand-back that failed), whose leftover command is SpotNav's own.
         A Deye's time-of-use table SpotNav owns (`tou.py`) is its own acting too: its grid charges and sales are no
         one else's behaviour."""
         now = dt_util.now()
@@ -152,7 +153,9 @@ class Inputs:
             if executor is None:
                 continue
             state = executor.state
-            if state.phase in ("active", "restoring"):
+            if state.phase in ("active", "restoring") or state.holds_snapshot:
+                # A snapshot still held: a hand-back that could not write the plant back, whose command left standing
+                # is SpotNav's own (as `export_inputs`' `sibling_active` counts it).
                 return True
             if state.released_at is not None and 0 <= (now - state.released_at).total_seconds() < ACTING_GRACE_S:
                 return True
