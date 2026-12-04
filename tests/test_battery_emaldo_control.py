@@ -642,3 +642,23 @@ async def test_an_empty_table_shows_no_quarter_and_passes_the_clock_guard(hass: 
     hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50.0%"})
     assert mirror.read(ENTITY, "box_clock") == "ok"
     emaldo_table.set_reader(None)
+
+
+@pytest.mark.parametrize("house_kw", [0.6, 0.9, 1.2])
+def test_a_sale_table_the_box_ignores_while_it_covers_the_house_never_passes(house_kw: float) -> None:
+    """The sale step shows export only where the house takes well under the rate (`verify.SALE_HOUSE_SHARE`): a box
+    that goes on covering a 0.6-1.2 kW house under its sale table never passes it."""
+    from custom_components.spotnav.battery.gate import mode_verdict  # noqa: PLC0415
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    @dataclass
+    class _IgnoresSale(Box):
+        def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+            if self.states["override"] == SALE:
+                return -min(self.house_kw, self.discharge_limit_kw)
+            return super().power_kw(action, rate_kw)
+
+    executor = Executor(EMALDO_LOCAL_CONTROL)
+    box = _IgnoresSale(EMALDO_LOCAL_CONTROL, dict(STATES), idle_kw=-2.0, house_kw=house_kw)
+    outcome = _outcomes(_verify(executor, box, modes=("hold", "sale"), looks=900, house_kw=house_kw)).get("sale")
+    assert outcome is not None and mode_verdict(outcome) != "pass", outcome
