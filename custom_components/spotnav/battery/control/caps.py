@@ -35,6 +35,8 @@ class Caps:
     if TYPE_CHECKING:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_plan_cap(self, now: datetime) -> float | None: ...
+        # `verify_driver.VerifyDriver`'s, on the same `BatteryControl`.
+        def _within_sale_power(self, cap: float) -> float: ...
 
     def _main_fuse_a(self) -> float | None:
         fuse_a = self.site.config.get(CONF_MAIN_FUSE_A)
@@ -331,7 +333,8 @@ class Caps:
         }
 
     def _export_cap_kw(self) -> float:
-        """The fuse rule on the export side (`gate.export_discharge_cap_kw`) on the site's phases now."""
+        """The fuse rule on the export side (`gate.export_discharge_cap_kw`) on the site's phases now, at most what
+        the recipe's sale entity takes (`_within_sale_power`: Sungrow's forced power)."""
         volts = stored_voltage_between_phases_v(self.site.config)
         exports = self._phase_export_a(volts)
         control = control_for(self.facts.control_brand)
@@ -345,10 +348,10 @@ class Caps:
         ):
             # What the battery measurably discharges, at most what it was told: never more of the export than its own.
             share_a = min(executor.state.rate_kw, -battery_kw) * 1000.0 / (phases * phase_volts(volts))
-        return gate.export_discharge_cap_kw(
+        return self._within_sale_power(gate.export_discharge_cap_kw(
             self._main_fuse_a(), volts, margin_a=HEADROOM_MARGIN_A, phase_export_a=exports, battery_share_a=share_a,
             plant_phases=phases,
-        )
+        ))
 
     def _phase_export_a(self, volts_between_phases: float) -> list[float] | None:
         """The export now on each phase the site has (A, 0 where it imports; L1 alone on a single-phase site,

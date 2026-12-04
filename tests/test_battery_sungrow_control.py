@@ -689,3 +689,30 @@ def test_a_sale_the_plant_ignores_while_it_covers_the_house_never_passes(house_k
     plant = _IgnoresSale(SUNGROW_CONTROL, dict(STATES), idle_kw=-2.0, house_kw=house_kw)
     outcome = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600, house_kw=house_kw))["sale"]
     assert mode_verdict(outcome) != "pass", outcome
+
+
+def test_the_sale_is_bounded_by_the_forced_powers_maximum_as_the_charge_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The forced power is one number for both directions: its maximum (the package's battery maximum) bounds a sale
+    as it bounds a charge."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.control import BatteryControl  # noqa: PLC0415
+    from tests import battery_patch  # noqa: PLC0415
+
+    entity_id = "number.uid_battery_forced_charge_discharge_power"
+    battery_patch.patch(
+        monkeypatch, "plant_entity_id",
+        lambda _hass, _config, match: entity_id if match.matches("number", entity_id.split(".", 1)[1]) else None,
+    )
+    states = {entity_id: SimpleNamespace(attributes={"min": 0, "max": 3000})}
+    control = BatteryControl.__new__(BatteryControl)
+    control.hass = SimpleNamespace(states=SimpleNamespace(get=states.get))  # type: ignore[assignment]
+    control.site = SimpleNamespace(config={})  # type: ignore[assignment]
+    control.facts = SimpleNamespace(brand="sungrow", control_brand="sungrow")  # type: ignore[assignment]
+    control.executor = None
+    control._look_id, control._charge_bound = 0, None
+    assert control._within_charge_power(9.0) == pytest.approx(3.0)
+    assert control._within_sale_power(9.0) == pytest.approx(3.0) and control._within_sale_power(2.0) == 2.0
+    # A recipe whose sale writes no bounded role (Marstek sells nothing; Fronius has no bound): unchanged.
+    control.facts = SimpleNamespace(brand="fronius", control_brand="fronius")  # type: ignore[assignment]
+    assert control._within_sale_power(9.0) == 9.0

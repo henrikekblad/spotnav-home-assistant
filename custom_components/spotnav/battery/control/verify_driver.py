@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from ...planning.grid_voltage import stored_voltage_between_phases_v
 from .. import gate
-from ..commands import BrandControl, control_for
+from ..commands import WATCHDOG_S, BrandControl, control_for
 from ..executor import Executor, StepResult, preview
 from ..monitor import Capability
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
@@ -127,6 +127,19 @@ class VerifyDriver:
         if entity_kw is None:
             return cap
         return entity_kw if cap is None else min(cap, entity_kw)
+
+    def _within_sale_power(self, cap: float) -> float:
+        """A sale's cap lowered to the same entity's maximum where the recipe's sale writes the role that bounds its
+        grid charge (`BrandControl.charge_power_bound`: Sungrow's forced power, one number for both directions);
+        never raised, and unchanged for every other recipe."""
+        control = control_for(self.facts.control_brand)
+        if control is None or control.charge_power_bound is None or not control.supports(ACTION_EXPORT_DISCHARGE):
+            return cap
+        written = {want.role for want in control.states[ACTION_EXPORT_DISCHARGE](1.0, WATCHDOG_S)}
+        if control.charge_power_bound not in written:
+            return cap
+        bound = self._charge_entity_max_kw(control)
+        return cap if bound is None else min(cap, bound)
 
     def _bms_charge_kw(self, control: BrandControl) -> float | None:
         """What the battery's BMS takes now (kW: its present charge-current limit times the voltage,
