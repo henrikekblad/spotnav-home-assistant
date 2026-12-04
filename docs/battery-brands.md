@@ -49,7 +49,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   Discharge, Set Charge Rate and Charge Start.
 * Ferroamp: nothing ships disabled; SpotNav reads the integration's "last request" sensor and calls its charge,
   discharge and autocharge services.
-* FoxESS (FoxESS Modbus; both enabled by default): Max Charge Current and Max Discharge Current.
+* FoxESS (FoxESS Modbus; all enabled by default): Work Mode, Max Charge Current, Max Discharge Current and Force
+  Discharge Power.
 * Deye / Sunsynk (Solarman: Battery Max Charging Current and Battery Max Discharging Current; the Sunsynk add-on:
   Battery Max Charge current and Battery Max Discharge current, which the add-on publishes only once its sensor group
   "battery" or "advanced" is in its SENSORS option).
@@ -305,47 +306,63 @@ integration set up, SpotNav treats the battery as run by someone else: it plans 
 
 ## FoxESS
 
-**FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): limits only, never run on a
-device.** SpotNav reads these through the FoxESS Modbus integration (`foxess_modbus`): the battery's power and level,
-its floor (*Min SoC (On Grid)*) and, on the three-phase H3 family, the grid per phase for the site's meter. The H3-Pro
-and H3-Smart (and 1KOMMA5's units, which the integration reads as an H3-Smart) report a level per battery pack and none
-for the whole battery: SpotNav combines the packs, weighted by the energy each holds. The size is learnt; the ratings
-are learnt too, except on the H1 and KH once you enable their two sensors *BMS Charge Rate* and *BMS Discharge Rate*
-(disabled in Home Assistant by default).
+**FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): hold, grid charge, cover the
+house and sell, never run on a device.** SpotNav reads these through the FoxESS Modbus integration (`foxess_modbus`):
+the battery's power, level and voltage, its floor (*Min SoC (On Grid)*) and, on the three-phase H3 family, the grid per
+phase for the site's meter. The H3-Pro and H3-Smart (and 1KOMMA5's units, which the integration reads as an H3-Smart)
+report a level per battery pack and none for the whole battery: SpotNav combines the packs, weighted by the energy each
+holds. The size is learnt; the ratings are learnt too, except on the H1 and KH once you enable their two sensors *BMS
+Charge Rate* and *BMS Discharge Rate* (disabled in Home Assistant by default).
 
-Its control only lowers the battery's own current limits, read from the integration's source:
+What SpotNav writes, read from the integration's source:
 
 * **Hold:** *Max Discharge Current* to 0 A. The battery covers nothing; a sun surplus is still stored. When the house
   needs the battery to keep under the fuse, the limit is given back for that time.
 * **Cover the house:** *Max Charge Current* to 0 A. The battery covers the house and stores nothing (a sun surplus is
   exported).
-* **Hand back:** both limits to the values they had.
-* **No grid charge and no sale.** The integration's only way to charge from the grid is its remote control (*Force
-  Charge* in the work mode). Before it starts that, it sets the work mode to *Back-up*, and the inverter runs Back-up
-  once Home Assistant stops renewing the command (after 20 to 30 seconds). Back-up charges at full power, and the
-  integration does not set the mode back after a restart. A Home Assistant that stopped mid-charge could leave the plant
-  charging at full power from the grid, so SpotNav does not use it until a plant has shown what happens. The plan
-  therefore plans no grid charge on FoxESS.
+* **Grid charge:** *Max Charge Current* to the current of the rate (90 % of the rate divided by the battery's voltage,
+  never above your own value), then the work mode *Back-up*, which charges the battery from the grid at that current.
+  SpotNav does not use the integration's *Force Charge*: when Home Assistant stops, that falls back to *Back-up* anyway
+  (the integration sets it as the fallback), so what bounds a charge with Home Assistant down is always what bounds
+  Back-up. Charging in Back-up itself means the state left if Home Assistant stops is exactly the one SpotNav
+  commanded, at the rate it chose under the fuse cap for that case (the house at its peak, the chargers at their last
+  currents, the whole charge on one phase). On an H3-Pro with two battery packs the current is halved, since nobody
+  states whether the limit is per pack or for both.
+* **Sell:** *Max Discharge Current* to the current of the rate, the integration's *Force Discharge Power* to the rate,
+  then the work mode *Force Discharge* (the integration's remote control). If Home Assistant stops, the inverter falls
+  back to *Feed-in First* 20 to 30 seconds later: that costs money (the sun goes to the grid first) but never exports
+  more than the inverter's own rating; the discharge current still bounds the battery. The sale opens only once its own
+  step of the hardware test passed, and only in Balanced or Max profit.
+* **Hand back:** the work mode to *Self Use* first, and only once it reads back the limits to the values they had.
+  After a restart in the middle of a charge or a sale SpotNav does the same as soon as the work mode reads (it waits up
+  to two minutes and never writes it blind).
 
 What to know before you turn it on:
 
 * **Run the hardware test first.** Nothing is written until a hardware test (Settings → Support → Hardware test) has
   passed once on this inverter and its result was approved with a control code (see
   [Becoming a tester](home-battery.md#becoming-a-tester)); until then control only logs what it would do,
-  whatever the test-mode setting says, and the checklist says so. After a firmware or integration update SpotNav checks the battery again by itself, and control runs on meanwhile; only
-  if that check fails does the checklist ask for the hardware test again (turning SpotNav's switch off and on also
-  lets the check run again, as for every brand).
-* **Only in Self Use.** SpotNav takes the battery only while its work mode reads *Self Use*. In *Feed-in First*,
-  *Back-up*, *Peak Shaving* or the integration's *Force Charge* and *Force Discharge* it only watches.
-* **If Home Assistant stops**, a limit SpotNav set stays: the battery then covers less of the house until Home Assistant
-  is back and hands it back. It never takes more from the grid because of it.
-* **Writes a day:** 96. Nobody states whether the inverter keeps these limits in flash.
-* **Restore by hand:** set *Max Charge Current* and *Max Discharge Current* back to your values (often the battery's
-  maximum).
+  whatever the test-mode setting says, and the checklist says so. The test holds, charges from the grid at about 2 kW
+  in Back-up, covers the house, sells about 1 kW and hands back (about 15 minutes). **A Back-up that charges far over
+  what was asked fails the charge step by name** (the inverter ignored *Max Charge Current*): SpotNav then never
+  charges from the grid on that firmware. After a firmware or integration update SpotNav checks the battery again by
+  itself, and control runs on meanwhile; only if that check fails does the checklist ask for the hardware test again.
+* **Only from Self Use.** SpotNav takes the battery only while its work mode reads *Self Use*. In *Feed-in First*,
+  *Peak Shaving* or the integration's *Force Charge* it only watches; found in *Back-up* or *Force Discharge* while
+  SpotNav runs nothing, the battery counts as run by another system. A mode someone else sets while SpotNav charges or
+  sells is left as they set it, and so are the current limits (set them back by hand).
+* **Not every model:** the H1 LAN has no work mode, and the EVO, Kuara H3 and AIO-H3 have no remote control in the
+  integration: those get the hold and the cover of the house only.
+* **If Home Assistant stops**, a hold or a house cover leaves the battery covering less; a grid charge keeps charging
+  in Back-up at the rate SpotNav set until the battery is full; a sale falls back to Feed-in First. Set *Self Use* in
+  the Fox app if Home Assistant stays down.
+* **Writes a day:** 96. Nobody states whether the inverter keeps the work mode and these limits in flash.
+* **Restore by hand:** the work mode to *Self Use*, *Max Charge Current* and *Max Discharge Current* back to your values
+  (often the battery's maximum).
 
-Please [tell us](supported.md) what the hardware test says on yours. To help decide about a grid charge, a supervised
-script (`tools/foxess_watchdog_test.py` in the repository) shows what your inverter does when the remote control stops
-being renewed, with the charge current capped low first; ask before you run it.
+Please [tell us](supported.md) what the hardware test says on yours. A supervised script
+(`tools/foxess_watchdog_test.py` in the repository) shows what your inverter does in Back-up with the charge current
+capped low; ask before you run it.
 
 ## Deye, Sunsynk and Sol-Ark
 

@@ -183,25 +183,31 @@
   "recipe_rev": 2
  },
  "foxess": {
-  "fingerprint": "1a77e70b88938763",
+  "fingerprint": "9ae3eb570ef3dfc8",
   "parts": {
-   "expiry/foxess/-/balanced": "c3fe70cc7a5d54d4",
-   "golden/foxess/day_cap": "4b78b3521bc33faa",
+   "expiry/foxess/-/balanced": "10fbfa8a5309bf52",
+   "golden/foxess/day_cap": "78fab0483ec25fda",
    "golden/foxess/expiry": "459993c3a4aa0243",
-   "golden/foxess/foreign": "bdfa1d47a4938ae5",
+   "golden/foxess/foreign": "eb7525a760aa94ef",
+   "golden/foxess/foreign_command_altered": "a8798e0cc67e254e",
+   "golden/foxess/foreign_command_kind": "a8798e0cc67e254e",
+   "golden/foxess/foreign_command_lapsed": "a8798e0cc67e254e",
+   "golden/foxess/fuse_charge": "1cf3432daa4956a3",
    "golden/foxess/fuse_hold": "ecb87ebb24b2473b",
-   "golden/foxess/mode_change": "17bbd1eb22730e7b",
-   "golden/foxess/renewal": "459993c3a4aa0243",
-   "golden/foxess/restart": "459993c3a4aa0243",
-   "golden/foxess/restart_in_flight": "459993c3a4aa0243",
-   "golden/foxess/restart_not_taken": "648ae775b3e196ed",
-   "golden/foxess/restart_unread": "ce2bc881c1b0226e",
+   "golden/foxess/mode_change": "28268b18a1e1dbf3",
+   "golden/foxess/renewal": "78fab0483ec25fda",
+   "golden/foxess/restart": "78fab0483ec25fda",
+   "golden/foxess/restart_in_flight": "78fab0483ec25fda",
+   "golden/foxess/restart_not_taken": "036af41ec0888114",
+   "golden/foxess/restart_unread": "a8798e0cc67e254e",
    "golden/foxess/start_discharge_house": "f2ab40e01efbebad",
+   "golden/foxess/start_export_discharge": "d3d6cc48e372e051",
+   "golden/foxess/start_grid_charge": "78fab0483ec25fda",
    "golden/foxess/start_hold": "459993c3a4aa0243",
-   "golden/foxess/write_drops": "bdfa1d47a4938ae5",
-   "recipe": "d7bb274ae4e423f1"
+   "golden/foxess/write_drops": "4d763d9a93d86c0a",
+   "recipe": "f3696b3035c09532"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "fronius": {
   "fingerprint": "436da98f1c144ebe",

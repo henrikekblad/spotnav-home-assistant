@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from ...core.clock import fixed_offset, stamp_after_step_back
-from ..commands import WATCHDOG_S, BrandControl, Native
+from ..commands import WATCHDOG_S, BrandControl, Native, battery_volts
 from ..learned import SOURCE_LEARNED
 from ..ledger import Ledger
 from ..monitor import Monitor
@@ -67,6 +67,10 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._soc_pct: float | None = None
         self._rated_kw: float | None = None
         self._capacity_kwh: float | None = None
+        #: The battery's highest voltage read now and the inputs that read one (`BrandControl.battery_volts`), for a
+        #: current worked out from a power (`commands.amps_of`); not stored.
+        self._volts: float | None = None
+        self._inputs = 1
         #: The renewed roles read as expired in the running expiry test (`ExecInputs.expiry_probe`), and those that
         #: changed there to anything but the device's documented fallback (`diverged`: another writer); not stored:
         #: a restart ends the test.
@@ -109,6 +113,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._absent = frozenset(
             name for name in optional if (read := inputs.reads.get(name)) is None or not read.found
         )
+        self._volts, self._inputs = battery_volts(self.control, inputs.reads)
 
     def found_states(self) -> dict[str, str]:
         """The state found before SpotNav first wrote each role it keeps a snapshot of, by entity id: what the

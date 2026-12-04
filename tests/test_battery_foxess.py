@@ -1,9 +1,10 @@
 """FoxESS's control recipe (`commands.FOXESS_CONTROL`, `foxess_modbus`) through the executor against a fake inverter
-that does what the integration's source says: limits only (the battery's max discharge current at 0 to hold, its max
-charge current at 0 to cover the house without storing), each written to the inverter and read back as polled, the
-hand-back to the values found, no grid charge and no sale, a plant in any work mode but Self Use left alone, the
-verification and the hardware test without a charge step, and the shadow's "would" lines. Nothing here has run on a
-device."""
+that does what the integration's source says: a hold and a discharge for the house by the current limits in Self
+Use, a grid charge in Back-up bounded by the max charge current (the state that stays if Home Assistant stops), a
+sale by the integration's Force Discharge bounded by the max discharge current, the hand-backs in an order that never
+leaves Back-up on a raised current, a restart mid-charge or mid-sale handed back, another writer left alone, the
+families without a work mode or remote control refused by name, and the hardware test with its sale step and its
+named failure when Back-up ignores the current. Nothing here has run on a device."""
 
 from __future__ import annotations
 
@@ -11,129 +12,374 @@ from dataclasses import dataclass
 
 from custom_components.spotnav.battery import optin
 from custom_components.spotnav.battery.commands import (
+    AMPS_SHARE,
     CONTROLS,
     FOXESS_CONTROL,
     NO_EXPIRY,
+    amps_of,
     control_for,
     hardware_test_first,
     table,
 )
-from custom_components.spotnav.battery.executor import Executor, preview
+from custom_components.spotnav.battery.executor import ExecState, Executor, preview
 from custom_components.spotnav.battery.facts import Management
-from custom_components.spotnav.battery.gate import modes_to_run, needs_run, merge_report
-from custom_components.spotnav.battery.monitor import Capability
+from custom_components.spotnav.battery.gate import (
+    Options,
+    allowed_actions,
+    expiry_lifts,
+    hardware_test_passed,
+    mode_verdict,
+)
+from custom_components.spotnav.battery.ledger import Ledger
+from custom_components.spotnav.battery.monitor import Monitor
 from custom_components.spotnav.battery.plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
     ACTION_GRID_CHARGE,
     ACTION_HOLD,
 )
-from custom_components.spotnav.battery.verify import Sample, Timing, Verification, supported_modes
-from tests.battery_control_fakes import T0, TICK, FakeBattery, events, inputs, run, written
+from custom_components.spotnav.battery.verify import CHARGE_OVER_CHECKED, supported_modes
+from tests.battery_control_fakes import T0, FakeBattery, events, inputs, run, written
 
-#: The owner's limits as found (A).
-STATES = {"discharge_current": "25", "charge_current": "25"}
+SELF_USE = "Self Use"
+BACK_UP = "Back-up"
+FORCE_DISCHARGE = "Force Discharge"
+FEED_IN = "Feed-in First"
+#: The owner's settings as found: the limits (A), the integration's Force Discharge power (kW, at the inverter's
+#: capacity as the integration sets it before anyone does), the battery's voltage (V).
+STATES = {
+    "work_mode": SELF_USE, "discharge_current": "25", "charge_current": "25", "discharge_power": "10",
+    "volts": "400",
+}
+ALL_MODES = ("hold", "charge", "discharge_house", "sale")
 
 
 @dataclass
 class Inverter(FakeBattery):
-    """A FoxESS hybrid as `foxess_modbus` shows it: the work mode select and the two current limits."""
+    """A FoxESS hybrid as `foxess_modbus` shows it. Self Use covers the house up to the discharge current; Back-up
+    charges at the max charge current times the voltage (or, `ignores_current`, at its full rating); Force Discharge
+    puts out the Force Discharge power up to the discharge current. It keeps the work mode it was last given."""
 
-    work_mode: str = "Self Use"
+    house_kw: float = 2.0
+    ignores_current: bool = False
+    full_kw: float = 8.0
 
     def management(self) -> Management:
-        free = self.work_mode == "Self Use"
+        mode = self.states.get("work_mode") or "unknown"
+        free = mode == SELF_USE
         return Management(
-            "free" if free else "self_managed", "self_consumption" if free else f"work mode:{self.work_mode}",
-            {"work mode": self.work_mode},
+            "free" if free else "self_managed", "self_consumption" if free else f"work mode:{mode}",
+            {"work mode": mode} if "work_mode" not in self.missing else {},
         )
+
+    def _kw(self, role: str) -> float:
+        try:
+            volts = float(self.states["volts"])
+        except ValueError:
+            volts = 400.0  # the sensor reads nothing; the battery is still there
+        return float(self.states[role]) * volts / 1000.0
+
+    def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+        if not self.obeys:
+            return self.idle_kw
+        mode = self.states.get("work_mode", SELF_USE)
+        if mode == BACK_UP:
+            return self.full_kw if self.ignores_current else min(self._kw("charge_current"), self.full_kw)
+        if mode == FORCE_DISCHARGE:
+            return -min(float(self.states["discharge_power"]), self._kw("discharge_current"))
+        return -min(self.house_kw, self._kw("discharge_current"))
 
 
 def _inverter(**kwargs: object) -> Inverter:
+    """The fake plant as found (the golden traces' rig)."""
     return Inverter(FOXESS_CONTROL, dict(STATES), **kwargs)  # type: ignore[arg-type]
 
 
-def test_the_recipe_is_limits_only_and_waits_for_a_hardware_test() -> None:
+def _plant(**kwargs: object) -> tuple[Executor, Inverter]:
+    return Executor(FOXESS_CONTROL), Inverter(FOXESS_CONTROL, dict(STATES), **kwargs)  # type: ignore[arg-type]
+
+
+def _as_found(plant: Inverter) -> bool:
+    return all(plant.states[name] == value for name, value in STATES.items())
+
+
+def _restarted(executor: Executor) -> Executor:
+    stored = executor.as_dict()
+    return Executor(
+        FOXESS_CONTROL, Ledger.from_dict(stored["ledger"]), Monitor.from_dict(stored["monitor"]),
+        state=ExecState.from_dict(stored["state"]),
+    )
+
+
+# --- the recipe ------------------------------------------------------------------------------------------------------
+
+
+def test_the_recipe_charges_in_back_up_sells_by_force_discharge_and_waits_for_a_hardware_test() -> None:
     assert control_for("foxess") is FOXESS_CONTROL and FOXESS_CONTROL in CONTROLS
-    assert set(FOXESS_CONTROL.states) == {ACTION_HOLD, ACTION_DISCHARGE_HOUSE}
-    assert not FOXESS_CONTROL.supports(ACTION_GRID_CHARGE) and not FOXESS_CONTROL.supports(ACTION_EXPORT_DISCHARGE)
-    # A lower limit never adds import: nothing to expire, no fuse cap needed, every role handed back as found.
-    assert FOXESS_CONTROL.expiry is NO_EXPIRY and FOXESS_CONTROL.import_limit is None
-    assert all(role.restored and role.write_class == "setting" for role in FOXESS_CONTROL.roles)
-    assert hardware_test_first("foxess") and not FOXESS_CONTROL.field_tested
-    assert not hardware_test_first("sigenergy")
+    assert set(FOXESS_CONTROL.states) == {ACTION_HOLD, ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE}
+    assert hardware_test_first("foxess") and not FOXESS_CONTROL.field_tested and FOXESS_CONTROL.recipe_rev == 2
     rows = {row["action"]: row["writes"] for row in table() if row["brand"] == "foxess"}
     assert rows[ACTION_HOLD] == {"discharge_current": 0.0}
     assert rows[ACTION_DISCHARGE_HOUSE] == {"charge_current": 0.0}
-    assert ACTION_GRID_CHARGE not in rows
-    # The opt-in enables exactly the roles' numbers.
-    assert optin.ENABLE_KEYS["foxess"] == (("number", "max_discharge_current"), ("number", "max_charge_current"))
+    assert set(rows[ACTION_GRID_CHARGE]) == {"charge_current", "work_mode"}
+    assert rows[ACTION_GRID_CHARGE]["work_mode"] == BACK_UP
+    assert set(rows[ACTION_EXPORT_DISCHARGE]) == {"discharge_current", "discharge_power", "work_mode"}
+    # The grid charge stays if Home Assistant stops (no expiry, nothing lifts the HA-down cap); the sale's dead-man
+    # is the integration's and never lifts anything either.
+    assert FOXESS_CONTROL.expiry_by_action[ACTION_GRID_CHARGE] is NO_EXPIRY
+    assert FOXESS_CONTROL.expiry.renewer == "integration"
+    assert not expiry_lifts(FOXESS_CONTROL.expiry, measured=True, slow=False, fixed_charge=False)
+    assert FOXESS_CONTROL.grid_charge_phases == 1 and FOXESS_CONTROL.import_limit is None
+    assert FOXESS_CONTROL.sale_step and "sale" in supported_modes(FOXESS_CONTROL)
+    assert "foxess" in CHARGE_OVER_CHECKED
+    assert optin.ENABLE_KEYS["foxess"] == (
+        ("select", "work_mode"), ("number", "max_discharge_current"), ("number", "max_charge_current"),
+        ("number", "force_discharge_power"), ("sensor", "invbatvolt"), ("sensor", "batvolt"),
+        ("sensor", "invbatvolt_1"), ("sensor", "invbatvolt_2"),
+    )
+    for domain, key in optin.ENABLE_KEYS["foxess"]:
+        assert any(role.match.matches(domain, f"foxess_modbus_{key}") for role in FOXESS_CONTROL.roles), key
 
 
-def test_a_hold_writes_the_discharge_current_to_0_and_the_hand_back_writes_it_back() -> None:
-    battery = _inverter()
-    executor = Executor(FOXESS_CONTROL)
-    now, results = run(executor, battery, T0, 4, ACTION_HOLD)
+def test_the_current_is_the_rates_share_over_the_voltage_split_over_the_inputs() -> None:
+    wanted = FOXESS_CONTROL.wanted(ACTION_GRID_CHARGE, 3.0, volts=400.0)
+    assert wanted["charge_current"] == 6.7 and wanted["work_mode"] == BACK_UP  # 3000 x 0.9 / 400 = 6.75
+    assert 6.7 * 400.0 <= 3000 * AMPS_SHARE
+    # Two battery inputs (an H3-Pro with two packs): half per input, so a limit per input never adds up to more.
+    assert FOXESS_CONTROL.wanted(ACTION_GRID_CHARGE, 3.0, volts=400.0, inputs=2)["charge_current"] == 3.3
+    # A tiny rate still writes the least current, never 0 (which would be a hold).
+    assert FOXESS_CONTROL.wanted(ACTION_GRID_CHARGE, 0.01, volts=400.0)["charge_current"] == 0.1
+    # No voltage, or one that is none: nothing to write.
+    for volts in (None, 0.0, -5.0, float("nan")):
+        wanted = FOXESS_CONTROL.wanted(ACTION_GRID_CHARGE, 3.0, volts=volts)
+        assert wanted["charge_current"] == amps_of(3.0) and FOXESS_CONTROL.unresolved(wanted) == "voltage_unknown"
+
+
+# --- the grid charge -------------------------------------------------------------------------------------------------
+
+
+def test_a_charge_writes_the_current_then_back_up_and_charges_at_the_rate() -> None:
+    executor, plant = _plant()
+    _now, results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    assert written(results) == [("charge_current", 6.7), ("work_mode", BACK_UP)]
+    assert plant.states["work_mode"] == BACK_UP and executor.state.phase == "active"
+    assert 0.5 * 3.0 < plant.power_kw() <= 3.0
+
+
+def test_the_current_is_never_raised_above_the_owners_own_limit() -> None:
+    executor, plant = _plant()
+    plant.states["charge_current"] = "4"
+    _now, results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    assert ("charge_current", 6.7) not in written(results) and plant.states["charge_current"] == "4"
+    assert plant.states["work_mode"] == BACK_UP
+
+
+def test_two_battery_inputs_halve_the_current() -> None:
+    executor, plant = _plant()
+    plant.states["volts_2"] = "380"
+    _now, results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    assert written(results)[0] == ("charge_current", 3.3)
+
+
+def test_no_voltage_starts_no_charge() -> None:
+    executor, plant = _plant()
+    plant.states["volts"] = "unknown"
+    _now, results = run(executor, plant, T0, 4, ACTION_GRID_CHARGE, 3.0)
+    assert written(results) == [] and _as_found_but_volts(plant)
+    assert any(event.get("reason") == "voltage_unknown" for event in events(results, "not_started"))
+
+
+def _as_found_but_volts(plant: Inverter) -> bool:
+    return all(plant.states[name] == value for name, value in STATES.items() if name != "volts")
+
+
+def test_the_hand_back_writes_self_use_first_and_only_then_the_current() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    _now, results = run(executor, plant, now, 8, None)
+    assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)]
+    assert _as_found(plant) and executor.state.phase == "idle"
+
+
+def test_back_up_is_never_left_on_a_raised_current_when_self_use_is_not_taken() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    plant.drops = {"work_mode"}
+    _now, results = run(executor, plant, now, 40, None)
+    assert ("charge_current", 25.0) not in written(results)
+    assert plant.states["work_mode"] == BACK_UP and plant.states["charge_current"] == "6.7"
+
+
+def test_a_change_from_a_charge_to_a_hold_stops_back_up_first() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    _now, results = run(executor, plant, now, 8, ACTION_HOLD)
+    ops = written(results)
+    assert ops.index(("work_mode", SELF_USE)) < ops.index(("charge_current", 25.0))
+    assert plant.states["work_mode"] == SELF_USE and plant.states["discharge_current"] == "0"
+
+
+def test_a_restart_mid_charge_hands_the_plant_back_from_back_up() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    again = _restarted(executor)
+    again.restart(now)
+    _now, results = run(again, plant, now, 10, None, stopping="restart")
+    assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)]
+    assert _as_found(plant) and again.state.phase == "idle"
+
+
+def test_a_restart_waits_for_the_work_mode_to_read_and_never_writes_it_blind() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = "unavailable"
+    now, results = run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == []
+    plant.states["work_mode"] = BACK_UP
+    _now, results = run(again, plant, now, 10, None, stopping="restart")
+    assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)] and _as_found(plant)
+
+
+def test_another_writers_mode_during_a_charge_is_left_alone_with_the_current() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    plant.states["work_mode"] = "Peak Shaving"
+    _now, results = run(executor, plant, now, 10, ACTION_GRID_CHARGE, 3.0)
+    assert written(results) == [] and events(results, "left_alone")
+    # The current stays where SpotNav set it: whatever runs, it charges no faster than the rate SpotNav commanded.
+    assert plant.states["work_mode"] == "Peak Shaving" and plant.states["charge_current"] == "6.7"
+
+
+# --- the sale ----------------------------------------------------------------------------------------------------------
+
+
+def test_a_sale_writes_the_current_and_the_power_then_force_discharge_and_hands_back_self_use_first() -> None:
+    executor, plant = _plant()
+    now, results = run(executor, plant, T0, 8, ACTION_EXPORT_DISCHARGE, 2.0)
+    assert written(results) == [("discharge_current", 4.5), ("discharge_power", 2.0), ("work_mode", FORCE_DISCHARGE)]
+    assert plant.power_kw() < 0
+    _now, results = run(executor, plant, now, 10, None)
+    assert written(results)[0] == ("work_mode", SELF_USE)
+    assert _as_found(plant) and executor.state.phase == "idle"
+
+
+def test_feed_in_first_during_a_sale_is_the_sale_lapsing_and_is_handed_back() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 8, ACTION_EXPORT_DISCHARGE, 2.0)
+    plant.states["work_mode"] = FEED_IN  # the integration reloaded: its manager forgot the force, the fallback stays
+    _now, results = run(executor, plant, now, 12, None)
+    assert events(results, "lapsed") and not events(results, "left_alone")
+    assert _as_found(plant)
+
+
+def test_a_restart_mid_sale_hands_the_plant_back_from_feed_in_first() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 8, ACTION_EXPORT_DISCHARGE, 2.0)
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = FEED_IN  # after the restart the select shows the register: the fallback
+    _now, results = run(again, plant, now, 12, None, stopping="restart")
+    assert written(results)[0] == ("work_mode", SELF_USE) and not events(results, "left_alone")
+    assert _as_found(plant) and again.state.phase == "idle"
+
+
+def test_feed_in_first_during_a_charge_is_someone_elses_and_left_alone() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    plant.states["work_mode"] = FEED_IN
+    _now, results = run(executor, plant, now, 10, ACTION_GRID_CHARGE, 3.0)
+    assert written(results) == [] and events(results, "left_alone")
+
+
+# --- families and others' modes ----------------------------------------------------------------------------------------
+
+
+def test_a_plant_without_a_work_mode_holds_but_never_charges_or_sells() -> None:
+    """The H1 LAN: no work mode select. Hold and house run as before; a charge and a sale are refused by name."""
+    for action in (ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE):
+        executor, plant = _plant(missing={"work_mode"})
+        _now, results = run(executor, plant, T0, 4, action, 2.0)
+        assert written(results) == []
+        assert any(event.get("reason") == "work_mode_missing" for event in events(results, "not_started")), action
+    executor, plant = _plant(missing={"work_mode"})
+    _now, results = run(executor, plant, T0, 4, ACTION_HOLD)
     assert written(results) == [("discharge_current", 0.0)]
-    assert battery.states == {"discharge_current": "0", "charge_current": "25"}
-    assert executor.state.phase == "active"
-    # A discharge for the house: the discharge current back, the charge current to 0.
-    now, results = run(executor, battery, now, 6, ACTION_DISCHARGE_HOUSE)
-    assert sorted(written(results)) == [("charge_current", 0.0), ("discharge_current", 25.0)]
-    # Normal: both as found.
-    _now, results = run(executor, battery, now, 8, None)
-    assert battery.states == STATES
-    assert executor.state.phase == "idle" and not executor.state.holds_snapshot
 
 
-def test_a_grid_charge_is_never_written() -> None:
-    battery = _inverter()
-    executor = Executor(FOXESS_CONTROL)
-    _now, results = run(executor, battery, T0, 4, ACTION_GRID_CHARGE, 2.0)
-    assert written(results) == [] and battery.states == STATES
-    assert any(event.get("reason") == f"action_not_supported:{ACTION_GRID_CHARGE}" for event in events(results, "not_started"))
+def test_a_plant_without_remote_control_never_charges_or_sells() -> None:
+    """EVO, Kuara H3, AIO-H3: no Force Discharge power, the integration has no remote control there."""
+    for action in (ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE):
+        executor, plant = _plant(missing={"discharge_power"})
+        _now, results = run(executor, plant, T0, 4, action, 2.0)
+        assert written(results) == []
+        assert any(event.get("reason") == "no_remote_control" for event in events(results, "not_started")), action
 
 
 def test_a_plant_in_another_work_mode_is_left_alone() -> None:
-    for mode in ("Feed-in First", "Back-up", "Peak Shaving", "Force Charge", "Force Discharge"):
-        battery = _inverter(work_mode=mode)
-        _now, results = run(Executor(FOXESS_CONTROL), battery, T0, 4, ACTION_HOLD)
-        assert written(results) == [], mode
+    for mode in (FEED_IN, BACK_UP, "Peak Shaving", "Force Charge", FORCE_DISCHARGE):
+        for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE):
+            executor, plant = _plant()
+            plant.states["work_mode"] = mode
+            _now, results = run(executor, plant, T0, 4, action, 2.0)
+            assert written(results) == [], (mode, action)
 
 
-def test_the_shadow_shows_what_a_hold_would_write_and_writes_nothing() -> None:
-    battery = _inverter()
-    seen = preview(FOXESS_CONTROL, inputs(battery, T0, ACTION_HOLD))
+def test_the_hold_and_the_house_are_as_before() -> None:
+    executor, plant = _plant()
+    now, results = run(executor, plant, T0, 4, ACTION_HOLD)
+    assert written(results) == [("discharge_current", 0.0)]
+    now, results = run(executor, plant, now, 6, ACTION_DISCHARGE_HOUSE)
+    assert sorted(written(results)) == [("charge_current", 0.0), ("discharge_current", 25.0)]
+    _now, results = run(executor, plant, now, 8, None)
+    assert _as_found(plant) and executor.state.phase == "idle" and not executor.state.holds_snapshot
+
+
+def test_the_shadow_shows_what_a_charge_would_write_and_writes_nothing() -> None:
+    _executor, plant = _plant()
+    seen = preview(FOXESS_CONTROL, inputs(plant, T0, ACTION_GRID_CHARGE, 3.0))
     assert seen.blocker is None
-    assert [(op.role, op.value) for op in seen.writes] == [("discharge_current", 0.0)]
-    assert battery.writes == []
+    assert [(op.role, op.value) for op in seen.writes] == [("charge_current", 6.7), ("work_mode", BACK_UP)]
+    assert plant.writes == []
 
 
-def test_the_hardware_test_holds_covers_the_house_skips_the_charge_and_hands_back() -> None:
-    battery = _inverter()
-    executor = Executor(FOXESS_CONTROL)
-    verification = Verification(executor, T0, firmware="V1.40", timing=Timing.quick(), stop_on_fail=True)
-    now = T0
-    failed: tuple[str, ...] = ()
-    capability = Capability(rated_charge_kw=5.0, rated_discharge_kw=5.0)
-    for _ in range(400):
-        power = battery.power_kw(battery.action, battery.rate_kw)
-        sample = Sample(power, 5.0, battery.soc_pct, 2.0)
-        action, rate = verification.command(now, sample, 5.0)
-        result = executor.step(inputs(battery, now, action, rate, failed=failed, house_deficit_kw=2.0))
-        failed = tuple(op.role for op in result.ops if not battery.apply(op))
-        battery.action = executor.state.action if executor.state.phase == "active" else None
-        battery.rate_kw = executor.state.rate_kw
-        verification.after(now, result, sample, capability)
-        now += TICK
-        if verification.done and executor.state.phase in ("idle", "blocked") and not result.ops:
-            break
-    report = verification.report()
-    assert {mode: row["outcome"] for mode, row in report["modes"].items()} == {
-        "hold": "obeyed", "charge": "skipped", "discharge_house": "obeyed", "normal": "restored",
-    }
-    assert battery.states == STATES
-    # The routine never waits for a charge step it cannot take.
-    merged = merge_report(None, report, key="V1.40 | foxess_modbus 1", attempts=1, now=now)
-    assert modes_to_run(merged, supported_modes(FOXESS_CONTROL)) == ()
-    assert not needs_run(merged, supported_modes(FOXESS_CONTROL))
+# --- the hardware test -------------------------------------------------------------------------------------------------
+
+
+def test_the_hardware_test_runs_every_step_with_the_sale_and_leaves_the_plant_as_found() -> None:
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    for quick in (True, False):
+        executor, plant = _plant()
+        verification = _verify(executor, plant, quick=quick, modes=ALL_MODES, looks=800)
+        outcomes = _outcomes(verification)
+        assert outcomes == {
+            "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "sale": "obeyed", "normal": "restored",
+        }, (quick, outcomes)
+        assert _as_found(plant) and executor.state.phase == "idle"
+        assert hardware_test_passed(verification.report(), supported_modes(FOXESS_CONTROL))
+
+
+def test_a_back_up_that_ignores_the_current_fails_the_charge_step_by_name() -> None:
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    executor, plant = _plant(ignores_current=True)
+    outcomes = _outcomes(_verify(executor, plant, quick=True, modes=ALL_MODES, looks=800))
+    assert outcomes["charge"] == "aborted:not_obeyed:grid_charge:over", outcomes
+    assert mode_verdict(outcomes["charge"]) == "fail"
+    assert plant.states["work_mode"] == SELF_USE and plant.states["charge_current"] == "25"
+
+
+def test_the_sale_opens_only_on_its_own_step() -> None:
+    options = Options(mode="max_profit")
+
+    def report(**outcomes: str) -> dict[str, object]:
+        return {"modes": {name: {"outcome": outcome} for name, outcome in outcomes.items()}}
+
+    base = {"hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"}
+    assert ACTION_EXPORT_DISCHARGE not in allowed_actions(report(**base), options, export_needs_sale=True)
+    assert ACTION_EXPORT_DISCHARGE in allowed_actions(report(**base, sale="obeyed"), options, export_needs_sale=True)
+    # A charge step that failed (Back-up ignored the current) never opens a grid charge.
+    failed = {**base, "charge": "aborted:not_obeyed:grid_charge:over"}
+    assert ACTION_GRID_CHARGE not in allowed_actions(report(**failed), options, export_needs_sale=True)

@@ -236,7 +236,10 @@ PLANT_REVERTED: Final = "plant_reverted"
 #: shares of WChaMax as the plant reads it, and a forced rate is a minimum held only by the other limit as its cap: a
 #: rating read on another base, or a cap the firmware does not hold, would force more than asked, so a sale far over
 #: its rate must not open.
-CHARGE_OVER_CHECKED: Final = frozenset({"sungrow", "fronius"})
+#: FoxESS: the charge is the work mode Back-up bounded only by the max charge current (`commands.FOXESS_CONTROL`), the
+#: state that stays if Home Assistant stops; a Back-up that charges far over the rate ignored the current, the bound
+#: the HA-down cap rests on, and fails the step by that name; a sale over its rate ignored the max discharge current.
+CHARGE_OVER_CHECKED: Final = frozenset({"sungrow", "fronius", "foxess"})
 CHARGE_OVER_LOOKS: Final = 2
 CHARGE_OVER: Final = f"not_obeyed:{ACTION_GRID_CHARGE}:over"
 SALE_OVER: Final = f"not_obeyed:{ACTION_EXPORT_DISCHARGE}:over"

@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ..commands import Native
+from ..commands import BrandControl, Native
 from ..plan_model import ACTION_DISCHARGE_HOUSE, ACTION_GRID_CHARGE, ACTION_HOLD
 from .helpers import _event
 from .state import ExecInputs, ExecState
@@ -16,6 +16,9 @@ from .state import ExecInputs, ExecState
 
 class ExpiryProbe:
     """The expiry test: its silence and the take-back after it. A mixin of `Executor`, on its state and control."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
 
     def _silence_in_target(self) -> bool:
         """Whether the target still holds a silence's values (`Expiry.silence`)."""
@@ -50,7 +53,10 @@ class ExpiryProbe:
         """The values the device documents its renewed roles fall back to (`Expiry.fallback_values`), the control's
         own and, on a phased control, the phase spec's."""
         spec = self.control.phase_control
-        pairs = (*self.control.expiry.fallback_values, *(
+        # An action with its own expiry (`BrandControl.expiry_by_action`) falls back as that one says: a FoxESS grid
+        # charge in Back-up has none, its sale (Force Discharge) the control's Feed-in First.
+        own = self.control.expiry_by_action.get(self.state.action or "", self.control.expiry)
+        pairs = (*own.fallback_values, *(
             spec.expiry.fallback_values if self.control.phased and spec is not None else ()
         ))
         return dict(pairs)

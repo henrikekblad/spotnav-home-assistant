@@ -97,8 +97,12 @@ def test_read_back_kinds_per_brand_keep_the_old_control_facts() -> None:
     # Kostal's switches and rate are the integration's own state (its loops send them); 1080 is read, never written.
     assert kinds["kostal"] == {"management_mode": "register", "block_discharge": "echo", "charge_rate": "echo",
                                "charge_start": "echo"}
+    # FoxESS's work mode shows the integration's Force options from its own manager; the Force Discharge power is the
+    # integration's own number.
+    assert kinds["foxess"]["work_mode"] == "echo" and kinds["foxess"]["discharge_power"] == "echo"
+    assert kinds["foxess"]["charge_current"] == "register"
     local = {control.brand for control in CONTROLS if control.local_readback}
-    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal"}
+    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal", "foxess"}
 
 
 def test_a_recipe_measurement_of_a_phase_expiry_names_its_phases() -> None:
