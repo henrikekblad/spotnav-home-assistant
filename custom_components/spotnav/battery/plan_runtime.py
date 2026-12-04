@@ -48,6 +48,12 @@ Owned by the site's `BatteryShadow` (`runtime.py`), which calls `tick` every `ru
   quarter hour and reviewed each night beside the modes, within the same CPU budget, never in force (no executor
   runs a shave). Its shaves are written to the site's change log when they change
   (`battery_shave`). The night's review adds each run's demand cost where a part is priced (`demand_basis`).
+* **Don't add** (`_solve_noadd`, plan power_tariff_3_1_design §3.3): where a part is priced, the site's mode is planned
+  once more on the soft ceiling raised to the site's own need in each priced slot (`demand_plan.noadd_slots`: only the
+  battery's own grid charge above `max(S_h, need)` is priced, nothing is shaved), the hard caps per hour and the
+  running day's peak so far as the demand variant has them: `noadd`, kept and reviewed beside `unpriced` (the site's
+  mode as planned without the demand charge). Where the site's don't add acts (`SiteDemandCeiling.acting`) it is the
+  plan in force, planned whatever the CPU budget; else a shadow like the others.
 * **The perfect plan** (`hindsight.py`): each reviewed day, while its quarter hours are kept, is planned again in
   hindsight in the executor (`_async_facit`, one run at a time): the perfect plan, each way's share of it, the
   battery's work and, where the battery reports it, the cells' temperature over the day (the recorder's statistics).
@@ -95,7 +101,7 @@ from ..site.house_forecast import BASIS_GROSS, MEDIAN_QUANTILE
 from ..site.import_target import stored_import_target_kw
 from ..site.solar_correction import STATUS_SHADOW as CORRECTION_LEARNT, SolarCorrection
 from .defensive import NO_BAND, DefensiveInputs, defensive_inputs
-from .demand_plan import ceilings_minor, demand_basis, demand_house, needed, peak_so_far, shave_rows
+from .demand_plan import ceilings_minor, demand_basis, demand_house, needed, noadd_slots, peak_so_far, shave_rows
 from .executor import HEADROOM_MARGIN_A, SILENCE_GRACE_S
 from .adapters import ADAPTERS
 from .facts import BatteryFacts
@@ -134,6 +140,8 @@ from .plan_shadow import (
     TRIGGER_SOC,
     VARIANT_DEFENSIVE,
     VARIANT_DEMAND,
+    VARIANT_NOADD,
+    VARIANT_UNPRICED,
     DayReview,
     PlanActuals,
     PlannedSlot,
@@ -564,6 +572,9 @@ class Solved(NamedTuple):
     defensive: Any = None
     demand_slots: tuple[PlanSlot, ...] = ()
     demand: Any = None
+    #: Don't add (`_solve_noadd`): its slots and plan; `None` where no part is priced.
+    noadd_slots: tuple[PlanSlot, ...] = ()
+    noadd: Any = None
     #: The grid charge the cap held back from the plan in force: `(kWh, first start)`; `None` when it held none back.
     grid_held: tuple[float, datetime] | None = None
     #: Each planning mode planned again under the best grid charge rule (`_solve_best`), where that rule lets more grid
@@ -628,6 +639,62 @@ def _solve_demand(
     return solved._replace(demand_slots=slots, demand=plan)
 
 
+def _solve_noadd(
+    solved: Solved,
+    now: datetime,
+    tz: str,
+    prices: Sequence[PriceSlot],
+    house: dict[datetime, float],
+    solar_wh: dict[datetime, float] | None,
+    car_windows: list[tuple[datetime, datetime, float]],
+    cap_kw: float | None,
+    params: BatteryParams,
+    soc_pct: float,
+    mode: str,
+    wear: float,
+    keep: tuple[str, float] | None,
+    sell_margin: float,
+    hour_caps: dict[datetime, float] | None,
+    ceilings: dict[datetime, tuple[float, float, date | None]] | None,
+    started: float,
+    peak_now: float | None = None,
+    grid_charge_cap_kw: float | None = None,
+    before: Sequence[PriceSlot] = (),
+    export_cap_kw: float | None = None,
+    charge_room: ChargeRoom | None = None,
+    keep_min: float = KEEP_MIN_MINOR,
+    in_force: bool = False,
+) -> Solved:
+    """[solved] with don't add (see the module) where a part is priced and the site's mode plans; skipped for the CPU
+    budget only while it is a shadow ([in_force]: it is the plan in force)."""
+    if not ceilings or not MODE_DEFS[mode].plans:
+        return solved
+    if not in_force and budget_clock() - started > MODES_BUDGET_S:
+        return solved._replace(skipped=(*solved.skipped, VARIANT_NOADD))
+    slots, _more = build_slots(
+        now, prices, house, solar_wh, car_windows, cap_kw, tz, hour_caps=hour_caps, ceilings=ceilings,
+        grid_charge_cap_kw=grid_charge_cap_kw, export_cap_kw=export_cap_kw, charge_room=charge_room,
+    )
+    if not slots:
+        return solved
+    slots = noadd_slots(slots)
+    request = PlanRequest(
+        slots=slots, battery=params, soc_now_pct=min(100.0, max(0.0, soc_pct)), peak_now_kw=peak_now,
+        earlier_prices=earlier_prices(prices, before, slots[0].start),
+    )
+    baseline = self_consumption(request)
+    plan = plan_mode(
+        request,
+        MODE_DEFS[mode],
+        wear,
+        sell_margin=sell_margin,
+        keep=keep,
+        keep_min_gain=keep_min_gain(baseline.cost, sum(slot.hours for slot in slots), keep_min),
+        baseline=baseline,
+    )
+    return solved._replace(noadd_slots=slots, noadd=plan)
+
+
 def _solve(
     now: datetime,
     tz: str,
@@ -653,6 +720,7 @@ def _solve(
     charge_room: ChargeRoom | None = None,
     keep_min: float = KEEP_MIN_MINOR,
     best: tuple[float | None, dict[str, tuple[str, float] | None]] | None = None,
+    noadd_in_force: bool = False,
 ) -> Solved:
     """The executor's part: the slots, and each mode's plan, the site's [mode] first; then, from the logged
     [misses] (house, sun, holidays), the error bands and the defensive variant; then the demand variant from
@@ -668,6 +736,12 @@ def _solve(
         sell_margin, started, grid_charge_cap_kw, before, export_cap_kw, charge_room, keep_min=keep_min,
     )
     earlier = earlier_prices(prices, before, solved.slots[0].start)
+    # Before the demand variant: where it is the plan in force, never left to what the CPU budget leaves.
+    solved = _solve_noadd(
+        solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
+        keeps.get(VARIANT_NOADD), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
+        export_cap_kw, charge_room, keep_min=keep_min, in_force=noadd_in_force,
+    )
     solved = _solve_demand(
         solved, now, tz, prices, house, solar_wh, car_windows, cap_kw, params, soc_pct, mode, wear,
         keeps.get(VARIANT_DEMAND), sell_margin, hour_caps, ceilings, started, peak_now, grid_charge_cap_kw, before,
@@ -977,6 +1051,8 @@ class BatteryPlanShadow:
         self.demand_view: dict[str, Any] | None = None
         self.demand_status: str = DEMAND_NOT_NEEDED
         self._shaves_logged: Any = None
+        #: Don't add is the plan in force (`_noadd_acts` at the last plan, and it planned).
+        self.noadd_in_force = False
         #: The preheating SpotNav would ask for ahead of the plan's charges (`preheat.shadow_request`), never written,
         #: and the plan's charges held to a cold battery's power (`preheat.derate_shadow`); and their key as last logged.
         self.preheat: dict[str, Any] | None = None
@@ -1304,7 +1380,8 @@ class BatteryPlanShadow:
             wear, _unknown = self._wear()
             self._review_again(now, params, wear)
             reviewed = [review.day for review in self.reviews]
-            planning = [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND]
+            planning = [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD,
+                 VARIANT_UNPRICED]
             for day in days_to_review(self.actuals.buckets.values(), reviewed, now, tz):
                 review = review_day(
                     day, self.actuals.buckets.values(), params, tz, now, planning, self.mode, self._demand_basis(day),
@@ -1349,7 +1426,8 @@ class BatteryPlanShadow:
                 params,
                 tz,
                 now,
-                [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND],
+                [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD,
+                 VARIANT_UNPRICED],
                 review.mode,
                 self._demand_basis(review.day),
                 wear,
@@ -2065,8 +2143,16 @@ class BatteryPlanShadow:
         if wear_unknown:
             estimates = (*estimates, EST_WEAR_CURRENCY)
         keeps: dict[str, tuple[str, float] | None] = {}
+        # The plan in force is don't add's where it acts, else the site's mode's; the other is kept by its own name.
+        in_force_name = VARIANT_NOADD if self.noadd_in_force else self.mode
         for name in REVIEWED:
-            running = slot_at(self.plan if name == self.mode else self.mode_plans.get(name, ()), now)
+            if name == in_force_name:
+                held = self.plan
+            elif name == self.mode and self.noadd_in_force:
+                held = self.mode_plans.get(VARIANT_UNPRICED, ())
+            else:
+                held = self.mode_plans.get(name, ())
+            running = slot_at(held, now)
             keeps[name] = None if running is None else (running.action, running.battery_kw)
         # The best plans keep their own series stable (each mode's best plan as held, else its plan).
         best_keeps: dict[str, tuple[str, float] | None] = {}
@@ -2085,19 +2171,24 @@ class BatteryPlanShadow:
             site_house.holidays,
         )
         hour_caps, ceilings, peak_now = self._demand_inputs(now)
+        acting = self._noadd_acts()
         solved = await self.hass.async_add_executor_job(
             partial(
                 _solve, now, tz, prices, house, solar, windows, cap, params, facts.soc_pct, mode, wear, keeps, misses,
                 sell_margin=self._sell_margin(), hour_caps=hour_caps, ceilings=ceilings, peak_now=peak_now,
                 grid_charge_cap_kw=grid_cap, before=self._prices_before(now),
                 export_cap_kw=site_export_cap_kw(self.site), charge_room=charge_room, keep_min=keep_min_minor(self._currency()),
-                best=(best_kw, best_keeps) if best_planned else None,
+                best=(best_kw, best_keeps) if best_planned else None, noadd_in_force=acting,
             )
         )
         if self._closed:
             return
         plans, skipped, slots, more = solved.plans, solved.skipped, solved.slots, solved.estimates
-        result = plans[mode]
+        # Don't add in force where the site's acts and it planned; the site's mode as planned otherwise.
+        self.noadd_in_force = acting and solved.noadd is not None
+        unpriced = plans[mode]
+        result = solved.noadd if self.noadd_in_force else unpriced
+        in_force_slots = solved.noadd_slots if self.noadd_in_force else slots
         decisions = result.plan.decisions
         self.mode = mode
         self.plan = planned_slots(decisions)
@@ -2105,9 +2196,9 @@ class BatteryPlanShadow:
         self._keep_preheat(now, facts, params.max_charge_kw)
         self.actuals.note_first(self.plan, self.soc_at_plan)
         self.site.house_forecast.log.record_forecast(KIND_BATTERY, soc_by_hour_end(decisions, tz), now)
-        self.view = plan_view(result, slots)
+        self.view = plan_view(result, in_force_slots)
         self.mode_views = {name: _mode_view(item, slots) for name, item in plans.items() if name != mode}
-        self.mode_views[mode] = self.view
+        self.mode_views[mode] = self.view if not self.noadd_in_force else plan_view(unpriced, slots)
         # Self-consumption does not plan: its "plan" is the baseline, which needs no slot of its own in the actuals.
         self.mode_plans = {
             name: planned_slots(item.plan.decisions) for name, item in plans.items() if MODE_DEFS[name].plans
@@ -2131,6 +2222,10 @@ class BatteryPlanShadow:
             "held_from": None if held is None else held[1].isoformat(),
         }
         self._keep_demand(solved, needed(ceilings, hour_caps, cap))
+        if solved.noadd is not None:
+            # Both kept by their own names for the review, whichever is in force (`VARIANT_NOADD`).
+            self.mode_plans[VARIANT_NOADD] = planned_slots(solved.noadd.plan.decisions)
+            self.mode_plans[VARIANT_UNPRICED] = planned_slots(unpriced.plan.decisions)
         self.modes_skipped = skipped
         self.status, self.reason, self.made_at = STATUS_PLANNED, None, now
         self.inputs = {
@@ -2231,6 +2326,13 @@ class BatteryPlanShadow:
             peak = None
         return caps, ceilings, peak
 
+    def _noadd_acts(self) -> bool:
+        """Whether the site's don't add acts (`SiteDemandCeiling.acting`): the plan in force is then don't add's."""
+        try:
+            return bool(getattr(getattr(self.site, "demand_ceiling", None), "acting", False))
+        except Exception:  # noqa: BLE001 - the plan in force stays the site's mode's
+            return False
+
     def _keep_demand(self, solved: Solved, wanted: bool) -> None:
         """Keep the demand variant's plan and view, and log its shaves when they changed."""
         self.demand_view = None
@@ -2311,6 +2413,8 @@ class BatteryPlanShadow:
             },
             # The site's mode planned with the demand charge priced in (shadow, never in force; `demand_plan.py`).
             "demand": {"status": self.demand_status, "plan": self.demand_view},
+            # Don't add is the plan in force (`_noadd_acts`); its plan and the unpriced one are in `mode_slots`.
+            "noadd_in_force": self.noadd_in_force,
             # The preheating SpotNav would ask for ahead of the plan's charges on a cold battery (`preheat.py`):
             # never written, the recipe is not field tested.
             "preheat": {"request": self.preheat, "derate": self.cold_derate},

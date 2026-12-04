@@ -348,3 +348,48 @@ def test_the_capped_reason_needs_a_cap_above_the_surplus() -> None:
     assert any(r["code"] == REASON_GRID_CHARGE_CAPPED for slot in explain(result, slots) for r in slot)
     slots, result = _plan(0.0)
     assert not any(r["code"] == REASON_GRID_CHARGE_CAPPED for slot in explain(result, slots) for r in slot)
+
+
+# ---- don't add: planned beside the unpriced plan, and the plan in force where the site's acts ---------------------
+
+
+def _noadd(in_force: bool, ceiling_kw: float = 5.0):
+    from datetime import date
+
+    # Every hour priced at a 5 kW ceiling, 45 kr (4 500 öre) per kW of its day's peak.
+    ceilings: dict[datetime, tuple[float, float, date | None]] = {
+        start: (ceiling_kw, 4500.0, start.date()) for start in _house()
+    }
+    return _solve(
+        MIDNIGHT, TZ, _prices(), _house(), None, [], None, BATTERY, 10.0, "balanced", 0.0,
+        {name: None for name in plan_runtime.REVIEWED}, ceilings=ceilings, noadd_in_force=in_force,
+    )
+
+
+def test_dont_add_is_planned_beside_the_unpriced_plan_and_never_charges_above_the_ceiling() -> None:
+    from custom_components.spotnav.battery.plan_model import ACTION_SHAVE
+
+    solved = _noadd(False)
+    unpriced = solved.plans["balanced"].plan.decisions
+    noadd = solved.noadd.plan.decisions
+    # Unpriced, the cheap night is charged at the battery's 5 kW on the house's 2 kW: 7 kW from the grid.
+    assert max(d.grid_kw for d in unpriced) == pytest.approx(7.0)
+    # Don't add keeps every hour at max(S_h, the house's own need): at most 3 kW of charge, and never a shave.
+    assert all(d.grid_kw <= 5.0 + 1e-6 and d.action != ACTION_SHAVE for d in noadd)
+    assert any(d.action == ACTION_GRID_CHARGE for d in noadd)
+    # The slots it planned on carry the ceiling raised to the need (never below the house's 2 kW).
+    assert all(slot.soft_cap_kw == pytest.approx(5.0) for slot in solved.noadd_slots)
+
+
+def test_dont_add_is_left_out_without_a_priced_hour_and_not_skipped_for_the_cpu_budget_in_force(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _solved(None).noadd is None
+    # The CPU budget spent: a shadow is skipped and named, the plan in force is still made.
+    import itertools
+
+    ticks = itertools.count(step=1000.0)
+    monkeypatch.setattr(plan_runtime, "budget_clock", lambda: next(ticks))
+    shadow = _noadd(False)
+    assert shadow.noadd is None and plan_runtime.VARIANT_NOADD in shadow.skipped
+    assert _noadd(True).noadd is not None
