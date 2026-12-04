@@ -247,10 +247,8 @@ Assistant runs is unchanged. When it is shown, what it changes and when it turns
 
 ### Becoming a tester
 
-Control of every brand but Sigenergy and Solis (SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla Powerwall,
-Ferroamp, FoxESS, EcoFlow, Marstek, Kostal Plenticore, Fronius, Deye / Sunsynk and Sungrow) has not yet been tested on
-a real plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
-and every early plant is known and looked at. Sigenergy needs none of this.
+Control of a brand not marked field-tested in the table above has not yet been tested on a real plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
+and every early plant is known and looked at. A field-tested brand needs none of this.
 
 **Control that already runs stays on.** A plant of SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla
 Powerwall or Ferroamp where SpotNav's check had ever passed for the brand when this release came counts as tested and

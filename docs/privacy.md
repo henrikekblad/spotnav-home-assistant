@@ -28,8 +28,8 @@ is listed.
   **Send**. Kept 30 days. See [Troubleshooting](troubleshooting.md#send-debug-info).
 - **Beta tester** (administrators, off by default). The same file once a night for 14 days, then it stops by itself.
   Beta reports and an optional e-mail address are kept 90 days. See [Beta testing](beta-testing.md).
-- **Battery tester** (administrators, only for a battery brand whose control is still being tested: every brand but
-  Sigenergy). Signing up sends the same file with the battery's brand, model, firmware and fuse, and your e-mail address
+- **Battery tester** (administrators, only for a battery brand whose control is not yet field-tested; the
+  [Home batteries](home-battery.md) table says which). Signing up sends the same file with the battery's brand, model, firmware and fuse, and your e-mail address
   (required here), and turns beta testing on with it. While Beta tester stays on, the hardware test's result, with
   the battery's log and history over the test, is then sent by itself. The address is used only to send you the
   control code or an answer about your test. It is kept with the reports for 90 days, never in a log, and the nightly
