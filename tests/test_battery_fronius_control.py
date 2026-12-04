@@ -67,6 +67,8 @@ class Gen24(FakeBattery):
     rating_source: str = "sensor.inverter_battery_power_limit_reference"
     #: Writes core refused (a pair summing below 0).
     refused: list[Op] = field(default_factory=list)
+    #: The base the inverter's own shares are of (kW): WChaMax, unless a test makes the rating read differ from it.
+    base_kw: float = RATED_KW
 
     def apply(self, op: Any) -> bool:
         after = dict(self.states)
@@ -97,7 +99,7 @@ class Gen24(FakeBattery):
         """The battery's power (kW, + charging) from what the inverter holds, whatever the executor thinks."""
         if not self.obeys:
             return self.idle_kw
-        top = RATED_KW
+        top = self.base_kw
         charge_on, discharge_on = self.states["charge_limit_on"] == "on", self.states["discharge_limit_on"] == "on"
         charge, discharge = float(self.states["charge_limit"]), float(self.states["discharge_limit"])
         if discharge_on and discharge < 0 and self.states["grid_charging"] == "on":
@@ -105,7 +107,9 @@ class Gen24(FakeBattery):
             forced = max(-discharge / 100 * top, self.sun_kw - self.house_kw)
             return min(forced, charge / 100 * top) if charge_on else forced
         if charge_on and charge < 0:
-            return charge / 100 * top
+            # A forced discharge at least that fast, more if the house needs it and the discharge limit allows.
+            out = max(-charge / 100 * top, self.house_kw - self.sun_kw)
+            return -min(out, max(discharge, 0.0) / 100 * top) if discharge_on else -min(out, top)
         need = self.house_kw - self.sun_kw
         if need > 0:
             return -min(need, top * (max(discharge, 0.0) / 100 if discharge_on else 1.0))
@@ -159,10 +163,19 @@ def test_the_recipe_is_one_limit_and_its_switch_per_action() -> None:
         "discharge_limit_on": "<snapshot>",
     }
     assert all(value == "<snapshot>" for value in control.wanted("self_consume", 0.0).values())
-    # No sale yet, and the hold stores the sun (not idle).
-    assert not control.supports("export_discharge") and not control.hold_idle()
+    # A sale is the grid charge mirrored: the charge limit at minus the share (a forced discharge) with the discharge
+    # limit at the same share as its cap; opened only by its own hardware-test step. The hold stores the sun.
+    sale = control.wanted("export_discharge", 1.0, rated_kw=RATED_KW)
+    assert sale == {"charge_limit": -16.0, "discharge_limit": 16.0, "charge_limit_on": True, "discharge_limit_on": True}
+    assert control.wanted("export_discharge", 9.0, rated_kw=RATED_KW)["charge_limit"] == -100.0
+    assert control.wanted("export_discharge", 0.0, rated_kw=RATED_KW) == control.wanted("hold", 0.0)
+    assert control.unresolved(control.wanted("export_discharge", 1.0)) == "rated_unknown"
+    assert control.supports("export_discharge") and control.sale_step and not control.hold_idle()
+    assert control.peak_first["export_discharge"] == ("charge_limit_on",) and control.recipe_rev == 3
     rows = [row for row in table() if row["brand"] == "fronius"]
-    assert {row["action"] for row in rows} == {"hold", "grid_charge", "discharge_house", "self_consume"}
+    assert {row["action"] for row in rows} == {
+        "hold", "grid_charge", "discharge_house", "export_discharge", "self_consume",
+    }
     assert [(rule.label, rule.free) for rule in FRONIUS.modes] == [
         ("charge limit", frozenset({"off"})), ("discharge limit", frozenset({"off"})),
     ]
@@ -290,7 +303,10 @@ def test_a_discharge_to_the_house_caps_the_charge_at_0_and_stores_nothing() -> N
 def test_no_change_of_action_ever_asks_core_for_a_refused_pair() -> None:
     """Every action after every other, and back: the values are written before their switches and a rising limit
     before a falling one, so no moment has both on below 0 (core would refuse with a bare Modbus error)."""
-    actions = (("hold", 0.0), ("grid_charge", 2.0), ("discharge_house", 2.0), ("grid_charge", 1.0))
+    actions = (
+        ("hold", 0.0), ("grid_charge", 2.0), ("discharge_house", 2.0), ("grid_charge", 1.0),
+        ("export_discharge", 2.0), ("export_discharge", 1.0),
+    )
     for first, second in itertools.permutations(actions, 2):
         if first[0] == second[0]:
             continue
@@ -431,3 +447,142 @@ def test_the_verification_runs_every_mode_and_leaves_the_battery_as_found(monkey
     executor, plant = _plant(obeys=False)
     outcomes = _outcomes(_verify(executor, plant, looks=600))
     assert outcomes["hold"] in ("ignored", "aborted:no_effect:hold") and plant.states == STATES
+
+
+# --- the sale --------------------------------------------------------------------------------------------------------
+
+
+def test_a_sale_is_the_charge_limit_below_0_with_the_discharge_limit_as_its_cap_and_hands_back_its_stop_first() -> None:
+    executor, plant = _plant(house_kw=0.5)
+    now, results = run(executor, plant, T0, 10, "export_discharge", 1.0)
+    # The values first (a value behind a switch that is off does nothing), then the switches: the pair sums to 0.
+    assert written(results) == [
+        ("charge_limit", -16.0), ("discharge_limit", 16.0), ("charge_limit_on", True), ("discharge_limit_on", True),
+    ]
+    assert executor.state.phase == "active" and plant.refused == []
+    assert plant.power_kw() == pytest.approx(-0.96), "the share rounded down: never more than the rate"
+    # A house above the rate is not covered beyond it: the cap holds the battery at the rate, whatever the house.
+    plant.house_kw = 5.0
+    assert plant.power_kw() == pytest.approx(-0.96)
+    plant.house_kw = 0.5
+    seen = preview(
+        FRONIUS_CONTROL, inputs(Gen24(FRONIUS_CONTROL, dict(STATES)), T0, "export_discharge", 1.0, takeover=True)
+    )
+    assert [(op.role, op.value) for op in seen.writes] == written(results)
+    assert [(op.role, op.value) for op in seen.restores] == [
+        ("charge_limit_on", "off"), ("discharge_limit_on", "off"), ("discharge_limit", 100.0), ("charge_limit", 100.0),
+    ]
+    # A higher rate (the cap first), a lower one (the force eases first): never a refused pair.
+    now, results = run(executor, plant, now, 6, "export_discharge", 2.0)
+    assert written(results) == [("discharge_limit", 33.0), ("charge_limit", -33.0)]
+    assert plant.power_kw() == pytest.approx(-1.98) and plant.refused == []
+    now, results = run(executor, plant, now + timedelta(minutes=10), 6, "export_discharge", 0.5)
+    assert written(results) == [("charge_limit", -8.0), ("discharge_limit", 8.0)]
+    assert plant.power_kw() == pytest.approx(-0.48) and plant.refused == []
+    # Handed back: the forced discharge's switch first, then the cap's, then the limits as found.
+    now, results = run(executor, plant, now, 10, "self_consume")
+    assert written(results) == [
+        ("charge_limit_on", "off"), ("discharge_limit_on", "off"), ("discharge_limit", 100.0), ("charge_limit", 100.0),
+    ]
+    assert plant.states == STATES and plant.refused == [] and executor.state.phase == "idle"
+
+
+def test_a_change_between_sale_and_charge_never_forces_both_ways_nor_above_either_rate() -> None:
+    """Both limits stay on: the one that rises is written first, so the moment between is two caps (the battery's own
+    self-consumption, at most the larger rate) and never a pair core refuses."""
+    for first, second, expected in (
+        (("grid_charge", 1.0), ("export_discharge", 2.0), [("discharge_limit", 33.0), ("charge_limit", -33.0)]),
+        (("export_discharge", 2.0), ("grid_charge", 1.0), [("charge_limit", 16.0), ("discharge_limit", -16.0)]),
+    ):
+        executor, plant = _plant(house_kw=0.5)
+        now, _results = run(executor, plant, T0, 10, *first)
+        powers: list[float] = []
+        results = []
+        now += timedelta(minutes=10)
+        for _ in range(8):
+            now, step = run(executor, plant, now, 1, *second)
+            results.extend(step)
+            powers.append(plant.power_kw())
+        assert written(results) == expected, (first, second)
+        assert executor.state.action == second[0] and plant.refused == [], (first, second)
+        assert all(-1.98 - 1e-9 <= power <= 0.96 + 1e-9 for power in powers), (first, second, powers)
+    # From a sale to a hold or the house, the forced discharge's switch goes off first.
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 10, "export_discharge", 2.0)
+    _now, results = run(executor, plant, now + timedelta(minutes=10), 10, "hold")
+    assert written(results)[0] == ("charge_limit_on", "off") and plant.refused == []
+    assert plant.power_kw() == 0.0
+
+
+def test_a_near_fuse_hands_a_sale_back_with_its_stop_first() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 10, "export_discharge", 1.0)
+    _now, results = run(executor, plant, now, 1, "export_discharge", 1.0, headroom_a=0.5)
+    assert events(results, "hand_back") and written(results)[0] == ("charge_limit_on", "off")
+
+
+def test_another_writer_under_spotnavs_sale_is_given_up_and_not_written_over() -> None:
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 10, "export_discharge", 1.0)
+    # Someone (an automation, evcc) puts the charge limit elsewhere while the sale runs.
+    plant.states["charge_limit"] = "50"
+    _now, results = run(executor, plant, now, 40, "export_discharge", 1.0)
+    assert ("charge_limit", -16.0) not in written(results)
+    assert plant.states["charge_limit"] == "50" and plant.refused == []
+
+
+def test_a_sale_at_the_export_cap_never_puts_out_more_than_the_cap() -> None:
+    cap = gate.export_discharge_cap_kw(
+        16.0, 400.0, margin_a=HEADROOM_MARGIN_A, phase_export_a=(9.0, 4.0, 0.0), battery_share_a=0.0, plant_phases=1,
+    )
+    slot, _why = gate.restricted(("export_discharge", 6.0, None), {"export_discharge"}, None, cap)
+    assert slot is not None and slot[1] == pytest.approx(cap)
+    executor, plant = _plant(house_kw=0.0)
+    run(executor, plant, T0, 10, "export_discharge", slot[1])
+    assert 0 < -plant.power_kw() <= cap + 1e-9, "a share rounded down never puts out more than the cap"
+
+
+def test_the_sale_opens_only_on_its_own_step() -> None:
+    options = gate.Options(mode="max_profit")
+    base = {"hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"}
+
+    def report(**outcomes: str) -> dict[str, Any]:
+        return {"modes": {name: {"outcome": outcome} for name, outcome in outcomes.items()}}
+
+    needs = (FRONIUS_CONTROL.export_signed_by_charge(), FRONIUS_CONTROL.sale_step)
+    assert needs == (False, True)
+
+    def allowed(rep: dict[str, Any], opts: gate.Options = options) -> frozenset[str]:
+        return gate.allowed_actions(rep, opts, export_needs_charge=needs[0], export_needs_sale=needs[1])
+
+    assert "export_discharge" not in allowed(report(**base))
+    assert "export_discharge" in allowed(report(**base, sale="obeyed"))
+    assert "export_discharge" not in allowed(report(**base, sale="not_judgeable:export_cap"))
+    assert "export_discharge" not in allowed(report(**base, sale="obeyed"), gate.Options(mode="self_consumption"))
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    assert "sale" in supported_modes(FRONIUS_CONTROL)
+
+
+def test_the_routine_runs_the_sale_step_and_fails_it_by_name_far_over_the_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests import test_battery_verify  # noqa: PLC0415
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    monkeypatch.setattr(test_battery_verify, "inputs", lambda *args, **kwargs: inputs(*args, takeover=True, **kwargs))
+    for quick in (False, True):
+        # The house above the sale's rate: the cap holds the battery at the rate, judged against it.
+        executor, plant = _plant()
+        verification = _verify(
+            executor, plant, quick=quick, modes=("hold", "charge", "discharge_house", "sale"), looks=600,
+        )
+        assert _outcomes(verification) == {
+            "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "sale": "obeyed", "normal": "restored",
+        }, quick
+        assert verification.report()["modes"]["sale"]["rate_kw"] == 1.0
+        assert plant.states == STATES and plant.refused == [] and executor.state.phase == "idle", quick
+    # WChaMax read on another base than the inverter's own (half of it): the sale forces twice the rate.
+    executor, plant = _plant(house_kw=0.0, base_kw=2 * RATED_KW)
+    outcomes = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600))
+    assert outcomes["sale"] == "aborted:not_obeyed:export_discharge:over"
+    assert gate.mode_verdict(outcomes["sale"]) == "fail" and plant.states == STATES
+

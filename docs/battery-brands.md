@@ -781,7 +781,7 @@ whether these registers are kept in flash; the integration and evcc treat them a
 (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
 hardware test) has passed on the inverter ([Becoming a tester](home-battery.md#becoming-a-tester)).
 Press Start: the test waits by itself for a moment with the house using more than the sun gives (between 08 and 21
-for the first pass, with a phone notice and a Stop button while it writes) and runs, in about ten minutes:
+for the first pass, with a phone notice and a Stop button while it writes) and runs, in about fifteen minutes:
 
 1. **Hold:** *Block Discharge* on; the battery must stop covering the house.
 2. **Small grid charge:** about 1 kW under the fuse cap; the battery must charge.
@@ -814,24 +814,36 @@ reference*) and each acting only while its switch is on. A negative limit forces
   does not come shows only as a battery that does not charge, which SpotNav then hands back.
 * **Cover the house:** *Battery charge power limit* at 0 % and *Battery charge power limiting* on: the battery covers
   the house and stores nothing.
-* **Sell:** not yet. It would be a negative charge limit, which nobody has seen on a plant.
+* **Sell:** *Battery charge power limit* below 0, at the rate's share of the rated power (rounded down), with its
+  switch on: a forced discharge at least that fast. *Battery discharge power limit* at the same share, with its
+  switch on, caps it, so the battery puts out the rate and no more: the house is covered first and the rest is
+  exported, within SpotNav's export-side fuse rule. Only once the hardware test's own sale step has passed (no other
+  step writes a negative charge limit), and only in a mode that sells.
 * **Hand back:** both switches off first (the inverter's own settings take over again), then both limits back to the
   values found (a negative one found is put back as 100 %, no limit).
 
-The limits are written before their switches, and when both are on (a grid charge, +p and -p, which add up to 0) a
-change of rate writes the limit that rises first: the integration refuses two limits that are both on and add up to
-less than 0. The rate is a share of the rating the inverter reports;
+The limits are written before their switches, and when both are on (a grid charge or a sale, +p and -p, which add up
+to 0) a change of rate, or a change between a charge and a sale, writes the limit that rises first: the integration
+refuses two limits that are both on and add up to less than 0. Leaving a sale for anything else turns the charge
+limit's switch off first, so the forced discharge ends at once. The rate is a share of the rating the inverter reports;
 while that reads nothing, no grid charge runs. SpotNav never writes the *Battery minimum reserve* or grid charging, and
 it starts only while both limit switches are off: one that is on is someone else's (evcc, a script, an automation).
 Time-of-use schedules in the web UI and the Energy Cost Assistant in Solar.web cannot be seen from Home Assistant, so
 the checklist asks you to accept that SpotNav's limits override them; turn them off.
 
+**A grid operator's export cap.** If your grid operator limits what you may export, the inverter enforces it with
+*Dynamic power reduction* in the web UI, which Home Assistant cannot see. Check in the DNO Editor that Dynamic power
+reduction (and IO control) has a **higher** priority than Modbus control; otherwise a sale's forced discharge might
+not be held to that cap. With Dynamic power reduction above Modbus the inverter keeps the cap, and a sale only
+exports less.
+
 **When Home Assistant stops.** The inverter keeps a limit until it is changed. The integration's option **Revert the
 power and battery limits if Home Assistant stops** (Settings → Devices & services → Fronius → Reconfigure; off by
 default) has the inverter drop the limits about an hour after Home Assistant last sent them; turn it on. It is the
 integration's own timer, renewed by the integration every 15 minutes while Home Assistant runs, not by SpotNav, so it
-does not end a limit while Home Assistant runs and only SpotNav is stuck. SpotNav hands back when it stops or unloads,
-and a grid charge's fuse cap is reckoned as for a battery that keeps its command (the house at its learned peak, the
+does not end a limit while Home Assistant runs and only SpotNav is stuck. A sale left standing that way goes on until
+the battery's minimum reserve (or that hour): it adds no import, but it sells at whatever price the hours bring.
+SpotNav hands back when it stops or unloads, and a grid charge's fuse cap is reckoned as for a battery that keeps its command (the house at its learned peak, the
 whole charge on one phase, since Fronius does not say how a three-phase Gen24 spreads a forced charge). Nobody states
 whether these registers are kept in flash; SpotNav writes them only when something changes.
 
@@ -847,7 +859,12 @@ Stop button while it writes) and runs, in about ten minutes:
    fuse cap; the battery must charge.
 3. **Discharge to the house:** the charge limit at 0 %, the discharge limit's switch off; the battery must cover the
    house.
-4. **Hand back:** both switches off, both limits as found.
+4. **Sell** (1 kW, less if the export side needs it): the charge limit below 0 and the discharge limit at the same
+   share; the battery must discharge at about that power, then the charge limit's switch off. It fails by name if
+   the battery puts out far more than asked (a rating read on another base, or a cap the inverter does not hold). If
+   it cannot be judged (the battery near its floor, no room on the export side), the rest of the test still passes
+   and the sale stays off until a later check shows it.
+5. **Hand back:** both switches off, both limits as found.
 
 There is no step that times the revert option: an hour is longer than any test. The firmware the result is kept
 under is the battery storage's software version as the Fronius device page shows it (a Gen24 itself shows none), so an

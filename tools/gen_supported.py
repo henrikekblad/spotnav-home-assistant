@@ -887,10 +887,12 @@ OVERVIEW: tuple[Overview, ...] = (
         adapter="fronius",
         note="Control is core's Modbus battery limits (Home Assistant 2026.11 or later, \"Inverter control via "
         "Modbus\" on): the discharge limit at 0 to hold, below 0 to charge from the grid, the charge limit at 0 to "
-        "cover the house; no sale yet. It runs only after the site's own hardware test passed on its firmware. "
+        "cover the house; a sale is the charge limit below 0 with the discharge limit as its cap, opened only by its "
+        "own hardware-test step. It runs only after the site's own hardware test passed on its firmware. "
         "Grid charging and the reserve are never set. A limit stays until changed, or about an hour after Home "
         "Assistant stops with the integration's revert option on, so a grid charge is capped as all on one phase. "
-        "Web-UI schedules and the Energy Cost Assistant cannot be read. The meter updates about once a minute. "
+        "Web-UI schedules, the Energy Cost Assistant and dynamic power reduction cannot be read: with a grid "
+        "operator's export cap, dynamic power reduction must outrank Modbus. The meter updates about once a minute. "
         "The ratings, the floor and the counters are read only where the inverter accepts control over Modbus; the "
         "size is the battery's designed capacity.",
     ),

@@ -232,8 +232,11 @@ PLANT_REVERTED: Final = "plant_reverted"
 #: failure, before its readings could pass it; a sale step (`MODE_SALE`) that puts out more than commanded so ends as
 #: `aborted:not_obeyed:export_discharge:over`. The executor's own runaway rule waits minutes, longer than the hardware
 #: test's step. Sungrow SH hybrids: the protocol's table gives the forced power (13051) as % of the BDC rating on some
-#: models, in W on others; read as % any test power is over 100 %, the battery's full rating.
-CHARGE_OVER_CHECKED: Final = frozenset({"sungrow"})
+#: models, in W on others; read as % any test power is over 100 %, the battery's full rating. Fronius: its limits are
+#: shares of WChaMax as the plant reads it, and a forced rate is a minimum held only by the other limit as its cap: a
+#: rating read on another base, or a cap the firmware does not hold, would force more than asked, so a sale far over
+#: its rate must not open.
+CHARGE_OVER_CHECKED: Final = frozenset({"sungrow", "fronius"})
 CHARGE_OVER_LOOKS: Final = 2
 CHARGE_OVER: Final = f"not_obeyed:{ACTION_GRID_CHARGE}:over"
 SALE_OVER: Final = f"not_obeyed:{ACTION_EXPORT_DISCHARGE}:over"

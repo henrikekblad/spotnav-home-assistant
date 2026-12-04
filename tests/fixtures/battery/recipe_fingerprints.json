@@ -204,27 +204,28 @@
   "recipe_rev": 1
  },
  "fronius": {
-  "fingerprint": "32f6b7a5441ec1fb",
+  "fingerprint": "436da98f1c144ebe",
   "parts": {
-   "expiry/fronius/-/balanced": "37f85c106f08e317",
+   "expiry/fronius/-/balanced": "79009db1e0bb9812",
    "golden/fronius/day_cap": "49c606812d52ca0d",
    "golden/fronius/expiry": "138774a11dae9a5b",
    "golden/fronius/foreign": "3dc9e7dd2a5e1fd8",
    "golden/fronius/fuse_charge": "aad612132636e6c8",
    "golden/fronius/fuse_hold": "cd84301d14fbdeea",
-   "golden/fronius/mode_change": "954ede83062dd76a",
+   "golden/fronius/mode_change": "1aa42fc621ba5013",
    "golden/fronius/renewal": "49c606812d52ca0d",
    "golden/fronius/restart": "49c606812d52ca0d",
    "golden/fronius/restart_in_flight": "b10713bcf1a494f2",
    "golden/fronius/restart_not_taken": "d83a3d671ab84ee0",
    "golden/fronius/restart_unread": "49c606812d52ca0d",
    "golden/fronius/start_discharge_house": "8d156064133220ba",
+   "golden/fronius/start_export_discharge": "4f7627d5c06e45df",
    "golden/fronius/start_grid_charge": "49c606812d52ca0d",
    "golden/fronius/start_hold": "138774a11dae9a5b",
    "golden/fronius/write_drops": "3d60b2eb78a553fd",
-   "recipe": "b08763626f85c378"
+   "recipe": "15136f0300047602"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "goodwe": {
   "fingerprint": "60d9bf19adcb5365",
