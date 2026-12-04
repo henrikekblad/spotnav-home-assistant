@@ -32,8 +32,9 @@ inverter if Home Assistant stops. So this path is built around that:
   refused). The limits recipe (`commands.DEYE_CONTROL`: max charge or discharge current at 0 A) runs as before.
 * **Refused rather than guessed** (`registers.family_for`, `table.plausible`): HV three phase models, devices without
   a battery map, a firmware whose words are no time-of-use table, the kellerza add-on (no raw register service), a
-  clock off by more than `CLOCK_MAX_S`, and a sale on the three phase map, or where the owner's work mode is not
-  Selling First with the owner's own table on (`sale_refusal`).
+  clock off by more than `CLOCK_MAX_S`, a sale on the three phase map, or where the owner's work mode is not
+  Selling First with the owner's own table on (`sale_refusal`), and a grid charge in Selling First
+  (`grid_charge_refusal`).
 """
 
 from __future__ import annotations
@@ -76,6 +77,17 @@ DEYE_TOU: Final = TouSpec(
     maps=(LP1, LP3), day_registers=DAY_REGISTERS, day_plans=DAY_PLANS, write_gap_s=WRITE_GAP_S, lv_max_v=LV_MAX_V,
     clock_max_s=CLOCK_MAX_S,
 )
+
+
+def grid_charge_refusal(work_mode: int | None) -> str | None:
+    """Why a grid charge cannot run on this plant (`None` when it may): a work mode not read yet, and Selling First
+    (0), in which every slot without the grid bit sells the battery down to its target: the slots after SpotNav's
+    charge (the owner's own, or the floor where the owner's table was off) would sell what the plan just bought."""
+    if work_mode is None:
+        return "work_mode_unread"
+    if work_mode == 0:
+        return "grid_charge_in_selling_first"
+    return None
 
 
 def sale_refusal(tou_map: TouMap, work_mode: int, owner_table_on: bool) -> str | None:
