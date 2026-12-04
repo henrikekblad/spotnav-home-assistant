@@ -8,7 +8,7 @@ import math
 from dataclasses import replace
 from datetime import datetime
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -31,6 +31,10 @@ class VerifyDriver:
 
     # `BatteryControl`'s own (`caps.Caps`), which this mixin calls.
     _export_cap_kw: Callable[[], float]
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_after_battery_steps(self, passed: bool) -> None: ...
 
     # ---- the verification routine
 
@@ -88,6 +92,10 @@ class VerifyDriver:
             self._hw_run = False
             self.hardware_report = {**verification.report(), "completed": verification.done}
             self._keep_hardware_verdict(verification.done, now)
+            # A Deye's time-of-use steps follow battery steps that passed (`tou.py`).
+            self._tou_after_battery_steps(
+                verification.done and gate.report_status(self.hardware_report) == "passed"
+            )
             self._log([{"at": now.isoformat(), "kind": "hardware_test_done" if verification.done else
                         "hardware_test_stopped", "modes": {
                             result.mode: result.outcome for result in verification.results}}])

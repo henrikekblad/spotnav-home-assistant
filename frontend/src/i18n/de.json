@@ -917,6 +917,8 @@
   "test.step.battery.handBack": "Speicher: zurückgegeben",
   "test.step.battery.deadman": "Speicher: hört von selbst auf, wenn Home Assistant verstummt",
   "test.step.battery.sale": "Speicher: verkaufen",
+  "test.step.battery.touMask": "Batterie: der Zeitplan folgt den Wochentagen",
+  "test.step.battery.touPersist": "Batterie: der Zeitplan behält das Geschriebene",
   "test.step.heat": "Heizung",
   "test.step.heat.engage": "Heizung: einschalten",
   "test.step.heat.release": "Heizung: freigeben",

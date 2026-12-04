@@ -8,7 +8,7 @@ import contextlib
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_RESTORED
@@ -42,6 +42,11 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Life:
     """The start, the timer and the stop. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_load(self, data: Any) -> None: ...
+        async def _async_tou_hand_back(self, reason: str) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -128,6 +133,7 @@ class Life:
         self._load_gate(self._stored.get("gate"))
         self.response = ResponseLog.from_dict(self._stored.get("reaction"))
         self._uids = follow.load(self._stored.get(follow.ENTITY_UIDS))
+        self._tou_load(self._stored.get("deye_tou"))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
         self._set_aside("battery", control_for, self._stored)
@@ -250,6 +256,8 @@ class Life:
         # The battery first (a grid charge adds import; a lower export limit never does), then the export limit.
         if self.executor is not None:
             await self._async_until_handed_back(reason)
+        # A Deye's time-of-use table, which repeats every day if it stays.
+        await self._async_tou_hand_back(reason)
         if export and self.export_executor is not None:
             await self._async_export_until_handed_back(reason)
 

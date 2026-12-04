@@ -366,10 +366,11 @@ capped low; ask before you run it.
 
 ## Deye, Sunsynk and Sol-Ark
 
-**Deye, Sunsynk and Sol-Ark hybrids: limits only, never run on a device.** SpotNav reads these through the Solarman
-integration (`solarman`, davidrapan/ha-solarman, the Deye profiles) or the Sunsynk add-on (kellerza/sunsynk) over
-MQTT, only on a device that names Deye or Sunsynk as its maker (see [supported](supported.md)). Its control only
-lowers the battery's own current limits:
+**Deye, Sunsynk and Sol-Ark hybrids: never run on a device.** SpotNav reads these through the Solarman integration
+(`solarman`, davidrapan/ha-solarman, the Deye profiles) or the Sunsynk add-on (kellerza/sunsynk) over MQTT, only on a
+device that names Deye or Sunsynk as its maker (see [supported](supported.md)). Control has two parts.
+
+**The current limits** (always, once control is on):
 
 * **Hold:** *Battery Max Discharging Current* to 0 A. The battery covers nothing; a sun surplus is still stored. When
   the house needs the battery to keep under the fuse, the limit is given back for that time.
@@ -379,31 +380,64 @@ lowers the battery's own current limits:
   app, Predbat, evcc), also while Home Assistant was down, is left as they set it, and control stops (the line under
   the switch says why); after a restart SpotNav waits for the integration's first reading before it writes a limit
   back.
-* **No grid charge and no sale.** The inverter has no power setpoint and nothing that ends a command by itself: a
-  grid charge is one of the six time-of-use programmes (its time, power, SoC and charge source), and SpotNav would
-  have to rewrite the programmes you set. It does not. The plan therefore plans no grid charge on a Deye.
+* **Writes a day:** at most 48, every write counted (putting a limit back too).
+
+**Grid charge and sale through the time-of-use table** (only through Solarman, only after the hardware test's
+time-of-use steps passed). The inverter has no power setpoint and nothing that ends a command by itself: a grid
+charge or a sale is one of the six time-of-use programmes (time, power, SoC and charge source), and the programmes
+**repeat every day** if nobody changes them. There is no separate setting: battery control on and the hardware test
+passed are the whole gate, and then:
+
+* **SpotNav owns the whole table while it runs it.** Before its first write it keeps your table, the Time of Use
+  weekdays, the grid charge current and max sell power, and writes them back exactly when it stops: control or the
+  opt-in turned off, a test, readings lost for ten minutes, an error, the day's write budget spent, the inverter's
+  clock more than five minutes off, or a day without anything to run. Outside SpotNav's windows each slot keeps what
+  your own table did at that hour (if your table was on), or covers the house down to the battery's floor.
+* **It lapses by itself.** SpotNav keeps Time of Use on for today and tomorrow only (by the inverter's clock) and
+  renews that each day. If Home Assistant stops, the last table runs at most until the end of tomorrow, then Time of
+  Use is off and the inverter runs its plain work mode.
+* **Bounded with Home Assistant down.** A grid charge's power is the grid charge current, set from the cap that
+  keeps the fuse safe with the house at its peak and the chargers at their last current (accepting the HA-down risk
+  does not raise it here, since a slot repeats); it is lowered at once when that cap falls. A sale's power is at most
+  what the export side's fuse allows now, and max sell power is lowered to the fuse while SpotNav sells (never
+  raised).
+* **Someone else's change wins.** If the table or the work mode changes while SpotNav owns it (the app, Predbat,
+  evcc, Solar Assistant), SpotNav stops writing it, does not even write your old table back over theirs, and says the
+  battery is controlled from outside. What SpotNav left then lapses by the weekday rule above.
+* **Writes:** by block and only what changed, each read back; at most 64 registers and 4 new plans a day (by the
+  inverter's date), else it hands back for the day. Nobody states how often the inverter's memory may be written.
+* **Not on every model.** Single phase LV (`SG0*LP1`) and three phase LV (`SG04LP3`, `SG05LP3` LV); HV three phase
+  models and a firmware whose table does not read as one are refused by name. Sale only on single phase, only in
+  *Selling First* with your own time-of-use table on. A grid charge needs the inverter's own *Battery Grid Charging*
+  switch on; SpotNav never turns it on, and never writes the work mode or the clock.
+* **The hardware test checks the weekday rule first.** On a Deye read through Solarman, the hardware test adds two
+  steps after the battery's own (skipped on a model whose table is not mapped): *tou_mask* writes one small grid
+  charge slot over now, with today left out of the weekdays (the battery must not charge), then in (it must), then out
+  again (it must stop); *tou_persist* checks the table still reads as written after five minutes. Without both passed
+  on your firmware there is no grid charge and no sale. Where a sale may run (single phase, *Selling First*, your own
+  table on), a *sale* step follows: one small sale slot (about 1 kW, under the fuse) must sell about that much and
+  stop when today is taken out of the weekdays; it is tried without the programme's sell flag, then with it, and
+  SpotNav uses the flag only where only that try sold. A sale through the table opens only once this step passed.
+  Then your table is written back. The test takes up to about 30 minutes longer.
 
 What to know before you turn it on:
 
-* **Only with Time of Use off.** With *Time of Use* on (any weekday choice in Solarman, *Use Timer* or *Prog Time Of
-  Use Enabled* in the add-on) the inverter runs its own programmes, and SpotNav only watches. SpotNav never writes
-  Time of Use, the programmes, the work mode, the grid charge settings or the export and peak shaving settings.
-* **Run the hardware test first.** Nothing is written until a hardware test (Settings → Support → Hardware test) has
+* **Reach out first, then run the hardware test.** Deye control is tested one plant at a time: get in touch before
+  you sign up. Nothing is written until a hardware test (Settings → Support → Hardware test) has
   passed once on this inverter and its result was approved with a control code (see
   [Becoming a tester](home-battery.md#becoming-a-tester)); until then control only logs what it would
-  do, and the checklist says so. The test holds, skips the grid charge, covers the house and hands back.
+  do, and the checklist says so.
 * **If Home Assistant stops**, a limit SpotNav set stays: the battery then covers less of the house until Home
-  Assistant is back and hands it back. It never takes more from the grid because of it.
-* **Writes a day:** at most 48, every write counted (putting a limit back too), and only when the plan changes what
-  the battery should do (a write of the value the inverter already holds is skipped). A hand-back always runs; once
-  the 48 are spent, nothing new starts until the next day. Nobody states how often these settings may be written; owners worry about the
-  inverter's flash memory, so SpotNav keeps to half of what it allows other brands' settings.
+  Assistant is back and hands it back. A time-of-use table SpotNav wrote runs until the end of tomorrow at most.
 * **Restore by hand:** set *Battery Max Charging Current* and *Battery Max Discharging Current* back to your values
-  (often the battery's maximum).
+  (often the battery's maximum); if you used the time-of-use part, set your programmes, *Time of Use* weekdays, *Battery
+  Grid Charging Current* and *Export Surplus Power* back in the app (the diagnostics' `deye_tou` holds the values
+  SpotNav found).
 
-Not yet seen on a Deye: how soon a limit acts after the write, and whether every model and firmware takes a single
-current write from Home Assistant (some settings are taken only as a group from the vendor's app). The hardware test
-shows both; please [tell us](supported.md) what it says on yours.
+Not yet seen on a Deye: how soon a limit or a slot acts after the write, whether every model and firmware takes a
+single register write from Home Assistant (some settings are taken only as a group from the vendor's app), whether
+the table survives a power cut, and what the inverter does on a day left out of the weekdays. The hardware test shows
+the first ones; please [tell us](supported.md) what it says on yours.
 
 ## Solis (field-tested)
 

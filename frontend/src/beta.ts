@@ -196,6 +196,8 @@ const STEP_LABELS: Record<string, TranslationKey> = {
   "battery:discharge": "test.step.battery.discharge",
   "battery:deadman": "test.step.battery.deadman",
   "battery:sale": "test.step.battery.sale",
+  "battery:tou_mask": "test.step.battery.touMask",
+  "battery:tou_persist": "test.step.battery.touPersist",
   "battery:hand_back": "test.step.battery.handBack",
   "battery:battery": "test.step.battery",
   "heat:engage": "test.step.heat.engage",

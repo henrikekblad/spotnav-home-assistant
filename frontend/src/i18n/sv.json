@@ -917,6 +917,8 @@
   "test.step.battery.handBack": "Batteri: tillbakalämnat",
   "test.step.battery.deadman": "Batteri: slutar av sig själv när Home Assistant tystnar",
   "test.step.battery.sale": "Batteri: sälja",
+  "test.step.battery.touMask": "Batteri: tidsprogrammet följer veckodagarna",
+  "test.step.battery.touPersist": "Batteri: tidsprogrammet behåller det som skrevs",
   "test.step.heat": "Värme",
   "test.step.heat.engage": "Värme: aktivera",
   "test.step.heat.release": "Värme: släpp",

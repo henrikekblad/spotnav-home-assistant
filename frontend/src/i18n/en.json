@@ -917,6 +917,8 @@
   "test.step.battery.handBack": "Battery: handed back",
   "test.step.battery.deadman": "Battery: stops by itself when Home Assistant goes quiet",
   "test.step.battery.sale": "Battery: sell",
+  "test.step.battery.touMask": "Battery: the time-of-use table follows the weekdays",
+  "test.step.battery.touPersist": "Battery: the time-of-use table keeps what was written",
   "test.step.heat": "Heating",
   "test.step.heat.engage": "Heating: engage",
   "test.step.heat.release": "Heating: release",

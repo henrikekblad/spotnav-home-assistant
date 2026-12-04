@@ -934,11 +934,14 @@ OVERVIEW: tuple[Overview, ...] = (
         "cloud integrations",
         keys=("solarman", "mqtt/sunsynk"),
         adapter="deye",
-        note="Control is limits only: a hold sets the battery's max discharging current to 0 A, a discharge for the "
-        "house its max charging current, both handed back as found, at most 48 writes a day, and only while Time "
-        "of Use is off. No grid charge or sale: that would mean rewriting the owner's time-of-use programmes, and "
-        "there is no setpoint and no dead-man. Nothing is written until a hardware test has passed on the plant's "
-        "firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
+        note="A hold sets the battery's max discharging current to 0 A, a discharge for the house its max charging "
+        "current, both handed back as found, at most 48 writes a day, and only while Time of Use is off or "
+        "SpotNav's own. Grid charge and sale only through the time-of-use table, only once the hardware test's weekday "
+        "steps passed and only through `solarman`'s register services: SpotNav then owns the whole table, hands it back as found, keeps "
+        "Time of Use on for today and tomorrow only so it lapses by itself, writes at most 64 registers a day, and "
+        "gives up when someone else changes it. LV models only; sale on single phase only, after the hardware test's own "
+        "sale step. Nothing is written until "
+        "a hardware test has passed on the plant's firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
         "`solarman` has learnt it, and the ratings and the floor are learnt. The mode is read from the time-of-use "
         "setting: with it on, the inverter runs its own programmes.",
     ),

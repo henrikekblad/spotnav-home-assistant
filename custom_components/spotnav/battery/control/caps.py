@@ -8,7 +8,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -31,6 +31,10 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class Caps:
     """The HA-down caps. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_plan_cap(self, now: datetime) -> float | None: ...
 
     def _main_fuse_a(self) -> float | None:
         fuse_a = self.site.config.get(CONF_MAIN_FUSE_A)
@@ -168,9 +172,15 @@ class Caps:
         own import limit guards the fuse); a cap that cannot be worked out is 0 with the rule `error`, never no cap."""
         try:
             control = control_for(self.facts.control_brand)
+            options = self.options()
+            tou_cap = self._tou_plan_cap(now) if control is not None and control.brand == "deye" else None
+            if tou_cap is not None:
+                # A Deye's time-of-use table charges from the grid (`tou.py`): under the HA-down cap counted as
+                # standing (the acceptance never lifts it: a slot repeats every day), named by the rule it rests on.
+                rule = self._cap_rule(replace(options, accept_ha_down=False), tou_cap, False, self._learned(now))
+                return tou_cap, rule
             if control is not None and not control.supports(ACTION_GRID_CHARGE):
                 return 0.0, RULE_NO_GRID_CHARGE  # a limits-only recipe: control never charges from the grid
-            options = self.options()
             executor = self.executor
             phased = executor is not None and executor.control.phased
             cap, caps = self._charge_limits(now, options, phased=phased)

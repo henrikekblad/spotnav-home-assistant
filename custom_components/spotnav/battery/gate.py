@@ -677,6 +677,50 @@ def allowed_actions(
     return frozenset(allowed)
 
 
+#: The hardware test's time-of-use steps (`deye_tou.mask_test`): both must have passed on the plant's firmware.
+TOU_MODES: Final = ("tou_mask", "tou_persist")
+
+
+def tou_passed(passes: Mapping[str, Any] | None, firmware: str | None) -> bool:
+    """Whether a hardware test's time-of-use steps passed on this firmware (`passes`: the shell's record by the
+    firmware the header read, `{firmware: {mode: outcome}}`). Never on an unread firmware, never carried to another."""
+    if not firmware or not isinstance(passes, Mapping):
+        return False
+    row = passes.get(firmware)
+    return isinstance(row, Mapping) and all(mode_verdict(row.get(mode)) == "pass" for mode in TOU_MODES)
+
+
+def tou_sale_passed(passes: Mapping[str, Any] | None, firmware: str | None) -> bool:
+    """Whether the hardware test's sale step (`MODE_SALE`, run on the time-of-use table) passed on this firmware."""
+    if not firmware or not isinstance(passes, Mapping):
+        return False
+    row = passes.get(firmware)
+    return isinstance(row, Mapping) and mode_verdict(row.get(MODE_SALE)) == "pass"
+
+
+def tou_actions(
+    report: Mapping[str, Any] | None, options: Options, *, tou_passed_here: bool, sale_refused: str | None,
+    sale_passed_here: bool = False,
+) -> tuple[frozenset[str], str | None]:
+    """The plan actions a Deye's time-of-use table may run (`deye_tou`), and why none may when that is so. Every one
+    of: control on (the battery's opt-in, not shadow only) with the limits recipe's own check passed
+    (`allowed_actions`, so its hold, the emergency brake beside the table, runs), and the hardware test's `tou_mask`
+    and `tou_persist` passed on the plant's firmware (`tou_passed`: the weekday mask the dead-man rests on obeyed).
+    No setting of its own. A sale needs as well the mode to sell (`Options.allow_sell`), no `sale_refused`
+    (`deye_tou.sale_refusal`) and the hardware test's own sale step passed on the firmware (`sale_passed_here`,
+    `tou_sale_passed`). The HA-down acceptance never counts here: a slot repeats every day."""
+    if not options.writes:
+        return frozenset(), "control_off"
+    if not allowed_actions(report, options):
+        return frozenset(), "limits_not_passed"
+    if not tou_passed_here:
+        return frozenset(), "hardware_test_tou"
+    allowed = {ACTION_GRID_CHARGE}
+    if options.allow_sell and sale_refused is None and sale_passed_here:
+        allowed.add(ACTION_EXPORT_DISCHARGE)
+    return frozenset(allowed), None
+
+
 def charge_by_phases(report: Mapping[str, Any] | None) -> bool:
     """Whether the mode `charge` was tried as a charge on one phase (`verify.VIA_PER_PHASE`: the balanced charge had
     no room): a grid charge then runs only per phase."""

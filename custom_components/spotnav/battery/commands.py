@@ -544,15 +544,17 @@ The entity keys, options and services below were checked against each integratio
   the house** the charge current at 0. Both only lower a limit, so if Home Assistant stops the battery only covers
   less: no fuse cap is needed and nothing expires (`NO_EXPIRY`). The hand-back writes both back as found; a limit
   someone else changed meanwhile (the vendor app, Predbat, evcc) is given up and not written back over them.
-  **No grid charge and no sale.** There is no power setpoint and no dead-man on any route: a grid charge is the
-  owner's six time-of-use programmes (each slot's SoC, power and charge source), which would have to be rewritten
-  (evcc #34394, #36312), so it is not mapped. **Time of Use on** means the inverter runs its own programmes: the
-  battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work mode, the grid charge switch and
-  current, and the export and peak shaving settings are never written. **Writes**: every control is a settings
-  register, and the community fears flash wear (kellerza #706; no limit is stated anywhere), so writes are only on a
-  change of action, read back, and capped at `DEYE_SETTING_WRITES` a day, every write counted (`count_restores`: a
-  hand-back always runs, but counts, and a cap it spent refuses the next start). Live writes wait for a person's hardware
-  test on the plant's firmware (`hardware_test_first`).
+  **Grid charge and sale** have no power setpoint and no dead-man on any route: they are the inverter's six
+  time-of-use slots (each slot's start, power, SoC target and grid-charge bit), which repeat every day. They run
+  only through `deye_tou` (read 2026-12-03, `plans/research_integrations/deye_flash_2026-12-03.md`): with the
+  battery's opt-in and no setting of its own, SpotNav owns the whole table, writes it by block through `solarman`'s
+  register services within a day's register budget, keeps the weekday mask on for today and tomorrow only as the
+  dead-man, and hands the table back as found on every way out; only after the hardware test's `tou_mask` and
+  `tou_persist` passed on the plant's firmware (`gate.tou_actions`). **Time of Use on** otherwise means the inverter
+  runs the owner's programmes: the battery is someone else's and only watched (`adapters.DEYE`'s mode rule). The work
+  mode and the grid charge switch are never written; max sell power only lowered while SpotNav sells. **Writes**:
+  every control is a settings register; flash wear is a common concern and no write limit is published, so the
+  limits are written only on a change of action, read back, and capped at `DEYE_SETTING_WRITES` a day. Live writes wait for a person's hardware test on the plant's firmware (`hardware_test_first`).
 * **Sungrow** SH hybrids (SH-RS 1p, SH-RT and SH-T 3p; `SUNGROW_CONTROL`; **never run on a device**), mkaiser's YAML
   Modbus package `e2adb62` (`modbus_sungrow.yaml`, "Release date 2026-06-19", read 2026-11-23 and 2026-12-03;
   `plans/research_integrations/sungrow_control_2026-11-23.md`, `plans/sungrow_control_build.md`). No integration:
@@ -622,6 +624,7 @@ from .adapters import DEYE, _any_key
 from .adapters import (
     SUNGROW, SUNGROW_CHARGE, SUNGROW_DISCHARGE, SUNGROW_FORCED, SUNGROW_SELF_CONSUMPTION, SUNGROW_STOP, _package,
 )
+from .deye_tou import DEYE_TOU
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -3236,8 +3239,8 @@ _DY_CHARGE = Role(
     step=1.0,
 )
 #: Register writes a day, every one counted (restores and peak covers too, `BrandControl.count_restores`): half a
-#: setting's, as both limits are inverter settings that nobody says are kept out of flash, and the community worries
-#: about wear (kellerza #706).
+#: setting's, as both limits are inverter settings that nobody says are kept out of flash; flash wear is a common
+#: concern and no write limit is published.
 DEYE_SETTING_WRITES: Final = 48
 
 DEYE_CONTROL: Final = BrandControl(
@@ -3249,7 +3252,8 @@ DEYE_CONTROL: Final = BrandControl(
         ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
         # It covers the house and stores nothing (a sun surplus is exported, or curtailed in a zero-export work mode).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
-        # No grid charge and no sale: only by rewriting the owner's time-of-use programmes (see the module).
+        # No grid charge and no sale here: those are the time-of-use table's (`deye_tou`, `RECIPE_EXTRAS`), only once
+        # the hardware test's time-of-use steps passed.
     },
     enter_order=("discharge_current", "charge_current"),
     restore_order=("discharge_current", "charge_current"),
@@ -3262,9 +3266,13 @@ DEYE_CONTROL: Final = BrandControl(
     # Every register write counts against the 48, the hand-backs too (they always run; the next start waits).
     count_restores=True,
     hardware_test_first=True,
-    note="Limits only: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
-    " house without storing, only while Time of Use is off. No grid charge or sale. Never run on a device; writes"
-    " only after a passed hardware test.",
+    # 2: the time-of-use table's grid charge and sale (`deye_tou`) added beside the limits; 3: a sale slot's sell
+    # flag where the hardware test's sale step needed it.
+    recipe_rev=3,
+    note="Limits: the battery's max discharge current at 0 A to hold, its max charge current at 0 A to cover the"
+    " house without storing, only while Time of Use is off or SpotNav's own. Grid charge and sale only through the"
+    " time-of-use table SpotNav owns (`deye_tou`), only once the hardware test's mask steps"
+    " passed. Never run on a device; writes only after a passed hardware test.",
 )
 
 # --- Sungrow SH hybrids (mkaiser's YAML Modbus package, see the module) --------------------------------------------
@@ -3380,6 +3388,9 @@ SUNGROW_CONTROL: Final = BrandControl(
     " export side's fuse rule, opened only by its own hardware-test step. Never run on a device; writes only after a"
     " passed hardware test.",
 )
+#: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
+#: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
+RECIPE_EXTRAS: Final[Mapping[str, Mapping[str, Any]]] = {"deye": {"tou": DEYE_TOU}}
 
 #: The restore value of a role that has no snapshot of its own (never read before: a select unavailable while its
 #: switch is off, a service, a button).

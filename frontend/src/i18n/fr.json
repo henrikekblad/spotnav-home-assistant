@@ -917,6 +917,8 @@
   "test.step.battery.handBack": "Batterie : rendue",
   "test.step.battery.deadman": "Batterie : s'arrête d'elle-même quand Home Assistant se tait",
   "test.step.battery.sale": "Batterie : vente",
+  "test.step.battery.touMask": "Batterie : le programme horaire suit les jours de la semaine",
+  "test.step.battery.touPersist": "Batterie : le programme horaire garde ce qui a été écrit",
   "test.step.heat": "Chauffage",
   "test.step.heat.engage": "Chauffage : enclencher",
   "test.step.heat.release": "Chauffage : relâcher",
