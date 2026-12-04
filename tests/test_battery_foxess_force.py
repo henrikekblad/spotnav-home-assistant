@@ -353,7 +353,7 @@ def test_the_hardware_test_runs_every_step_with_the_sale_and_leaves_the_plant_as
 
     for quick in (True, False):
         executor, plant = _plant()
-        verification = _verify(executor, plant, quick=quick, modes=ALL_MODES, looks=800)
+        verification = _verify(executor, plant, quick=quick, modes=ALL_MODES, looks=800, sale_house_kw=0.3)
         outcomes = _outcomes(verification)
         assert outcomes == {
             "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "sale": "obeyed", "normal": "restored",

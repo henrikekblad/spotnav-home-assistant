@@ -611,6 +611,7 @@ def test_the_routine_runs_the_sale_step_only_when_named_and_judges_it_against_th
         executor, plant = _plant()
         verification = _verify(
             executor, plant, quick=quick, modes=("hold", "charge", "discharge_house", "sale"), looks=600,
+            sale_house_kw=0.3,
         )
         outcomes = _outcomes(verification)
         assert outcomes == {
@@ -669,3 +670,22 @@ def test_the_hardware_tests_steps_show_the_sale_only_where_it_runs() -> None:
     assert battery_missing([{"mode": "sale", "outcome": "aborted:plant_reverted:ems_mode"}], rows) == [
         {"step": "sale", "reason": "plant_reverted:ems_mode"},
     ]
+
+
+@pytest.mark.parametrize("house_kw", [0.6, 0.9, 1.2])
+def test_a_sale_the_plant_ignores_while_it_covers_the_house_never_passes(house_kw: float) -> None:
+    """A plant that ignores the Forced discharge and goes on covering a house of 0.6-1.2 kW puts out about the sale's
+    1 kW anyway: that shows no export. The step passes only where the house takes well under the rate."""
+    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
+
+    @dataclass
+    class _IgnoresSale(Hybrid):
+        def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
+            if self.states["ems_mode"] == FORCED and self.states["forced_command"] == DISCHARGE:
+                return -min(self.house_kw, float(self.states["max_discharge_power"]) / 1000)
+            return super().power_kw(action, rate_kw)
+
+    executor = Executor(SUNGROW_CONTROL)
+    plant = _IgnoresSale(SUNGROW_CONTROL, dict(STATES), idle_kw=-2.0, house_kw=house_kw)
+    outcome = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600, house_kw=house_kw))["sale"]
+    assert mode_verdict(outcome) != "pass", outcome

@@ -37,9 +37,11 @@ def _verify(
     executor: Executor, battery: FakeBattery, *, looks: int = 400, house_kw: float = 2.0,
     modes: tuple[str, ...] | None = None, headroom: Callable[[str | None], float] = lambda _mode: 20.0,
     quick: bool = False, capability: Capability = _RATED, cap_kw: float | None = None,
-    start: datetime = T0, local: tzinfo | None = None,
+    start: datetime = T0, local: tzinfo | None = None, sale_house_kw: float | None = None,
 ) -> Verification:
-    """`local`: the looks' times are given as that zone's local ones, ten real seconds apart from `start`."""
+    """`local`: the looks' times are given as that zone's local ones, ten real seconds apart from `start`.
+    `sale_house_kw`: the house's deficit during the sale step (`house_kw` elsewhere), for a sale judged against a small
+    house (`verify.SALE_HOUSE_SHARE`)."""
     real = start
     now = real if local is None else real.astimezone(local)
     verification = Verification(
@@ -51,7 +53,9 @@ def _verify(
     timed_out: tuple[str, ...] = ()
     for _ in range(looks):
         power = battery.power_kw(battery.action, battery.rate_kw)
-        sample = Sample(power, 5.0, battery.soc_pct, house_kw)
+        selling = verification.current is not None and verification.current.mode == "sale"
+        house = sale_house_kw if selling and sale_house_kw is not None else house_kw
+        sample = Sample(power, 5.0, battery.soc_pct, house)
         action, rate = verification.command(now, sample, capability.rated_charge_kw)
         current = verification.current
         if cap_kw is not None and action == ACTION_GRID_CHARGE:

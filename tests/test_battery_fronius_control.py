@@ -570,16 +570,23 @@ def test_the_routine_runs_the_sale_step_and_fails_it_by_name_far_over_the_rate(m
 
     monkeypatch.setattr(test_battery_verify, "inputs", lambda *args, **kwargs: inputs(*args, takeover=True, **kwargs))
     for quick in (False, True):
-        # The house above the sale's rate: the cap holds the battery at the rate, judged against it.
+        # The house shown small during the sale (it must not take most of the rate, `verify.SALE_HOUSE_SHARE`): the
+        # cap holds the battery at the rate, judged against it.
         executor, plant = _plant()
         verification = _verify(
             executor, plant, quick=quick, modes=("hold", "charge", "discharge_house", "sale"), looks=600,
+            sale_house_kw=0.3,
         )
         assert _outcomes(verification) == {
             "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "sale": "obeyed", "normal": "restored",
         }, quick
         assert verification.report()["modes"]["sale"]["rate_kw"] == 1.0
         assert plant.states == STATES and plant.refused == [] and executor.state.phase == "idle", quick
+    # A house above the sale's rate: the battery's own self-consumption, capped at the rate, looks the same as a
+    # sale. No export shown, so not judged.
+    executor, plant = _plant()
+    outcomes = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600))
+    assert outcomes["sale"] == "not_judgeable:house_covers_sale"
     # WChaMax read on another base than the inverter's own (half of it): the sale forces twice the rate.
     executor, plant = _plant(house_kw=0.0, base_kw=2 * RATED_KW)
     outcomes = _outcomes(_verify(executor, plant, quick=True, modes=("hold", "sale"), looks=600))

@@ -245,6 +245,9 @@ SALE_OVER: Final = f"not_obeyed:{ACTION_EXPORT_DISCHARGE}:over"
 READINGS: Final = 3
 #: The charge power tried (kW), at most the battery's own rating.
 TEST_CHARGE_KW: Final = 2.0
+#: A sale step is judged only while the house takes less than this share of its rate (`house_deficit_kw`): a battery
+#: that ignores the sale and only covers the house puts out about that much as well, so a larger house shows no export.
+SALE_HOUSE_SHARE: Final = 0.5
 #: The sale tried in the mode `sale` (kW): small, at most the battery's rated discharge and the export side's fuse rule
 #: (`gate.export_discharge_cap_kw`, the shell's), judged as a charge is, against what was commanded.
 TEST_SALE_KW: Final = 1.0
@@ -1049,14 +1052,26 @@ class Verification:
         assert expected is not None and sample.power_kw is not None
         grid = sample.grid_kw if kind == "hold" and result.action == ACTION_HOLD else None
         verdict = judge(command, expected, sample.power_kw, grid, sample.soc_pct)
-        result.readings.append(
-            {"at": now.isoformat(), "power_kw": round(sample.power_kw, 3), "soc_pct": sample.soc_pct,
-             "expected_kw": round(expected, 3), "verdict": verdict}
-        )
+        row: dict[str, Any] = {
+            "at": now.isoformat(), "power_kw": round(sample.power_kw, 3), "soc_pct": sample.soc_pct,
+            "expected_kw": round(expected, 3), "verdict": verdict,
+        }
+        if sale:
+            row["house_kw"] = None if sample.house_deficit_kw is None else round(sample.house_deficit_kw, 3)
+        result.readings.append(row)
         if len(result.readings) < self.timing.readings:
             return
         verdicts = {row["verdict"] for row in result.readings}
         result.outcome = "obeyed" if verdicts == {"ok"} else "ignored" if verdicts == {"no_effect"} else "partial"
+        if sale and result.outcome != "ignored":
+            houses = [row.get("house_kw") for row in result.readings]
+            if any(house is None for house in houses):
+                # Without the house, a battery that only covers it cannot be told from one that sells.
+                result.outcome = "not_judgeable:house_deficit_unknown"
+            elif max(house for house in houses if house is not None) >= SALE_HOUSE_SHARE * rate:
+                # The house took most of the sale: covering it alone looks the same, no export shown
+                # (`SALE_HOUSE_SHARE`).
+                result.outcome = "not_judgeable:house_covers_sale"
         if kind == "charge" and result.outcome != "obeyed" and _near_full(sample):
             # A battery near full takes less than a charge asks: nothing to judge (see the module).
             result.outcome = "not_judgeable:battery_full"
