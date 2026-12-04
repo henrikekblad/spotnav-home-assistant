@@ -54,6 +54,7 @@ from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -488,7 +489,8 @@ class Mirror:
                 await self._async_follow(box)
                 if box.base is not None:
                     await self._async_subscribe_base(box, box.base)
-            except Exception as err:  # noqa: BLE001 - no topics: the box reads nothing and nothing is written
+            except HomeAssistantError as err:
+                # No topics: the box reads nothing and nothing is written.
                 _LOGGER.warning("SpotNav: the Emaldo box behind %s could not be followed again: %s", entity_id, err)
 
     def release(self) -> None:
