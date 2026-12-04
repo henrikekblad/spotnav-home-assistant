@@ -9,7 +9,9 @@ once no leg has read so for `SPLIT_RELEASE_S`.
 Two hints, either holds:
 
 * **The legs' voltages** a derived site reads per phase (`CONF_DERIVED_ENTITIES`, `voltage`), fresh: one within
-  `SPLIT_LEG_V`.
+  `SPLIT_LEG_V` while no other reads `SPLIT_OTHER_LEG_V` or more (a split-phase supply reads about 120/120 V and no
+  third leg; 230/230/115 V is a lost phase or a meter's fault). Never on a site set to 230 V between phases or in a
+  country of `grid_voltage.IT_NETWORK_COUNTRIES`: an IT network reads about 133 V from each phase to earth.
 * **Home Assistant's country** (`hass.config.country`) in `SPLIT_PHASE_COUNTRIES`: homes there are on 100-127 V to
   neutral, so a direct site or a derived one at the nominal voltage, which read no voltage, are held too. A reading of
   200-250 V on every leg does not lift it: a split-phase pair reads 240 V between its legs, which a meter may report
@@ -27,6 +29,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
+from ...core.electric import stored_voltage_between_phases_v
+from ...planning.grid_voltage import IT_NETWORK_COUNTRIES
 from ...const import (
     CONF_DERIVED_ENTITIES,
     CONF_MAX_AGE_S,
@@ -48,6 +52,10 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 #: A leg reading within this band (V) is a split-phase leg's 120 V, never a 230 V phase's.
 SPLIT_LEG_V: Final = (100.0, 135.0)
+#: A leg at or above this (V) beside a 120 V one is a 230 V phase: the 120 V one is no split-phase leg.
+SPLIT_OTHER_LEG_V: Final = 200.0
+#: The voltage between phases (V) of an IT network: its legs read about 133 V to earth, never split-phase.
+IT_VOLTS_BETWEEN_PHASES: Final = 230.0
 #: Countries whose homes are on 100-127 V to neutral (Home Assistant's ISO 3166 codes): US, Puerto Rico, Canada and
 #: Mexico (120/240 V split-phase, the design's `plans/north_america_design.md`), Japan (100/200 V single-phase
 #: three-wire) and Taiwan (110/220 V). Countries with mixed 120 V and 220 V homes are left out.
@@ -69,8 +77,11 @@ def split_phase_issue_id(entry_id: str) -> str:
 
 
 def reads_split_phase(volts: Mapping[str, float | None]) -> str | None:
-    """The first leg whose voltage reads within `SPLIT_LEG_V`, or `None`."""
+    """The first leg whose voltage reads within `SPLIT_LEG_V` while no leg reads `SPLIT_OTHER_LEG_V` or more, or
+    `None`."""
     low, high = SPLIT_LEG_V
+    if any(value is not None and value >= SPLIT_OTHER_LEG_V for value in volts.values()):
+        return None
     return next((phase for phase, value in volts.items() if value is not None and low <= value <= high), None)
 
 
@@ -84,7 +95,14 @@ class SplitPhase(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
     def _leg_volts(self) -> dict[str, float | None]:
+        """The legs' fresh voltages where they can mean split-phase: none on a site set to 230 V between phases or
+        in an IT network country (see the module)."""
         if self.config.get(CONF_MEASUREMENT_MODE) != MEASUREMENT_MODE_DERIVED:
+            return {}
+        country = self.hass.config.country
+        if stored_voltage_between_phases_v(self.config) == IT_VOLTS_BETWEEN_PHASES or (
+            isinstance(country, str) and country.strip().upper() in IT_NETWORK_COUNTRIES
+        ):
             return {}
         entities: Mapping[str, Any] = self.config.get(CONF_DERIVED_ENTITIES) or {}
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))

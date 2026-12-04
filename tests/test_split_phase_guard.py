@@ -183,3 +183,46 @@ async def test_a_120_v_reading_names_the_sensor_and_the_country_takes_over_after
     _recompute(site)
     assert site.result.reason == REASON_SPLIT_PHASE
     assert _issue(hass, site.entry_id).translation_key == "split_phase_not_supported_country"
+
+
+# ---- the voltage hint only where 120 V legs can mean split-phase
+
+
+async def test_133_v_legs_on_a_230_v_it_site_are_never_split_phase(hass: HomeAssistant) -> None:
+    """An IT network (230 V between phases) reads about 133 V from each phase to earth: no split-phase hold."""
+    from custom_components.spotnav.const import CONF_VOLTAGE_BETWEEN_PHASES_V
+
+    site, clock = await _gx_site(
+        hass, {"l1": ("133", "1800"), "l2": ("133", "900"), "l3": ("133", "400")},
+        extra_data={CONF_VOLTAGE_BETWEEN_PHASES_V: 230},
+    )
+    for _ in range(3):
+        clock["now"] += 30
+        _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE and site.result.state not in UNHEALTHY_STATES
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_133_v_legs_in_an_it_network_country_are_never_split_phase(hass: HomeAssistant) -> None:
+    hass.config.country = "NO"
+    site, clock = await _gx_site(hass, {"l1": ("133", "1800"), "l2": ("133", "900"), "l3": ("133", "400")})
+    clock["now"] += 30
+    _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_a_lost_phase_beside_230_v_legs_is_no_split_phase(hass: HomeAssistant) -> None:
+    """230/230/115 V is a phase lost or a meter's fault on a 230/400 V site, not a split-phase supply (which reads
+    about 120/120 V and no third leg)."""
+    site, clock = await _gx_site(hass, {"l1": ("230", "1800"), "l2": ("230", "900"), "l3": ("115", "0")})
+    clock["now"] += 30
+    _recompute(site)
+    assert site.result.reason != REASON_SPLIT_PHASE
+    assert _issue(hass, site.entry_id) is None
+
+
+def test_a_120_v_leg_is_split_phase_only_with_no_other_leg_at_200_v_or_more() -> None:
+    assert reads_split_phase({"L1": 120.0, "L2": 121.0, "L3": None}) == "L1"
+    assert reads_split_phase({"L1": 230.0, "L2": 230.0, "L3": 115.0}) is None
+    assert reads_split_phase({"L1": 115.0, "L2": 199.0}) == "L1"
