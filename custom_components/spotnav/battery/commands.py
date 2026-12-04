@@ -85,7 +85,7 @@ The entity keys, options and services below were checked against each integratio
   the "Forcible charge" summary sensor (`<serial>_forcible_charge_discharge_write`, `sensor.py`
   `HuaweiSolarForcibleChargeEntity`: "Stopped", "Charging at <W>W for <min> minutes", ...). The duration is the
   watchdog. Hold and "store nothing" use the numbers `storage_maximum_discharging_power` /
-  `storage_maximum_charging_power` (W, `number.py`), as Predbat's Huawei template does.
+  `storage_maximum_charging_power` (W, `number.py`), as a common community template does.
 * **SolaX Modbus**, `solax_modbus`, wills106 `5d734b13a87afb9d5dd59915163aa397d73aa862`: remote control mode 1
   (`plugin_solax.py`): select `remotecontrol_power_control` (Disabled, Enabled Battery Control, Enabled Self Use,
   Enabled No Discharge, ...), number `remotecontrol_active_power` (W, + charge, step 100), number
@@ -392,20 +392,20 @@ The entity keys, options and services below were checked against each integratio
   register (the integration polls the control block again a few seconds after a write, and every 10 s).
   **Limits first, and no dead-man.** No timeout or watchdog register is documented on any route but the local API's
   Passive countdown, which is unreliable in the field and has no read-back (research §3, §5.2): not used. So the hold
-  is a limit that is safe if left standing (evcc's `holddischarge`): the maximum discharge power at 0, with the
+  is a limit that is safe if left standing: the maximum discharge power at 0, with the
   battery's own self-consumption (`user_work_mode` `anti_feed`) still storing a sun surplus. A grid charge is a force
   command that stays until changed (RS485 control on, the charge power, then the force mode `charge`), so it runs
   only under the HA-down cap (`gate.grid_charge_cap_kw`, all of it on the one phase the battery is on:
   `grid_charge_phases` 1); the battery's own `charge_to_soc` (42011) is never written, as nothing shows it ends a
   force charge. The hand-back is the force mode back to `standby`, then RS485 control off,
-  which lands the battery back in its own work mode (evcc's templates note that turning it off "resets the device":
+  which lands the battery back in its own work mode (a community template notes that turning it off "resets the device":
   to be seen in the hardware test); the discharge limit goes back to its value found. The charge power is never
   written back: it acts only in a force charge, a 42xxx write needs RS485 control on, and a change of action turns
   that off in the same pass; the next charge writes its own before the mode. A discharge to the house is
   the battery's own self-consumption, written as nothing; a discharge to the grid and the battery's maximum charge
   power (44002) are not mapped. A plant is taken only in `anti_feed` with RS485 control off (`adapters.MARSTEK`'s
   mode rules) and with the force mode at `standby` (`requires`: a force mode left standing would run the moment
-  RS485 control goes on). evcc #36110 saw the maximum powers reset to 800 W after its own stop until toggled in the
+  RS485 control goes on). A field report saw the maximum powers reset to 800 W after a stop until toggled in the
   app: the limit's read-back and the hand-back's settle check show such a change. The local API (`marstek_local_api`)
   and Marstek's own `marstek` have none of these entities: the status names this integration as the one needed
   (`hacs_roles`). A battery run by Omnibattery is not this recipe's: Omnibattery is the Modbus client itself (one
@@ -489,7 +489,7 @@ The entity keys, options and services below were checked against each integratio
   Inverter Control, EMS Grid Protection (left as found; it only ever lowers a charge), the SoC limits, the I/O
   outputs. The others' switches and an active Predbat (whose Charge Start runs Predbat's logic and whose reserve hold
   writes 1042) are read by `adapters.KOSTAL`'s mode rules. Nothing in Kostal's interface description says whether the
-  battery registers are kept in flash; the integration and evcc say they are volatile and lapse with the timeout:
+  battery registers are kept in flash; the integration and a community template say they are volatile and lapse with the timeout:
   setpoints at `SETPOINT_WRITES_UNSTATED`.
 * **Fronius** (Gen24, Gen24 Plus, Tauro, Verto Plus with a BYD or Reserva battery), core `fronius` over Modbus TCP
   (SunSpec model 124; home-assistant/core `d33dfe3a`, 2026-11-23, in releases from 2026.11.0; `number.py`, `switch.py`,
@@ -542,7 +542,7 @@ The entity keys, options and services below were checked against each integratio
   108/109). `solarman` reads the register first and skips a write of the value it holds, writes it with FC16 and
   shows the value only once the logger acknowledged the write (`entity.py` `write`); the next poll shows the register.
   Nothing else is written with it (no companion registers, no cache). A **hold** is the discharge current at 0 (the
-  battery covers nothing; a sun surplus is still stored: evcc's `holddischarge` on the 3p template), a **discharge for
+  battery covers nothing; a sun surplus is still stored), a **discharge for
   the house** the charge current at 0. Both only lower a limit, so if Home Assistant stops the battery only covers
   less: no fuse cap is needed and nothing expires (`NO_EXPIRY`). The hand-back writes both back as found; a limit
   someone else changed meanwhile (the vendor app, Predbat, evcc) is given up and not written back over them.
@@ -3068,7 +3068,7 @@ KOSTAL_CONTROL: Final = BrandControl(
     peak_first={ACTION_HOLD: ("block_discharge",), ACTION_GRID_CHARGE: ("charge_start",)},
     # The inverter's own timeout, renewed by the integration's loops (not by SpotNav): it ends a command when Home
     # Assistant stops, never when SpotNav alone stalls, so it never lifts a cap (`gate.expiry_lifts`). Stated by the
-    # integration, evcc and owners; no write of SpotNav's stops the loops and leaves the command standing (turning a
+    # integration, community templates and owners; no write of SpotNav's stops the loops and leaves the command standing (turning a
     # switch off writes the stop at once), so it has no silence and is not timed by the hardware test.
     expiry=Expiry(
         "device_deadman", "integration", KOSTAL_TIMEOUT_S, integration="kostal_modbus_control",
@@ -3085,7 +3085,7 @@ KOSTAL_CONTROL: Final = BrandControl(
     hold_grid_guard=True,
     hacs_roles=("management_mode", "block_discharge", "charge_rate", "charge_start"),
     hacs_repo="mbuhansen/kostal_plenticore_battery_control",
-    # Kostal's interface description says nothing of flash; the integration and evcc call the registers volatile.
+    # Kostal's interface description says nothing of flash; the integration and community templates call the registers volatile.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     charge_power_bound="charge_rate",
     charge_power_bound_exclusive=True,
@@ -3179,7 +3179,7 @@ FRONIUS_CONTROL: Final = BrandControl(
     restore_order=("discharge_limit_on", "charge_limit_on", "discharge_limit", "charge_limit"),
     # SpotNav's own limits are not someone else's while they run (the adapter's mode rules read the two switches).
     own_states={"charge limit": frozenset({"on"}), "discharge limit": frozenset({"on"})},
-    # A limit in force when SpotNav would start is another controller's (evcc, a script, a person).
+    # A limit in force when SpotNav would start is another controller's (a script, a person, another energy manager).
     requires=(
         ("charge_limit_on", frozenset({"off"}), "charge_limit_in_force"),
         ("discharge_limit_on", frozenset({"off"}), "discharge_limit_in_force"),
@@ -3250,7 +3250,7 @@ DEYE_CONTROL: Final = BrandControl(
     adapter=DEYE,
     roles=(_DY_DISCHARGE, _DY_CHARGE),
     states={
-        # The battery covers nothing; a sun surplus is still stored (evcc's `holddischarge`; not an idle hold).
+        # The battery covers nothing; a sun surplus is still stored (not an idle hold).
         ACTION_HOLD: lambda _rate, _w: (Want("discharge_current", 0.0),),
         # It covers the house and stores nothing (a sun surplus is exported, or curtailed in a zero-export work mode).
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (Want("charge_current", 0.0),),
