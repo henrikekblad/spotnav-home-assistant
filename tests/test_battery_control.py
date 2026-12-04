@@ -3894,7 +3894,7 @@ def test_field_tested_and_ungated_recipes_never_wait_for_a_new_mode() -> None:
         assert control is not None and (not control.hardware_test_first or control.field_tested), brand
 
 
-@pytest.mark.parametrize("brand", ["fronius", "sungrow", "emaldo_local"])
+@pytest.mark.parametrize("brand", ["fronius", "sungrow"])
 def test_a_fronius_or_sungrow_plant_passed_without_the_sale_waits_for_a_persons_sale_step(brand: str) -> None:
     """A plant of a brand whose recipe now sells by a command of its own (Fronius's charge limit below 0, Sungrow's
     Forced discharge) whose person's test passed before the sale existed: the sale is unshown, so the person's test

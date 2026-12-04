@@ -3432,12 +3432,6 @@
    "discharge_house@3.0": {
     "override": "<snapshot>"
    },
-   "export_discharge@1.0": {
-    "override": "sale"
-   },
-   "export_discharge@3.0": {
-    "override": "sale"
-   },
    "grid_charge@1.0": {
     "override": "charge"
    },

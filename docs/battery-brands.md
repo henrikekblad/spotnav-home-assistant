@@ -271,17 +271,17 @@ discovery names. It needs:
   96 times. On a firmware that publishes the setting `override_default` (what an empty table runs), that setting at
   101 with an empty table does the same, and the hand-back is then a clear of SpotNav's table. SpotNav starts nothing
   over any other table: someone else's schedule is never written over;
-- Max charge power and Max discharge power set on the box: a grid charge runs at the box's charge power, a sale at its
-  discharge power. SpotNav cannot set them, and refuses a grid charge whose power does not fit under the fuse cap
-  (counted on one phase).
+- Max charge power set on the box: a grid charge runs at the box's charge power. SpotNav cannot set it, and refuses a
+  grid charge whose power does not fit under the fuse cap (counted on one phase).
 
-A hold (the idle slot), a grid charge (a charge slot) and a sale (a discharge slot) are one-shot tables: the action
+SpotNav does not sell from an Emaldo box yet: a discharge slot runs at the box's own discharge power, which SpotNav
+cannot bound by an export cap. A hold (the idle slot) and a grid charge (a charge slot) are one-shot tables: the action
 runs from the quarter now to a quarter boundary at least three minutes before the table's deadline, 30 minutes after
 it was sent; the box then drives the battery at 0 W and clears the table at the deadline. SpotNav sends the table again
 every five minutes while the action runs, so with Home Assistant down the action ends within 27 minutes. A write counts
 only when the box answered it ok and published the table back. The box's quarter must be Home Assistant's: a box
 whose clock or time zone differs is not controlled. The hardware test times the deadline on your box (about 30 minutes
-of its 50), and the sale has its own step.
+of its 50).
 
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.

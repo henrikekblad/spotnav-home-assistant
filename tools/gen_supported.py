@@ -1123,8 +1123,8 @@ OVERVIEW: tuple[Overview, ...] = (
         note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "
         "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs mode auto, the driver's writes "
         "on and a box that covers the house by itself (your own daily table, or `override_default` 101 where the firmware has it). The grid charge runs at "
-        "the box's own charge power, refused when it does not fit under the fuse cap. Sale only after its own "
-        "hardware-test step passed.",
+        "the box's own charge power, refused when it does not fit under the fuse cap. No sale yet: a discharge "
+        "slot runs at the box's own limit, which SpotNav cannot bound by an export cap.",
     ),
     Overview(
         "Pixii (Pixii Home)",

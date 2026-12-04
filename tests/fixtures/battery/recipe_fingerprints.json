@@ -55,9 +55,9 @@
   "recipe_rev": 1
  },
  "emaldo_local": {
-  "fingerprint": "2639f6f790adf59a",
+  "fingerprint": "4d9ac51a87c1bcbf",
   "parts": {
-   "expiry/emaldo_local/idle/balanced": "bef9eb12440604b7",
+   "expiry/emaldo_local/idle/balanced": "5d9864422c488f0e",
    "golden/emaldo_local/day_cap": "d8bc3ef3042df362",
    "golden/emaldo_local/expiry": "39a9e71f390b10e3",
    "golden/emaldo_local/foreign": "851ed5662a8df5ae",
@@ -66,20 +66,19 @@
    "golden/emaldo_local/foreign_command_lapsed": "72d6d84d76fdc2eb",
    "golden/emaldo_local/fuse_charge": "d8bc3ef3042df362",
    "golden/emaldo_local/fuse_hold": "7e32de00c9c3b486",
-   "golden/emaldo_local/mode_change": "05e15ef907af2f8c",
+   "golden/emaldo_local/mode_change": "e2efe40696b6fa80",
    "golden/emaldo_local/renewal": "db9159068933babd",
    "golden/emaldo_local/restart": "d8bc3ef3042df362",
    "golden/emaldo_local/restart_in_flight": "d8bc3ef3042df362",
    "golden/emaldo_local/restart_not_taken": "20b427938f304572",
    "golden/emaldo_local/restart_unread": "d8bc3ef3042df362",
    "golden/emaldo_local/start_discharge_house": "4f53cda18c2baa0c",
-   "golden/emaldo_local/start_export_discharge": "3f177e301a195812",
    "golden/emaldo_local/start_grid_charge": "d8bc3ef3042df362",
    "golden/emaldo_local/start_hold": "7dcf064add794804",
    "golden/emaldo_local/write_drops": "851ed5662a8df5ae",
-   "recipe": "0ea38ff76fcf713f"
+   "recipe": "c06f7bcccec921a6"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "export:goodwe": {
   "fingerprint": "47c4b1e45c06d076",

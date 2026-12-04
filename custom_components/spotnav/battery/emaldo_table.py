@@ -19,8 +19,12 @@ boundary at least `TAIL_S` before `until`: the quarters after it are `0x80`, whi
 verified each tick) before the clear, so the setpoint latched after the clear is 0 W (`one_shot`).
 
 The values a table reads as (`decode`): `cover_daily` (the person's own daily table of 96 x 101, the box's normal under
-SpotNav), `hold`, `charge`, `sale` (SpotNav's one-shot tables), `clear` (empty, or a one-shot past its `until`: the
-lease's fallback) and `other` (anything else: another writer's table, never written over).
+SpotNav), `hold`, `charge` (SpotNav's one-shot tables), `clear` (empty, or a one-shot past its `until`: the lease's
+fallback) and `other` (anything else: another writer's table, a discharge table among them, never written over).
+
+No sale: a discharge slot runs at the box's own `discharge_limit_w`, which nothing in SpotNav bounds by the export
+cap (the cap lowers only a commanded rate). A later sale needs the grid charge's rule: a fixed rate, the box's limit,
+refused while unread or above the export cap.
 """
 
 from __future__ import annotations
@@ -46,9 +50,9 @@ CHARGE: Final = "charge"
 SALE: Final = "sale"
 CLEAR: Final = "clear"
 OTHER: Final = "other"
-#: SpotNav's one-shot values and the byte each runs: idle, charge to 100 %, discharge to 1 % (the box's reserve
-#: clamps). The box's own limits set the power.
-RUN_BYTES: Final[Mapping[str, int]] = {HOLD: 0x00, CHARGE: 100, SALE: 0xFF}
+#: SpotNav's one-shot values and the byte each runs: idle, charge to 100 % (at the box's own charge limit). A
+#: discharge (`SALE`, 0xFF: to 1 %, the reserve clamps) is not among them: no sale yet (see the module).
+RUN_BYTES: Final[Mapping[str, int]] = {HOLD: 0x00, CHARGE: 100}
 _BYTE_VALUES: Final = {byte: value for value, byte in RUN_BYTES.items()}
 
 #: A one-shot table's lease (s): `until` is the write plus this.

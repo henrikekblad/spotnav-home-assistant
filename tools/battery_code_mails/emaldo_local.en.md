@@ -17,8 +17,11 @@ MQTT (Home Assistant's MQTT integration with the box's discovery), and only whil
   table is the box's normal under SpotNav: it covers the house and stores the sun, and every hand-back writes it
   back. SpotNav's documentation (home battery brands, Emaldo) shows the one MQTT message that sets it. On a firmware
   that has the setting override_default, that setting at 101 with an empty table does the same;
-- Max charge power and Max discharge power are set on the box (SpotNav cannot set them; a grid charge runs at the
-  charge power, and it must fit under the fuse cap, else it is refused).
+- Max charge power is set on the box (SpotNav cannot set it; a grid charge runs at the charge power, and it must fit
+  under the fuse cap, else it is refused).
+
+SpotNav does not sell from the box yet: a discharge slot would run at the box's own discharge power, which SpotNav
+cannot bound by an export cap.
 
 If any of these is not so, SpotNav only watches the box and writes nothing; the card says why.
 
@@ -35,10 +38,9 @@ SpotNav sends it again every five minutes while it runs.
 1. Hold: a table with the idle slot; the battery must stop covering the house.
 2. A small grid charge: a table with a charge slot, at the box's own charge power.
 3. Cover the house: the box's daily table (nothing new is written).
-4. A short sale, only if selling is allowed: a table with a discharge slot.
-5. The deadline: SpotNav holds, sends the table once more, then stops sending it and times how long the box takes to
-   clear it by itself (about 30 minutes).
-6. Hand back: the box's daily table.
+4. The deadline: SpotNav holds, sends the table once more, then stops sending it and times how long the box takes to
+   clear it by itself (about 30 minutes), and checks that the box drove the battery at 0 W before the clear.
+5. Hand back: the box's daily table.
 
 It stops at once and hands back if the box does not answer, if the battery does not do as told or if a phase comes
 near the main fuse. The result is sent to me by itself when the test ends, while Beta tester is on.
@@ -68,8 +70,8 @@ Paste it in the SpotNav card: Settings → Support → Hardware test → Control
 do not matter. It works only on your Home Assistant installation and your box. After that you can switch control on
 in the home battery section ("Battery control").
 
-What control does on your box: a hold, a grid charge and a sale are one-shot tables (the idle slot, a charge slot at
-the box's charge power, a discharge slot at its discharge power), sent again every five minutes; covering the house
+What control does on your box: a hold and a grid charge are one-shot tables (the idle slot, a charge slot at the
+box's charge power), sent again every five minutes; it does not sell from the box yet; covering the house
 and every hand-back are your daily table. If Home Assistant stops, the action ends by itself within 27 minutes, the
 box then idles and clears the table. A grid charge always stays under the cap for the fuse, counted as if all of it
 were on one phase. If someone else's table is standing, or the box runs its own mode, SpotNav does not start.

@@ -17,8 +17,11 @@ MQTT (Home Assistants MQTT-integration med enhetens discovery), och bara medan:
   tabellen är enhetens normalläge under SpotNav: den täcker huset och lagrar solen, och varje återlämning skriver
   tillbaka den. SpotNavs dokumentation (hembatterier, Emaldo) visar det MQTT-meddelande som sätter den. På en
   programvara som har inställningen override_default gör den inställningen på 101 med en tom tabell samma sak;
-- Max charge power och Max discharge power är satta på enheten (SpotNav kan inte sätta dem; en nätladdning går med
-  laddeffekten, och den måste rymmas under taket för säkringen, annars görs den inte).
+- Max charge power är satt på enheten (SpotNav kan inte sätta den; en nätladdning går med laddeffekten, och den
+  måste rymmas under taket för säkringen, annars görs den inte).
+
+SpotNav säljer inte från enheten ännu: en urladdningsplats skulle gå med enhetens egen urladdningseffekt, som SpotNav
+inte kan begränsa till ett exporttak.
 
 Stämmer något av detta inte, så bara tittar SpotNav på enheten och skriver inget; kortet säger varför.
 
@@ -35,10 +38,10 @@ still och tömmer tabellen. SpotNav skickar den igen var femte minut medan den k
 1. Hålla: en tabell med vilo-platsen; batteriet ska sluta täcka huset.
 2. En liten nätladdning: en tabell med en laddplats, med enhetens egen laddeffekt.
 3. Täcka huset: enhetens dagliga tabell (inget nytt skrivs).
-4. En kort försäljning, bara om försäljning är tillåten: en tabell med en urladdningsplats.
-5. Tidsgränsen: SpotNav håller, skickar tabellen en gång till, slutar sedan skicka den och tar tid på hur länge det
-   dröjer innan enheten tömmer den själv (ungefär 30 minuter).
-6. Lämna tillbaka: enhetens dagliga tabell.
+4. Tidsgränsen: SpotNav håller, skickar tabellen en gång till, slutar sedan skicka den och tar tid på hur länge det
+   dröjer innan enheten tömmer den själv (ungefär 30 minuter), och kontrollerar att enheten höll batteriet på 0 W
+   före tömningen.
+5. Lämna tillbaka: enhetens dagliga tabell.
 
 Testet avbryts direkt och lämnar tillbaka om enheten inte svarar, om batteriet inte gör som det blir tillsagt eller om
 en fas närmar sig huvudsäkringen. Resultatet skickas till mig av sig självt när testet är klart, så länge Betatestare
@@ -69,9 +72,8 @@ Klistra in den i SpotNav-kortet: Inställningar → Support → Hårdvarutest �
 Mellanslag och radbrytningar spelar ingen roll. Koden gäller bara din Home Assistant-installation och din enhet.
 Sedan kan du slå på styrningen i avsnittet Hembatteri ("Batteristyrning").
 
-Vad styrningen gör på din enhet: en hållning, en nätladdning och en försäljning är tabeller som gäller en gång
-(vilo-platsen, en laddplats med enhetens laddeffekt, en urladdningsplats med dess urladdningseffekt) och skickas igen
-var femte minut; att täcka huset och varje återlämning är din dagliga tabell. Stannar Home Assistant tar åtgärden slut
+Vad styrningen gör på din enhet: en hållning och en nätladdning är tabeller som gäller en gång (vilo-platsen, en
+laddplats med enhetens laddeffekt) och skickas igen var femte minut; den säljer inte från enheten ännu; att täcka huset och varje återlämning är din dagliga tabell. Stannar Home Assistant tar åtgärden slut
 av sig själv inom 27 minuter, sedan står enheten still och tömmer tabellen. En nätladdning hålls alltid under taket
 för säkringen, räknad som om allt gick på en fas. Står någon annans tabell kvar, eller kör enheten sitt eget läge,
 startar SpotNav inte.

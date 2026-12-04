@@ -639,7 +639,6 @@ from .emaldo_table import LEASE_S as EM_LEASE_S
 from .emaldo_table import OK as EM_OK
 from .emaldo_table import ON as EM_ON
 from .emaldo_table import RENEW_S as EM_RENEW_S
-from .emaldo_table import SALE as EM_SALE
 from .emaldo_table import mirrored
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
@@ -3509,8 +3508,9 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     # Never run on a box: writes only after a passed hardware test on the firmware the box runs.
     hardware_test_first=True,
     # 2: a box whose `override_default` covers the house is taken from its empty table and handed back by a clear;
-    # every command carries an `id` (2026-12-04, before any release).
-    recipe_rev=2,
+    # every command carries an `id` (2026-12-04, before any release). 3: no sale (its rate is the box's own,
+    # unbounded by the export cap), the version's upper bound and the tail's check (2026-12-04, before any release).
+    recipe_rev=3,
     roles=(_EM_OVERRIDE, *_EM_GUARDS),
     states={
         ACTION_HOLD: _em(EM_HOLD),
@@ -3518,7 +3518,9 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
         # The box as found covers the house (its daily table, or its default 101 with an empty table): nothing new
         # is written.
         ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
-        ACTION_EXPORT_DISCHARGE: _em(EM_SALE),
+        # No sale yet: the box discharges at its own `discharge_limit_w` whatever the export cap allows (the cap
+        # lowers only a commanded rate); a sale needs the fixed-rate rule the grid charge has (refused when the
+        # box's limit is unread or above the export cap) before it can come back.
     },
     enter_order=("override",),
     restore_order=("override",),
@@ -3534,7 +3536,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     # While an action runs: a guard that fails hands it back.
     action_requires=tuple(
         (action, name, _EM_NOT[name], why)
-        for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE)
+        for action in (ACTION_HOLD, ACTION_GRID_CHARGE, ACTION_DISCHARGE_HOUSE)
         for name, _ok, why in _EM_GUARD_READS
     ),
     peak_first={ACTION_HOLD: ("override",), ACTION_GRID_CHARGE: ("override",)},
@@ -3555,9 +3557,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
         HoldVariant("idle", _em(EM_HOLD), ("override",), "idle slot (0x00)", idle=True),
     ),
     variant="idle",
-    # The sale is a slot of its own (discharge at the box's limit): its own hardware-test step opens it.
-    sale_step=True,
-    # Fifteen minutes for the five steps (as Sungrow's); the lease's step adds its own span (`hardware_test`).
+    # Fifteen minutes for the steps; the lease's step adds its own span (`hardware_test`).
     test_total_s=900.0,
     # Every renewal is one `set_override` the box saves; changes of action are few.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},

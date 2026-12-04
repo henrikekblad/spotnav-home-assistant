@@ -59,8 +59,8 @@ STATES = {"override": COVER_DAILY, **GUARDS_OK}
 class Box(FakeBattery):
     """A Power Core in `auto` as SpotNav reads it through the mirror: the override role reads the table the box
     published (it takes every table it is sent and answers `ok`), the guards their readings. With its daily cover
-    table it covers the house; a hold idles; a charge runs at its own charge limit; a sale at its discharge limit;
-    an empty table idles."""
+    table it covers the house; a hold idles; a charge runs at its own charge limit; an empty
+    table idles."""
 
     house_kw: float = 2.0
     charge_limit_kw: float | None = 3.0
@@ -103,8 +103,6 @@ class Box(FakeBattery):
             return -min(self.house_kw, self.discharge_limit_kw)
         if table == CHARGE:
             return self.charge_limit_kw or 0.0
-        if table == SALE:
-            return -self.discharge_limit_kw
         return 0.0
 
     def facts(self, power_kw: float) -> BatteryFacts:
@@ -164,15 +162,16 @@ def test_on_the_autumn_dst_night_the_slots_follow_local_quarters() -> None:
 def test_the_payloads_never_carry_the_persons_high_or_low() -> None:
     assert payload(COVER_DAILY, 0, STOCKHOLM) == {"slots": [COVER] * 96, "repeat": True}
     assert payload(CLEAR, 0, STOCKHOLM) == {"slots": []}
-    for value in (HOLD, CHARGE, SALE):
+    for value in (HOLD, CHARGE):
         assert set(payload(value, _ts("2026-12-04T10:04:00"), STOCKHOLM)) == {"slots", "repeat", "until"}
-    with pytest.raises(ValueError, match="no table"):
-        payload(OTHER, 0, STOCKHOLM)
+    for value in (OTHER, SALE):
+        with pytest.raises(ValueError, match="no table"):
+            payload(value, 0, STOCKHOLM)
 
 
 def test_a_published_table_decodes_to_the_value_and_anything_else_is_another_writers() -> None:
     now = _ts("2026-12-04T10:04:00")
-    for value, byte in ((HOLD, 0x00), (CHARGE, 100), (SALE, 0xFF)):
+    for value, byte in ((HOLD, 0x00), (CHARGE, 100)):
         table = one_shot(value, now, STOCKHOLM)
         assert table["slots"].count(byte) == 2 and decode(table, now + 60) == value
         # Past its deadline it is the lease's fallback, whatever the slots say.
@@ -225,10 +224,10 @@ def test_the_recipe_writes_one_table_role_and_waits_for_a_hardware_test() -> Non
     assert control_for("emaldo_local") is control and hardware_test_first("emaldo_local")
     assert control.wanted("hold", 3.0)["override"] == HOLD
     assert control.wanted("grid_charge", 3.0)["override"] == CHARGE
-    assert control.wanted("export_discharge", 3.0)["override"] == SALE
+    assert "export_discharge" not in control.states, "no sale: its rate is the box's own, unbounded by the export cap"
     assert control.wanted("discharge_house", 3.0) == {"override": "<snapshot>"}
     assert control.wanted("self_consume", 3.0) == {"override": "<snapshot>"}
-    assert control.command_role == "override" and control.sale_step and control.deadman_must_pass
+    assert control.command_role == "override" and not control.sale_step and control.deadman_must_pass
     assert control.expiry.kind == "device_lease" and control.expiry.window_s == LEASE_S
     assert control.expiry.fallback_values == (("override", CLEAR),) and control.expiry.renew_s == 300
     assert control.fixed_charge and control.grid_charge_phases == 1
@@ -252,13 +251,17 @@ def test_a_hold_writes_a_one_shot_table_and_the_hand_back_the_boxs_own_daily_tab
     assert box.states["override"] == COVER_DAILY and executor.state.phase == "idle"
 
 
-def test_a_charge_and_a_sale_each_write_their_table() -> None:
+def test_a_charge_writes_its_table_and_a_sale_is_never_written() -> None:
     executor, box = _plant()
     run(executor, box, T0, 4, "grid_charge", 3.0)
     assert box.tables == [CHARGE] and box.power_kw() == 3.0
     executor, box = _plant()
-    run(executor, box, T0, 4, "export_discharge", 3.0)
-    assert box.tables == [SALE] and box.power_kw() == -3.0
+    _now, results = run(executor, box, T0, 4, "export_discharge", 3.0)
+    assert box.tables == [] and written(results) == []
+    discharge = [NEUTRAL] * 96
+    discharge[40] = 0xFF
+    table = {"slots": discharge, "repeat": False, "until": int(_ts("2026-12-04T10:20:00"))}
+    assert decode(table, _ts("2026-12-04T10:04:00")) == OTHER, "a discharge table is another writer's"
 
 
 def test_a_discharge_to_the_house_is_the_boxs_own_table_and_writes_nothing() -> None:
@@ -516,7 +519,7 @@ def test_the_boxs_charge_and_discharge_power_are_read_as_its_limits_and_set_the_
     assert facts.management.state == "free" and fixed_rate_kw(EMALDO_LOCAL_CONTROL, facts) == 3.0
 
 
-def test_the_hardware_test_s_deadline_has_room_for_the_sale_step_and_the_lease() -> None:
+def test_the_hardware_test_s_deadline_has_room_for_the_steps_and_the_lease() -> None:
     from custom_components.spotnav.hardware_test import MAX_TEST, HardwareTest  # noqa: PLC0415
 
     step_s = 300.0 + 1800.0 + 60.0 + 30.0
@@ -603,10 +606,10 @@ async def test_a_reply_echoing_another_id_is_not_taken_and_an_echoing_box_must_e
 
 async def test_a_box_that_echoes_no_id_keeps_todays_rule(hass: HomeAssistant) -> None:
     mirror, handlers = await _mirror(hass)
-    sent = json.loads(mirror.publish_data(ENTITY, SALE)["payload"])
+    sent = json.loads(mirror.publish_data(ENTITY, CHARGE)["payload"])
     _send(handlers, "resp/set_override", {"ok": True, "result": "override set"})
     _send(handlers, "policy/override", sent)
-    assert mirror.read(ENTITY, "override") == SALE
+    assert mirror.read(ENTITY, "override") == CHARGE
     emaldo_table.set_reader(None)
 
 
@@ -642,23 +645,3 @@ async def test_an_empty_table_shows_no_quarter_and_passes_the_clock_guard(hass: 
     hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50.0%"})
     assert mirror.read(ENTITY, "box_clock") == "ok"
     emaldo_table.set_reader(None)
-
-
-@pytest.mark.parametrize("house_kw", [0.6, 0.9, 1.2])
-def test_a_sale_table_the_box_ignores_while_it_covers_the_house_never_passes(house_kw: float) -> None:
-    """The sale step shows export only where the house takes well under the rate (`verify.SALE_HOUSE_SHARE`): a box
-    that goes on covering a 0.6-1.2 kW house under its sale table never passes it."""
-    from custom_components.spotnav.battery.gate import mode_verdict  # noqa: PLC0415
-    from tests.test_battery_verify import _outcomes, _verify  # noqa: PLC0415
-
-    @dataclass
-    class _IgnoresSale(Box):
-        def power_kw(self, action: str | None = None, rate_kw: float = 0.0) -> float:
-            if self.states["override"] == SALE:
-                return -min(self.house_kw, self.discharge_limit_kw)
-            return super().power_kw(action, rate_kw)
-
-    executor = Executor(EMALDO_LOCAL_CONTROL)
-    box = _IgnoresSale(EMALDO_LOCAL_CONTROL, dict(STATES), idle_kw=-2.0, house_kw=house_kw)
-    outcome = _outcomes(_verify(executor, box, modes=("hold", "sale"), looks=900, house_kw=house_kw)).get("sale")
-    assert outcome is not None and mode_verdict(outcome) != "pass", outcome
