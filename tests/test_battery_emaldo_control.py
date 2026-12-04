@@ -533,7 +533,7 @@ def test_the_hardware_test_s_deadline_has_room_for_the_steps_and_the_lease() -> 
     )
     test = SimpleNamespace(site=SimpleNamespace(battery_control=control))
     deadline = HardwareTest._max_test(test)  # type: ignore[arg-type]
-    assert deadline.total_seconds() == 900.0 + step_s + 120.0 > MAX_TEST.total_seconds() + step_s
+    assert deadline.total_seconds() == MAX_TEST.total_seconds() + step_s + 120.0
 
 
 def test_a_box_whose_default_covers_the_house_is_taken_from_its_empty_table_and_handed_back_by_a_clear() -> None:

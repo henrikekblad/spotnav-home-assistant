@@ -3564,8 +3564,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
         HoldVariant("idle", _em(EM_HOLD), ("override",), "idle slot (0x00)", idle=True),
     ),
     variant="idle",
-    # Fifteen minutes for the steps; the lease's step adds its own span (`hardware_test`).
-    test_total_s=900.0,
+    # The test's usual ten minutes for its four steps; the lease's step adds its own span (`hardware_test`).
     # Every renewal is one `set_override` the box saves; changes of action are few.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     note="Never run on a box. Needs the driver role 0.5.5 to 0.6.x, mode auto, its writes on, and a box that covers the"
