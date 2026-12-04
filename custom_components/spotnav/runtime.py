@@ -14,10 +14,11 @@ Everything an entry starts is stopped with `entry.async_on_unload` where it is s
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import TYPE_CHECKING
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -28,7 +29,9 @@ from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_CHARGER, ENTRY_TYPE_PRICE
 
 
 if TYPE_CHECKING:
+    from .beta import Beta
     from .debug_day import ChargerDay
+    from .execution.promises_runtime import ChargerPromises
     from .log_buffer import SpotNavLogBuffer
     from .planning.auto_controller import AutoPlannerController
     from .execution.auto_execution import AutoExecutor
@@ -43,6 +46,7 @@ if TYPE_CHECKING:
     from .pricing.price_refresh import PriceRefreshManager
     from .pricing.price_repository import PriceRepository
     from .pricing.price_store import PriceSourceStore
+    from .site.holidays import HolidaySource
     from .site.site_capacity_controller import SiteCapacityController
     from .vehicles.soc_estimate import SocReader
     from .execution.solar_execution import SolarExecutionCoordinator
@@ -53,9 +57,11 @@ if TYPE_CHECKING:
     from .sessions.recorder import SessionRecorder
     from .sessions.store import SessionStore
     from .notifications.notifier import ChargerNotifier
+    from .notifications.phone_store import PhoneStore
     from .notifications.push import ChargerPush
     from .vehicles.identification import VehicleIdentifier
     from .vehicles.camera_identification import CameraIdentification
+    from .year_review.runtime import SiteYearReview
 
 
 @dataclass
@@ -83,6 +89,8 @@ class ChargerData:
     min_soc: MinSocFloor | None = None
     #: The debug bundle's last plug-ins and, in no site, minute rows, kept across restarts (`debug_day.py`).
     debug_day: ChargerDay | None = None
+    #: What must not happen at the charger, counted for the diagnostics (`execution/promises_runtime.py`).
+    promises: ChargerPromises | None = None
 
 
 @dataclass
@@ -90,6 +98,8 @@ class SiteData:
     """One site entry's live objects."""
 
     controller: SiteCapacityController
+    #: The year's review (`year_review/runtime.py`), set once the site has started.
+    year_review: SiteYearReview | None = None
 
 
 @dataclass
@@ -114,6 +124,8 @@ class SpotNavData:
     price_setup_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     decision_store: DiscoveryDecisionStore | None = None
     pairing: PairingRegister | None = None
+    #: The installation's phones and what each hears (`notifications/phone_store.py`).
+    phones: PhoneStore | None = None
     refresh_limiter: VehicleRefreshLimiter | None = None
     charge_limit_limiter: VehicleChargeLimitLimiter | None = None
     forecast_platforms: dict[str, Callable] | None = None
@@ -123,8 +135,19 @@ class SpotNavData:
     #: The bundle hash in the card URL Home Assistant hands the browsers (`card_asset.py`), `None` until served.
     card_served_digest: str | None = None
     log_buffer: SpotNavLogBuffer | None = None
+    #: The beta tester mode (`beta.py`), set up with the domain.
+    beta: Beta | None = None
+    #: The public holidays the high-load windows leave out (`site/holidays.py`), read with the domain.
+    holidays: HolidaySource | None = None
     #: When the integration loaded; the start-up grace (`startup.py`) counts from here.
     started_at: datetime = field(default_factory=dt_util.utcnow)
+    #: Entry id -> the webhook id registered for it now, chargers and sites alike (`api/webhook.py`,
+    #: `api/site_entry_webhook.py`); what an unload, a removal and "Disconnect all phones" unregister.
+    webhook_ids: dict[str, str] = field(default_factory=dict)
+    #: Charger entry id -> when it asked `get_site_access` within the last window (`api/site_access.py`).
+    site_access_asks: dict[str, deque[float]] = field(default_factory=dict)
+    #: Held while "Make a home of this" makes a home (`api/make_home.py`), so two presses cannot make two.
+    make_home_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 DATA_KEY: HassKey[SpotNavData] = HassKey(DOMAIN)
@@ -140,6 +163,23 @@ def domain_data(hass: HomeAssistant) -> SpotNavData:
     if data is None:
         data = hass.data[DATA_KEY] = SpotNavData()
     return data
+
+
+def entry_task(
+    hass: HomeAssistant, entry_id: str | None, target: Coroutine[Any, Any, Any], name: str, *, eager_start: bool = True
+) -> asyncio.Task[Any]:
+    """A background task tied to the entry: cancelled when it unloads, never holding up the start or the stop. Without
+    a loaded entry (a test's bare object, an entry going away) a plain background task."""
+    entry = None if entry_id is None else hass.config_entries.async_get_entry(entry_id)
+    if entry is None:
+        return hass.async_create_background_task(target, name, eager_start)
+    return entry.async_create_background_task(hass, target, name, eager_start)
+
+
+def holiday_dates(hass: HomeAssistant) -> frozenset[date]:
+    """The public holidays the high-load windows leave out (`site/holidays.py`); none without a source."""
+    source = domain_data(hass).holidays
+    return frozenset() if source is None else source.dates
 
 
 def entry_kind(entry: ConfigEntry) -> str:

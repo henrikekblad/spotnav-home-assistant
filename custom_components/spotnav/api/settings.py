@@ -8,8 +8,13 @@ public face, so nothing here serializes `as_dict()` or accepts `from_stored()` p
 * Two additive exceptions, `departure_date` and `departure_weekdays`: a replacement body may leave either out (an
   older client), and then the stored value is kept; `departure_date: null` clears the date. Every other key is
   still required.
+* And `departure_calendar` (`null`, or a `calendar.*` entity whose events are departures,
+  `planning/calendar_departure.py`): left out, the stored value is kept. A plan field, as the departure is. So is
+  `departure_calendar_only` (a boolean: the calendar alone decides, and a day without an event has no departure).
 * A third, `notifications` (which phones hear about which events, `notifications/settings.py`): left
-  out, the stored choice is kept. Its `available` list (the notify services that exist now, with the
+  out, the stored choice is kept. Since the per-phone settings (`notifications/phone_store.py`) it is read from the
+  phones and a write is applied to them as the change it makes (an administrator's; anyone else may only echo it);
+  the record itself keeps only `url`. Its `available` list (the notify services that exist now, with the
   phones' names) is read-only: a body may echo it and it is ignored.
 * A fourth, `fill_to_limit` ("Fill": the manual need is the battery's room at each calculation): left out, the
   stored choice is kept, unless the same body moves `requested_kwh` (a client that does not know the field chose
@@ -32,7 +37,9 @@ public face, so nothing here serializes `as_dict()` or accepts `from_stored()` p
   carrying `revision` is refused as an unknown field rather than overriding the compare-and-set.
   While an electricity price entry is the charger's price source, the record's `revision` is the charger's own
   plus the price entry's write counter (`pricing/price_source.py:wire_revision`), so a body read before a change
-  of the area or fees made anywhere else is a `revision_conflict`.
+  of the area or fees made anywhere else is a `revision_conflict`. The phones' changes of the charger's
+  `notifications` view count too (`notifications/phone_store.view_revision`): an older client's body read before an
+  administrator's phone change is a conflict, never an echo that undoes it.
 * `area_id` and the row for the price source's area belong to that source: while it is an electricity price
   entry, a body that changes them changes the price entry (in place, `async_write_price_entry`), never the
   charger's own record, and every charger using that entry follows. The other rows (areas the charger used
@@ -53,16 +60,16 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import fields, replace
-from datetime import date, datetime, time
+from datetime import date, time
 from typing import Any, Callable, Final, Mapping
 
 from homeassistant.components import websocket_api
 from homeassistant.core import callback, HomeAssistant
-from homeassistant.util import dt as dt_util
 
 from ..planning.auto_controller import SettingsReconcileError
 from ..planning.auto_settings import (
     ALL_WEEKDAYS,
+    is_calendar_entity,
     AreaAutoSettings,
     AutoSettings,
     AutoSettingsError,
@@ -116,6 +123,8 @@ SETTINGS_KEYS: Final = frozenset(
         "departure_time",
         "departure_date",
         "departure_weekdays",
+        "departure_calendar",
+        "departure_calendar_only",
         "driver",
         "target",
         "notifications",
@@ -131,8 +140,8 @@ SETTINGS_KEYS: Final = frozenset(
 #: what is stored": a client that does not know the field must not clear what another one set. `null` clears.
 OPTIONAL_SETTINGS_KEYS: Final = frozenset(
     {
-        "departure_date", "departure_weekdays", "phases", "notifications", "fill_to_limit", "vehicle_ids",
-        "identify_mode", "identify_camera", "users_change_plan", "if_not_ready",
+        "departure_date", "departure_weekdays", "departure_calendar", "departure_calendar_only", "phases", "notifications",
+        "fill_to_limit", "vehicle_ids", "identify_mode", "identify_camera", "users_change_plan", "if_not_ready",
     }
 )
 
@@ -152,18 +161,19 @@ NON_ADMIN_FIELDS: Final = frozenset(
         "departure",
         "departure_date",
         "departure_weekdays",
+        "departure_calendar",
+        "departure_calendar_only",
         "amps",
         "if_not_ready",
     }
 )
 
-#: Fields no body states, so never compared for that rule: the revision and the pause, and the phases an older
-#: release stored (accepted and ignored, see below).
-_UNSTATED_FIELDS: Final = frozenset({"revision", "pause", "phases"})
+#: Fields no body states, so never compared for that rule: the revision and the pause.
+_UNSTATED_FIELDS: Final = frozenset({"revision", "pause"})
 
-#: `phases` joins them since the phases a charge uses stopped being a setting (the charger's wiring and the
-#: vehicle's onboard charger decide them): an older client still sends it, a newer one may leave it out,
-#: and either way it is ignored. A response carries the effective value in it, for the older clients.
+#: `phases` is optional since the phases a charge uses stopped being a setting (the charger's wiring and the
+#: vehicle's onboard charger decide them): a client may echo it back or leave it out, and either way it is ignored.
+#: A response carries the effective value in it, which the card and the app show.
 #: The keys a replacement body must carry; the rest of `SETTINGS_KEYS` may be left out.
 REQUIRED_SETTINGS_KEYS: Final = SETTINGS_KEYS - OPTIONAL_SETTINGS_KEYS
 
@@ -178,9 +188,6 @@ FISCAL_COMPONENT_NAMES: Final = (("vat", "vat"), ("tax", "tax"), ("transfer", "g
 OVERRIDE_KEYS: Final = frozenset({"area_id", "vat", "tax", "transfer"})
 FISCAL_KEYS: Final = frozenset({"enabled", "value"})
 TARGET_KEYS: Final = frozenset({"vehicle_id", "target_percent"})
-
-#: The read-only pause observation: the persisted record, or three nulls.
-PAUSE_KEYS: Final = frozenset({"choice", "admitted_at", "expires_at"})
 
 SETTINGS_ENVELOPE_KEYS: Final = frozenset({"api_version", "ok", "error", "settings", "pause"})
 
@@ -267,6 +274,12 @@ def _override(raw: Any) -> AreaAutoSettings:
     ).validated()
 
 
+def decode_override(raw: Any) -> AreaAutoSettings:
+    """One area's override row as the settings body states it (`{area_id, vat, tax, transfer}`), validated, or an
+    `AutoSettingsError` with the stable code: the site's price write (`api/site_price.py`) reads the same row."""
+    return _override(raw)
+
+
 def _target(raw: Any) -> TargetSocIntent:
     stored = _object(raw, TARGET_KEYS, "target")
     return TargetSocIntent(
@@ -319,6 +332,16 @@ def departure_weekdays_from_wire(value: Any) -> tuple[int, ...]:
     if len(set(days)) != len(days):
         _refuse("invalid_departure", "departure_weekdays must not repeat a weekday")
     return tuple(sorted(days))
+
+
+def departure_calendar_from_wire(value: Any) -> str | None:
+    """`null` (no calendar) or a calendar entity id, or a refusal. Whether the calendar exists is not judged: one that
+    is gone reads as unavailable, and the daily departure is used."""
+    if value is None:
+        return None
+    if not is_calendar_entity(value):
+        _refuse("invalid_departure", "departure_calendar must be null or a calendar entity id")
+    return value
 
 
 def departure_to_wire(departure: time) -> str:
@@ -387,8 +410,8 @@ def encode_settings(
 ) -> dict[str, Any]:
     """The public value: every user-owned planning input, and the record's revision.
 
-    `phases` is the effective phases a charge uses (`planning/phases.py`), which is what the key carries
-    for an older client; the stored field is only an older release's leftover and is never read.
+    `phases` is the effective phases a charge uses (`planning/phases.py`), which is what the key carries;
+    it is no setting.
     `included` is the read-only `fiscal_included` (see the module docstring), `available` the notify
     services `notifications.available` lists.
     """
@@ -406,6 +429,8 @@ def encode_settings(
         "departure_time": departure_to_wire(settings.departure),
         "departure_date": departure_date_to_wire(settings.departure_date),
         "departure_weekdays": list(settings.departure_weekdays),
+        "departure_calendar": settings.departure_calendar,
+        "departure_calendar_only": settings.departure_calendar_only,
         "driver": settings.driver,
         "target": encoded_target(settings.target),
         "fiscal_included": list(included),
@@ -485,6 +510,12 @@ def decode_settings(raw: Any) -> AutoSettings:
             if "departure_weekdays" in stored
             else ALL_WEEKDAYS
         ),
+        departure_calendar=departure_calendar_from_wire(stored.get("departure_calendar")),
+        departure_calendar_only=(
+            _boolean(stored["departure_calendar_only"], "departure_calendar_only", "invalid_departure")
+            if "departure_calendar_only" in stored
+            else False
+        ),
         driver=_enum(stored["driver"], ("manual_kwh", "target_soc"), "invalid_driver"),
         target=_target(stored["target"]),
         notifications=(
@@ -515,6 +546,8 @@ def replacement_mutator(
     *,
     keep_departure_date: bool = False,
     keep_departure_weekdays: bool = False,
+    keep_departure_calendar: bool = False,
+    keep_departure_calendar_only: bool = False,
     keep_notifications: bool = False,
     keep_fill_to_limit: bool = False,
     keep_vehicle_ids: bool = False,
@@ -552,8 +585,17 @@ def replacement_mutator(
             kept["departure_date"] = current.departure_date
         if keep_departure_weekdays:
             kept["departure_weekdays"] = current.departure_weekdays
-        if keep_notifications:
-            kept["notifications"] = current.notifications
+        if keep_departure_calendar:
+            kept["departure_calendar"] = current.departure_calendar
+        if keep_departure_calendar_only:
+            kept["departure_calendar_only"] = current.departure_calendar_only
+        # Which phones hear what is the phones' own (`notifications/phone_store.py`): the record keeps only where a tap
+        # opens (`url`); its phones and events stay as the release before left them (read again by a downgrade).
+        kept["notifications"] = (
+            current.notifications
+            if keep_notifications
+            else replace(current.notifications, url=replacement.notifications.url)
+        )
         if keep_fill_to_limit:
             # Kept only while the amount stays: a body that moves it chose an amount, which is not "fill".
             kept["fill_to_limit"] = current.fill_to_limit and replacement.requested_kwh == current.requested_kwh
@@ -615,18 +657,6 @@ def encode_pause(intent: PauseIntent) -> dict[str, Any]:
     return intent.as_dict()
 
 
-def _pause_instant(value: Any, what: str) -> datetime | None:
-    """A wire instant: an offset-bearing ISO string, or null. Never a naive value."""
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        _refuse("invalid_pause", f"pause.{what} must be an ISO instant or null")
-    parsed = dt_util.parse_datetime(value)
-    if parsed is None or parsed.tzinfo is None:
-        _refuse("invalid_pause", f"pause.{what} must be an offset-bearing ISO instant")
-    return parsed
-
-
 def expected_revision_from(raw: Any) -> int:
     """The revision a client says it edited: non-negative, whole, and never a boolean."""
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
@@ -676,6 +706,10 @@ def wire_settings(hass: HomeAssistant, entry_id: str, settings: AutoSettings) ->
     """The charger's record as the wire carries it: area and fees from its price source, and the `revision` that
     also moves with the price entry's writes (see the module)."""
     readable = effective_settings(hass, entry_id, settings)
+    phones = domain_data(hass).phones
+    if phones is not None:
+        # The phones that hear this charger, as a client before the per-phone settings reads them.
+        readable = replace(readable, notifications=phones.charger_view(entry_id, settings.notifications.url))
     return replace(readable, revision=wire_revision(hass, entry_id, settings.revision))
 
 
@@ -757,15 +791,20 @@ def refuse_amps_above_charger_range(hass: HomeAssistant, entry_id: str, decoded:
     """Refuse `amps` above what this charger can be asked for, with the existing code.
 
     Enforced for every transport, not only the card's `current_range`; the contract's 80 A bound is
-    judged first. A charger with no stated ceiling gets the everyday default.
+    judged first. A charger with no stated ceiling gets the everyday default. A charger given a power (a DC charger,
+    whose range carries `kw_per_a`) also refuses `amps` below its range's bottom, the first whole ampere at or above
+    its lowest power: below it nothing would be written to the charger.
     """
     if decoded.amps is None:
         return
     charger = controller_for(hass, entry_id)
     if charger is None:
         return
-    if decoded.amps > charger.current_range()["max_a"]:
+    current_range = charger.current_range()
+    if decoded.amps > current_range["max_a"]:
         raise AutoSettingsError("invalid_amps", "amps is above the charger's own maximum current")
+    if "kw_per_a" in current_range and decoded.amps < current_range["min_a"]:
+        raise AutoSettingsError("invalid_amps", "amps is below the charger's lowest power")
 
 
 def _refuse_camera_choice(stored: CameraSettings | None, sent: CameraSettings | None) -> None:
@@ -891,6 +930,8 @@ def body_mutator(
         decoded,
         keep_departure_date=left_out("departure_date"),
         keep_departure_weekdays=left_out("departure_weekdays"),
+        keep_departure_calendar=left_out("departure_calendar"),
+        keep_departure_calendar_only=left_out("departure_calendar_only"),
         keep_notifications=left_out("notifications"),
         keep_fill_to_limit=left_out("fill_to_limit"),
         keep_vehicle_ids=left_out("vehicle_ids"),
@@ -958,6 +999,13 @@ async def async_update_settings(
         raise SettingsRefusal(ERROR_NOT_ADMIN)
     revision = expected_revision_from(expected_revision)
     decoded = decode_settings(replacement)
+    phones = domain_data(hass).phones
+    writes_phones = isinstance(replacement, Mapping) and "notifications" in replacement and phones is not None
+    if writes_phones and plan_only and phones is not None:
+        # Which phones hear what is an administrator's: a body from anyone else may only echo it.
+        seen = phones.charger_view(entry_id, None)
+        if set(seen.targets) != set(decoded.notifications.targets) or set(seen.events) != set(decoded.notifications.events):
+            raise SettingsRefusal(ERROR_NOT_ADMIN)
     source = entry_source_for(hass, entry_id)
     route = None if source is None else PriceRoute(source, decoded)
     if route is not None and plan_only and route.overrides is not None:
@@ -996,6 +1044,8 @@ async def async_update_settings(
             route.write(hass)
         else:
             await async_price_entry_from_settings(hass, entry_id, before, err.settings)
+        if writes_phones and not plan_only and phones is not None:
+            await phones.async_charger_write(entry_id, decoded.notifications)
         raise
     except Exception:
         raise SettingsNotCommitted(store.settings(entry_id)) from None
@@ -1006,6 +1056,10 @@ async def async_update_settings(
     else:
         # The area set while no electricity price exists makes the first one (`pricing/price_setup.py`).
         await async_price_entry_from_settings(hass, entry_id, before, store.settings(entry_id))
+    if writes_phones and not plan_only and phones is not None:
+        # A client before the per-phone settings chose this charger's phones: applied to the phones as the change it
+        # makes (`phones.apply_charger_write`).
+        await phones.async_charger_write(entry_id, decoded.notifications)
     return store.settings(entry_id)
 
 

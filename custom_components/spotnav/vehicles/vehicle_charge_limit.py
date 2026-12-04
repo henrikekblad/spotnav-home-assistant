@@ -212,7 +212,33 @@ async def async_set_charge_limit(
     retry_after_s = limiter_for(hass).retry_after_s(vehicle_id)
     if retry_after_s is not None:
         raise VehicleChargeLimitLimited(retry_after_s)
+    before = None if state is None else _limit_percent(state)
     await hass.services.async_call(domain, service, data, blocking=True)
+    if before is None or value > before:
+        # Raised (or from a limit not known): a car held after it ended a charge at the old limit charges again.
+        _tell_chargers(hass, vehicle_id)
     limiter_for(hass).note_write(vehicle_id)
     # Deliberately no entity id, device id or value in the log.
     _LOGGER.debug("Wrote a vehicle's charge limit")
+
+
+def _limit_percent(state: Any) -> float | None:
+    """The limit a charge-limit entity reads now: a number, or a percent picker's option."""
+    if state.entity_id.startswith("select."):
+        return select_option_percent(state.state)
+    return _as_float(state.state)
+
+
+def _tell_chargers(hass: HomeAssistant, vehicle_id: str) -> None:
+    """Every charger whose hold after a car's end is for `vehicle_id` ends it (`async_note_limit_raised`), each in a
+    task of its own entry: one charger's failure is logged by Home Assistant and stops neither the others nor the
+    write's answer."""
+    from ..const import DOMAIN
+    from ..runtime import charger_data  # the chargers are set up after this module
+
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        data = charger_data(hass, entry.entry_id)
+        if data is not None:
+            entry.async_create_task(
+                hass, data.controller.async_note_limit_raised(vehicle_id), f"{entry.entry_id} charge limit raised"
+            )

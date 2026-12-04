@@ -1,7 +1,9 @@
 // The chart's per-viewer display preferences, remembered in this browser only:
 //   * whether the price chart is collapsed to its strip, per charger;
+//   * whether the heat card's day chart is folded away, per site;
 //   * the chart's time axis ("day" or "from_now"), one choice for every SpotNav card in this browser;
-//   * the unit prices are shown in ("minor" or "major"), likewise one choice for the whole browser.
+//   * the unit prices are shown in ("minor" or "major"), likewise one choice for the whole browser;
+//   * whether the house card's Plan tab shows its "Per load" lanes and its plan in words, one choice each per site.
 //
 // The one place the card touches browser storage, and only for these per-viewer conveniences. Every
 // access is guarded: a private window, blocked site data or a storage that throws simply means nothing
@@ -118,5 +120,58 @@ export function writePriceUnit(store: () => PreferenceStore | null, unit: PriceU
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Whether the price chart draws the sun is one choice for the whole browser, like the axis. */
+export const CHART_SUN_KEY = "spotnav-card.chart-sun";
+
+/** Sent on the window after this browser's sun choice changed, so every SpotNav card on the page redraws. */
+export const CHART_SUN_EVENT = "spotnav-card-chart-sun";
+
+/** The stored choice: the sun is drawn unless this browser was told not to, also where nothing can be stored. */
+export function readChartSun(store: () => PreferenceStore | null): boolean {
+  try {
+    return (store()?.getItem(CHART_SUN_KEY) ?? null) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+/** Remember the choice in this browser; `false` when it could not be stored (it then holds for this page only). */
+export function writeChartSun(store: () => PreferenceStore | null, on: boolean): boolean {
+  try {
+    const target = store();
+    if (target === null) {
+      return false;
+    }
+    target.setItem(CHART_SUN_KEY, on ? "on" : "off");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A part of the house card's Plan tab that folds away under its heading. */
+export type PlanSection = "lanes" | "words";
+
+export function planSectionKey(section: PlanSection, siteId: string): string {
+  return `spotnav-house-card.plan.${section}.${siteId}`;
+}
+
+/** Whether this browser last opened the section; folded when nothing usable is stored or storage is unavailable. */
+export function readPlanSectionOpen(section: PlanSection, siteId: string, store: () => PreferenceStore | null = browserStore): boolean {
+  try {
+    return (store()?.getItem(planSectionKey(section, siteId)) ?? null) === "open";
+  } catch {
+    return false;
+  }
+}
+
+export function writePlanSectionOpen(section: PlanSection, siteId: string, open: boolean, store: () => PreferenceStore | null = browserStore): void {
+  try {
+    store()?.setItem(planSectionKey(section, siteId), open ? "open" : "closed");
+  } catch {
+    // Nothing is remembered in this browser; the choice holds on this page.
   }
 }

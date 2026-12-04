@@ -1,0 +1,43 @@
+{
+  "action": "update_heat",
+  "api_version": 1,
+  "config": {
+    "away_delta_c": 3.0,
+    "away_until": null,
+    "control_enabled": false,
+    "control_entity": null,
+    "control_entity_b": null,
+    "control_path": "none",
+    "heat_meter_entity": null,
+    "heat_notifications": {
+      "events": [
+        "plan_at_risk",
+        "pool_season"
+      ],
+      "targets": []
+    },
+    "hot_water_entity": null,
+    "indoor_offsets": [],
+    "indoor_sensors": [
+      "sensor.kok",
+      "sensor.ovanvaning"
+    ],
+    "mode": "home",
+    "night": {
+      "delta_c": 1.0,
+      "end": "06:00",
+      "on": false,
+      "start": "23:00"
+    },
+    "outdoor_sensor": null,
+    "pool": null,
+    "sauna": null,
+    "spa": null,
+    "target_c": 21.5,
+    "water_heater": null,
+    "zones": []
+  },
+  "error": "spotnav_conflict",
+  "field_errors": [],
+  "ok": false
+}

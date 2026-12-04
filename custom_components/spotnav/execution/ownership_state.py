@@ -54,6 +54,8 @@ class CarEndedRecord:
     soc: float | None
     vehicle: str | None
     wait: dict[str, Any] | None
+    #: Until when the plan is done for the plug-in (`core.session.CarEnded.plan_done_until`; `None`: not done).
+    plan_done_until: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

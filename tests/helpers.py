@@ -5,7 +5,10 @@ shared device/entity fixtures for tests that need a specific device shape.
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -305,6 +308,7 @@ def make_site_entry(
     solar_forecast_entries: list[str] | None = None,
     title: str = "Site",
     extra_data: dict | None = None,
+    legacy: bool = False,
 ) -> MockConfigEntry:
     """A site config entry, direct measurement mode by default with `sensor.<entry_id>_l1..l3`.
 
@@ -348,10 +352,16 @@ def make_site_entry(
     if solar_forecast_entries is not None:
         # Only written when named; otherwise no forecast sources are configured.
         data[CONF_SOLAR_FORECAST_ENTRIES] = solar_forecast_entries
+    if not legacy:
+        # Every site holds its own webhook id since SpotNav 3.0 (config entry minor version 2); a stable one per entry,
+        # which names nothing about it. `legacy` builds a site as a release before 3.0 stored it (minor 1, no id).
+        data[CONF_WEBHOOK_ID] = "site-" + hashlib.sha256(entry_id.encode()).hexdigest()[:40]
     if extra_data:
         # Keys a test sets directly (sign options, optional sources): stored exactly as given.
         data.update(extra_data)
-    entry = MockConfigEntry(domain=DOMAIN, entry_id=entry_id, title=title, data=data)
+    entry = MockConfigEntry(
+        domain=DOMAIN, entry_id=entry_id, title=title, data=data, version=1, minor_version=1 if legacy else 2
+    )
     entry.add_to_hass(hass)
     return entry
 
@@ -494,3 +504,49 @@ def as_app_sees(settings: dict) -> dict:
     if "max_periods" in seen and seen["max_periods"] is None:
         seen["max_periods"] = MAX_PERIODS
     return seen
+
+
+async def answers_of(hass: HomeAssistant, connection: Any) -> list[Any]:
+    """The answers a fake websocket connection was sent, once there is one.
+
+    A command written with `websocket_api.async_response` runs as a background task, which `async_block_till_done` does
+    not wait for: on a busy machine the answer comes after it. Wait for the answer itself, never a fixed time (a command
+    that never answers ends in the test's own timeout)."""
+    while not connection.answers:
+        await hass.async_block_till_done()
+        if not connection.answers:
+            await asyncio.sleep(0)  # not a timer: a frozen clock never reaches one
+    await hass.async_block_till_done()
+    return connection.answers
+
+
+def with_ownership_view(stored: dict | None) -> dict:
+    """A charger's stored record with the ownership a 2.x release wrote as keys beside the core's record
+    (`controller.OWNERSHIP_KEYS`) filled in from that record, so a test reads `charge_origin`, `balancing_pause`, `hold`
+    and `car_ended_*` as before. 3.0 writes none of those keys: their absence on disk is asserted here. The record is
+    read as a dict (not `ChargeSession.from_store`, which some tests count)."""
+    from custom_components.spotnav.execution.controller import (
+        _CORE_OWNER_ORIGIN,
+        OWNERSHIP_KEYS,
+        SESSION_STORE_KEY,
+    )
+
+    stored = dict(stored or {})
+    written = sorted(key for key in OWNERSHIP_KEYS if key in stored)
+    assert not written, f"3.0 writes no ownership keys: {written}"
+    session = stored.get(SESSION_STORE_KEY)
+    session = session if isinstance(session, dict) else {}
+    origin, plan_charge = _CORE_OWNER_ORIGIN.get(session.get("owner") or "", (None, False))
+    paused = _CORE_OWNER_ORIGIN.get(session.get("paused_origin") or "", (None, False))
+    ended = session.get("car_ended") or {}
+    view = {
+        "charge_origin": origin,
+        "plan_charge": plan_charge,
+        "balancing_pause": {"origin": paused[0], "plan_charge": paused[1]} if session.get("balancing_paused") else None,
+        "hold": {"held": session.get("held") is True, "overridden": session.get("overridden") is True},
+        "car_ended_at": ended.get("at"),
+        "car_ended_soc": ended.get("soc"),
+        "car_ended_vehicle": ended.get("vehicle"),
+        "car_ended_wait": ended.get("wait"),
+    }
+    return {**stored, **view}

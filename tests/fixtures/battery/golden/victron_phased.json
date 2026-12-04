@@ -1,0 +1,9388 @@
+{
+ "day_cap": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-15": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-15": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-15",
+    "device_id": null,
+    "entered_at": "2026-11-15T02:02:20+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-15T02:02:20+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-15T02:04:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-15T02:02:20+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6baaa942aa1bb1da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d17d86b683c96f30",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "115f9ed178a3a9d5",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dd8ff0df0a24ffbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "876d7cd5316f20c9",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e2fbb85bdc5a6276",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "181c971237cf4569",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "expiry": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:20:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "cbba4d15ac7d9c46",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0819e78bbf328672",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a648b12893896d35",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a648b12893896d35",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ebdd4eb6459f1e7a",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "discharge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "047ee9f72f2e9f79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 3,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "changed_outside_spotnav:charge_power",
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [
+     "charge_power"
+    ],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "changed_outside_spotnav:charge_power",
+    "released_at": "2026-11-14T02:05:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2fc00ac3f27f36e3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0db9825afcd8c8ae",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0db9825afcd8c8ae",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "20bf3df9fe0444a9",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "external",
+      "read": "7777",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "hand_back",
+      "reason": "changed_outside_spotnav:charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "changed_outside_spotnav:charge_power",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3fb17bf3c4c6f58c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:03:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3783a111c3d2906f",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ],
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84541ec55bd007bb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:18:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:18:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:19:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:18:00+01:00",
+    "writes_today": 3,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "cbba4d15ac7d9c46",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "52a8cc6bfb356864",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "headroom_a": 1.2,
+      "kind": "peak_cover",
+      "reason": "hold",
+      "roles": [
+       "discharge_power"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8dc3280b5a5aa7a6",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8dc3280b5a5aa7a6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "discharge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86f7dff87cd7682f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f9ee01cf3ddf675f",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0cc28ffa5f91652a",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0cc28ffa5f91652a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0cc28ffa5f91652a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0cc28ffa5f91652a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0cc28ffa5f91652a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8ae6652b47131f19",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "discharge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "585c3398793ea41d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_phases": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 28,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:02:10+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:03:30+01:00",
+    "renew": [],
+    "renewals_today": 7,
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 5,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:03:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "aa1c011980010cdc",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "phase_kw": [
+       1.15,
+       1.15,
+       0.46
+      ],
+      "rate_kw": 2.76,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.victron_ess_mode",
+      "kind": "write",
+      "reason": "ess_mode",
+      "restore": false,
+      "value": "external_control"
+     }
+    ],
+    "ops": [
+     [
+      "ess_mode",
+      "select",
+      "select.victron_ess_mode",
+      "external_control",
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "b0a8b39653b286c4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.victron_ess_mode",
+      "kind": "confirmed",
+      "read": "external_control",
+      "reason": "ess_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 1450.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      1450.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "aa4881c9b538dea3",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "1450",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "e7b74409c1e16f3c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "9362080c8d0072ed",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 1450.0
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      1450.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a7457a4c4c83e858",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "1450",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1e086a99b823a26f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 1450.0
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      1450.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8482562fbbbe760f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "1450",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d28991a62b9e191a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 1450.0
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      1450.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b113850d286c1289",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "1450",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b2f29ca16d29828f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 1450.0
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      1450.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d1652ae1072f4ed1",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "1450",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e4db46792e9e130f",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "rate",
+      "phase_kw": [
+       0.46,
+       1.15,
+       0.46
+      ],
+      "rate_kw": 2.07,
+      "reason": "grid_charge",
+      "was_kw": 2.76,
+      "was_phase_kw": [
+       1.15,
+       1.15,
+       0.46
+      ]
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 760.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      760.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c1c1639d32ddae4c",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "760",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "kind": "rate",
+      "phase_kw": [
+       0.0,
+       1.15,
+       0.46
+      ],
+      "rate_kw": 1.61,
+      "reason": "grid_charge",
+      "was_kw": 2.07,
+      "was_phase_kw": [
+       0.46,
+       1.15,
+       0.46
+      ]
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 300.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      300.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "149765fad27a0da9",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "300",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 300.0
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      300.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5accc14d3bff3496",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "300",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "752d0bbf3e3b0f17",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 300.0
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      300.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "46ed808091799313",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "300",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "971d7a45a17912a1",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "kind": "renew",
+      "reason": "phase_l1_target,phase_l2_target,phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": 300.0
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": 1350.0
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": 1460.0
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.victron_phase_l1_target",
+      300.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.victron_phase_l2_target",
+      1350.0,
+      false,
+      "GX"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.victron_phase_l3_target",
+      1460.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c8501bcdc9d397a9",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:10+01:00",
+      "entity_id": "number.victron_phase_l1_target",
+      "kind": "confirmed",
+      "read": "300",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:03:10+01:00",
+      "entity_id": "number.victron_phase_l2_target",
+      "kind": "confirmed",
+      "read": "1350",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:03:10+01:00",
+      "entity_id": "number.victron_phase_l3_target",
+      "kind": "confirmed",
+      "read": "1460",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "577fbd11467905b6",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "select.victron_ess_mode",
+      "kind": "write",
+      "reason": "ess_mode",
+      "restore": true,
+      "value": "phase_compensation_enabled"
+     }
+    ],
+    "ops": [
+     [
+      "ess_mode",
+      "select",
+      "select.victron_ess_mode",
+      "phase_compensation_enabled",
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.victron_ess_mode",
+      "kind": "confirmed",
+      "read": "phase_compensation_enabled",
+      "reason": "ess_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "ess_mode",
+       "phase_l1_target",
+       "phase_l2_target",
+       "phase_l3_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21a3090d24ec502a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "mode_change": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 20,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 10
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:05:10+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:06:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:05:10+01:00",
+    "writes_today": 19,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "cbba4d15ac7d9c46",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33fa66097adeafcf",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "65cb0046d3088aed",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d98acb4fad1efaa8",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "f6f8438ce0d891be",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5cb1ea0f7ad31303",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "change",
+      "rate_kw": 2.0,
+      "reason": "export_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4cb013520461656c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 1000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      1000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "62de334b0d58ace2",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "1000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "62de334b0d58ace2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce650cbe1091cab0",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "43f1a0cc6a0fe45a",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "61bfcbbf9dc42286",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "61bfcbbf9dc42286",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c754db1a5f111c70",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4f2a6f6e272e64c9",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a6fb3ff55ba3d647",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "dbefd22904993588",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74cb1c96b4ad5008",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "discharge_house"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "77a31d4d3c297f35",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "befe5b620f4c5fb8",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "befe5b620f4c5fb8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe90ca191b103c6b",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ba0bb3c720a46a13",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "65f71c2ca24c9d93",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "65f71c2ca24c9d93",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4545e4b52f3fde11",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e3c2f738165f8e79",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "60e423fca3dec51e",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7ae6eac0be812db4",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "f70b1d0c3f638011",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f70b1d0c3f638011",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f70b1d0c3f638011",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f70b1d0c3f638011",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21d57c69ffcf10a4",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "discharge_power",
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe9187f7154afc2d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "renewal": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:34:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5d25fc43af85bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a27a1682cbd5343e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d6898a063f5a5006",
+    "events": [
+     {
+      "at": "2026-11-14T02:33:20+01:00",
+      "detail": {
+       "at": "2026-11-14T02:33:20+01:00",
+       "command": {
+        "at": "2026-11-14T02:00:00+01:00",
+        "before_kw": -2.95,
+        "idle": false,
+        "kind": "charge",
+        "rate_kw": 3.0,
+        "slot_end": null,
+        "written": true
+       },
+       "expected_kw": 3.0,
+       "kind": "proved",
+       "outcome": "ok",
+       "readings": [
+        {
+         "at": "2026-11-14T02:16:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 6.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:32:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 6.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:33:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 6.0,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        }
+       ]
+      },
+      "kind": "proved",
+      "reason": "grid_charge",
+      "variant": null
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d6898a063f5a5006",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d6898a063f5a5006",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d6898a063f5a5006",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36d697c4319d5a58",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "f8447f8ea1f2fefd",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7f2716c5d1eae4c3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc299049e7a54868",
+    "restart": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "1711101fde4605b8",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "3968ff2fe334beed",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aea3e47a639f09ba",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_in_flight": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:00:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "713d079da3e1e811",
+    "restart": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "851742c5e9676863",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8920d53869c902c9",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c6c3482ddbac9e88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_not_taken": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 11
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restore_again",
+    "released_at": "2026-11-14T05:56:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc299049e7a54868",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "30612c3539c609a7",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "93ce1140607e83b3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f796f0b4e8d4263a",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e29fccbd17ff9863",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7a4bc593555f0ba8",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "not_taken",
+      "read": "3000",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "729ca4b8c88e27cc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "027af3bfa8942347",
+    "events": [
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1b9ddc99f6b84165",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee2e4cd8ba82102e",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "kind": "not_taken",
+      "read": "3000",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "37746551469d7a0e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8d20b203099704f5",
+    "events": [
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6242cbacb5ffd802",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec5312d85a7b43dc",
+    "events": [
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "kind": "not_taken",
+      "read": "3000",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "37ce1ec918f47b8e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9853bce4aeb3a459",
+    "events": [
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8a7742f7c3b359c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9520554b428a56ce",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:00+01:00",
+      "kind": "not_taken",
+      "read": "3000",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9520554b428a56ce",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9520554b428a56ce",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9520554b428a56ce",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "05053c514dd8df0b",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b254a66963ce8368",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8942364b33f9229f",
+    "events": [
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "21fdb059b0b0bb86",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c5b84322d6d44820",
+    "events": [
+     {
+      "at": "2026-11-14T02:29:20+01:00",
+      "kind": "not_taken",
+      "read": "3000",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c5b84322d6d44820",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c5b84322d6d44820",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c5b84322d6d44820",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "eb0e82a27db8a1cb",
+    "events": [
+     {
+      "at": "2026-11-14T03:40:40+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "021cb99d38dce725",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "021cb99d38dce725",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "021cb99d38dce725",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2d723ac55cacc7c4",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "not_taken",
+      "read": "6000",
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "restore_failed",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "kind": "restore_failed",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f7500c602e9abeb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a07c4ebbaaeab25e",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "kind": "hand_back",
+      "reason": "restore_again"
+     },
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restore_again",
+      "written": [
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "688c6aca3a134ccd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_unread": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 3,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc299049e7a54868",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "8c3e742d63f1c7e9",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8c3e742d63f1c7e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8c3e742d63f1c7e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8c3e742d63f1c7e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f07734770afcef79",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "not_taken",
+      "read": null,
+      "reason": "grid_setpoint",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "f07734770afcef79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f07734770afcef79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f07734770afcef79",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64251bcbc07a9e52",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_discharge_house": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "d6673e3ec56efdd1",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "discharge_house",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "charge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "55e14b0103373dc4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e50b3847601b4554",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "41255d604918482c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_export_discharge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "6e76e228e983b7c9",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 2.0,
+      "reason": "export_discharge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 1000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      1000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "1000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a79b0995f844cf6a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "415264d6385bb23a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_grid_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1fed316b9adea0f9",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0f906ffc771bb174",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d33edb08bd54ae7f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "cbba4d15ac7d9c46",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      0.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72762b090d842af6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "256f22e02728af1e",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.victron_discharge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_discharge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "discharge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6a9dcb1c423cc0cd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_drops": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 0,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:charge_power:no_read_back",
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "charge_power": [
+      "-1",
+      -1.0,
+      3000.0,
+      "number.victron_charge_power",
+      "2026-11-14T02:01:00+01:00",
+      "2026-11-14T03:01:00+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:charge_power:no_read_back",
+    "released_at": "2026-11-14T02:01:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "e8319b0e0a125573",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8319b0e0a125573",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8319b0e0a125573",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8319b0e0a125573",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8319b0e0a125573",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "not_taken",
+      "read": "-1",
+      "reason": "charge_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:charge_power:no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:charge_power:no_read_back",
+      "written": [
+       "charge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58ed2cbb22de9760",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:charge_power:service_failed",
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "charge_power": [
+      "-1",
+      -1.0,
+      3000.0,
+      "number.victron_charge_power",
+      "2026-11-14T02:00:10+01:00",
+      "2026-11-14T03:00:10+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:charge_power:service_failed",
+    "released_at": "2026-11-14T02:00:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "charge_power",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:charge_power:service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:charge_power:service_failed",
+      "written": [
+       "charge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2542fee3fbea679e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises_on_hand_back": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:02:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0e7c243486c72195",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33f91324eb4a4e04",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1fed316b9adea0f9",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e64669763416cc8f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "not_taken",
+      "reason": "grid_setpoint",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "56aecfc34c0bb744",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "56aecfc34c0bb744",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8854bc15983b6f2f",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "15b49bd8017ffa99",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_times_out": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "victron",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:23:40+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:23:40+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:25:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:23:40+01:00",
+    "writes_today": 3,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "7684024088b07671",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "charge_power",
+      "why": "call_timeout"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "call_timeout:charge_power"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "call_timeout:charge_power",
+      "written": [
+       "charge_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "47f30c5eafd24c32",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9f5203a536e90de2",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "unblocked",
+      "reason": "call_timeout:charge_power"
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {
+       "charge_power": "-1",
+       "discharge_power": "-1",
+       "ess_mode": "phase_compensation_enabled",
+       "grid_setpoint": "50"
+      }
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      3000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "53eeeafd8ce704cb",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": false,
+      "value": 6000.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      6000.0,
+      false,
+      "GX"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "6000",
+      "reason": "grid_setpoint"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "da3b1361439005fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a03af8a5ee816d03",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "write",
+      "reason": "grid_setpoint",
+      "restore": true,
+      "value": 50.0
+     }
+    ],
+    "ops": [
+     [
+      "grid_setpoint",
+      "number",
+      "number.victron_grid_setpoint",
+      50.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4fdd6f95165bfd1b",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "number.victron_grid_setpoint",
+      "kind": "confirmed",
+      "read": "50",
+      "reason": "grid_setpoint"
+     },
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": true,
+      "value": -1.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.victron_charge_power",
+      -1.0,
+      true,
+      "GX"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "entity_id": "number.victron_charge_power",
+      "kind": "confirmed",
+      "read": "-1",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "charge_power",
+       "grid_setpoint"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "01d6bb39d2df8c0a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ }
+}

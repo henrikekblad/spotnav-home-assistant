@@ -1,0 +1,8659 @@
+{
+ "day_cap": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-15": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-15": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-15",
+    "device_id": null,
+    "entered_at": "2026-11-15T02:02:20+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-15T02:02:20+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-15T02:04:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-15T02:02:20+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7acea9668e42646",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9e91aaaceb2d03c7",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "8ba2d6078530d79b",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3f1078eecc84317e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "35baa6c4badf0b11",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a9e4029ad054a846",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6e8d35aa33a71a3a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "expiry": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:20:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "cd5279e42f799582",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3c829f5cc6a8f700",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "178df1ebe1549ddd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "178df1ebe1549ddd",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e76cbcf04bfd9a9f",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e435bfe3f7a80f29",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 3,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "changed_outside_spotnav:working_mode",
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [
+     "working_mode"
+    ],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "changed_outside_spotnav:working_mode",
+    "released_at": "2026-11-14T02:05:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fa157a60edf2515d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "94f6f302f8d64b88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "94f6f302f8d64b88",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "188e3fd24f5999dd",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "external",
+      "read": "Someone Else",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "hand_back",
+      "reason": "changed_outside_spotnav:working_mode"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "changed_outside_spotnav:working_mode",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1740bc8b2214cdd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:03:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "65561738bbd50193",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ],
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "12e835daac984028",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:18:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:18:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:19:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:18:00+01:00",
+    "writes_today": 3,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "cd5279e42f799582",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aa5bee57a0654796",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "headroom_a": 1.2,
+      "kind": "peak_cover",
+      "reason": "hold",
+      "roles": [
+       "working_mode"
+      ]
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0c99b7268e864fb4",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0c99b7268e864fb4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ddcd5fad0be51cc1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fe1ba15872214f96",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:18:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72205215c2ec30fa",
+    "events": [
+     {
+      "at": "2026-11-14T02:18:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72205215c2ec30fa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72205215c2ec30fa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72205215c2ec30fa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72205215c2ec30fa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f668d0053d0ba5c7",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a89c274467671ff0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_phases": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 12,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:02:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:03:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 6,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "ae528f74a39560c2",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "phase_kw": [
+       1.15,
+       1.15,
+       1.15
+      ],
+      "rate_kw": 3.45,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": -1.15
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.solinteg_phase_l1_target",
+      -1.15,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "8845a7435dc4b7dd",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "confirmed",
+      "read": "-1.15",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": -1.15
+     }
+    ],
+    "ops": [
+     [
+      "phase_l2_target",
+      "number",
+      "number.solinteg_phase_l2_target",
+      -1.15,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7c84c79617535273",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "confirmed",
+      "read": "-1.15",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": -1.15
+     }
+    ],
+    "ops": [
+     [
+      "phase_l3_target",
+      "number",
+      "number.solinteg_phase_l3_target",
+      -1.15,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "48460bb24ba17b16",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "confirmed",
+      "read": "-1.15",
+      "reason": "phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.solinteg_acctrl_mode",
+      "kind": "write",
+      "reason": "acctrl_mode",
+      "restore": false,
+      "value": "Power Setting on each Phase"
+     }
+    ],
+    "ops": [
+     [
+      "acctrl_mode",
+      "select",
+      "select.solinteg_acctrl_mode",
+      "Power Setting on each Phase",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "e5d90397d043b611",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "select.solinteg_acctrl_mode",
+      "kind": "confirmed",
+      "read": "Power Setting on each Phase",
+      "reason": "acctrl_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS ACCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS ACCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS ACCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "14ae238b19370f48",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a2dfde276f5f4644",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "rate",
+      "phase_kw": [
+       0.92,
+       1.38,
+       1.38
+      ],
+      "rate_kw": 3.68,
+      "reason": "grid_charge",
+      "was_kw": 3.45,
+      "was_phase_kw": [
+       1.15,
+       1.15,
+       1.15
+      ]
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": false,
+      "value": -0.92
+     }
+    ],
+    "ops": [
+     [
+      "phase_l1_target",
+      "number",
+      "number.solinteg_phase_l1_target",
+      -0.92,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a7768aa2cd609d4d",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "confirmed",
+      "read": "-0.92",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": false,
+      "value": -1.38
+     }
+    ],
+    "ops": [
+     [
+      "phase_l2_target",
+      "number",
+      "number.solinteg_phase_l2_target",
+      -1.38,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "db0dadca9e180c9a",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "confirmed",
+      "read": "-1.38",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": false,
+      "value": -1.38
+     }
+    ],
+    "ops": [
+     [
+      "phase_l3_target",
+      "number",
+      "number.solinteg_phase_l3_target",
+      -1.38,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2ff77fd9d8809b",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "confirmed",
+      "read": "-1.38",
+      "reason": "phase_l3_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2ff77fd9d8809b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2ff77fd9d8809b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2ff77fd9d8809b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fd2ff77fd9d8809b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6795ff125fdc69a0",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "write",
+      "reason": "phase_l1_target",
+      "restore": true,
+      "value": 0.0
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "write",
+      "reason": "phase_l2_target",
+      "restore": true,
+      "value": 0.0
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "write",
+      "reason": "phase_l3_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ],
+     [
+      "phase_l1_target",
+      "number",
+      "number.solinteg_phase_l1_target",
+      0.0,
+      true,
+      "DEVICE"
+     ],
+     [
+      "phase_l2_target",
+      "number",
+      "number.solinteg_phase_l2_target",
+      0.0,
+      true,
+      "DEVICE"
+     ],
+     [
+      "phase_l3_target",
+      "number",
+      "number.solinteg_phase_l3_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solinteg_phase_l1_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "phase_l1_target"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solinteg_phase_l2_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "phase_l2_target"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solinteg_phase_l3_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "phase_l3_target"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "phase_l1_target",
+       "phase_l2_target",
+       "phase_l3_target",
+       "acctrl_mode",
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c472942aa606602d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "mode_change": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 13,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 10
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:05:10+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:06:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 9,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:05:10+01:00",
+    "writes_today": 3,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "cd5279e42f799582",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b4ceb5183b29fb02",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "b99721487a0c93b9",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b99721487a0c93b9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b99721487a0c93b9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b574c50e3ad35dac",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "change",
+      "rate_kw": 2.0,
+      "reason": "export_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 2.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      2.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c1561440f34afe73",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "2.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c1561440f34afe73",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c1561440f34afe73",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8aa7eca1cd9f2f83",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ca27071e5ab26e71",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ca27071e5ab26e71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ca27071e5ab26e71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7d33bbfd338df390",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "44787916ff415848",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "44787916ff415848",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "44787916ff415848",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9aa2499dc1ef1bee",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "discharge_house"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0af333fa72843fcc",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "58c2acfb88019602",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "58c2acfb88019602",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b8dd4421b66fefd5",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4ab2616223f9af9c",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4ab2616223f9af9c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4ab2616223f9af9c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "980dd40bf653ae13",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "10b5da6ee6b71d53",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "456b60c1634cf1cd",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "02e7f86cc24ff5ba",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "32aca7601ec8942b",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "32aca7601ec8942b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "32aca7601ec8942b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "32aca7601ec8942b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "50c37d62c9dc477f",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0b0c3be3822b88e5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "renewal": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:34:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0d26e9abc03036e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d7b55782629821b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "68ee813459b91c40",
+    "events": [
+     {
+      "at": "2026-11-14T02:33:20+01:00",
+      "detail": {
+       "at": "2026-11-14T02:33:20+01:00",
+       "command": {
+        "at": "2026-11-14T02:00:00+01:00",
+        "before_kw": -2.0,
+        "idle": false,
+        "kind": "charge",
+        "rate_kw": 3.0,
+        "slot_end": null,
+        "written": true
+       },
+       "expected_kw": 3.0,
+       "kind": "proved",
+       "outcome": "ok",
+       "readings": [
+        {
+         "at": "2026-11-14T02:16:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 4.616580753730952,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:32:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 4.616580753730952,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        },
+        {
+         "at": "2026-11-14T02:33:20+01:00",
+         "expected_kw": 3.0,
+         "grid_kw": 4.616580753730952,
+         "power_kw": 3.0,
+         "soc_pct": 50.0,
+         "verdict": "ok"
+        }
+       ]
+      },
+      "kind": "proved",
+      "reason": "grid_charge",
+      "variant": "battctrl_idle"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "68ee813459b91c40",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "68ee813459b91c40",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "68ee813459b91c40",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec38335438d3cc42",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4bd92b9008ca31b5",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2bd3cd462285b270",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc51884abef3e561",
+    "restart": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "e7a85dac137d166b",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bbb3727c6cc0b3d2",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c9a9518bda3e5fd9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_in_flight": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:00:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "b22b1570878f30ba",
+    "restart": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "535ef43d9d466a63",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "dffeb8bd1cb8e2fc",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bca1fc2d3cb3f21",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_not_taken": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 11
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restore_again",
+    "released_at": "2026-11-14T05:56:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc51884abef3e561",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "2f5d176cafbeefbe",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ed990a7cc8e7edb6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "16d442787cd8ff35",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ddb96d1ce2efd764",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "683ff7c416761812",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "not_taken",
+      "read": "-3.0",
+      "reason": "battery_target",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "09770d6194a80d2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "191e184905018fc2",
+    "events": [
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "04e79e6e037ee3ae",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ae44c1c4e9d01674",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "kind": "not_taken",
+      "read": "-3.0",
+      "reason": "battery_target",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a9b1a67bc9f3283f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a1ededc25251aef2",
+    "events": [
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "01dc13755aa6842a",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "19737ecf301642bc",
+    "events": [
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "kind": "not_taken",
+      "read": "-3.0",
+      "reason": "battery_target",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "dfe275a1433e8c8f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d8349a17764d268a",
+    "events": [
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8163d04c8ead7b69",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b75e7990a238cc11",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:00+01:00",
+      "kind": "not_taken",
+      "read": "-3.0",
+      "reason": "battery_target",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b75e7990a238cc11",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b75e7990a238cc11",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b75e7990a238cc11",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "03f2a08434b2c79c",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "688a65dc6f312b1b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3da187269a8d94b1",
+    "events": [
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "474fa0abdf222b81",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3234365edef46199",
+    "events": [
+     {
+      "at": "2026-11-14T02:29:20+01:00",
+      "kind": "not_taken",
+      "read": "-3.0",
+      "reason": "battery_target",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3234365edef46199",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3234365edef46199",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3234365edef46199",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "dc30dcd1ce17ffae",
+    "events": [
+     {
+      "at": "2026-11-14T03:40:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a56402cd6dd78dbe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a56402cd6dd78dbe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a56402cd6dd78dbe",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d9ea372489c51210",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "not_taken",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "restore_failed",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "kind": "restore_failed",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "21acb9b1e98d47af",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "38fe4866c83f1094",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "kind": "hand_back",
+      "reason": "restore_again"
+     },
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restore_again",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5bb5cf9b59f3243c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_unread": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 3,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "cc51884abef3e561",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "ee480dde7ac2a0e9",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ee480dde7ac2a0e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee480dde7ac2a0e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ee480dde7ac2a0e9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7e36a64a22084bc",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "not_taken",
+      "read": null,
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b7e36a64a22084bc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7e36a64a22084bc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7e36a64a22084bc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1f8d4dc9d2acbdb3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_discharge_house": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "discharge_house",
+      "snapshot": {}
+     }
+    ],
+    "ops": [],
+    "persist_first": true
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "635c84a8a0ae43b6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": []
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "006515fba6d4639d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_export_discharge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "d5acc30ee66e32cc",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 2.0,
+      "reason": "export_discharge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "24edf2a880980a47",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": 2.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      2.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "2.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "72dd83fa1d3e1902",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "aac995a37bbe5ed2",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "df09af16f77f131b",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_grid_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bcc8f6f02c32f5f4",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1e83380195c9868d",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9da21d969eaedc7c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "cd5279e42f799582",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "24598e9e94a63349",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be4ea8fa1bfee064",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "77f476ddf65e1c6c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_drops": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 0,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:working_mode:no_read_back",
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "working_mode": [
+      "",
+      "General",
+      "EMS BattCtrl",
+      "select.solinteg_working_mode",
+      "2026-11-14T02:04:40+01:00",
+      "2026-11-14T03:04:40+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:working_mode:no_read_back",
+    "released_at": "2026-11-14T02:04:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0749992a313f50ea",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "not_taken",
+      "read": "General",
+      "reason": "working_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:working_mode:no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:working_mode:no_read_back",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7cadae638c250ee0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:working_mode:service_failed",
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "working_mode": [
+      "",
+      "General",
+      "EMS BattCtrl",
+      "select.solinteg_working_mode",
+      "2026-11-14T02:00:10+01:00",
+      "2026-11-14T03:00:10+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:working_mode:service_failed",
+    "released_at": "2026-11-14T02:00:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "working_mode",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:working_mode:service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:working_mode:service_failed",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "33e2cb6f8d060d5f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises_on_hand_back": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:02:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "7e20233fdcc29034",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "db082477abaf1880",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bcc8f6f02c32f5f4",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1e83380195c9868d",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7a29b07ac6250c22",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "kind": "not_taken",
+      "reason": "battery_target",
+      "why": "service_failed"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7a29b07ac6250c22",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7a29b07ac6250c22",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8ec881c8c71e3201",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7e36e3131ef731b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_times_out": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "solinteg",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:23:40+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": true,
+    "rate_changed_at": "2026-11-14T02:23:40+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:25:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 1,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": "battctrl_idle",
+    "watchdog_at": "2026-11-14T02:23:40+01:00",
+    "writes_today": 2,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": true,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": "battctrl_idle"
+   }
+  },
+  "looks": [
+   {
+    "digest": "747b589f0347b0fb",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "working_mode",
+      "why": "call_timeout"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "call_timeout:working_mode"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "call_timeout:working_mode",
+      "written": [
+       "working_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4f4e29d499915f84",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "84ba867b118ae3c6",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "unblocked",
+      "reason": "call_timeout:working_mode"
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "enter",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "snapshot": {}
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": false,
+      "value": "EMS BattCtrl"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "EMS BattCtrl",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "3c7ffdb3615171e6",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "EMS BattCtrl",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": false,
+      "value": -3.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      -3.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:00+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "-3.0",
+      "reason": "battery_target"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0123d2fc94df56da",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bbc93cfd07cb549a",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "write",
+      "reason": "working_mode",
+      "restore": true,
+      "value": "General"
+     }
+    ],
+    "ops": [
+     [
+      "working_mode",
+      "select",
+      "select.solinteg_working_mode",
+      "General",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "2cadddfe7877768f",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "select.solinteg_working_mode",
+      "kind": "confirmed",
+      "read": "General",
+      "reason": "working_mode"
+     },
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "write",
+      "reason": "battery_target",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "battery_target",
+      "number",
+      "number.solinteg_battery_target",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "entity_id": "number.solinteg_battery_target",
+      "kind": "confirmed",
+      "read": "0.0",
+      "reason": "battery_target"
+     },
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "clean": true,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "working_mode",
+       "battery_target"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "17b3d6a9a25a84c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ }
+}

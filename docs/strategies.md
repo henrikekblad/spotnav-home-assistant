@@ -1,9 +1,27 @@
+---
+title: "Charging strategies"
+description: "Cheapest, Solar and Hybrid: how SpotNav plans a charge with each."
+order: 11
+section: Charging
+---
+
 # Charging strategies
 
 For everyone who charges with SpotNav: what the cheapest, solar and hybrid strategies do and how to choose between them.
 
 A charger has one strategy at a time, chosen in the card (**Strategy**). A strategy that cannot
 work on this installation is listed as unavailable with the reason.
+
+## In short
+
+| Strategy | What it does | What it needs | Choose it when |
+| --- | --- | --- | --- |
+| [Cheapest](#cheapest) | Buys the energy you asked for in the cheapest quarter hours before your departure. | A charger and a price source. | You charge from the grid and want the lowest price. |
+| [Solar](#solar) | Charges only from surplus sun, following it with the charger's current. | A [site](site-and-load-balancing.md) that can measure the surplus (power per phase, or the meter's total grid power). | You have solar panels and no deadline. |
+| [Hybrid](#hybrid) | Cheapest, but may hold back grid energy where the forecast expects sun. Never late because of it. | A site and a solar forecast source; without a forecast it plans like Cheapest. | You have solar panels and a departure to meet. |
+
+Whatever the strategy, **Start** and **Stop** hand the charger to you until the car is unplugged, and load
+balancing still keeps the main fuse safe.
 
 ## What every strategy shares
 
@@ -65,7 +83,7 @@ cheapest with those starts counted. Each period is at least half an hour; a need
 quarter-hour is one quarter-hour.
 
 - Two cheap stretches split by a quarter-hour that costs only a little more become one period: at
-  11 kW that is up to about 9 % dearer than the quarter-hour it replaces, at 3.7 kW about 27 %.
+  11 kW that is up to about 9 % more expensive than the quarter-hour it replaces, at 3.7 kW about 27 %.
 - A clearly expensive peak in between is never bridged: the charge stops for it and starts again.
 
 Choose **1 period** to **8 periods** instead and the planner keeps to at most that many periods, with
@@ -95,18 +113,55 @@ departure and the plan runs to the next chosen day, with the same rules as a dep
 day: it charges in published prices and may wait for cheaper unpublished hours. A date you pick
 yourself overrides the weekdays.
 
+**Departures from a calendar.** In the Plan dialog, under the departure, you can choose one of Home
+Assistant's calendars (any calendar integration). The first event of a day is that day's departure, in
+place of the daily one; later events the same day are not departures (the car leaves once a day), also
+when the first has gone. An all-day event is a departure at the daily time, unless a timed event that
+day starts earlier. A target in the event's title or description (`mål: 80`, `80%`, `30 kWh`) is used
+for that departure. Days without an event keep the daily departure, unless you tick **Only the
+calendar decides**: then a day without an event has no departure and the plan runs to the next event
+(with no event in the next seven days there is no departure, and the plan uses the cheapest hours
+known). With only the calendar deciding, a date you chose is not used and is cleared when you save. Otherwise a date you choose still comes first. If the calendar cannot be read, the daily departure is used
+until it can, also when only the calendar decides: a car that must leave is better charged by the daily
+time than not at all. In the dialog, ticking **Only the calendar decides** hides the weekdays and the date and calls the time the fallback if the calendar cannot be read. Without a calendar in Home Assistant the dialog says to add one. The dialog says which of these applies.
+
 **Plugging in and unplugging.** SpotNav plans again a few seconds after the car is plugged in or
-unplugged, and again the moment the departure passes, without waiting for the next price. A car
+unplugged, and again the moment the departure passes, without waiting for the next price. While the
+charger says the car is unplugged, the car's level moving (a car on the road reports a lower level every
+few minutes) does not plan again; the plug-in plans from the latest level. A car
 plugged in while a planned period is running starts charging at once, unless Auto is paused (your own
 Start or Stop pauses it until the car is unplugged), the car ended a charge you started in that
 period (or since it was plugged in, when it was full), solar charging owns the charger or load balancing has no room for the minimum current. A charge the charger starts by itself inside a planned period counts as the plan's, so it stops with the
-period or when the need is met. A period's end stops only the plan's own charge: one you started (**Charge now**, also on a charger without Auto) or the sun started goes on past it. Plugged in between periods, it waits for the next one as before. Only a
+period or when the need is met. A charger that says the car finished by itself (an Easee's *completed*, for one)
+gets a window's start once per plan: if the car takes nothing, no further starts are sent until the plan's target,
+departure changes, the car's level drops, or the car is unplugged or charges again. With no level of the car read
+since that shows room, not even that one start is sent ([the car ends the charge](target-soc.md)). A charger's finished state after
+SpotNav's own stop is read as that stop, also after a restart. A new plan sends no stop to a charger that says no car
+is plugged in. A period's end stops only the plan's own charge: one you started (**Charge now**, also on a charger without Auto) or the sun started goes on past it. Plugged in between periods, it waits for the next one as before. Only a
 status that shows a car there or gone counts as a plug-in or an unplug: a fault, an offline or updating
 charger, OCPP's Unavailable and a Wallbox's Ready (shown with or without a car) say nothing either way. When
 the need is met before the plan has run out (the target is reached, or the requested energy has been
 delivered, also by **Charge now** or by the sun) the periods still ahead are cleared and the charge a
 period started is stopped; a charge you started yourself goes on.
 A period's start the charger acknowledges only after 30 seconds, while a new answer to wait lands, drops the plan once the start reads unanswered and off; the charge that then arrives is the charger's own, which SpotNav does not stop.
+
+**Charging on after a missed departure.** When the departure passes with the car still short of what the plan
+was for (its target, by the rule that ends a plan as reached: a reading within 1 percentage point, an estimate
+within 3; or its requested energy, as counted), still plugged in, and with Auto not paused (your own **Start** or
+**Stop** pauses it), SpotNav charges on at once, whatever the price, instead of leaving the car idle until the next
+departure's cheapest hours. It goes on until the first of: the need is met (the plan ends as reached, as ever), the
+car is unplugged, you press **Stop** or pause Auto, three hours after the departure, or the car ends the charge
+itself (full, or its own limit). It is the plan's own charge at your set current: load balancing, the fuse, the
+import target and a safety stop's hold and resume apply as to any planned period. An amount counted with an energy
+register ends once the missing energy is delivered; without one, the period holds what was missing at the planned
+power. A charge you started (**Charge now**) and the car's minimum charge level keep their own rules. Nothing
+changes without a departure, when the need was met, or when the car had been unplugged. Only the departure's own
+moment starts it: Home Assistant starting again after the departure never does, and a restart while it runs goes on
+to the same end, never later. The status says *Charging after the departure: the target was not reached (68 % of
+100 %, at most until 09:00)* (the delivered and requested kWh for an amount); one that ends at its three hours still
+short says so until the car is unplugged, with no notification (*The charge will not be ready by the departure* was
+sent before it). Afterwards the next departure is planned as ever, counting the energy delivered meanwhile. Not for
+the **Solar** strategy, which has no departure to miss.
 
 **Counting the requested energy.** With a departure, energy delivered since that departure's
 previous occurrence counts toward the request, also across unplugging and plugging in again. With no
@@ -159,7 +214,7 @@ measured hours (its load now until an hour is measured), never below the power a
 plan then buys the quarter-hours the held charge needs. A period the hold keeps short anyway (the house drew more
 than usual) is planned again at its end once it is half a kWh behind (not only below the usual 80 %), so what the
 target keeps back each period does not add up. When the held power can no longer deliver what the plan needs before
-the departure, the plan's *If the car cannot be ready in time* decides: ask (a notification with *Release the import target for this charge*),
+the departure, the plan's *If the car cannot be ready in time* decides: ask (a daytime notification with *Take what fits* and *Allow the peak* for that departure),
 release the target by itself (the plan then counts on the car's own power), or hold it and say what will be missing.
 The car's minimum level is charged at once whatever the target.
 
@@ -175,7 +230,7 @@ energy is the count's value when each reading was made (a meter that stands stil
 the charger is not charging). A charge over several periods is one sample, counted once the plug-in ends. An
 unplug, another car (or none identified), another source of the level, a meter that went back or a level
 that fell starts again; a restart keeps the start. A sample must mean an efficiency between 0.70 and 1.0
-for the car's battery size (without one, a battery of 10 to 200 kWh at 0.9); one outside is not kept, and a
+for the car's battery size (without one, a battery of 5 to 200 kWh at 0.9, so a plug-in hybrid learns too); one outside is not kept, and a
 battery size changed later drops the samples that no longer fit. Once at least three of the last five agree
 within 10 % of their median, the need, what a plan short of the departure reaches and the level estimated
 between the car's readings (which a replan and a stop on an estimate use) count on the median of those that
@@ -298,6 +353,9 @@ cannot, and for a direct site without the total it says the meter's total grid p
   - Only a solar charge switches. A plan's period, your **Start**, a top-off, the car's minimum charge level
     and Hybrid's grid part always charge on all three phases; when one of them takes over a charge on one
     phase, three phases are set back first, at the minimum current.
+  - A charger that reads a flat 0 A on the two phases it does not draw on (Peblar forced to one phase) does not make
+    its reading unusable: the sun can still raise it. While the site exports, such a charge is still reckoned on the
+    phase with the least room, not on the phase it draws on.
   - A solar start whose surplus carries one phase at the minimum but not three starts on one phase. The phase
     is set right before the start, never while the charger is idle.
   - On three phases at the minimum, when the surplus stays short of three phases for the stop delay (five
@@ -323,12 +381,13 @@ cannot, and for a direct site without the total it says the meter's total grid p
 - **A target does not stop the sun.** Solar charges on surplus until the car ends the charge at its own
   limit. With a target set, once the car is at it and below a limit its integration states, the status
   says so: *Target reached – the sun tops up to the car's limit of 90 %*.
-- **Car or home battery first** (a site setting, formerly *Solar priority*): *car first* uses surplus before the house battery;
-  *battery first* leaves the surplus to the battery and charges the car from what it does not
-  take. A house battery power sensor can be set on the site.
-- Several chargers on one site share the surplus by their
-  [charger priority](site-and-load-balancing.md#charger-priority): the first in the order is
-  offered it all, the next only what the first cannot use.
+- **Car or home battery first** is the battery's place in the site's
+  [priority list](site-and-load-balancing.md#the-priority-list): below the cars (the default, *car first*) the car
+  uses surplus before the house battery; above them (*battery first*) the surplus goes to the battery and the car
+  charges from what it does not take. A house battery power sensor can be set on the site.
+- Several chargers on one site share the surplus down the
+  [priority list](site-and-load-balancing.md#the-priority-list): the highest is offered it all, the next only what
+  the first cannot use.
 - Every site has a **Solar surplus** sensor (in W) on its device: the power a car could
   take from the sun there right now, on the same basis solar charges on. It is the export to the grid,
   plus a charging house battery under *car first*, plus what the site's chargers already draw (a charger
@@ -361,7 +420,7 @@ cheapest.
 - **The target is what must be in the car; the sun may fill past it.** The grid part of the plan stops
   at the target. Once the target is reached, surplus keeps charging the car up to its own charge limit
   (the limit its integration states), by the sun's rules above only: the start and stop delays, phase
-  switching, load balancing and the charger priority all apply, and nothing is bought from the grid
+  switching, load balancing and the priority list all apply, and nothing is bought from the grid
   for it. The status says *Target reached – the sun tops up to the car's limit of 90 %*. When the car
   is at its limit, the sun stands down again. Without a known limit or a reading of the car's level,
   or with an amount of energy instead of a target, hybrid stops at the need as before. The energy

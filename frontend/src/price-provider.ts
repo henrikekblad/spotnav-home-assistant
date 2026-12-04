@@ -6,6 +6,7 @@ import { translate, type Language, type TranslationKey } from "./i18n";
 import type { PriceProvider } from "./validate";
 import { shell, type EditorHandlers, type SaveValue } from "./value-editors";
 import { VISUAL_CLASSES as C } from "./visual-styles";
+import { element } from "./dom";
 
 /** Home Assistant's own pages (frontend 20260826, Home Assistant 2026.9): add an integration, open one. */
 export function addIntegrationPath(domain: string): string {
@@ -40,11 +41,18 @@ const SOURCE_LINES: Record<string, TranslationKey> = {
   pvpc: "price.provider.pvpc",
   octopus: "price.provider.octopus",
   zonneplan: "price.provider.zonneplan",
+  omie: "price.provider.omie",
+  energyzero: "price.provider.energyzero",
+  easyenergy: "price.provider.easyenergy",
+  tibber: "price.provider.tibber",
+  price_sensor: "price.provider.price_sensor",
 };
 
 /** What a notice's button does. */
 type NoticeAction =
   | { kind: "page"; path: string }
+  // The page of the integration the notice names (`params.domain`): to add it, or to open it.
+  | { kind: "integration"; path: (domain: string) => string }
   | { kind: "octopus" }
   | { kind: "zonneplan" }
   | { kind: "area" };
@@ -129,6 +137,14 @@ const NOTICES: Record<string, NoticeSpec> = {
     text: "price.notice.zonneplanArea",
     action: { label: "price.notice.chooseArea", does: { kind: "area" } },
   },
+  add_supplier: {
+    text: "price.notice.addSupplier",
+    action: { label: "price.notice.addSupplier.action", does: { kind: "integration", path: addIntegrationPath } },
+  },
+  supplier_not_ready: {
+    text: "price.notice.supplierNotReady",
+    action: { label: "price.notice.openSupplier", does: { kind: "integration", path: integrationPath } },
+  },
   source_missing: {
     text: "price.notice.sourceMissing",
     action: { label: "price.notice.chooseArea", does: { kind: "area" } },
@@ -154,17 +170,6 @@ export interface PriceProviderInput {
   openArea: () => void;
   /** Open the editor of the installation's ENTSO-E key ([keyEditor]). */
   openKeyEditor: () => void;
-}
-
-function element(doc: Document, tag: string, className?: string, text?: string): HTMLElement {
-  const created = doc.createElement(tag);
-  if (className !== undefined) {
-    created.className = className;
-  }
-  if (text !== undefined) {
-    created.textContent = text;
-  }
-  return created;
 }
 
 /** The source line, then the notice (an administrator's: anyone else reads the sentence without its buttons). */
@@ -200,7 +205,8 @@ function noticeNode(
   const box = element(doc, "div", C.suggestion);
   box.dataset["banner"] = "price";
   box.dataset["priceNotice"] = code;
-  box.append(element(doc, "p", C.suggestionText, say(spec.text, { area: input.areaLabel, region: params["region"] ?? "" })));
+  const values = { area: input.areaLabel, region: params["region"] ?? "", integration: params["integration"] ?? "" };
+  box.append(element(doc, "p", C.suggestionText, say(spec.text, values)));
   if (!input.isAdmin) {
     return box;
   }
@@ -209,13 +215,15 @@ function noticeNode(
     const created = element(doc, "button", C.choiceButton) as HTMLButtonElement;
     created.type = "button";
     created.dataset["priceAction"] = action;
-    created.append(element(doc, "span", C.choiceLabel, say(label)));
+    created.append(element(doc, "span", C.choiceLabel, say(label, values)));
     created.addEventListener("click", run);
     answers.append(created);
     return created;
   };
   if (spec.action !== undefined) {
-    const does = spec.action.does;
+    const wanted = spec.action.does;
+    const does: Exclude<NoticeAction, { kind: "integration" }> =
+      wanted.kind === "integration" ? { kind: "page", path: wanted.path(params["domain"] ?? "") } : wanted;
     button(spec.action.label, does.kind === "page" ? does.path : does.kind, () => {
       if (does.kind === "page") {
         input.navigate(does.path);

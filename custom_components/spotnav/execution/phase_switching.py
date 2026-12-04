@@ -10,7 +10,8 @@ what follows here, per plug-in:
   reckoning both).
 * The settle window: for `SETTLE_S` after a switch was sent the charge may show nothing (the charger interrupts it
   itself), and nothing that would read that as the car ending the charge, a start that did not take, a phase
-  measurement or a new phase decision acts on it (`settling`).
+  measurement or a new phase decision acts on it (`settling`). A charger that then waits out a minimum pause of its
+  own and says so (go-e) settles on for as long, up to `PAUSE_AFTER_SWITCH_S` after the switch (`pause_is_switch`).
 * The confirmation: the read-back must show the new phases within `CONFIRM_S`. If it does not, switching is given
   up for this plug-in (`given_up`): the charge goes on, by the rules without switching, on whatever phases the
   read-back shows (unknown: three).
@@ -35,6 +36,10 @@ CONFIRM_S: Final = 30.0
 #: While the charger itself reports that it is switching (`PhaseSwitch.switching`), a wait on the settle looks again
 #: after this long (seconds).
 CHARGER_SWITCHING_RECHECK_S: Final = 10.0
+#: For this long (seconds) after a switch of ours, the charger's own minimum pause (`PhaseSwitch.pausing`: go-e's
+#: "not charging because of minimum pause duration", its `mcpd`, 120 s in evcc-io/evcc#36513 against a default of 0)
+#: is the switch's and settles too: the settle plus the longest pause reported, with a margin.
+PAUSE_AFTER_SWITCH_S: Final = 300.0
 
 #: The key the charger's record keeps this under (only while there is something to keep).
 STORE_KEY: Final = "phase_switching"
@@ -69,6 +74,11 @@ class PhaseSwitchState:
     def settling(self, now: datetime) -> bool:
         """Whether a switch sent less than `SETTLE_S` ago settles."""
         return self.sent_at is not None and now < self.sent_at + timedelta(seconds=SETTLE_S)
+
+    def pause_is_switch(self, now: datetime) -> bool:
+        """Whether a pause the charger itself reports (`PhaseSwitch.pausing`) belongs to a switch of ours: one sent
+        less than `PAUSE_AFTER_SWITCH_S` ago."""
+        return self.sent_at is not None and now < self.sent_at + timedelta(seconds=PAUSE_AFTER_SWITCH_S)
 
     def settle_left_s(self, now: datetime) -> float:
         """How long (seconds) the settle still runs, 0 when it does not."""

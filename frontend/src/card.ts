@@ -24,6 +24,7 @@
 // - The element owns one `CardView | null`, destroyed before replacement, before error/loading states and
 //   on disconnect. Chart sizing lives in the view.
 
+import { followTheme } from "./energy-palette";
 import {
   SpotnavApiError,
   UNSUPPORTED_API_VERSION,
@@ -34,7 +35,6 @@ import {
   getDashboard,
   getCardInfo,
   getDebugBundle,
-  sendDebugInfo,
   getBlueprints,
   getEntityConfig,
   getPowerMonth,
@@ -45,6 +45,7 @@ import {
   getSettings,
   identifyVehicle,
   listChargers,
+  listSites,
   performAction,
   previewPlan,
   setVehicleSoc,
@@ -57,12 +58,16 @@ import {
   dismissSetupItem,
   fixOwnMode,
   releaseImportTarget,
+  takeWhatFits,
+  laterDeparture,
   suggestImportTarget,
   setEntsoeKey,
   updateVehicle,
+  batteryTesterCommand,
+  betaCommand,
 } from "./api";
+import { brandMark } from "./card-header";
 import {
-  brandMark,
   createCardView,
   type ActionId,
   type CameraPictureRequest,
@@ -85,7 +90,11 @@ import {
 } from "./entity-config";
 import { decodeBlueprintUse, type BlueprintUse } from "./automations";
 import { decodeDebugAnswer, saveDebugBundle } from "./debug-download";
-import { decodeSendAnswer, sendFailureText, type SendOutcome } from "./send-debug";
+import { sendDebugReport, sendFailureText, type SendOutcome } from "./send-debug";
+import { runDisconnectPhones, runMakeHome } from "./phones";
+import { decodeSiteList } from "./site-model";
+import { decodePriorityAnswer, priorityChange } from "./priority-list";
+import type { BetaRequest } from "./beta";
 import { cardOutdated, clientBlock, decodeCardInfo, ownCardBundleHash, servedHashFromBundle } from "./card-identity";
 import { saveTextFile } from "./download";
 import {
@@ -149,6 +158,7 @@ import {
   actionErrorKey,
   admittedAction,
   buildModel,
+  calendarDepartureOf,
   currentRangeFor,
   socFor,
   plannedCarNameFor,
@@ -171,7 +181,15 @@ import {
   type SettingsBody,
   type SettingsRecord,
 } from "./types";
-import { decodeDashboard, decodePlanPreview, referencePictures, type Dashboard, type Soc, type Vehicle } from "./validate";
+import {
+  decodeDashboard,
+  decodePlanPreview,
+  referencePictures,
+  type Dashboard,
+  type DepartureCalendarBlock,
+  type Soc,
+  type Vehicle,
+} from "./validate";
 import { PreviewScheduler } from "./plan-preview";
 import { OUTCOME_POLL_MS, outcomeSettled, outcomeWatchFor, type OutcomeWatch } from "./charge-bar";
 import { parseCardConfig, type CardConfig } from "./view";
@@ -179,20 +197,25 @@ import {
   browserStore,
   CHART_AXIS_EVENT,
   CHART_AXIS_KEY,
+  CHART_SUN_EVENT,
+  CHART_SUN_KEY,
   initialChartCollapsed,
   PRICE_UNIT_EVENT,
   PRICE_UNIT_KEY,
   readChartAxis,
   readChartCollapsed,
+  readChartSun,
   readPriceUnit,
   writeChartAxis,
   writeChartCollapsed,
+  writeChartSun,
   writePriceUnit,
 } from "./chart-preference";
 import type { ChartAxisMode } from "./chart";
 import type { PriceUnit } from "./format";
 import { entityWordsOf } from "./entity-words";
 import { VISUAL_CLASSES, VISUAL_STYLES } from "./visual-styles";
+import { YEAR_REVIEW_STYLES, YearReviewHost } from "./year-review-banner";
 
 /** One bounded refresh cycle; the retry action exists because a timer alone is not a promise. */
 export const REFRESH_INTERVAL_MS = 30_000;
@@ -242,6 +265,28 @@ export function choosePriceUnit(unit: PriceUnit): void {
   writePriceUnit(browserStore, unit);
   try {
     globalThis.dispatchEvent?.(new Event(PRICE_UNIT_EVENT));
+  } catch {
+    // No window to announce on: the next render of each card reads the choice anyway.
+  }
+}
+
+/**
+ * Whether the price chart draws the sun, chosen on this page and shared by every card in it: it holds where the
+ * browser cannot store it. `null` defers to storage (and its default, on).
+ */
+let pageChartSun: boolean | null = null;
+
+/** This browser's choice to draw the sun in the price chart, the same for every SpotNav card in it. */
+export function chartSunNow(): boolean {
+  return pageChartSun ?? readChartSun(browserStore);
+}
+
+/** Choose it for every card in this browser: stored, and announced to the cards on this page. */
+export function chooseChartSun(on: boolean): void {
+  pageChartSun = on;
+  writeChartSun(browserStore, on);
+  try {
+    globalThis.dispatchEvent?.(new Event(CHART_SUN_EVENT));
   } catch {
     // No window to announce on: the next render of each card reads the choice anyway.
   }
@@ -401,8 +446,11 @@ export class SpotnavCard extends HTMLElement {
   private readonly onDisplayChanged = (event: Event): void => {
     if (event.type === "storage") {
       const key = (event as StorageEvent).key;
-      if (key !== null && key !== CHART_AXIS_KEY && key !== PRICE_UNIT_KEY) {
+      if (key !== null && key !== CHART_AXIS_KEY && key !== PRICE_UNIT_KEY && key !== CHART_SUN_KEY) {
         return;
+      }
+      if (key === null || key === CHART_SUN_KEY) {
+        pageChartSun = null;
       }
       if (key === null || key === CHART_AXIS_KEY) {
         pageChartAxis = null;
@@ -416,11 +464,40 @@ export class SpotnavCard extends HTMLElement {
     }
   };
 
+  /** Where the year review's story lives: kept across renders (each render puts it back after the view). */
+  private readonly yearLayer: HTMLDivElement;
+  /** The view's mount of the last render, made inert behind the story. */
+  private viewHost: HTMLElement | null = null;
+  /** The year's review: its band at the top of the card and its row under Settings → Support. */
+  readonly yearReview: YearReviewHost;
+
   constructor() {
     super();
     this.root = this.attachShadow({ mode: "open" });
     cardInstanceCounter += 1;
     this.idPrefix = `spotnav-card-${cardInstanceCounter}`;
+    this.yearLayer = this.ownerDocument.createElement("div");
+    this.yearLayer.className = VISUAL_CLASSES.shell;
+    this.yearReview = new YearReviewHost({
+      doc: this.ownerDocument,
+      owner: this.yearLayer,
+      background: () => this.viewHost,
+      idPrefix: this.idPrefix,
+      hass: () => this.hassObject,
+      target: () => (this.config === null || this.config.charger === "" ? null : { charger: this.config.charger }),
+      language: () => this.languageOrFallback,
+      supportReachable: () => this.isAdmin,
+      onChange: () => {
+        if (this.connected && this.cardState.kind === "ready") {
+          this.render();
+        }
+      },
+      onClose: () => {
+        if (this.renderPending) {
+          this.render();
+        }
+      },
+    });
   }
 
   setConfig(config: unknown): void {
@@ -443,6 +520,7 @@ export class SpotnavCard extends HTMLElement {
     this.entitySaving = false;
     this.stopMalformedRetry();
     this.closeEditor();
+    this.yearReview.reset();
     this.cardState = this.config.charger === "" ? { kind: "unconfigured" } : { kind: "loading" };
     this.render({ force: true });
     this.startWork();
@@ -452,6 +530,7 @@ export class SpotnavCard extends HTMLElement {
     const nextLanguage = resolveLanguage(hass.locale?.language ?? hass.language);
     const previous = this.language;
     this.hassObject = hass;
+    followTheme(this, hass);
     this.view?.setEntityHass(hass);
     this.followLanguage(nextLanguage);
     const changed = previous !== null && this.language !== previous;
@@ -505,6 +584,7 @@ export class SpotnavCard extends HTMLElement {
     this.connected = true;
     globalThis.addEventListener?.(CHART_AXIS_EVENT, this.onDisplayChanged);
     globalThis.addEventListener?.(PRICE_UNIT_EVENT, this.onDisplayChanged);
+    globalThis.addEventListener?.(CHART_SUN_EVENT, this.onDisplayChanged);
     globalThis.addEventListener?.("storage", this.onDisplayChanged);
     this.startWork();
   }
@@ -514,6 +594,7 @@ export class SpotnavCard extends HTMLElement {
     this.stopMalformedRetry();
     globalThis.removeEventListener?.(CHART_AXIS_EVENT, this.onDisplayChanged);
     globalThis.removeEventListener?.(PRICE_UNIT_EVENT, this.onDisplayChanged);
+    globalThis.removeEventListener?.(CHART_SUN_EVENT, this.onDisplayChanged);
     globalThis.removeEventListener?.("storage", this.onDisplayChanged);
     this.stopTimer();
     this.generation += 1;
@@ -533,6 +614,7 @@ export class SpotnavCard extends HTMLElement {
     this.entitySaving = false;
     this.editorOperation += 1;
     this.releaseView();
+    this.yearReview.destroy();
   }
 
   getCardSize(): number {
@@ -593,6 +675,7 @@ export class SpotnavCard extends HTMLElement {
     }
     this.startTimer();
     void this.refresh();
+    void this.yearReview.load();
   }
 
   private startTimer(): void {
@@ -877,6 +960,8 @@ export class SpotnavCard extends HTMLElement {
         guest: this.guestPlanned(),
         days: this.departureDays(),
         importTarget: this.siteHasImportTarget(),
+        calendar: this.departureCalendar(),
+        calendarDeparture: this.calendarDeparture(),
       });
     } catch (error) {
       if (!this.editorIsCurrent(generation, operation)) {
@@ -1187,6 +1272,20 @@ export class SpotnavCard extends HTMLElement {
     return this.cardState.kind === "ready" && (this.cardState.dashboard.grid_tariff?.demand?.import_target_kw ?? null) !== null;
   }
 
+  /** The departure calendar block, for the Plan dialog's picker; `null` without one. */
+  private departureCalendar(): DepartureCalendarBlock | null {
+    return this.cardState.kind === "ready" ? this.cardState.dashboard.departure_calendar : null;
+  }
+
+  /** The departure the calendar made the plan's, in the market's zone; `null` when none or the zone is unknown. */
+  private calendarDeparture(): { date: string; time: string } | null {
+    if (this.cardState.kind !== "ready") {
+      return null;
+    }
+    const zone = this.cardState.dashboard.market?.timezone ?? "";
+    return zone === "" ? null : calendarDepartureOf(this.cardState.dashboard, zone);
+  }
+
   private departureDays(): DepartureDays | null {
     return this.cardState.kind === "ready"
       ? departureDays(this.cardState.dashboard.market?.timezone ?? "", Date.now())
@@ -1426,6 +1525,8 @@ export class SpotnavCard extends HTMLElement {
         guest: this.guestPlanned(),
         days: this.departureDays(),
         importTarget: this.siteHasImportTarget(),
+        calendar: this.departureCalendar(),
+        calendarDeparture: this.calendarDeparture(),
       });
     } catch (error) {
       if (!this.editorIsCurrent(generation, operation)) {
@@ -1596,6 +1697,19 @@ export class SpotnavCard extends HTMLElement {
   }
 
   /** How many automations use each blueprint, for the Automations list; `null` on any failure (no count shown). */
+  /** The beta box and the hardware test (`beta.ts`) for this charger's site; refused without an administrator. */
+  private async beta(request: BetaRequest): Promise<unknown> {
+    const hass = this.hassObject;
+    const charger = this.config?.charger;
+    if (!this.connected || hass === null || !this.isAdmin || charger === undefined || charger === "") {
+      throw new Error("not available");
+    }
+    if (request.action === "tester") {
+      return await batteryTesterCommand(hass, { charger_id: charger }, request.tester);
+    }
+    return await betaCommand(hass, { charger_id: charger }, request);
+  }
+
   private async loadBlueprintUse(): Promise<BlueprintUse | null> {
     const hass = this.hassObject;
     if (!this.connected || hass === null || !this.isAdmin) {
@@ -1666,18 +1780,55 @@ export class SpotnavCard extends HTMLElement {
     if (!this.connected || hass === null || !this.isAdmin) {
       return { error: sendFailureText(language, "unauthorized") };
     }
-    const client = clientBlock(this.ownerDocument.defaultView?.navigator?.userAgent ?? null, this.servedCardHash);
+    return await sendDebugReport(hass, language, this.ownerDocument.defaultView?.navigator?.userAgent ?? null, this.servedCardHash, message, email);
+  }
+
+  /**
+   * The Settings popover of a charger without a site was opened: ask whether the installation has a home at all, and
+   * offer "Make a home of this" when it has none. Any failure offers nothing.
+   */
+  private async loadHomeOffered(): Promise<void> {
+    const hass = this.hassObject;
+    const view = this.view;
+    if (!this.connected || hass === null || view === null || !this.isAdmin || this.siteFacts() !== null) {
+      return;
+    }
     let raw: unknown;
     try {
-      raw = await sendDebugInfo(hass, { message, email, client: { ...client } });
-    } catch (error) {
-      return { error: sendFailureText(language, error instanceof SpotnavApiError ? error.code : null) };
+      raw = await listSites(hass);
+    } catch {
+      return;
     }
-    const answer = decodeSendAnswer(raw);
-    if (answer === null) {
-      return { error: sendFailureText(language, null) };
+    const decoded = decodeSiteList(raw);
+    if (decoded.ok && this.view === view) {
+      view.setHomeOffered(decoded.value.sites.length === 0);
     }
-    return answer.ok ? { ref: answer.ref } : { error: sendFailureText(language, answer.code, answer.retryAfterS) };
+  }
+
+  /** "Make a home of this", confirmed with the main fuse: the home is made, then the card reads its charger again. */
+  private async makeHome(mainFuseA: number): Promise<string | null> {
+    const hass = this.hassObject;
+    const language = this.languageOrFallback;
+    const charger = this.config?.charger ?? "";
+    if (!this.connected || hass === null || !this.isAdmin || charger === "") {
+      return translate(language, "phones.error.notAdmin");
+    }
+    const failure = await runMakeHome(hass, language, charger, mainFuseA);
+    if (failure === null) {
+      this.view?.setHomeOffered(false);
+      void this.refresh({ force: true });
+    }
+    return failure;
+  }
+
+  /** "Disconnect all phones", confirmed in its dialog. */
+  private async disconnectPhones(): Promise<string | null> {
+    const hass = this.hassObject;
+    const language = this.languageOrFallback;
+    if (!this.connected || hass === null || !this.isAdmin) {
+      return translate(language, "phones.error.notAdmin");
+    }
+    return await runDisconnectPhones(hass, language);
   }
 
   /**
@@ -2089,6 +2240,42 @@ export class SpotnavCard extends HTMLElement {
     }
   }
 
+  /** The "does not fit" line's "Take what fits", for this departure only (any user); then the dashboard is read again. */
+  private async takeWhatFits(): Promise<void> {
+    const hass = this.hassObject;
+    const config = this.config;
+    if (!this.connected || hass === null || config === null || config.charger === "") {
+      return;
+    }
+    const generation = this.generation;
+    try {
+      await takeWhatFits(hass, config.charger);
+    } catch {
+      // Not chosen: the line stays until the next read says otherwise.
+    }
+    if (generation === this.generation && this.connected) {
+      await this.refresh({ purpose: "confirm" });
+    }
+  }
+
+  /** The "does not fit" line's "Later departure (14:00)", for this departure only (any user); then the dashboard is read again. */
+  private async laterDeparture(): Promise<void> {
+    const hass = this.hassObject;
+    const config = this.config;
+    if (!this.connected || hass === null || config === null || config.charger === "") {
+      return;
+    }
+    const generation = this.generation;
+    try {
+      await laterDeparture(hass, config.charger);
+    } catch {
+      // Not moved: the line stays until the next read says otherwise.
+    }
+    if (generation === this.generation && this.connected) {
+      await this.refresh({ purpose: "confirm" });
+    }
+  }
+
   /** The import target's suggestion for the editor (administrators only): the answer, or `null` when it cannot be read. */
   private async suggestImportTarget(): Promise<unknown> {
     const hass = this.hassObject;
@@ -2428,6 +2615,14 @@ export class SpotnavCard extends HTMLElement {
         }
         const first = decoded.value.fieldErrors[0];
         return first === undefined ? entityErrorKey(decoded.value.code) : fieldErrorKey(first.code);
+      }
+      case "priority": {
+        const request = priorityChange(write.confirmed, write.order);
+        if (request === null) {
+          return null;
+        }
+        const answer = decodePriorityAnswer(await updateSiteSettings(hass, charger, request));
+        return answer.ok ? null : answer.code === null ? "settings.error.generic" : siteSettingsErrorKey(answer.code);
       }
       case "solar": {
         const site = this.siteFacts();
@@ -2821,7 +3016,7 @@ export class SpotnavCard extends HTMLElement {
   }
 
   private render(options: { force?: boolean } = {}): void {
-    if (options.force !== true && this.view !== null && this.view.anyDialogOpen()) {
+    if (options.force !== true && ((this.view !== null && this.view.anyDialogOpen()) || this.yearReview.isOpen())) {
       this.renderPending = true;
       return;
     }
@@ -2830,10 +3025,11 @@ export class SpotnavCard extends HTMLElement {
     const doc = this.ownerDocument;
     const language = this.languageOrFallback;
     const style = doc.createElement("style");
-    style.textContent = VISUAL_STYLES;
+    style.textContent = VISUAL_STYLES + YEAR_REVIEW_STYLES;
     const host = doc.createElement("div");
     host.className = VISUAL_CLASSES.shell;
-    this.root.replaceChildren(style, host);
+    this.viewHost = host;
+    this.root.replaceChildren(style, host, this.yearLayer);
 
     if (this.updateNotice && this.cardState.kind !== "ready" && this.cardState.kind !== "unconfigured") {
       host.append(updateNoticeElement(doc, this.noticeLanguage));
@@ -2859,6 +3055,7 @@ export class SpotnavCard extends HTMLElement {
         shownAutomatic: this.shownAutomatic,
         chartAxis: chartAxisNow(),
         priceUnit: priceUnitNow(),
+        chartSun: chartSunNow(),
         entityWords: entityWordsOf(this.hassObject),
       });
       this.rememberControls(model.control);
@@ -2873,6 +3070,9 @@ export class SpotnavCard extends HTMLElement {
         },
         onPriceUnitChange: (unit) => {
           choosePriceUnit(unit);
+        },
+        onChartSunChange: (on) => {
+          chooseChartSun(on);
         },
         onChartCollapsedChange: (collapsed) => {
           this.chartCollapsed = collapsed;
@@ -2929,6 +3129,7 @@ export class SpotnavCard extends HTMLElement {
         },
         onCancelMarket: () => this.cancelMarket(),
         hass: () => this.hassObject,
+        siteTarget: () => (this.config === null || this.config.charger === "" ? null : { charger: this.config.charger }),
         onOpenHistory: () => {
           void this.loadHistory();
         },
@@ -2953,6 +3154,7 @@ export class SpotnavCard extends HTMLElement {
           }
           void this.loadEntityConfig();
           void this.loadCardInfo();
+          void this.loadHomeOffered();
         },
         onOpenEntityEditor: (scope) => {
           this.openEntityEditor(scope);
@@ -2961,6 +3163,9 @@ export class SpotnavCard extends HTMLElement {
           void this.downloadDebug();
         },
         onSendDebug: (message, email) => this.sendDebug(message, email),
+        onDisconnectPhones: () => this.disconnectPhones(),
+        onMakeHome: (mainFuseA) => this.makeHome(mainFuseA),
+        onBeta: (request) => this.beta(request),
         onLoadBlueprintUse: () => this.loadBlueprintUse(),
         onSaveEntities: (scope, draft) => {
           void this.saveEntities(scope, draft);
@@ -2977,6 +3182,12 @@ export class SpotnavCard extends HTMLElement {
         },
         onReleaseImportTarget: () => {
           void this.releaseImportTarget();
+        },
+        onTakeWhatFits: () => {
+          void this.takeWhatFits();
+        },
+        onLaterDeparture: () => {
+          void this.laterDeparture();
         },
         onSuggestImportTarget: () => this.suggestImportTarget(),
         onAnswerOnboardPhases: (vehicleId, phases) => {
@@ -3000,7 +3211,21 @@ export class SpotnavCard extends HTMLElement {
             this.render();
           }
         },
+        yearReviewRow: () => {
+          const row = this.yearReview.row();
+          return row === null
+            ? null
+            : {
+                label: row.label,
+                // Settings closes for the story.
+                open: (opener) => {
+                  this.view?.closeSettingsOverview();
+                  row.open(opener);
+                },
+              };
+        },
       });
+      this.view.setYearBanner(this.yearReview.banner());
       if (this.updateNotice) {
         this.view.setUpdateNotice(updateNoticeElement(doc, this.noticeLanguage));
       }

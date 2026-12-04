@@ -7,6 +7,8 @@
 // input, which is a real path and what the tests exercise.
 
 import {
+  phasesNamed,
+  DERIVED_KINDS,
   APPLY_DETECTION,
   DERIVED_KIND_KEYS,
   DETECT_WARNING_KEYS,
@@ -52,22 +54,7 @@ import { measurementProblemText, meterUnavailableText, negativeCurrentText } fro
 import type { Vehicle } from "./validate";
 import { translate, type Language, type TranslationKey } from "./i18n";
 import { VISUAL_CLASSES as C } from "./visual-styles";
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-  content?: string,
-): HTMLElementTagNameMap[K] {
-  const node = doc.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
-  }
-  if (content !== undefined) {
-    node.textContent = content;
-  }
-  return node;
-}
+import { element } from "./dom";
 
 export function modeLabel(language: Language, mode: string): string {
   return translate(language, mode === MEASUREMENT_DERIVED ? "entity.mode.derived" : "entity.mode.direct");
@@ -488,6 +475,7 @@ const FOCUS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   "charge-control": ["charge_control"],
   "current-limit": ["current_limit"],
   energy: ["energy_register_entity", "power_entity"],
+  "heat-meter": ["heat_meter_entity"],
 };
 
 export function entityEditorBody(
@@ -855,6 +843,11 @@ export function entityEditorBody(
         "mode",
       ),
     );
+    // A meter measured on L1 alone sets the site up with one phase: the offer says so.
+    const measured = meter.entities.filter((entity) => entity.phase !== null);
+    if (measured.length > 0 && measured.every((entity) => entity.phase === "L1")) {
+      card.append(line(translate(language, "entity.detect.singlePhase"), "singlePhase"));
+    }
     if (meter.currentSigned) {
       card.append(line(translate(language, "entity.detect.signed"), "signed"));
     }
@@ -951,6 +944,10 @@ export function entityEditorBody(
       block.append(element(doc, "legend", C.siteLegend, label), entityField(field, label, false));
     } else if (field.kind === "entity") {
       block = entityField(field, label);
+      if (field.field === "heat_meter_entity") {
+        // Opened on its own from Settings' site rows ("Heat pump meter").
+        block.dataset["part"] = "heat-meter";
+      }
     } else if (field.kind === "flag") {
       block = flagField(field, label);
     } else if (field.kind === "number") {
@@ -1304,10 +1301,20 @@ export function entityEditorBody(
               { fieldsAfter: "choose" },
             );
       if (phaseSource !== null) {
-        // Chosen instead, all three are needed: one left empty would keep the source unseen.
+        // Chosen instead, L1 is needed, and L2 and L3 both or neither (a single-phase supply has L1 alone): one left
+        // empty would keep the source unseen.
+        // A source that reads all three phases is replaced on all three: naming L1 alone never makes a site single-phase.
+        const sourceOnThree =
+          currentSource !== null &&
+          (currentSource.kind === "attributes"
+            ? currentSource.attributes.L2 !== null || currentSource.attributes.L3 !== null
+            : currentSource.kind === "separate_entities" &&
+              (currentSource.entityIds.L2 !== null || currentSource.entityIds.L3 !== null));
         requirers.push((draft) =>
           currentMode() === MEASUREMENT_DIRECT && phaseSourceKind === "choose"
-            ? PHASES.map((phase) => directFieldName(phase)).filter((name) => (draft[name] ?? "").trim() === "")
+            ? (sourceOnThree ? PHASES.map((phase) => directFieldName(phase)) : phasesNamed(draft, directFieldName)).filter(
+                (name) => (draft[name] ?? "").trim() === "",
+              )
             : [],
         );
         clearers.push((draft) => {
@@ -1500,7 +1507,11 @@ export function entityEditorBody(
         }
         const names =
           currentMode() === MEASUREMENT_DERIVED
-            ? PHASES.map((phase) => derivedFieldName(phase, "power_export"))
+            ? phasesNamed(
+                draft,
+                (phase) => derivedFieldName(phase, "power_export"),
+                DERIVED_KINDS.map((kind) => (phase: string) => derivedFieldName(phase, kind)),
+              )
             : [GRID_TOTAL_FIELDS[1]];
         return names.filter((name) => (draft[name] ?? "").trim() === "");
       };
@@ -1681,35 +1692,8 @@ export function entityEditorBody(
     body.append(sourceLine);
   }
 
-  // The charger's place in its site's allocation order: first, normal (the default) or last.
-  const priorityField = fieldsOf(config, scope).find((entry) => entry.field === "charger_priority");
-  if (priorityField !== undefined && priorityField.kind === "enum" && priorityField.writable) {
-    const priorityOptions = priorityField.choices.map((choice) => ({
-      value: choice,
-      label: (choice === "first"
-        ? "entity.priority.first"
-        : choice === "last"
-          ? "entity.priority.last"
-          : "entity.priority.normal") as TranslationKey,
-    }));
-    const priority = choiceGroup(
-      "priority",
-      "entity.field.chargerPriority",
-      priorityOptions,
-      () => values["charger_priority"] ?? priorityField.value ?? "normal",
-      (value) => {
-        values["charger_priority"] = value;
-      },
-      { intro: fieldHelp("charger_priority", "entity.help.chargerPriority") },
-    );
-    const priorityError = element(doc, "p", C.settingsError);
-    priorityError.hidden = true;
-    priorityError.dataset["fieldError"] = "charger_priority";
-    priorityError.setAttribute("role", "alert");
-    errorNodes.set("charger_priority", { node: priorityError, input: priority.fieldset });
-    priority.fieldset.append(priorityError);
-    body.append(priority.fieldset);
-  }
+  // The charger's place in its site's order is a row of the site's priority list (`priority-list.ts`), not a field
+  // here: `charger_priority` is only kept for older apps.
 
   // The charger's own notes, after its fields.
   if (scope === "charger") {

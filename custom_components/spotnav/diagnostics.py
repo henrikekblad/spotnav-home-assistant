@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CHARGER_ENTRY_IDS,
@@ -25,6 +27,7 @@ from .const import (
     ENTRY_TYPE_PRICE,
     ENTRY_TYPE_SITE,
 )
+from .heat.detect import heat_pump_diagnostics
 from .pricing.price_repository import catalogue_summary, day_summary
 from .pricing.price_source import price_source_for
 from .runtime import (
@@ -37,9 +40,12 @@ from .runtime import (
     price_data,
     site_controller_for,
 )
-from .site.regulator import RegulatorDecision
+from .site.flexible_loads import flexible_loads
+from .site.import_target import stored_import_target_kw
+from .site.regulator import rate_limit_margin_a, rate_limit_margin_active, RegulatorDecision
 from .site.site_capacity import ChargerAllocation, site_activity, SiteCapacityResult
 from .vehicles.capability import SiteCapabilitySnapshot
+from .vehicles.vehicle_charge_start import charge_start_diagnostics
 from .vehicles.vehicle_wake import wake_diagnostics
 
 
@@ -58,11 +64,25 @@ async def async_get_config_entry_diagnostics(
     support questions in one file.
     """
     diagnostics = entry_diagnostics(hass, entry)
+    if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE:
+        # What SpotNav detected for the site (`site/detected.py`): per kind the entity chosen, why, and the
+        # near-misses with why they were not.
+        diagnostics["detected"] = await _async_detected(hass, entry)
     if entry.entry_id == _bundle_carrier_id(hass):
         from .debug_bundle import async_build_debug_bundle
 
         diagnostics["debug_bundle"] = await async_build_debug_bundle(hass)
     return diagnostics
+
+
+async def _async_detected(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any] | None:
+    from .site.detected_hass import async_detected  # noqa: PLC0415 - reads the API's detection helpers
+
+    try:
+        return await async_detected(hass, entry)
+    except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
+        _LOGGER.debug("SpotNav: what was detected could not be read", exc_info=True)
+        return None
 
 
 def entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -120,9 +140,46 @@ def _push(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     return None if push is None else push.diagnostics()
 
 
+def _outside_pauses(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
+    data = charger_data(hass, entry_id)
+    notifier = None if data is None else data.notifier
+    return None if notifier is None else notifier.outside_pauses
+
+
+def _notices(hass: HomeAssistant, entry_id: str) -> list[dict[str, Any]] | None:
+    data = charger_data(hass, entry_id)
+    notifier = None if data is None else data.notifier
+    return None if notifier is None else notifier.notices.as_list()
+
+
+def _promises(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
+    data = charger_data(hass, entry_id)
+    promises = None if data is None else data.promises
+    return None if promises is None else promises.diagnostics()
+
+
 def _price_source(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     source = price_source_for(hass, entry_id)
     return None if source is None else source.diagnostics()
+
+
+def _rate_limit_margin(controller: Any) -> dict[str, Any]:
+    from .core.electric import PHASE_V  # noqa: PLC0415
+
+    last = controller.rate_limited_stop_at
+    now = dt_util.utcnow()
+    margin = rate_limit_margin_a(
+        controller.adapter.policy.min_interval_s,
+        last_stop_at=last,
+        now=now,
+        confirms_must_lower=getattr(controller.adapter.current, "confirms_must_lower", False) is True,
+        phase_v=PHASE_V,
+    )
+    return {
+        "last_rate_limited_stop": None if last is None else last.isoformat(),
+        "active": rate_limit_margin_active(last, now) and margin > 0,
+        "margin_a": round(margin, 2),
+    }
 
 
 def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -142,10 +199,25 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # The paired app's instant notifications: registered or not, the events, the last wake-up's
         # result and time. Never the relay ref.
         "push": _push(hass, entry.entry_id),
+        # Pauses of the plan's charge SpotNav did not command, such as an aggregator's (Tibber Grid Rewards): kept
+        # quiet, the plan kept (`notifications/outside_pause.py`). The open one, today's and the total since the
+        # start, those that lasted too long (then told as trouble) and the last ten.
+        "outside_pauses": _outside_pauses(hass, entry.entry_id),
+        # The notices of the last seven days (at most 50): when, the event, its reason code and a few figures, sent
+        # (to how many phones, how many failed) or why not. Never the words sent nor a phone's name
+        # (`notifications/notice_log.py`).
+        "notices": _notices(hass, entry.entry_id),
+        # What must not happen at the charger, judged afterwards from what did (`execution/promises.py`): how often
+        # per local day of the last 30 and the last ten in full. Counted only; null before the charger has started.
+        "promises": _promises(hass, entry.entry_id),
         "vehicle_identification": _identification(hass, entry.entry_id),
         # Each car's last wake for a reading (`vehicles/vehicle_wake.py`): when, through which integration, for which
         # charge end and its result, with whether the car has it turned on and its integration offers a wake now.
         "vehicle_wake": wake_diagnostics(hass),
+        # Each car's last start of the charge in the car (`vehicles/vehicle_charge_start.py`): when, which switch, for
+        # which plug-in and its result, the plug-in whose "the car takes no current" notice was told, and the car's
+        # charge switch now (null: none, or unavailable).
+        "vehicle_charge_start": charge_start_diagnostics(hass),
         # The state of charge's kept anchor and what the last reading's age was measured from: the car's own report
         # time, the state's `last_updated`, or the anchor's (a value Home Assistant only set again).
         "soc": _soc(hass, entry.entry_id),
@@ -164,6 +236,10 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
             # reckon it at, and where it came from (`measured`, `site_step`, `charging_current` or `default`); null
             # for a charger whose current is set.
             "switched_current": controller.switched_current_snapshot(),
+            # The room load balancing keeps free below the fuse with each write (`site/regulator.py`
+            # `rate_limit_margin_a`): the last `safety_stop: rate_limited` (null: none), whether it is recent enough
+            # for the margin, and the margin per phase now (0 when not active).
+            "rate_limit_margin": _rate_limit_margin(controller),
             # What the delivered energy is counted with (`ChargingController.energy_count`): the charger's register,
             # the energy integrated from a smart plug's or the charger's own power, or nothing, with the entities.
             "energy_count": controller.energy_count(),
@@ -190,6 +266,8 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
             # A window's start that has not taken, sent again (`START_RETRY_AFTER_S`): whether a sequence runs, how
             # many retries went out of how many, and what the last one found.
             "window_start_retry": controller.window_start_retry,
+            # A command owed to a charger that is not ready (offline or still loading): the wait, and the outage's count.
+            "owed_wait": controller.owed_wait,
             # Phase switching for solar (`execution/phase_switching.py`): whether it is allowed now, whether the charger is
             # forced to one phase by us, the plug-in's switches, the last one, a settle, whether it was given up in this
             # plug-in and how many were given up since the start.
@@ -206,14 +284,55 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
 
 
 def _demand_diagnostics(hass: HomeAssistant, entry: ConfigEntry, controller: Any) -> dict[str, Any] | None:
-    from .api.entity_fields import stored_import_target_kw  # noqa: PLC0415 - the API imports this module's peers
-    from .pricing.price_source import site_demand_components  # noqa: PLC0415
+    from .pricing.price_source import site_demand_components, site_power_level  # noqa: PLC0415
 
     try:
-        return controller.demand.diagnostics(
+        found = controller.demand.diagnostics(
             site_demand_components(hass, entry.entry_id), import_target_kw=stored_import_target_kw(entry.data)
         )
+        level = site_power_level(hass, entry.entry_id)
+        # The price's power level and its exceedances over the rolling year (`SiteDemand.level_count`), with every
+        # kept exceedance and the level it was measured against.
+        found["power_level"] = None if level is None else {
+            **level.as_dict(),
+            "exceeded": [start.isoformat() for start in controller.demand.level_count(level).exceeded],
+            "allowed": controller.demand.level_count(level).allowed,
+            "kept": [
+                [start.isoformat(), kw, level_kw]
+                for start, (kw, level_kw) in sorted(controller.demand.archive.exceeded.items())
+            ],
+        }
+        return found
     except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
+        _LOGGER.debug("demand_diagnostics: ignored failure (diagnostics must never fail on one block)", exc_info=True)
+        return None
+
+
+def _holiday_diagnostics(hass: HomeAssistant) -> dict[str, Any] | None:
+    source = domain_data(hass).holidays
+    return None if source is None else source.diagnostics()
+
+
+def _load_forecast_diagnostics(controller: Any) -> dict[str, Any] | None:
+    try:
+        return controller.house_forecast.diagnostics()
+    except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
+        _LOGGER.debug("load_forecast_diagnostics: ignored failure (diagnostics must never fail on one block)", exc_info=True)
+        return None
+
+
+def _heat_settings(hass: HomeAssistant, entry: ConfigEntry) -> Any:
+    from .api.heat import heat_settings_diagnostics  # noqa: PLC0415 - the API imports this module's peers
+
+    return heat_settings_diagnostics(hass, entry)
+
+
+def _part_snapshot(snapshot: Callable[[], Any]) -> Any:
+    """A part's snapshot, or `None` when it fails: diagnostics must never fail on one block."""
+    try:
+        return snapshot()
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("part_snapshot: ignored failure", exc_info=True)
         return None
 
 
@@ -237,6 +356,20 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # Each clock hour's mean import this month, what each demand-charge component bills so far, the running hour
         # with its gaps, and the import target (`site/demand_tracker.py`).
         "demand": None if controller is None else _demand_diagnostics(hass, entry, controller),
+        # The soft ceiling under the demand charge in shadow (`site/demand_ceiling.py`): per part λ and T with the
+        # measured and predicted day peaks, per hour S_h and λ_h, and what the plans would cost against it.
+        "demand_ceiling": None if controller is None else controller.demand_ceiling.as_dict(),
+        # The public holidays the high-load windows leave out and where they come from (`site/holidays.py`).
+        "holidays": _part_snapshot(lambda: _holiday_diagnostics(hass)),
+        # The house load forecast (`site/house_forecast.py`): its sources (weather entity, holiday calendar), the last
+        # forecast for the next 48 hours, and the log of each hour's first forecast with the daily reviews.
+        "load_forecast": None if controller is None else _load_forecast_diagnostics(controller),
+        # The nightly sun review of a site without a home battery (`site/sun_review.py`): its last run, the days kept
+        # by basis, why days or runs were not reviewed (no meters, no short-term statistics) and the last week's days.
+        "sun_review": None if controller is None else _part_snapshot(controller.sun_review.diagnostics),
+        # The heat card's settings (`heat/config.py`) as stored and as read, and what its shadow rule would have done;
+        # shadow only, nothing is controlled.
+        "heat_settings": _part_snapshot(lambda: _heat_settings(hass, entry)),
         # What the import target does this hour (`SiteCapacityController.import_target_snapshot`): the hour's budget or
         # why it is not applied, per charger held, paused or free, and each hold, pause and release it made.
         "import_target": None if controller is None else controller.import_target_snapshot(),
@@ -282,6 +415,31 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # Whether the grid reading's sign looks set the wrong way (`site/grid_sign.py`): per tested reading its
         # setting, the last counted charger steps and the warning, and the last step counted.
         "grid_sign": {} if controller is None else controller.grid_sign_snapshot(),
+        # The site's home battery (`battery/runtime.py`): its facts, who runs it, what could be written, and each
+        # shadow part's decisions (what it would have written, or why not) and the kWh the battery gave the car.
+        # Nothing is written to the battery.
+        "battery": None if controller is None else _part_snapshot(controller.battery_shadow.snapshot),
+        # SpotNav's battery and export-limit control (`battery/control/`) behind the site's gate: its options, state
+        # and line, the verification report per firmware key and the actions it allows, the routine's progress, what
+        # is missing, the notes, the executors' state, ledger and monitor, and the log (writes, refusals, would-do).
+        "battery_control": None if controller is None else _part_snapshot(controller.battery_control.snapshot),
+        # The heat pumps found by their integration (`heat/detect.py`): per pump its readings, which are missing and
+        # why, its own price control (then SpotNav only watches) and the control paths it offers. Read only:
+        # nothing is written to a heat pump.
+        "heat_pump": _part_snapshot(lambda: heat_pump_diagnostics(hass)),
+        # The site's switched load in shadow (`loads/runtime.py`): its settings, the cheapest quarter hours it would run
+        # in and the deadlines of its rolling runtime, what it would do now and why, each day's runtime and cost beside
+        # what the switch really did, and the log. `None` without a load. Nothing is switched.
+        "switch_load": None if controller is None else _part_snapshot(controller.switch_load.snapshot),
+        # The sun's forecast corrected in shadow (`site/solar_correction_shadow.py`): status, sources, what the guard
+        # rails found, the factors, the next hours raw and corrected, and the log with its nightly reviews. The
+        # Hybrid strategy reads the raw forecast.
+        "solar_correction": None if controller is None else _part_snapshot(controller.solar_correction.snapshot),
+        # The own solar forecast and the sun-position correction in shadow (`site/solar_shadow.py`): status, the
+        # Open-Meteo fetch and its back-off, what is kept, the fitted planes, the learned factors, every candidate's
+        # next hours, the last issues and the review (30-day summary per candidate and issue, the last week's days).
+        # Nothing here feeds a plan.
+        "solar_shadow": None if controller is None else _part_snapshot(controller.solar_shadow.snapshot),
         # Per member charger, the phase load balancing reckons it on and how that was decided: `chosen` in the
         # wiring, `measured` (an "Automatic" single-phase charger followed by its own measured current) or
         # `worst_case` (the phase with the least headroom).
@@ -291,6 +449,8 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # How often load balancing held a charger at its minimum because the site's measurement was lost, when it
         # last did, and for how long the measurement has been lost per charger now.
         "measurement_lost": {} if controller is None else controller.measurement_lost_snapshot(),
+        # Whether a three-phase site is held as single-phase because L2 and L3 read no supply, and since when.
+        "dead_phases": {} if controller is None else controller.dead_phases_snapshot(),
         # How often each measurement entity reports (median of its recent `last_reported` gaps, `None`
         # until enough are seen), and which ones hold load balancing for reporting too seldom.
         "report_cadence": None
@@ -303,6 +463,17 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
             "too_slow_for_load_balancing": sorted(controller.slow_meters),
             "load_balancing_held": sorted(controller.load_balancing_slow_meters),
         },
+        # Every load the plan can move in one shape (`site/flexible_loads.py`): per load its goal, handles, hard
+        # rules, give and choices. Descriptions only: nothing plans from them yet.
+        "flexible_loads": None
+        if controller is None
+        else _part_snapshot(lambda: [load.as_dict() for load in flexible_loads(controller)]),
+        # The shed order under the ceiling (`site/shed_order.py`): the steps taken (paused or would), the projection
+        # they were taken on, what holds a step back, and its log.
+        "shed_order": None if controller is None else _part_snapshot(controller.shed_order.snapshot),
+        # The safety notices (`notifications/safety_notice.py`): the cases standing, a source that fails or has not
+        # judged, and what no phone took.
+        "safety_notice": None if controller is None else _part_snapshot(controller.safety_notice.diagnostics),
     }
 
 
@@ -433,8 +604,9 @@ def _price_data(hass: HomeAssistant) -> dict[str, Any]:
                 "tomorrow_data": day_summary(area.tomorrow_snapshot),
                 # The history profile a dated departure weighs (window, weeks, coverage; no prices).
                 "history_profile": manager.profile_summary(area.area_id),
-                # Where the prices come from (`nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, or `null` with no
-                # source) and the notice the person sees; never a key or a request.
+                # Where the prices come from (`nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan`, `omie`, `energyzero`, `easyenergy`, `tibber`, `price_sensor`, or
+                # `null`
+                # with no source) and the notice the person sees; never a key or a request.
                 "price_source": manager.source_status(area.area_id).as_dict(),
                 # Whether the price history's backfill waits for this area (a failure, and when it tries again).
                 "history_backfill": manager.backfill_summary(area.area_id),
@@ -533,12 +705,16 @@ def _auto_price_section(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, An
             # The last look at an open window (expected and delivered kWh, and what was decided) and the power
             # the car is learned to draw (`planning/plan_watch.py`, `planning/learned_power.py`).
             plan_watch=controller.plan_watch_facts(),
+            # What the last calculation made of the departure calendar (`planning/calendar_departure.py`), without
+            # the event's title (it is the household's own text).
+            departure_calendar=_calendar_diagnostics(controller.calendar_status()),
         )
     if store is not None:
         stored = store.proposal(entry.entry_id)
         departure_date = store.settings(entry.entry_id).departure_date
         data["departure_date"] = None if departure_date is None else departure_date.isoformat()
         data["departure_weekdays"] = ",".join(str(day) for day in store.settings(entry.entry_id).departure_weekdays)
+        data["departure_calendar_chosen"] = store.settings(entry.entry_id).departure_calendar is not None
         if controller is None or data.get("proposal") is None:
             data["settings_revision"] = store.settings(entry.entry_id).revision
             data["proposal"] = (
@@ -593,6 +769,14 @@ def _proposal_summary(
         "periods": [
             [_iso(start), _iso(end)] for start, end in proposal.periods
         ],
+        # Whether the plan counted on the house's expected load per hour (`used`: its slots deliver different
+        # energy), set it aside because the search would have been too large (`dropped_too_large`, the flat cap in
+        # every hour), or had none to count on (null).
+        "per_hour_caps": (
+            "dropped_too_large"
+            if getattr(proposal, "per_hour_caps_dropped", False)
+            else "used" if getattr(proposal, "slot_kwh", ()) else None
+        ),
     }
 
 
@@ -634,3 +818,10 @@ def _capability_to_dict(snapshot: SiteCapabilitySnapshot) -> dict[str, Any]:
         "solar_capable": snapshot.solar.capable,
         "solar_reason": snapshot.solar.reason,
     }
+
+
+def _calendar_diagnostics(status: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The departure calendar's status with the event's title left out, and the calendar named only by its kind."""
+    if status is None:
+        return None
+    return {key: value for key, value in status.items() if key not in ("summary", "entity_id")}

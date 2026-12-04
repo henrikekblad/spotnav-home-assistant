@@ -344,7 +344,7 @@
         },
         "field": "derived_L2_power",
         "kind": "entity",
-        "required": true,
+        "required": false,
         "scope": "site",
         "writable": true
       },
@@ -367,7 +367,7 @@
         },
         "field": "derived_L2_voltage",
         "kind": "entity",
-        "required": true,
+        "required": false,
         "scope": "site",
         "writable": true
       },
@@ -450,7 +450,7 @@
         },
         "field": "derived_L3_power",
         "kind": "entity",
-        "required": true,
+        "required": false,
         "scope": "site",
         "writable": true
       },
@@ -473,7 +473,7 @@
         },
         "field": "derived_L3_voltage",
         "kind": "entity",
-        "required": true,
+        "required": false,
         "scope": "site",
         "writable": true
       },
@@ -619,6 +619,22 @@
         "required": false,
         "scope": "site",
         "value": false,
+        "writable": true
+      },
+      {
+        "allowed_device_classes": [
+          "power",
+          "energy"
+        ],
+        "allowed_domains": [
+          "sensor"
+        ],
+        "current": null,
+        "effective": null,
+        "field": "heat_meter_entity",
+        "kind": "entity",
+        "required": false,
+        "scope": "site",
         "writable": true
       },
       {

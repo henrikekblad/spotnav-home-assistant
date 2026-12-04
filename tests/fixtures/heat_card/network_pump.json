@@ -1,0 +1,702 @@
+{
+  "ahead": [
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T16:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T17:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T18:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T19:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T20:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T21:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T22:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-16T23:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T00:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T01:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T02:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T03:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T04:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T05:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T06:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T07:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T08:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T09:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T10:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T11:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T12:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T13:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T14:00:00+00:00",
+      "target_c": 17.5
+    },
+    {
+      "action": "away",
+      "hot_water": false,
+      "reason": "away",
+      "start": "2026-11-17T15:00:00+00:00",
+      "target_c": 17.5
+    }
+  ],
+  "api_version": 1,
+  "band": {
+    "date": "2026-11-16",
+    "hours": [
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 80.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-15T23:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 78.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T00:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 76.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T01:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 75.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T02:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 77.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T03:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 85.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T04:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 120.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T05:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 190.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T06:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 210.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T07:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 160.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T08:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 120.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T09:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 110.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T10:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 105.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T11:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 100.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T12:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 105.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T13:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 130.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T14:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 180.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T15:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 240.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T16:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 260.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T17:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 220.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T18:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 150.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T19:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 110.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T20:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 95.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T21:00:00+00:00",
+        "target_c": 17.5
+      },
+      {
+        "action": "away",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 85.0,
+        "raised_min": null,
+        "reason": "away",
+        "relay_expected": false,
+        "relay_min": null,
+        "start": "2026-11-16T22:00:00+00:00",
+        "target_c": 17.5
+      }
+    ]
+  },
+  "choices": null,
+  "comfort": {
+    "aim_c": 17.5,
+    "away_until": "2026-11-20T15:00:00+00:00",
+    "high_c": 21.0,
+    "low_c": 20.0,
+    "mode": "away",
+    "target_c": 20.5
+  },
+  "config": {
+    "away_delta_c": 3.0,
+    "away_until": "2026-11-20T15:00:00+00:00",
+    "control_enabled": false,
+    "control_entity": null,
+    "control_entity_b": null,
+    "control_path": "none",
+    "heat_meter_entity": null,
+    "heat_notifications": {
+      "events": [
+        "plan_at_risk",
+        "pool_season"
+      ],
+      "targets": []
+    },
+    "hot_water_entity": null,
+    "indoor_offsets": [],
+    "indoor_sensors": [],
+    "mode": "away",
+    "night": {
+      "delta_c": 1.0,
+      "end": "06:00",
+      "on": false,
+      "start": "23:00"
+    },
+    "outdoor_sensor": null,
+    "pool": null,
+    "sauna": null,
+    "spa": null,
+    "target_c": 20.5,
+    "water_heater": null,
+    "zones": []
+  },
+  "control": {
+    "automation": null,
+    "check": null,
+    "enable_entities": null,
+    "enabled": false,
+    "lowered": false,
+    "offset_home": null,
+    "path": "relay",
+    "paused_until": null,
+    "raise_until": null,
+    "raised": false,
+    "reason": null,
+    "since": null,
+    "state": "off",
+    "untested": false,
+    "until": null
+  },
+  "hot_water": {
+    "blocking": null,
+    "boost": {
+      "ends": null,
+      "ends_estimated": false,
+      "source": null,
+      "started": null,
+      "state": "idle",
+      "stoppable": false
+    },
+    "gate": {
+      "backed_off": null,
+      "days": 0,
+      "days_needed": 7,
+      "hit_needed": 0.7,
+      "hits": 0,
+      "level": "B",
+      "open": false,
+      "peaks": 0,
+      "peaks_needed": 10,
+      "saved": 0.0,
+      "weekdays": 0
+    },
+    "level": "B",
+    "mode": "watch",
+    "peaks": [
+      {
+        "kwh": 1.0,
+        "learned": false,
+        "ready_by": "05:00"
+      },
+      {
+        "kwh": 1.0,
+        "learned": false,
+        "ready_by": "17:00"
+      }
+    ],
+    "planned": [],
+    "review": null,
+    "runs_today": []
+  },
+  "indoor": {
+    "coldest": null,
+    "coldest_name": null,
+    "relative_c": null,
+    "sensors": [],
+    "value_c": null
+  },
+  "indoor_day": null,
+  "meter": null,
+  "notes": [
+    {
+      "code": "pump_price_control",
+      "params": {
+        "label": "NIBE F750",
+        "where": "nibe_smart_price"
+      }
+    },
+    {
+      "code": "readings_disabled",
+      "params": {
+        "device_id": "device_nibe",
+        "entities": [
+          "degree_minutes"
+        ]
+      }
+    },
+    {
+      "code": "other_controller",
+      "params": {
+        "names": [
+          "effektguard"
+        ]
+      }
+    }
+  ],
+  "now": "2026-11-16T16:20:00+00:00",
+  "outdoor": {
+    "entity_id": "sensor.nibe_bt1_outdoor_temperature",
+    "name": "NIBE BT1",
+    "source": "pump",
+    "value_c": 4.5
+  },
+  "pool": null,
+  "pump": {
+    "brand": "nibe",
+    "capabilities": [
+      "hot_water_boost",
+      "offset"
+    ],
+    "compressor_running": true,
+    "control": "watch_only",
+    "degree_minutes": null,
+    "device_id": "device_nibe",
+    "disabled": [
+      "degree_minutes"
+    ],
+    "hot_water_c": 48.5,
+    "immersion_on": null,
+    "integration": "nibe_heatpump",
+    "label": "NIBE F750",
+    "paths": [],
+    "price_control": "active",
+    "priority": "heating",
+    "supply_c": 34.0
+  },
+  "relay": null,
+  "review": null,
+  "sauna": null,
+  "shadow": true,
+  "site_id": "site_nibe",
+  "spa": null,
+  "status": {
+    "guard": null,
+    "kw": null,
+    "pump_state": "heating",
+    "pump_state_source": "pump",
+    "would": {
+      "action": "away",
+      "reason": "away",
+      "target_c": 17.5,
+      "until": "2026-11-20T13:00:00+00:00"
+    }
+  },
+  "time_zone": "Europe/Stockholm",
+  "today": null,
+  "water_heater": null,
+  "writable": false,
+  "zones": []
+}

@@ -114,7 +114,7 @@ describe("the page", () => {
     );
   });
 
-  it("has no Change buttons: a changeable value is the button, in the accent colour", async () => {
+  it("has no Change buttons: a changeable value is the button and its whole row the target", async () => {
     const { element } = await openSettings();
     const page = dialog(element);
     expect(page.querySelectorAll("[data-edit-vehicle], [data-edit-notifications], [data-edit-identification], [data-edit-solar]")).toHaveLength(0);
@@ -124,7 +124,9 @@ describe("the page", () => {
     expect(value.classList.contains(VISUAL_CLASSES.settingRowEditable)).toBe(true);
     expect(value.textContent).toBe("80 %");
     expect(value.getAttribute("aria-label")).toBe("Charge target, 80 %. Tap to change");
+    expect(target.dataset["tappable"]).toBe("true");
     expect(page.querySelector("[data-vehicle='vehicle_ev6'] [data-row='charge_level'] button")).toBeNull();
+    expect(page.querySelector<HTMLElement>("[data-vehicle='vehicle_ev6'] [data-row='charge_level']")!.dataset["tappable"]).toBeUndefined();
   });
 
   it("shows the setup in short words, never entity ids", async () => {
@@ -473,6 +475,38 @@ describe("one setup value, one dialog", () => {
     expect(dialog(element).textContent).toContain(translate("en", "entity.limit.none"));
   });
 
+  it("opens only the heat pump meter for its site row, offered while none is found by itself", async () => {
+    const { element } = await openSettings();
+    await tap(element, "[data-edit='heat_meter']");
+    expect(visibleParts(element)).toEqual(["heat-meter"]);
+    expect(dialog(element).querySelector("h3")?.textContent).toBe(translate("en", "entity.field.heatMeter"));
+    expect(dialog(element).textContent).toContain(translate("en", "entity.help.heatMeter"));
+  });
+
+  it("saves the heat pump meter chosen in its own dialog, and shows a refusal there", async () => {
+    const { hass, element } = await openSettings();
+    await tap(element, "[data-edit='heat_meter']");
+    const input = dialog(element).querySelector<HTMLInputElement>("[data-field='heat_meter_entity']")!;
+    input.value = "sensor.varme_effekt";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    hass.entityHandler = async (message) =>
+      message["type"] === "spotnav/update_entity_config"
+        ? read("entity_config", "v1", "field_errors_site.json")
+        : read("entity_config", "v1", "get_direct.json");
+    dialog(element).querySelector<HTMLFormElement>("form[data-entity-editor='site']")!.requestSubmit();
+    await settle();
+    const update = hass.entityMessages.find((message) => message["type"] === "spotnav/update_entity_config") as Record<string, any>;
+    expect(update["scope"]).toBe("site");
+    expect(update["changes"]).toEqual({ heat_meter_entity: "sensor.varme_effekt" });
+    expect(update["expected"]).toEqual({ heat_meter_entity: "" });
+    // Refused: the dialog stays open and says so.
+    const form = dialog(element).querySelector("form[data-entity-editor='site']")!;
+    const notice = footerOf(form).querySelector<HTMLElement>("[role='status']")!;
+    expect(notice.hidden).toBe(false);
+    expect(notice.textContent).not.toBe("");
+  });
+
   it("opens only the energy choice for the energy register", async () => {
     const { element } = await openSettings();
     await tap(element, "[data-edit='energy_register']");
@@ -523,12 +557,13 @@ describe("phase switching for solar", () => {
     return answer;
   }
 
-  it("is a row after the priority, Off or Automatic, and writes the flag through the entity config", async () => {
+  it("is a row after the wiring, Off or Automatic, and writes the flag through the entity config", async () => {
     const { hass, element } = await openSettings("en", true, payload(), offered(false));
     const rows = Array.from(
       dialog(element).querySelectorAll<HTMLElement>("[data-section='entities'] [data-row]"),
     ).map((row) => row.dataset["row"]);
-    expect(rows.indexOf("phase_switching")).toBe(rows.indexOf("charger_priority") + 1);
+    expect(rows).not.toContain("charger_priority");
+    expect(rows.indexOf("phase_switching")).toBeGreaterThan(-1);
     const row = dialog(element).querySelector<HTMLElement>("[data-row='phase_switching']")!;
     expect(row.textContent).toContain("Phase switching for solar");
     expect(row.textContent).toContain("Off");

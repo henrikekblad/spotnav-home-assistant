@@ -129,7 +129,18 @@ describe("the general Settings popover", () => {
     const sections = Array.from(dialog?.querySelectorAll("[data-section]") ?? []).map((node) =>
       node.getAttribute("data-section"),
     );
-    expect(sections).toEqual(["market", "vehicle", "entities", "site", "notifications", "display", "support"]);
+    // Get started first (its section and the rows' own, as in the popover), while this fixture has rows left.
+    expect(sections).toEqual([
+      "setup",
+      "setup",
+      "market",
+      "vehicle",
+      "entities",
+      "site",
+      "notifications",
+      "display",
+      "support",
+    ]);
     // Every fact shown came from the dashboard already read; the one thing asked of the backend is the
     // entity configuration (administrators only, on its own line in the fake transport).
     expect(hass.messages.length).toBe(before);
@@ -223,6 +234,21 @@ describe("the general Settings popover", () => {
     expect(openDialog(element)?.textContent).toContain(translate("en", "settings.overview.title"));
   });
 
+  it("goes back to Settings from About this card by the cross or Escape", async () => {
+    const { element } = await mounted();
+    settingsGeneralButton(element).click();
+    shadow(element).querySelector<HTMLButtonElement>("[data-about='open']")?.click();
+    expect(openDialog(element)?.textContent).toContain(translate("en", "cap.title"));
+    openDialog(element)!.querySelector<HTMLButtonElement>(".spotnav-dialog-close")!.click();
+    expect(openDialog(element)?.textContent).toContain(translate("en", "settings.overview.title"));
+    shadow(element).querySelector<HTMLButtonElement>("[data-about='open']")?.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(openDialog(element)?.textContent).toContain(translate("en", "settings.overview.title"));
+    // From the page itself the cross closes.
+    openDialog(element)!.querySelector<HTMLButtonElement>(".spotnav-dialog-close")!.click();
+    expect(openDialog(element)).toBeNull();
+  });
+
   it("closes on Escape and returns focus to the button that opened it", async () => {
     const { element } = await mounted();
     settingsGeneralButton(element).click();
@@ -268,14 +294,36 @@ describe("Download debug info", () => {
   it("is offered to administrators only, beside About this card in Support", async () => {
     const admin = await mounted();
     await openSettings(admin.element);
-    expect(debugButton(admin.element)?.textContent).toBe(translate("en", "debug.download"));
+    const label = (button: Element | null | undefined): string | null | undefined =>
+      button?.closest("[data-row]")?.querySelector(`.${VISUAL_CLASSES.settingRowLabel}`)?.textContent;
+    expect(label(debugButton(admin.element))).toBe(translate("en", "debug.download"));
     const support = section(admin.element, "support");
-    const actions = support?.querySelectorAll(`.${VISUAL_CLASSES.settingsSupportActions} button`) ?? [];
-    expect(Array.from(actions).map((button) => button.textContent)).toEqual([
+    // The actions are rows with a chevron, as every other row of Settings; the debug file's line under its row.
+    const actions = support?.querySelectorAll<HTMLElement>("[data-row]") ?? [];
+    expect(Array.from(actions).map((row) => row.dataset["row"])).toEqual([
+      "automations", "beta", "hardware_test", "docs", "about", "download_debug", "send_debug", "disconnect_phones", "sponsor",
+    ]);
+    expect(Array.from(actions).slice(3, -1).map((row) => label(row.querySelector("button")))).toEqual([
+      translate("en", "settings.docs"),
       translate("en", "settings.about.open"),
       translate("en", "debug.download"),
       translate("en", "sendDebug.open"),
+      translate("en", "phones.disconnect.open"),
     ]);
+    expect(support?.querySelector("[data-help='download_debug']")?.textContent).toBe(translate("en", "debug.intro"));
+    // Last, for everyone: "Support the SpotNav project" with the sponsor heart, to GitHub Sponsors in a new tab.
+    const sponsor = support!.querySelector<HTMLElement>("[data-row='sponsor']")!;
+    expect(sponsor.textContent).toBe(translate("en", "support.sponsor.label"));
+    expect(sponsor.querySelector(`.${VISUAL_CLASSES.settingRowLabel} svg.${VISUAL_CLASSES.sponsorHeart}`)).not.toBeNull();
+    expect(support?.querySelector("[data-help='sponsor']")?.textContent).toBe(translate("en", "support.sponsor.help"));
+    const opened: unknown[][] = [];
+    const open = vi.spyOn(window, "open").mockImplementation((...args: unknown[]) => {
+      opened.push(args);
+      return null;
+    });
+    sponsor.querySelector<HTMLButtonElement>("[data-sponsor='open']")!.click();
+    expect(opened).toEqual([["https://github.com/sponsors/henrikekblad", "_blank", "noopener,noreferrer"]]);
+    open.mockRestore();
 
     // A reader who is not an administrator is shown only what they may change: Display, and no Support.
     const reader = await mounted(fixture("start_idle"), false);
@@ -283,6 +331,37 @@ describe("Download debug info", () => {
     await openSettings(reader.element);
     expect(shownSections(reader.element)).toEqual(["display"]);
     expect(debugButton(reader.element)).toBeNull();
+  });
+
+  it("shows the beta tester row to administrators, its state as the value, its box in a dialog", async () => {
+    const beta = JSON.parse(
+      readFileSync(join(__dirname, "..", "..", "tests", "fixtures", "beta", "ended.json"), "utf-8"),
+    ) as Record<string, unknown>;
+    const admin = await mounted();
+    admin.hass.betaHandler = async () => beta;
+    await openSettings(admin.element);
+    await settle();
+    const row = section(admin.element, "support")?.querySelector<HTMLElement>("[data-row='beta']");
+    expect(row?.textContent).toContain(translate("en", "beta.label"));
+    expect(row?.querySelector("[data-edit='beta']")?.textContent).toBe(translate("en", "beta.ended"));
+    expect(admin.hass.betaMessages[0]).toMatchObject({ type: "spotnav/beta", api_version: 1, charger_id: "entry_a", action: "get" });
+    // The overview itself holds no input: the box opens in its own dialog.
+    expect(section(admin.element, "support")?.querySelector("input")).toBeNull();
+    // Drawn as the popover draws it (`support-section.ts`): heading icon, out-of-date line, rows, then the buttons.
+    const support = section(admin.element, "support")!;
+    expect(support.querySelector("h4 svg")).not.toBeNull();
+    const order = [...support.children].map((child) =>
+      (child as HTMLElement).dataset["row"] ?? (child.querySelector("button") !== null && child.tagName === "DIV" ? "buttons" : child.tagName.toLowerCase()),
+    );
+    expect(order).toEqual(["h4", "p", "automations", "beta", "hardware_test", "docs", "about", "download_debug", "p", "send_debug", "disconnect_phones", "sponsor", "p"]);
+    row?.querySelector<HTMLButtonElement>("[data-edit='beta']")?.click();
+    await settle();
+    expect(shadow(admin.element).querySelector("[data-beta='box'] [data-beta-field='on']")).not.toBeNull();
+
+    const reader = await mounted(fixture("start_idle"), false);
+    await openSettings(reader.element);
+    expect(shadow(reader.element).querySelector("[data-row='beta']")).toBeNull();
+    expect(reader.hass.betaMessages).toHaveLength(0);
   });
 
   it("asks for the bundle and saves it as spotnav-debug-<date>.json", async () => {
@@ -465,6 +544,26 @@ describe("Send debug info", () => {
     expect(errorText(element)).toBe(translate("en", "sendDebug.error.email"));
 
     expect(sends(hass)).toEqual([]);
+  });
+
+  it("fills in the installation's saved address, and keeps a newly sent one for next time", async () => {
+    const beta = JSON.parse(
+      readFileSync(join(__dirname, "..", "..", "tests", "fixtures", "beta", "ended.json"), "utf-8"),
+    ) as { beta: Record<string, unknown> };
+    const { hass, element } = await mounted();
+    hass.betaHandler = async () => ({ ...beta, beta: { ...beta.beta, email: "saved@example.com" } });
+    await openSend(element);
+    expect(field<HTMLInputElement>(element, "email").value).toBe("saved@example.com");
+    expect(form(element)?.querySelector("[data-send-debug-email-kept]")?.textContent).toBe(translate("en", "sendDebug.emailKept"));
+    fill(element, "It stopped", "new@example.com", true);
+    await submit(element);
+    hass.resolveNext({ api_version: 1, ok: true, error: null, ref: "SN-7KQ4", retry_after_s: null });
+    await settle();
+    form(element)?.querySelector<HTMLButtonElement>("[data-send-debug-close]")?.click();
+    await settle();
+    root(element).querySelector<HTMLButtonElement>("[data-send-debug='open']")?.click();
+    await settle();
+    expect(field<HTMLInputElement>(element, "email").value).toBe("new@example.com");
   });
 
   it("sends the message and shows the reference", async () => {
@@ -666,7 +765,7 @@ describe("Automations", () => {
     expect(hass.blueprintMessages).toEqual([{ type: "spotnav/get_blueprints", api_version: 1 }]);
 
     const used = dialog?.querySelector<HTMLAnchorElement>("[data-blueprint-use='price_setpoint.yaml']");
-    expect(used?.textContent).toBe("Används av 2 automationer");
+    expect(used?.textContent).toBe("Används av två automationer");
     expect(dialog?.querySelector("[data-blueprint-use='solar_surplus_switch.yaml']")).toBeNull();
     used?.click();
     await settle();

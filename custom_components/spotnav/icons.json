@@ -61,6 +61,15 @@
       "solar_surplus": {
         "default": "mdi:solar-power-variant"
       },
+      "expected_solar_surplus": {
+        "default": "mdi:weather-sunny-alert"
+      },
+      "house_load_forecast": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "solar_forecast": {
+        "default": "mdi:solar-power"
+      },
       "charger_proposed_current": {
         "default": "mdi:current-ac"
       },
@@ -162,6 +171,12 @@
     "switch": {
       "departure_enabled": {
         "default": "mdi:clock-alert-outline"
+      },
+      "heat_away": {
+        "default": "mdi:home-export-outline",
+        "state": {
+          "off": "mdi:home-thermometer-outline"
+        }
       }
     },
     "time": {
@@ -178,6 +193,18 @@
   "services": {
     "get_prices": {
       "service": "mdi:cash-multiple"
+    },
+    "export_day": {
+      "service": "mdi:archive-arrow-down"
+    },
+    "battery_control_test": {
+      "service": "mdi:battery-sync"
+    },
+    "battery_control_settings": {
+      "service": "mdi:battery-lock"
+    },
+    "show_year_review": {
+      "service": "mdi:party-popper"
     }
   }
 }

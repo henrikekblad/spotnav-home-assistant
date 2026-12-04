@@ -71,6 +71,33 @@ PLATFORM_STATUS: Final[dict[str, dict[str, str]]] = {
         "completed": FINISHED,
         "error": ERROR,
     },
+    # Sigenergy's DC charger (the TypQxQ "Sigenergy ESS" integration's `dc_charger_running_state`). `ended` is left
+    # out on purpose: a session SpotNav stopped may read it with the car still plugged in, so it is neither a
+    # plug-in nor an unplug until the tester has said what it shows (`docs/setup.md`, Sigenergy DC charger).
+    # `charger_unavailable` says nothing about a car.
+    "sigen": {
+        "idle": DISCONNECTED,
+        "occupied": CONNECTED,
+        "preparing_comm": CONNECTED,
+        "preparing_insulation": CONNECTED,
+        "scheduled": CONNECTED,
+        "discharging": CONNECTED,
+        "charging": CHARGING,
+        "fault": ERROR,
+        "alarm": ERROR,
+    },
+    # Sigenergy's AC charger (`ac_charger_system_state`, IEC 61851): A is no car, B1 a car the charger offers nothing,
+    # B2 a car that takes nothing of what is offered, C1 a car that asks while the charger offers nothing (a Stop of
+    # ours), C2 charging. `initializing` says nothing about a car.
+    "sigen_ac": {
+        "not_connected": DISCONNECTED,
+        "reserving": CONNECTED,
+        "preparing": PAUSED,
+        "ev_ready": PAUSED,
+        "charging": CHARGING,
+        "fault": ERROR,
+        "error": ERROR,
+    },
     "wallbox": {
         "disconnected": DISCONNECTED,
         "ready": CONNECTED,

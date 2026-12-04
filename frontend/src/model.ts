@@ -6,10 +6,12 @@
 // "charging" only from `live.charging`.
 
 import { setupRowsOf, type SetupRow } from "./setup-checklist";
+import { sunSeries, type SunSeries } from "./chart-sun";
 import {
   chartSeries,
   DEFAULT_CHART_AXIS,
   localDayKey,
+  msOfDay,
   plannedBands,
   type ChartAxisMode,
   type ChartSeries,
@@ -31,6 +33,7 @@ import {
   type EntityWords,
 } from "./format";
 import { chargeBarFor, type ChargeBarFacts } from "./charge-bar";
+import { choiceLabel, doesNotFitText, type DoesNotFitChoiceCode } from "./does-not-fit";
 import {
   issuesOf,
   statusForCharger,
@@ -39,10 +42,11 @@ import {
   statusNote,
   statusText,
   type Issue,
-  releaseConfirmText,
+  releaseConfirm,
+  type ReleaseConfirm,
 } from "./status";
 import { chargeCeiling, effectiveTarget } from "./target-need";
-import { pluralForm, translate, type Language, type TranslationKey } from "./i18n";
+import { numberWord, pluralForm, translate, type Language, type TranslationKey } from "./i18n";
 import {
   ACTION_PAUSE,
   ACTION_RESUME,
@@ -67,6 +71,8 @@ import type {
   Soc,
   Vehicle,
   PriceProvider,
+  PriceSourceBlock,
+  Status,
 } from "./validate";
 
 export type { Issue } from "./status";
@@ -237,6 +243,36 @@ export interface AdvisoryFacts {
   code: string | null;
 }
 
+/** The "does not fit" line as the charger card shows it (`does-not-fit.ts`). */
+export interface DoesNotFitLine {
+  text: string;
+  /** `moves`: "Later departure" with its time, which moves this departure there (else it opens the editor). */
+  choices: { code: DoesNotFitChoiceCode; label: string; moves: boolean }[];
+}
+
+/** The status lines the "does not fit" line says in their place. */
+const DOES_NOT_FIT_SAYS: ReadonlySet<string> = new Set(["import_target_at_risk", "import_target_released"]);
+
+function withoutLines(status: Status | null, codes: ReadonlySet<string>): Status | null {
+  return status === null ? null : { ...status, lines: status.lines.filter((line) => !codes.has(line.code)) };
+}
+
+function doesNotFitLine(dashboard: Dashboard, format: FormatContext): DoesNotFitLine | null {
+  const block = dashboard.does_not_fit;
+  if (block === null) {
+    return null;
+  }
+  const money = { major_unit: format.majorUnit, minor_unit: null };
+  return {
+    text: doesNotFitText(format, block),
+    choices: block.choices.map((choice) => ({
+      code: choice.code,
+      label: choiceLabel(format, choice, money),
+      moves: choice.code === "later" && choice.departureMs !== null,
+    })),
+  };
+}
+
 export interface CardModel {
   language: Language;
   format: FormatContext;
@@ -249,6 +285,11 @@ export interface CardModel {
   dashboardSettings: SettingsRecord | null;
   /** Today's local date in the market's zone (`YYYY-MM-DD`), or `null` while the zone is unknown. */
   today: string | null;
+  /**
+   * The departure the charger's calendar made the plan's, as its local date and wall time in the market's zone;
+   * `null` when no calendar moved it (or the zone is unknown). The Plan cell shows it in place of the stored time.
+   */
+  calendarDeparture: { date: string; time: string } | null;
   dashboardFiscal: Fiscal | null;
   status: string | null;
   /** The codes of the lines the status headline is made of: what `issues` can be told to repeat. */
@@ -262,14 +303,27 @@ export interface CardModel {
   issues: Issue[];
   /**
    * The import target may be set aside for this charge (a held, paused or at-risk line offers it): what doing so
-   * would mean, said in the confirmation before it is sent; `null` when nothing offers it.
+   * would mean, said in the confirmation before it is sent (asked twice at the power level's last allowed
+   * exceedance); `null` when nothing offers it.
    */
-  releaseConfirm: string | null;
+  releaseConfirm: ReleaseConfirm | null;
+  /**
+   * The planned charge does not fit under the ceiling by its departure (`does_not_fit`): the line and the choices
+   * still open, each with its label. While it is shown, the import target's at-risk and set-aside status lines are
+   * left out (the line says the same), and `releaseConfirm` is what "Allow the peak" confirms. `null` while it fits.
+   */
+  doesNotFit: DoesNotFitLine | null;
   severity: Severity | null;
   chart: ChartSeries;
   bands: PlanBands;
   /** This browser's chart axis preference, as asked for; `chart.time` says what is drawn. */
   chartAxis: ChartAxisMode;
+  /** The sun the price chart draws (measured before now, forecast after) on its own scale; `null` when off or none. */
+  sun: SunSeries | null;
+  /** Whether the site has a sun to draw, so Display offers the choice. */
+  sunOffered: boolean;
+  /** This browser's choice to draw it (on unless turned off). */
+  sunOn: boolean;
   /** This browser's price unit preference, as asked for; `format` shows the minor unit when the market lacks a name. */
   priceUnit: PriceUnit;
   /**
@@ -366,15 +420,17 @@ export interface PriceEntryFacts {
 
 export function priceEntryFor(dashboard: Dashboard): PriceEntryFacts | null {
   const block = dashboard.price_source;
-  if (block === null) {
-    return null;
-  }
+  return block === null ? null : priceEntryFacts(block, dashboard.chargers.length);
+}
+
+/** One `price_source` block's facts, `chargerTotal` being how many chargers there are (at least those using it). */
+export function priceEntryFacts(block: PriceSourceBlock, chargers: number): PriceEntryFacts {
   const duplicate = block.duplicate;
   return {
     entryId: block.entry_id,
     title: block.title,
     chargerCount: block.charger_count,
-    chargerTotal: Math.max(dashboard.chargers.length, block.charger_count),
+    chargerTotal: Math.max(chargers, block.charger_count),
     choices: block.choices.map((choice) => ({ entryId: choice.entry_id, title: choice.title })),
     writable: block.writable,
     duplicate:
@@ -742,13 +798,20 @@ export function activeControlReasonText(
 export interface CurrentRangeFacts {
   minA: number;
   maxA: number;
+  /** A charger given a power (a DC charger): the kW one ampere per phase is written as, so the card shows kW. */
+  kwPerA?: number;
 }
 
 export const DEFAULT_CURRENT_RANGE: CurrentRangeFacts = { minA: 6, maxA: 32 };
 
 export function currentRangeFor(dashboard: Dashboard): CurrentRangeFacts {
   const range = dashboard.current_range;
-  return range === null ? DEFAULT_CURRENT_RANGE : { minA: range.min_a, maxA: range.max_a };
+  if (range === null) {
+    return DEFAULT_CURRENT_RANGE;
+  }
+  return range.kw_per_a === undefined
+    ? { minA: range.min_a, maxA: range.max_a }
+    : { minA: range.min_a, maxA: range.max_a, kwPerA: range.kw_per_a };
 }
 
 export function socFor(dashboard: Dashboard): Soc | null {
@@ -810,7 +873,7 @@ export function siteFactsFor(site: Site | null, language: Language): SiteFacts |
   return {
     name: site.name,
     chargerCount: count,
-    appliesToText: translate(language, key, { count: String(count) }),
+    appliesToText: translate(language, key, { count: String(count), countWord: numberWord(language, count) }),
     solarPriority: site.solar_priority,
     solarForecastChoices: site.solar_forecast.choices.map((choice) => ({
       id: choice.id,
@@ -898,6 +961,8 @@ export interface BuildInput {
   chartAxis?: ChartAxisMode;
   /** This browser's price unit preference; the market's minor unit when omitted. */
   priceUnit?: PriceUnit;
+  /** This browser's choice to draw the sun in the price chart; on when omitted. */
+  chartSun?: boolean;
   /** Home Assistant's own words for the entities status lines name (`entity-words.ts`); raw values when omitted. */
   entityWords?: EntityWords;
 }
@@ -914,13 +979,16 @@ export function buildModel(input: BuildInput): CardModel {
     priceUnit: input.priceUnit ?? DEFAULT_PRICE_UNIT,
     countries: market?.countries ?? [],
     ...(input.entityWords === undefined ? {} : { entityWords: input.entityWords }),
+    ...(dashboard.current_range?.kw_per_a === undefined ? {} : { kwPerA: dashboard.current_range.kw_per_a }),
   };
   const rows = dashboard.prices.intervals;
   const chartAxis = input.chartAxis ?? DEFAULT_CHART_AXIS;
   const chart = chartSeries(rows, format.timeZone, input.nowMs, chartAxis);
   const bands = plannedBands(rows, chart.days, format.timeZone, pendingProposalOf(dashboard, input.nowMs), chart.time);
   const chargerName = dashboard.charger.charger_name ?? dashboard.charger.charger_id;
-  const status = statusForCharger(dashboard.status, chargerName);
+  const fullStatus = statusForCharger(dashboard.status, chargerName);
+  const doesNotFit = doesNotFitLine(dashboard, format);
+  const status = doesNotFit === null ? fullStatus : withoutLines(fullStatus, DOES_NOT_FIT_SAYS);
   const issues = issuesOf(status, language, input.entityWords, format, input.nowMs);
   const zone = hasZone(format);
   // A fact nobody has is omitted from the plot, never shown as "unknown": this returns `null` rather than
@@ -952,6 +1020,7 @@ export function buildModel(input: BuildInput): CardModel {
     chargerName,
     dashboardSettings: dashboard.settings,
     today: zone ? localDayKey(input.nowMs, format.timeZone) : null,
+    calendarDeparture: zone ? calendarDepartureOf(dashboard, format.timeZone) : null,
     dashboardFiscal: dashboard.fiscal,
     status: statusText(status, format, input.nowMs, dashboard.planning?.publication_at ?? null),
     statusCodes: statusLineCodes(status),
@@ -959,11 +1028,21 @@ export function buildModel(input: BuildInput): CardModel {
     statusNeedsSiteSettings: statusNeedsSiteSettings(status),
     chargeBar: chargeBarFor(dashboard.progress, format, input.nowMs),
     issues,
-    releaseConfirm: releaseConfirmText(status, format, input.nowMs),
+    releaseConfirm: releaseConfirm(
+      doesNotFit === null ? status : fullStatus,
+      format,
+      input.nowMs,
+      dashboard.grid_tariff?.demand ?? null,
+      doesNotFit !== null,
+    ),
+    doesNotFit,
     severity: status === null || status.tone === "normal" || issues.length === 0 ? null : status.tone,
     chart,
     bands,
     chartAxis,
+    sun: input.chartSun === false ? null : sunSeries(dashboard.sun, chart),
+    sunOffered: dashboard.sun !== null,
+    sunOn: input.chartSun !== false,
     priceUnit: format.priceUnit ?? DEFAULT_PRICE_UNIT,
     summary: {
       max: price(extremes.max),
@@ -1013,4 +1092,19 @@ export function buildModel(input: BuildInput): CardModel {
     setup: setupRowsOf(dashboard.setup),
     technicalCodes,
   };
+}
+
+/** The departure the charger's calendar made the plan's, in the market's zone, or `null`. */
+export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): { date: string; time: string } | null {
+  const block = dashboard.departure_calendar;
+  if (block === null || block.state !== "used" || block.departure === null || dashboard.settings?.departure_enabled !== true) {
+    return null;
+  }
+  const instant = Date.parse(block.departure);
+  if (!Number.isFinite(instant)) {
+    return null;
+  }
+  const minutes = Math.floor(msOfDay(instant, timeZone) / 60_000);
+  const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  return { date: localDayKey(instant, timeZone), time };
 }

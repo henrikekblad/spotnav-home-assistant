@@ -27,9 +27,11 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
+from ..execution.catch_up import CatchUp
 from ..execution.power_energy import configured_register_entity
 from ..notifications.settings import NotificationSettings, NotificationSettingsError
-from .planner import high_load_window_problem, HighLoadWindow
+from .planner import high_load_window_problem, HighLoadWindow, MAX_PERIODS, MIN_PERIODS
+from ..pricing.tariff_schedule import TariffSchedule, TariffScheduleError
 from ..runtime import domain_data
 from ..vehicles.camera_settings import CameraSettings, CameraSettingsError
 
@@ -83,9 +85,7 @@ DEFAULT_REQUESTED_KWH: Final = 20.0
 DEFAULT_CONSUMPTION_KWH_PER_10KM: Final = 2.0
 #: Automatic charge periods (`planning/planner.py` `AUTO_PERIODS`): no cap, a start cost per period instead.
 DEFAULT_MAX_PERIODS: Final = None
-#: The numbers a person may set in place of automatic periods.
-MIN_PERIODS: Final = 1
-MAX_PERIODS: Final = 8
+#: The numbers a person may set in place of automatic periods (`MIN_PERIODS` and `MAX_PERIODS`, from the planner).
 DEFAULT_DEPARTURE: Final = time(8, 0)
 
 #: How a charger with more than one vehicle finds out which one is plugged in (`vehicles/identification.py`):
@@ -95,7 +95,7 @@ IDENTIFY_ASK: Final = "ask"
 IDENTIFY_OFF: Final = "off"
 IDENTIFY_MODES: Final = (IDENTIFY_AUTOMATIC, IDENTIFY_ASK, IDENTIFY_OFF)
 #: What the site's import target does when this plan cannot be ready by its departure under it
-#: (`site/site_capacity_controller.py`): `ask` (hold, and offer "Release the import target for this charge" once), `release` (the departure wins
+#: (`site/site_capacity_controller/`): `ask` (hold, and offer "Release the import target for this charge" once), `release` (the departure wins
 #: by itself) or `hold` (the target holds, and the status says what is missing).
 IF_NOT_READY_ASK: Final = "ask"
 IF_NOT_READY_RELEASE: Final = "release"
@@ -260,13 +260,15 @@ class FiscalOverride:
     enabled: bool = False
     value: float | None = None
 
-    def validated(self, what: str) -> FiscalOverride:
+    def validated(self, what: str, *, signed: bool = False) -> FiscalOverride:
+        """The same component with a usable figure, or a refusal. Only a `signed` one (what a sold kWh earns beyond
+        spot, which may be a deduction) takes a negative figure."""
         if not isinstance(self.enabled, bool):
             _refuse("invalid_fiscal", f"{what}.enabled must be a boolean")
         if self.value is None:
             return self
         number = _finite(self.value, "invalid_fiscal", f"{what}.value")
-        if number < 0:
+        if number < 0 and not signed:
             _refuse("invalid_fiscal", f"{what}.value must not be negative")
         return FiscalOverride(enabled=self.enabled, value=number)
 
@@ -274,7 +276,7 @@ class FiscalOverride:
         return {"enabled": self.enabled, "value": self.value}
 
     @classmethod
-    def from_stored(cls, raw: Any, what: str) -> FiscalOverride:
+    def from_stored(cls, raw: Any, what: str, *, signed: bool = False) -> FiscalOverride:
         """This component as stored, or a refusal, never a coerced boolean.
 
         `bool("false")` is `True`, and "on" makes a fee part of a price somebody is charged.
@@ -283,11 +285,22 @@ class FiscalOverride:
         enabled = stored["enabled"]
         if not isinstance(enabled, bool):
             _refuse("invalid_fiscal", f"{what}.enabled must be a stored boolean")
-        return cls(enabled=enabled, value=stored["value"]).validated(what)
+        return cls(enabled=enabled, value=stored["value"]).validated(what, signed=signed)
 
 
 #: An electricity price entry's grid tariff keys beside its three fees (`pricing/price_source.py`).
 GRID_TARIFF_FEES: Final = ("transfer_percent", "transfer_high")
+#: The supplier's markup on each bought kWh (the area's minor unit per kWh, before VAT), stored beside the grid tariff.
+SUPPLIER_MARKUP: Final = "supplier_markup"
+#: What a sold kWh earns beyond the spot price (the area's minor unit per kWh, as paid out: no VAT, may be negative).
+SELL_ADJUSTMENT: Final = "sell_adjustment"
+#: A fixed price for each sold kWh (a feed-in tariff; the area's minor unit per kWh, as paid out: no VAT), in place of
+#: the spot price and `sell_adjustment`.
+SELL_FIXED: Final = "sell_fixed"
+#: The two supplier figures, in the order they are stored and sent.
+SUPPLIER_FEES: Final = (SUPPLIER_MARKUP, SELL_ADJUSTMENT)
+#: The grid fee by time band (`pricing/tariff_schedule.py`), a list of bands beside the grid tariff; `null` for none.
+FEE_BANDS: Final = "fee_bands"
 HIGH_LOAD_WINDOW: Final = "high_load_window"
 HIGH_LOAD_WINDOW_KEYS: Final = ("days", "from_month", "to_month", "from_hour", "to_hour")
 
@@ -316,6 +329,16 @@ MAX_DEMAND_COMPONENTS: Final = 3
 DEMAND_TOP_N: Final = (1, 3, 5)
 DEMAND_COMPONENT_KEYS: Final = frozenset({"window", "top_n", "price_per_kw"})
 DEMAND_PRICE_KEYS: Final = frozenset({"winter", "summer"})
+#: A component's optional `peak` (`DemandComponent.period_min` and its billing rules), written only when it differs
+#: from the hourly peak billed as measured: a component without it reads exactly as before.
+DEMAND_PEAK: Final = "peak"
+DEMAND_PEAK_KEYS: Final = frozenset({"period_min", "min_kw", "step_kw", "step_factor"})
+#: The periods a peak may be measured over (minutes): the clock hour, or the quarter hour (Austria from 2027/2028).
+PEAK_PERIODS: Final = (60, 15)
+#: The highest minimum or step accepted (kW), as the power level's.
+MAX_PEAK_KW: Final = 1000.0
+#: The highest step factor accepted (the price above the step is at most this many times the price below it).
+MAX_STEP_FACTOR: Final = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,12 +349,55 @@ class DemandComponent:
 
     `price_winter`/`price_summer` are what the grid operator charges per kW of that mean, in the area's major unit
     (winter is November to March). Either may be unknown (`None`): nothing prices with them yet, they are shown.
+
+    The peak's rules, part of the grid company's tariff (data, no setting of their own; the `peak` key):
+    `period_min` is the period a peak is measured over, the clock hour (60) or the quarter hour (15: each hour's
+    highest quarter-hour mean, `demand_charge.HourMean.quarter_kw`); `min_kw` the least billed (an Austrian bill is
+    at least 2 kW); `step_kw` where the price rises to `step_factor` times itself for the part above (Austria: 1.5
+    above 10 kW; `None` for no step). An Austrian part, once its network area's price splits at 10 kW (by 30 June 2028
+    at the latest), is `top_n` 1 (the month's single highest quarter hour), no window, a quarter-hour period,
+    `min_kw` 2, `step_kw` 10, `step_factor` 1.5; before that (from 1 January 2027) one uniform price, no minimum and
+    no step (`planning/demand_presets.py`). The factor 1.5 is E-Control's draft tariff regulation (SNE-T-V 2027,
+    every network area's two prices); the principles regulation (BGBl. II Nr. 299/2026 §6(2)) sets two prices but no
+    factor, and press reports of a doubled price (2) do not match the draft. Checked 2026-11-28; recheck once the
+    tariff regulation is final.
     """
 
     top_n: int = 1
     window: HighLoadWindow | None = None
     price_winter: float | None = None
     price_summer: float | None = None
+    period_min: int = 60
+    min_kw: float = 0.0
+    step_kw: float | None = None
+    step_factor: float = 1.0
+
+    @property
+    def quarter(self) -> bool:
+        """Whether the peak is a quarter hour's mean."""
+        return self.period_min == 15
+
+    @property
+    def plain_peak(self) -> bool:
+        """The hourly peak billed as measured: no `peak` key is written."""
+        return self.period_min == 60 and self.min_kw == 0 and self.step_kw is None and self.step_factor == 1.0
+
+    def billed(self, peak_kw: float, price: float) -> float:
+        """What a billed peak (the mean of the top N) of `peak_kw` costs at `price` per kW: never below `min_kw`, the
+        part above `step_kw` at `step_factor` times the price."""
+        kw = max(peak_kw, self.min_kw)
+        if self.step_kw is None or kw <= self.step_kw:
+            return price * kw
+        return price * (self.step_kw + self.step_factor * (kw - self.step_kw))
+
+    def price_factor_at(self, peak_kw: float) -> float:
+        """What a kW more of the billed peak costs at `peak_kw`, as a share of the price: 0 below `min_kw` (already
+        billed), `step_factor` at or above `step_kw`, else 1."""
+        if peak_kw < self.min_kw:
+            return 0.0
+        if self.step_kw is not None and peak_kw >= self.step_kw:
+            return self.step_factor
+        return 1.0
 
     def validated(self, what: str = "demand component") -> DemandComponent:
         if isinstance(self.top_n, bool) or self.top_n not in DEMAND_TOP_N:
@@ -348,29 +414,139 @@ class DemandComponent:
             if number < 0:
                 _refuse("invalid_fiscal", f"{what}.price_per_kw.{season} must not be negative")
             prices.append(number)
-        return DemandComponent(top_n=self.top_n, window=window, price_winter=prices[0], price_summer=prices[1])
+        if isinstance(self.period_min, bool) or self.period_min not in PEAK_PERIODS:
+            _refuse("invalid_fiscal", f"{what}.peak.period_min must be one of {list(PEAK_PERIODS)}")
+        min_kw = _finite(self.min_kw, "invalid_fiscal", f"{what}.peak.min_kw")
+        if not 0 <= min_kw <= MAX_PEAK_KW:
+            _refuse("invalid_fiscal", f"{what}.peak.min_kw must be at least 0 and at most {MAX_PEAK_KW:g}")
+        step_kw = None
+        if self.step_kw is not None:
+            step_kw = _finite(self.step_kw, "invalid_fiscal", f"{what}.peak.step_kw")
+            if not 0 < step_kw <= MAX_PEAK_KW:
+                _refuse("invalid_fiscal", f"{what}.peak.step_kw must be above 0 and at most {MAX_PEAK_KW:g}")
+        factor = _finite(self.step_factor, "invalid_fiscal", f"{what}.peak.step_factor")
+        if not 1 <= factor <= MAX_STEP_FACTOR:
+            _refuse("invalid_fiscal", f"{what}.peak.step_factor must be at least 1 and at most {MAX_STEP_FACTOR:g}")
+        return DemandComponent(
+            top_n=self.top_n,
+            window=window,
+            price_winter=prices[0],
+            price_summer=prices[1],
+            period_min=self.period_min,
+            min_kw=min_kw,
+            step_kw=step_kw,
+            step_factor=factor,
+        )
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        found: dict[str, Any] = {
             "window": None if self.window is None else high_load_window_dict(self.window),
             "top_n": self.top_n,
             "price_per_kw": {"winter": self.price_winter, "summer": self.price_summer},
         }
+        if not self.plain_peak:
+            found[DEMAND_PEAK] = {
+                "period_min": self.period_min,
+                "min_kw": self.min_kw,
+                "step_kw": self.step_kw,
+                "step_factor": self.step_factor,
+            }
+        return found
 
     @classmethod
     def from_dict(cls, raw: Any, what: str = "demand component") -> DemandComponent:
         """A stored or sent component, exactly its keys, or `invalid_fiscal`. Never coerced."""
-        if not isinstance(raw, dict) or set(raw) != DEMAND_COMPONENT_KEYS:
-            _refuse("invalid_fiscal", f"{what} must carry exactly {sorted(DEMAND_COMPONENT_KEYS)}")
+        if not isinstance(raw, dict) or set(raw) not in (DEMAND_COMPONENT_KEYS, DEMAND_COMPONENT_KEYS | {DEMAND_PEAK}):
+            _refuse(
+                "invalid_fiscal",
+                f"{what} must carry exactly {sorted(DEMAND_COMPONENT_KEYS)}, and optionally {DEMAND_PEAK!r}",
+            )
         prices = raw["price_per_kw"]
         if not isinstance(prices, dict) or set(prices) != DEMAND_PRICE_KEYS:
             _refuse("invalid_fiscal", f"{what}.price_per_kw must carry exactly {sorted(DEMAND_PRICE_KEYS)}")
         window = None if raw["window"] is None else high_load_window_from(raw["window"], f"{what}.window")
+        peak = raw.get(DEMAND_PEAK, {"period_min": 60, "min_kw": 0.0, "step_kw": None, "step_factor": 1.0})
+        if not isinstance(peak, dict) or set(peak) != DEMAND_PEAK_KEYS:
+            _refuse("invalid_fiscal", f"{what}.{DEMAND_PEAK} must carry exactly {sorted(DEMAND_PEAK_KEYS)}")
         return cls(
             top_n=raw["top_n"],
             window=window,
             price_winter=prices["winter"],
             price_summer=prices["summer"],
+            period_min=peak["period_min"],
+            min_kw=peak["min_kw"],
+            step_kw=peak["step_kw"],
+            step_factor=peak["step_factor"],
+        ).validated(what)
+
+
+#: An electricity price entry's power level (`PowerLevel`), beside its demand-charge components; absent or `null` for
+#: none. A key of its own, not a component: a release before it reads the components exactly and would drop them all.
+POWER_LEVEL: Final = "power_level"
+POWER_LEVEL_KEYS: Final = frozenset({"level_kw", "window", "outside"})
+#: The highest power level accepted (kW): far above any household's, a typing slip refused.
+MAX_POWER_LEVEL_KW: Final = 1000.0
+
+
+@dataclass(frozen=True, slots=True)
+class PowerLevel:
+    """A power level (Göteborg Energi's tidsindelad tariff: 6, 10, 14 … kW): the hourly mean of net import the
+    customer chose not to exceed in its hours, which it may exceed `planning/demand_cost.ALLOWED_EXCEEDANCES` times in
+    a rolling 12 months (one more moves the customer to another tariff). Its hours are all hours (`window` `None`),
+    the hours of `window`, or (`outside`) the hours `window` does not count: the low-price hours outside a
+    demand-charge window. Plans never exceed it, and the import target's hold keeps the hour under it. `period_min`
+    (the optional `period_min` key, written only for 15) is the period it is measured over: the clock hour, or the
+    quarter hour (`DemandComponent.period_min`)."""
+
+    level_kw: float
+    window: HighLoadWindow | None = None
+    outside: bool = False
+    period_min: int = 60
+
+    @property
+    def quarter(self) -> bool:
+        return self.period_min == 15
+
+    def validated(self, what: str = POWER_LEVEL) -> PowerLevel:
+        level = _finite(self.level_kw, "invalid_fiscal", f"{what}.level_kw")
+        if not 0 < level <= MAX_POWER_LEVEL_KW:
+            _refuse("invalid_fiscal", f"{what}.level_kw must be above 0 and at most {MAX_POWER_LEVEL_KW:g}")
+        if not isinstance(self.outside, bool):
+            _refuse("invalid_fiscal", f"{what}.outside must be a boolean")
+        window = self.window
+        if window is not None:
+            window = high_load_window_from(high_load_window_dict(window), f"{what}.window")
+        elif self.outside:
+            _refuse("invalid_fiscal", f"{what}.outside needs a window")
+        if isinstance(self.period_min, bool) or self.period_min not in PEAK_PERIODS:
+            _refuse("invalid_fiscal", f"{what}.period_min must be one of {list(PEAK_PERIODS)}")
+        return PowerLevel(level_kw=level, window=window, outside=self.outside, period_min=self.period_min)
+
+    def counts(self, start: datetime, tz: str) -> bool:
+        """Whether the level holds in the hour starting at `start` on `tz`'s clock (the window with its holidays)."""
+        if self.window is None:
+            return True
+        inside = replace(self.window, tz=tz).window_day(start) is not None
+        return inside != self.outside
+
+    def as_dict(self) -> dict[str, Any]:
+        found: dict[str, Any] = {
+            "level_kw": self.level_kw,
+            "window": None if self.window is None else high_load_window_dict(self.window),
+            "outside": self.outside,
+        }
+        if self.period_min != 60:
+            found["period_min"] = self.period_min
+        return found
+
+    @classmethod
+    def from_dict(cls, raw: Any, what: str = POWER_LEVEL) -> PowerLevel:
+        """A stored or sent power level, exactly its keys, or `invalid_fiscal`. Never coerced."""
+        if not isinstance(raw, dict) or set(raw) not in (POWER_LEVEL_KEYS, POWER_LEVEL_KEYS | {"period_min"}):
+            _refuse("invalid_fiscal", f"{what} must carry exactly {sorted(POWER_LEVEL_KEYS)}, and optionally 'period_min'")
+        window = None if raw["window"] is None else high_load_window_from(raw["window"], f"{what}.window")
+        return cls(
+            level_kw=raw["level_kw"], window=window, outside=raw["outside"], period_min=raw.get("period_min", 60)
         ).validated(what)
 
 
@@ -394,14 +570,28 @@ class GridTariff:
     Each fee is off or on with the person's own figure: no area suggests one, so "on with none" is refused.
     The high-load fee needs a window; the window may stay without it (switched off, kept for next time).
 
+    Beside them, the electricity supplier's two figures, which are no grid fee but belong to the same price entry
+    and are written the same way: `supplier_markup` (on each bought kWh, before VAT) and `sell_adjustment` (what a
+    sold kWh earns beyond spot, as paid out: no VAT, and negative for a deduction). Each is off or on with a figure,
+    and neither is locked where the area's price already includes the grid fee.
+
     `demand` is the demand charge's components (`DemandComponent`, at most `MAX_DEMAND_COMPONENTS`), empty for none.
     They price nothing: the site measures the hours they count (`site/demand_tracker.py`) and shows the peaks.
+    `power_level` is the grid operator's power level (`PowerLevel`), `None` for none: a hard cap in its hours.
+    `fee_bands` is the grid fee by time band (`TariffSchedule`, stored without zone or holidays), `None` for none: in
+    a band its fee replaces the grid fee (and the high-load one). `sell_fixed` is a fixed price for each sold kWh (a
+    feed-in tariff), off or on with a figure: on, a sold kWh earns it in place of spot plus `sell_adjustment`.
     """
 
     transfer_percent: FiscalOverride = FiscalOverride()
     transfer_high: FiscalOverride = FiscalOverride()
     high_load_window: HighLoadWindow | None = None
     demand: tuple[DemandComponent, ...] = ()
+    supplier_markup: FiscalOverride = FiscalOverride()
+    sell_adjustment: FiscalOverride = FiscalOverride()
+    power_level: PowerLevel | None = None
+    fee_bands: TariffSchedule | None = None
+    sell_fixed: FiscalOverride = FiscalOverride()
 
     @property
     def empty(self) -> bool:
@@ -411,7 +601,16 @@ class GridTariff:
     def validated(self) -> GridTariff:
         percent = self.transfer_percent.validated("transfer_percent")
         high = self.transfer_high.validated("transfer_high")
-        for name, fee in (("transfer_percent", percent), ("transfer_high", high)):
+        markup = self.supplier_markup.validated(SUPPLIER_MARKUP)
+        sell = self.sell_adjustment.validated(SELL_ADJUSTMENT, signed=True)
+        fixed = self.sell_fixed.validated(SELL_FIXED)
+        for name, fee in (
+            ("transfer_percent", percent),
+            ("transfer_high", high),
+            (SUPPLIER_MARKUP, markup),
+            (SELL_ADJUSTMENT, sell),
+            (SELL_FIXED, fixed),
+        ):
             if fee.enabled and fee.value is None:
                 _refuse("invalid_fiscal", f"{name} is on but has no figure (no area suggests one)")
         window = self.high_load_window
@@ -424,7 +623,17 @@ class GridTariff:
         demand = tuple(
             component.validated(f"{DEMAND_COMPONENTS}[{index}]") for index, component in enumerate(self.demand)
         )
-        return GridTariff(transfer_percent=percent, transfer_high=high, high_load_window=window, demand=demand)
+        return GridTariff(
+            transfer_percent=percent,
+            transfer_high=high,
+            high_load_window=window,
+            demand=demand,
+            supplier_markup=markup,
+            sell_adjustment=sell,
+            power_level=None if self.power_level is None else self.power_level.validated(),
+            fee_bands=fee_bands_validated(self.fee_bands),
+            sell_fixed=fixed,
+        )
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -432,6 +641,11 @@ class GridTariff:
             "transfer_high": self.transfer_high.as_dict(),
             HIGH_LOAD_WINDOW: None if self.high_load_window is None else high_load_window_dict(self.high_load_window),
             DEMAND_COMPONENTS: [component.as_dict() for component in self.demand],
+            SUPPLIER_MARKUP: self.supplier_markup.as_dict(),
+            SELL_ADJUSTMENT: self.sell_adjustment.as_dict(),
+            POWER_LEVEL: None if self.power_level is None else self.power_level.as_dict(),
+            FEE_BANDS: None if self.fee_bands is None else self.fee_bands.as_list(),
+            SELL_FIXED: self.sell_fixed.as_dict(),
         }
 
     @classmethod
@@ -442,6 +656,16 @@ class GridTariff:
             raw = data.get(name)
             try:
                 fees[name] = FiscalOverride() if raw is None else FiscalOverride.from_stored(raw, name)
+            except AutoSettingsError:
+                fees[name] = FiscalOverride()
+        for name in SUPPLIER_FEES:
+            raw = data.get(name)
+            try:
+                fees[name] = (
+                    FiscalOverride()
+                    if raw is None
+                    else FiscalOverride.from_stored(raw, name, signed=name == SELL_ADJUSTMENT)
+                )
             except AutoSettingsError:
                 fees[name] = FiscalOverride()
         window: HighLoadWindow | None = None
@@ -456,7 +680,55 @@ class GridTariff:
                 demand = demand_components_from(data.get(DEMAND_COMPONENTS))
             except AutoSettingsError:
                 demand = ()
-        return cls(fees["transfer_percent"], fees["transfer_high"], window, demand)
+        level: PowerLevel | None = None
+        if data.get(POWER_LEVEL) is not None:
+            try:
+                level = PowerLevel.from_dict(data.get(POWER_LEVEL))
+            except AutoSettingsError:
+                level = None
+        bands: TariffSchedule | None = None
+        if data.get(FEE_BANDS) is not None:
+            try:
+                bands = fee_bands_from(data.get(FEE_BANDS))
+            except AutoSettingsError:
+                bands = None
+        try:
+            fixed = FiscalOverride() if data.get(SELL_FIXED) is None else FiscalOverride.from_stored(
+                data.get(SELL_FIXED), SELL_FIXED
+            )
+        except AutoSettingsError:
+            fixed = FiscalOverride()
+        return cls(
+            fees["transfer_percent"],
+            fees["transfer_high"],
+            window,
+            demand,
+            supplier_markup=fees[SUPPLIER_MARKUP],
+            sell_adjustment=fees[SELL_ADJUSTMENT],
+            power_level=level,
+            fee_bands=bands,
+            sell_fixed=fixed,
+        )
+
+
+def fee_bands_from(raw: Any) -> TariffSchedule:
+    """A stored or sent list of fee bands (`pricing/tariff_schedule.py`), or `invalid_fiscal`. Never coerced."""
+    try:
+        return TariffSchedule.from_list(raw)
+    except TariffScheduleError as err:
+        _refuse("invalid_fiscal", str(err))
+        raise  # unreachable: _refuse raises
+
+
+def fee_bands_validated(bands: TariffSchedule | None) -> TariffSchedule | None:
+    """[bands] validated (without a zone: a stored schedule has none), or `invalid_fiscal`."""
+    if bands is None:
+        return None
+    try:
+        return bands.validated()
+    except TariffScheduleError as err:
+        _refuse("invalid_fiscal", str(err))
+        raise  # unreachable: _refuse raises
 
 
 @dataclass(frozen=True, slots=True)
@@ -671,6 +943,17 @@ def _stored_instant(value: Any, what: str) -> datetime | None:
     return parsed
 
 
+def is_calendar_entity(value: Any) -> bool:
+    """Whether `value` is shaped as a calendar entity id (`calendar.<object id>`); whether it exists is not asked."""
+    return (
+        isinstance(value, str)
+        and value.startswith("calendar.")
+        and len(value) > len("calendar.")
+        and value == value.strip()
+        and " " not in value
+    )
+
+
 #: Every day of the week, as ISO weekday numbers (Monday is 1, Sunday is 7): the daily departure's default.
 ALL_WEEKDAYS: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
 
@@ -680,15 +963,14 @@ class AutoSettings:
     """One charger's Auto settings, as stored. Frozen, so a revision is a new value.
 
     Fields that could steer a charge have no default unless it cannot be unsafe: energy,
-    period cap and departure do; current, area, vehicle and fiscal figures do not. `phases` is what an
-    older release stored: it is migrated away (`planning/phases.py`) and never read, only carried so
-    that an older client's full replacement is still accepted.
+    period cap and departure do; current, area, vehicle and fiscal figures do not. The `phases` a release
+    before 1.5 stored is not a setting: the store reads it once for its migration (`legacy_phases`,
+    `planning/phases.py`) and keeps it nowhere here.
     """
 
     revision: int = 0
     area_id: str | None = None
     overrides: tuple[AreaAutoSettings, ...] = ()
-    phases: int | None = None
     amps: int | None = None
     requested_kwh: float = DEFAULT_REQUESTED_KWH
     #: "Fill": a manual need that is the battery's room (to the car's own limit) at each calculation, so it
@@ -707,6 +989,12 @@ class AutoSettings:
     #: day there is no departure and the plan runs to the next day in the set. A `departure_date` the person
     #: chose overrides it. Everything is the default, every day.
     departure_weekdays: tuple[int, ...] = ALL_WEEKDAYS
+    #: A Home Assistant calendar (`calendar.*`) whose events are departures (`planning/calendar_departure.py`): an
+    #: day's first event replaces the daily departure on its day, and a target in its text is the plan's for it. `None`: none.
+    departure_calendar: str | None = None
+    #: The calendar alone decides (`calendar_departure.calendar_only`): a day without an event has no departure, and
+    #: the daily departure is used only while the calendar cannot be read. A chosen date still wins.
+    departure_calendar_only: bool = False
     #: Suspends automatic execution; a paused charger keeps calculating. Whether it is
     #: still in force is answered by `pause.is_active_at(now)`.
     pause: PauseIntent = field(default_factory=PauseIntent)
@@ -729,8 +1017,7 @@ class AutoSettings:
     users_change_plan: bool = False
     #: If the car cannot be ready by the departure under the site's import target (`IF_NOT_READY_CHOICES`).
     if_not_ready: str = IF_NOT_READY_ASK
-    #: Fields a later release stored that this one does not know (3.0's `departure_calendar` and
-    #: `departure_calendar_only`, and any other), as they were: not used here, but written back so a save in this
+    #: Fields a later release stored that this one does not know, as they were: not used here, but written back so a save in this
     #: release does not lose them. Not part of equality or the repr.
     _later_release: tuple[tuple[str, Any], ...] = field(default=(), compare=False, repr=False)
 
@@ -786,8 +1073,6 @@ class AutoSettings:
             _refuse("invalid_strategy", f"{self.strategy!r} is not a strategy this release can store")
         if self.area_id is not None and (not isinstance(self.area_id, str) or not self.area_id):
             _refuse("invalid_area", "area_id must be a non-empty string or absent")
-        if self.phases is not None and self.phases not in (1, 3):
-            _refuse("invalid_phases", "phases must be 1 or 3 when it is set")
         if self.amps is not None:
             if isinstance(self.amps, bool) or not isinstance(self.amps, int) or not 1 <= self.amps <= 80:
                 _refuse("invalid_amps", "amps must be a whole number of amperes when it is set")
@@ -819,6 +1104,10 @@ class AutoSettings:
             or len(set(self.departure_weekdays)) != len(self.departure_weekdays)
         ):
             _refuse("invalid_departure", "departure_weekdays must be one or more different weekdays, 1 (Monday) to 7 (Sunday)")
+        if self.departure_calendar is not None and not is_calendar_entity(self.departure_calendar):
+            _refuse("invalid_departure", "departure_calendar must be a calendar entity id or absent")
+        if not isinstance(self.departure_calendar_only, bool):
+            _refuse("invalid_departure", "departure_calendar_only must be a boolean")
         if not isinstance(self.execution_paused, bool):
             _refuse("invalid_pause", "execution_paused must be a boolean")
         seen: set[str] = set()
@@ -881,7 +1170,6 @@ class AutoSettings:
             "revision": self.revision,
             "area_id": self.area_id,
             "overrides": [item.as_dict() for item in self.overrides],
-            "phases": self.phases,
             "amps": self.amps,
             "requested_kwh": self.requested_kwh,
             # Not `max_periods`: a record that has that key is from before automatic periods (`from_stored`).
@@ -900,6 +1188,12 @@ class AutoSettings:
         if self.departure_weekdays != ALL_WEEKDAYS:
             # Additive too: written only when some weekday is left out.
             stored["departure_weekdays"] = list(self.departure_weekdays)
+        if self.departure_calendar is not None:
+            # Additive: written only once chosen.
+            stored["departure_calendar"] = self.departure_calendar
+        if self.departure_calendar_only:
+            # Additive too: written only when set.
+            stored["departure_calendar_only"] = True
         if not self.notifications.is_default:
             # Additive as well: written only once a person chose something.
             stored["notifications"] = self.notifications.as_stored()
@@ -929,7 +1223,7 @@ class AutoSettings:
     def from_stored(cls, raw: Any) -> AutoSettings:
         """A stored record, or a refusal; the caller logs it once and uses the defaults.
 
-        A field this release does not know is a later release's (3.0's departure calendar): it plays no part
+        A field this release does not know is a later release's: it plays no part
         here and is kept as it was (`_later_release`), so going back to this release, and forward again, keeps it.
         """
         # `periods` (this release) or `max_periods` (before automatic periods, migrated below).
@@ -938,6 +1232,10 @@ class AutoSettings:
             {
                 "departure_date", "departure_weekdays", "notifications", "fill_to_limit", "vehicle_ids",
                 "identify_mode", "identify_camera", "periods", "max_periods", "users_change_plan", "if_not_ready",
+                "departure_calendar", "departure_calendar_only",
+                # A release before 1.5 stored the phases here; read by the store for its migration alone
+                # (`AutoSettingsStore.legacy_phases`), never by this record.
+                "phases",
             }
         )
         stored = _exact_shape(
@@ -989,7 +1287,6 @@ class AutoSettings:
             revision=revision,
             area_id=stored["area_id"],
             overrides=tuple(AreaAutoSettings.from_stored(item) for item in overrides),
-            phases=stored["phases"],
             amps=stored["amps"],
             requested_kwh=stored["requested_kwh"],
             fill_to_limit=stored.get("fill_to_limit", False),
@@ -1000,6 +1297,8 @@ class AutoSettings:
             departure=departure,
             departure_date=departure_date,
             departure_weekdays=tuple(weekdays),
+            departure_calendar=stored.get("departure_calendar"),
+            departure_calendar_only=stored.get("departure_calendar_only", False),
             pause=PauseIntent.from_stored(stored["pause"]),
             driver=stored["driver"],
             target=TargetSocIntent.from_stored(stored["target"]),
@@ -1334,6 +1633,8 @@ class _Entry:
     energy_baseline: EnergyBaseline | None = None
     #: Which settings were filled in by first-run defaults and not yet confirmed by an edit.
     suggested: tuple[str, ...] = ()
+    #: The catch-up after a missed departure, while one runs or ended short (`execution/catch_up.py`).
+    catch_up: CatchUp | None = None
 
 
 class AutoSettingsStore:
@@ -1367,6 +1668,8 @@ class AutoSettingsStore:
         self._unsaved = False
         # When each charger's settings last changed by a write, for what must stay quiet right after one.
         self._written_at: dict[str, datetime] = {}
+        # The `phases` a release before 1.5 stored, per charger, until its migration takes it (`legacy_phases`).
+        self._legacy_phases: dict[str, int] = {}
         # Told of every committed settings change (`add_write_listener`), after the save.
         self._write_listeners: list[Callable[[str, AutoSettings, AutoSettings], None]] = []
 
@@ -1395,8 +1698,8 @@ class AutoSettingsStore:
 
         A missing file, other schema, malformed record, missing field or invalid value each logs one
         warning and leaves that entry at its defaults. A field a later release added to a charger's settings record
-        is kept and written back (`AutoSettings.from_stored`); one beside a charger's four parts is read past and not
-        kept (3.0 writes none).
+        is kept and written back (`AutoSettings.from_stored`); one beside a charger's four parts and its catch-up after a
+        missed departure (`catch_up`, written only while there is one) is read past and not kept.
         """
         async with self._lock:
             if self._loaded:
@@ -1419,8 +1722,8 @@ class AutoSettingsStore:
                 if not isinstance(entry_id, str) or not entry_id:
                     _LOGGER.warning("Ignoring a stored Auto settings record with no entry id")
                     continue
-                # A key beside these four is a later release's: read past (not kept on save; 3.0 writes none), never
-                # a reason to drop the charger's settings when going back to this release.
+                # A key beside these four and `catch_up` is a later release's: read past (not kept on save), never a
+                # reason to drop the charger's settings when going back to this release.
                 if not isinstance(record, dict):
                     _LOGGER.warning("Ignoring a malformed stored Auto settings record")
                     continue
@@ -1429,6 +1732,9 @@ class AutoSettingsStore:
                 except AutoSettingsError as err:
                     _LOGGER.warning("Ignoring stored Auto settings for one charger: %s", err.code)
                     continue
+                legacy = record["settings"].get("phases")
+                if legacy in (1, 3) and not isinstance(legacy, bool):
+                    self._legacy_phases[entry_id] = legacy
                 proposal = None
                 if record.get("proposal") is not None:
                     try:
@@ -1454,11 +1760,17 @@ class AutoSettingsStore:
                 ):
                     # `phases` is no longer a first-run suggestion (the charger's wiring says it).
                     suggested = tuple(item for item in stored_suggested if item != "phases")
+                catch_up = None
+                if record.get("catch_up") is not None:
+                    catch_up = CatchUp.from_stored(record["catch_up"])
+                    if catch_up is None:
+                        _LOGGER.warning("Ignoring a stored catch-up after a missed departure")
                 self._entries[entry_id] = _Entry(
                     settings=settings,
                     proposal=proposal,
                     energy_baseline=energy_baseline,
                     suggested=suggested,
+                    catch_up=catch_up,
                 )
 
     def settings(self, entry_id: str) -> AutoSettings:
@@ -1476,6 +1788,11 @@ class AutoSettingsStore:
     def energy_baseline(self, entry_id: str) -> EnergyBaseline | None:
         entry = self._entries.get(entry_id)
         return None if entry is None else entry.energy_baseline
+
+    def catch_up(self, entry_id: str) -> CatchUp | None:
+        """The catch-up after a missed departure saved for this charger (`execution/catch_up.py`), or `None`."""
+        entry = self._entries.get(entry_id)
+        return None if entry is None else entry.catch_up
 
     def suggested(self, entry_id: str) -> tuple[str, ...]:
         """Settings filled in by first-run defaults that no edit has confirmed yet."""
@@ -1500,6 +1817,8 @@ class AutoSettingsStore:
         energy_baseline: EnergyBaseline | None = None,
         clear_energy_baseline: bool = False,
         confirm: bool = False,
+        catch_up: CatchUp | None = None,
+        clear_catch_up: bool = False,
     ) -> AutoSettings:
         """The one way settings change: validate, bump the revision, save, return.
 
@@ -1527,6 +1846,7 @@ class AutoSettingsStore:
                 settings=updated,
                 proposal=None if existing is None else existing.proposal,
                 energy_baseline=None if existing is None else existing.energy_baseline,
+                catch_up=None if existing is None else existing.catch_up,
                 suggested=(
                     ()
                     if existing is None or (confirm and mutate is not None)
@@ -1541,6 +1861,10 @@ class AutoSettingsStore:
                 entry.energy_baseline = None
             elif energy_baseline is not None:
                 entry.energy_baseline = energy_baseline
+            if clear_catch_up:
+                entry.catch_up = None
+            elif catch_up is not None:
+                entry.catch_up = catch_up
             await self._async_commit(entry_id, entry)
         if mutate is not None:
             for listener in list(self._write_listeners):
@@ -1567,28 +1891,34 @@ class AutoSettingsStore:
                 settings=seeded,
                 proposal=None if existing is None else existing.proposal,
                 energy_baseline=None if existing is None else existing.energy_baseline,
+                catch_up=None if existing is None else existing.catch_up,
                 suggested=tuple(suggested),
             )
             await self._async_commit(entry_id, entry)
             return True
 
+    def legacy_phases(self, entry_id: str) -> int | None:
+        """The `phases` (1 or 3) a release before 1.5 stored for this charger, until its migration takes it
+        (`planning/phases.async_migrate_settings_phases`), else `None`."""
+        return self._legacy_phases.get(entry_id)
+
     async def async_clear_legacy_phases(self, entry_id: str) -> bool:
-        """Forget the `phases` an older release stored (its meaning moved to the vehicle and the charger).
+        """Forget the `phases` a release before 1.5 stored (its meaning moved to the vehicle and the charger), and
+        write the file without it.
 
         Not a settings edit: the revision stays, so an installed plan and its identity stand. Returns
         whether there was a value to clear.
         """
         async with self._lock:
             existing = self._entries.get(entry_id)
-            if existing is None or existing.settings.phases is None:
+            if existing is None or entry_id not in self._legacy_phases:
                 return False
-            entry = _Entry(
-                settings=replace(existing.settings, phases=None),
-                proposal=existing.proposal,
-                energy_baseline=existing.energy_baseline,
-                suggested=tuple(item for item in existing.suggested if item != "phases"),
-            )
-            await self._async_commit(entry_id, entry)
+            legacy = self._legacy_phases.pop(entry_id)
+            try:
+                await self._async_commit(entry_id, existing)
+            except BaseException:
+                self._legacy_phases[entry_id] = legacy
+                raise
             return True
 
     async def async_suggest_area(self, entry_id: str, area_id: str) -> bool:
@@ -1608,6 +1938,7 @@ class AutoSettingsStore:
                 settings=settings,
                 proposal=existing.proposal,
                 energy_baseline=existing.energy_baseline,
+                catch_up=existing.catch_up,
                 suggested=tuple(dict.fromkeys((*existing.suggested, "area"))),
             )
             await self._async_commit(entry_id, entry)
@@ -1651,6 +1982,7 @@ class AutoSettingsStore:
                 settings=updated,
                 proposal=None if existing is None else existing.proposal,
                 energy_baseline=None if existing is None else existing.energy_baseline,
+                catch_up=None if existing is None else existing.catch_up,
                 suggested=() if existing is None else existing.suggested,
             )
             self._entries = {**self._entries, entry_id: entry}
@@ -1694,12 +2026,16 @@ class AutoSettingsStore:
         self._unsaved = False
 
     def _document(self, entries: dict[str, _Entry]) -> dict[str, Any]:
-        """The whole stored file, from one set of records."""
+        """The whole stored file, from one set of records.
+
+        Each record's settings keep a `phases` key: a 2.x release, run again after a downgrade, reads a settings record
+        only with every key it knows. It is `null`, or a release before 1.5's value its migration has not taken yet.
+        """
         return {
             "schema": STORAGE_VERSION,
             "chargers": {
                 entry_id: {
-                    "settings": entry.settings.as_dict(),
+                    "settings": {**entry.settings.as_dict(), "phases": self._legacy_phases.get(entry_id)},
                     "proposal": None if entry.proposal is None else entry.proposal.as_dict(),
                     "energy_baseline": (
                         None
@@ -1707,6 +2043,8 @@ class AutoSettingsStore:
                         else entry.energy_baseline.as_dict()
                     ),
                     "suggested": list(entry.suggested),
+                    # Only while there is one: a record without it stays as an older release wrote it.
+                    **({} if entry.catch_up is None else {"catch_up": entry.catch_up.as_dict()}),
                 }
                 for entry_id, entry in entries.items()
             },

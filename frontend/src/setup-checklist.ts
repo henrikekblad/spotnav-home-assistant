@@ -1,17 +1,23 @@
 // "Get started": what is still left to set up for this charger (the dashboard's `setup` block), shown to an
-// administrator in the card's attention line and the "What needs attention" dialog. Each row says what is
+// administrator in the card's attention line, the "What needs attention" dialog and at the top of Settings (with the
+// site's battery and heat rows the backend adds), and for a site in the shared settings popover
+// (`get_site_settings_view`'s `setup`, with the site's own rows: charger, price, battery, heat). Each row says what is
 // missing and has one button to the place where it is done; an optional row can also be answered "Not needed",
 // which the integration keeps for the whole installation. The backend decides which rows are left; the words
 // and the places are the card's. A grid sign row (the site's grid reading looks to have its sign the wrong way round)
 // names the one site option its button writes and the value; nothing is written unless a person presses it.
 
-import { pluralForm, translate, type Language, type TranslationKey } from "./i18n";
+import { numberWord, pluralForm, translate, type Language, type TranslationKey } from "./i18n";
 import { addIntegrationPath } from "./price-provider";
 import type { SetupBlock } from "./validate";
+import { sectionHeading } from "./value-editors";
 import { VISUAL_CLASSES as C } from "./visual-styles";
+import { element } from "./dom";
 
 /** The rows this card knows, in the order it lists them. */
 export const SETUP_ROWS = [
+  "charger",
+  "price",
   "vehicle",
   "car_level",
   "site",
@@ -19,6 +25,8 @@ export const SETUP_ROWS = [
   "grid_current_sign",
   "solar_forecast",
   "demand_grid_power",
+  "battery",
+  "heat",
   "phase_switching",
   "phone",
   "app",
@@ -43,6 +51,10 @@ export const INTEGRATIONS_PATH = "/config/integrations/dashboard";
 export const FORECAST_DOMAIN = "forecast_solar";
 
 const WORDS: Record<SetupRowId, { text: TranslationKey; action: TranslationKey }> = {
+  charger: { text: "setup.charger.text", action: "setup.charger.action" },
+  price: { text: "setup.price.text", action: "setup.price.action" },
+  battery: { text: "setup.battery.text", action: "setup.battery.action" },
+  heat: { text: "setup.heat.text", action: "setup.heat.action" },
   vehicle: { text: "setup.vehicle.text", action: "setup.vehicle.action" },
   car_level: { text: "setup.carLevel.text", action: "setup.carLevel.action" },
   site: { text: "setup.site.text", action: "setup.site.action" },
@@ -73,7 +85,7 @@ export function setupRowsOf(block: SetupBlock | null): SetupRow[] {
 /** "Get started: 3 things left", in the language's own plural. */
 export function setupLineText(language: Language, count: number): string {
   const key: TranslationKey = pluralForm(language, count) === "one" ? "setup.line.one" : "setup.line.other";
-  return translate(language, key, { count: String(count) });
+  return translate(language, key, { count: String(count), countWord: numberWord(language, count) });
 }
 
 export interface SetupSectionInput {
@@ -152,8 +164,33 @@ export function setupSection(doc: Document, input: SetupSectionInput): HTMLEleme
   return section;
 }
 
+/**
+ * Settings' "Get started", drawn the same at the top of the charger card's Settings page and of the house and heat
+ * cards' shared popover: the heading with the setup icon, then the rows (`setupSection`, without its own heading).
+ */
+export function setupSettingsSection(doc: Document, input: Omit<SetupSectionInput, "heading">): HTMLElement {
+  const wrap = element(doc, "section", C.settingsSection);
+  wrap.dataset["section"] = "setup";
+  wrap.append(
+    sectionHeading(doc, "setup", translate(input.language, "setup.heading")),
+    setupSection(doc, { ...input, heading: false }),
+  );
+  return wrap;
+}
+
 function open(input: SetupSectionInput, id: SetupRowId): void {
   switch (id) {
+    case "charger":
+    case "price":
+      // A charger or an electricity price is a new SpotNav entry of that kind.
+      input.navigate(addIntegrationPath("spotnav"));
+      return;
+    case "battery":
+      input.openSetting("battery", "battery_control_enabled");
+      return;
+    case "heat":
+      input.openSetting("heat", "path");
+      return;
     case "vehicle":
       input.navigate(INTEGRATIONS_PATH);
       return;
@@ -185,7 +222,8 @@ function open(input: SetupSectionInput, id: SetupRowId): void {
       input.openSetting("entities", "phase_switching");
       return;
     case "phone":
-      input.openSetting("notifications", "notification_targets");
+      // The section of phones: each is its own row.
+      input.openSetting("notifications", "notification_phones");
       return;
     case "app":
       input.openExternal(APP_STORE_URL);

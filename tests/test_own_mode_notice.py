@@ -356,3 +356,23 @@ async def test_the_webhook_answers_a_refused_write_and_another_version(hass: Hom
     )
     status, body = await _post(client, "hook-peblar", _webhook_fix(SMART, "default", api_version=2))
     assert (status, body["error"]) == (400, "spotnav_unsupported_api_version")
+
+
+async def test_a_fix_whose_call_never_answers_is_given_up_on_and_answered(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from custom_components.spotnav.api import own_mode
+
+    entry = await _charger(hass, "peblar")
+    hass.states.async_set(SMART, "pure_solar", OPTIONS)
+
+    async def hang(_call: Any) -> None:
+        await asyncio.Event().wait()
+
+    hass.services.async_register("select", "select_option", hang)
+    monkeypatch.setattr(own_mode, "CALL_TIMEOUT_S", 0.05)
+    async with asyncio.timeout(5):
+        answer = await own_mode.async_fix_own_mode(hass, entry, SMART, "default", source="a test")
+    assert answer == own_mode.ERROR_FAILED

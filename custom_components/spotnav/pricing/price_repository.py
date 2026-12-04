@@ -51,6 +51,20 @@ and the profile and statistics keep their history. A schema 1 store (`"AREA|date
 rewritten as schema 2 on the next write, losing no day; the relay's area list, index and profiles that older
 stores kept beside the days are no longer read and are dropped on that write.
 
+A provider whose tariff is known in advance (Octopus Energy's Flux, Go, Cosy, fixed) may offer a **provisional** file
+for a day it has not published yet (`async_provisional_day`): asked for when the file is "not published yet", kept in
+memory only beside the held files, never stored, and dropped the moment the real file is taken. It is served only
+to a reader that asks for it ([day_snapshot] with `provisional=True`, the plans), marked
+`PriceDocument.provisional`; a day record, a review, the history and the price entities read held files only.
+
+While the person has picked a price sensor for an area (`pricing/providers/price_sensor.py`), only that same
+entity's files count; without one, every file but a sensor's does. Two sources may mean different prices (a spot
+price, an all-in one), so a file carries the entity it came from (`"sensor"` in the store) and is judged by the
+present choice wherever it is read ([_counts]): the held days, the provisional ones, the archive and the profile's
+window. When the choice for an area moves, its files, attempts and requests under way are dropped, in memory and in
+the store ([_on_sources_changed]); an answer asked for under another choice is not kept; a restore leaves out what
+the present choice does not cover. A choice that has not moved touches nothing.
+
 The history profile is built here from the held market-day files (`pricing/price_profile.py`): [profile_for]
 reads the files of the 28-day window on the area's market calendar, keyed by market date, and keeps the result
 until the window or a file in it changes. The past files of that window (and, from a provider that keeps years,
@@ -91,10 +105,16 @@ from .providers import (
     schedule_open,
     TRANSPORT_CODES,
 )
+from .providers.easyenergy import EasyEnergyProvider
+from .providers.energyzero import EnergyZeroProvider
 from .providers.entsoe import EntsoeProvider
 from .providers.nordpool import NordPoolProvider
+from .export_rates import ExportRates
 from .providers.octopus import OctopusProvider
+from .providers.omie import OmieProvider
+from .providers.price_sensor import PriceSensorProvider
 from .providers.pvpc import PvpcProvider
+from .providers.tibber import TibberProvider
 from .providers.zonneplan import ZonneplanProvider
 from .providers.notices import SourceStatus
 from .relay_contract import (
@@ -112,6 +132,9 @@ _LOGGER = logging.getLogger(__name__)
 #: Archive files held in memory for one import run's neighbouring display days (a London day shares a
 #: Paris file with the next); never persisted, never the live cache.
 ARCHIVE_MEMO_SIZE: Final = 8
+
+#: The provider of a picked sensor's files (`providers/price_sensor.py`).
+SENSOR_PROVIDER: Final = "price_sensor"
 
 #: Home Assistant's own version of the store file, kept at 1 so an older release still opens it (and then
 #: ignores a schema it does not know, starting with an empty cache).
@@ -247,6 +270,8 @@ class _Cached:
     source: SnapshotSource = "network"
     # Which provider delivered a day file (`relay` for one kept from before 2.0); stored beside it.
     provider: str | None = None
+    # The picked sensor a day file came from (`provider` is then `price_sensor`); stored beside it.
+    sensor: str | None = None
 
 
 def is_transport(code: FailureCode | None) -> bool:
@@ -292,7 +317,7 @@ class PriceRepository:
         self._now = now if now is not None else dt_util.utcnow
 
         # Seams for tests (races and clock changes are timing); `None` means the real thing.
-        self._store: Store[dict[str, Any]] = store if store is not None else Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._store: Store[dict[str, Any]] = store if store is not None else Store(hass, STORAGE_VERSION, STORAGE_KEY, serialize_in_event_loop=False)
         #: The area list shipped with the integration, the only one: never fetched, never stored.
         self._bundled = bundled
         # Day files per (area, market day), one per market calendar they are dated in (see [_held_file]).
@@ -302,6 +327,8 @@ class PriceRepository:
         # When a provider without an index last answered "not published yet", per (area, market calendar, day);
         # not stored (a restart asks once).
         self._not_published: dict[tuple[str, str, date], datetime] = {}
+        # A provisional file per (area, market day) and the provider that built it (see the module); never stored.
+        self._provisional: dict[tuple[str, date], tuple[str, PriceDocument]] = {}
         # One entry per resource key ever attempted: when it was tried and how it failed (`None` on success).
         self._attempts: dict[tuple[str, ...], tuple[datetime, FailureCode | None]] = {}
         self._inflight: dict[tuple[str, ...], asyncio.Task[Any]] = {}
@@ -311,6 +338,52 @@ class PriceRepository:
         self._archive_memo: dict[tuple[str, date], PriceDocument] = {}
         # Guards the store write only (local disk, never a request).
         self._write_lock = asyncio.Lock()
+        # The sensors picked when the choice last moved. Listened to before anyone is given this repository, so an
+        # area's old files are gone when its readers hear of the move.
+        self._picks: dict[str, str] = dict(self._router.price_sensors())
+        self._router.add_listener(self._on_sources_changed)
+
+    def _picked(self, area_id: str) -> str | None:
+        """The sensor the area's prices come from now, `None` when none is picked."""
+        return self._router.price_sensors().get(area_id)
+
+    def _counts(self, area_id: str, cached: _Cached) -> bool:
+        """Whether a file is from the area's present choice: the picked sensor's own, or no sensor's without one."""
+        picked = self._picked(area_id)
+        if picked is None:
+            return cached.provider != SENSOR_PROVIDER
+        return cached.provider == SENSOR_PROVIDER and cached.sensor == picked
+
+    @callback
+    def _on_sources_changed(self) -> None:
+        """Drop what is held, remembered or under way for each area whose picked sensor moved (see the module)."""
+        picks = dict(self._router.price_sensors())
+        moved = {area for area in {*picks, *self._picks} if picks.get(area) != self._picks.get(area)}
+        if not moved:
+            return
+        self._picks = picks
+        for where in [where for where in self._days if where[0] in moved]:
+            files = {tz: cached for tz, cached in self._days[where].items() if self._counts(where[0], cached)}
+            if files:
+                self._days[where] = files
+            else:
+                del self._days[where]
+        for memory in (self._provisional, self._not_published, self._archive_memo):
+            for key in [key for key in memory if key[0] in moved]:
+                del memory[key]  # type: ignore[attr-defined]
+        for area in moved:
+            self._profiles.pop(area, None)
+        # A request under way answers for the old choice (its file is refused): the next caller asks afresh.
+        for attempt in [key for key in self._attempts if key[1] in moved]:
+            del self._attempts[attempt]
+        for request in [key for key in self._inflight if key[1] in moved]:
+            del self._inflight[request]
+        self._hass.async_create_task(self._async_write_moved())
+
+    async def _async_write_moved(self) -> None:
+        # Never written before the store was read: the write is everything held.
+        await self.async_restore()
+        await self._persist()
 
     def provider_for(self, area_id: str) -> PriceProvider | None:
         """The provider an area's files come from now, or `None` when it has no source."""
@@ -319,6 +392,15 @@ class PriceRepository:
     def source_status(self, area_id: str) -> SourceStatus:
         """The area's price source now and its notice (`providers/notices.py`)."""
         return self._router.source_status(area_id)
+
+    def export_rates(self, area_id: str, *, provisional: bool = False) -> ExportRates | None:
+        """What a sold kWh earns per slot from the area's provider (`export_rates.ExportRates`), where it reads an
+        export meter's own rates (an Octopus export meter); `None` otherwise. With [provisional] (a plan's), a next
+        day not out yet is repeated from today's where the tariff allows it. Nothing is fetched."""
+        read = getattr(self._router.provider_for(area_id), "export_rates", None)
+        if read is None:
+            return None
+        return read(area_id, provisional=True) if provisional else read(area_id)
 
     def entsoe_provider(self) -> EntsoeProvider | None:
         """The ENTSO-E provider (for checking a key before it is stored); `None` without the bundled catalogue."""
@@ -358,19 +440,23 @@ class PriceRepository:
             return None
         return entry.tz, entry.market_tz
 
-    def day_snapshot(self, area_id: str, day: date) -> DaySnapshot:
+    def day_snapshot(self, area_id: str, day: date, *, provisional: bool = False) -> DaySnapshot:
         """What is on record for a display date right now, without asking the network.
 
-        Never fetches. Answers exactly what [async_get_day] would without fetching.
+        Never fetches. Answers exactly what [async_get_day] would without fetching. With [provisional] (the plans
+        only), a file not held is read from its provisional one where there is one (see the module): the document
+        is then marked `provisional`, the snapshot's other facts stay the missing file's.
         """
         calendars = self.calendars(area_id)
         if calendars is None:
-            return self.file_snapshot(area_id, day)
-        return self._display_snapshot(area_id, day, *calendars)
+            return self.file_snapshot(area_id, day, provisional=provisional)
+        return self._display_snapshot(area_id, day, *calendars, provisional=provisional)
 
-    def file_snapshot(self, area_id: str, day: date) -> DaySnapshot:
+    def file_snapshot(self, area_id: str, day: date, *, provisional: bool = False) -> DaySnapshot:
         """What is on record for one market-day file right now, without asking the network."""
-        return self._day_snapshot(area_id, day, authority=self._authority_now(area_id, day))
+        return self._day_snapshot(
+            area_id, day, authority=self._authority_now(area_id, day), provisional=provisional
+        )
 
     def file_document(self, area_id: str, day: date) -> dict[str, Any] | None:
         """The held market-day file as published (the raw `"v": 1` document, a copy), or `None`. No I/O.
@@ -382,10 +468,14 @@ class PriceRepository:
             return None
         return copy.deepcopy(cached.document)
 
-    def _display_snapshot(self, area_id: str, day: date, tz: str, market_tz: str) -> DaySnapshot:
+    def _display_snapshot(
+        self, area_id: str, day: date, tz: str, market_tz: str, *, provisional: bool = False
+    ) -> DaySnapshot:
         """A display date cut from the files covering it; its facts are its principal file's."""
-        principal = self.file_snapshot(area_id, principal_market_day(day, tz, market_tz))
-        files = [self.file_snapshot(area_id, key) for key in market_days_for(day, tz, market_tz)]
+        principal = self.file_snapshot(area_id, principal_market_day(day, tz, market_tz), provisional=provisional)
+        files = [
+            self.file_snapshot(area_id, key, provisional=provisional) for key in market_days_for(day, tz, market_tz)
+        ]
         document = None
         if principal.document is not None:
             document = compose_display_day(
@@ -530,7 +620,10 @@ class PriceRepository:
         async def load() -> PriceDocument | None:
             return await self._load_archive_day(area_id, day)
 
+        picked = self._picked(area_id)
         document = await self._shared(("archive", area_id, day.isoformat()), load)
+        if self._picked(area_id) != picked:
+            return None
         if document is not None:
             self._archive_memo[(area_id, day)] = document
             while len(self._archive_memo) > ARCHIVE_MEMO_SIZE:
@@ -584,6 +677,7 @@ class PriceRepository:
         )
         if not wanted:
             return HistoryFetch()
+        picked = self._picked(area_id)
         if len(wanted) == 1:
             fetches = {wanted[0]: await provider.async_fetch_day(area_id, wanted[0])}
         else:
@@ -591,7 +685,7 @@ class PriceRepository:
             if fetch_days is None:
                 raise ValueError("this provider answers one day at a time")
             fetches = await fetch_days(area_id, wanted)
-        if self._router.provider_for(area_id) is not provider:
+        if self._router.provider_for(area_id) is not provider or self._picked(area_id) != picked:
             return HistoryFetch(switched=True)
         stored: list[date] = []
         missing: dict[date, FailureCode] = {}
@@ -611,7 +705,7 @@ class PriceRepository:
                 missing[day] = err.code
                 continue
             self._days.setdefault((area_id, day), {})[parsed.tz] = _Cached(
-                document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key
+                document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key, sensor=picked
             )
             stored.append(day)
         if stored and persist:
@@ -772,6 +866,10 @@ class PriceRepository:
                 if restored is None:
                     continue
                 where, cached = restored
+                if not self._counts(where[0], cached):
+                    # From another sensor, or another source than the one picked now: the choice moved and the write
+                    # that drops it was never made.
+                    continue
                 files = self._days.setdefault(where, {})
                 # Adoption is by acquisition time, not arrival order, so a late restore cannot
                 # replace something fetched since. Loaders await the restore before fetching, so
@@ -810,24 +908,32 @@ class PriceRepository:
             _LOGGER.warning("Ignoring stored day %s: dated on another calendar", key)
             return None
         provider = entry.get("provider")
+        sensor = entry.get("sensor")
         return (area_id, day), _Cached(
             document=document,
             fetched_at=fetched_at,
             parsed=parsed,
             source="store",
             provider=provider if isinstance(provider, str) and provider else "relay",
+            sensor=sensor if isinstance(sensor, str) else None,
         )
 
     async def _load_day(self, area_id: str, day: date, provider: PriceProvider) -> DaySnapshot:
         """Ask [provider] for one file; the snapshot carries the schedule's answer after this attempt."""
         key = ("day", area_id, day.isoformat())
         self._attempts[key] = (self._now(), None)
+        # The provider reads the choice as its call begins, with nothing awaited in between.
+        picked = self._picked(area_id)
         fetch = await provider.async_fetch_day(area_id, day)
+        if self._picked(area_id) != picked or (picked is not None) != (provider.key == SENSOR_PROVIDER):
+            # Asked for under another choice of sensor: neither its prices nor its failure are this choice's.
+            return self._day_snapshot(area_id, day, authority=self._authority_now(area_id, day), settled=True)
         calendar = self._market_calendar(area_id)
         if fetch.outcome == "not_published":
             # Not out yet: no failure, nothing cached, and tomorrow is "not listed" until the next attempt.
             if calendar is not None:
                 self._not_published[(area_id, calendar, day)] = self._now()
+            await self._hold_provisional(area_id, day, provider)
             return self._day_snapshot(area_id, day, authority=self._authority_now(area_id, day), settled=True)
         try:
             parsed, document = self._accept(fetch, area_id, day)
@@ -839,13 +945,45 @@ class PriceRepository:
             return self._day_snapshot(area_id, day, authority=self._authority_now(area_id, day), settled=True)
         if calendar is not None:
             self._not_published.pop((area_id, calendar, day), None)
+        # The real file is here: a provisional one is never kept beside it.
+        self._provisional.pop((area_id, day), None)
         self._days.setdefault((area_id, day), {})[parsed.tz] = _Cached(
-            document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key
+            document=document, fetched_at=self._now(), parsed=parsed, provider=provider.key, sensor=picked
         )
         await self._persist()
         return self._day_snapshot(
             area_id, day, authority=self._authority_now(area_id, day), source="network", settled=True
         )
+
+    async def _hold_provisional(self, area_id: str, day: date, provider: PriceProvider) -> None:
+        """Keep the provider's provisional file for a day it has not published, or drop the one held when it offers
+        none now. Never raises: without one the plans read the held files only."""
+        build = getattr(provider, "async_provisional_day", None)
+        if build is None:
+            self._provisional.pop((area_id, day), None)
+            return
+        picked = self._picked(area_id)
+        try:
+            fetch = await build(area_id, day)
+            if self._picked(area_id) != picked:
+                return
+            if fetch.outcome != "fetched" or self._held_file(area_id, day) is not None:
+                self._provisional.pop((area_id, day), None)
+                return
+            parsed = replace(self._parse_file(fetch.document, area_id, day), provisional=True)
+        except Exception:  # noqa: BLE001 - a provisional day is a convenience; the real one is still asked for
+            _LOGGER.debug("No provisional prices for %s %s", area_id, day, exc_info=True)
+            self._provisional.pop((area_id, day), None)
+            return
+        self._provisional[(area_id, day)] = (provider.key, parsed)
+
+    def _provisional_file(self, area_id: str, day: date) -> PriceDocument | None:
+        """The provisional file of a market day, when the provider that built it still serves the area."""
+        held = self._provisional.get((area_id, day))
+        provider = self._router.provider_for(area_id)
+        if held is None or provider is None or provider.key != held[0]:
+            return None
+        return held[1]
 
     async def _load_archive_day(self, area_id: str, day: date) -> PriceDocument | None:
         key = ("archive", area_id, day.isoformat())
@@ -854,8 +992,12 @@ class PriceRepository:
         if provider is None:
             self._attempts[key] = (self._now(), "source_missing")
             return None
+        picked = self._picked(area_id)
+        fetch = await provider.async_fetch_day(area_id, day)
+        if self._picked(area_id) != picked:
+            return None
         try:
-            parsed, _ = self._accept(await provider.async_fetch_day(area_id, day), area_id, day)
+            parsed, _ = self._accept(fetch, area_id, day)
         except (RelayParseError, _Refused) as err:
             self._record_failure(key, err)
             return None
@@ -899,7 +1041,9 @@ class PriceRepository:
             return None
         calendar = self._market_calendar(area_id)
         candidates = [
-            cached for cached in files.values() if calendar is None or _dated_on(cached.parsed, calendar)
+            cached
+            for cached in files.values()
+            if self._counts(area_id, cached) and (calendar is None or _dated_on(cached.parsed, calendar))
         ]
         return max(candidates, key=lambda cached: cached.fetched_at, default=None)
 
@@ -910,6 +1054,8 @@ class PriceRepository:
         oldest = today - timedelta(days=HISTORY_KEEP_DAYS)
         for where in [where for where in self._days if where[1] < oldest]:
             del self._days[where]
+        for where in [where for where in self._provisional if where[1] < today - timedelta(days=1)]:
+            del self._provisional[where]
         # "Not published yet" only ever concerns tomorrow; yesterday's answers are of no use.
         for key in [key for key in self._not_published if key[2] < today - timedelta(days=1)]:
             del self._not_published[key]
@@ -950,9 +1096,13 @@ class PriceRepository:
         authority: IndexAuthority,
         source: SnapshotSource | None = None,
         settled: bool = False,
+        provisional: bool = False,
     ) -> DaySnapshot:
         key = ("day", area_id, day.isoformat())
         cached = self._held_file(area_id, day)
+        document = None if cached is None else cached.parsed
+        if document is None and provisional:
+            document = self._provisional_file(area_id, day)
         attempt_at, error = self._attempt(key)
         refreshing = not settled and key in self._inflight
 
@@ -969,7 +1119,7 @@ class PriceRepository:
             area_id=area_id,
             day=day,
             state=state,
-            document=None if cached is None else cached.parsed,
+            document=document,
             source=None if cached is None else source_of(cached, explicit=source),
             fetched_at=None if cached is None else cached.fetched_at,
             attempt_at=attempt_at,
@@ -988,7 +1138,12 @@ class PriceRepository:
         return {
             "schema": STORAGE_SCHEMA,
             "days": {
-                f"{area_id}|{calendar}|{day.isoformat()}": {**_entry(cached), "provider": cached.provider}
+                f"{area_id}|{calendar}|{day.isoformat()}": {
+                    **_entry(cached),
+                    "provider": cached.provider,
+                    # Only a sensor's file says which, so every other file is stored as before.
+                    **({} if cached.sensor is None else {"sensor": cached.sensor}),
+                }
                 for (area_id, day), files in self._days.items()
                 for calendar, cached in files.items()
             },
@@ -1001,21 +1156,6 @@ class PriceRepository:
         async with self._write_lock:
             self._prune()
             await self._store.async_save(self._payload())
-
-def read_state(present: bool, error: FailureCode | None, refreshing: bool) -> CatalogueState:
-    """The state of a resource as a reader sees it, with no attempt started.
-
-    Same precedence as the fetch paths: last good wins, a failure beside it is `stale`, and only an
-    empty cache is `loading`, `invalid` or `unavailable`.
-    """
-    if present:
-        return "ready" if error is None else "stale"
-    if refreshing:
-        return "loading"
-    if error is None or is_transport(error):
-        return "unavailable"
-    return "invalid"
-
 
 def _dated_on(document: PriceDocument, calendar: str) -> bool:
     """Whether a day file starts at its date's midnight on [calendar], i.e. covers that calendar's day."""
@@ -1127,15 +1267,22 @@ async def async_setup_price_repository(
         return data.price_repository
     # Nord Pool through Home Assistant for the areas it trades while a `nordpool` entry is loaded; else ENTSO-E
     # with the installation's key; none otherwise (the area's notice says what to add). Spain's PVPC and the GB
-    # Agile regions are read from the PVPC and Octopus Energy integrations, and Zonneplan's tariff area from the
-    # Zonneplan integration, when the person has added them. The bundled catalogue holds every provider's routes, so
-    # without it there is no provider.
+    # Agile regions are read from the PVPC and Octopus Energy integrations, Zonneplan's tariff area from a Zonneplan
+    # integration, Spain's and Portugal's day-ahead prices from the OMIE integration and NL's from the EnergyZero
+    # one, easyEnergy's tariff area from the easyEnergy one and the Tibber areas from the Tibber one, when the person
+    # has added them; a sensor the person picked for an area comes first. The bundled catalogue holds every
+    # provider's routes, so without it there is no provider.
     router = ProviderRouter(
         None if bundled is None else NordPoolProvider(hass, bundled, data.fx_rates, now=now),
         None if bundled is None else EntsoeProvider(hass, bundled, keys, data.fx_rates, now=now),
         pvpc=None if bundled is None else PvpcProvider(hass, bundled, now=now),
         octopus=None if bundled is None else OctopusProvider(hass, bundled, data.fx_rates, now=now),
         zonneplan=None if bundled is None else ZonneplanProvider(hass, bundled, now=now),
+        omie=None if bundled is None else OmieProvider(hass, bundled, now=now),
+        energyzero=None if bundled is None else EnergyZeroProvider(hass, bundled, now=now),
+        easyenergy=None if bundled is None else EasyEnergyProvider(hass, bundled, now=now),
+        tibber=None if bundled is None else TibberProvider(hass, bundled, data.fx_rates, now=now),
+        price_sensor=None if bundled is None else PriceSensorProvider(hass, bundled, keys, data.fx_rates, now=now),
     )
     repository = PriceRepository(hass, store=store, now=now, bundled=bundled, router=router)
     router.async_start(hass)

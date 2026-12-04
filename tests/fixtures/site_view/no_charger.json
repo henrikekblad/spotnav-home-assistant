@@ -1,0 +1,71 @@
+{
+  "api_version": 1,
+  "site_id": "site_empty",
+  "name": "Hemma",
+  "charger_ids": [],
+  "writable": true,
+  "price": null,
+  "battery": {
+    "found": false
+  },
+  "import_target": {
+    "available": false,
+    "reason": "needs_total_grid_power"
+  },
+  "setup": {
+    "items": [
+      {
+        "id": "charger",
+        "dismissible": true
+      },
+      {
+        "id": "price",
+        "dismissible": false
+      },
+      {
+        "id": "app",
+        "dismissible": true
+      }
+    ]
+  },
+  "price_settings": null,
+  "site": {
+    "name": "Hemma",
+    "charger_count": 0,
+    "solar_priority": "car_first",
+    "solar_forecast": {
+      "selected": [],
+      "choices": []
+    },
+    "active_control": {
+      "available": false,
+      "enabled": false,
+      "reason": "site_measurement_configured_missing",
+      "direction_hint": null,
+      "writable": true
+    },
+    "writable": true
+  },
+  "priority": {
+    "order": [],
+    "writable": true
+  },
+  "export_curtail": {
+    "found": false,
+    "enabled": false,
+    "brand": null,
+    "state": "no_control",
+    "beta": false,
+    "need": null,
+    "entity_id": null,
+    "saving": {
+      "days": 30,
+      "kwh": 0.0,
+      "minor": 0.0,
+      "blocked_minor": 0.0,
+      "major_unit": null,
+      "minor_unit": null
+    },
+    "writable": true
+  }
+}

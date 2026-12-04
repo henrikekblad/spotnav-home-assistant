@@ -1,0 +1,9035 @@
+{
+ "day_cap": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-15": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-15": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-15",
+    "device_id": null,
+    "entered_at": "2026-11-15T02:02:20+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-15T02:03:20+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-15T02:04:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-15T02:19:10+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-15T02:02:20+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93f2a2d5b62c5f8d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "93443c84e0819b96",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-15T02:02:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "202aee108ce6afcb",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-15T02:02:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "6a9e863d9f86e361",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-15T02:02:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "331bdafc5f966da6",
+    "events": [
+     {
+      "at": "2026-11-15T02:02:50+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "331bdafc5f966da6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "331bdafc5f966da6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9c75ddac4550def0",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:20+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-15T02:03:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "538171836f12e3ce",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "26abafe89ba779c2",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-15T02:03:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ad3795aaf4d91173",
+    "events": [
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-15T02:03:50+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b9154c30cd356dd7",
+    "events": [
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-15T02:04:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [
+     {
+      "at": "2026-11-15T02:04:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-15T02:04:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1902e56692a8d114",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "expiry": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:20:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "depth_of_discharge": [
+      "80",
+      80.0,
+      58.0,
+      "number.goodwe_depth_of_discharge"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:35:50+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "2f23fbae6529cbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5c9ae76e501d3758",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7caa152a50feb6c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7caa152a50feb6c8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f7a8052d856f9547",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:20:40+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": true,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:20:50+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "depth_of_discharge"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d05b0226863cbf63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "foreign": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 6,
+      "external": 1,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "changed_outside_spotnav:eco_soc",
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [
+     "eco_soc"
+    ],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "changed_outside_spotnav:eco_soc",
+    "released_at": "2026-11-14T02:05:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a32806ed222f518b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f1aca3a7b0e562af",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "external",
+      "read": "7777",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "hand_back",
+      "reason": "changed_outside_spotnav:eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ff7b987f06f44e61",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:05:40+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "changed_outside_spotnav:eco_soc",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "7103e0985e60c7b2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b7c2f1f7c61cb451",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 9,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 4
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:02:20+01:00",
+    "rate_kw": 0.0,
+    "reason": "fuse_headroom",
+    "released_at": "2026-11-14T02:03:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      19.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:18:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 6,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "70a951275f055ada",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "rate",
+      "rate_kw": 1.231,
+      "reason": "grid_charge",
+      "was_kw": 3.0
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 12.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      12.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bc22dd1962539fee",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "12",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc22dd1962539fee",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc22dd1962539fee",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc22dd1962539fee",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bc22dd1962539fee",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "54686a5b6d449c13",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "kind": "rate",
+      "rate_kw": 1.924,
+      "reason": "grid_charge",
+      "was_kw": 1.231
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 19.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      19.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "076419dfdd3b6ecb",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "19",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "076419dfdd3b6ecb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "076419dfdd3b6ecb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "076419dfdd3b6ecb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "076419dfdd3b6ecb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8afb0a2f94fdbfa5",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "hand_back",
+      "reason": "fuse_headroom"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ],
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ],
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "fuse_headroom",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:50+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "not_started",
+      "reason": "headroom_too_small"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a17f729a65dbbd2",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "fuse_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:19:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "depth_of_discharge": [
+      "80",
+      80.0,
+      58.0,
+      "number.goodwe_depth_of_discharge"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:34:10+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "2f23fbae6529cbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "36a50fc636a57b63",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "284468695da3c1fa",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:19:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": true,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:19:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "depth_of_discharge"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6c48a27cee19a84e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "mode_change": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 22,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 9
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:04:30+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:05:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "depth_of_discharge": [
+      "80",
+      80.0,
+      58.0,
+      "number.goodwe_depth_of_discharge"
+     ],
+     "eco_power": [
+      "0",
+      0.0,
+      0.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      0.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "general",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:20:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:04:30+01:00",
+    "writes_today": 21,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "2f23fbae6529cbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9bc6c0d3f40b601c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ae29ff84b3cddb58",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:50+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "fa88e08f548e38d6",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "3ec3e17e84e7d787",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "5ab6d421eed5558f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "821f19fe587fadcb",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c2f0215ff783b464",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c69fa00d83845dcb",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "91b155680529c24f",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5599d72035cc95e6",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "3f4ce05d66eda77b",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:02:20+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a406dec80e3fd63b",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:02:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b9c2ddb03c37a3c1",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "discharge_house"
+     },
+     {
+      "at": "2026-11-14T02:02:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "2d777b2c17a2ad34",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:02:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "febebdacfdb90062",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:03:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "6a506622b623dcc1",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f456f830f79e8aba",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:03:20+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "d525892a18537b39",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:30+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d525892a18537b39",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d525892a18537b39",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6ec2ecb0af85ca54",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "81910912df3e8feb",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "38bc11f8ad85dad3",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:04:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5a03968ddc0761aa",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c43f9a51ea03e9c5",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c43f9a51ea03e9c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c43f9a51ea03e9c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c43f9a51ea03e9c5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8291f98c75b5b0bb",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": true,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:05:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "depth_of_discharge",
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "877d1405d8050add",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "renewal": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:34:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:49:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "95d4499bf8561ea8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "02210b6907609507",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b9dea819a1174a5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b9dea819a1174a5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b9dea819a1174a5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "b9dea819a1174a5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bcc00690f5dae50d",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:34:00+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e12538a7231c9774",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:34:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a9b8b24d55861581",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:34:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [
+     {
+      "at": "2026-11-14T02:34:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:34:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "fbe18b6836c768c4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:21:50+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a088c46bb0f2535",
+    "restart": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "9979de0cb16730d9",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "561322ef27cd687c",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:06:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "dcc7e84934775a17",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:06:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:06:50+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "981cb0936c15802d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_in_flight": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 4,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:00:40+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      11.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:15:40+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 2,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "06ec875e2fb78de0",
+    "restart": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "aa9f1b877873c0e0",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "07374a7174356fcc",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:40+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "eco_soc",
+       "eco_power"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "42eaf7411fa9fef3",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_not_taken": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 13
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restore_again",
+    "released_at": "2026-11-14T05:56:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T06:11:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a088c46bb0f2535",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "099097b0e6c01cf8",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "160cb517c36d52b5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0be63e689f377395",
+    "events": [
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:03:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "85fd294cd967d07d",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4974335ab4e9620f",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "kind": "not_taken",
+      "read": "30",
+      "reason": "eco_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "ea95e37a405cf08f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "a86083ad8a2f3126",
+    "events": [
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:08:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "5b49239c291b42a8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5cb60b98e4c1a692",
+    "events": [
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "kind": "not_taken",
+      "read": "30",
+      "reason": "eco_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:10:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "07697b4c55fa6f76",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "45ccb1d582ea0e78",
+    "events": [
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:13:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "45c5b17d402c51f4",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "87bde9e0d1a89638",
+    "events": [
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "kind": "not_taken",
+      "read": "30",
+      "reason": "eco_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:15:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c932c22eaa7be529",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0ccaa73bbaf9dae4",
+    "events": [
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:17:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "974a26497e44250e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "64f78277ecf53d26",
+    "events": [
+     {
+      "at": "2026-11-14T02:20:00+01:00",
+      "kind": "not_taken",
+      "read": "30",
+      "reason": "eco_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:20:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "42c0b2ffb1b599f5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c92a7e3443a8629c",
+    "events": [
+     {
+      "at": "2026-11-14T02:22:20+01:00",
+      "kind": "not_taken",
+      "read": "100",
+      "reason": "eco_soc",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "c92a7e3443a8629c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "6831c98db31cdb1d",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b2a98a50b03c11fc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ec65045195596661",
+    "events": [
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:27:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "4d4f0b4b12413bbc",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "3bab9fbac04fcf91",
+    "events": [
+     {
+      "at": "2026-11-14T02:29:20+01:00",
+      "kind": "not_taken",
+      "read": "30",
+      "reason": "eco_power",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:29:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "242c82c991b04963",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1514053782967faa",
+    "events": [
+     {
+      "at": "2026-11-14T02:31:40+01:00",
+      "kind": "not_taken",
+      "read": "100",
+      "reason": "eco_soc",
+      "why": "no_read_back"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1514053782967faa",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "135f5e1072cfce69",
+    "events": [
+     {
+      "at": "2026-11-14T03:40:40+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0c7532de58e23354",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0c7532de58e23354",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0c7532de58e23354",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "78d021ec8b3b9113",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "not_taken",
+      "read": "eco_charge",
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "kind": "restore_failed",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T04:48:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "c9fbb536e74afaa2",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T04:48:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [
+     {
+      "at": "2026-11-14T04:48:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T04:48:20+01:00",
+      "kind": "restore_failed",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bb12e779c6ff3721",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "727832908ed4acde",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "kind": "hand_back",
+      "reason": "restore_again"
+     },
+     {
+      "at": "2026-11-14T05:56:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T05:56:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "restore_again",
+      "written": [
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "63978bafe62320cb",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "restart_unread": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 6,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "restart",
+    "released_at": "2026-11-14T02:06:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:21:10+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "1a088c46bb0f2535",
+    "restart": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "restart"
+     }
+    ]
+   },
+   {
+    "digest": "8860cb3404ce389f",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8860cb3404ce389f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8860cb3404ce389f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8860cb3404ce389f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8882101c959c750b",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "kind": "not_taken",
+      "read": null,
+      "reason": "operation_mode",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8882101c959c750b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8882101c959c750b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "8882101c959c750b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e6a3000ae7af7c9d",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:06:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:06:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "restart",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "401ea2c20302ce2f",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_discharge_house": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {},
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:20+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 0,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "discharge_house",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     }
+    ],
+    "ops": [],
+    "persist_first": true
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e8b28fb3d5d30fc9",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": []
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bed0880dea048964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_grid_charge": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:50+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:16:50+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9e551713e4f7c23c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9cfc8755274b6ebf",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "579529d6f7f12d46",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "447c2e5fe604afc5",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "start_hold": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 2,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:01:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "depth_of_discharge": [
+      "80",
+      80.0,
+      58.0,
+      "number.goodwe_depth_of_discharge"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:16:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "2f23fbae6529cbf5",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 0.0,
+      "reason": "hold",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": false,
+      "value": 58.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      58.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "58",
+      "reason": "depth_of_discharge"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "268b6b8c4090b698",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "66c792923b311036",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "write",
+      "reason": "depth_of_discharge",
+      "restore": true,
+      "value": 80.0
+     }
+    ],
+    "ops": [
+     [
+      "depth_of_discharge",
+      "number",
+      "number.goodwe_depth_of_discharge",
+      80.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.goodwe_depth_of_discharge",
+      "kind": "confirmed",
+      "read": "80",
+      "reason": "depth_of_discharge"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "depth_of_discharge"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "86e5a6c64f15ef71",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_drops": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 0,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 1
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:eco_soc:no_read_back",
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc",
+      "2026-11-14T02:01:00+01:00",
+      "2026-11-14T03:01:00+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:eco_soc:no_read_back",
+    "released_at": "2026-11-14T02:01:00+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "4073ae5792ea0a06",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4073ae5792ea0a06",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4073ae5792ea0a06",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4073ae5792ea0a06",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4073ae5792ea0a06",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "not_taken",
+      "read": "0",
+      "reason": "eco_soc",
+      "why": "no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:eco_soc:no_read_back"
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:eco_soc:no_read_back",
+      "written": [
+       "eco_soc"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f8dd443b7c5510b8",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "be36fffd13137ca6",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {}
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 1
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": "write_not_taken:eco_soc:service_failed",
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "late": {
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc",
+      "2026-11-14T02:00:10+01:00",
+      "2026-11-14T03:00:10+01:00",
+      false
+     ]
+    },
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "blocked",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:00:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "write_not_taken:eco_soc:service_failed",
+    "released_at": "2026-11-14T02:00:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 1,
+    "written": []
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "eco_soc",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "write_not_taken:eco_soc:service_failed"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "write_not_taken:eco_soc:service_failed",
+      "written": [
+       "eco_soc"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "344e919a3242a7b0",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "e16b9ddee5112a6b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_raises_on_hand_back": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 2
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:00:00+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:01:00+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:02:10+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:17:10+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:00:00+01:00",
+    "writes_today": 4,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ee5c136fffbea876",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "2b3ae11195ea4c59",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:00:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:30+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "bd337a1eb9067d2c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "5af455a804e7588c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:01:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "e204614471331b8a",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "9e551713e4f7c23c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:01:20+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "fea67f368168f11d",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "kind": "not_taken",
+      "reason": "operation_mode",
+      "why": "service_failed"
+     },
+     {
+      "at": "2026-11-14T02:01:30+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "8a75498d3c446abf",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:01:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "7cef24759b81829c",
+    "events": [
+     {
+      "at": "2026-11-14T02:01:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "0bb6542218ba485d",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:00+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:02:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "74d4cab9f2c402e1",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ },
+ "write_times_out": {
+  "end": {
+   "ledger": {
+    "claims": {},
+    "counters": {
+     "2026-11-14": {
+      "confirmed": 7,
+      "external": 0,
+      "shadow_external": 0,
+      "unconfirmed": 0
+     }
+    }
+   },
+   "monitor": {
+    "counters": {
+     "2026-11-14": {
+      "no_effect": 0,
+      "partial": 0,
+      "writes": 3
+     }
+    },
+    "watch": null
+   },
+   "state": {
+    "action": null,
+    "blocked": null,
+    "brand": "goodwe",
+    "covered_at": null,
+    "day": "2026-11-14",
+    "device_id": null,
+    "entered_at": "2026-11-14T02:23:40+01:00",
+    "entities": {},
+    "given_up": [],
+    "in_flight": [],
+    "management_unknown_since": null,
+    "peak_low_since": null,
+    "pending": null,
+    "phase": "idle",
+    "phase_kw": null,
+    "phased": false,
+    "rate_changed_at": "2026-11-14T02:24:40+01:00",
+    "rate_kw": 0.0,
+    "reason": "plan_self_consume",
+    "released_at": "2026-11-14T02:25:30+01:00",
+    "renew": [],
+    "restore_values": {},
+    "retake": false,
+    "retries": {},
+    "sent": [],
+    "setpoint_writes_today": 0,
+    "settle": {
+     "eco_power": [
+      "0",
+      0.0,
+      30.0,
+      "number.goodwe_eco_power"
+     ],
+     "eco_soc": [
+      "0",
+      0.0,
+      100.0,
+      "number.goodwe_eco_soc"
+     ],
+     "operation_mode": [
+      "general",
+      "general",
+      "eco_charge",
+      "select.goodwe_operation_mode"
+     ]
+    },
+    "settle_misses": 0,
+    "settle_until": "2026-11-14T02:40:30+01:00",
+    "snapshot": {},
+    "snapshot_at": null,
+    "target": {},
+    "unrestored": [],
+    "unsure": [],
+    "variant": null,
+    "watchdog_at": "2026-11-14T02:23:40+01:00",
+    "writes_today": 5,
+    "written": [],
+    "wrote": {}
+   },
+   "unstored": {
+    "command_wait_since": null,
+    "diverged": [],
+    "expired": [],
+    "phased": false,
+    "renewal_owned": {},
+    "restore_wait_since": {},
+    "silenced": false,
+    "surplus_raised_at": null,
+    "variant": null
+   }
+  },
+  "looks": [
+   {
+    "digest": "e218cd39af77730a",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:00:00+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "not_taken",
+      "reason": "eco_soc",
+      "why": "call_timeout"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "kind": "hand_back",
+      "reason": "call_timeout:eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:00:10+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "call_timeout:eco_soc",
+      "written": [
+       "eco_soc"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce878cac4242230c",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "089eb69ad22f1e41",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "unblocked",
+      "reason": "call_timeout:eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "kind": "enter",
+      "rate_kw": 1.157,
+      "reason": "grid_charge",
+      "snapshot": {
+       "depth_of_discharge": "80",
+       "eco_power": "0",
+       "eco_soc": "0",
+       "operation_mode": "general"
+      }
+     },
+     {
+      "at": "2026-11-14T02:23:40+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": false,
+      "value": 100.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      100.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "5d4ed9f37367badf",
+    "events": [
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "100",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:23:50+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 11.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      11.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "61324ffcaca271ee",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:00+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "11",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:24:00+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": false,
+      "value": "eco_charge"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "eco_charge",
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": true
+   },
+   {
+    "digest": "4b55a859694c8f5b",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:10+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "eco_charge",
+      "reason": "operation_mode"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4b55a859694c8f5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "4b55a859694c8f5b",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d5822b78628cc59a",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "kind": "rate",
+      "rate_kw": 3.0,
+      "reason": "grid_charge",
+      "was_kw": 1.157
+     },
+     {
+      "at": "2026-11-14T02:24:40+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": false,
+      "value": 30.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      30.0,
+      false,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "a91bf17d1c5d8047",
+    "events": [
+     {
+      "at": "2026-11-14T02:24:50+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "30",
+      "reason": "eco_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "98ba705858140fb4",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "kind": "hand_back",
+      "reason": "plan_self_consume"
+     },
+     {
+      "at": "2026-11-14T02:25:00+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "write",
+      "reason": "operation_mode",
+      "restore": true,
+      "value": "general"
+     }
+    ],
+    "ops": [
+     [
+      "operation_mode",
+      "select",
+      "select.goodwe_operation_mode",
+      "general",
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "b6286c46635ed507",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "select.goodwe_operation_mode",
+      "kind": "confirmed",
+      "read": "general",
+      "reason": "operation_mode"
+     },
+     {
+      "at": "2026-11-14T02:25:10+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "write",
+      "reason": "eco_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_power",
+      "number",
+      "number.goodwe_eco_power",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "edfef274596f6cee",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "entity_id": "number.goodwe_eco_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_power"
+     },
+     {
+      "at": "2026-11-14T02:25:20+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "write",
+      "reason": "eco_soc",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "eco_soc",
+      "number",
+      "number.goodwe_eco_soc",
+      0.0,
+      true,
+      "DEVICE"
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [
+     {
+      "at": "2026-11-14T02:25:30+01:00",
+      "entity_id": "number.goodwe_eco_soc",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "eco_soc"
+     },
+     {
+      "at": "2026-11-14T02:25:30+01:00",
+      "clean": false,
+      "kind": "handed_back",
+      "reason": "plan_self_consume",
+      "written": [
+       "eco_soc",
+       "eco_power",
+       "operation_mode"
+      ]
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "379d73c79f23189e",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   }
+  ]
+ }
+}

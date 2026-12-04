@@ -9,7 +9,7 @@
           "pair_deny": "Weigeren"
         },
         "title": "Een telefoon wil verbinden",
-        "description": "Een apparaat dat zichzelf **{device}** noemt vraagt om te verbinden en toont de code **{code}**. Keur alleen goed als dezelfde code op het scherm staat. Goedkeuren geeft de laadpalen van deze instantie vrij; de code is alleen om te vergelijken."
+        "description": "Een apparaat dat zichzelf **{device}** noemt vraagt om te verbinden en toont de code **{code}**. Keur alleen goed als dezelfde code op het scherm staat. Goedkeuren geeft de laadpalen en woningen van deze instantie vrij; de code is alleen om te vergelijken."
       },
       "pair_approve": {
         "title": "Goedkeuren"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "Wat wil je toevoegen?",
-        "description": "Een laadpaal koppelt één fysiek laadpunt aan SpotNav. Een locatie is optioneel: die verdeelt de belasting van alle laadpalen op één elektrische aansluiting onder de hoofdzekering. Een elektriciteitsprijs geeft andere automatiseringen de prijzen van SpotNav met jouw heffingen.",
+        "description": "Je woning: de meter van het huis, een thuisbatterij, verwarming en load balancing onder de hoofdzekering, met of zonder laadpaal. Een laadpaal koppelt één fysiek laadpunt aan SpotNav; in een woning deelt die de hoofdzekering met het huis. Een elektriciteitsprijs geeft andere automatiseringen de prijzen van SpotNav met jouw heffingen.",
         "data": {
           "entry_type": "Wat toevoegen"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Locatie",
-        "description": "De locatie houdt de gezamenlijke stroom van haar laadpalen onder de hoofdzekering. Load balancing kan later aan- en uitgezet worden; het is naar beste vermogen, geen beveiligingsapparaat. De waarde van de hoofdzekering moet expliciet worden ingevuld -- die wordt nooit geraden uit de gemeten belasting. {charger_hint}",
+        "title": "Je woning",
+        "description": "Je woning is de hoofdzekering en de netmeter. SpotNav heeft die nodig voor de huiskaart, de thuisbatterij, de verwarming, laden op zonne-energie en load balancing. Load balancing kan later worden aangezet; het is naar beste vermogen, geen beveiligingsapparaat. De waarde van de hoofdzekering moet worden ingevuld en wordt nooit geraden uit de gemeten belasting. {charger_hint}",
         "data": {
           "name": "Naam van de locatie",
           "main_fuse_a": "Hoofdzekering (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Meetentiteiten",
-        "description": "Kies de sensoren van de netmeter. Elke sensor wordt geaccepteerd; de eenheid wordt gecontroleerd als je verdergaat (stroom in A of mA, vermogen in W of kW, spanning in V, blindvermogen in var of kvar, schijnbaar vermogen in VA of kVA). Alleen velden die bij de gekozen meetbron passen worden getoond. Daarna volgt de fase-aansluiting van elke gekoppelde laadpaal, één laadpaal tegelijk.{charger_hint}",
+        "description": "Kies de sensoren van de netmeter. Elke sensor wordt geaccepteerd; de eenheid wordt gecontroleerd als je verdergaat (stroom in A of mA, vermogen in W of kW, spanning in V, blindvermogen in var of kvar, schijnbaar vermogen in VA of kVA). Alleen velden die bij de gekozen meetbron passen worden getoond. Daarna volgt de fase-aansluiting van elke gekoppelde laadpaal, één laadpaal tegelijk. Vul bij een eenfase-aansluiting alleen L1 in.{charger_hint}",
         "data": {
           "direct_L1": "Netstroom L1",
           "direct_L2": "Netstroom L2",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Stroomprijzen",
-        "description": "SpotNav leest je Agile-tarieven voor {area} uit de integratie Octopus Energy, die via HACS wordt geïnstalleerd: [Octopus Energy]({link}). Het tarief van je meter moet Agile zijn. Dat kan ook later; de instellingen van de SpotNav-kaart herinneren je eraan onder Stroomprijs."
+        "description": "SpotNav leest je Octopus-tarieven voor {area} uit de integratie Octopus Energy, die via HACS wordt geïnstalleerd: [Octopus Energy]({link}). Elk Octopus-tarief werkt (Agile, Flux, Go, vast); met een exportmeter zijn diens tarieven wat een verkochte kWh oplevert. Dat kan ook later; de instellingen van de SpotNav-kaart herinneren je eraan onder Stroomprijs."
       }
     },
     "abort": {
       "already_configured": "Deze laadpaal of locatie is al ingesteld.",
-      "pairing_approved": "Goedgekeurd. De telefoon heeft nu de laadpalen van deze instantie.",
+      "pairing_approved": "Goedgekeurd. De telefoon heeft nu de laadpalen en woningen van deze instantie.",
       "pairing_denied": "Geweigerd. De telefoon is op de hoogte gebracht en er is niets vrijgegeven.",
       "pairing_request_expired": "Dat koppelverzoek is verlopen. Begin opnieuw op de telefoon.",
       "no_supported_charger": "Er is geen ondersteunde laadpaal gevonden. Stel eerst de eigen integratie van de laadpaal in, of kies Handmatig.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav kent deze integratie niet. Kies in plaats daarvan Handmatig.",
       "charger_not_controllable": "SpotNav kan deze laadpaal niet starten of stoppen. Hij kan alleen worden uitgelezen.",
       "no_price_areas": "De lijst met prijsgebieden kon niet worden gelezen. Probeer het over een minuut opnieuw.",
-      "no_pending_entry": "Er wachtte niets om opgeslagen te worden."
+      "no_pending_entry": "Er wachtte niets om opgeslagen te worden.",
+      "unknown_price_area": "Dat prijsgebied is onbekend. Kies een ander.",
+      "invalid_price_fees": "De kosten van de prijsinvoer zijn ongeldig."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "De veiligheidsmarge moet lager zijn dan de hoofdzekering, anders blijft er geen stroom over voor de laadpalen.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Elke fase heeft een eigen entiteit nodig.",
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
-      "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu.",
+      "dc_charger_three_phase": "Een DC-lader wordt alleen driefasig aangestuurd: SpotNav schrijft het vermogen van drie fasen, dat op één fase drie keer de getelde stroom zou trekken. Kies 3.",
+      "dc_charger_single_phase_site": "De locatie is eenfasig (alleen L1), en een DC-lader wordt alleen op drie fasen aangestuurd, dus hij kan niet bij deze locatie horen. Sluit dit venster en sla de locatie op zonder deze lader, of met de sensoren van de meter voor L2 en L3.",
+      "phases_incomplete": "Laat bij een eenfase-aansluiting L2 en L3 leeg; vul anders alle drie de fasen in."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Load balancing",
           "max_age_s": "Maximale leeftijd van metingen (seconden)",
           "yield_stepping_enabled": "Auto mag het deel van de thuisbatterij nemen",
-          "solar_priority": "Auto of thuisbatterij eerst",
           "battery_aggregate_power_entity": "Vermogen van de thuisbatterij (optioneel)",
           "solar_forecast_entries": "Zonneprognose (optioneel)",
+          "change_switch_load": "Volgende: geschakelde last (boiler)",
           "change_measurement": "Volgende: meter en fasen wijzigen"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Verlaagt de stroom van de laadpalen als het huis veel verbruikt, zodat de hoofdzekering niet doorslaat. Uit: SpotNav laat alleen zien wat het zou doen. Naar beste vermogen; vervangt de zekering niet.",
           "max_age_s": "Een oudere meting vertrouwt SpotNav niet. Verhoog dit alleen als uw meter echt zo zelden bijwerkt.",
           "yield_stepping_enabled": "Laat de auto meer nemen dan het deel van de hoofdzekering terwijl een thuisbatterij die aantoonbaar meegeeft stopt met laden, nooit boven 1,15 keer de hoofdzekering. Zet dit aan als een thuisbatterij het net op de zekering houdt.",
-          "solar_priority": "Wie voorgaat als de auto en de thuisbatterij dezelfde stroom willen.\n\n• Auto eerst: De auto krijgt het zonneoverschot vóór de batterij. Als de batterij van het net laadt, maakt ze bij de hoofdzekering plaats voor de auto (met “Auto mag het deel van de thuisbatterij nemen” aan). Het vermogensdoel telt alleen stroom van het net.\n• Batterij eerst: De batterij krijgt het zonneoverschot eerst, en de auto laadt met wat overblijft. Bij de hoofdzekering gaat de auto terug voor de batterij. Het vermogensdoel telt ook de ontlading van de batterij als import, zodat de batterij de auto niet betaalt.",
           "battery_aggregate_power_entity": "De vermogenssensor van de thuisbatterij, positief tijdens het laden. Zonneladen en het deel van de thuisbatterij hierboven zien daaraan wanneer de batterij laadt.",
           "solar_forecast_entries": "Waar de hybride strategie haar zonneprognose vandaan haalt. Leeg: hybride laadt alleen in de goedkoopste uren.",
+          "change_switch_load": "Een boiler of een andere last op een schakelaar, die in de goedkoopste uren draait. In deze versie laat SpotNav alleen zien wanneer het hem zou schakelen; het doet dat nooit.",
           "change_measurement": "Laat uit om alleen deze pagina op te slaan."
+        }
+      },
+      "site_switch_load": {
+        "title": "Geschakelde last",
+        "description": "Een last op een schakelaar, bijvoorbeeld een boiler, die in de goedkoopste uren draait binnen de hoofdzekering en het vermogensdoel. SpotNav laat alleen zien wanneer het hem aan of uit zou zetten (in de diagnose van de locatie); in deze versie schakelt het hem nooit. Laat de schakelaar leeg om de last te verwijderen.",
+        "data": {
+          "switch_entity": "Schakelaar",
+          "rated_kw": "Nominaal vermogen",
+          "runtime_h": "Looptijd binnen elke 28 uur",
+          "temperature_entity": "Temperatuursensor (optioneel)",
+          "floor_c": "Laagste temperatuur (optioneel)"
+        },
+        "data_description": {
+          "switch_entity": "De schakelaar die de last aan- en uitzet. Leeg: geen last.",
+          "rated_kw": "Wat de last trekt als hij aan staat, volgens het typeplaatje.",
+          "runtime_h": "Hoe lang hij binnen elke 28 uur moet draaien. SpotNav kiest daarvoor de goedkoopste uren, zodat een run van de ene dag op de andere een paar uur later kan vallen als de prijzen dat doen.",
+          "temperature_entity": "Bijvoorbeeld de tanktemperatuur van de boiler. Met een laagste temperatuur draait de last ongeacht de prijs als het kouder is.",
+          "floor_c": "Hieronder draait de last meteen, tot het 2 °C warmer is. Vereist de temperatuursensor."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Meetentiteiten",
-        "description": "{reason}Kies de sensoren van de netmeter. Elke sensor wordt geaccepteerd; de eenheid wordt gecontroleerd als je verdergaat (stroom in A of mA, vermogen in W of kW, spanning in V, blindvermogen in var of kvar, schijnbaar vermogen in VA of kVA). Alleen velden die bij de gekozen meetbron passen worden getoond. Daarna volgt de fase-aansluiting van elke gekoppelde laadpaal, één laadpaal tegelijk.",
+        "description": "{reason}Kies de sensoren van de netmeter. Elke sensor wordt geaccepteerd; de eenheid wordt gecontroleerd als je verdergaat (stroom in A of mA, vermogen in W of kW, spanning in V, blindvermogen in var of kvar, schijnbaar vermogen in VA of kVA). Alleen velden die bij de gekozen meetbron passen worden getoond. Daarna volgt de fase-aansluiting van elke gekoppelde laadpaal, één laadpaal tegelijk. Vul bij een eenfase-aansluiting alleen L1 in.",
         "data": {
           "direct_L1": "Netstroom L1",
           "direct_L2": "Netstroom L2",
@@ -471,12 +494,16 @@
         "title": "Heffingen en btw",
         "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt.",
         "data": {
+          "price_sensor": "Prijssensor (optioneel)",
           "vat_mode": "Btw",
           "vat_value": "Btw, eigen bedrag",
           "tax_mode": "Energiebelasting",
           "tax_value": "Energiebelasting, eigen bedrag",
           "transfer_mode": "Nettarief",
           "transfer_value": "Nettarief, eigen bedrag"
+        },
+        "data_description": {
+          "price_sensor": "Een sensor waarvan de attributen de komende prijzen van dit gebied tonen, uit een integratie die SpotNav niet rechtstreeks leest (Frank Energie, Nord Pool uit HACS, EPEX Spot, …). Hij gaat voor alle andere bronnen van dit gebied. Bevat de prijs al btw en heffingen, zet dan hieronder de heffingen van het gebied uit. Laat leeg voor de gewone bron van het gebied."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Elke fase heeft een eigen entiteit nodig.",
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
-      "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E heeft deze sleutel niet geaccepteerd. Controleer hem, of maak een nieuwe aan op transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kan geen prijzen uit deze sensor lezen. De attributen moeten één lijst met tijden en prijzen hebben (of lijsten voor vandaag en morgen) met alle prijzen van vandaag, en de eenheid moet de munt van dit gebied per kWh of MWh zijn. De eigen sensoren van SpotNav kunnen niet worden gebruikt.",
+      "switch_load_incomplete": "Geef het nominale vermogen en de looptijd van de last op.",
+      "switch_load_floor_pair": "De temperatuursensor en de laagste temperatuur horen bij elkaar: geef beide of geen van beide op.",
+      "dc_charger_three_phase": "Een DC-lader wordt alleen driefasig aangestuurd: SpotNav schrijft het vermogen van drie fasen, dat op één fase drie keer de getelde stroom zou trekken. Kies 3.",
+      "dc_charger_single_phase_site": "De locatie is eenfasig (alleen L1), en een DC-lader wordt alleen op drie fasen aangestuurd, dus hij kan niet bij deze locatie horen. Sluit dit venster en sla de locatie op zonder deze lader, of met de sensoren van de meter voor L2 en L3.",
+      "phases_incomplete": "Laat bij een eenfase-aansluiting L2 en L3 leeg; vul anders alle drie de fasen in."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "Een laadpaal",
-        "site": "Een locatie (load balancing)",
+        "site": "Je woning (huis, batterij, verwarming, load balancing)",
         "resolve_vehicle": "Een gevonden auto oplossen",
         "price": "Een elektriciteitsprijs"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Netstroom direct per fase (voorkeur)",
         "derived_phase_current": "Afgeleid uit vermogen en spanning (nauwkeuriger met de stroom, het schijnbaar vermogen of het blindvermogen van de meter; anders wordt de stroom geschat)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Auto eerst",
-        "battery_first": "Batterij eerst"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Zonne-overschot"
+      },
+      "expected_solar_surplus": {
+        "name": "Verwacht zonne-overschot"
+      },
+      "house_load_forecast": {
+        "name": "Verwachte huisbelasting"
+      },
+      "solar_forecast": {
+        "name": "Zonneprognose"
       },
       "charger_proposed_current": {
         "name": "Voorgestelde stroom – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Vertrekdeadline"
+      },
+      "heat_away": {
+        "name": "Verwarming weg"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Twee SpotNav-laadpalen zijn dezelfde laadpaal",
       "description": "**{charger}** en **{other}** zijn dezelfde fysieke laadpaal: ze delen een apparaat, een gemeten stroom, een OCPP-connector of een Easee-apparaat. Twee SpotNav-laadpalen op één laadpaal sturen tegenstrijdige commando's. Verwijder er één: Instellingen → Apparaten & diensten → SpotNav → het menu van het item → Verwijderen. SpotNav verwijdert er nooit zelf een."
     },
-    "site_without_chargers": {
-      "title": "Voeg een laadpaal toe aan de locatie",
-      "description": "De locatie **{site}** heeft nog geen laadpaal. Voeg een laadpaal toe: Instellingen → Apparaten & diensten → SpotNav → Item toevoegen → Laadpaal; je krijgt dan de vraag of hij aan deze locatie moet worden toegevoegd."
-    },
     "core_decision_failed": {
       "title": "De laadbeslissingen van een laadpaal mislukten",
       "description": "SpotNav kon het afgelopen etmaal meerdere keren geen laadbeslissing nemen voor **{charger}**, dus op die momenten startte of stopte het niets automatisch en besliste het opnieuw bij de volgende keer. Wat je zelf start of stopt, werkt nog steeds, en load balancing beschermt nog steeds de zekering. Om te helpen het op te lossen: download de debuginfo (het tandwiel op de SpotNav-kaart → Debuginfo downloaden) en voeg die toe aan een issue op GitHub. Deze melding verdwijnt na een etmaal zonder fouten."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "Geen stroomprijzen voor {area}",
       "description": "**{price}** heeft geen prijzen: er is geen bron ingesteld voor {area}. Open de instellingen van de SpotNav-kaart, Stroomprijs: daar staat wat je moet toevoegen (de Nord Pool-integratie van Home Assistant, je eigen ENTSO-E-sleutel, de PVPC-, de Octopus Energy- of de Zonneplan-integratie). Deze melding verdwijnt vanzelf zodra er weer prijzen zijn."
+    },
+    "price_supplier_missing": {
+      "title": "Geen stroomprijzen voor {area}",
+      "description": "**{price}** heeft geen prijzen: ze komen uit de {integration}-integratie van Home Assistant. Voeg die toe onder Instellingen → Apparaten & diensten, of open ze daar en controleer of ze werkt als je ze al hebt. Deze melding verdwijnt vanzelf zodra er weer prijzen zijn."
+    },
+    "hardware_test_out_of_service": {
+      "title": "Een OCPP-laadpaal is na de hardwaretest nog steeds niet beschikbaar",
+      "description": "SpotNav zette **{switches}** voor de hardwaretest op niet beschikbaar en kon hem niet weer beschikbaar maken. Zet die Availability-schakelaar zelf aan (Instellingen → Apparaten & diensten → OCPP). Tot dan laadt de laadpaal niet. Dit bericht verdwijnt zodra hij aan staat."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Zet de instellingen van de thuisbatterij terug voor {site}",
+      "description": "SpotNav voor **{site}** is uitgeschakeld voordat de eigen instellingen van de thuisbatterij waren teruggezet, en zolang het uit staat kan niets ze schrijven. Stel deze zelf in Home Assistant in: {values}. Dit bericht verdwijnt zodra SpotNav voor de locatie weer is ingeschakeld en ze heeft teruggezet."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} is ingesteld als eenfasig, maar een laadpaal trekt stroom op meerdere fasen",
+      "description": "**{site}** is ingesteld als eenfasig (alleen L1), maar bij **{charger}** wordt stroom op meer dan één fase gemeten. Het huis heeft dan fasen die SpotNav niet bewaakt, dus SpotNav regelt deze locatie niet meer: de laadpalen worden op hun laagste stroom gehouden, en de thuisbatterij en andere verbruikers krijgen niets van het net. Heeft het huis drie fasen: open de instellingen van de locatie in de SpotNav-kaart en voeg de sensoren van de meter voor L2 en L3 toe. Heeft het echt één fase: de gemeten stroom van de laadpaal klopt niet op L2 en L3, corrigeer die in de aansluiting van de laadpaal in de instellingen van de locatie. Deze melding verdwijnt vanzelf zodra dat is gedaan."
+    },
+    "charger_current_unread": {
+      "title": "De stroom van {charger} kan niet worden gelezen",
+      "description": "SpotNav kan niet lezen wat **{charger}** trekt: de stroomsensor geeft geen bruikbare waarde ({sensor}). Load balancing kan de laadpaal intussen niet regelen. Als de hoofdzekering wordt overbelast, wordt de laadpaal naar zijn laagste stroom verlaagd, en gepauzeerd als dat niet genoeg is. Hij blijft daarna op zijn laagste stroom of gepauzeerd, en een gepauzeerde laadbeurt gaat verder zodra er ruimte is voor alle stroom die hij vraagt. Controleer of de integratie van de sensor draait, of kies een andere sensor voor de stroom van de laadpaal in de instellingen van de locatie in de SpotNav-kaart. Dit bericht verdwijnt vanzelf zodra de sensor weer leest, en uiterlijk wanneer de auto wordt losgekoppeld."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Stel eerst de piekuren in: op het elektriciteitsprijsapparaat (Piekuren beginnen en eindigen, bij de verborgen entiteiten) of in de kaart."
+    },
+    "export_site_unknown": {
+      "message": "Geen geladen SpotNav-locatie heeft die id."
+    },
+    "export_no_site": {
+      "message": "Er is geen geladen SpotNav-locatie om te exporteren."
+    },
+    "export_site_required": {
+      "message": "Er is meer dan één locatie: geef aan welke geëxporteerd moet worden."
+    },
+    "export_date_future": {
+      "message": "Die dag is nog niet begonnen."
+    },
+    "export_write_failed": {
+      "message": "De dagrecords konden niet naar {path} worden geschreven."
+    },
+    "battery_control_refused": {
+      "message": "De batterijsturing weigerde: {reason}."
+    },
+    "year_review_no_year": {
+      "message": "Er is nog geen overzicht van {year}: het jaar heeft nog geen dag achter zich."
+    },
+    "year_review_not_loaded": {
+      "message": "De SpotNav-locatie is niet geladen, dus het jaaroverzicht kan niet worden getoond. Laad de locatie opnieuw en probeer het nog eens."
+    },
+    "year_review_failed": {
+      "message": "Het overzicht van {year} kon niet worden berekend. Het logboek zegt waarom; het vorige overzicht blijft bewaard."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "Einde",
           "description": "Waar het stopt (standaard: het einde van morgen als die prijzen gepubliceerd zijn, anders het einde van vandaag)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Dagrecords exporteren",
+      "description": "Schrijft één dag van een locatie, zoals SpotNav die besliste en mat, naar een JSON-bestand in de configuratiemap (spotnav_archive): de voorspellingen met hun uitkomst, de prijzen, de kwartieren en de evaluatie van het batterijplan, de uren van het huis, de instellingen en de schaduwlogboeken. Antwoordt met het pad van het bestand en de aantallen.",
+      "fields": {
+        "site": {
+          "name": "Locatie",
+          "description": "De te exporteren locatie. Weglaten als er maar één is."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "De te exporteren lokale dag (standaard: gisteren)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Thuisbatterijsturing testen (eigenaar)",
+      "description": "Alleen voor de tests van de eigenaar ter plaatse: voer één actie met alle veiligheidsregels enkele minuten uit via de batterijsturing van SpotNav en geef de batterij daarna terug. Geweigerd zolang de locatie alleen schaduw draait, tenzij Test forceren aan staat. Alleen beheerders.",
+      "fields": {
+        "site": {
+          "name": "Locatie",
+          "description": "De locatie. Weglaten als er maar één is."
+        },
+        "action": {
+          "name": "Actie",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export of stop om een lopende test te beëindigen."
+        },
+        "power": {
+          "name": "Vermogen",
+          "description": "kW voor grid_charge en export_discharge (standaard 2)."
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Hoe lang de actie loopt voordat de batterij wordt teruggegeven (standaard 15, hoogstens 120)."
+        },
+        "force_test": {
+          "name": "Test forceren",
+          "description": "Ook uitvoeren zolang de locatie alleen schaduw draait (tests ter plaatse)."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Instellingen thuisbatterijsturing (eigenaar)",
+      "description": "Voor de tests van de eigenaar ter plaatse tot de kaart de schakelaar heeft: schrijf de instellingen van de batterijsturing van de locatie. Uitzetten geeft eerst de batterij terug. Alleen beheerders.",
+      "fields": {
+        "site": {
+          "name": "Locatie",
+          "description": "De locatie. Weglaten als er maar één is."
+        },
+        "battery_control_enabled": {
+          "name": "Sturing aan",
+          "description": "Laat SpotNav de batterij sturen zodra de controle geslaagd is."
+        },
+        "battery_control_shadow_only": {
+          "name": "Alleen schaduw",
+          "description": "Niets schrijven, alleen loggen wat er zou gebeuren (standaard aan)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "Overname uit AI-modus gelezen",
+          "description": "De persoon heeft gelezen dat SpotNav de installatie overneemt uit de AI-modus van Sigenergy."
+        },
+        "battery_mode": {
+          "name": "Batterijmodus",
+          "description": "Waar de batterij voor dient. Gebalanceerd levert alleen aan het net als dat zeer winstgevend is, Maximale winst zodra het loont."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "Importlimiet werkt",
+          "description": "De test ter plaatse toonde dat de importlimiet van de installatie werkt onder Remote EMS."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Uitval van Home Assistant geaccepteerd",
+          "description": "De persoon accepteert dat een zekering kan springen als Home Assistant stopt of het contact met de batterij of de elektriciteitsmeter verliest tijdens het laden van de thuisbatterij vanaf het net; het laden wordt dan begrensd op wat de zekering toelaat met een leeg huis."
+        },
+        "export_curtail_enabled": {
+          "name": "Geen teruglevering bij negatieve prijzen",
+          "description": "Zet de terugleverlimiet van de installatie op nul zolang een verkochte kWh minder dan niets oplevert, en zet hem daarna terug. Voor een installatie met of zonder batterij; de schakelaar van de batterijsturing zet dit niet aan."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Jaaroverzicht tonen",
+      "description": "Bereken nu het \"Jaar met SpotNav\" van een locatie en toon het zeven dagen in de huis- en laderkaart, ongeacht de datum: de banner en de regel onder Instellingen, Ondersteuning. Antwoordt met de cijfers van het overzicht, zodat een nieuwe installatie ze hier ziet. Alleen voor beheerders.",
+      "fields": {
+        "site": {
+          "name": "Locatie",
+          "description": "De locatie. Weglaten als er maar één is."
+        },
+        "year": {
+          "name": "Jaar",
+          "description": "Het jaar van het overzicht (standaard: in december dit jaar, in januari vorig jaar, anders het jaar tot nu)."
+        },
+        "reset": {
+          "name": "Banner opnieuw tonen",
+          "description": "Toon de banner opnieuw aan iedereen die hem opende of sloot (standaard aan)."
         }
       }
     }

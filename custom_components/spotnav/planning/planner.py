@@ -15,14 +15,18 @@ Pure: no `hass`, entity, service, timer, storage or network.
 
 from __future__ import annotations
 
+import functools
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Final, Literal
 
 
 from .. import time_zones
+from ..core.electric import TN_VOLTS_BETWEEN_PHASES, power_kw
 from ..pricing.relay_contract import PriceDocument
+from ..pricing.tariff_schedule import band_from_window, TariffSchedule, TariffScheduleError
 
 
 #: Contract version of the inputs, result and JSON fixtures. Bump when a field changes meaning.
@@ -167,8 +171,14 @@ class HighLoadWindow:
     Whole hours of the area's own clock (`tz`) on some days of the week (`days`) in some months, as
     `high_load_window_problem` states. The hours of a window that wraps over midnight belong to the day they
     start on: 22-06 on weekdays holds Friday night until Saturday 06:00 and not Sunday night, and its morning
-    hours take the month of the evening before. Public holidays count as the weekdays they fall on. `tz` is the
-    area's zone, set when the fees are resolved for an area; a stored window has none.
+    hours take the month of the evening before. `tz` is the area's zone, set when the fees are resolved for an
+    area; a stored window has none.
+
+    `holidays` are the site's public holidays (`site/holidays.py`: a Workday sensor's days off, else the holiday
+    calendar's), set beside `tz` when the window is resolved and never stored. A window on some days of the week
+    (`weekdays`, `mon_sat`) leaves a holiday out as it leaves out a Sunday, as the operators bill ("helgfri
+    vardag"); a night belongs to the day it starts on, so a holiday drops the night that starts on it. A window on
+    all days keeps them. Without any (no source) a holiday counts as the weekday it falls on.
     """
 
     days: str = "weekdays"
@@ -177,6 +187,7 @@ class HighLoadWindow:
     from_hour: int = 7
     to_hour: int = 19
     tz: str | None = None
+    holidays: frozenset[date] = frozenset()
 
     def validated(self) -> HighLoadWindow:
         """The same window, once it names its zone and its fields are a window."""
@@ -198,8 +209,8 @@ class HighLoadWindow:
 
     def window_day(self, start: datetime) -> date | None:
         """The day (on the area's clock) whose window the interval starting at this instant lies in, or `None`
-        when it lies outside the window. A wrapped window's morning hours belong to the day before; every other
-        hour to its own date. A demand charge's "different days" are these days (`planning/demand_charge.py`).
+        when it lies outside the window (or the day is a holiday the window leaves out). A wrapped window's
+        morning hours belong to the day before; every other hour to its own date. A demand charge's "different days" are these days (`planning/demand_charge.py`).
         """
         if self.tz is None:
             _refuse("invalid_fiscal", "a high-load window needs the area's time zone")
@@ -214,6 +225,8 @@ class HighLoadWindow:
         elif hour < self.from_hour:
             return None
         if day.isoweekday() > HIGH_LOAD_DAYS[self.days]:
+            return None
+        if self.days != "all" and day in self.holidays:
             return None
         if self.from_month <= self.to_month:
             in_months = self.from_month <= day.month <= self.to_month
@@ -245,6 +258,23 @@ class FiscalChoice:
     transfer_high_minor_per_kwh: float | None = None
     #: The high-load window, with the area's zone; present exactly while the high-load fee is on.
     high_load_window: HighLoadWindow | None = None
+    #: The electricity supplier's markup on each bought kWh ("påslag"), before VAT like the other fees.
+    markup_enabled: bool = False
+    markup_minor_per_kwh: float | None = None
+    #: What a sold kWh earns beyond the spot price (the grid operator's credit for production plus or minus the
+    #: supplier's terms), as it is paid out: never with VAT, and it may be negative. `None` is none. It prices no
+    #: bought kWh (`effective_minor_per_kwh` leaves it out); the sell price (`sell_minor_per_kwh`) adds it.
+    sell_adjustment_minor_per_kwh: float | None = None
+    #: The grid fee by time band (`pricing/tariff_schedule.py`), with the area's zone and holidays: in a band its fee
+    #: replaces the ordinary grid fee (and the high-load one); `None` for none.
+    fee_bands: TariffSchedule | None = None
+    #: A fixed price for each sold kWh (the area's minor unit per kWh, as paid out: no VAT), in place of the spot price
+    #: and `sell_adjustment`: a feed-in tariff. `None` sells at spot.
+    sell_fixed_minor_per_kwh: float | None = None
+    #: Whether the price before these fees is a spot price, which says what a sold kWh earns. `False` for an all-in buy
+    #: price (the area's `included` holds something, or a picked price sensor with VAT off,
+    #: `pricing/price_source.py:PriceSource.fiscal`): what a sold kWh earns is then unknown (`sell_minor_per_kwh`).
+    spot_price: bool = True
 
     def validated(self) -> FiscalChoice:
         """The same choice, once every enabled component has a usable value."""
@@ -252,7 +282,20 @@ class FiscalChoice:
         transfer = _component("transfer", self.transfer_enabled, self.transfer_minor_per_kwh)
         percent = _component("transfer_percent", self.transfer_percent_enabled, self.transfer_percent)
         high = _component("transfer_high", self.transfer_high_enabled, self.transfer_high_minor_per_kwh)
+        markup = _component("markup", self.markup_enabled, self.markup_minor_per_kwh)
+        sell = self.sell_adjustment_minor_per_kwh
+        if sell is not None:
+            sell = _finite(sell, "invalid_fiscal", "sell_adjustment_minor_per_kwh")
         window = None if self.high_load_window is None else self.high_load_window.validated()
+        bands = None
+        if self.fee_bands is not None:
+            try:
+                bands = self.fee_bands.validated(needs_zone=True)
+            except TariffScheduleError as err:
+                _refuse("invalid_fiscal", str(err))
+        fixed = self.sell_fixed_minor_per_kwh
+        if fixed is not None:
+            fixed = _finite(fixed, "invalid_fiscal", "sell_fixed_minor_per_kwh")
         if high is not None and window is None:
             _refuse("invalid_fiscal", "the high-load grid fee is on but there is no high-load window")
         if high is None and window is not None:
@@ -278,12 +321,47 @@ class FiscalChoice:
             transfer_high_enabled=self.transfer_high_enabled,
             transfer_high_minor_per_kwh=high,
             high_load_window=window,
+            markup_enabled=self.markup_enabled,
+            markup_minor_per_kwh=markup,
+            sell_adjustment_minor_per_kwh=sell,
+            fee_bands=bands,
+            sell_fixed_minor_per_kwh=fixed,
+            spot_price=self.spot_price,
         )
 
     @property
+    def sell_adjustment(self) -> float:
+        """What a sold kWh earns beyond the spot price (minor per kWh, no VAT), zero for none."""
+        return self.sell_adjustment_minor_per_kwh or 0.0
+
+    def sell_minor_per_kwh(self, local_major_per_kwh: float, export_rate: float | None = None) -> float | None:
+        """What a sold kWh earns in an interval at this price (minor per kWh, as paid out), the one rule every reader
+        asks: the supplier's own export rate where it covers the interval ([export_rate]), else the fixed price where
+        one is set, else the spot price plus `sell_adjustment`. `None` (unknown) where the price is no spot price: an
+        all-in buy price says nothing of what a sold kWh earns, with `sell_adjustment` or without."""
+        if export_rate is not None:
+            return export_rate
+        if self.sell_fixed_minor_per_kwh is not None:
+            return self.sell_fixed_minor_per_kwh
+        if not self.spot_price:
+            return None
+        return local_major_per_kwh * 100 + self.sell_adjustment
+
+    @property
     def needs_start(self) -> bool:
-        """Whether a price depends on when the interval is: a high-load window is set."""
-        return self.high_load_window is not None
+        """Whether a price depends on when the interval is: a high-load window or a fee schedule is set."""
+        return self.high_load_window is not None or self.fee_bands is not None
+
+    @property
+    def grid_fee_schedule(self) -> TariffSchedule | None:
+        """Every band that replaces the ordinary grid fee somewhere, in the order they are tried: the fee schedule's
+        bands, then the high-load window as one band (`tariff_schedule.band_from_window`) while its fee is on.
+        `None` when neither is set: the ordinary grid fee holds at every hour."""
+        return _grid_fee_schedule(
+            self.fee_bands,
+            self.high_load_window if self.transfer_high_enabled else None,
+            self.transfer_high_minor_per_kwh,
+        )
 
 
 def _component(name: str, enabled: bool, value: float | None) -> float | None:
@@ -302,28 +380,56 @@ def _component(name: str, enabled: bool, value: float | None) -> float | None:
     return number if enabled else None
 
 
+@functools.lru_cache(maxsize=64)
+def _grid_fee_schedule(
+    bands: TariffSchedule | None, window: HighLoadWindow | None, high_fee: float | None
+) -> TariffSchedule | None:
+    """[bands] followed by the high-load window as one band (see `FiscalChoice.grid_fee_schedule`). Cached: a plan
+    prices hundreds of intervals with one fiscal choice."""
+    found = () if bands is None else bands.bands
+    if window is not None and high_fee is not None:
+        found = (*found, band_from_window(window, high_fee))
+    if not found:
+        return None
+    tz = bands.tz if bands is not None else None
+    holidays = bands.holidays if bands is not None else frozenset()
+    if window is not None:
+        tz = tz or window.tz
+        holidays = holidays | window.holidays
+    return TariffSchedule(found, tz, holidays)
+
+
 def effective_minor_per_kwh(local_major_per_kwh: float, fiscal: FiscalChoice, start: datetime | None = None) -> float:
     """The price an interval is planned against, in the area's minor unit.
 
     The order is not commutative, which is why it lives in one function:
-    local major x 100, + energy tax, + transfer fee (the high-load one inside the high-load window),
+    local major x 100, + the supplier's markup, + energy tax,
+    + transfer fee (a fee band's inside that band, the high-load one inside the high-load window),
     + the grid fee's percentage of the spot price (which follows the spot price's sign),
-    x (1 + VAT / 100). VAT is last because it applies to the tax and the fees too.
+    x (1 + VAT / 100). VAT is last because it applies to the markup, the tax and the fees too. The percentage is
+    of the spot price alone, never of the markup. What a sold kWh earns beyond spot is no part of it.
 
-    `start` is the interval's start. It is required while a high-load window is set: without it the fee in
-    force is unknown, which is a refusal (`invalid_fiscal`), never the low fee.
+    `start` is the interval's start. It is required while a high-load window or a fee schedule is set: without it
+    the fee in force is unknown, which is a refusal (`invalid_fiscal`), never the low fee. The high-load window is
+    priced as the last band of the schedule (`FiscalChoice.grid_fee_schedule`).
     """
     spot_minor = local_major_per_kwh * 100
     minor = spot_minor
+    if fiscal.markup_enabled and fiscal.markup_minor_per_kwh is not None:
+        minor += fiscal.markup_minor_per_kwh
     if fiscal.tax_enabled and fiscal.tax_minor_per_kwh is not None:
         minor += fiscal.tax_minor_per_kwh
     transfer = fiscal.transfer_minor_per_kwh if fiscal.transfer_enabled else None
-    window = fiscal.high_load_window
-    if window is not None:
+    if fiscal.needs_start:
         if start is None:
-            _refuse("invalid_fiscal", "a high-load window is set but the interval's start was not given")
-        if fiscal.transfer_high_enabled and window.contains(start):
-            transfer = fiscal.transfer_high_minor_per_kwh
+            _refuse("invalid_fiscal", "a high-load window or a fee schedule is set but the interval's start was not given")
+        schedule = fiscal.grid_fee_schedule
+        if schedule is not None:
+            if schedule.tz is None:
+                _refuse("invalid_fiscal", "a high-load window or a fee schedule needs the area's time zone")
+            band = schedule.fee_at(_aware(start, "start"))
+            if band is not None:
+                transfer = band
     if transfer is not None:
         minor += transfer
     if fiscal.transfer_percent_enabled and fiscal.transfer_percent is not None:
@@ -333,26 +439,10 @@ def effective_minor_per_kwh(local_major_per_kwh: float, fiscal: FiscalChoice, st
     return minor
 
 
-#: The voltage between two phases on a TN network, what the planner assumed before it was a setting.
-DEFAULT_VOLTAGE_BETWEEN_PHASES_V: Final = 400.0
-
-
-def power_kw(amps: int, phases: int, voltage_between_phases_v: float = DEFAULT_VOLTAGE_BETWEEN_PHASES_V) -> float:
-    """The power a connector draws: 230 V single phase, or three-phase at the voltage between phases
-    (400 V on a TN network, 230 V on an IT network).
-
-    Three-phase uses `sqrt(3)` times that voltage times the line current, not a "230 x 3" shortcut. A
-    single-phase charger sees 230 V either way (on an IT network between two phases).
-    """
-    if phases == 1:
-        return 230.0 * amps / 1000.0
-    return math.sqrt(3.0) * voltage_between_phases_v * amps / 1000.0
-
-
 def capped_power_kw(
     amps: int,
     phases: int,
-    voltage_between_phases_v: float = DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
+    voltage_between_phases_v: float = TN_VOLTS_BETWEEN_PHASES,
     cap_kw: float | None = None,
 ) -> float:
     """[power_kw], or the power the car is known to really draw at that current when that is lower
@@ -364,7 +454,7 @@ def capped_power_kw(
 def energy_per_slot_kwh(
     amps: int,
     phases: int,
-    voltage_between_phases_v: float = DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
+    voltage_between_phases_v: float = TN_VOLTS_BETWEEN_PHASES,
     cap_kw: float | None = None,
 ) -> float:
     """What one whole 15-minute slot delivers at that power (no more than `cap_kw`, when given)."""
@@ -384,7 +474,7 @@ def slots_needed(
     requested_kwh: float,
     amps: int,
     phases: int,
-    voltage_between_phases_v: float = DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
+    voltage_between_phases_v: float = TN_VOLTS_BETWEEN_PHASES,
     cap_kw: float | None = None,
 ) -> int:
     """How many whole slots the request needs, and never fewer than one.
@@ -520,10 +610,16 @@ class PlanRequest:
     #: Lets `planning/price_wait.py` plan inside the priced part of the window.
     window_end: datetime | None = None
     #: The voltage between two phases (400 V TN, 230 V IT): what three-phase power is figured from.
-    voltage_between_phases_v: float = DEFAULT_VOLTAGE_BETWEEN_PHASES_V
+    voltage_between_phases_v: float = TN_VOLTS_BETWEEN_PHASES
     #: The power this car is known to really draw at this current (`planning/learned_power.py`), or `None`:
     #: the plan counts on the lower of it and the current's power (`planned_kw`).
     power_cap_kw: float | None = None
+    #: The most power a plan counts on per clock hour (the hour's start on the area's clock, any zone; kW, as
+    #: `power_cap_kw`): what the site's import target leaves beside the house's expected load in that hour
+    #: (`SiteCapacityController.import_target_plan_kw_by_hour`). An hour it does not name counts on `power_cap_kw`.
+    #: `None` (or a cap the same in every hour of the window): the plan is exactly the one without it. With caps
+    #: that differ the slots are chosen by energy (`_choose_by_energy`).
+    power_cap_kw_by_hour: Mapping[datetime, float] | None = None
 
     @property
     def planned_kw(self) -> float:
@@ -547,6 +643,16 @@ class PlanRequest:
             _aware(self.window_end, "window_end")
         if self.power_cap_kw is not None:
             _positive(self.power_cap_kw, "invalid_number", "power_cap_kw")
+        by_hour: dict[datetime, float] | None = None
+        if self.power_cap_kw_by_hour is not None:
+            if not isinstance(self.power_cap_kw_by_hour, Mapping):
+                _refuse("invalid_number", "power_cap_kw_by_hour must map hour starts to kW")
+            by_hour = {
+                _aware(start, "power_cap_kw_by_hour").astimezone(timezone.utc): _positive(
+                    cap, "invalid_number", "power_cap_kw_by_hour"
+                )
+                for start, cap in self.power_cap_kw_by_hour.items()
+            }
         if self.departure is not None:
             if not isinstance(self.departure, time):
                 _refuse("invalid_departure", "departure must be a wall time")
@@ -593,6 +699,7 @@ class PlanRequest:
             window_end=self.window_end,
             voltage_between_phases_v=float(self.voltage_between_phases_v),
             power_cap_kw=None if self.power_cap_kw is None else float(self.power_cap_kw),
+            power_cap_kw_by_hour=by_hour or None,
         )
 
 
@@ -641,10 +748,33 @@ class PlanResult:
     #: The charge stops once the need is delivered (`ending_at_need`): `delivered_kwh` is the need, and the costs
     #: count the last slot only for the share of it the need takes.
     ends_at_need: bool = False
+    #: Per slot of `slots`, what it delivers (kWh), when the slots differ (`PlanRequest.power_cap_kw_by_hour`);
+    #: empty when every slot delivers `power_kw` for a quarter-hour. `power_kw` is then their mean.
+    slot_kwh: tuple[float, ...] = ()
+    #: With `slot_kwh`: the cost of charging now (`now_cost`) when the charge stops at its need, for
+    #: `ending_at_need` (the run from the first usable slot need not have as many slots as the plan).
+    now_cost_at_need: float | None = None
+    #: The per-hour caps were set aside because their search would have been too large (`ENERGY_SEARCH_LIMIT`):
+    #: the plan counts on `power_cap_kw` in every hour, as before them. Shown in the diagnostics.
+    per_hour_caps_dropped: bool = False
 
     @property
     def has_plan(self) -> bool:
         return self.reason is None
+
+    def _last_slot_kw(self) -> float:
+        """The power the last slot counts on: `power_kw`, or that slot's own when the slots differ."""
+        if self.slot_kwh and len(self.slot_kwh) == len(self.slots):
+            return self.slot_kwh[-1] / SLOT_HOURS
+        return self.power_kw
+
+    def window_power_kw(self, start: datetime, end: datetime) -> float:
+        """The mean power the plan counts on over its slots in `[start, end)` (a window it installed): `power_kw`
+        when the slots do not differ or none lies there."""
+        if not self.slot_kwh or len(self.slot_kwh) != len(self.slots):
+            return self.power_kw
+        inside = [kwh for slot, kwh in zip(self.slots, self.slot_kwh, strict=True) if start <= slot.start < end]
+        return sum(inside) / (len(inside) * SLOT_HOURS) if inside else self.power_kw
 
     @property
     def need_met_at(self) -> datetime | None:
@@ -655,7 +785,10 @@ class PlanResult:
         extra = self.slots_needed * self.power_kw * SLOT_HOURS - self.delivered_kwh
         if extra <= _WHOLE_SLOTS_KWH:
             return None
-        return self.periods[-1][1] - timedelta(hours=extra / self.power_kw)
+        last_kw = self._last_slot_kw()
+        if last_kw <= 0:
+            return None
+        return self.periods[-1][1] - timedelta(hours=extra / last_kw)
 
     @property
     def shown_periods(self) -> tuple[tuple[datetime, datetime], ...]:
@@ -829,11 +962,129 @@ class _Window:
     per_slot: float
     #: The need does not fit before the departure: `needed` is every whole slot that does (best effort).
     short: bool = False
+    #: What each slot of the window delivers (kWh, by its start) when the per-hour caps make them differ
+    #: (`_varied_window`); `None` when every slot delivers `per_slot`. `needed` is then the run from the first
+    #: usable slot that covers the need (or every slot, when short), not a count every plan takes.
+    energies: Mapping[datetime, float] | None = None
 
     @property
     def end(self) -> datetime:
         """The last instant a selected slot may end at."""
         return self.deadline if self.deadline is not None else self.horizon
+
+    def slot_kwh(self, start: datetime) -> float:
+        """What the slot starting at `start` delivers."""
+        if self.energies is None:
+            return self.per_slot
+        return self.energies.get(start, self.per_slot)
+
+
+def _hour_of(start: datetime, zone: Any) -> datetime:
+    """The start of the clock hour `start` falls in, on `zone`'s clock, as a UTC instant (the repeated autumn hour
+    is two hours, as `planning/demand_charge.hour_start` counts them)."""
+    local = start.astimezone(zone)
+    return local.replace(minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def _slot_energies(
+    request: PlanRequest, zone: Any, first_start: datetime, end: datetime, per_slot: float
+) -> dict[datetime, float] | None:
+    """What each slot in `[first_start, end)` delivers under the per-hour caps, or `None` when there are none or every
+    slot delivers `per_slot` (the plan is then exactly the one without them)."""
+    by_hour = request.power_cap_kw_by_hour
+    if not by_hour:
+        return None
+    step = timedelta(minutes=STEP_MINUTES)
+    energies: dict[datetime, float] = {}
+    cursor = first_start
+    differs = False
+    while cursor < end:
+        cap = by_hour.get(_hour_of(cursor, zone), request.power_cap_kw)
+        kwh = (
+            0.0
+            if cap is not None and cap <= PAUSED_CAP_KW
+            else energy_per_slot_kwh(request.amps, request.phases, request.voltage_between_phases_v, cap)
+        )
+        energies[cursor] = kwh
+        differs = differs or kwh != per_slot
+        cursor += step
+    return energies if differs else None
+
+
+#: Below this (kWh) a sum of slots counts as covering the need (float noise, as `_SLOT_DIGITS`).
+_COVER_EPSILON_KWH: Final = 1e-9
+
+
+def _varied_window(
+    request: PlanRequest,
+    *,
+    zone: Any,
+    slots: tuple[PlanningSlot, ...],
+    first_start: datetime,
+    horizon: datetime,
+    deadline: datetime | None,
+    departure_deadline: datetime | None,
+    per_slot: float,
+) -> _Window | PlannerReason | None:
+    """The window when per-hour caps make the slots deliver different energy, `None` when they do not (the
+    window is then the one without them). The same rules as `_window`, reckoned in energy instead of a slot count:
+    no deadline needs the horizon to hold the need; a deadline the need does not fit before is the best effort
+    (every whole slot up to it) when it is the departure, else refused; the prices needed reach the deadline's last
+    slot boundary."""
+    step = timedelta(minutes=STEP_MINUTES)
+    need = request.requested_kwh
+    if deadline is None:
+        energies = _slot_energies(request, zone, first_start, horizon, per_slot)
+        if energies is None:
+            return None
+        if sum(energies.values()) < need - _COVER_EPSILON_KWH:
+            return "insufficient_price_horizon"
+        required_end = horizon
+    else:
+        last_end = first_start + step * ((deadline.astimezone(timezone.utc) - first_start) // step)
+        bound = min(last_end, horizon)
+        energies = _slot_energies(request, zone, first_start, max(bound, first_start), per_slot)
+        if energies is None:
+            return None
+        if sum(energies.values()) < need - _COVER_EPSILON_KWH:
+            if departure_deadline is None or deadline != departure_deadline:
+                return "deadline_too_short"
+            fit = (bound - first_start) // step
+            if fit < 1:
+                return "deadline_too_short"
+            return _Window(
+                slots=slots,
+                zone=zone,
+                first_start=first_start,
+                horizon=horizon,
+                deadline=deadline,
+                required_end=first_start + step * fit,
+                needed=fit,
+                per_slot=per_slot,
+                short=True,
+                energies=energies,
+            )
+        # The deadline lies within the horizon (a dated departure stretches the horizon to it), so the prices needed
+        # reach its last slot boundary, as `_window`'s latest start's run does.
+        required_end = bound
+    needed = 0
+    covered = 0.0
+    cursor = first_start
+    while covered < need - _COVER_EPSILON_KWH and cursor in energies:
+        covered += energies[cursor]
+        needed += 1
+        cursor += step
+    return _Window(
+        slots=slots,
+        zone=zone,
+        first_start=first_start,
+        horizon=horizon,
+        deadline=deadline,
+        required_end=required_end,
+        needed=needed,
+        per_slot=per_slot,
+        energies=energies,
+    )
 
 
 def _window(request: PlanRequest) -> _Window | PlannerReason:
@@ -885,6 +1136,18 @@ def _window(request: PlanRequest) -> _Window | PlannerReason:
     departure_deadline = deadline
     if request.window_end is not None:
         deadline = request.window_end if deadline is None else min(deadline, request.window_end)
+    varied = _varied_window(
+        request,
+        zone=zone,
+        slots=slots,
+        first_start=first_start,
+        horizon=horizon,
+        deadline=deadline,
+        departure_deadline=departure_deadline,
+        per_slot=per_slot,
+    )
+    if varied is not None:
+        return varied
     short = False
 
     if deadline is None:
@@ -998,7 +1261,14 @@ def plan_unpriced(request: PlanRequest) -> PlanResult:
     if count == 0:
         return _no_plan(request, "deadline_too_short")
     starts = [window.first_start + step * index for index in range(count)]
-    delivered = count * window.per_slot
+    slot_kwh: tuple[float, ...] = ()
+    planned_kw = request.planned_kw
+    if window.energies is None:
+        delivered = count * window.per_slot
+    else:
+        slot_kwh = tuple(window.slot_kwh(start) for start in starts)
+        delivered = sum(slot_kwh)
+        planned_kw = delivered / (count * SLOT_HOURS)
     return PlanResult(
         version=CONTRACT_VERSION,
         area_id=request.area_id,
@@ -1008,7 +1278,7 @@ def plan_unpriced(request: PlanRequest) -> PlanResult:
         minor_unit=request.minor_unit,
         now=request.now,
         reason=None,
-        power_kw=request.planned_kw,
+        power_kw=planned_kw,
         requested_kwh=request.requested_kwh,
         delivered_kwh=delivered,
         distance_mil=delivered / request.consumption_kwh_per_10km,
@@ -1030,6 +1300,8 @@ def plan_unpriced(request: PlanRequest) -> PlanResult:
         unpriced=True,
         slots_needed=count,
         short_of_deadline=window.short,
+        slot_kwh=slot_kwh,
+        now_cost_at_need=None if not slot_kwh else 0.0,
     )
 
 
@@ -1058,32 +1330,58 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
     candidates, refusal = _candidates(slots, first_start=first_start, required_end=window.required_end)
     if refusal is not None:
         return _no_plan(request, refusal)
-    if len(candidates) < needed:
+    by_energy = window.energies is not None and not window.short
+    if not by_energy and len(candidates) < needed:
         return _no_plan(request, "insufficient_price_horizon")
 
-    chosen = _choose(
-        candidates,
-        needed,
-        per_slot,
-        request.max_periods,
-        request.fiscal,
-        latest_end_inclusive=deadline if deadline is not None else horizon,
-    )
+    latest_end = deadline if deadline is not None else horizon
+    if by_energy:
+        found = _choose_by_energy(
+            candidates,
+            [window.slot_kwh(slot.start) for slot in candidates],
+            request.requested_kwh,
+            request.max_periods,
+            request.fiscal,
+            latest_end,
+        )
+        if found is _TOO_LARGE:
+            # A search this large would take seconds on a small host: the plan as it is without the per-hour caps, and
+            # said so (the diagnostics' `per_hour_caps_dropped`).
+            return replace(calculate_plan(replace(request, power_cap_kw_by_hour=None)), per_hour_caps_dropped=True)
+        chosen = found
+    else:
+        # A short window takes every slot it has (one run), whatever each delivers.
+        chosen = _choose(candidates, needed, per_slot, request.max_periods, request.fiscal, latest_end)
     if chosen is None:
         return _no_plan(request, "insufficient_price_horizon")
 
     selected = tuple(candidates[index] for index in chosen)
     periods = _periods(selected)
-    delivered = needed * per_slot
-    cost_minor = sum(
-        per_slot * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
-        for slot in selected
-    )
-    # The same number of slots straight from the first usable one: charging now, at the same power.
-    now_minor = sum(
-        per_slot * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
-        for slot in candidates[:needed]
-    )
+    slot_kwh: tuple[float, ...] = ()
+    now_cost_at_need: float | None = None
+    planned_kw = request.planned_kw
+    if window.energies is None:
+        delivered = needed * per_slot
+        cost_minor = sum(
+            per_slot * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
+            for slot in selected
+        )
+        # The same number of slots straight from the first usable one: charging now, at the same power.
+        now_minor = sum(
+            per_slot * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
+            for slot in candidates[:needed]
+        )
+    else:
+        slot_kwh = tuple(window.slot_kwh(slot.start) for slot in selected)
+        needed = len(selected)
+        delivered = sum(slot_kwh)
+        planned_kw = delivered / (needed * SLOT_HOURS)
+        cost_minor = sum(
+            kwh * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
+            for slot, kwh in zip(selected, slot_kwh, strict=True)
+        )
+        now_minor, now_at_need_minor = _now_run_minor(candidates, window, request)
+        now_cost_at_need = now_at_need_minor / 100
     return PlanResult(
         version=CONTRACT_VERSION,
         area_id=request.area_id,
@@ -1093,7 +1391,7 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
         minor_unit=request.minor_unit,
         now=request.now,
         reason=None,
-        power_kw=request.planned_kw,
+        power_kw=planned_kw,
         requested_kwh=request.requested_kwh,
         delivered_kwh=delivered,
         distance_mil=delivered / request.consumption_kwh_per_10km,
@@ -1117,7 +1415,25 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
         horizon=_horizon(candidates, selected, zone=zone, fiscal=request.fiscal),
         short_of_deadline=window.short,
         now_cost=now_minor / 100,
+        slot_kwh=slot_kwh,
+        now_cost_at_need=now_cost_at_need,
     )
+
+
+def _now_run_minor(candidates: list[PlanningSlot], window: _Window, request: PlanRequest) -> tuple[float, float]:
+    """With slots that differ: what charging from the first usable slot on costs (minor unit) until the need is
+    covered (every slot, when it never is), with its whole slots, and stopped at the need."""
+    total = covered = 0.0
+    at_need = None
+    for slot in candidates:
+        kwh = window.slot_kwh(slot.start)
+        price = effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
+        total += kwh * price
+        covered += kwh
+        if covered >= request.requested_kwh - _COVER_EPSILON_KWH:
+            at_need = total - (covered - request.requested_kwh) * price
+            break
+    return total, total if at_need is None else at_need
 
 
 #: Less than this left over in the last slot is a need that fills its slots exactly (float noise).
@@ -1137,7 +1453,7 @@ def ending_at_need(result: PlanResult) -> PlanResult:
     """
     if not result.has_plan or result.short_of_deadline or not result.slots or result.power_kw <= 0:
         return result
-    per_slot = result.power_kw * SLOT_HOURS
+    per_slot = result._last_slot_kw() * SLOT_HOURS
     extra = result.delivered_kwh - result.requested_kwh
     if extra < -_WHOLE_SLOTS_KWH:
         return result
@@ -1145,7 +1461,9 @@ def ending_at_need(result: PlanResult) -> PlanResult:
         return replace(result, ends_at_need=True)
     last = max(result.slots, key=lambda slot: slot.start)
     now_cost = result.now_cost
-    if now_cost is not None and len(result.horizon) >= result.slots_needed:
+    if result.slot_kwh:
+        now_cost = result.now_cost_at_need
+    elif now_cost is not None and len(result.horizon) >= result.slots_needed:
         now_cost -= extra * result.horizon[result.slots_needed - 1].effective_minor_per_kwh / 100
     return replace(
         result,
@@ -1350,6 +1668,108 @@ def _choose_capped(
         if best is None or _rank(state) < _rank(best):
             best = state
     return None if best is None else best.slots
+
+
+#: The energy search's resolution: states whose energy differs by less than the smallest slot's share of this many
+#: parts are one state (the cheaper is kept), so it may now and then buy one slot more than an exact search would.
+ENERGY_STEPS_PER_SLOT: Final = 4
+#: Above this many states over all candidates the energy search is not run (about half a second on a desktop, run in
+#: the executor by `auto_controller`): the plan is then made without the per-hour caps, as before them.
+ENERGY_SEARCH_LIMIT: Final = 400_000
+
+#: A per-hour cap at or below this (kW) pauses the hour (`PlanRequest.power_cap_kw_by_hour` takes no zero): its slots
+#: deliver nothing and the energy search never charges in them, so they neither count toward the need nor shrink the
+#: search's resolution to nothing (which would set the caps aside as too large a search).
+PAUSED_CAP_KW: Final = 0.05
+
+#: `_choose_by_energy`'s answer when the search would be too large.
+_TOO_LARGE: Final = (-1,)
+
+
+def _choose_by_energy(
+    candidates: list[PlanningSlot],
+    energies: list[float],
+    need_kwh: float,
+    period_cap: int | None,
+    fiscal: FiscalChoice,
+    latest_end_inclusive: datetime | None,
+) -> tuple[int, ...] | None:
+    """Which slots to charge in when they deliver different energy (`energies`, per candidate): the lowest cost
+    (each slot's energy at its price, plus `start_cost_minor` per run under automatic periods) whose slots together
+    cover `need_kwh`, in at most `period_cap` runs or, with automatic periods, every run at least
+    `SHORTEST_BLOCK_SLOTS` long (one slot when a single slot can cover the need).
+
+    The same dynamic program as `_choose_capped` and `_choose_auto`, with the energy covered so far in place of the
+    count chosen: a slot is added only while the need is not covered, so the last slot is the one that covers it
+    (as the count's last one does), and cheapest-by-price stays the rule since a slot's cost is its energy at its
+    price. The energy is kept exactly; states are merged by energy in steps of a `ENERGY_STEPS_PER_SLOT`th of the
+    smallest slot. Ties as there: the objective (to a millionth of the minor unit under automatic periods), then the
+    latest slots.
+    `_TOO_LARGE` when the search would exceed `ENERGY_SEARCH_LIMIT`.
+    """
+    auto = period_cap is AUTO_PERIODS
+    target = need_kwh - _COVER_EPSILON_KWH
+    charging = [kwh for kwh in energies if kwh > 0]
+    if not charging:
+        return None
+    # A paused slot (no energy, `PAUSED_CAP_KW`) is never charged in: the resolution is the smallest slot that charges.
+    unit = min(charging) / ENERGY_STEPS_PER_SLOT
+    full = max(1, math.ceil(round(need_kwh / unit, _SLOT_DIGITS)))
+    shortest = 1 if max(energies) >= target else SHORTEST_BLOCK_SLOTS
+    width = shortest + 1 if auto else (_as_int(period_cap) + 1) * 2
+    if (full + 1) * width * len(candidates) > ENERGY_SEARCH_LIMIT:
+        return _TOO_LARGE
+    start_cost = start_cost_minor(candidates, fiscal) if auto else 0.0
+    longest = shortest if auto else 1
+
+    def bucket(energy: float) -> int:
+        return full if energy >= target else min(int(energy / unit), full - 1)
+
+    # key -> (rank, energy, runs, length, cost); the rank's second part is the chosen slots, latest first, as a
+    # linked tuple `(-index, earlier)`: compared as `_rank` compares its reversed tuple.
+    State = tuple[tuple[float, tuple[Any, ...]], float, int, int, float]
+    states: dict[tuple[int, ...], State] = {(0, 0, 0): ((0.0, ()), 0.0, 0, 0, 0.0)}
+    for index, slot in enumerate(candidates):
+        kwh = energies[index]
+        price = effective_minor_per_kwh(slot.local_major_per_kwh, fiscal, slot.start)
+        ends_inside_the_window = latest_end_inclusive is None or slot.end <= latest_end_inclusive
+        next_states: dict[tuple[int, ...], State] = {}
+
+        def keep(energy: float, runs: int, length: int, cost: float, path: tuple[Any, ...]) -> None:
+            # As the count searches: to a millionth under automatic periods, exactly under a number.
+            rank = (round(cost + start_cost * runs, 6) if auto else cost, path)
+            key = (bucket(energy), length) if auto else (bucket(energy), runs, length)
+            existing = next_states.get(key)  # noqa: B023 - only called within this iteration
+            if existing is None or rank < existing[0]:
+                next_states[key] = (rank, energy, runs, length, cost)  # noqa: B023
+
+        for (_rank_cost, path), energy, runs, length, cost in states.values():
+            if not auto or length == 0 or length >= shortest:
+                # Skipping ends a run; under automatic periods only once it is long enough.
+                keep(energy, runs, 0, cost, path)
+            if not ends_inside_the_window or energy >= target or kwh <= 0:
+                continue
+            new_runs = runs + (1 if length == 0 else 0)
+            if not auto and new_runs > _as_int(period_cap):
+                continue
+            keep(energy + kwh, new_runs, min(length + 1, longest), cost + kwh * price, (-index, path))
+        states = next_states
+
+    best: State | None = None
+    for state in states.values():
+        _rank_pair, energy, _runs, length, _cost = state
+        if energy < target or (auto and 0 < length < shortest):
+            continue
+        if best is None or state[0] < best[0]:
+            best = state
+    if best is None:
+        return None
+    chosen: list[int] = []
+    path = best[0][1]
+    while path:
+        chosen.append(-path[0])
+        path = path[1]
+    return tuple(reversed(chosen))
 
 
 def cheapest_slots(

@@ -227,6 +227,44 @@ describe("the status line renders the block and nothing else", () => {
     expect(issuesOf(topOff, "en")).toEqual([]);
   });
 
+  it("says the car charges on after a missed departure, and where that charge ended short", () => {
+    const target = block(
+      statusLine("charging_after_departure", {
+        target: 100, level: 68.4, until: "2026-09-22T07:00:00+00:00", kwh: null, requested_kwh: null,
+      }),
+    );
+    expect(statusText(target, format("sv"), NOW)).toBe(
+      "Laddar efter avresan: målet nåddes inte (68 % av 100 %, som längst till 09:00).",
+    );
+    expect(statusText(target, format("en"), NOW)).toBe(
+      "Charging after the departure: the target was not reached (68 % of 100 %, at most until 09:00).",
+    );
+    const energy = block(
+      statusLine("charging_after_departure", {
+        target: null, level: null, until: "2026-09-22T07:00:00+00:00", kwh: 12, requested_kwh: 20,
+      }),
+    );
+    expect(statusText(energy, format("en"), NOW)).toBe(
+      "Charging after the departure: the target was not reached (12 of 20 kWh, at most until 09:00).",
+    );
+    const ended = block(
+      statusLine("nothing_to_charge"),
+      statusLine("not_reached_after_departure", { target: 100, level: 85, kwh: null, requested_kwh: null }),
+    );
+    expect(statusText(ended, format("sv"), NOW)).toContain(
+      "Målet nåddes inte: laddningen efter avresan slutade vid 85 % av 100 %.",
+    );
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl"] as const) {
+      for (const shown of [target, energy, ended]) {
+        const text = statusText(shown, format(language), NOW);
+        expect(text).not.toMatch(/\{\w+\}/);
+        expect(text).not.toContain("status.");
+      }
+    }
+    expect(issuesOf(target, "en")).toEqual([]);
+    expect(issuesOf(ended, "en")).toEqual([]);
+  });
+
   it("names the phases that make the site measurement unusable, and where they are read from", () => {
     const empty = block(
       statusLine("waiting_for_tomorrow"),
@@ -423,6 +461,44 @@ describe("the status line renders the block and nothing else", () => {
     }
   });
 
+  it("says SpotNav started the charge in a refusing car, and what to do when it still refuses", () => {
+    const started = block(statusLine("waiting_for_tomorrow", {}), statusLine("car_start_made", {}));
+    expect(statusText(started, format("sv"), NOW)).toContain("Bilen tog inte emot ström; SpotNav startade laddningen i bilen");
+    expect(issuesOf({ ...started, tone: "normal" }, "en")).toEqual([]);
+    const refuses = {
+      tone: "notice",
+      lines: [statusLine("car_refuses", { soc_percent: 65, target: 80, since: "2026-11-24T03:07:00+00:00" })],
+    } as unknown as Status;
+    const [issue] = issuesOf(refuses, "sv");
+    expect(issue?.code).toBe("car_refuses");
+    expect(issueText("sv", issue!)).toBe("Bilen tar inte emot ström vid 65 % fast målet är 80 %. Starta laddningen i bilens app.");
+    expect(issueText("en", issuesOf(refuses, "en")[0]!)).toBe(
+      "The car is not taking current at 65 % though the target is 80 %. Start the charge in the car's app.",
+    );
+    const unknown = { tone: "notice", lines: [statusLine("car_refuses", { soc_percent: null, target: 80, since: null })] } as unknown as Status;
+    expect(issueText("en", issuesOf(unknown, "en")[0]!)).toBe(
+      "The car is not taking current though the target is not reached. Start the charge in the car's app.",
+    );
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl"] as const) {
+      const text = issueText(language, issuesOf(refuses, language)[0]!);
+      expect(text).toContain("65");
+      expect(text).not.toMatch(/\{\w+\}/u);
+    }
+  });
+
+  it("says the car stopped the charge by itself, when the plan charges it again and that Start charges it now", () => {
+    const done = block(statusLine("car_ended_done", { until: "2026-11-28T23:00:00+00:00" }));
+    expect(statusText(done, format("en"), NOW)).toMatch(
+      /^The car stopped charging by itself\. The plan charges it again after midnight or once its level shows room; press Start to charge now\.$/,
+    );
+    expect(statusText(done, format("sv"), NOW)).toContain("tryck Starta");
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl"] as const) {
+      const text = statusText(done, format(language), NOW) ?? "";
+      expect(text).not.toBe(statusText(done, format("en"), NOW));
+      expect(text).not.toMatch(/\{\w+\}/u);
+    }
+  });
+
   it("says the car ended the charge at its level and the plan waits for the car's level", () => {
     const estimated = block(statusLine("car_ended_waiting", { soc_percent: 86.2, estimated: true }));
     expect(statusText(estimated, format("en"), NOW)).toMatch(
@@ -506,6 +582,30 @@ describe("the status line renders the block and nothing else", () => {
     expect(issueText("en", issuesOf(battery, "en")[0]!)).toBe(
       "The home battery charges from the grid and shares the main fuse: the car gets 11 A.",
     );
+  });
+
+  it("names a DC charger's current as the power it is written as, in every language", () => {
+    // A charger given a power (`current_range.kw_per_a`): 2.17 A per phase at 0.6928 kW per ampere is 1.5 kW.
+    const dc = { ...format("en"), kwPerA: 0.6928 };
+    const lost = block(statusLine("load_balancing_limited", { limit_a: 2.17, cause: "measurement_lost" }));
+    expect(statusText(lost, dc, NOW)).toBe(
+      "The site's meter has no fresh reading: load balancing holds the car at its minimum of 1.5 kW until it is back.",
+    );
+    const limited = block(statusLine("load_balancing_limited", { limit_a: 10 }));
+    expect(statusText(limited, dc, NOW)).toBe("Charging is limited to 6.9 kW by the site's load balancing.");
+    expect(issueText("en", issuesOf(limited, "en", undefined, dc)[0]!)).toBe(
+      "Charging is limited to 6.9 kW by the site's load balancing.",
+    );
+    const held = block(statusLine("import_target_held", { limit_a: 3, target_kw: 5, hour_kw: 4.2, set_kw: 5 }));
+    expect(statusText(held, dc, NOW)).toContain("2.1 kW");
+    const solar = block(statusLine("solar_charging", { requested_a: 4 }));
+    expect(statusText(solar, dc, NOW)).toBe("Solar · charging 2.8 kW from surplus");
+    const all = ["sv", "en", "nb", "da", "fi", "de", "fr", "es", "nl"] as const;
+    for (const language of all) {
+      const words = statusText(lost, { ...format("sv"), language, kwPerA: 0.6928 } as unknown as ReturnType<typeof format>, NOW) ?? "";
+      expect(words).toMatch(/1[.,]5\s?kW/);
+      expect(words).not.toMatch(/\d\s?A\b/);
+    }
   });
 
   it("says the car is held at its minimum while the site's measurement is lost", () => {

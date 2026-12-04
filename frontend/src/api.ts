@@ -6,7 +6,11 @@ import {
   ACTION_API_VERSION,
   ACTION_STOP,
   API_VERSION,
+  BETA_API_VERSION,
   BLUEPRINTS_API_VERSION,
+  MAKE_HOME_API_VERSION,
+  NOTIFICATION_PHONES_API_VERSION,
+  PHONES_API_VERSION,
   DEBUG_API_VERSION,
   ENTITY_CONFIG_API_VERSION,
   MARKET_API_VERSION,
@@ -20,11 +24,18 @@ import {
   type ManualAction,
   type ManualActionResult,
   type SettingsBody,
+  type AreaOverride,
 } from "./types";
 import type { EntityRequest, VehicleSocRequest } from "./entity-config";
 import type { SiteSettingsRequest } from "./site-settings";
 import type { GridTariffBody } from "./grid-tariff";
 import { SUGGEST_IMPORT_TARGET_API_VERSION } from "./target-suggestion";
+import { HEAT_API_VERSION, HEAT_HISTORY_API_VERSION } from "./heat-model";
+import { HOUSE_API_VERSION, HOUSE_HISTORY_API_VERSION, HOUSE_LOADS_API_VERSION, HOUSE_NOW_API_VERSION } from "./house-model";
+import { PLAN_API_VERSION } from "./house-plan";
+import { BATTERY_CONTROL_API_VERSION, SITE_VIEW_API_VERSION } from "./site-model";
+import { hasUnknownKeys } from "./contract";
+import { YEAR_REVIEW_API_VERSION } from "./year-review-model";
 
 export const UNSUPPORTED_API_VERSION = "spotnav_unsupported_api_version";
 
@@ -134,7 +145,7 @@ function decodeActionResult(raw: unknown): ManualActionResult {
       throw new SpotnavApiError(null);
     }
   }
-  if (Object.keys(record).length !== keys.length) {
+  if (hasUnknownKeys(record, keys)) {
     throw new SpotnavApiError(null);
   }
   const version = record.api_version;
@@ -373,6 +384,69 @@ export async function sendDebugInfo(
   });
 }
 
+/**
+ * The beta tester box and the hardware test (administrators only, `beta.ts`): `target` names the site, or the charger
+ * whose site it is. `unknown` until decoded.
+ */
+export async function betaCommand(
+  hass: HomeAssistantLike,
+  target: { site_id: string } | { charger_id: string },
+  request: { action: string; changes?: Record<string, unknown> },
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/beta",
+    api_version: BETA_API_VERSION,
+    ...target,
+    action: request.action,
+    ...(request.changes === undefined ? {} : { changes: request.changes }),
+  });
+}
+
+/**
+ * "Disconnect all phones" (administrators only): every charger and home gets a new webhook id, so every paired phone
+ * must pair again. `unknown` until `decodeDisconnectAnswer()` decodes it.
+ */
+export async function disconnectPhones(hass: HomeAssistantLike): Promise<unknown> {
+  return await call<unknown>(hass, { type: "spotnav/disconnect_phones", api_version: PHONES_API_VERSION });
+}
+
+/** The phones and what each hears (administrators only): `unknown` until `decodePhonesAnswer()` decodes it. */
+export async function getNotificationPhones(hass: HomeAssistantLike): Promise<unknown> {
+  return await call<unknown>(hass, { type: "spotnav/notification_phones", api_version: NOTIFICATION_PHONES_API_VERSION });
+}
+
+/**
+ * One phone's change (`{on?, events?, chargers?}`, or `link`, `unlink`, `forget`) and the card's page, where a tap on a
+ * notification opens. Answers the listing again: `unknown` until decoded.
+ */
+export async function updateNotificationPhone(
+  hass: HomeAssistantLike,
+  phone: string,
+  changes: Record<string, unknown>,
+  url: string | null,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_notification_phone",
+    api_version: NOTIFICATION_PHONES_API_VERSION,
+    phone,
+    changes,
+    ...(url === null ? {} : { url }),
+  });
+}
+
+/**
+ * "Make a home of this" (administrators only): a home around this charger, with the main fuse the person gave.
+ * `unknown` until `decodeMakeHomeAnswer()` decodes it.
+ */
+export async function makeHome(hass: HomeAssistantLike, chargerId: string, mainFuseA: number): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/make_home",
+    api_version: MAKE_HOME_API_VERSION,
+    charger_id: chargerId,
+    main_fuse_a: mainFuseA,
+  });
+}
+
 /** How many automations use each of SpotNav's blueprints (administrators only): `unknown` until decoded. */
 export async function getBlueprints(hass: HomeAssistantLike): Promise<unknown> {
   return await call<unknown>(hass, {
@@ -539,6 +613,31 @@ export async function releaseImportTarget(hass: HomeAssistantLike, chargerId: st
 }
 
 /**
+ * The "does not fit" line's "Take what fits" (any user): this charge's departure is held as `if_not_ready` `hold`
+ * would, for that departure only; the lasting `if_not_ready` is left as it is. Answers `{api_version, ok, error}`.
+ */
+export async function takeWhatFits(hass: HomeAssistantLike, chargerId: string): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/take_what_fits",
+    api_version: RELEASE_IMPORT_TARGET_API_VERSION,
+    charger_id: chargerId,
+  });
+}
+
+/**
+ * The "does not fit" line's "Later departure (14:00)" (any user): this charge's departure moves to the later one the
+ * block proposes, for that departure only; the departure's settings are left as they are. Answers `{api_version, ok,
+ * error}`.
+ */
+export async function laterDeparture(hass: HomeAssistantLike, chargerId: string): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/later_departure",
+    api_version: RELEASE_IMPORT_TARGET_API_VERSION,
+    charger_id: chargerId,
+  });
+}
+
+/**
  * A suggested import target for the charger's site from Home Assistant's statistics (administrators only), the
  * import target's editor's advice; decoded by `target-suggestion.ts`.
  */
@@ -651,5 +750,390 @@ export async function getSessionsCsv(
     charger_id: chargerId,
     format: "csv",
     month,
+  });
+}
+
+/**
+ * The house card's view of a site (`spotnav/get_house`), by the site's id or a charger's in it; `unknown` until
+ * `decodeHouse()` decodes it. Read-only; any signed-in user may read it.
+ */
+export async function getHouse(hass: HomeAssistantLike, target: { site: string } | { charger: string }, date: string | null = null): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_house",
+    api_version: HOUSE_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    // A past local day (`YYYY-MM-DD`); left out for today, so an older backend is asked as before.
+    ...(date === null ? {} : { date }),
+  });
+}
+
+/**
+ * Every load the site plans on one rolling time axis, for the house card's Plan tab (`spotnav/get_plan`, the site's id
+ * or a charger's in it); `unknown` until `decodePlan()` decodes it. Read-only; any signed-in user may read it.
+ */
+export async function getPlan(hass: HomeAssistantLike, target: { site: string } | { charger: string }, date: string | null = null): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_plan",
+    api_version: PLAN_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    // A local day stepped back to (`YYYY-MM-DD`); left out for the live plan, so an older backend is asked as before.
+    ...(date === null ? {} : { date }),
+  });
+}
+
+/**
+ * The house's live flows for the house card's Now tab (`spotnav/get_house_now`, the site's id or a charger's in it);
+ * `unknown` until `decodeHouseNow()` decodes it. Read-only; any signed-in user may read it.
+ */
+export async function getHouseNow(hass: HomeAssistantLike, target: { site: string } | { charger: string }): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_house_now",
+    api_version: HOUSE_NOW_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+  });
+}
+
+/**
+ * One day, month or year of a site's house (`spotnav/get_house_history`) or heating (`spotnav/get_heat_history`):
+ * `period` and a day inside it (`YYYY-MM-DD`, `null` for today's); `unknown` until `decodeHouseHistory()` or
+ * `decodeHeatHistory()` decodes it. Read-only; any signed-in user may read it.
+ */
+export async function getPeriodHistory(
+  hass: HomeAssistantLike,
+  kind: "house" | "heat",
+  target: { site: string } | { charger: string },
+  period: "day" | "month" | "year",
+  date: string | null,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: kind === "house" ? "spotnav/get_house_history" : "spotnav/get_heat_history",
+    api_version: kind === "house" ? HOUSE_HISTORY_API_VERSION : HEAT_HISTORY_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    period,
+    ...(date === null ? {} : { date }),
+  });
+}
+
+/**
+ * What the house's known meters used over one day, month or year (`spotnav/get_house_loads`): the pie behind House in
+ * the energy flow, read only when it is opened; `unknown` until `decodeHouseLoads()` decodes it. Read-only.
+ */
+export async function getHouseLoads(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  period: "day" | "month" | "year",
+  date: string | null,
+  kind: "house" | "heat" = "house",
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_house_loads",
+    api_version: HOUSE_LOADS_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    period,
+    ...(date === null ? {} : { date }),
+    // Sent only for the heat pie, so the house pie's request is the same to an older integration.
+    ...(kind === "heat" ? { kind } : {}),
+  });
+}
+
+/**
+ * Where meters of the house pie belong (`meter_belongs` through `spotnav/update_site_settings`, administrators only):
+ * `expected` is the mapping last read, `changes` the meters moved (`house` brings one back). Answers the settings'
+ * envelope (`ok`, `error`, `meter_belongs`); a conflict is a value, not an exception.
+ */
+export async function updateMeterBelongs(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  expected: Record<string, string>,
+  changes: Record<string, "house" | "heat" | "car" | "none">,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_site_settings",
+    api_version: SITE_SETTINGS_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    expected: { meter_belongs: expected },
+    changes: { meter_belongs: changes },
+  });
+}
+
+/**
+ * The heat card's view of a site (`spotnav/get_heat`), by the site's id or a charger's in it; `unknown` until
+ * `decodeHeat()` decodes it. Read-only; any signed-in user may read it.
+ */
+export async function getHeat(hass: HomeAssistantLike, target: { site: string } | { charger: string }): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_heat",
+    api_version: HEAT_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+  });
+}
+
+/**
+ * Change the site's heat settings (`spotnav/update_heat`): `changes` and the values last seen for the same keys in
+ * `expected` (a compare-and-set); `unknown` until `decodeHeatWrite()` decodes it. Shadow only: nothing is written to
+ * a heating device.
+ */
+export async function updateHeat(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  changes: Record<string, unknown>,
+  expected: Record<string, unknown>,
+  enableControlEntities = false,
+  offsetHome: "restore" | "keep" | null = null,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_heat",
+    api_version: HEAT_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    changes,
+    expected,
+    // The person's confirm of the opt-in's question: the control path's disabled entities are enabled first.
+    ...(enableControlEntities ? { enable_control_entities: true } : {}),
+    // The person's answer to the stored offset's line: put the household's own value back, or keep what it reads.
+    ...(offsetHome === null ? {} : { offset_home: offsetHome }),
+  });
+}
+
+/**
+ * The Boost button (`spotnav/heat_boost`): start or stop the household's own hot-water boost; `unknown` until
+ * `decodeHeatBoost()` decodes it. A person's own action, like the dial.
+ */
+export async function heatBoost(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  action: "start" | "stop",
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/heat_boost",
+    api_version: HEAT_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    action,
+  });
+}
+
+/** The shared settings popover's target: a site by its own id, or the site of a charger in it. */
+/**
+ * A press of a pool control (`spotnav/pool`): the wanted water temperature, the season, an extra filtering or its
+ * end; `unknown` until `decodeLoadAnswer()` decodes it. Any user who sees the heat card; nothing is written to a device.
+ */
+export async function poolAction(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  action: "target" | "season" | "extra_filtering" | "cancel_extra",
+  fields: { target_c?: number; open?: boolean; hours?: number } = {},
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/pool",
+    api_version: HEAT_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    action,
+    ...fields,
+  });
+}
+
+/**
+ * A press of a spa or sauna control (`spotnav/spa`, `spotnav/sauna`): a setting's new `value`, "now", or an answer
+ * to a session that will not be ready; `unknown` until `decodeLoadAnswer()` decodes it. Any user who sees the card.
+ */
+export async function deadlineAction(
+  hass: HomeAssistantLike,
+  target: { site: string } | { charger: string },
+  kind: "spa" | "sauna",
+  action: string,
+  value?: unknown,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: `spotnav/${kind}`,
+    api_version: HEAT_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+    action,
+    ...(value === undefined ? {} : { value }),
+  });
+}
+
+export type SiteTarget = { site: string } | { charger: string };
+
+function siteKey(target: SiteTarget): Record<string, string> {
+  return "site" in target ? { site_id: target.site } : { charger_id: target.charger };
+}
+
+/** Every loaded site (`spotnav/list_sites`): `unknown` until `decodeSiteList()` decodes it. */
+export async function listSites(hass: HomeAssistantLike): Promise<unknown> {
+  return await call<unknown>(hass, { type: "spotnav/list_sites", api_version: SITE_VIEW_API_VERSION });
+}
+
+/** The popover's site block (`spotnav/get_site_settings_view`): `unknown` until `decodeSiteView()` decodes it. */
+export async function getSiteSettingsView(hass: HomeAssistantLike, target: SiteTarget): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_site_settings_view",
+    api_version: SITE_VIEW_API_VERSION,
+    ...siteKey(target),
+  });
+}
+
+/**
+ * The site's battery control status (`spotnav/battery_control`), after writing `changes` when given (administrators
+ * only); `unknown` until `decodeBatteryControl()` decodes it. The changes are SpotNav's own settings for the site.
+ * `enableControlEntities` is the person's confirm in the opt-in dialog: the backend enables the brand's disabled
+ * control entities and reloads their integration once, before it writes `changes`. `clearOutsideControl` is the
+ * person's "it was me": the outside-control mark found by the battery's own settings or behaviour ends.
+ * `enableFactEntities` is the person's confirm of the line that a fact the plan needs (the battery's size, its floor)
+ * sits in a disabled entity: the backend enables only those (never a control) and reloads their integration once.
+ */
+/** What `spotnav/battery_control` may write: the options' booleans, the mode, and the wear (`null`: the default). */
+export type BatteryChanges = Record<string, boolean | string | number | null>;
+
+export async function batteryControl(
+  hass: HomeAssistantLike,
+  target: SiteTarget,
+  changes: BatteryChanges | null = null,
+  enableControlEntities = false,
+  clearOutsideControl = false,
+  enableFactEntities = false,
+  setImportLimit = false,
+  tester: BatteryTesterAction | null = null,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/battery_control",
+    api_version: BATTERY_CONTROL_API_VERSION,
+    ...siteKey(target),
+    ...(changes === null ? {} : { changes }),
+    ...(enableControlEntities ? { enable_control_entities: true } : {}),
+    ...(clearOutsideControl ? { clear_outside_control: true } : {}),
+    ...(enableFactEntities ? { enable_fact_entities: true } : {}),
+    ...(setImportLimit ? { set_import_limit: true } : {}),
+    ...(tester ?? {}),
+  });
+}
+
+/** A battery tester's action on `spotnav/battery_control` (administrators only): the sign-up, or a control code. */
+export type BatteryTesterAction =
+  | { tester_signup: { email: string; note: string } }
+  | { enter_code: { code: string } };
+
+/** `spotnav/battery_control` for the Support box's hardware test (the tester stage, a control code), naming the
+ * site as `spotnav/beta` does: `unknown` until `decodeBatteryControl()` decodes it. */
+export async function batteryTesterCommand(
+  hass: HomeAssistantLike,
+  target: { site_id: string } | { charger_id: string },
+  tester: BatteryTesterAction | null,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/battery_control",
+    api_version: BATTERY_CONTROL_API_VERSION,
+    ...target,
+    ...(tester ?? {}),
+  });
+}
+
+/** A site's entity choices by the site's own id (the scope "site" alone); same envelope as `getEntityConfig`. */
+export async function getSiteEntityConfig(hass: HomeAssistantLike, siteId: string): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_entity_config",
+    api_version: ENTITY_CONFIG_API_VERSION,
+    site_id: siteId,
+  });
+}
+
+/** Change a site's entity choices by the site's own id; same envelope as `updateEntityConfig`. */
+export async function updateSiteEntityConfig(hass: HomeAssistantLike, siteId: string, request: EntityRequest): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_entity_config",
+    api_version: ENTITY_CONFIG_API_VERSION,
+    site_id: siteId,
+    scope: "site",
+    expected: request.expected,
+    changes: request.changes,
+  });
+}
+
+// ------------------------------------------------------------------ the price and solar settings, by site
+// The shared settings popover of a home with or without a charger: the same commands the charger card uses, naming
+// the site (`site_id`) in place of a charger, and `spotnav/update_price` for the area and fees (a charger writes
+// those through its settings).
+
+/** The market's areas and the site's stored one (`spotnav/get_market_options` by site). */
+export async function getSiteMarketOptions(hass: HomeAssistantLike, siteId: string): Promise<unknown> {
+  return await call<unknown>(hass, { type: "spotnav/get_market_options", api_version: MARKET_API_VERSION, site_id: siteId });
+}
+
+/** The site (and every charger on it) uses this electricity price (administrators only); `{ok: true}`. */
+export async function chooseSitePriceSource(hass: HomeAssistantLike, siteId: string, priceEntryId: string): Promise<unknown> {
+  return await call<unknown>(hass, { type: "spotnav/choose_price_source", site_id: siteId, price_entry_id: priceEntryId });
+}
+
+/** The grid tariff of the price the site reads, as `updateGridTariff` writes a charger's. */
+export async function updateSiteGridTariff(
+  hass: HomeAssistantLike,
+  siteId: string,
+  expectedWriteRevision: number,
+  gridTariff: GridTariffBody,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_grid_tariff",
+    site_id: siteId,
+    expected_write_revision: expectedWriteRevision,
+    grid_tariff: gridTariff,
+  });
+}
+
+/**
+ * The area and fees of the price the site reads (`spotnav/update_price`, administrators only): one area's row as the
+ * settings body states it, compare-and-set against the price's write counter. `{ok: true}`, or an error with a stable
+ * code (`revision_conflict`, `invalid_area`, `invalid_fiscal`, `spotnav_no_price_entry`, ...).
+ */
+export async function updateSitePrice(
+  hass: HomeAssistantLike,
+  siteId: string,
+  expectedWriteRevision: number,
+  price: AreaOverride,
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_price",
+    site_id: siteId,
+    expected_write_revision: expectedWriteRevision,
+    price,
+  });
+}
+
+/** The site's solar settings (`spotnav/update_site_settings` by site): the envelope `decodeSiteSettingsAnswer` reads. */
+export async function updateSiteSettingsBySite(hass: HomeAssistantLike, siteId: string, request: SiteSettingsRequest): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/update_site_settings",
+    api_version: SITE_SETTINGS_API_VERSION,
+    site_id: siteId,
+    expected: request.expected,
+    changes: request.changes,
+  });
+}
+
+// ------------------------------------------------------------------ the year's review
+
+/**
+ * The year's review of a site (`spotnav/get_year_review`, the site's id or a charger's in it) and whether this person's
+ * cards offer it; `unknown` until `decodeYearReview()` decodes it. Read from memory on the backend; any signed-in user
+ * may read it.
+ */
+export async function getYearReview(hass: HomeAssistantLike, target: { site: string } | { charger: string }): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/get_year_review",
+    api_version: YEAR_REVIEW_API_VERSION,
+    ...("site" in target ? { site_id: target.site } : { charger_id: target.charger }),
+  });
+}
+
+/** This person opened the review of `year` (`viewed`, the banner goes for good) or closed its banner (`dismissed`). */
+export async function markYearReviewSeen(
+  hass: HomeAssistantLike,
+  siteId: string,
+  year: number,
+  action: "viewed" | "dismissed",
+): Promise<unknown> {
+  return await call<unknown>(hass, {
+    type: "spotnav/year_review_seen",
+    api_version: YEAR_REVIEW_API_VERSION,
+    site_id: siteId,
+    year,
+    action,
   });
 }

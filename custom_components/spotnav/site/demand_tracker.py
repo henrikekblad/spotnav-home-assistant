@@ -13,6 +13,11 @@ import target; this module only measures and never decides anything a charger is
   beside it as `max(0, grid_w - car_w)` (what the house would have imported without the cars), for a later floor.
   A home battery's discharge (`discharge_w`, W, positive while it discharges) is integrated beside it over its own
   measured time, for an import target under `battery_first` (`site/import_target.py`); it never enters a peak.
+* **Quarter hours**: beside the hour, the running quarter hour's import is integrated the same way (`RunningHour.
+  quarter_*`); each quarter that ends with no more than `QUARTER_GAP_MAX_S` without a reading gives its import over
+  its whole 15 minutes, and the hour keeps the highest (`HourMean.quarter_kw`, a quarter-hour part's value of the
+  hour, `planning/demand_charge.period_kw`). The import target holds a quarter-hour tariff's running quarter
+  (`site/import_target.py`).
 * **An hour's mean** is its energy over the time it was measured. An hour with more than `GAP_MAX_S` of gaps is
   `incomplete`: kept and shown, but it never raises a peak. An hour never measured at all is not kept.
 * **Restart mid-hour**: the running hour is kept (`RUNNING_SAVE_DELAY_S`, at most once a minute); after a restart
@@ -22,6 +27,16 @@ import target; this module only measures and never decides anything a charger is
 
 * **Import target**: each hour carries whether the site's import target held a charger's current down or paused a
   charger in it (`TargetMark`, from the site's last decision), for the power view only.
+* **Outdoor temperature**: each hour carries the mean of the site's weather entity's readings while it was measured
+  (`HourMean.outdoor_c`), for the house load forecast's temperature term (`site/load_forecast.py`). It is kept beside
+  the rows (`outdoor_c` in the month's document, keyed by the hour's start), never in them, so a release that knows the
+  rows only still reads every row.
+* **The house without the battery**: each hour also carries the mean of `grid - car - battery`
+  (`HourMean.ex_battery_kw`, signed, the battery positive while it charges; the site passes 0 when it has no battery
+  power reading), integrated over the time all three were read, with the same gap rule as the house's share. It is the house's whole load less the
+  sun: the house load forecast adds the hour's solar production to it (`site/house_forecast.py`), so a battery that
+  covers the house, or charges from the grid, never reads as the house. Kept beside the rows (`ex_battery_kw` in the
+  month's document, keyed by the hour's start), never in them, so older builds still read every row.
 * **Two years of days**: beside the hours, a summary per day of each month is kept for two years
   (`site/power_history.py`), refiled from the hours when an hour completes.
 * **Back-fill** (`SiteDemand.async_backfill`): once, when the site first measures (or when the power view finds no
@@ -49,17 +64,22 @@ from typing import Any, Final
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from ..core.parse import aware_utc, is_number
 from .. import time_zones
 from ..const import DOMAIN
 from ..debug_day import DayStore
-from ..planning.auto_settings import DemandComponent
-from ..planning.demand_charge import component_month, hour_start, HourMean, month_of
+from ..planning.auto_settings import DemandComponent, PowerLevel
+from ..planning.demand_charge import component_month, free_level_hours, hour_start, HourMean, month_of, period_kw
+from ..planning.demand_cost import level_count, LevelCount, year_before
 from .power_history import months_before, power_month, PowerArchive
 
 _LOGGER = logging.getLogger(__name__)
 
 #: An hour with more time than this without a usable reading is incomplete: it never raises a peak.
 GAP_MAX_S: Final = 600.0
+#: A quarter hour with more time than this without a usable reading has no value of its own (`HourMean.quarter_kw`).
+QUARTER_GAP_MAX_S: Final = 150.0
+QUARTER_S: Final = 900.0
 #: The longest a reading is held between two observations; beyond it the time is a gap (Home Assistant stopped).
 HOLD_MAX_S: Final = 120.0
 #: The site observes at most this often (it recomputes on every meter report, and every 30 s at least).
@@ -112,14 +132,46 @@ class RunningHour:
     #: A home battery's discharge over the time it was read with the grid (`battery_first`'s import target only).
     discharge_wh: float = 0.0
     discharge_covered_s: float = 0.0
+    #: `grid - car - battery` (signed) over the time all three were read, on a site with a battery power reading.
+    ex_battery_wh: float = 0.0
+    ex_battery_covered_s: float = 0.0
     #: When the last observation was made, and what it read (`None`: no usable reading, or a restart since).
     last_at: datetime | None = None
     last_grid_w: float | None = None
     last_car_w: float | None = None
     last_discharge_w: float | None = None
+    last_battery_w: float | None = None
     #: The site's import target held a charger's current down, or paused a charger, at some point in this hour.
     held: bool = False
     paused: bool = False
+    #: The outdoor temperature's readings this hour (°C): their sum and how many (`HourMean.outdoor_c` is the mean).
+    outdoor_sum: float = 0.0
+    outdoor_n: int = 0
+    #: The running quarter hour (its start, import and measured time so far) and the hour's highest complete quarter
+    #: so far (kW over its whole 15 minutes, `None` before one).
+    quarter_start: datetime | None = None
+    quarter_wh: float = 0.0
+    quarter_covered_s: float = 0.0
+    quarter_peak_kw: float | None = None
+
+    def quarter_of(self, moment: datetime) -> datetime:
+        """The start of the quarter hour of this hour `moment` falls in."""
+        offset = max(0.0, (moment - self.start).total_seconds())
+        return self.start + timedelta(seconds=QUARTER_S * min(3, int(offset // QUARTER_S)))
+
+    def close_quarter(self) -> None:
+        """File the running quarter: its import over the whole quarter where it was measured well enough."""
+        if self.quarter_start is not None and QUARTER_S - self.quarter_covered_s <= QUARTER_GAP_MAX_S:
+            kw = self.quarter_wh / QUARTER_S * 3.6
+            self.quarter_peak_kw = kw if self.quarter_peak_kw is None else max(self.quarter_peak_kw, kw)
+        self.quarter_start, self.quarter_wh, self.quarter_covered_s = None, 0.0, 0.0
+
+    @property
+    def quarter_gap_s(self) -> float:
+        """Time of the running quarter so far without a usable reading."""
+        if self.last_at is None or self.quarter_start is None:
+            return 0.0
+        return max(0.0, (self.last_at - self.quarter_start).total_seconds() - self.quarter_covered_s)
 
     @property
     def gap_s(self) -> float:
@@ -141,9 +193,17 @@ class RunningHour:
             "house_covered_s": round(self.house_covered_s, 3),
             "discharge_wh": round(self.discharge_wh, 3),
             "discharge_covered_s": round(self.discharge_covered_s, 3),
+            "ex_battery_wh": round(self.ex_battery_wh, 3),
+            "ex_battery_covered_s": round(self.ex_battery_covered_s, 3),
             "last_at": None if self.last_at is None else self.last_at.isoformat(),
             "held": self.held,
             "paused": self.paused,
+            "outdoor_sum": round(self.outdoor_sum, 3),
+            "outdoor_n": self.outdoor_n,
+            "quarter_start": None if self.quarter_start is None else self.quarter_start.isoformat(),
+            "quarter_wh": round(self.quarter_wh, 3),
+            "quarter_covered_s": round(self.quarter_covered_s, 3),
+            "quarter_peak_kw": None if self.quarter_peak_kw is None else round(self.quarter_peak_kw, 4),
         }
 
     @classmethod
@@ -151,17 +211,38 @@ class RunningHour:
         """A stored running hour, its last reading unknown (a restart since), or `None` when it is not one."""
         if not isinstance(raw, dict):
             return None
-        start = _instant(raw.get("start"))
-        last_at = _instant(raw.get("last_at"))
+        start = aware_utc(raw.get("start"))
+        last_at = aware_utc(raw.get("last_at"))
         numbers = [raw.get(key) for key in ("import_wh", "covered_s", "house_wh", "house_covered_s")]
-        if start is None or not all(_number(value) and value >= 0 for value in numbers):
+        if start is None or not all(is_number(value) and value >= 0 for value in numbers):
             return None
         if any(value > HOUR_S for value in (numbers[1], numbers[3])):
             return None
         # Kept since the import target holds: a record without them (or with a bad one) counts no discharge.
         discharge = [raw.get(key, 0.0) for key in ("discharge_wh", "discharge_covered_s")]
-        if not all(_number(value) and value >= 0 for value in discharge) or discharge[1] > HOUR_S:
+        if not all(is_number(value) and value >= 0 for value in discharge) or discharge[1] > HOUR_S:
             discharge = [0.0, 0.0]
+        # Kept since the gross house load: a record without them (or with a bad one) counts nothing without the battery.
+        ex_battery = [raw.get(key, 0.0) for key in ("ex_battery_wh", "ex_battery_covered_s")]
+        if not all(is_number(value) for value in ex_battery) or not 0 <= ex_battery[1] <= HOUR_S:
+            ex_battery = [0.0, 0.0]
+        # Kept since the house load forecast: a record without them (or with a bad one) has no temperature.
+        outdoor_sum, outdoor_n = raw.get("outdoor_sum", 0.0), raw.get("outdoor_n", 0)
+        if not is_number(outdoor_sum) or isinstance(outdoor_n, bool) or not isinstance(outdoor_n, int) or outdoor_n < 0:
+            outdoor_sum, outdoor_n = 0.0, 0
+        # Kept since quarter hours: a record without them (or with a bad one) starts its quarter afresh.
+        quarter_start = aware_utc(raw.get("quarter_start"))
+        quarter = [raw.get(key, 0.0) for key in ("quarter_wh", "quarter_covered_s")]
+        if (
+            quarter_start is None
+            or not all(is_number(value) and value >= 0 for value in quarter)
+            or quarter[1] > QUARTER_S
+            or not start <= quarter_start < start + timedelta(hours=1)
+        ):
+            quarter_start, quarter = None, [0.0, 0.0]
+        peak = raw.get("quarter_peak_kw")
+        if not (is_number(peak) and peak >= 0):
+            peak = None
         return cls(
             start=start,
             import_wh=float(numbers[0]),
@@ -170,24 +251,28 @@ class RunningHour:
             house_covered_s=float(numbers[3]),
             discharge_wh=float(discharge[0]),
             discharge_covered_s=float(discharge[1]),
+            ex_battery_wh=float(ex_battery[0]),
+            ex_battery_covered_s=float(ex_battery[1]),
             last_at=last_at,
             held=raw.get("held") is True,
             paused=raw.get("paused") is True,
+            outdoor_sum=float(outdoor_sum),
+            outdoor_n=outdoor_n,
+            quarter_start=quarter_start,
+            quarter_wh=float(quarter[0]),
+            quarter_covered_s=float(quarter[1]),
+            quarter_peak_kw=None if peak is None else float(peak),
         )
 
 
-def _number(value: Any) -> bool:
-    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+#: An outdoor temperature outside this range (°C) is not a reading: it is not recorded.
+OUTDOOR_MIN_C: Final = -70.0
+OUTDOOR_MAX_C: Final = 60.0
 
 
-def _instant(raw: Any) -> datetime | None:
-    if not isinstance(raw, str):
-        return None
-    try:
-        moment = datetime.fromisoformat(raw)
-    except ValueError:
-        return None
-    return None if moment.tzinfo is None else moment.astimezone(timezone.utc)
+def outdoor_reading(value: Any) -> float | None:
+    """`value` as an outdoor temperature (°C), or `None` when it is not a plausible one."""
+    return float(value) if is_number(value) and OUTDOOR_MIN_C <= value <= OUTDOOR_MAX_C else None
 
 
 def hour_row(hour: HourMean) -> list[Any]:
@@ -224,17 +309,17 @@ def _hour_from_row(raw: Any) -> HourMean | None:
     complete = raw[8] if len(raw) == 9 else 0
     if isinstance(complete, bool) or complete != 1 and len(raw) == 9:
         return None
-    start = _instant(raw[0])
+    start = aware_utc(raw[0])
     kw, house, incomplete = raw[1], raw[2], raw[3]
     held, paused = (raw[4], raw[5]) if len(raw) >= 6 else (0, 0)
     floor = raw[6] if len(raw) >= 7 else None
-    if floor is not None and (not _number(floor) or floor < 0):
+    if floor is not None and (not is_number(floor) or floor < 0):
         return None
-    if start is None or not _number(kw) or kw < 0 or any(flag not in (0, 1) for flag in (incomplete, held, paused)):
+    if start is None or not is_number(kw) or kw < 0 or any(flag not in (0, 1) for flag in (incomplete, held, paused)):
         return None
     if any(isinstance(flag, bool) for flag in (incomplete, held, paused)):
         return None
-    if house is not None and (not _number(house) or house < 0):
+    if house is not None and (not is_number(house) or house < 0):
         return None
     return HourMean(
         start=start,
@@ -277,9 +362,8 @@ class HourTracker:
     previous_month: tuple[int, int] | None = None
     previous: list[HourMean] = field(default_factory=list)
     running: RunningHour | None = None
-    #: The month document's keys a later release wrote beside the rows (3.0's `outdoor_c` and `ex_battery_kw`, by
-    #: hour start), as they were read: not used here, written back so going back to this release, and forward again,
-    #: keeps them.
+    #: The month document's keys this release does not know (`_MONTH_DOCUMENT_KEYS`), a later release's, as they
+    #: were read: not used here, written back so going back to this release, and forward again, keeps them.
     later_release: dict[str, Any] = field(default_factory=dict)
 
     def observe(
@@ -289,11 +373,15 @@ class HourTracker:
         car_w: float | None,
         discharge_w: float | None = None,
         target: TargetMark | None = None,
+        outdoor_c: float | None = None,
+        battery_w: float | None = None,
     ) -> bool:
         """Take a reading at `now`: the time since the last one is integrated at the last reading (held at most
-        `HOLD_MAX_S`), completed hours are kept, and from now on `grid_w`/`car_w`/`discharge_w` are held. `target`
-        marks the running hour when it is the hour the import target held or paused a charger in. Returns whether
-        the month's hours changed (an hour completed, or the month rolled)."""
+        `HOLD_MAX_S`), completed hours are kept, and from now on `grid_w`/`car_w`/`discharge_w`/`battery_w` are held.
+        `target` marks the running hour when it is the hour the import target held or paused a charger in;
+        `outdoor_c` (°C) is one reading of the outdoor temperature in it; `battery_w` is a home battery's signed power
+        (W, positive while it charges; 0 on a site without one), `None` when it cannot be read live. Returns whether the month's hours changed (an
+        hour completed, or the month rolled)."""
         now = now.astimezone(timezone.utc)
         changed = False
         running = self.running
@@ -320,21 +408,29 @@ class HourTracker:
                     last_grid_w=running.last_grid_w,
                     last_car_w=running.last_car_w,
                     last_discharge_w=running.last_discharge_w,
+                    last_battery_w=running.last_battery_w,
                 )
         running.last_at = now
-        running.last_grid_w = None if grid_w is None or not _number(grid_w) else float(grid_w)
-        running.last_car_w = None if car_w is None or not _number(car_w) else float(car_w)
-        running.last_discharge_w = None if discharge_w is None or not _number(discharge_w) else float(discharge_w)
+        running.last_grid_w = None if grid_w is None or not is_number(grid_w) else float(grid_w)
+        running.last_car_w = None if car_w is None or not is_number(car_w) else float(car_w)
+        running.last_discharge_w = None if discharge_w is None or not is_number(discharge_w) else float(discharge_w)
+        running.last_battery_w = None if battery_w is None or not is_number(battery_w) else float(battery_w)
         if target is not None and target.hour_start == running.start:
             running.held |= target.held
             running.paused |= target.paused
+        outdoor = outdoor_reading(outdoor_c)
+        if outdoor is not None:
+            running.outdoor_sum += outdoor
+            running.outdoor_n += 1
         self.running = running
         changed |= self._roll_to(month_of(running.start, self.tz))
         return changed
 
     @staticmethod
     def _integrate(running: RunningHour, start: datetime, end: datetime, held_until: datetime) -> None:
-        """Add the time from `start` to `end` at the held reading; the part after `held_until` is a gap."""
+        """Add the time from `start` to `end` at the held reading; the part after `held_until` is a gap. The running
+        quarter hour takes its share, a quarter that ends on the way filed (`RunningHour.close_quarter`)."""
+        HourTracker._integrate_quarters(running, start, end, held_until)
         if running.last_grid_w is None:
             return
         seconds = (min(end, held_until) - start).total_seconds()
@@ -345,17 +441,46 @@ class HourTracker:
         if running.last_car_w is not None:
             running.house_wh += max(0.0, running.last_grid_w - running.last_car_w) * seconds / HOUR_S
             running.house_covered_s += seconds
+            if running.last_battery_w is not None:
+                running.ex_battery_wh += (
+                    (running.last_grid_w - running.last_car_w - running.last_battery_w) * seconds / HOUR_S
+                )
+                running.ex_battery_covered_s += seconds
         if running.last_discharge_w is not None:
             running.discharge_wh += max(0.0, running.last_discharge_w) * seconds / HOUR_S
             running.discharge_covered_s += seconds
 
+    @staticmethod
+    def _integrate_quarters(running: RunningHour, start: datetime, end: datetime, held_until: datetime) -> None:
+        moment = start
+        while moment < end:
+            quarter = running.quarter_of(moment)
+            if running.quarter_start != quarter:
+                running.close_quarter()
+                running.quarter_start = quarter
+            quarter_end = min(end, quarter + timedelta(seconds=QUARTER_S))
+            if running.last_grid_w is not None:
+                seconds = (min(quarter_end, held_until) - moment).total_seconds()
+                if seconds > 0:
+                    running.quarter_wh += max(0.0, running.last_grid_w) * seconds / HOUR_S
+                    running.quarter_covered_s += seconds
+            if quarter_end >= quarter + timedelta(seconds=QUARTER_S):
+                running.close_quarter()
+            moment = quarter_end
+
     def _complete(self, running: RunningHour) -> bool:
         """File a completed hour under its month; an hour never measured is not kept."""
+        running.close_quarter()
         if running.covered_s <= 0:
             return False
         house = (
             running.house_wh / running.house_covered_s * 3.6
             if running.house_covered_s > 0 and HOUR_S - running.house_covered_s <= GAP_MAX_S
+            else None
+        )
+        ex_battery = (
+            running.ex_battery_wh / running.ex_battery_covered_s * 3.6
+            if running.ex_battery_covered_s > 0 and HOUR_S - running.ex_battery_covered_s <= GAP_MAX_S
             else None
         )
         hour = HourMean(
@@ -366,6 +491,9 @@ class HourTracker:
             held=running.held,
             paused=running.paused,
             floor_kw=running.import_wh / HOUR_S * 3.6,
+            outdoor_c=round(running.outdoor_sum / running.outdoor_n, 2) if running.outdoor_n > 0 else None,
+            ex_battery_kw=None if ex_battery is None else round(ex_battery, 4),
+            quarter_kw=None if running.quarter_peak_kw is None else round(running.quarter_peak_kw, 4),
         )
         month = month_of(hour.start, self.tz)
         changed = self._roll_to(month)
@@ -412,6 +540,10 @@ class HourTracker:
             "previous_month": _month_text(self.previous_month),
             "previous": [hour_row(hour) for hour in self.previous],
             "complete": [hour.start.isoformat() for hour in (*self.previous, *self.hours) if hour.complete],
+            "outdoor_c": outdoor_by_start((*self.previous, *self.hours)),
+            "ex_battery_kw": ex_battery_by_start((*self.previous, *self.hours)),
+            # Only where an hour has one: a month without quarter hours is written as before them.
+            **({"quarter_kw": quarters} if (quarters := quarter_by_start((*self.previous, *self.hours))) else {}),
         }
 
     def restore(self, month_data: Any, running_data: Any) -> bool:
@@ -427,13 +559,27 @@ class HourTracker:
                     key: value for key, value in month_data.items() if key not in _MONTH_DOCUMENT_KEYS
                 }
                 complete = _complete_starts(month_data.get("complete"))
+                outdoor = _outdoor_from(month_data.get("outdoor_c"))
+                ex_battery = _ex_battery_from(month_data.get("ex_battery_kw"))
+                quarters = _quarter_from(month_data.get("quarter_kw"))
                 migrate = _has_ninth(month_data.get("hours")) or _has_ninth(month_data.get("previous"))
                 self.month = month
-                self.hours = _with_complete(_rows(month_data.get("hours")), complete)
+                self.hours = _with_quarter(
+                    _with_ex_battery(
+                        _with_outdoor(_with_complete(_rows(month_data.get("hours")), complete), outdoor), ex_battery
+                    ),
+                    quarters,
+                )
                 previous = _month_from(month_data.get("previous_month"))
                 if previous is not None:
                     self.previous_month = previous
-                    self.previous = _with_complete(_rows(month_data.get("previous")), complete)
+                    self.previous = _with_quarter(
+                        _with_ex_battery(
+                            _with_outdoor(_with_complete(_rows(month_data.get("previous")), complete), outdoor),
+                            ex_battery,
+                        ),
+                        quarters,
+                    )
         running = RunningHour.from_dict(running_data)
         if running is not None:
             self.running = running
@@ -441,13 +587,15 @@ class HourTracker:
 
 
 #: The month document's keys this release writes (`HourTracker.month_dict`).
-_MONTH_DOCUMENT_KEYS: Final = frozenset({"tz", "month", "hours", "previous_month", "previous", "complete"})
+_MONTH_DOCUMENT_KEYS: Final = frozenset(
+    {"tz", "month", "hours", "previous_month", "previous", "complete", "outdoor_c", "ex_battery_kw", "quarter_kw"}
+)
 
 
 def _complete_starts(raw: Any) -> set[datetime]:
     if not isinstance(raw, list):
         return set()
-    return {start for start in (_instant(item) for item in raw) if start is not None}
+    return {start for start in (aware_utc(item) for item in raw) if start is not None}
 
 
 def _has_ninth(raw: Any) -> bool:
@@ -458,6 +606,83 @@ def _with_complete(hours: list[HourMean], complete: set[datetime]) -> list[HourM
     """`hours`, an imported one marked complete where its start is listed (a measured hour never is)."""
     return [
         replace(hour, complete=True) if hour.imported and not hour.complete and hour.start in complete else hour
+        for hour in hours
+    ]
+
+
+def outdoor_by_start(hours: Sequence[HourMean]) -> dict[str, float]:
+    """The hours' outdoor temperatures by start (ISO), those with one only: kept and shown beside the rows."""
+    return {hour.start.isoformat(): hour.outdoor_c for hour in hours if hour.outdoor_c is not None}
+
+
+def _outdoor_from(raw: Any) -> dict[datetime, float]:
+    if not isinstance(raw, dict):
+        return {}
+    kept: dict[datetime, float] = {}
+    for key, value in raw.items():
+        start, reading = aware_utc(key), outdoor_reading(value)
+        if start is not None and reading is not None:
+            kept[start] = reading
+    return kept
+
+
+def _with_outdoor(hours: list[HourMean], outdoor: dict[datetime, float]) -> list[HourMean]:
+    """`hours`, each with its outdoor temperature where one is kept for its start."""
+    if not outdoor:
+        return hours
+    return [replace(hour, outdoor_c=outdoor[hour.start]) if hour.start in outdoor else hour for hour in hours]
+
+
+def ex_battery_by_start(hours: Sequence[HourMean]) -> dict[str, float]:
+    """The hours' `grid - car - battery` means by start (ISO), those with one only: kept and shown beside the rows."""
+    return {hour.start.isoformat(): hour.ex_battery_kw for hour in hours if hour.ex_battery_kw is not None}
+
+
+def _ex_battery_from(raw: Any) -> dict[datetime, float]:
+    if not isinstance(raw, dict):
+        return {}
+    kept: dict[datetime, float] = {}
+    for key, value in raw.items():
+        start = aware_utc(key)
+        if start is not None and is_number(value):
+            kept[start] = float(value)
+    return kept
+
+
+def _with_ex_battery(hours: list[HourMean], ex_battery: dict[datetime, float]) -> list[HourMean]:
+    """`hours`, each with its `grid - car - battery` mean where one is kept for its start (never an imported one)."""
+    if not ex_battery:
+        return hours
+    return [
+        replace(hour, ex_battery_kw=ex_battery[hour.start])
+        if hour.start in ex_battery and not hour.imported
+        else hour
+        for hour in hours
+    ]
+
+
+def quarter_by_start(hours: Sequence[HourMean]) -> dict[str, float]:
+    """The hours' highest quarter hours by start (ISO), those with one only: kept beside the rows."""
+    return {hour.start.isoformat(): hour.quarter_kw for hour in hours if hour.quarter_kw is not None}
+
+
+def _quarter_from(raw: Any) -> dict[datetime, float]:
+    if not isinstance(raw, dict):
+        return {}
+    kept: dict[datetime, float] = {}
+    for key, value in raw.items():
+        start = aware_utc(key)
+        if start is not None and is_number(value) and value >= 0:
+            kept[start] = float(value)
+    return kept
+
+
+def _with_quarter(hours: list[HourMean], quarters: dict[datetime, float]) -> list[HourMean]:
+    """`hours`, each with its highest quarter hour where one is kept for its start (never an imported one)."""
+    if not quarters:
+        return hours
+    return [
+        replace(hour, quarter_kw=quarters[hour.start]) if hour.start in quarters and not hour.imported else hour
         for hour in hours
     ]
 
@@ -563,10 +788,15 @@ class SiteDemand:
         *,
         target: TargetMark | None = None,
         components: Callable[[], Sequence[DemandComponent]] | None = None,
+        outdoor_c: float | None = None,
+        battery_w: float | None = None,
+        power_level: Callable[[], PowerLevel | None] | None = None,
     ) -> None:
         """One reading of the site (at most every `OBSERVE_MIN_S`). `target` marks the hour the import target held or
         paused a charger in; `components` gives the demand charge's components when an hour completes (its month's
-        days are filed against them). Never raises."""
+        days are filed against them); `outdoor_c` is the outdoor temperature now (°C); `battery_w` a home battery's
+        signed power read live (W, positive while it charges); `power_level` the price's power level when an hour
+        completes (the hours that exceeded it are kept for a year, `PowerArchive.exceeded`). Never raises."""
         if not self.due():
             return
         try:
@@ -575,11 +805,15 @@ class SiteDemand:
             self.readings += 1
             if tz is not None and tz != self.tracker.tz:
                 self.tracker.tz = tz
-            changed = self.tracker.observe(now, grid_w, car_w, discharge_w, target)
+            changed = self.tracker.observe(now, grid_w, car_w, discharge_w, target, outdoor_c, battery_w)
             if changed:
                 if self._month_store is not None:
                     self._month_store.changed()
-                self._file_days(now, () if components is None else components())
+                self._file_days(
+                    now,
+                    () if components is None else components(),
+                    None if power_level is None else power_level(),
+                )
             running = self.tracker.running
             if self._running_store is not None and running is not None and (grid_w is not None or running.covered_s):
                 # A site that measures nothing writes nothing.
@@ -587,12 +821,19 @@ class SiteDemand:
         except Exception:  # noqa: BLE001 - a measurement must never disturb the site
             _LOGGER.debug("SpotNav site demand: a reading could not be taken", exc_info=True)
 
-    def _file_days(self, now: datetime, components: Sequence[DemandComponent]) -> None:
-        """Refile the kept months' day summaries from their hours (an hour completed, or the month rolled)."""
+    def _file_days(
+        self, now: datetime, components: Sequence[DemandComponent], power_level: PowerLevel | None = None
+    ) -> None:
+        """Refile the kept months' day summaries from their hours (an hour completed, or the month rolled), and with a
+        power level the hours of those months that exceeded it (without one the kept ones stay as they are)."""
         tracker = self.tracker
         for month, hours in ((tracker.previous_month, tracker.previous), (tracker.month, tracker.hours)):
             if month is not None:
                 self.archive.file_month(month, hours, components, tracker.tz, now)
+        if power_level is not None:
+            months = self.tracker_months()
+            exceeded = self._tracker_exceeded(power_level, now)
+            self.archive.file_exceeded(tuple(months), exceeded, tracker.tz)
         if tracker.month is not None:
             self.archive.prune(tracker.month)
         if self._days_store is not None:
@@ -617,7 +858,7 @@ class SiteDemand:
             return True
         if marker.get("status") == BACKFILL_DONE and marker.get("hours"):
             return False
-        at = _instant(marker.get("at"))
+        at = aware_utc(marker.get("at"))
         return at is None or (now - at).total_seconds() >= BACKFILL_RETRY_S
 
     async def async_backfill(
@@ -713,6 +954,40 @@ class SiteDemand:
             self._file_days(now, components)
         return filed
 
+    def _tracker_exceeded(self, power_level: PowerLevel, now: datetime) -> dict[datetime, tuple[float, float]]:
+        """The tracker's complete hours in the rolling year up to `now` that exceeded `power_level` in its hours
+        (`planning/demand_cost.level_count`), each at its floor."""
+        tz = self.tracker.tz
+        hours = [*self.tracker.previous, *self.tracker.hours]
+        counted = level_count(
+            hours, power_level.level_kw, lambda start: power_level.counts(start, tz), now, tz,
+            quarter=power_level.quarter,
+        )
+        floors = {hour.start: hour for hour in free_level_hours(hours)}
+        return {start: (period_kw(power_level, floors[start]), power_level.level_kw) for start in counted.exceeded}
+
+    def level_count(self, power_level: PowerLevel, now: datetime | None = None) -> LevelCount:
+        """`power_level`'s exceedances in the rolling 12 months up to `now`: the tracker's own hours against the level
+        as set, and the hours kept of older months (`PowerArchive.exceeded`) against the level each was measured at."""
+        moment = self._now() if now is None else now
+        tz = self.tracker.tz
+        months = set(self.tracker_months())
+        since = year_before(moment, tz)
+        own = level_count(
+            [*self.tracker.previous, *self.tracker.hours],
+            power_level.level_kw,
+            lambda start: power_level.counts(start, tz),
+            moment,
+            tz,
+            quarter=power_level.quarter,
+        )
+        kept = [
+            start
+            for start in self.archive.exceeded
+            if since <= start < moment and month_of(start, tz) not in months
+        ]
+        return LevelCount(level_kw=power_level.level_kw, exceeded=tuple(sorted({*own.exceeded, *kept})))
+
     def tracker_months(self) -> dict[tuple[int, int], Sequence[HourMean]]:
         """The months whose every hour the tracker keeps, and those hours."""
         tracker = self.tracker
@@ -722,6 +997,28 @@ class SiteDemand:
         if tracker.month is not None:
             months[tracker.month] = tracker.hours
         return months
+
+    def house_hour_peak_kw(self, min_hours: int) -> float | None:
+        """The house's highest hourly mean (kW) over the hours the tracker keeps, for the battery's HA-down rule before
+        the phases' peaks are learned (`battery/gate.house_peak_default_kw`); `None` with fewer than `min_hours`
+        complete hours SpotNav measured itself. An hour counts at the larger of its load less the battery
+        (`ex_battery_kw`: a battery's discharge counted back in) and its import less the chargers (`house_kw`); a
+        measured hour with neither (its chargers not read) at its whole import, the chargers in it: never less than
+        the house drew from the grid. An incomplete hour does not count, nor one read from Home Assistant's
+        statistics (`imported`, the back-fill): only its import is known, which understates the house where a
+        battery or the sun covered it, and a week of them would be there on the first day."""
+        peak: float | None = None
+        count = 0
+        for hour in (*self.tracker.previous, *self.tracker.hours):
+            if hour.incomplete or hour.imported:
+                continue
+            parts = [v for v in (hour.ex_battery_kw, hour.house_kw) if v is not None and math.isfinite(v)]
+            value = max(parts) if parts else hour.kw
+            if not math.isfinite(value):
+                continue
+            count += 1
+            peak = max(value, 0.0) if peak is None else max(peak, value)
+        return peak if count >= min_hours else None
 
     def power_month(
         self,
@@ -805,11 +1102,20 @@ class SiteDemand:
                 "covered_s": round(running.covered_s, 1),
                 "gap_s": round(running.gap_s, 1),
                 "house_kw_so_far": house,
+                "ex_battery_kw_so_far": (
+                    round(running.ex_battery_wh / running.ex_battery_covered_s * 3.6, 3)
+                    if running.ex_battery_covered_s > 0
+                    else None
+                ),
             },
             "hours_kept": snapshot.hours_kept,
             "incomplete_hours": snapshot.incomplete_hours,
             "hours": [hour_row(hour) for hour in self.tracker.month_hours(now)],
             "complete_hours": [hour.start.isoformat() for hour in self.tracker.month_hours(now) if hour.complete],
+            # The outdoor temperature (°C) of each hour that has one, by its start.
+            "outdoor_c": outdoor_by_start(self.tracker.month_hours(now)),
+            # The house less the sun without the battery (`grid - car - battery`, kW) of each hour that has one.
+            "ex_battery_kw": ex_battery_by_start(self.tracker.month_hours(now)),
             "months_with_days": len(self.archive.months),
             "backfill": self.archive.backfill,
         }

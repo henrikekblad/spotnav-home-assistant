@@ -79,12 +79,14 @@
   single-phase "Automatic" one (`SiteCapacityController.reckoned_phases`, `_car_phases`), and while a switch settles the watch on
   the charge reads no car ending it and no start not taken (`_watch_charge`). A charger whose phases are set only before
   a start (`PhaseSwitch.start_only`: Easee, NRGkick, Wattpilot) gets the phase inputs only while no charge runs
-  (`_start_only_charging`): it starts on the phases the surplus carries, and a running charge is never switched.
+  (`_start_only_charging`): it starts on the phases the surplus carries, and a running charge is never switched, nor
+  one that may run unseen (a status that cannot be read, a measurement that shows the car drawing).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections import deque
 from datetime import datetime, timedelta
@@ -103,18 +105,16 @@ from ..const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_MAIN_FUSE_A,
     CONF_MEASURED_CURRENT_SOURCE,
-    CONF_SAFETY_MARGIN_A,
     CONF_CHARGER_ENTRY_IDS,
     CONF_ENTRY_TYPE,
     CONF_GRID_POWER_SOURCE,
     CONF_PHASE_WIRING,
-    CONF_SOLAR_PRIORITY,
-    DEFAULT_MIN_CURRENT_A,
-    DEFAULT_SOLAR_PRIORITY,
     DOMAIN,
     ENTRY_TYPE_SITE,
     MEASUREMENT_MODE_DIRECT,
 )
+from ..site.priority import solar_priority
+from ..core.electric import PHASE_V, TN_VOLTS_BETWEEN_PHASES, stored_safety_margin_a
 from ..core.ownership import SOC_DROP_PCT as CORE_SOC_DROP_PCT
 from ..planning.phases import effective_phases
 from ..planning.grid_voltage import stored_voltage_between_phases_v
@@ -122,6 +122,7 @@ from ..planning.auto_settings import AutoSettingsStore, DRIVER_TARGET_SOC, STRAT
 from ..runtime import charger_data, controller_for, preview_for, site_controller_for
 from ..site.measurement_problem import UNHEALTHY_STATES
 from ..site.measurement_source import grid_power_source_from_dict, source_from_dict
+from ..util import amps_at_floor
 from ..site.site_capacity import PhaseName, PHASES, charger_order_key, classify_current
 from ..site.site_capacity_controller import SiteCapacityController
 from ..site.solar_capability import solar_capability
@@ -150,6 +151,9 @@ _LOGGER = logging.getLogger(__name__)
 
 #: Greppable token carried by every solar start/stop/state-transition log line.
 SOLAR_SURPLUS_LOG_TOKEN: Final = "SOLAR_SURPLUS"
+#: A charger measured drawing at least this much on a phase (A) may be charging, whatever its charge control reads: a
+#: phase switch that is made only before a start is not sent to it (`_start_only_charging`).
+DRAWING_A: Final = 1.0
 
 #: After the integration loads, the charger's own measured current gets this long (seconds) to report
 #: before its absence is warned about: on every restart it is unavailable for a moment, and a warning
@@ -319,8 +323,11 @@ def _car_phases(
     or for an "Automatic" one the phase its measured current has it on (`followed_phase`). Empty when
     neither is known (`_phase_unknown`). A three-phase charger `forced_one_phase` (the sun switched it,
     `ChargingController.switched_phases`) is a single-phase "Automatic" one, as the site reckons it
-    (`SiteCapacityController.reckoned_phases`).
+    (`SiteCapacityController.reckoned_phases`). On a single-phase site every charger is on L1.
     """
+    site_phases = _site_phases(site)
+    if len(site_phases) == 1:
+        return site_phases
     wiring = _wiring(site, charger_entry_id)
     if wiring.get("phases", 3) == 3:
         if not forced_one_phase:
@@ -329,6 +336,12 @@ def _car_phases(
     else:
         phase = wiring.get("phase") or site.followed_phase(charger_entry_id)
     return (phase,) if phase else ()
+
+
+def _site_phases(site: SiteCapacityController) -> tuple[PhaseName, ...]:
+    """The site's phases (`SiteCapacityController.site_phases`): L1 alone on a single-phase site."""
+    phases = getattr(site, "site_phases", PHASES)
+    return phases if isinstance(phases, tuple) and phases else PHASES
 
 
 def _phase_unknown(site: SiteCapacityController, charger_entry_id: str, *, forced_one_phase: bool = False) -> bool:
@@ -341,13 +354,6 @@ def _phase_unknown(site: SiteCapacityController, charger_entry_id: str, *, force
 STAND_IN_PHASE: Final[PhaseName] = "L1"
 
 
-#: The phase voltage assumed for a site with no voltage readings (direct measurement), the Nordic
-#: nominal one.
-NOMINAL_PHASE_VOLTAGE_V: Final = 230.0
-#: The voltage between two phases that `NOMINAL_PHASE_VOLTAGE_V` goes with (a TN network).
-NOMINAL_VOLTAGE_BETWEEN_PHASES_V: Final = 400.0
-
-
 def nominal_phase_voltage_v(voltage_between_phases_v: float, car_phases: int) -> float:
     """The per-phase voltage the surplus reasons with on a direct site. Three-phase power is
     `sqrt(3) x U x I`, which at the nominal 230 V per phase (400 V between phases) is figured as
@@ -355,8 +361,8 @@ def nominal_phase_voltage_v(voltage_between_phases_v: float, car_phases: int) ->
     scales with it. One phase is 230 V on either network.
     """
     if car_phases != 3:
-        return NOMINAL_PHASE_VOLTAGE_V
-    return NOMINAL_PHASE_VOLTAGE_V * voltage_between_phases_v / NOMINAL_VOLTAGE_BETWEEN_PHASES_V
+        return PHASE_V
+    return PHASE_V * voltage_between_phases_v / TN_VOLTS_BETWEEN_PHASES
 
 
 def _split_total(
@@ -378,7 +384,7 @@ def _fuse_limit_a(site: SiteCapacityController) -> float | None:
     main_fuse_a = site.config.get(CONF_MAIN_FUSE_A)
     if main_fuse_a is None:
         return None
-    return float(main_fuse_a) - float(site.config.get(CONF_SAFETY_MARGIN_A, 0.0))
+    return float(main_fuse_a) - stored_safety_margin_a(site.config)
 
 
 def _phase_headroom_a(result: Any, phase: PhaseName, fuse_limit_a: float | None) -> float | None:
@@ -438,7 +444,7 @@ def _observation_caps(
         result,
         cap_delivered,
         fuse_limit_a=_fuse_limit_a(site),
-        min_current_a=float(_wiring(site, charger_entry_id).get("min_current_a", DEFAULT_MIN_CURRENT_A)),
+        min_current_a=site.charger_min_current_a(charger_entry_id),
         measurement_unusable=result.state in UNHEALTHY_STATES,
     )
     if not phase_unknown:
@@ -559,10 +565,14 @@ def _build_observation(
         voltage_v: dict[PhaseName, float | None] = {phase: nominal_v for phase in PHASES}
         phase_cap_a = _observation_caps(site, charger_entry_id, car_delivered_a, phase_unknown=phase_unknown)
     else:
+        site_phases = _site_phases(site)
+        # A phase the site does not have (a single-phase site's L2 and L3) carries nothing.
         signed_grid_w = {
             phase: _liveness_gated(
                 result.phase_liveness, result.phase_signed_active_power_diagnostic_w, phase
             )
+            if phase in site_phases
+            else 0.0
             for phase in PHASES
         }
         voltage_v = {
@@ -606,13 +616,13 @@ def _battery_reading(site: SiteCapacityController) -> tuple[float | None, bool]:
 
 def site_net_grid_w(site: SiteCapacityController) -> float | None:
     """The site's net grid power (positive = import) on solar's basis: a direct site's total grid power (unknown
-    unless fresh), a derived site's signed power summed over every phase, each live (`_liveness_gated`)."""
+    unless fresh), a derived site's signed power summed over every phase it has, each live (`_liveness_gated`)."""
     if site.config.get("measurement_mode") == MEASUREMENT_MODE_DIRECT:
         return site.grid_total_reading()[0]
     result = site.result
     phases = [
         _liveness_gated(result.phase_liveness, result.phase_signed_active_power_diagnostic_w, phase)
-        for phase in PHASES
+        for phase in _site_phases(site)
     ]
     if any(value is None for value in phases):
         return None
@@ -631,19 +641,26 @@ def _charger_idle(controller: ChargingController) -> bool:
 NOT_DRAWING_CONNECTIONS: Final = frozenset({DISCONNECTED, CONNECTED, PAUSED, FINISHED})
 
 
+def _source_state_current_a(hass: HomeAssistant, site: SiteCapacityController, charger_entry_id: str) -> float | None:
+    """The current (A) the entity that carries a charger's phases as attributes reads in its own state, `None`
+    without one or unreadable."""
+    source = source_from_dict(_wiring(site, charger_entry_id).get(CONF_MEASURED_CURRENT_SOURCE))
+    if source is None or source.kind != "attributes" or not source.entity_id:
+        return None
+    state = hass.states.get(source.entity_id)
+    if state is None:
+        return None
+    value, _problem = classify_current(
+        state.state, state.attributes.get("unit_of_measurement"), signed=source.signed_current
+    )
+    return value
+
+
 def _source_state_reads_zero(hass: HomeAssistant, site: SiteCapacityController, charger_entry_id: str) -> bool:
     """Whether the entity that carries a charger's phases as attributes reads no current in its own state. An OCPP
     charger reports its phases only while it charges: idle after a restart its current sensor reads 0 A with no
     L1/L2/L3 attributes at all (the owner's HALO, 2026-11-13)."""
-    source = source_from_dict(_wiring(site, charger_entry_id).get(CONF_MEASURED_CURRENT_SOURCE))
-    if source is None or source.kind != "attributes" or not source.entity_id:
-        return False
-    state = hass.states.get(source.entity_id)
-    if state is None:
-        return False
-    value, _problem = classify_current(
-        state.state, state.attributes.get("unit_of_measurement"), signed=source.signed_current
-    )
+    value = _source_state_current_a(hass, site, charger_entry_id)
     return value is not None and value < ZERO_CURRENT_A
 
 
@@ -669,29 +686,100 @@ def site_car_w(
 ) -> float | None:
     """What every member charger draws now (W), as solar reads it: an idle one nothing. A charger whose draw cannot
     be read counts as nothing with `unread_as_zero`, else makes the sum unknown (`None`), unless it is plainly not
-    drawing (`_evidently_not_drawing`): that counts as nothing with `idle_unread_as_zero`, which is for what only
-    measures (the hour tracker and the house figure built on it). It is off by default, so a caller that steers
+    drawing (`_evidently_not_drawing`), or was last read not drawing before its entities dropped off
+    (`_held_idle_draw`): that counts as nothing with `idle_unread_as_zero`, which is for what only measures (the hour
+    tracker, the Now tab and the house figures built on them). It is off by default, so a caller that steers
     chargers, like the import target's house figure, keeps a charger it cannot read unknown."""
     car_w = 0.0
     for charger_entry_id in site.config.get(CONF_CHARGER_ENTRY_IDS) or []:
         controller = controller_for(hass, charger_entry_id)
         if controller is None:
             continue
-        observation = _build_observation(
-            site,
-            charger_entry_id,
-            now=0.0,
-            effective_phases=effective_phases(hass, charger_entry_id),
-            charger_idle=_charger_idle(controller),
-            forced_one_phase=controller.switched_phases == 1,
-        )
-        drawn = car_draw_w(observation)
-        if drawn is None and idle_unread_as_zero and _evidently_not_drawing(hass, site, charger_entry_id, controller):
-            drawn = 0.0
+        drawn = charger_draw_w(hass, site, charger_entry_id, controller, idle_unread_as_zero=idle_unread_as_zero)
         if drawn is None and not unread_as_zero:
             return None
         car_w += drawn or 0.0
     return car_w
+
+
+def charger_draw_w(
+    hass: HomeAssistant,
+    site: SiteCapacityController,
+    charger_entry_id: str,
+    controller: Any,
+    *,
+    idle_unread_as_zero: bool = False,
+) -> float | None:
+    """What one member charger draws now (W), as `site_car_w` reads it; `None` when it cannot be read."""
+    observation = _build_observation(
+        site,
+        charger_entry_id,
+        now=0.0,
+        effective_phases=effective_phases(hass, charger_entry_id),
+        charger_idle=_charger_idle(controller),
+        forced_one_phase=controller.switched_phases == 1,
+    )
+    drawn = car_draw_w(observation)
+    if not idle_unread_as_zero:
+        return drawn
+    if drawn is None and _evidently_not_drawing(hass, site, charger_entry_id, controller):
+        drawn = 0.0
+    source_a = None if drawn is not None else _source_state_current_a(hass, site, charger_entry_id)
+    return _held_idle_draw(
+        controller,
+        drawn,
+        reads_current=source_a is not None and source_a >= ZERO_CURRENT_A,
+        grid_w=None if drawn is not None else site_net_grid_w(site),
+    )
+
+
+#: A charger last seen not drawing that then cannot be read at all (its entities unavailable) counts as nothing for
+#: at most this long, where only measuring asks for it (`idle_unread_as_zero`).
+IDLE_UNREAD_HOLD_S: Final = 1800.0
+#: The hold ends early once the site's net grid import has risen this much (W) since the charger was first read
+#: away: about a car on one phase at 6 A, which a charger charging on its own while away from Home Assistant draws.
+IDLE_UNREAD_JUMP_W: Final = 1400.0
+
+
+def _held_idle_draw(
+    controller: Any,
+    drawn: float | None,
+    *,
+    reads_current: bool = False,
+    now: float | None = None,
+    grid_w: float | None = None,
+) -> float | None:
+    """`drawn` (W), else nothing for a charger last seen not drawing within `IDLE_UNREAD_HOLD_S`.
+
+    An OCPP charger with no car may drop off and back many times an hour (a real site, 2026-11-26: about 16 times an
+    hour overnight); while it is away its status and current are unavailable, so nothing says it is idle, and each
+    dropout left the hour tracker a gap and the house without a figure for the hour. Its last reading said it drew
+    nothing, and a charger away from Home Assistant is not started by SpotNav, so it still counts as nothing. One
+    seen drawing (or charging, or a Start on its way) when it dropped stays unknown, as one that has been away for
+    longer than the hold, or one whose current entity reads a current (`reads_current`). The hold also ends once the
+    site's net grid power (`grid_w`) has risen by more than `IDLE_UNREAD_JUMP_W` from what it read when the charger
+    was first read away (a charger may start a car on its own, offline): it is then unknown until read again. The
+    moment it was last seen not drawing, and that grid reading, are kept on its controller."""
+    moment = time.monotonic() if now is None else now
+    if drawn is not None:
+        controller.idle_seen_at = moment if drawn <= 0.0 and _charger_idle(controller) else None
+        controller.idle_unread_grid_w = None
+        return drawn
+    if reads_current or not _charger_idle(controller):
+        controller.idle_seen_at = None
+        controller.idle_unread_grid_w = None
+        return None
+    seen = getattr(controller, "idle_seen_at", None)
+    if isinstance(seen, (int, float)) and not isinstance(seen, bool) and 0.0 <= moment - seen <= IDLE_UNREAD_HOLD_S:
+        baseline = getattr(controller, "idle_unread_grid_w", None)
+        if baseline is None:
+            controller.idle_unread_grid_w = grid_w
+        elif grid_w is not None and grid_w - baseline > IDLE_UNREAD_JUMP_W:
+            controller.idle_seen_at = None
+            controller.idle_unread_grid_w = None
+            return None
+        return 0.0
+    return None
 
 
 def site_solar_surplus(hass: HomeAssistant, site: SiteCapacityController) -> SiteSurplus | None:
@@ -709,7 +797,7 @@ def site_solar_surplus(hass: HomeAssistant, site: SiteCapacityController) -> Sit
         car_w=car_w,
         battery_w=battery_w,
         battery_configured=battery_configured,
-        priority=site.config.get(CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY),
+        priority=solar_priority(site.config),
     )
 
 
@@ -869,6 +957,9 @@ class SolarExecutionCoordinator:
         # (`_ended_context`): the plug-in, its state of charge, its limit and the target.
         self._seen_control_on = False
         self._idle_since: float | None = None
+        # The last start of the charge in the car seen (`ChargingController.car_start_at`): a new one begins the car's
+        # idle clock again (`_watch_charge`).
+        self._car_start_seen: datetime | None = None
         self._unseen_since: float | None = None
         self._drawing_since: float | None = None
         self._ended_context: tuple[datetime | None, float | None, float | None, float | None] | None = None
@@ -891,7 +982,7 @@ class SolarExecutionCoordinator:
         self._stop_owed = False
         # The sun's own current write (`_write_own_current`): the amps last in effect on the charger by the sun's
         # start or write, and when the last write was tried (this coordinator's clock).
-        self._written_a: int | None = None
+        self._written_a: int | float | None = None
         self._written_at: float | None = None
         # The charger's plug-in this coordinator last saw (`ChargingController.plug_in_generation`): a new one gives
         # the solar controller the whole phase-switch budget again.
@@ -947,6 +1038,12 @@ class SolarExecutionCoordinator:
             self._site_unsub()
             self._site_unsub = None
         self._site = None
+
+    def release_site(self, site: SiteCapacityController) -> None:
+        """`site` shuts down (unloaded, disabled, deleted, reloaded): drop it if it is the one bound, so nothing reads
+        its readings frozen at shutdown. A site set up again rebinds (`async_rebind_solar_execution`)."""
+        if self._site is site:
+            self.async_stop()
 
     @callback
     def _on_site_update(self) -> None:
@@ -1201,7 +1298,7 @@ class SolarExecutionCoordinator:
         settle (a charger set back to three for a charge that is not the sun's) is told."""
         controller = self._controller
         settling = controller.phase_switch_settling
-        if not controller.phase_switch_allowed() or self._start_only_charging():
+        if not controller.phase_switch_allowed() or self._start_only_charging(site):
             return replace(observation, phase_switch_settling=True) if settling else observation
         config = self._solar.config if self._solar is not None else self._solar_config(site)
         one_phase_max_a, three_phase_room = _phase_room(
@@ -1220,14 +1317,27 @@ class SolarExecutionCoordinator:
             phase_switch_settling=settling,
         )
 
-    def _start_only_charging(self) -> bool:
+    def _start_only_charging(self, site: SiteCapacityController) -> bool:
         """A charger whose phases are set only before a start (`PhaseSwitch.start_only`: Easee, NRGkick, Wattpilot) with
-        a charge running: no phase decision while it runs, so the charge follows the rules without switching."""
+        a charge running, or one that may run unseen: no phase decision then, so the charge follows the rules without
+        switching. Unseen is a status that cannot be read (`charging_observation` `None`), or a measurement that shows
+        the car drawing while the charge control reads off (a switch that does not open the contactor)."""
         controller = self._controller
         switch = controller.adapter.phase_switch
         if switch is None or not switch.start_only:
             return False
-        return controller.charging or (self._solar is not None and self._solar.running)
+        if controller.charging or (self._solar is not None and self._solar.running):
+            return True
+        if controller.adapter.charging_observation() is None or controller.car_drawing() is True:
+            return True
+        measured = site.charger_measured_current(self._charger_entry_id)
+        if measured is None:
+            return False
+        for phase in PHASES:
+            reading = measured.get(phase)
+            if reading.problem is None and isinstance(reading.value, (int, float)) and reading.value >= DRAWING_A:
+                return True
+        return False
 
     def _follow_plug_in(self) -> None:
         """A new plug-in on the charger (`plug_in_generation`): the solar controller's switch budget starts afresh. A
@@ -1285,6 +1395,12 @@ class SolarExecutionCoordinator:
             if drawing is None:
                 self._idle_since = None
                 return None
+            car_start_at = controller.car_start_at
+            if car_start_at != self._car_start_seen:
+                # SpotNav started the charge in the car (`car_start.py`): its idling counts from now.
+                self._car_start_seen = car_start_at
+                if car_start_at is not None:
+                    self._idle_since = None
             if self._idle_since is None:
                 self._idle_since = now
             if now - self._idle_since < CAR_IDLE_S:
@@ -1515,10 +1631,7 @@ class SolarExecutionCoordinator:
         return priority_adjust_w(self._charger_entry_id, breakdown.available_w, members)
 
     def _solar_config(self, site: SiteCapacityController) -> SolarConfig:
-        priority = site.config.get(CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY)
-        wiring: dict[str, Any] = (site.config.get(CONF_PHASE_WIRING) or {}).get(
-            self._charger_entry_id
-        ) or {}
+        priority = solar_priority(site.config)
         if self._controller.is_switch_only:
             # A charger whose current cannot be set draws its whole switched current or nothing: it starts only on a
             # surplus that covers all of it, and stops once the surplus (its own draw added back) stays below that for
@@ -1527,7 +1640,9 @@ class SolarExecutionCoordinator:
             return SolarConfig(
                 priority=priority, min_current_a=switched, max_current_a=switched, start_a=switched, stop_a=switched
             )
-        min_current_a = float(wiring.get("min_current_a", DEFAULT_MIN_CURRENT_A))
+        # The charger's minimum: 6 A, or a DC charger's lowest power as a current per phase (2.17 A at 400 V), which
+        # the sun starts, holds and stops at (`SiteCapacityController.charger_min_current_a`).
+        min_current_a = site.charger_min_current_a(self._charger_entry_id)
         config_kwargs: dict[str, Any] = {"priority": priority, "min_current_a": min_current_a}
         # A charge starts at the charger's own start minimum (a profile may set it above 6 A); once running it may still
         # go down to `min_current_a`.
@@ -1563,7 +1678,10 @@ class SolarExecutionCoordinator:
         Returns whether it decided this tick.
         """
         solar = self._solar
-        if solar is None or solar.running or not self._controller.self_started_charge():
+        if solar is None or solar.running:
+            return False
+        self._controller.forget_answered_stop()
+        if not self._controller.self_started_charge():
             return False
         now = self._now()
         started_at = self._first_evaluated_at
@@ -1777,10 +1895,10 @@ class SolarExecutionCoordinator:
                 if self._solar is None:
                     return replace(verdict, action="hold")
                 return replace(self._solar.charge_ended(self._now(), "charger_stopped"), action="hold")
-            started = await self._executor.async_solar_start(int(verdict.requested_a))
+            started = await self._executor.async_solar_start(self._amps(verdict.requested_a, running=False))
             if started:
                 # The start wrote its own current: the sun's next write is a change from it.
-                self._written_a = int(verdict.requested_a)
+                self._written_a = self._amps(verdict.requested_a, running=False)
                 self._written_at = self._now()
             else:
                 _LOGGER.info(
@@ -1797,18 +1915,26 @@ class SolarExecutionCoordinator:
                 self._stop_owed = True
         elif verdict.action == "set_current":
             assert verdict.requested_a is not None
-            await self._executor.async_solar_set_current(int(verdict.requested_a))
+            await self._executor.async_solar_set_current(self._amps(verdict.requested_a))
         elif verdict.switch_phases is not None:
             await self._switch_phases(verdict.switch_phases)
         # hold: nothing to do.
         return verdict
+
+    def _amps(self, amps: float, *, running: bool = True) -> int | float:
+        """A current the sun asks for, as it is written: whole amps, or the charger's floor where that is not a whole
+        ampere (a DC charger's, `util.amps_at_floor`), never truncated below it into a pause. A write to a running
+        charge reckons with its running floor (`ChargingController.running_min_current_a`), a start (`running=False`)
+        with the start floor."""
+        floor = self._controller.running_min_current_a if running else self._controller.min_current_a
+        return amps_at_floor(amps, floor)
 
     def _min_current_a(self) -> float:
         solar = self._solar
         site = self._site
         if solar is not None:
             return solar.config.min_current_a
-        return DEFAULT_MIN_CURRENT_A if site is None else self._solar_config(site).min_current_a
+        return self._controller.min_current_a if site is None else self._solar_config(site).min_current_a
 
     async def _set_start_phases(self, verdict: SolarVerdict) -> bool:
         """The phases a solar start is made on, set right before it (never while idle "just in case") and only when
@@ -1831,7 +1957,7 @@ class SolarExecutionCoordinator:
         switched = await self._executor.async_solar_set_phases(phases, min_current_a=min_current_a)
         if switched and phases == 3:
             # The minimum went out before the switch: the sun's next write is a change from it.
-            self._written_a = int(min_current_a)
+            self._written_a = self._amps(min_current_a)
         _LOGGER.info(
             "%s charger %s: switch to %s phase(s) %s",
             SOLAR_SURPLUS_LOG_TOKEN,
@@ -1863,14 +1989,14 @@ class SolarExecutionCoordinator:
         cap_a = self._store.settings(self._charger_entry_id).amps
         if cap_a is None:
             return
-        target = min(int(solar.last_requested_a), cap_a)
+        target = min(self._amps(solar.last_requested_a), cap_a)
         if target == self._written_a:
             return
         now = self._now()
         if self._written_at is not None and now - self._written_at < SOLAR_WRITE_INTERVAL_S:
             return
         self._written_at = now
-        outcome = await self._executor.async_solar_write_current(int(solar.last_requested_a), cap_a=cap_a)
+        outcome = await self._executor.async_solar_write_current(self._amps(solar.last_requested_a), cap_a=cap_a)
         if outcome in IN_EFFECT_OUTCOMES:
             self._written_a = target
         _LOGGER.debug(
@@ -2047,7 +2173,7 @@ def _parse_aware(value: Any) -> datetime | None:
 
 def _number(value: Any) -> float | None:
     """A finite JSON number as a float, else `None`."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return float(value)
 
@@ -2095,3 +2221,12 @@ def async_rebind_solar_execution(hass: HomeAssistant, charger_entry_ids: list[st
         data = charger_data(hass, charger_entry_id)
         if data is not None and data.solar is not None:
             data.solar.async_start()
+
+
+def async_unbind_solar_execution(hass: HomeAssistant, site: SiteCapacityController) -> None:
+    """Every loaded charger's coordinator bound to `site` lets go of it, as the site shuts down. Every charger, not
+    only the site's members now: one taken out of the site may still hold it until its next rebind."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        data = charger_data(hass, entry.entry_id)
+        if data is not None and data.solar is not None:
+            data.solar.release_site(site)

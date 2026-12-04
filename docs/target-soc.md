@@ -1,3 +1,10 @@
+---
+title: "Target state of charge"
+description: "Charge to a level instead of an amount of energy: what it needs and how it stops at the target."
+order: 12
+section: Charging
+---
+
 # Target state of charge
 
 Instead of a fixed number of kWh, a charger can plan from a target charge level, for example
@@ -117,7 +124,15 @@ a vehicle integration, charge a fixed number of kWh instead.
   started a car that drew nothing while the status said it charged.) Only a reading made just before the
   end (within three minutes) that is below the target means the car stopped for a reason of its own (its
   own timer, a fault): the charge and the plan stay, the period open then does not start it again, and a
-  later period charges as planned. Either way SpotNav asks the car's integration once to read its level
+  later period charges as planned. With no level to read at all, or on a plan with no target (a kWh amount),
+  a car that drew and then stopped taking the plan's charge (or that the charger says finished) is done for
+  the day: no later period starts it again before midnight, unless a level read after the end shows it has
+  room (on a plan with no target that starts it at once in an open period), the plan's need or departure
+  changes, it is unplugged and plugged in again, or a person presses Start (which always charges it). The
+  card says so: *The car stopped charging by itself. The plan charges it again after midnight or once its
+  level shows room; press Start to charge now.* A car that refuses the charge before it has drawn anything
+  (its own charge timer or departure schedule) and a car that refuses load balancing's battery tests only
+  skip the period open then; a later period charges as planned. Either way SpotNav asks the car's integration once to read its level
   again (and, while the plan waits for the level, wakes a car that [opted in](#waking-the-car-for-a-reading)); a
   fresh reading below the target is planned again at once.
   The car having stopped by itself is what lets a level within that margin count: no reading or estimate
@@ -130,6 +145,12 @@ a vehicle integration, charge a fixed number of kWh instead.
   drawing when the last planned period ends is let finish: the charge stays on until the car stops by
   itself, at most an hour past the period and never past the departure (*Charging until the car is full
   (at most until 06:40)*). A target below the car's limit still ends with its last period.
+- **After a missed departure.** A car still below its target (by the rule above: a reading more than 1
+  percentage point short, an estimate more than 3) and plugged in when its departure passes is charged on
+  at once, at most three hours, until the target's stop ends it as any plan's
+  ([strategies](strategies.md), *Charging on after a missed departure*). The
+  top-off is not needed then: the catch-up covers a car charging to its own limit, and a top-off after it
+  never runs past its three hours.
 - **Unreadable levels never stop a charge and never prevent one.** A sleeping car reports
   nothing; the period's own end remains the guard. While the car's level sensor reads nothing (an expired
   login of the car's integration, a cloud outage), the target is still planned: from the estimate carried
@@ -181,11 +202,25 @@ end, when the cheap re-read brought nothing fresh (no reading made in the last t
 
 - when only an estimate says the target is reached, inside the ten-minute wait for the asked reading (a car
   answers a wake in one to three minutes; SpotNav waits at most five for it, then reads the car's entities again);
-- when the car ended a plan's charge and the plan waits for its level.
+- when the car ended a plan's charge and the plan waits for its level, or the car drew, ended it and no level shows it
+  has room (a plan of kWh, say; never for a guest's car);
+- when a plan's window has been open two minutes, or has ended, and the car took nothing in it (the charger says a car
+  is plugged in and is not charging, and SpotNav held none of it back) while the level the plan counts on was read
+  before the window opened. A car full by its own charge limit never starts a charge, so it never ends one: without
+  this its old level stood all night. Asked once per plug-in, however many windows the night has; the plan is made
+  again with what the car reports, and no "charging did not start" or "not ready by the departure" notice is sent on
+  the old level while the answer is awaited (one that still holds with the new level is sent then).
+
+A plan of kWh that the car ended is made again once the car has answered. A car read full just then (read, not
+estimated, at its own charge limit, or at 100 % when that is not known, with a known battery size) has nothing left
+to charge: its plan is cleared, so no window starts it for the kWh left. That takes a car that ended a charge by
+itself in this plug-in and was read after that, a charger that says a car is plugged in, and a charge that reads
+stopped: a full level alone may be another car's and clears nothing, and a charge that runs is left to the car. A
+lower level or a raised limit plans it again.
 
 It costs the car's 12 V battery and a request from the maker's limit, so SpotNav wakes a car at most once per
-charge end and never within 30 minutes of its last wake, whatever answered; the last wake is stored, so a restart
-cannot wake it again sooner. A wake that fails or times out is only noted: SpotNav goes on as without it (the
+charge end (once per plug-in for a window it took nothing in) and never within 30 minutes of its last wake, whatever
+answered; the last wake is stored, so a restart cannot wake it again sooner. A wake that fails or times out is only noted: SpotNav goes on as without it (the
 estimate with its margin). A person's refresh from the app never wakes the car. The charger's diagnostics show each
 car's last wake (`vehicle_wake`: when, through which integration, for which charge end, and the result).
 
@@ -198,6 +233,56 @@ The setting is offered only for a car whose integration has a wake SpotNav knows
 | Teslemetry (`teslemetry`) | The car's **Wake** button. |
 | Tessie (`tessie`) | The car's **Wake** button. |
 
+## Starting the charge in the car
+
+A car can stop its own charge: a Tesla stopped from the Tesla app, or by a service linked to the car, stays stopped
+whatever the charger does. The charger offers current, the car asks for none, and only a start from the car's side
+clears it.
+
+SpotNav turns the car's charge switch **on** once when all of these hold:
+
+- the charge is one SpotNav runs (the plan's charge in an open window, a person's Start, a solar or hybrid charge with
+  enough sun, the catch-up after a missed departure, the car's minimum level) and the charger offers current: not
+  held by load balancing or by the charger itself, no phase switch settling, the start answered, and the current it
+  offers at least 6 A where SpotNav reads it (Easee: its *Dynamic charger limit* sensor when enabled, else the limit
+  SpotNav set, and the circuit's dynamic limit when read; a value that cannot be read holds nothing back, one read
+  below 6 A does);
+- for two minutes the car has taken nothing while the charger says the car refuses the offer. Only statuses verified
+  to mean that count: an OCPP connector's `SuspendedEV`, and Easee's *Ready to charge* and *Completed*. Any other
+  charger never starts the car;
+- the car is confirmed to be the car at this charger: its identification is settled for this plug-in (no question
+  open, not a guess, not claimed at another charger), and, where the car has them, its own plug sensor says plugged in
+  and its tracker says home (a sensor that reads nothing or is unavailable is no confirmation);
+- the car's level is at least 2 percentage points below both the target and the car's own limit, 5 points when the
+  level is an estimate or a reading older than six hours (a full car, or one at its own limit, is never poked);
+- the car has a charge switch SpotNav knows:
+
+| Integration | Switch |
+| --- | --- |
+| Tesla Fleet (`tesla_fleet`) | The car's **Charge** switch (`<vin>-charge_state_user_charge_enable_request`). |
+| Teslemetry (`teslemetry`) | The car's **Charge** switch (`<vin>-charge_state_user_charge_enable_request`). |
+| Tessie (`tessie`) | The car's **Charge** switch (`<vin>-charge_state_charge_enable_request`). |
+
+The card's status says *The car took no current; SpotNav started the charge in the car* until the car draws. SpotNav
+never turns the switch off and restores nothing: the switch reads on only while the car charges, so it cannot say what
+the car's own setting was, and a stop from the car's side is exactly what made the charger's current go unused. The
+charger keeps all control of starting and stopping, as before. There is no setting.
+
+It is done at most once per plug-in, never within 30 minutes of the last start in the same car and at most three times
+a day per car; the start is stored first, so a restart does not repeat it, and with no plug-in time known (no plug-in
+seen yet) nothing is started. A plug-in made while Home Assistant was down may read as the plug-in before and get no
+start. The call may wake the car, and Teslemetry bills commands. A call that fails or times out is only logged.
+
+When the car still takes nothing two minutes after the call has answered, or the start cannot be made (used up for
+the plug-in, too soon, the switch unavailable), and the car's level, read again, still allows it, the person is told
+once per plug-in (*The car is not taking current at 65 % though the target is 80 %. Start the charge in the car's
+app.*, [notifications](notifications.md)), and the card's status says the same until the car draws or is unplugged,
+also after a restart while the car is still plugged in. A call that has not answered after five minutes counts as
+timed out. The car ending the charge is handled as before, its five minutes counted from the call's answer.
+A car with no such switch, or not confirmed to be here, keeps what it had: the plain notice that the car takes no
+current, and the car's end. The charger's diagnostics show each car's last start (`vehicle_charge_start`: when, which
+switch, for which plug-in, the result, the starts of the last day, and the notice told for the plug-in).
+
 ## Vehicle charge limit
 
 If the vehicle's own integration exposes a charge-limit entity, SpotNav shows the limit in the
@@ -207,7 +292,10 @@ integration takes (50 to 100 % in steps of 10 on a Kia, for example; 1 to 100 % 
 writes at most once a minute per car, and the car takes the new limit when its integration next reads it.
 
 The limit is a number, or a percent picker (a select with options
-from 50 to 100); the AC limit is preferred over the DC limit, and discharge (V2L), minimum,
+from 50 to 100); the AC limit is preferred over the DC limit, chosen by its entity, not by what it reads: an AC
+limit that reads 0 (some cars report so for a while) leaves the car's ceiling unknown rather than falling back to the
+DC limit. A limit that drops below the car's level during a charge (a passing glitch in the car's cloud) is not taken
+until the charge ends, so a plan that stopped at its target is not taken for one the car ended. Discharge (V2L), minimum,
 profile, solar and share settings are never taken as the limit. A limit that the integration
 enforces itself rather than the car (a soft limit with its own on/off switch) is ignored. A
 read-only "target" sensor is used to plan up to the car's ceiling but cannot be set. When a

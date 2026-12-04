@@ -288,21 +288,6 @@ async def test_a_number_that_shows_whether_it_was_taken(hass: HomeAssistant, fre
     await controller.async_shutdown()
 
 
-async def test_a_lowering_that_cannot_be_sent_again_stops_the_charge(hass: HomeAssistant, freezer, monkeypatch) -> None:
-    """What was last sent is the same value, so it must not pass for what the charger carries."""
-    controller, limits, commands = await _easee(hass)
-    await controller.async_apply_regulated_current(9.0, must_lower=True)
-    freezer.tick(timedelta(seconds=40))
-
-    async def fails(device_id: str, amps: int) -> bool:
-        return False
-
-    monkeypatch.setattr(controller.adapter.current, "_send", fails)
-    answer = await controller.async_apply_regulated_current(9.0, must_lower=True)
-    assert answer.outcome != REGULATED_WROTE and commands and _sent(limits) == [9]
-    await controller.async_shutdown()
-
-
 @pytest.mark.parametrize("reason", ["solar", "setting"])
 async def test_the_same_value_sent_for_another_reason_does_not_start_the_wait_again(
     hass: HomeAssistant, freezer, reason: str

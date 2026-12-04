@@ -17,6 +17,8 @@ One domain store (`spotnav.price_sources`), loaded at the integration's setup:
   401/403) or `unchecked` (saved while the platform could not be asked). The token is read only through
   [PriceSourceStore.entsoe_key], which wraps it so that no rendering shows it; it is never logged, never in
   diagnostics and never in a payload. Listeners hear when it is set, cleared or its state changes.
+* `price_sensors`: per area, the sensor the person picked whose attributes hold that area's prices
+  (`pricing/providers/price_sensor.py`); an entity id, never a price. Listeners hear when one is set or cleared.
 """
 
 from __future__ import annotations
@@ -60,6 +62,8 @@ class PriceSourceStore:
         self._entsoe_token: str | None = None
         self._entsoe_token_state: EntsoeKeyState = "unchecked"
         self._entsoe_listeners: list[Callable[[], None]] = []
+        self._price_sensors: dict[str, str] = {}
+        self._sensor_listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
         stored = await self._store.async_load()
@@ -93,12 +97,21 @@ class PriceSourceStore:
             self._entsoe_token = token.strip()
             state = stored.get("entsoe_token_state")
             self._entsoe_token_state = state if state in ENTSOE_KEY_STATES else "unchecked"
+        sensors = stored.get("price_sensors")
+        if isinstance(sensors, dict):
+            self._price_sensors = {
+                str(area_id): entity_id
+                for area_id, entity_id in sensors.items()
+                if isinstance(entity_id, str) and entity_id.startswith("sensor.")
+            }
 
     def _data(self) -> dict[str, Any]:
         data: dict[str, Any] = {"migrated": self.migrated, "duplicates": self._duplicates, "wire": self._wire}
         if self._entsoe_token is not None:
             data["entsoe_token"] = self._entsoe_token
             data["entsoe_token_state"] = self._entsoe_token_state
+        if self._price_sensors:
+            data["price_sensors"] = dict(self._price_sensors)
         return data
 
     async def async_save(self) -> None:
@@ -192,12 +205,38 @@ class PriceSourceStore:
 
         return remove
 
+    def price_sensor(self, area_id: str) -> str | None:
+        """The sensor picked for the area's prices, or `None`."""
+        return self._price_sensors.get(area_id)
+
+    def price_sensors(self) -> dict[str, str]:
+        """The sensor picked per area, as a copy."""
+        return dict(self._price_sensors)
+
+    async def async_set_price_sensor(self, area_id: str, entity_id: str | None) -> None:
+        """Pick a sensor for the area's prices, or with `None` drop the pick; saved at once."""
+        if self._price_sensors.get(area_id) == entity_id:
+            return
+        if entity_id is None:
+            self._price_sensors.pop(area_id, None)
+        else:
+            self._price_sensors[area_id] = entity_id
+        # Told before the write: no reader may meet the new choice with the old one's prices.
+        _notify(self._sensor_listeners)
+        await self.async_save()
+
+    def add_price_sensor_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call [listener] (on the loop, no arguments) when a price sensor is picked or dropped."""
+        self._sensor_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._sensor_listeners:
+                self._sensor_listeners.remove(listener)
+
+        return remove
+
     def _notify_entsoe(self) -> None:
-        for listener in list(self._entsoe_listeners):
-            try:
-                listener()
-            except Exception as err:  # noqa: BLE001 - one listener must not stop the rest
-                _LOGGER.warning("An ENTSO-E key listener failed: %s", type(err).__name__)
+        _notify(self._entsoe_listeners)
 
     # ------------------------------------------------------------ the wire revision
 
@@ -230,6 +269,14 @@ class PriceSourceStore:
         """A charger removed for good: its ledger goes with it."""
         if self._wire.pop(charger_id, None) is not None:
             self._schedule_save()
+
+
+def _notify(listeners: list[Callable[[], None]]) -> None:
+    for listener in list(listeners):
+        try:
+            listener()
+        except Exception as err:  # noqa: BLE001 - one listener must not stop the rest
+            _LOGGER.warning("A price source listener failed: %s", type(err).__name__)
 
 
 async def async_setup_price_store(hass: HomeAssistant) -> PriceSourceStore:

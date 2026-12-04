@@ -14,6 +14,7 @@ import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service, MockConfigEntry
 
 from custom_components.spotnav.api import dashboard as dashboard_api
@@ -28,6 +29,7 @@ from custom_components.spotnav.vehicles.discovery_decisions import (
     DiscoveryDecisionStore,
 )
 
+from .helpers import install_schedule
 from .world import add_car, admin, setup_charger_and_site, ws_call
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
@@ -192,6 +194,53 @@ async def test_on_wakes_a_kia_once_when_the_plan_waits_for_the_level_the_car_end
 
     assert [call.data for call in wakes] == [{"device_id": car}]
     assert vehicle_wake.last_wake(hass, car)["occasion"] == f"car_ended:{ended_at.isoformat()}"
+
+
+async def _car_ended_done(hass: HomeAssistant, charger: Any, car: str, ended_at: datetime) -> None:
+    """The car ended a kWh plan's charge with no level read: the plan is done for the plug-in, and waits for none."""
+    controller = charger_data(hass, charger.entry_id).controller
+    now = dt_util.utcnow()
+    await install_schedule(
+        controller,
+        {"start": (now + timedelta(hours=1)).isoformat(), "end": (now + timedelta(hours=2)).isoformat(), "amps": 10},
+    )
+    runner = controller.session_runner
+    runner.session = runner.session.with_changes(
+        car_ended=CarEnded(at=ended_at, plan_done_until=now + timedelta(hours=12))
+    )
+    assert controller.car_ended_wait is None and controller.car_ended_done is not None
+    controller._car_ended_observer(None, False)
+    await hass.async_block_till_done()
+
+
+async def test_on_wakes_a_kia_once_when_it_ended_a_kwh_plan_with_no_level_to_wait_for(
+    hass: HomeAssistant, freezer
+) -> None:
+    charger, car = await _setup(hass, freezer)
+    await _turn_on(hass, car)
+    wakes = async_mock_service(hass, "kia_uvo", "force_update")
+    ended_at = START + timedelta(hours=2)
+
+    await _car_ended_done(hass, charger, car, ended_at)
+
+    assert [call.data for call in wakes] == [{"device_id": car}]
+    assert vehicle_wake.last_wake(hass, car)["occasion"] == f"car_ended:{ended_at.isoformat()}"
+    charger_data(hass, charger.entry_id).controller._car_ended_observer(None, False)
+    await hass.async_block_till_done()
+    assert len(wakes) == 1
+
+
+async def test_a_kwh_plan_a_guests_car_ended_wakes_no_car(
+    hass: HomeAssistant, freezer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    charger, car = await _setup(hass, freezer)
+    await _turn_on(hass, car)
+    wakes = async_mock_service(hass, "kia_uvo", "force_update")
+    monkeypatch.setattr("custom_components.spotnav.is_guest", lambda _settings: True)
+
+    await _car_ended_done(hass, charger, car, START + timedelta(hours=2))
+
+    assert wakes == []
 
 
 async def test_a_fresh_reading_after_the_re_read_needs_no_wake(hass: HomeAssistant, freezer) -> None:

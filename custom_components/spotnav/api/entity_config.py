@@ -26,7 +26,11 @@ limit and energy register and, for a site charger, the site's main fuse, measure
 per-phase meters, battery power sensor and maximum measurement age), validated by
 `api/entity_fields.py`, the same pure functions the config/options flow calls.
 
-* The charger names everything; the server resolves the site from it as `api/site_settings.py` does.
+* The charger names everything; the server resolves the site from it as `api/site_settings.py` does. Additive:
+  `get_entity_config` and `update_entity_config` take `site_id` in place of `charger_id` (a site with or without a
+  charger, for the shared settings popover): then only the scope "site" exists, and the answer's `charger_id` and
+  `control` are `null`, its `vehicles` empty. An id that names no loaded site is `spotnav_unknown_site` /
+  `spotnav_no_site`.
 * A stale write is a `conflict`: `expected` maps field names to the last-seen values, and the
   current config travels back so the card converges.
 * Failed validation answers `spotnav_invalid_value` with `field_errors` (`{"field", "code"}`);
@@ -43,7 +47,9 @@ per-phase meters, battery power sensor and maximum measurement age), validated b
   `update_phase_switching` (`async_webhook_update_phase_switching`), answering the webhook dashboard's
   `phase_switching` block.
 * A site's import target (`import_target_kw`, kW, `null` or `""` clears it) is written without a reload too: it is
-  read from the entry each time it is shown, and nothing in load balancing reads it.
+  read from the entry each time it is shown, and nothing in load balancing reads it. So is the heat pump's meter
+  (`heat_meter_entity`, a power or energy sensor, `""` clears it; listed only while SpotNav cannot find it by itself):
+  the house forecast reads it at its next refresh, which the write asks for.
 """
 
 from __future__ import annotations
@@ -60,11 +66,11 @@ from homeassistant.core import callback, HomeAssistant
 from ..const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_BATTERY_DISCHARGE_POWER_ENTITY,
+    CONF_HEAT_METER_ENTITY,
     CONF_CHARGE_CONTROL,
     CONF_CHARGER_ENTRY_IDS,
     CHARGER_PRIORITIES,
     CONF_CHARGER_PRIORITY,
-    DEFAULT_CHARGER_PRIORITY,
     CONF_CONTROL_PATH,
     CONF_CURRENT_CONTROL,
     CONF_CURRENT_LIMIT,
@@ -90,7 +96,7 @@ from ..const import (
     MODE_OCPP,
 )
 from ..repairs import async_clear_vehicle_soc, async_record_vehicle_soc
-from ..runtime import domain_data, preview_for
+from ..runtime import domain_data, preview_for, site_controller_for
 from ..vehicles import vehicle_properties, vehicle_target
 from ..vehicles.ocpp_identity import apply_target, resolve_target
 from ..vehicles.vehicle_discovery import resolve_target_vehicle, soc_choices, valid_soc_choice
@@ -100,6 +106,7 @@ from .common import (
     ERROR_UNSUPPORTED_VERSION,
     is_admin,
     lookup_charger,
+    lookup_site,
     send_unsupported_version,
 )
 from .dashboard import (
@@ -132,6 +139,7 @@ from .entity_fields import (
     FIELD_APPLY_DETECTION,
     FIELD_BATTERY_AGGREGATE_POWER,
     FIELD_BATTERY_DISCHARGE_POWER,
+    FIELD_HEAT_METER,
     FIELD_CHARGE_CONTROL,
     FIELD_CHARGER_PRIORITY,
     CURRENT_LIMIT_NONE,
@@ -160,6 +168,9 @@ from .entity_fields import (
     vehicle_soc_vehicles,
 )
 from ..site.charger_current_offer import apply_charger_current_offer, ChargerCurrentOffer
+from ..planning.first_run import site_for_charger
+from ..site.priority import members, with_charger_priority
+from ..site.priority_store import charger_priority_value, site_order, store_order
 from ..site.site_detection import (
     apply_battery_candidate,
     apply_meter_candidate,
@@ -184,7 +195,7 @@ _SCOPES: Final = ("charger", "site")
 _NO_RELOAD_CHARGER_FIELDS: Final = frozenset({FIELD_CHARGER_PRIORITY, FIELD_PHASE_SWITCHING})
 #: Site fields read from the entry when they are used (the import target is only measured against), so a write of
 #: only these needs no reload: load balancing keeps running untouched.
-_NO_RELOAD_SITE_FIELDS: Final = frozenset({FIELD_IMPORT_TARGET_KW})
+_NO_RELOAD_SITE_FIELDS: Final = frozenset({FIELD_IMPORT_TARGET_KW, FIELD_HEAT_METER})
 
 
 class EntityConfigRefusal(Exception):
@@ -213,6 +224,33 @@ def _resolve_charger(hass: HomeAssistant, charger_id: Any) -> ConfigEntry:
     return entry
 
 
+def _resolve_site(hass: HomeAssistant, site_id: Any) -> ConfigEntry:
+    """The loaded site entry, or an `EntityConfigRefusal` with `lookup_site`'s code."""
+    entry, code = lookup_site(hass, site_id)
+    if entry is None:
+        raise EntityConfigRefusal(code or ERROR_NO_SITE)
+    return entry
+
+
+def _site_info(hass: HomeAssistant, site_entry: ConfigEntry) -> dict[str, Any]:
+    return {
+        "name": site_entry.title,
+        "charger_count": len(site_entry.data.get(CONF_CHARGER_ENTRY_IDS) or []),
+        **site_measurement_info(hass, site_entry),
+    }
+
+
+def read_site_entity_config(hass: HomeAssistant, site_entry: ConfigEntry) -> dict[str, Any]:
+    """The config block for a site named by its own id: the site's fields alone, no charger."""
+    return {
+        "charger_id": None,
+        "site": _site_info(hass, site_entry),
+        "fields": site_field_descriptors(hass, site_entry),
+        "vehicles": [],
+        "control": None,
+    }
+
+
 def read_entity_config(hass: HomeAssistant, charger: ConfigEntry) -> dict[str, Any]:
     """The config block both commands answer with, read fresh right now."""
     site_entry = site_binding(hass, charger.entry_id)
@@ -220,11 +258,7 @@ def read_entity_config(hass: HomeAssistant, charger: ConfigEntry) -> dict[str, A
     site: dict[str, Any] | None = None
     if site_entry is not None:
         fields += site_field_descriptors(hass, site_entry)
-        site = {
-            "name": site_entry.title,
-            "charger_count": len(site_entry.data.get(CONF_CHARGER_ENTRY_IDS) or []),
-            **site_measurement_info(hass, site_entry),
-        }
+        site = _site_info(hass, site_entry)
     return {
         "charger_id": charger.entry_id,
         "site": site,
@@ -286,11 +320,23 @@ def _write_charger(hass: HomeAssistant, entry: ConfigEntry, changes: dict[str, A
     if FIELD_CHARGER_PHASES in changes:
         updated[CONF_CHARGER_PHASES] = int(changes[FIELD_CHARGER_PHASES])
     if FIELD_CHARGER_PRIORITY in changes:
-        # Stored only while it differs from the default, so a charger left alone keeps exactly its old data.
-        if changes[FIELD_CHARGER_PRIORITY] == DEFAULT_CHARGER_PRIORITY:
-            updated.pop(CONF_CHARGER_PRIORITY, None)
+        # Not read from the charger once a list is stored: an older app's write moves the charger in the site's
+        # priority list (`priority.with_charger_priority`), which writes every member's old value derived from it.
+        site = site_for_charger(hass, entry.entry_id)
+        if site is not None:
+            order = site_order(hass, site)
+            shown = {member: charger_priority_value(hass, site, member) for member in members(site.data)}
+            value = changes[FIELD_CHARGER_PRIORITY]
+            if shown.get(entry.entry_id) != value:
+                # Stored whenever the value changes, also where the order does not (A "first" over B "normal"
+                # keeps [A, B], but B must now give way first): the list, and the classes the app reads back.
+                moved = with_charger_priority(order, entry.entry_id, value, shown)
+                store_order(hass, site, moved, {**shown, entry.entry_id: value})
+        # The old value the list stored (derived, for a downgrade) is kept; none without a site.
+        if site is not None and CONF_CHARGER_PRIORITY in entry.data:
+            updated[CONF_CHARGER_PRIORITY] = entry.data[CONF_CHARGER_PRIORITY]
         else:
-            updated[CONF_CHARGER_PRIORITY] = changes[FIELD_CHARGER_PRIORITY]
+            updated.pop(CONF_CHARGER_PRIORITY, None)
     if FIELD_PHASE_SWITCHING in changes:
         # Stored only while on, so a charger left alone keeps exactly its old data.
         if changes[FIELD_PHASE_SWITCHING]:
@@ -355,6 +401,8 @@ def _write_site(hass: HomeAssistant, entry: ConfigEntry, changes: dict[str, Any]
         updated[CONF_BATTERY_AGGREGATE_POWER_ENTITY] = changes[FIELD_BATTERY_AGGREGATE_POWER] or ""
     if FIELD_BATTERY_DISCHARGE_POWER in changes:
         updated[CONF_BATTERY_DISCHARGE_POWER_ENTITY] = changes[FIELD_BATTERY_DISCHARGE_POWER] or ""
+    if FIELD_HEAT_METER in changes:
+        updated[CONF_HEAT_METER_ENTITY] = changes[FIELD_HEAT_METER] or ""
     for flag_field, key in FLAG_FIELDS.items():
         if flag_field in changes:
             updated[key] = bool(changes[flag_field])
@@ -368,12 +416,16 @@ def _write_site(hass: HomeAssistant, entry: ConfigEntry, changes: dict[str, Any]
             # Cleared: the export half goes with it (validation refused an export alone).
             updated.pop(CONF_GRID_POWER_SOURCE, None)
     if any(direct_field(phase) in changes for phase in PHASES):
-        # Entities named for the phases replace a stored current source (validation required all three).
+        # Entities named for the phases replace a stored current source (validation required L1, or all three). A
+        # phase cleared is no phase: a single-phase supply stores L1 alone (`core.electric.site_phase_count`).
         replaced = stored_site_current_source(entry) is not None
         direct = {} if replaced else dict(entry.data.get(CONF_DIRECT_ENTITIES) or {})
         for phase in PHASES:
             if direct_field(phase) in changes:
-                direct[phase] = changes[direct_field(phase)]
+                if changes[direct_field(phase)]:
+                    direct[phase] = changes[direct_field(phase)]
+                else:
+                    direct.pop(phase, None)
         updated[CONF_DIRECT_ENTITIES] = direct
         if replaced:
             updated.pop(CONF_SITE_CURRENT_SOURCE, None)
@@ -389,14 +441,17 @@ def _write_site(hass: HomeAssistant, entry: ConfigEntry, changes: dict[str, Any]
                         # An optional source cleared: drop the key, so the fuse check falls back
                         # to the next basis rather than reading an empty id.
                         derived.setdefault(phase, {}).pop(sub, None)
-        updated[CONF_DERIVED_ENTITIES] = derived
+        # A phase with nothing left is no phase (a single-phase supply's L2 and L3).
+        updated[CONF_DERIVED_ENTITIES] = {phase: values for phase, values in derived.items() if values}
     if updated == dict(entry.data):
         return False
     hass.config_entries.async_update_entry(entry, data=updated)
     return True
 
 
-async def async_get_entity_config(hass: HomeAssistant, charger_id: Any) -> dict[str, Any]:
+async def async_get_entity_config(hass: HomeAssistant, charger_id: Any, site_id: Any = None) -> dict[str, Any]:
+    if site_id is not None:
+        return read_site_entity_config(hass, _resolve_site(hass, site_id))
     charger = _resolve_charger(hass, charger_id)
     return read_entity_config(hass, charger)
 
@@ -408,25 +463,37 @@ async def async_update_entity_config(
     scope: Any,
     expected: Any,
     changes: Any,
+    site_id: Any = None,
 ) -> dict[str, Any]:
-    """Resolve, validate, compare-and-set, write at most once, answer with the re-read config."""
-    charger = _resolve_charger(hass, charger_id)
+    """Resolve, validate, compare-and-set, write at most once, answer with the re-read config. With `site_id` the
+    site is named directly and only the scope "site" exists."""
+    site_named = _resolve_site(hass, site_id) if site_id is not None else None
+    charger = None if site_named is not None else _resolve_charger(hass, charger_id)
+
+    def _reread() -> dict[str, Any]:
+        if site_named is not None:
+            return read_site_entity_config(hass, site_named)
+        assert charger is not None
+        return read_entity_config(hass, charger)
 
     def _refuse(code: str, errors: list[FieldError] | None = None) -> EntityConfigRefusal:
-        return EntityConfigRefusal(code, read_entity_config(hass, charger), errors)
+        return EntityConfigRefusal(code, _reread(), errors)
 
     if scope not in _SCOPES or not isinstance(changes, dict) or not changes or not isinstance(expected, dict):
         raise _refuse(ERROR_INVALID_VALUE)
+    if site_named is not None and scope != "site":
+        raise _refuse(ERROR_INVALID_VALUE)
 
     if scope == "site":
-        target = site_binding(hass, charger.entry_id)
+        target = site_named if site_named is not None else site_binding(hass, charger.entry_id)  # type: ignore[union-attr]
         if target is None:
             raise EntityConfigRefusal(ERROR_NO_SITE)
         current = current_site_values(target)
         known = set(site_fixed_fields()) | set(direct_fields()) | set(derived_fields())
     else:
+        assert charger is not None
         target = charger
-        current = current_charger_values(charger)
+        current = current_charger_values(charger, hass)
         known = set(CHARGER_FIELDS)
 
     unknown = [FieldError(str(key), ERR_UNKNOWN_FIELD) for key in changes if key not in known]
@@ -450,7 +517,10 @@ async def async_update_entity_config(
     if written and not set(changes) <= no_reload:
         # Same reload the options flows perform: neither entry kind has an update listener.
         await hass.config_entries.async_reload(target.entry_id)
-    return read_entity_config(hass, charger)
+    elif written and FIELD_HEAT_METER in changes and (site := site_controller_for(hass, target.entry_id)) is not None:
+        # The house forecast reads the meter at its refresh: at the next reading, not the next hour.
+        site.house_forecast.request_refresh()
+    return _reread()
 
 
 async def async_set_vehicle_soc(
@@ -607,6 +677,7 @@ def _version_ok(connection: websocket_api.ActiveConnection, msg: dict[str, Any])
         vol.Required("type"): "spotnav/get_entity_config",
         vol.Optional("api_version"): object,
         vol.Optional("charger_id"): object,
+        vol.Optional("site_id"): object,
     }
 )
 @websocket_api.async_response
@@ -620,7 +691,7 @@ async def websocket_get_entity_config(
         connection.send_result(msg["id"], _failure(ERROR_NOT_ADMIN, None))
         return
     try:
-        config = await async_get_entity_config(hass, msg.get("charger_id"))
+        config = await async_get_entity_config(hass, msg.get("charger_id"), msg.get("site_id"))
     except EntityConfigRefusal as refusal:
         connection.send_result(msg["id"], _failure(refusal.code, refusal.config))
         return
@@ -632,6 +703,7 @@ async def websocket_get_entity_config(
         vol.Required("type"): "spotnav/update_entity_config",
         vol.Optional("api_version"): object,
         vol.Optional("charger_id"): object,
+        vol.Optional("site_id"): object,
         vol.Optional("scope"): object,
         vol.Optional("expected"): object,
         vol.Optional("changes"): object,
@@ -654,6 +726,7 @@ async def websocket_update_entity_config(
             scope=msg.get("scope"),
             expected=msg.get("expected"),
             changes=msg.get("changes"),
+            site_id=msg.get("site_id"),
         )
     except EntityConfigRefusal as refusal:
         connection.send_result(

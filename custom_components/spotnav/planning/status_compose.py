@@ -51,7 +51,13 @@ Precedence (first match wins the headline; "add" rows append a fact line)
      car still drawing on a charge to its own limit: it charges until the car is full, at most until
      `until`) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
      the target, at `soc_percent` from delivered energy or an older reading, and takes nothing now: no window
-     starts it again until its level is read) > charging_now (+plan_energy +plan_cost) >
+     starts it again until its level is read) > car_ended_done{until} (the car stopped taking the plan's charge by
+     itself after it drew, with no level read to show room: no window starts it again before `until`, the local
+     midnight, a level read that shows room or a plan for another need; Start charges it now) > charging_after_departure{target, level, until, kwh, requested_kwh}
+     (the departure passed short of the plan's need and the car charges on at once, at most until `until`
+     (`execution/catch_up.py`): a target's `target` and the car's `level`, or for an energy need `kwh` delivered
+     toward it and `requested_kwh`, the others null; under a hybrid headline it takes that headline's place) >
+     charging_now (+plan_energy +plan_cost) >
      balancing_paused{retry_at, cause} (+plan_energy +plan_cost; inside an installed period, load balancing
      paused the plan's charge because the house, or a home battery charging from the grid (`cause`), takes the
      whole fuse: it is tried again at `retry_at`, or as soon as there is room when that is null;
@@ -91,7 +97,9 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    battery size, so the stored `kwh` is planned instead; tone notice) says the fallback. battery_size_learned{kwh}
    (tone normal) follows whenever the need was worked out with the battery size learned from charging, since
    nobody states one (`kwh`, whole kWh). Under a solar or hybrid headline a
-   top-off is the fact line topping_off{until} after them.
+   top-off is the fact line topping_off{until} after them. A catch-up after a missed departure that reached its end
+   short of the need is the fact line not_reached_after_departure{target, level, kwh, requested_kwh} (params as
+   charging_after_departure's) until the car is unplugged, the need reads met or another departure passes.
    `settings_suggested{fields}` (tone normal) follows the notices while first-run defaults
    (area, phases, amps) are unconfirmed; any settings edit clears it.
 6. Notices appended after the headline (and after the target fact): departure_shortfall{kwh,
@@ -103,7 +111,12 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    remaining_need_estimated (a manual need counted without the energy register: its last remainder
    kept, or the charger's recorded charges; not for `kept_recent`, a register that was read and is
    unread for less than half an hour, nor `rebased`, one that reads again),
-   held_by_charger (the charger's own scheduler or load balancer holds the charge), charger_disabled
+   held_by_charger (the charger's own scheduler or load balancer holds the charge), car_start_made (the car took no
+   current the charger offered and SpotNav started the charge in the car, `execution/car_start.py`; tone normal),
+   car_refuses{soc_percent, target, since} (the car still takes none, or its start could not be made: the person starts
+   the charge in the car's app; until the car draws or is unplugged; only for a car with a charge switch SpotNav knows), charger_circuit_limited{limit_a}
+   (while it charges, a limit outside SpotNav's reach caps it below the current SpotNav set: Easee's circuit dynamic
+   limit, read only), charger_disabled
    (its own enable switch is off, so it cannot start), charger_own_mode (one per own mode of the charger
    that is on and works against SpotNav, charging or not), site_measurement_problem (the phases that
    make the site's measurement unusable and why; site_meter_unavailable in its place when the meter's
@@ -145,7 +158,7 @@ Rules chosen where the card and the app differ
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
 
@@ -229,6 +242,13 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # until the car stops by itself, at most until `until` (an hour past the window, never past the
     # departure).
     "topping_off": (TONE_NORMAL, ("until",)),
+    # The departure passed short of the plan's need and the car charges on at once, whatever the price, at most until
+    # `until` (`execution/catch_up.py`): a target's `target` and the car's `level` (percent), or for an energy need
+    # the energy delivered toward it (`kwh`) and the need (`requested_kwh`), the others null.
+    "charging_after_departure": (TONE_NORMAL, ("target", "level", "until", "kwh", "requested_kwh")),
+    # That charge reached its end with the need still not met, at `level` of `target` (or `kwh` of `requested_kwh`):
+    # said until the car is unplugged. No notification.
+    "not_reached_after_departure": (TONE_NORMAL, ("target", "level", "kwh", "requested_kwh")),
     "charging_without_prices": (TONE_NOTICE, ()),
     # `publication_at`: when the area's prices are due (its own time plus the margin); `None` once past.
     "waiting_for_publication": (TONE_NORMAL, ("publication_at",)),
@@ -251,6 +271,10 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # known), `estimated` from delivered energy or a reading older than the end, and no window starts it again
     # until its level is read: a reading below the target charges it again, one at the target ends the plan.
     "car_ended_waiting": (TONE_NORMAL, ("soc_percent", "estimated")),
+    # The car stopped taking the plan's charge by itself after it drew, and no level read shows room: no window starts
+    # it again before `until` (the local midnight after the end), a level read that shows room, or a plan for another
+    # need or departure. A person's Start charges it now; clients say so.
+    "car_ended_done": (TONE_NORMAL, ("until",)),
     "plan_energy": (TONE_NORMAL, ("kwh",)),
     "plan_cost": (TONE_NORMAL, ("amount_minor", "currency")),
     # What the plan saves against charging the same energy now at full power (`amount_minor`, the minor unit,
@@ -347,6 +371,18 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # The charger's own scheduler, smart start or load balancer holds the charge (Easee): nothing is
     # wrong, and nothing SpotNav sends releases it.
     "held_by_charger": (TONE_NOTICE, ()),
+    # The car took no current the charger offered, and SpotNav started the charge in the car (its charge switch,
+    # `execution/car_start.py`): said while the car has not taken it yet.
+    "car_start_made": (TONE_NORMAL, ()),
+    # The car takes no current the charger offers at `soc_percent` though its target (capped by the car's own limit)
+    # is `target`, and SpotNav could not start the charge in the car (or it did not help): the person starts it in the
+    # car's app. Said until the car draws or is unplugged; told once per plug-in as `plan_stopped` (`car_refuses`).
+    # `since`: when it was told, kept across a restart (an app tells it once by it); null when not known.
+    "car_refuses": (TONE_NOTICE, ("soc_percent", "target", "since")),
+    # The charger draws under a limit outside SpotNav's reach, below the current SpotNav set: Easee's circuit
+    # dynamic limit (`limit_a`), shared by the circuit's chargers and set by Easee's Equalizer, its app or an
+    # automation. SpotNav reads it and never writes it.
+    "charger_circuit_limited": (TONE_NOTICE, ("limit_a",)),
     # The charger's own enable switch is off (Easee's `is_enabled`): it cannot start, whatever is sent.
     # `entity` is that switch, which an administrator may turn on from the card (`spotnav/fix_own_mode`);
     # `entity_name` its name as Home Assistant shows it (the id when it has none), `null` with `entity`.
@@ -608,6 +644,19 @@ class SiteMeasurementFacts:
 
 
 @dataclass(frozen=True, slots=True)
+class CatchUpFacts:
+    """The catch-up after a missed departure (`execution/catch_up.py`): its end, a target's target and the car's
+    level (percent), or an energy need's delivered and requested energy (kWh), and whether it ended short."""
+
+    until: datetime
+    target: float | None = None
+    level: float | None = None
+    kwh: float | None = None
+    requested_kwh: float | None = None
+    ended_short: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class StatusFacts:
     now: datetime
     charger_available: bool = True
@@ -628,6 +677,8 @@ class StatusFacts:
     charging: bool = False
     #: The charger itself reports that its own scheduler or load balancer holds the charge.
     held_by_charger: bool = False
+    #: A limit outside SpotNav's reach that caps the charger below what SpotNav set (A), `None` when none does.
+    circuit_limit_a: float | None = None
     #: The charger's own enable switch is off, so it cannot start; that switch, where it is known.
     charger_disabled: bool = False
     charger_disabled_entity: str | None = None
@@ -640,6 +691,12 @@ class StatusFacts:
     hold_until: datetime | None = None
     #: A person started the charge again after the hold and it is allowed to continue.
     hold_overridden: bool = False
+    #: The car refusing the offered current (`ChargingController.car_start_status`): `started` (SpotNav started the
+    #: charge in the car) or `refuses` (the person is told), the level and the target it was told with; else `None`.
+    car_start_state: str | None = None
+    car_start_soc_percent: float | None = None
+    car_start_target: float | None = None
+    car_start_since: datetime | None = None
     #: Whether the charger says when a car is plugged in, so an unplug ends a person's manual pause.
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
@@ -691,6 +748,9 @@ class StatusFacts:
     car_ended_waiting: bool = False
     car_ended_soc_percent: float | None = None
     car_ended_estimated: bool = False
+    #: The car stopped taking the plan's charge by itself and the plan is done for the plug-in
+    #: (`ChargingController.car_ended_done`): when windows charge it again at the latest, else `None`.
+    car_ended_done_until: datetime | None = None
     #: Load balancing holds the charge back (`ChargingController.paused_by_balancing`): when it is tried again
     #: (`None`: as soon as there is room) and why there is no room (`SiteCapacityController.balancing_pause`).
     balancing_paused: bool = False
@@ -699,6 +759,8 @@ class StatusFacts:
     #: A charge session is open (the charger was seen charging in it): a plan's saving against charging now is
     #: then not said.
     charge_started: bool = False
+    #: The catch-up after a missed departure, while it runs or after it ended short of the need, else `None`.
+    catch_up: CatchUpFacts | None = None
     #: The car's level cannot be read now and it is worth saying (`soc_unreadable`), else `None`.
     soc_unreadable: SocUnreadableFacts | None = None
 
@@ -807,6 +869,34 @@ def _saving_minor(proposal: ProposalFacts) -> int | None:
     if saving < SAVING_MIN_FRACTION * now_cost:
         return None
     return int(round(saving * 100))
+
+
+def _at_room(proposal: ProposalFacts | None, planning: PlanningFacts | None) -> ProposalFacts | None:
+    """A plan whose need is capped at the room in the car, its figures capped there too: the planner buys whole
+    slots, but the car ends the charge when it is full, so the energy is the need and the cost, the cost of charging
+    now and the distance are the slots' figures for that share of their energy."""
+    if proposal is None or planning is None or planning.room_kwh is None or planning.room_kwh <= 0:
+        return proposal
+    planned = proposal.planned_kwh
+    need = planning.room_kwh if proposal.requested_kwh is None else min(proposal.requested_kwh, planning.room_kwh)
+    if proposal.short_of_deadline or planned is None or planned <= 0 or planned <= need + _ROOM_EPSILON_KWH:
+        return proposal
+    share = need / planned
+
+    def scaled(value: float | None) -> float | None:
+        return None if value is None else value * share
+
+    return replace(
+        proposal,
+        planned_kwh=need,
+        cost=scaled(proposal.cost),
+        now_cost=scaled(proposal.now_cost),
+        distance_mil=scaled(proposal.distance_mil),
+    )
+
+
+#: Less than this above the room is the same energy (float noise).
+_ROOM_EPSILON_KWH: Final = 1e-6
 
 
 def _plan_facts(
@@ -1008,11 +1098,31 @@ def _import_target_paused_line(facts: StatusFacts) -> dict[str, Any] | None:
     )
 
 
+def _catch_up_params(catch_up: CatchUpFacts) -> dict[str, Any]:
+    energy = catch_up.target is None
+    return {
+        "target": None if energy else round(catch_up.target, 1),
+        "level": None if energy or catch_up.level is None else round(catch_up.level, 1),
+        "kwh": None if not energy or catch_up.kwh is None else round(catch_up.kwh, 2),
+        "requested_kwh": None if not energy or catch_up.requested_kwh is None else round(catch_up.requested_kwh, 2),
+    }
+
+
+def _catch_up_line(facts: StatusFacts) -> dict[str, Any] | None:
+    """`charging_after_departure` while the catch-up after a missed departure charges inside its period, else `None`."""
+    catch_up = facts.catch_up
+    if catch_up is None or catch_up.ended_short or not facts.charging or facts.paused:
+        return None
+    if not any(start <= facts.now < end for start, end in facts.installed_periods):
+        return None
+    return _line("charging_after_departure", until=aware_iso(catch_up.until), **_catch_up_params(catch_up))
+
+
 def _plan_headline(facts: StatusFacts) -> list[dict[str, Any]]:
     """The card's `statusSentence` chain, with the compound facts as their own lines."""
     now = facts.now
     planning = facts.planning
-    proposal = facts.proposal
+    proposal = _at_room(facts.proposal, planning)
     installed = facts.installed_periods
     proposed = () if proposal is None else proposal.periods
     active = next((span for span in installed if span[0] <= now < span[1]), None)
@@ -1035,6 +1145,13 @@ def _plan_headline(facts: StatusFacts) -> list[dict[str, Any]]:
                 estimated=facts.car_ended_estimated,
             )
         ]
+    if facts.car_ended_done_until is not None:
+        # The car ended the charge by itself and the plan is done for the plug-in: nothing starts it before `until`
+        # unless its level shows room or the need changes; Start charges it now.
+        return [_line("car_ended_done", until=aware_iso(facts.car_ended_done_until))]
+    catch_up = _catch_up_line(facts)
+    if catch_up is not None:
+        return [catch_up]
     if facts.charging and active is not None:
         return [
             _line("charging_now", until=aware_iso(_charging_until(facts, active))),
@@ -1130,6 +1247,19 @@ def _notices(facts: StatusFacts) -> list[dict[str, Any]]:
         )
     if facts.held_by_charger and not facts.charging:
         lines.append(_line("held_by_charger"))
+    if facts.car_start_state == "started":
+        lines.append(_line("car_start_made"))
+    elif facts.car_start_state == "refuses":
+        lines.append(
+            _line(
+                "car_refuses",
+                soc_percent=None if facts.car_start_soc_percent is None else round(facts.car_start_soc_percent, 1),
+                target=None if facts.car_start_target is None else round(facts.car_start_target, 1),
+                since=None if facts.car_start_since is None else aware_iso(facts.car_start_since),
+            )
+        )
+    if facts.circuit_limit_a is not None and facts.charging:
+        lines.append(_line("charger_circuit_limited", limit_a=round(facts.circuit_limit_a, 1)))
     if facts.charger_disabled and not facts.charging:
         lines.append(
             _line(
@@ -1287,12 +1417,22 @@ def _vehicle_limit_lines(facts: StatusFacts) -> list[dict[str, Any]]:
     if facts.top_off_until is not None and not facts.paused and (facts.solar is not None or facts.hybrid is not None):
         # The plan chain says it in its headline; a strategy headline keeps its place, so it is said here.
         lines.append(_line("topping_off", until=aware_iso(facts.top_off_until)))
+    if facts.catch_up is not None and facts.catch_up.ended_short:
+        lines.append(_line("not_reached_after_departure", **_catch_up_params(facts.catch_up)))
     return lines
 
 
 #: Headlines that say the car charges now: a target's stop told after one would contradict it.
 CHARGING_HEADLINES: Final = frozenset(
-    {"solar_charging", "solar_charging_one_phase", "charging_now", "min_soc_charging", "topping_off", "charging_without_prices"}
+    {
+        "solar_charging",
+        "solar_charging_one_phase",
+        "charging_now",
+        "min_soc_charging",
+        "topping_off",
+        "charging_after_departure",
+        "charging_without_prices",
+    }
 )
 
 
@@ -1440,7 +1580,11 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
             lines.append(_line("sun_past_target", percent=round(facts.sun_fill_limit_percent)))
         lines.extend(_price_wait_lines(facts))
     elif facts.hybrid is not None:
-        if facts.hybrid.reason == "satisfied_need_met" and facts.sun_fill_limit_percent is not None:
+        catch_up = _catch_up_line(facts)
+        if catch_up is not None:
+            # The catch-up is the plan's grid charge: it says what runs, in the hybrid line's place.
+            lines.append(catch_up)
+        elif facts.hybrid.reason == "satisfied_need_met" and facts.sun_fill_limit_percent is not None:
             lines.append(_line("sun_past_target", percent=round(facts.sun_fill_limit_percent)))
         else:
             lines.append(_hybrid_line(facts.hybrid, facts.proposal))

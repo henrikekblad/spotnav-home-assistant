@@ -16,10 +16,12 @@ import { decodeDashboard } from "../src/validate";
 import { decodeSettingsAnswer } from "../src/settings";
 import { decodeEntityAnswer, decodeVehicleAnswer, storedMode } from "../src/entity-config";
 import { decodeSiteSettingsAnswer } from "../src/site-settings";
+import { decodeYearReview, PAGE_KEYS } from "../src/year-review-model";
 
 const DASHBOARD_DIR = join(__dirname, "..", "..", "tests", "fixtures", "dashboard");
 const SETTINGS_DIR = join(__dirname, "..", "..", "tests", "fixtures", "settings", "v1");
 const SITE_SETTINGS_DIR = join(__dirname, "..", "..", "tests", "fixtures", "site_settings", "v1");
+const YEAR_REVIEW_V1_DIR = join(__dirname, "..", "..", "tests", "fixtures", "year_review", "v1");
 const ENTITY_CONFIG_V1_DIR = join(__dirname, "..", "..", "tests", "fixtures", "entity_config", "v1");
 
 /**
@@ -218,6 +220,7 @@ interface ExpectedV7 {
 
 const V7_EXPECTED: Record<string, ExpectedV7> = {
   "charger_states_its_maximum.json": { selected: "cheapest", strategyState: null, site: null },
+  "dc_charger_power.json": { selected: "cheapest", strategyState: null, site: null },
   "cheapest_direct_site_admin.json": {
     selected: "cheapest",
     strategyState: null,
@@ -543,7 +546,7 @@ describe("the backend's dashboard strategy_state, site and status fixtures", () 
     for (const name of names()) {
       const raw = JSON.parse(readFileSync(join(DASHBOARD_DIR, name), "utf8")) as Record<string, unknown>;
       expect(raw.api_version, name).toBe(1);
-      expect(Object.keys(raw).sort(), name).toEqual(
+      expect(Object.keys(raw).filter((key) => key !== "sun").sort(), name).toEqual(
         [
           "api_version",
           "charge_progress",
@@ -626,13 +629,22 @@ describe("the phases a charge uses", () => {
 
 describe("the backend's v7 soc", () => {
   it("is null in every fixture that has no state-of-charge source", () => {
-    for (const name of names().filter((entry) => !entry.startsWith("target_soc_"))) {
+    for (const name of names().filter((entry) => !entry.startsWith("target_soc_") && entry !== "dc_charger_power.json")) {
       const result = decodeFixture(name);
       expect(result.ok, name).toBe(true);
       if (result.ok && true) {
         expect(result.value.soc, name).toBeNull();
       }
     }
+  });
+
+  it("is unknown, never the 0 % a DC charger reads before its session, in dc_charger_power.json", () => {
+    const result = decodeFixture("dc_charger_power.json");
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error("no v7 soc");
+    }
+    expect(result.value.soc).toMatchObject({ value: null, source: "charger", missing: ["soc", "capacity"] });
   });
 
   it("is decoded exactly as the backend wrote it in target_soc_estimated.json", () => {
@@ -846,7 +858,9 @@ describe("the backend's v7 current_range", () => {
     expect(result.value.current_range).toEqual(
       name === "charger_states_its_maximum.json"
         ? { min_a: 6, max_a: 16, source: "current_limit" }
-        : { min_a: 6, max_a: 32, source: "default" },
+        : name === "dc_charger_power.json"
+          ? { min_a: 3, max_a: 17, source: "current_limit", kw_per_a: 0.6928 }
+          : { min_a: 6, max_a: 32, source: "default" },
     );
   });
 });
@@ -985,10 +999,12 @@ const DERIVED = ["L1", "L2", "L3"].flatMap((phase) =>
     (kind) => `derived_${phase}_${kind}`,
   ),
 );
-const DERIVED_REQUIRED = ["L1", "L2", "L3"].flatMap((phase) =>
+// L1's alone: a single-phase supply has no L2 or L3 to name.
+const DERIVED_REQUIRED = ["L1"].flatMap((phase) =>
   ["power", "voltage"].map((kind) => `derived_${phase}_${kind}`),
 );
-/** What follows the phase meters: the sign options, the meter's total grid power, the battery sensors and the maximum age. */
+/** What follows the phase meters: the sign options, the meter's total grid power, the battery sensors, the heat pump's
+ * meter (offered: none is found by itself in the test world) and the maximum age. */
 const SITE_TAIL = [
   "site_current_signed",
   "grid_power_source_power",
@@ -997,6 +1013,7 @@ const SITE_TAIL = [
   "battery_aggregate_power_entity",
   "battery_discharge_power_entity",
   "battery_power_inverted",
+  "heat_meter_entity",
   "max_age_s",
 ];
 const CHARGER = ["charge_control", "current_limit", "energy_register_entity", "power_entity", "charger_phases", "charger_priority", "measured_current_source", "vehicle_soc"];
@@ -1414,5 +1431,96 @@ describe("the backend's entity_config v1 contract fixtures", () => {
         expect(field.domains.length, `${name} ${field.field}`).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("the backend's year_review v1 contract fixtures", () => {
+  /** Each fixture's pages in order, as the backend wrote them. */
+  const PAGES: Record<string, string[] | null> = {
+    "car_only.json": ["cover", "saved", "car", "expensive", "thanks"],
+    "fresh_install.json": ["cover", "saved", "car", "sun", "battery", "thanks"],
+    "inverter_battery.json": ["cover", "saved", "car", "sun", "battery", "expensive", "thanks"],
+    "full_year.json": ["cover", "saved", "car", "sun", "battery", "fuse", "expensive", "thanks"],
+    "nord_pool_55_days.json": ["cover", "saved", "car", "sun", "battery", "fuse", "expensive", "thanks"],
+    "state_none.json": null,
+    "sun_battery_no_car.json": ["cover", "saved", "sun", "battery", "expensive", "thanks"],
+  };
+  const read = (name: string): unknown => JSON.parse(readFileSync(join(YEAR_REVIEW_V1_DIR, name), "utf8"));
+
+  it("are read from the backend's own directory, every one of them accounted for", () => {
+    expect(readdirSync(YEAR_REVIEW_V1_DIR).sort()).toEqual(Object.keys(PAGES).sort());
+    expect(YEAR_REVIEW_V1_DIR.split(sep).slice(-4).join(sep)).toBe(join("tests", "fixtures", "year_review", "v1"));
+  });
+
+  it.each(Object.keys(PAGES))("decodes %s strictly, with its pages in the backend's order", (name) => {
+    const decoded = decodeYearReview(read(name));
+    expect(decoded.ok, name).toBe(true);
+    if (!decoded.ok) {
+      return;
+    }
+    const expected = PAGES[name] ?? null;
+    if (expected === null) {
+      expect(decoded.value.state).toBe("none");
+      expect(decoded.value.review).toBeNull();
+      expect(decoded.value.banner).toBe(false);
+      expect(decoded.value.row).toBe(false);
+      return;
+    }
+    expect(decoded.value.state).toBe("ready");
+    expect(decoded.value.review?.pages.map((page) => page.id)).toEqual(expected);
+    expect(decoded.value.review?.pages[0]?.id).toBe("cover");
+    expect(decoded.value.review?.pages.at(-1)?.id).toBe("thanks");
+  });
+
+  it("reads the figures exactly as the backend wrote them", () => {
+    const full = decodeYearReview(read("full_year.json"));
+    const fresh = decodeYearReview(read("fresh_install.json"));
+    if (!full.ok || !fresh.ok) {
+      throw new Error("did not decode");
+    }
+    const pages = full.value.review!.pages;
+    expect(pages.find((page) => page.id === "saved")).toEqual({
+      id: "saved", total: 148340, battery: 30500, car: 115640, heat: 2200, estimated: true,
+      starts: { battery: "2026-10-15", car: null, heat: "2026-11-01" },
+    });
+    expect(pages.find((page) => page.id === "sun")).toEqual({ id: "sun", kwh: 2242, home_pct: 92, export_paid: true, since: null });
+    expect(pages.find((page) => page.id === "expensive")).toEqual({
+      id: "expensive", price: 793, start: "2026-01-28T08:00:00+01:00", bought_kwh: 0.3, since: null,
+    });
+    const inverter = decodeYearReview(read("inverter_battery.json"));
+    if (!inverter.ok) {
+      throw new Error("did not decode");
+    }
+    expect(inverter.value.review!.pages.find((page) => page.id === "battery")).toEqual({
+      id: "battery", earned: null, earned_since: null, saved: 217500, saved_since: null, cycles: 104, buy_price: null,
+      use_price: null, kwh_in: 1044, kwh_out: 1044,
+    });
+    expect(full.value.review!.money).toEqual({ currency: "SEK", major_unit: "kr", minor_unit: "öre" });
+    expect(fresh.value.review!.since).toBe("2026-11-20");
+    expect(fresh.value.review!.partial).toBe(true);
+    expect(fresh.value.review!.pages.find((page) => page.id === "car")).toMatchObject({ estimated: true, since: "2026-11-21" });
+  });
+
+  it("knows every page the backend writes, each with exactly its keys", () => {
+    for (const name of Object.keys(PAGES)) {
+      const raw = read(name) as { review: { pages: Record<string, unknown>[] } | null };
+      for (const page of raw.review?.pages ?? []) {
+        const keys = PAGE_KEYS[page.id as keyof typeof PAGE_KEYS];
+        expect(keys, `${name}: ${String(page.id)}`).toBeDefined();
+        expect(Object.keys(page).sort()).toEqual([...keys].sort());
+      }
+    }
+  });
+
+  it("refuses an unknown key, a version it does not speak, and a ready answer without a review", () => {
+    const answer = read("full_year.json") as Record<string, unknown>;
+    expect(decodeYearReview({ ...answer, extra: 1 })).toEqual({ ok: false, failure: "malformed" });
+    expect(decodeYearReview({ ...answer, api_version: 2 })).toEqual({ ok: false, failure: "unsupported" });
+    expect(decodeYearReview({ ...answer, review: null })).toEqual({ ok: false, failure: "malformed" });
+    const review = answer.review as { pages: Record<string, unknown>[] };
+    const pages = review.pages.map((page) => (page.id === "sun" ? { ...page, extra: true } : page));
+    expect(decodeYearReview({ ...answer, review: { ...review, pages } })).toEqual({ ok: false, failure: "malformed" });
+    const unknown = [...review.pages, { id: "weather" }];
+    expect(decodeYearReview({ ...answer, review: { ...review, pages: unknown } })).toEqual({ ok: false, failure: "malformed" });
   });
 });

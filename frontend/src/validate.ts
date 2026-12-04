@@ -10,6 +10,8 @@
 
 import { localDayKey } from "./chart";
 import { decodeSettingsRecord } from "./settings";
+import { hasUnknownKeys } from "./contract";
+import { doesNotFitOrNull, type DoesNotFit } from "./does-not-fit";
 import {
   ACTION_PAUSE,
   ACTION_RESUME,
@@ -27,6 +29,7 @@ import {
   type ChargeProgress,
   type SettingsRecord,
 } from "./types";
+import { bad, isRecord, record, textAt as text, textOrNullAt as textOrNull, numberAt as numberValue, numberOrNullAt as numberOrNull, flagAt as booleanValue, listAt as arrayValue } from "./decode-primitives";
 
 export interface ChargerCapabilities {
   auto_price: boolean;
@@ -297,6 +300,8 @@ export interface Dashboard {
    * Assistant offers no camera and AI Task entity, from an older backend, or unreadable.
    */
   camera_identification: CameraIdentification | null;
+  /** The departure calendar: what to choose from and what the plan made of it; `null` without one, or unreadable. */
+  departure_calendar: DepartureCalendarBlock | null;
   /**
    * The electricity price entry the charger uses, where its area and fees live. `null` while the charger prices
    * with its own settings, from an older backend, or unreadable.
@@ -311,6 +316,25 @@ export interface Dashboard {
   setup: SetupBlock | null;
   /** The guest car (a visitor's car planned by kWh); `null` from an older backend or unreadable. */
   guest: GuestBlock | null;
+  /** The sun for the price chart; `null` without a solar forecast, from an older backend, or unreadable. */
+  sun: SunBlock | null;
+  /**
+   * The planned charge does not fit under the ceiling that acts now by its departure, with the person's choices
+   * (`site/does_not_fit.py`); `null` while it fits, from an older backend, or unreadable.
+   */
+  does_not_fit: DoesNotFit | null;
+}
+
+/**
+ * The dashboard's `sun` block: the sun's mean power per hour of today and tomorrow in kW, the measured production
+ * before the running hour and the corrected forecast the plan uses from it on. An hour with no figure is left out.
+ */
+export interface SunBlock {
+  hours: Array<{ startMs: number; kw: number; measured: boolean }>;
+  /** Today's measured mean power per quarter hour up to now, finer than the hours; empty from an older backend. */
+  quarters: Array<{ startMs: number; kw: number }>;
+  /** The site's peak production (the most one hour has produced) in kW the sun is scaled against; `null` where unknown or from an older backend. */
+  peakKw: number | null;
 }
 
 /** The dashboard's `guest` block: a guest car planned for now, the amount the next one starts from, and its place
@@ -404,6 +428,42 @@ export interface DemandComponent {
   window: HighLoadWindow | null;
   top_n: DemandTopN;
   price_per_kw: { winter: number | null; summer: number | null };
+  /**
+   * The grid company's peak rules, present only where they differ from an hourly peak billed as measured: the period
+   * (60 or 15 minutes), the least kW billed, and the kW above which the price is `step_factor` times itself. Not
+   * edited here: kept as it came on every write.
+   */
+  peak?: DemandPeakRule;
+}
+
+export interface DemandPeakRule {
+  period_min: 60 | 15;
+  min_kw: number;
+  step_kw: number | null;
+  step_factor: number;
+}
+
+/**
+ * The grid company's power level, as a write states it: the hourly mean of import not to exceed (kW) in its hours,
+ * all hours (`window` `null`), the window's hours, or with `outside` the hours the window does not count.
+ */
+export interface PowerLevel {
+  level_kw: number;
+  window: HighLoadWindow | null;
+  outside: boolean;
+  /** Present only for a level measured over the quarter hour (15); kept as it came on every write. */
+  period_min?: 15;
+}
+
+/** What the site counted of the power level: its exceedances in the rolling 12 months and when it holds. */
+export interface LevelCount {
+  used: number;
+  allowed: number;
+  /** The exceeding hours' starts, oldest first. */
+  exceeded: string[];
+  counts_now: boolean;
+  /** The next hour the level holds in within two days (the running one while `counts_now`), else `null`. */
+  next_counted_start: string | null;
 }
 
 /** A day's highest counted hour: the day it counts under, the hour's start and its mean import. */
@@ -440,6 +500,10 @@ export interface DemandBlock {
    * the hour, else the target; `null` without a target (and from a backend before it was stated).
    */
   effective_target_kw: number | null;
+  /** The power level; `undefined` from a backend before it (the card then writes the tariff without it). */
+  power_level?: PowerLevel | null;
+  /** What the site counted of it, `null` without a level or where it cannot measure. */
+  level_count?: LevelCount | null;
 }
 
 /** The dashboard's `grid_tariff` block. */
@@ -452,7 +516,40 @@ export interface GridTariffBlock {
   high_load_window: HighLoadWindow | null;
   /** `null` from a backend before the demand charge: the card then writes the tariff without it. */
   demand: DemandBlock | null;
+  /**
+   * The electricity supplier's markup on each bought kWh, before VAT (never `included`); `null` from a backend
+   * before it, and the card then writes the tariff without it.
+   */
+  supplier_markup: GridTariffFee | null;
+  /** What a sold kWh earns beyond spot, as paid out (no VAT, may be negative); `null` as `supplier_markup`. */
+  sell_adjustment: GridTariffFee | null;
+  /**
+   * Whether anything is sold on this price (a site on it has a battery, a solar source or a measured export); `null`
+   * when the backend does not say, which shows the sale figure as before.
+   */
+  sells: boolean | null;
+  /** A fixed price for each sold kWh (a feed-in tariff, no VAT), in place of spot and the sale figure; `null` from a
+   * backend before it, and the card then writes the tariff without it. */
+  sell_fixed: GridTariffFee | null;
+  /** The grid fee by time band (`null` for none, and from a backend before it): shown, not edited, by the card. */
+  fee_bands: FeeBand[] | null;
   writable: boolean;
+}
+
+/** The days a fee band may name. */
+export const FEE_BAND_DAYS = ["all", "weekdays", "mon_sat", "weekends", "saturday", "sunday"] as const;
+export type FeeBandDays = (typeof FEE_BAND_DAYS)[number];
+
+/** One band of the grid fee by time band (`pricing/tariff_schedule.py`): quarter hours "HH:MM" of the area's clock. */
+export interface FeeBand {
+  name: string;
+  days: FeeBandDays;
+  from_month: number;
+  to_month: number;
+  start: string;
+  end: string;
+  /** The grid fee in the band, the area's minor unit per kWh before VAT. */
+  fee: number;
 }
 
 /** A camera or AI Task entity that can be chosen. */
@@ -478,6 +575,29 @@ export function referencePictures(list: readonly unknown[]): ReferencePicture[] 
     }
     return [{ kind: entry.kind, taken_at: entry.taken_at, colour: entry.colour === true }];
   });
+}
+
+/** What the plan made of the departure calendar (`state`); see `DepartureCalendarBlock`. */
+export const DEPARTURE_CALENDAR_STATES = ["used", "daily", "date", "unavailable", "no_event", "off"] as const;
+export type DepartureCalendarState = (typeof DEPARTURE_CALENDAR_STATES)[number];
+
+/**
+ * The `departure_calendar` block: the calendars Home Assistant has, and what the last calculation made of the chosen
+ * one. `state` `null`: none chosen, or not calculated yet.
+ */
+export interface DepartureCalendarBlock {
+  calendars: Array<{ entity_id: string; name: string }>;
+  entity_id: string | null;
+  state: DepartureCalendarState | null;
+  /** The departure the calendar made the plan's (an instant), while `used`. */
+  departure: string | null;
+  /** The event's title, or `null` when an event only moved the daily departure to its next day. */
+  summary: string | null;
+  all_day: boolean;
+  target_percent: number | null;
+  target_kwh: number | null;
+  /** Which of the event's targets the plan uses. */
+  target_used: "percent" | "kwh" | null;
 }
 
 export interface CameraIdentification {
@@ -630,6 +750,8 @@ export interface ChargerCurrentRange {
   min_a: number;
   max_a: number;
   source: string;
+  /** A charger given a power (a DC charger): the kW one ampere per phase is written as; absent for any other. */
+  kw_per_a?: number;
 }
 
 export type DecodeFailure = "unsupported" | "malformed";
@@ -687,8 +809,6 @@ export type DecodeResult =
   | { ok: true; value: Dashboard }
   | { ok: false; failure: DecodeFailure };
 
-class Malformed extends Error {}
-
 /**
  * Whether the serializer emitted this key at all. An explicit `null` is a stated fact; an absent key
  * means the payload is not this contract, so every field the card reads must be present. Unknown
@@ -707,60 +827,12 @@ const OFFSET_SUFFIX = /(?:Z|[+-]\d{2}:?\d{2})$/;
 
 export const DURATION_TOLERANCE_MS = 1_000;
 
-function bad(): never {
-  throw new Malformed("malformed");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : bad();
-}
-
-function text(source: Record<string, unknown>, key: string): string {
-  const value = source[key];
-  return typeof value === "string" ? value : bad();
-}
-
-function textOrNull(source: Record<string, unknown>, key: string): string | null {
-  const value = required(source, key);
-  if (value === null) {
-    return null;
-  }
-  return typeof value === "string" ? value : bad();
-}
-
-function numberValue(source: Record<string, unknown>, key: string): number {
-  const value = source[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : bad();
-}
-
-function numberOrNull(source: Record<string, unknown>, key: string): number | null {
-  const value = required(source, key);
-  if (value === null) {
-    return null;
-  }
-  return typeof value === "number" && Number.isFinite(value) ? value : bad();
-}
-
-function booleanValue(source: Record<string, unknown>, key: string): boolean {
-  const value = source[key];
-  return typeof value === "boolean" ? value : bad();
-}
-
 function booleanOrNull(source: Record<string, unknown>, key: string): boolean | null {
   const value = required(source, key);
   if (value === null) {
     return null;
   }
   return typeof value === "boolean" ? value : bad();
-}
-
-function arrayValue(source: Record<string, unknown>, key: string): unknown[] {
-  const value = source[key];
-  return Array.isArray(value) ? value : bad();
 }
 
 function stringListOrNull(source: Record<string, unknown>, key: string): string[] | null {
@@ -813,15 +885,13 @@ export function isValidTimeZone(timeZone: string): boolean {
 }
 
 /**
- * Exact-key guard: every key present, no key outside the contract, so what the card shows and what
- * the contract states stay the same set.
+ * Key guard: every key of the contract present; a key outside it is ignored (rejected only in the
+ * tests' strict mode, see `contract.ts`).
  */
 function exactKeys(source: Record<string, unknown>, keys: readonly string[]): void {
   presentKeys(source, keys);
-  for (const key of Object.keys(source)) {
-    if (!keys.includes(key)) {
-      bad();
-    }
+  if (hasUnknownKeys(source, keys)) {
+    bad();
   }
 }
 
@@ -859,7 +929,7 @@ function decodeCharger(source: Record<string, unknown>): DashboardCharger {
  * Display-only here (the editor reads the canonical record), so an unreadable fiscal section
  * degrades to "no figures" instead of refusing the dashboard.
  */
-function decodeFiscal(raw: unknown): Fiscal | null {
+export function decodeFiscal(raw: unknown): Fiscal | null {
   if (!isRecord(raw)) {
     return null;
   }
@@ -1621,6 +1691,14 @@ export const STATUS_CODE_TABLE = {
   stop_unplug_unseen: ["normal", {}],
   charging_now: ["normal", { until: "instantOrNull" }],
   topping_off: ["normal", { until: "instant" }],
+  charging_after_departure: [
+    "normal",
+    { target: "numberOrNull", level: "numberOrNull", until: "instant", kwh: "numberOrNull", requested_kwh: "numberOrNull" },
+  ],
+  not_reached_after_departure: [
+    "normal",
+    { target: "numberOrNull", level: "numberOrNull", kwh: "numberOrNull", requested_kwh: "numberOrNull" },
+  ],
   charging_without_prices: ["notice", {}],
   waiting_for_publication: ["normal", { publication_at: "instantOrNull" }],
   waiting_for_history: ["normal", { weekday: "int", percent: "int", weeks: "int" }],
@@ -1633,6 +1711,7 @@ export const STATUS_CODE_TABLE = {
   nothing_to_charge: ["normal", {}],
   waiting_for_vehicle_update: ["normal", {}],
   car_ended_waiting: ["normal", { soc_percent: "numberOrNull", estimated: "boolean" }],
+  car_ended_done: ["normal", { until: "instant" }],
   plan_energy: ["normal", { kwh: "number" }],
   plan_cost: ["normal", { amount_minor: "int", currency: "text" }],
   plan_saving: ["normal", { amount_minor: "int", currency: "text" }],
@@ -1728,6 +1807,9 @@ export const STATUS_CODE_TABLE = {
   load_balancing_limited: ["notice", { limit_a: "numberOrNull", phase: "textOrNull", cause: "textOrNull" }],
   load_balancing_unavailable: ["notice", {}],
   held_by_charger: ["notice", {}],
+  car_start_made: ["normal", {}],
+  car_refuses: ["notice", { soc_percent: "numberOrNull", target: "numberOrNull", since: "instantOrNull" }],
+  charger_circuit_limited: ["notice", { limit_a: "number" }],
   charger_disabled: ["notice", { entity: "textOrNull", entity_name: "textOrNull" }],
   charger_own_mode: [
     "notice",
@@ -1904,10 +1986,13 @@ export function decodeDashboard(raw: unknown): DecodeResult {
         vehicle_choices: vehicleChoicesOf(root),
         progress: chargeBarOrNull(root),
         camera_identification: cameraIdentificationOrNull(root),
+        departure_calendar: departureCalendarOrNull(root.departure_calendar),
         price_source: priceSourceOrNull(root),
         grid_tariff: gridTariffOrNull(root),
         setup: setupOrNull(root),
         guest: guestOrNull(root.guest),
+        sun: sunOrNull(root.sun),
+        does_not_fit: doesNotFitOrNull(root.does_not_fit),
       },
     };
   } catch {
@@ -1961,13 +2046,58 @@ const OPTIONAL_DASHBOARD_KEYS = [
   "identification",
   "vehicle_choices",
   "camera_identification",
+  "departure_calendar",
   // The notifier's count of the plans it told, for the app's background check: accepted and never read.
   "plan_notice",
   "price_source",
   "setup",
   "grid_tariff",
   "guest",
+  "sun",
+  "does_not_fit",
 ] as const;
+
+/** The `sun` block, or `null` when it is missing or unreadable: the chart then draws no sun and offers no choice. */
+export function sunOrNull(value: unknown): SunBlock | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  try {
+    exactKeys(value, ["hours", ...("quarters" in value ? ["quarters"] : []), ...("peak_kw" in value ? ["peak_kw"] : [])]);
+    const peakKw = "peak_kw" in value ? numberValue(value, "peak_kw") : null;
+    if (peakKw !== null && peakKw <= 0) {
+      return bad();
+    }
+    const quarters = ("quarters" in value ? arrayValue(value, "quarters") : []).map((entry) => {
+      const item = record(entry);
+      exactKeys(item, ["start", "kw"]);
+      const kw = numberValue(item, "kw");
+      if (kw < 0) {
+        return bad();
+      }
+      return { startMs: instantMs(item["start"]), kw };
+    });
+    if (quarters.length > 96) {
+      return bad();
+    }
+    const hours = arrayValue(value, "hours").map((entry) => {
+      const item = record(entry);
+      exactKeys(item, ["start", "kw", "measured"]);
+      const kw = numberValue(item, "kw");
+      if (kw < 0) {
+        return bad();
+      }
+      return { startMs: instantMs(item["start"]), kw, measured: booleanValue(item, "measured") };
+    });
+    return {
+      hours: hours.sort((left, right) => left.startMs - right.startMs),
+      quarters: quarters.sort((left, right) => left.startMs - right.startMs),
+      peakKw,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /** A `guest` block (the dashboard's, or `spotnav/update_guest`'s answer), or `null` when it is missing or unreadable:
  * the card then offers no guest car. */
@@ -2009,7 +2139,7 @@ function setupOrNull(root: Record<string, unknown>): SetupBlock | null {
 }
 
 /** The `price_source` block, or `null` when it is missing or unreadable: the price section shows no source. */
-function priceSourceOrNull(root: Record<string, unknown>): PriceSourceBlock | null {
+export function priceSourceOrNull(root: Record<string, unknown>): PriceSourceBlock | null {
   const value = root.price_source;
   if (!isRecord(value)) {
     return null;
@@ -2073,6 +2203,29 @@ function gridTariffFee(raw: unknown): GridTariffFee {
   };
 }
 
+const CLOCK = /^([01][0-9]|2[0-4]):[0-5][0-9]$/;
+
+function feeBand(raw: unknown): FeeBand {
+  const item = record(raw);
+  exactKeys(item, ["name", "days", "from_month", "to_month", "start", "end", "fee"]);
+  const days = FEE_BAND_DAYS.find((known) => known === item.days) ?? bad();
+  const start = text(item, "start");
+  const end = text(item, "end");
+  const fee = item.fee;
+  if (!CLOCK.test(start) || !CLOCK.test(end) || typeof fee !== "number" || !Number.isFinite(fee)) {
+    return bad();
+  }
+  return {
+    name: text(item, "name"),
+    days,
+    from_month: wholeNumber(item, "from_month", 1, 12),
+    to_month: wholeNumber(item, "to_month", 1, 12),
+    start,
+    end,
+    fee,
+  };
+}
+
 /** A high-load window as the backend states it, or malformed. */
 export function decodeHighLoadWindow(raw: unknown): HighLoadWindow {
   const item = record(raw);
@@ -2104,14 +2257,56 @@ function nonNegativeOrNull(source: Record<string, unknown>, key: string): number
 /** A demand-charge component as the backend states it (and a write sends it), or malformed. */
 export function decodeDemandComponent(raw: unknown): DemandComponent {
   const item = record(raw);
-  exactKeys(item, ["window", "top_n", "price_per_kw"]);
+  exactKeys(item, "peak" in item ? ["window", "top_n", "price_per_kw", "peak"] : ["window", "top_n", "price_per_kw"]);
   const topN = DEMAND_TOP_N.find((known) => known === item.top_n) ?? bad();
   const prices = record(item.price_per_kw);
   exactKeys(prices, ["winter", "summer"]);
-  return {
+  const component: DemandComponent = {
     window: item.window === null ? null : decodeHighLoadWindow(item.window),
     top_n: topN,
     price_per_kw: { winter: nonNegativeOrNull(prices, "winter"), summer: nonNegativeOrNull(prices, "summer") },
+  };
+  if ("peak" in item) {
+    component.peak = decodeDemandPeakRule(item.peak);
+  }
+  return component;
+}
+
+function decodeDemandPeakRule(raw: unknown): DemandPeakRule {
+  const item = record(raw);
+  exactKeys(item, ["period_min", "min_kw", "step_kw", "step_factor"]);
+  const period = item.period_min === 60 || item.period_min === 15 ? item.period_min : bad();
+  const minKw = numberValue(item, "min_kw");
+  const stepKw = nonNegativeOrNull(item, "step_kw");
+  const factor = numberValue(item, "step_factor");
+  return minKw < 0 || factor < 1 ? bad() : { period_min: period, min_kw: minKw, step_kw: stepKw, step_factor: factor };
+}
+
+/** A power level as the backend states it (and a write sends it), or malformed. */
+export function decodePowerLevel(raw: unknown): PowerLevel {
+  const item = record(raw);
+  exactKeys(item, "period_min" in item ? ["level_kw", "window", "outside", "period_min"] : ["level_kw", "window", "outside"]);
+  const kw = numberValue(item, "level_kw");
+  const window = item.window === null ? null : decodeHighLoadWindow(item.window);
+  const outside = booleanValue(item, "outside");
+  if (kw <= 0 || (outside && window === null)) {
+    return bad();
+  }
+  if ("period_min" in item) {
+    return item.period_min === 15 ? { level_kw: kw, window, outside, period_min: 15 } : bad();
+  }
+  return { level_kw: kw, window, outside };
+}
+
+function levelCount(raw: unknown): LevelCount {
+  const item = record(raw);
+  exactKeys(item, ["used", "allowed", "exceeded", "counts_now", "next_counted_start"]);
+  return {
+    used: wholeNumber(item, "used", 0, 100000),
+    allowed: wholeNumber(item, "allowed", 0, 1000),
+    exceeded: arrayValue(item, "exceeded").map((entry) => (typeof entry === "string" ? entry : bad())),
+    counts_now: booleanValue(item, "counts_now"),
+    next_counted_start: textOrNull(item, "next_counted_start"),
   };
 }
 
@@ -2137,7 +2332,15 @@ export function decodeDemand(raw: unknown): DemandBlock {
   const value = record(raw);
   const keys = ["components", "available", "reason", "price_unit", "per_component", "hour", "import_target_kw"];
   // Stated since the import target's lift is shown: absent from an earlier 2.3 backend.
-  exactKeys(value, "effective_target_kw" in value ? [...keys, "effective_target_kw"] : keys);
+  if ("effective_target_kw" in value) {
+    keys.push("effective_target_kw");
+  }
+  // The power level and its count, together: absent from a backend before it.
+  const level = "power_level" in value;
+  if (level) {
+    keys.push("power_level", "level_count");
+  }
+  exactKeys(value, keys);
   const components = arrayValue(value, "components").map(decodeDemandComponent);
   if (components.length > MAX_DEMAND_COMPONENTS) {
     return bad();
@@ -2162,14 +2365,39 @@ export function decodeDemand(raw: unknown): DemandBlock {
     hour,
     import_target_kw: target,
     effective_target_kw: "effective_target_kw" in value ? nonNegativeOrNull(value, "effective_target_kw") : null,
+    ...(level
+      ? {
+          power_level: value.power_level === null ? null : decodePowerLevel(value.power_level),
+          level_count: value.level_count === null ? null : levelCount(value.level_count),
+        }
+      : {}),
   };
 }
 
-/** A `grid_tariff` block, strictly: exactly its keys (`demand` may be absent, from an older backend), or malformed. */
+/**
+ * A `grid_tariff` block, strictly: exactly its keys (`demand`, and the supplier's two figures together, may be absent,
+ * from an older backend), or malformed.
+ */
 export function decodeGridTariff(raw: unknown): GridTariffBlock {
   const value = record(raw);
   const keys = ["entry_id", "write_revision", "transfer_percent", "transfer_high", "high_load_window", "writable"];
-  exactKeys(value, value.demand === undefined ? keys : [...keys, "demand"]);
+  if (value.demand !== undefined) {
+    keys.push("demand");
+  }
+  const supplier = value.supplier_markup !== undefined || value.sell_adjustment !== undefined;
+  if (supplier) {
+    keys.push("supplier_markup", "sell_adjustment");
+  }
+  const sells = value.sells !== undefined;
+  if (sells) {
+    keys.push("sells");
+  }
+  // The fixed sell price and the fee bands come together, from a backend that has them.
+  const bands = value.sell_fixed !== undefined || value.fee_bands !== undefined;
+  if (bands) {
+    keys.push("sell_fixed", "fee_bands");
+  }
+  exactKeys(value, keys);
   const entryId = text(value, "entry_id");
   if (entryId === "") {
     return bad();
@@ -2181,6 +2409,11 @@ export function decodeGridTariff(raw: unknown): GridTariffBlock {
     transfer_high: gridTariffFee(value.transfer_high),
     high_load_window: value.high_load_window === null ? null : decodeHighLoadWindow(value.high_load_window),
     demand: value.demand === undefined ? null : decodeDemand(value.demand),
+    supplier_markup: supplier ? gridTariffFee(value.supplier_markup) : null,
+    sell_adjustment: supplier ? gridTariffFee(value.sell_adjustment) : null,
+    sells: sells ? booleanValue(value, "sells") : null,
+    sell_fixed: bands ? gridTariffFee(value.sell_fixed) : null,
+    fee_bands: bands && value.fee_bands !== null ? arrayValue(value, "fee_bands").map(feeBand) : null,
     writable: booleanValue(value, "writable"),
   };
 }
@@ -2192,6 +2425,52 @@ function gridTariffOrNull(root: Record<string, unknown>): GridTariffBlock | null
   }
   try {
     return decodeGridTariff(root.grid_tariff);
+  } catch {
+    return null;
+  }
+}
+
+/** The `departure_calendar` block, or `null` when it is missing or unreadable: the Plan dialog offers no calendar. */
+export function departureCalendarOrNull(value: unknown): DepartureCalendarBlock | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  try {
+    exactKeys(value, [
+      "calendars",
+      "entity_id",
+      "state",
+      "departure",
+      "summary",
+      "all_day",
+      "target_percent",
+      "target_kwh",
+      "target_used",
+    ]);
+    const calendars = arrayValue(value, "calendars").map((entry) => {
+      const item = record(entry);
+      exactKeys(item, ["entity_id", "name"]);
+      return { entity_id: text(item, "entity_id"), name: text(item, "name") };
+    });
+    const state = value.state;
+    if (state !== null && !(DEPARTURE_CALENDAR_STATES as readonly unknown[]).includes(state)) {
+      return bad();
+    }
+    const used = value.target_used;
+    if (used !== null && used !== "percent" && used !== "kwh") {
+      return bad();
+    }
+    return {
+      calendars,
+      entity_id: textOrNull(value, "entity_id"),
+      state: state as DepartureCalendarState | null,
+      departure: textOrNull(value, "departure"),
+      summary: textOrNull(value, "summary"),
+      all_day: booleanValue(value, "all_day"),
+      target_percent: numberOrNull(value, "target_percent"),
+      target_kwh: numberOrNull(value, "target_kwh"),
+      target_used: used,
+    };
   } catch {
     return null;
   }
@@ -2323,10 +2602,8 @@ function oneOfValues<T extends string>(value: string, allowed: readonly T[]): T 
 function decodeSource(raw: unknown): IdentificationSource {
   const source = record(raw);
   presentKeys(source, ["entity_id", "name", "chosen", "candidates"]);
-  for (const key of Object.keys(source)) {
-    if (!["entity_id", "name", "chosen", "candidates", "others", "reading"].includes(key)) {
-      bad();
-    }
+  if (hasUnknownKeys(source, ["entity_id", "name", "chosen", "candidates", "others", "reading"])) {
+    bad();
   }
   if (typeof source.chosen !== "boolean") {
     return bad();
@@ -2334,10 +2611,8 @@ function decodeSource(raw: unknown): IdentificationSource {
   const choices = (key: string): SourceChoice[] =>
     arrayValue(source, key).map((entry) => {
       const item = record(entry);
-      for (const name of Object.keys(item)) {
-        if (!["entity_id", "name", "state"].includes(name)) {
-          bad();
-        }
+      if (hasUnknownKeys(item, ["entity_id", "name", "state"])) {
+        bad();
       }
       return {
         entity_id: text(item, "entity_id"),
@@ -2454,7 +2729,8 @@ function decodePhaseDetection(source: Record<string, unknown>): PhaseDetection {
 
 /**
  * The `current_range`, or `null` when the block is unreadable. Independent like `charge_progress`:
- * exact keys, whole amps from 1 to 80 with the top not below the bottom.
+ * exact keys, whole amps from 1 to 80 with the top not below the bottom. `kw_per_a` is there only for a
+ * charger given a power (a DC charger): above 0 and at most 2 kW per ampere.
  */
 function currentRangeOrNull(root: Record<string, unknown>): ChargerCurrentRange | null {
   const value = root.current_range;
@@ -2462,9 +2738,14 @@ function currentRangeOrNull(root: Record<string, unknown>): ChargerCurrentRange 
     return null;
   }
   try {
-    exactKeys(value, ["min_a", "max_a", "source"]);
+    const powered = "kw_per_a" in value;
+    exactKeys(value, powered ? ["min_a", "max_a", "source", "kw_per_a"] : ["min_a", "max_a", "source"]);
     const min = value.min_a;
     const max = value.max_a;
+    const kwPerA = value.kw_per_a;
+    if (powered && (typeof kwPerA !== "number" || !Number.isFinite(kwPerA) || kwPerA <= 0 || kwPerA > 2)) {
+      return null;
+    }
     if (
       typeof min !== "number" ||
       typeof max !== "number" ||
@@ -2476,7 +2757,11 @@ function currentRangeOrNull(root: Record<string, unknown>): ChargerCurrentRange 
     ) {
       return null;
     }
-    return { min_a: min, max_a: max, source: text(value, "source") };
+    const range: ChargerCurrentRange = { min_a: min, max_a: max, source: text(value, "source") };
+    if (powered) {
+      range.kw_per_a = kwPerA as number;
+    }
+    return range;
   } catch {
     return null;
   }

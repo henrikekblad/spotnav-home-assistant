@@ -22,28 +22,28 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .price_entities import price_sensors
-from .api.entity_fields import stored_import_target_kw
 from .pricing.price_source import SIGNAL_PRICE_SOURCES, site_demand_components
 from .const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_ENTRY_TYPE,
-    CONF_SOLAR_PRIORITY,
+    CONF_SOLAR_FORECAST_ENTRIES,
     DEFAULT_MAX_AGE_S,
-    DEFAULT_SOLAR_PRIORITY,
     DOMAIN,
     ENTRY_TYPE_SITE,
 )
 from .entity import AutoSurface, SpotNavAutoEntity, SpotNavChargingEntity, SpotNavSiteEntity
 from .execution.controller import ChargingController
 from .execution.solar_execution import site_solar_surplus
-from .setup_hints import add_charger_hint
 from .execution.power_energy import fresh_power_w, integrated_energy_unique_id, power_max_age_s, PowerIntegrator
 from .runtime import controller_for, price_data
 from .sessions.sensors import session_entities
-from .vehicles.choices import flow_language
+from .site.forecast_shape import standard_forecast
+from .site.import_target import stored_import_target_kw
+from .site.priority import solar_priority
 from .site.site_capacity import site_activity
 from .site.site_capacity_controller import SiteCapacityController
 from .site.solar_surplus import SiteSurplus
+from .site.surplus_forecast import MAX_AGE
 
 
 #: How often the integrated power is sampled between its sensor's own reports.
@@ -60,13 +60,18 @@ async def async_setup_entry(
     remove_pairing_sensors(hass, entry)
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE:
         site_controller = entry.runtime_data.controller
-        entities: list[Any] = [SiteStateEntity(entry, site_controller), SiteSolarSurplusEntity(entry, site_controller)]
+        entities: list[Any] = [
+            SiteStateEntity(entry, site_controller),
+            SiteSolarSurplusEntity(entry, site_controller),
+            SiteHouseForecastEntity(entry, site_controller),
+        ]
         for charger_entry_id in site_controller.config.get(CONF_CHARGER_ENTRY_IDS) or []:
             charger_entry = hass.config_entries.async_get_entry(charger_entry_id)
             charger_title = charger_entry.title if charger_entry else charger_entry_id
             entities.append(
                 ChargerProposedCurrentEntity(entry, site_controller, charger_entry_id, charger_title)
             )
+        _expected_surplus_sensor(hass, entry, site_controller, entities)
         async_add_entities(entities)
         _keep_demand_peak_sensor(hass, entry, site_controller, async_add_entities)
         return
@@ -80,6 +85,22 @@ async def async_setup_entry(
     entities.extend(session_entities(hass, entry, controller))
     entities.extend(auto_entities(entry, controller, AutoSurface.resolve(hass, entry.entry_id)))
     async_add_entities(entities)
+
+
+@callback
+def _expected_surplus_sensor(
+    hass: HomeAssistant, entry: ConfigEntry, controller: SiteCapacityController, entities: list[Any]
+) -> None:
+    """Add the expected solar surplus and the solar forecast sensors on a site that names a solar forecast; remove
+    them otherwise (a reload follows each change of the site's options)."""
+    registry = er.async_get(hass)
+    if controller.config.get(CONF_SOLAR_FORECAST_ENTRIES):
+        entities.extend((SiteExpectedSurplusEntity(entry, controller), SiteSolarForecastEntity(entry, controller)))
+        return
+    for key in ("expected_solar_surplus", "solar_forecast"):
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
+        if entity_id is not None:
+            registry.async_remove(entity_id)
 
 
 #: The unique-id suffixes of the "App connection" and "App pairing" sensors of releases up to 1.17.0.
@@ -319,7 +340,6 @@ class SiteStateEntity(_BuiltOnChangeSiteSensor):
     # localized hint, which say nothing about a moment.
     _unrecorded_attributes = frozenset(
         {
-            "next_step",
             "measurement_mode",
             "current_estimated",
             "membership_conflicts",
@@ -330,6 +350,7 @@ class SiteStateEntity(_BuiltOnChangeSiteSensor):
             "solar_capable",
             "solar_reason",
             "solar_priority",
+            "forecast",
         }
     )
 
@@ -337,21 +358,18 @@ class SiteStateEntity(_BuiltOnChangeSiteSensor):
         super().__init__(entry, controller)
         self._attr_unique_id = f"{entry.entry_id}_site_state"
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # The house load forecast refreshes on its own, once an hour, without waking the site's other listeners.
+        self.async_on_remove(self.controller.house_forecast.add_listener(self._on_site_changed))
+
     def _build_value(self) -> str:
         return self.controller.result.state
-
-    def _site_members(self) -> list[str]:
-        return list(self.controller.config.get(CONF_CHARGER_ENTRY_IDS) or [])
 
     def _build_attributes(self) -> dict[str, Any]:
         result = self.controller.result
         snapshot = self.controller.evaluation.capability
-        attributes: dict[str, Any] = {}
-        if not any(controller_for(self.hass, charger_id) for charger_id in self._site_members()):
-            # A site with no charger says how to add one, where its own device page shows it.
-            attributes["next_step"] = add_charger_hint(flow_language(self.hass))
         return {
-            **attributes,
             "reason": result.reason,
             # The state in a person's words: `measuring`, `balancing` (load balancing on) or
             # `not_measuring`; the state itself stays `observing` when healthy.
@@ -383,10 +401,11 @@ class SiteStateEntity(_BuiltOnChangeSiteSensor):
             # not (a direct site needs the meter's total grid power).
             "solar_capable": snapshot.solar.capable,
             "solar_reason": snapshot.solar.reason,
-            # Solar surplus priority: `car_first` or `battery_first`, present even when never stored.
-            "solar_priority": self.controller.config.get(
-                CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY
-            ),
+            # Solar surplus priority: `car_first` or `battery_first`, derived from the site's priority list.
+            "solar_priority": solar_priority(self.controller.config),
+            # The house's expected load (kW) for the next 24 hours, `[{start, kw}]` (`site/house_forecast.py`), for
+            # blueprints; built once an hour, kept out of the recorder.
+            "forecast": self.controller.house_forecast.attribute,
         }
 
 
@@ -509,6 +528,152 @@ class SiteSolarSurplusEntity(SpotNavSiteEntity, SensorEntity):
         self.async_write_ha_state()
 
 
+#: How often the expected surplus is looked at again between the hourly forecasts (the window moves with the clock).
+EXPECTED_SURPLUS_TICK = timedelta(minutes=5)
+
+
+class SiteExpectedSurplusEntity(SpotNavSiteEntity, SensorEntity):
+    """The solar surplus the site is expected to have in the next hours (`site/surplus_forecast.py`): the sun
+    forecast (corrected once learnt) less the house's whole load forecast, in kWh over the next four hours; its
+    attributes carry the next two hours, the rest of today and one row per hour, for blueprints and automations. A
+    prediction, read-only; `unknown` while either forecast is missing (why: the site diagnostics'
+    `expected_surplus_status`). Written only when the shown figures change."""
+
+    _attr_translation_key = "expected_solar_surplus"
+    # One row per hour: kept out of the recorder like the forecast's own attributes.
+    _unrecorded_attributes = frozenset({"hours"})
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, entry: ConfigEntry, controller: SiteCapacityController) -> None:
+        super().__init__(entry, controller)
+        self._attr_unique_id = f"{entry.entry_id}_expected_solar_surplus"
+        self._shown: dict[str, Any] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        self._refresh()
+        self.async_on_remove(self.controller.house_forecast.add_listener(self._on_change))
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._on_tick, EXPECTED_SURPLUS_TICK)
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        return None if self._shown is None else self._shown["kwh"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return None if self._shown is None else self._shown["attributes"]
+
+    def _refresh(self) -> bool:
+        shown = self.controller.solar_correction.surplus_snapshot(dt_util.utcnow())
+        if shown == self._shown:
+            return False
+        self._shown = shown
+        return True
+
+    @callback
+    def _on_change(self) -> None:
+        if self._refresh():
+            self.async_write_ha_state()
+
+    @callback
+    def _on_tick(self, _now: datetime) -> None:
+        self._on_change()
+
+
+class _SiteForecastEntity(SpotNavSiteEntity, SensorEntity):
+    """A site forecast in the shape the energy optimisers read (`site/forecast_shape.py`): the state is the running
+    hour's figure (kW) and `forecast` holds `[{time, value}]` from that hour on, in kW, never recorded. Written only
+    when the shown figures change; `unknown` while there is no row for the running hour."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    # No state class: a forecast is no measurement, and gets no long-term statistics.
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_suggested_display_precision = 2
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # One row per hour: kept out of the recorder, whose history holds the state only.
+    _unrecorded_attributes = frozenset({"forecast", "basis"})
+
+    def __init__(self, entry: ConfigEntry, controller: SiteCapacityController, key: str) -> None:
+        super().__init__(entry, controller)
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._shown: tuple[float | None, dict[str, Any]] = (None, {})
+
+    def _rows(self, now: datetime) -> tuple[list[tuple[datetime, float]], dict[str, Any]]:
+        """The `(hour start, kW)` rows still to come or running and what else to say."""
+        raise NotImplementedError
+
+    async def async_added_to_hass(self) -> None:
+        self._refresh()
+        self.async_on_remove(self.controller.house_forecast.add_listener(self._on_change))
+        self.async_on_remove(async_track_time_interval(self.hass, self._on_tick, EXPECTED_SURPLUS_TICK))
+
+    @property
+    def native_value(self) -> float | None:
+        return self._shown[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._shown[1]
+
+    def _refresh(self) -> bool:
+        now = dt_util.utcnow()
+        rows, extra = self._rows(now)
+        running = [row for row in rows if row[0] <= now < row[0] + timedelta(hours=1)]
+        shown = (
+            None if not running else round(running[0][1], 3),
+            {**extra, "forecast": standard_forecast(rows)} if running else {},
+        )
+        if shown == self._shown:
+            return False
+        self._shown = shown
+        return True
+
+    @callback
+    def _on_change(self) -> None:
+        if self._refresh():
+            self.async_write_ha_state()
+
+    @callback
+    def _on_tick(self, _now: datetime) -> None:
+        self._on_change()
+
+
+class SiteHouseForecastEntity(_SiteForecastEntity):
+    """The house's expected load (kW) per hour for the next day (`site/house_forecast.py`); `basis` says whether it
+    is the whole load or the import less the chargers. A prediction, read-only."""
+
+    _attr_translation_key = "house_load_forecast"
+
+    def __init__(self, entry: ConfigEntry, controller: SiteCapacityController) -> None:
+        super().__init__(entry, controller, "house_load_forecast")
+
+    def _rows(self, now: datetime) -> tuple[list[tuple[datetime, float]], dict[str, Any]]:
+        forecast = self.controller.house_forecast
+        return [row for row in forecast.rows if row[0] + timedelta(hours=1) > now], {"basis": forecast.basis}
+
+
+class SiteSolarForecastEntity(_SiteForecastEntity):
+    """The sun's expected power (kW, an hour's kWh is its mean kW) per hour at a site that names a solar forecast:
+    the correction's figure once it is learnt (`basis`: `corrected`), else the source's own (`raw`). Unknown while
+    the forecast was last read longer ago than `MAX_AGE`. A prediction, read-only; the Energy dashboard's offer
+    of the same figure is `energy.py`."""
+
+    _attr_translation_key = "solar_forecast"
+
+    def __init__(self, entry: ConfigEntry, controller: SiteCapacityController) -> None:
+        super().__init__(entry, controller, "solar_forecast")
+
+    def _rows(self, now: datetime) -> tuple[list[tuple[datetime, float]], dict[str, Any]]:
+        correction = self.controller.solar_correction
+        if correction.last_refresh is None or now - correction.last_refresh > MAX_AGE:
+            return [], {}
+        rows = [(start, kwh) for start, kwh in sorted(correction.sun_kwh.items()) if start + timedelta(hours=1) > now]
+        return rows, {"basis": correction.sun_basis}
+
+
 def _keep_demand_peak_sensor(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -625,7 +790,7 @@ class SiteDemandPeakEntity(_BuiltOnChangeSiteSensor):
 class ChargerProposedCurrentEntity(_BuiltOnChangeSiteSensor):
     """One associated charger's proposed current from the site controller.
 
-    Observation and comparison only; see `site/site_capacity_controller.py` for whether and when
+    Observation and comparison only; see `site/site_capacity_controller/` for whether and when
     a proposal is applied.
     """
 

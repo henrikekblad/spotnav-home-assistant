@@ -9,7 +9,7 @@
           "pair_deny": "Refuser"
         },
         "title": "Un téléphone veut se connecter",
-        "description": "Un appareil se présentant comme **{device}** demande à se connecter et affiche le code **{code}**. N'approuvez que si le même code est affiché sur son écran. Approuver lui donne accès aux bornes de cette instance ; le code sert uniquement à la comparaison."
+        "description": "Un appareil se présentant comme **{device}** demande à se connecter et affiche le code **{code}**. N'approuvez que si le même code est affiché sur son écran. Approuver lui donne accès aux bornes et aux maisons de cette instance ; le code sert uniquement à la comparaison."
       },
       "pair_approve": {
         "title": "Approuver"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "Que voulez-vous ajouter ?",
-        "description": "Une borne relie un point de charge physique à SpotNav. Un site est facultatif : il équilibre la charge de toutes les bornes d'un même raccordement électrique sous le fusible principal. Un prix de l'électricité donne aux autres automatisations les prix de SpotNav avec vos taxes.",
+        "description": "Votre maison : le compteur de la maison, une batterie domestique, le chauffage et l'équilibrage de charge sous le fusible principal, avec ou sans borne. Une borne relie un point de charge physique à SpotNav ; dans une maison, elle partage le fusible principal avec la maison. Un prix de l'électricité donne aux autres automatisations les prix de SpotNav avec vos taxes.",
         "data": {
           "entry_type": "Élément à ajouter"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Site",
-        "description": "Le site maintient le courant total de ses bornes sous le fusible principal. L'équilibrage de charge peut être activé et désactivé plus tard ; il fonctionne au mieux et n'est pas un dispositif de protection. Le calibre du fusible principal doit être saisi explicitement -- il n'est jamais déduit de la charge mesurée. {charger_hint}",
+        "title": "Votre maison",
+        "description": "Votre maison, c'est le fusible principal et le compteur du réseau. SpotNav en a besoin pour la carte de la maison, la batterie domestique, le chauffage, la recharge solaire et l'équilibrage de charge. L'équilibrage de charge peut être activé plus tard ; il fonctionne au mieux et n'est pas un dispositif de protection. Le calibre du fusible principal doit être saisi, jamais deviné d'après la charge mesurée. {charger_hint}",
         "data": {
           "name": "Nom du site",
           "main_fuse_a": "Calibre du fusible principal (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Entités de mesure",
-        "description": "Choisissez les capteurs du compteur réseau. Tout capteur est accepté ; son unité est vérifiée lorsque vous continuez (courant en A ou mA, puissance en W ou kW, tension en V, puissance réactive en var ou kvar, puissance apparente en VA ou kVA). Seuls les champs correspondant à la source de mesure choisie sont affichés. Le câblage des phases de chaque borne associée suit, une borne à la fois.{charger_hint}",
+        "description": "Choisissez les capteurs du compteur réseau. Tout capteur est accepté ; son unité est vérifiée lorsque vous continuez (courant en A ou mA, puissance en W ou kW, tension en V, puissance réactive en var ou kvar, puissance apparente en VA ou kVA). Seuls les champs correspondant à la source de mesure choisie sont affichés. Le câblage des phases de chaque borne associée suit, une borne à la fois. Pour un raccordement monophasé, renseignez seulement L1.{charger_hint}",
         "data": {
           "direct_L1": "Courant réseau L1",
           "direct_L2": "Courant réseau L2",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Prix de l'électricité",
-        "description": "SpotNav lit vos tarifs Agile pour {area} dans l'intégration Octopus Energy, qui s'installe via HACS : [Octopus Energy]({link}). Le tarif de votre compteur doit être Agile. Vous pouvez aussi le faire plus tard ; les réglages de la carte SpotNav vous le rappellent sous Prix de l'électricité."
+        "description": "SpotNav lit vos tarifs Octopus pour {area} dans l'intégration Octopus Energy, qui s'installe via HACS : [Octopus Energy]({link}). Tout tarif Octopus convient (Agile, Flux, Go, fixe) ; avec un compteur d'export, ses tarifs sont ce que rapporte un kWh vendu. Vous pouvez aussi le faire plus tard ; les réglages de la carte SpotNav vous le rappellent sous Prix de l'électricité."
       }
     },
     "abort": {
       "already_configured": "Cette borne ou ce site est déjà configuré.",
-      "pairing_approved": "Approuvé. Le téléphone a maintenant accès aux bornes de cette instance.",
+      "pairing_approved": "Approuvé. Le téléphone a maintenant accès aux bornes et aux maisons de cette instance.",
       "pairing_denied": "Refusé. Le téléphone en a été informé et rien n'a été transmis.",
       "pairing_request_expired": "Cette demande d'appairage a expiré. Recommencez sur le téléphone.",
       "no_supported_charger": "Aucune borne prise en charge n'a été trouvée. Configurez d'abord l'intégration propre à la borne, ou choisissez Manuel.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav ne connaît pas cette intégration. Choisissez plutôt Manuel.",
       "charger_not_controllable": "SpotNav ne peut pas démarrer ni arrêter cette borne. Elle peut seulement être lue.",
       "no_price_areas": "La liste des zones de prix n'a pas pu être lue. Réessayez dans une minute.",
-      "no_pending_entry": "Rien n'attendait d'être enregistré."
+      "no_pending_entry": "Rien n'attendait d'être enregistré.",
+      "unknown_price_area": "Cette zone de prix est inconnue. Choisissez-en une autre.",
+      "invalid_price_fees": "Les frais de l'entrée de prix ne sont pas valides."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "La marge de sécurité doit être inférieure au fusible principal, sinon il ne reste aucun courant pour les bornes.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Chaque phase doit avoir sa propre entité.",
       "fee_value_required": "Saisissez votre propre montant, ou choisissez la suggestion.",
       "fee_no_suggestion": "Cette zone n'a pas de suggestion pour cela : saisissez votre propre montant ou choisissez rien.",
-      "entsoe_key_rejected": "ENTSO-E n'a pas accepté cette clé. Vérifiez-la ou générez-en une nouvelle sur transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E n'a pas accepté cette clé. Vérifiez-la ou générez-en une nouvelle sur transparency.entsoe.eu.",
+      "dc_charger_three_phase": "Un chargeur DC n'est piloté qu'en triphasé : SpotNav lui écrit la puissance de trois phases, qui sur une seule phase tirerait trois fois le courant compté. Choisissez 3.",
+      "dc_charger_single_phase_site": "Le site est monophasé (L1 seulement), et un chargeur DC n'est piloté qu'en triphasé : il ne peut donc pas faire partie de ce site. Fermez cette fenêtre et enregistrez le site sans ce chargeur, ou avec les capteurs du compteur pour L2 et L3.",
+      "phases_incomplete": "Pour un raccordement monophasé, laissez L2 et L3 vides ; sinon, renseignez les trois phases."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Équilibrage de charge",
           "max_age_s": "Âge maximal des mesures (secondes)",
           "yield_stepping_enabled": "La voiture peut prendre la part de la batterie domestique",
-          "solar_priority": "Voiture ou batterie domestique d'abord",
           "battery_aggregate_power_entity": "Puissance de la batterie domestique (facultatif)",
           "solar_forecast_entries": "Prévision solaire (facultatif)",
+          "change_switch_load": "Suivant : charge commutée (chauffe-eau)",
           "change_measurement": "Suivant : modifier le compteur et les phases"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Réduit le courant des bornes quand la maison consomme beaucoup, pour que le fusible principal ne saute pas. Désactivé : SpotNav montre seulement ce qu'il ferait. Fonctionne au mieux et ne remplace pas le fusible.",
           "max_age_s": "SpotNav ne se fie pas à une mesure plus ancienne. Augmentez-le seulement si votre compteur se met vraiment à jour aussi rarement.",
           "yield_stepping_enabled": "Laisse la voiture prendre plus que la part du fusible principal pendant qu'une batterie domestique dont on a vu qu'elle cède arrête de charger, jamais au-delà de 1,15 fois le fusible principal. À activer si une batterie domestique maintient le réseau au fusible.",
-          "solar_priority": "Qui passe en premier quand la voiture et la batterie domestique veulent la même énergie.\n\n• Voiture d'abord: La voiture reçoit le surplus solaire avant la batterie. Quand la batterie charge depuis le réseau, elle cède la place à la voiture au disjoncteur principal (avec « La voiture peut prendre la part de la batterie domestique » activé). L'objectif de puissance ne compte que l'énergie du réseau.\n• Batterie d'abord: La batterie reçoit le surplus solaire en premier, et la voiture charge avec le reste. Au disjoncteur principal, la voiture recule devant la batterie. L'objectif de puissance compte aussi la décharge de la batterie comme importation, pour que la batterie ne paie pas la voiture.",
           "battery_aggregate_power_entity": "Le capteur de puissance de la batterie domestique, positif quand elle charge. La charge solaire et la part de la batterie domestique ci-dessus s'en servent pour voir quand la batterie charge.",
           "solar_forecast_entries": "Où la stratégie hybride prend sa prévision solaire. Vide : l'hybride charge seulement aux heures les moins chères.",
+          "change_switch_load": "Un chauffe-eau ou une autre charge sur un interrupteur, qui fonctionne aux heures les moins chères. Dans cette version, SpotNav montre seulement quand il la commuterait ; il ne le fait jamais.",
           "change_measurement": "Laissez désactivé pour enregistrer seulement cette page."
+        }
+      },
+      "site_switch_load": {
+        "title": "Charge commutée",
+        "description": "Une charge sur un interrupteur, par exemple un chauffe-eau, qui fonctionne aux heures les moins chères dans la limite du fusible principal et de l'objectif de puissance. SpotNav montre seulement quand il l'allumerait ou l'éteindrait (dans le diagnostic du site) ; dans cette version, il ne la commute jamais. Laissez l'interrupteur vide pour retirer la charge.",
+        "data": {
+          "switch_entity": "Interrupteur",
+          "rated_kw": "Puissance nominale",
+          "runtime_h": "Durée de fonctionnement sur toute période de 28 heures",
+          "temperature_entity": "Capteur de température (facultatif)",
+          "floor_c": "Température minimale (facultatif)"
+        },
+        "data_description": {
+          "switch_entity": "L'interrupteur qui allume et éteint la charge. Vide : aucune charge.",
+          "rated_kw": "Ce que la charge consomme quand elle est allumée, selon sa plaque signalétique.",
+          "runtime_h": "Combien de temps elle doit fonctionner sur chaque période de 28 heures. SpotNav choisit pour cela les heures les moins chères, si bien qu'un cycle peut glisser de quelques heures plus tard d'un jour à l'autre quand les prix le font.",
+          "temperature_entity": "Par exemple la température du ballon du chauffe-eau. Avec une température minimale, la charge fonctionne quel que soit le prix quand il fait plus froid.",
+          "floor_c": "En dessous, la charge fonctionne tout de suite, jusqu'à 2 °C de plus. Nécessite le capteur de température."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Entités de mesure",
-        "description": "{reason}Choisissez les capteurs du compteur réseau. Tout capteur est accepté ; son unité est vérifiée lorsque vous continuez (courant en A ou mA, puissance en W ou kW, tension en V, puissance réactive en var ou kvar, puissance apparente en VA ou kVA). Seuls les champs correspondant à la source de mesure choisie sont affichés. Le câblage des phases de chaque borne associée suit, une borne à la fois.",
+        "description": "{reason}Choisissez les capteurs du compteur réseau. Tout capteur est accepté ; son unité est vérifiée lorsque vous continuez (courant en A ou mA, puissance en W ou kW, tension en V, puissance réactive en var ou kvar, puissance apparente en VA ou kVA). Seuls les champs correspondant à la source de mesure choisie sont affichés. Le câblage des phases de chaque borne associée suit, une borne à la fois. Pour un raccordement monophasé, renseignez seulement L1.",
         "data": {
           "direct_L1": "Courant réseau L1",
           "direct_L2": "Courant réseau L2",
@@ -471,12 +494,16 @@
         "title": "Taxes et TVA",
         "description": "Zone de prix {area}. Ses suggestions : TVA {vat_suggestion}, taxe sur l'électricité {tax_suggestion}, frais de réseau {transfer_suggestion}. Pour chacune, utilisez la suggestion, votre propre montant ou rien. Un ✓ signifie que le prix publié l'inclut déjà et que rien n'est ajouté.",
         "data": {
+          "price_sensor": "Capteur de prix (facultatif)",
           "vat_mode": "TVA",
           "vat_value": "TVA, mon propre montant",
           "tax_mode": "Taxe sur l'électricité",
           "tax_value": "Taxe sur l'électricité, mon propre montant",
           "transfer_mode": "Frais de réseau",
           "transfer_value": "Frais de réseau, mon propre montant"
+        },
+        "data_description": {
+          "price_sensor": "Un capteur dont les attributs listent les prix à venir de cette zone, venant d'une intégration que SpotNav ne lit pas directement (Frank Energie, Nord Pool de HACS, EPEX Spot, …). Il passe avant toutes les autres sources de cette zone. Si son prix inclut déjà la TVA et les taxes, désactivez les frais de la zone ci-dessous. Laissez vide pour la source habituelle de la zone."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Chaque phase doit avoir sa propre entité.",
       "fee_value_required": "Saisissez votre propre montant, ou choisissez la suggestion.",
       "fee_no_suggestion": "Cette zone n'a pas de suggestion pour cela : saisissez votre propre montant ou choisissez rien.",
-      "entsoe_key_rejected": "ENTSO-E n'a pas accepté cette clé. Vérifiez-la ou générez-en une nouvelle sur transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E n'a pas accepté cette clé. Vérifiez-la ou générez-en une nouvelle sur transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav ne peut pas lire de prix dans ce capteur. Ses attributs doivent contenir une liste d'heures et de prix (ou des listes pour aujourd'hui et demain) avec tous les prix d'aujourd'hui, et son unité doit être la devise de la zone par kWh ou MWh. Les capteurs de SpotNav ne peuvent pas être utilisés.",
+      "switch_load_incomplete": "Indiquez la puissance nominale et la durée de fonctionnement de la charge.",
+      "switch_load_floor_pair": "Le capteur de température et la température minimale vont ensemble : indiquez les deux ou aucun.",
+      "dc_charger_three_phase": "Un chargeur DC n'est piloté qu'en triphasé : SpotNav lui écrit la puissance de trois phases, qui sur une seule phase tirerait trois fois le courant compté. Choisissez 3.",
+      "dc_charger_single_phase_site": "Le site est monophasé (L1 seulement), et un chargeur DC n'est piloté qu'en triphasé : il ne peut donc pas faire partie de ce site. Fermez cette fenêtre et enregistrez le site sans ce chargeur, ou avec les capteurs du compteur pour L2 et L3.",
+      "phases_incomplete": "Pour un raccordement monophasé, laissez L2 et L3 vides ; sinon, renseignez les trois phases."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "Une borne",
-        "site": "Un site (équilibrage de charge)",
+        "site": "Votre maison (maison, batterie, chauffage, équilibrage de charge)",
         "resolve_vehicle": "Identifier un véhicule détecté",
         "price": "Un prix de l'électricité"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Courant réseau direct par phase (recommandé)",
         "derived_phase_current": "Déduit de la puissance et de la tension (plus exact avec le courant, la puissance apparente ou réactive du compteur ; sinon le courant est estimé)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Voiture d'abord",
-        "battery_first": "Batterie d'abord"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Surplus solaire"
+      },
+      "expected_solar_surplus": {
+        "name": "Surplus solaire attendu"
+      },
+      "house_load_forecast": {
+        "name": "Prévision de la consommation de la maison"
+      },
+      "solar_forecast": {
+        "name": "Prévision solaire"
       },
       "charger_proposed_current": {
         "name": "Courant proposé – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Échéance de départ"
+      },
+      "heat_away": {
+        "name": "Chauffage absent"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Deux bornes SpotNav sont la même borne",
       "description": "**{charger}** et **{other}** sont la même borne physique : elles partagent un appareil, un courant mesuré, un connecteur OCPP ou un appareil Easee. Deux bornes SpotNav sur une même borne lui envoient des ordres contradictoires. Supprimez l'une d'elles : Paramètres → Appareils et services → SpotNav → menu de l'entrée → Supprimer. SpotNav n'en supprime jamais une à votre place."
     },
-    "site_without_chargers": {
-      "title": "Ajouter une borne au site",
-      "description": "Le site **{site}** n'a pas encore de borne. Ajoutez une borne : Paramètres → Appareils et services → SpotNav → Ajouter une entrée → Borne ; elle proposera de rejoindre ce site."
-    },
     "core_decision_failed": {
       "title": "Les décisions de charge d'une borne ont échoué",
       "description": "SpotNav n'a pas pu prendre sa décision de charge pour **{charger}** plusieurs fois au cours de la dernière journée ; à ces moments, il n'a donc rien démarré ni arrêté automatiquement et a décidé à nouveau la fois suivante. Ce que vous démarrez ou arrêtez vous-même fonctionne toujours, et l'équilibrage de charge protège toujours le fusible. Pour aider à corriger le problème : téléchargez les infos de débogage (l'engrenage sur la carte SpotNav → Télécharger les infos de débogage) et joignez-les à un ticket sur GitHub. Ce message disparaît après une journée sans échec."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "Pas de prix de l'électricité pour {area}",
       "description": "**{price}** n'a pas de prix : aucune source n'est configurée pour {area}. Ouvrez les réglages de la carte SpotNav, Prix de l'électricité : ils indiquent quoi ajouter (l'intégration Nord Pool de Home Assistant, votre propre clé ENTSO-E, l'intégration PVPC, Octopus Energy ou Zonneplan). Ce message disparaît de lui-même dès que les prix sont de retour."
+    },
+    "price_supplier_missing": {
+      "title": "Pas de prix de l'électricité pour {area}",
+      "description": "**{price}** n'a pas de prix : ils viennent de l'intégration {integration} de Home Assistant. Ajoutez-la dans Paramètres → Appareils et services ou, si vous l'avez déjà, ouvrez-la et vérifiez qu'elle fonctionne. Ce message disparaît de lui-même dès que les prix sont de retour."
+    },
+    "hardware_test_out_of_service": {
+      "title": "Une borne OCPP est toujours indisponible après le test matériel",
+      "description": "SpotNav a rendu **{switches}** indisponible pour le test matériel et n'a pas pu la rendre de nouveau disponible. Activez vous-même cet interrupteur Availability (Paramètres → Appareils et services → OCPP). D'ici là, la borne ne charge pas. Ce message disparaît dès qu'il est activé."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Remettez les réglages de la batterie domestique pour {site}",
+      "description": "SpotNav pour **{site}** a été désactivé avant d'avoir pu remettre les réglages propres de la batterie domestique, et rien ne peut les écrire tant qu'il est désactivé. Réglez vous-même ces valeurs dans Home Assistant : {values}. Ce message disparaît dès que SpotNav pour le site est réactivé et les a remis."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} est configuré en monophasé, mais une borne consomme sur plusieurs phases",
+      "description": "**{site}** est configuré en monophasé (L1 seulement), mais **{charger}** est mesurée en train de consommer sur plus d'une phase. La maison a donc des phases que SpotNav ne surveille pas, et SpotNav a cessé de réguler ce site : ses bornes sont maintenues à leur courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Si la maison a trois phases : ouvrez les réglages du site dans la carte SpotNav et ajoutez les capteurs du compteur pour L2 et L3. Si elle n'a vraiment qu'une phase : le courant mesuré de la borne est faux sur L2 et L3, corrigez-le dans le câblage de la borne, dans les réglages du site. Ce message disparaît de lui-même une fois que c'est fait."
+    },
+    "charger_current_unread": {
+      "title": "Le courant de {charger} ne peut pas être lu",
+      "description": "SpotNav ne peut pas lire ce que **{charger}** consomme : son capteur de courant ne donne aucune valeur utilisable ({sensor}). L'équilibrage de charge ne peut pas réguler la borne pendant ce temps. Si le fusible principal est surchargé, la borne est abaissée à son courant le plus bas, puis mise en pause si cela ne suffit pas. Elle reste ensuite à son courant le plus bas ou en pause, et une charge en pause reprend dès qu'il y a de la place pour tout le courant qu'elle demande. Vérifiez que l'intégration du capteur fonctionne, ou choisissez un autre capteur pour le courant de la borne dans les réglages du site, dans la carte SpotNav. Ce message disparaît de lui-même dès que le capteur lit de nouveau, et au plus tard quand la voiture est débranchée."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Définissez d'abord les heures de forte charge : sur l'appareil du prix de l'électricité (Début et Fin des heures de forte charge, parmi ses entités masquées) ou dans la carte."
+    },
+    "export_site_unknown": {
+      "message": "Aucun site SpotNav chargé n'a cet identifiant."
+    },
+    "export_no_site": {
+      "message": "Il n'y a aucun site SpotNav chargé à exporter."
+    },
+    "export_site_required": {
+      "message": "Il y a plus d'un site : indiquez celui à exporter."
+    },
+    "export_date_future": {
+      "message": "Cette journée n'a pas encore commencé."
+    },
+    "export_write_failed": {
+      "message": "Les données de la journée n'ont pas pu être écrites dans {path}."
+    },
+    "battery_control_refused": {
+      "message": "Le pilotage de la batterie a refusé : {reason}."
+    },
+    "year_review_no_year": {
+      "message": "Il n'y a pas encore de bilan de {year} : l'année n'a encore aucun jour derrière elle."
+    },
+    "year_review_not_loaded": {
+      "message": "Le site SpotNav n'est pas chargé, son bilan de l'année ne peut donc pas être affiché. Rechargez le site et réessayez."
+    },
+    "year_review_failed": {
+      "message": "Le bilan de {year} n'a pas pu être calculé. Le journal dit pourquoi ; le bilan précédent est conservé."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "Fin",
           "description": "Où s'arrêter (par défaut : la fin de demain quand ses prix sont publiés, sinon la fin d'aujourd'hui)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Exporter les données d'une journée",
+      "description": "Écrit une journée d'un site, telle que SpotNav l'a décidée et mesurée, dans un fichier JSON du dossier de configuration (spotnav_archive) : les prévisions avec leurs résultats, les prix, les quarts d'heure et le bilan du plan de batterie, les heures de la maison, les réglages et les journaux en mode fantôme. Répond avec le chemin du fichier et les nombres.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "Le site à exporter. À omettre lorsqu'il n'y en a qu'un."
+        },
+        "date": {
+          "name": "Date",
+          "description": "La journée locale à exporter (par défaut : hier)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Tester le pilotage de la batterie (propriétaire)",
+      "description": "Uniquement pour les tests du propriétaire sur place : exécuter une action par le pilotage de batterie de SpotNav, avec toutes les règles de sécurité, pendant quelques minutes, puis rendre la batterie. Refusé tant que le site est en mode ombre seul, sauf si Forcer le test est activé. Administrateurs uniquement.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "Le site. À omettre s'il n'y en a qu'un."
+        },
+        "action": {
+          "name": "Action",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export ou stop pour arrêter un test en cours."
+        },
+        "power": {
+          "name": "Puissance",
+          "description": "kW pour grid_charge et export_discharge (2 par défaut)."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Durée de l'action avant que la batterie soit rendue (15 par défaut, 120 au plus)."
+        },
+        "force_test": {
+          "name": "Forcer le test",
+          "description": "Exécuter même en mode ombre seul (tests sur place)."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Réglages du pilotage de la batterie (propriétaire)",
+      "description": "Pour les tests du propriétaire sur place, en attendant l'interrupteur dans la carte : écrire les réglages de pilotage de la batterie du site. Désactiver le pilotage rend d'abord la batterie. Administrateurs uniquement.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "Le site. À omettre s'il n'y en a qu'un."
+        },
+        "battery_control_enabled": {
+          "name": "Pilotage activé",
+          "description": "Laisser SpotNav piloter la batterie une fois la vérification réussie."
+        },
+        "battery_control_shadow_only": {
+          "name": "Ombre seulement",
+          "description": "Ne rien écrire, seulement journaliser ce qui serait fait (activé par défaut)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "Reprise du mode IA lue",
+          "description": "La personne a lu que SpotNav reprend l'installation depuis le mode IA de Sigenergy."
+        },
+        "battery_mode": {
+          "name": "Mode de la batterie",
+          "description": "À quoi sert la batterie. Équilibré ne vend au réseau que quand c’est très rentable, Profit maximal dès que c’est rentable."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "La limite d'import agit",
+          "description": "Le test sur place a montré que la limite d'import de l'installation agit sous Remote EMS."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Arrêt de Home Assistant accepté",
+          "description": "La personne accepte qu'un fusible puisse sauter si Home Assistant s'arrête ou perd le contact avec la batterie ou le compteur électrique pendant une charge réseau de la batterie domestique ; la charge est alors limitée à ce que le fusible permet avec une maison vide."
+        },
+        "export_curtail_enabled": {
+          "name": "Pas d'injection à prix négatifs",
+          "description": "Met à zéro la limite d'injection de l'installation tant qu'un kWh vendu rapporte moins que rien, puis la rétablit. Pour une installation avec ou sans batterie ; l'interrupteur du pilotage de la batterie ne l'active pas."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Afficher le bilan de l'année",
+      "description": "Calculer maintenant « L'année avec SpotNav » d'un site et la proposer dans les cartes de la maison et du chargeur pendant sept jours, quelle que soit la date : le bandeau et la ligne sous Paramètres, Assistance. Répond avec les chiffres du bilan, pour qu'une nouvelle installation les voie ici. Administrateurs uniquement.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "Le site. À omettre lorsqu'il n'y en a qu'un."
+        },
+        "year": {
+          "name": "Année",
+          "description": "L'année du bilan (par défaut : cette année en décembre, l'année précédente en janvier, sinon l'année jusqu'ici)."
+        },
+        "reset": {
+          "name": "Afficher à nouveau le bandeau",
+          "description": "Afficher à nouveau le bandeau à tous ceux qui l'ont ouvert ou fermé (activé par défaut)."
         }
       }
     }

@@ -1,15 +1,15 @@
 {
   "domain": "spotnav",
   "name": "SpotNav",
-  "after_dependencies": ["ai_task", "camera", "media_source", "nordpool", "ocpp", "pvpc_hourly_pricing", "recorder"],
+  "after_dependencies": ["ai_task", "camera", "energy", "media_source", "nordpool", "ocpp", "pvpc_hourly_pricing", "recorder"],
   "categories": ["energy.ev_charging"],
   "codeowners": ["@henrikekblad"],
   "config_flow": true,
   "dependencies": ["webhook", "websocket_api", "repairs", "http", "frontend"],
-  "documentation": "https://github.com/henrikekblad/spotnav-home-assistant",
+  "documentation": "https://spotnav.sensnology.se/docs/home-assistant/",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/henrikekblad/spotnav-home-assistant/issues",
   "requirements": [],
-  "version": "2.5.10"
+  "version": "3.0.0"
 }

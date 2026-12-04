@@ -7,6 +7,7 @@ entry starts is stopped by `entry.async_on_unload` where it is started; live obj
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from functools import partial
@@ -16,13 +17,24 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .api.dashboard import async_setup_dashboard_api
+from .api.house import async_car_kwh_by_hour
+from .entry_migration import async_migrate_entry  # noqa: F401 - Home Assistant's hook, found by name
 from .api.blueprints import async_setup_blueprints_api
+from .api.site_view import async_setup_site_view_api
+from .api.notification_phones import async_setup_notification_phones_api
+from .api.phones import async_setup_phones_api
+from .api.make_home import async_setup_make_home_api
+from .api.beta import async_setup_beta_api
 from .api.debug import async_setup_debug_api
+from .beta import Beta
+from .hardware_test import HardwareTest
+from .site.charger_test_hold import ChargerTestHold
 from .blueprint_install import async_install_blueprints
 from .api.entity_config import async_setup_entity_config_api
 from .api.camera import async_setup_camera_api
@@ -30,7 +42,19 @@ from .api.charge_limit import async_setup_charge_limit_api
 from .api.identification import async_setup_identification_api
 from .api.manual_action import async_setup_manual_action_api
 from .api.import_target import async_setup_import_target_api
+from .api.detected import async_setup_detected_api
+from .api.heat import async_setup_heat_api, forget_cached_heat
+from .api.pool_spa import async_setup_pool_spa_api
+from .api.heat_history import async_setup_heat_history_api, forget_cached_heat_history
+from .api.house import async_setup_house_api, forget_cached_flow
+from .api.plan import async_setup_plan_api
+from .api.house_now import async_setup_house_now_api
+from .api.house_history import async_setup_house_history_api, forget_cached_history
+from .api.year_review import async_setup_year_review_api
+from .api.saving import forget_cached_savings
+from .api.house_loads import async_setup_house_loads_api, forget_cached_loads
 from .api.power_month import async_setup_power_month_api
+from .api.strings import async_setup_strings_api
 from .api.target_suggestion import async_setup_target_suggestion_api
 from .api.own_mode import async_setup_own_mode_api
 from .api.plan_preview import async_setup_plan_preview_api
@@ -43,13 +67,16 @@ from .api.settings import async_setup_settings_api
 from .api.entsoe_key import async_setup_entsoe_key_api
 from .api.grid_tariff import async_setup_grid_tariff_api
 from .api.price_source import async_setup_price_source_api
+from .api.site_price import async_setup_site_price_api
 from .api.site_settings import async_setup_site_settings_api
 from .api.webhook import async_register_charger_webhook
+from .api.site_entry_webhook import async_drop_site_webhook, async_ensure_site_webhook, async_register_site_webhooks
 from .card_asset import async_setup_card_asset
 from .const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_CORE_OWNERSHIP,
     CONF_ENTRY_TYPE,
+    CONF_PRICE_AREA,
     DOMAIN,
     ENTRY_TYPE_CHARGER,
     ENTRY_TYPE_PRICE,
@@ -59,20 +86,31 @@ from .const import (
     PRICE_PLATFORMS,
     SITE_PLATFORMS,
 )
+from .execution.connector_currents import async_move_to_own_connector
 from .energy_register import async_store_detected_register, async_watch_for_register, charger_power_counted
 from .entity_renames import async_setup_entity_renames
+from .day_export import remove_archive
 from .debug_day import ChargerDay
 from .log_buffer import attach_log_buffer
-from .execution.charger_handback import async_hand_back_charger
+from .execution.charger_handback import async_forget_handed_back, async_hand_back_charger
 from .execution.auto_execution import AutoExecutor, pause_blocks_execution
-from .execution.controller import ChargingController
+from .execution.controller import async_remove_controller_store, ChargingController
+from .execution.promises_runtime import ChargerPromises, read_facts
 from .execution.min_soc_floor import FloorInputs, MinSocFloor
 from .execution.solar_execution import (
     async_rebind_solar_execution,
     async_setup_solar_execution,
+    async_unbind_solar_execution,
     solar_execution_state,
 )
-from .execution.target_stop import resolve_charger_soc_reading, resolve_soc_reading, SOC_FRESH_MAX_AGE_S, SocReading
+from .execution.target_stop import (
+    charger_soc_live,
+    choose_soc_reading,
+    resolve_charger_soc_reading,
+    resolve_soc_reading,
+    SOC_FRESH_MAX_AGE_S,
+    SocReading,
+)
 from .planning.auto_controller import (
     async_remove_auto_state,
     AutoPlannerController,
@@ -106,10 +144,12 @@ from .runtime import (
 )
 from .services import async_register_services
 from .notifications.notifier import ChargerNotifier
+from .notifications.phone_store import async_setup_phones
 from .notifications.push import ChargerPush
 from .execution.ownership_coverage import OwnershipCoverage
 from .vehicles.camera_identification import CameraIdentification
 from .vehicles.camera_pictures import ReferenceStore
+from .vehicles.guest import is_guest
 from .vehicles.identification import VehicleIdentifier
 from .vehicles.vehicle_target import async_adopt as async_adopt_vehicle_target, async_setup_vehicle_targets
 from .sessions.inputs import current_fiscal, price_book_for, session_facts, soc_percent_now
@@ -119,12 +159,35 @@ from .sessions.store import SessionStore
 from .site.site_join import (
     async_apply_site_join,
     async_leave_sites,
+    async_reload_sites_of,
     backfill_profile_measured_sources,
+    balanced_members,
     prune_missing_members,
 )
-from .site.site_capacity_controller import async_release_held_charges, SiteCapacityController
+from .battery.control import BatteryControl
+from .battery.runtime import BatteryShadow
+from .loads.runtime import SwitchLoadShadow
+from .site.solar_correction_shadow import SiteSolarCorrection
+from .site.solar_shadow import SiteSolarShadow
+from .pool.runtime import PoolSpaShadow
+from .notifications.safety_notice import SafetyNotice
+from .pool.control import PoolSpaControl
+from .heat.control import HeatControl
+from .heat.runtime import HeatShadow
+from .site.site_capacity_controller.phases import async_delete_phase_conflict_issue
+from .site.site_capacity_controller import (
+    async_release_held_charges,
+    async_wait_for_shutdown,
+    SiteCapacityController,
+)
+from .site.decision_recorder import DecisionRecorder
 from .site.site_history import charger_alone_values, SiteHistory
+from .site.sun_review import SiteSunReview
+from .year_review.runtime import SiteYearReview
+from .site.phase_peaks import SitePhasePeaks
 from .site.demand_tracker import SiteDemand
+from .site.house_forecast import SiteHouseForecast
+from .site.holidays import HolidaySource
 from .texts import async_load as async_load_texts
 from .vehicles.discovery_decisions import async_setup_decisions
 from .vehicles.soc_estimate import SocReader
@@ -139,6 +202,15 @@ from .vehicles.vehicle_properties import consumption_kwh_per_10km, stored_capaci
 
 
 _LOGGER = logging.getLogger(__name__)
+#: By when (s after Home Assistant's stop began) every site's hand-back (hardware test, home battery, heat path) is
+#: done; the sites hand back side by side, and what is not handed back by then is at the next start.
+SITE_STOP_HAND_BACK_S = 45.0
+#: The longest Home Assistant's stop waits for all the sites' shutdowns (hand-back and saves) together (s): well
+#: inside Home Assistant's 100 s stop stage, leaving room for the stores flushed after them.
+SITE_STOP_TOTAL_S = 60.0
+#: The longest a site's setup waits for the copy before it (a reload, a retried setup) to finish its hand-back (s);
+#: longer than any hand-back's own bounds. Past it the setup is retried later.
+SITE_SHUTDOWN_WAIT_S = 180.0
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -150,7 +222,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     data = domain_data(hass)
     # SpotNav's own words (`i18n/<lang>.json`), read once off the event loop.
     await async_load_texts(hass)
-    # Keep SpotNav's own recent log records for the debug bundle; changes no log level.
+    # Keep SpotNav's own recent log records for the debug bundle. The SpotNav logger reports INFO at least whatever
+    # level it is set to, and hands records to Home Assistant's log only at the level the person set (`log_buffer.py`).
     data.log_buffer = attach_log_buffer()
     # Its warnings of the last 24 hours are kept across restarts (`log_buffer.py`).
     await data.log_buffer.async_attach_store(hass)
@@ -166,9 +239,17 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     repository = await async_setup_price_repository(hass)
     await async_setup_price_refresh(hass, repository)
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, partial(_async_stop, hass))
+    # The beta tester mode (off by default): its state and, while on, the nightly report's timer.
+    data.beta = Beta(hass)
+    await data.beta.async_load()
+    # The public holidays the grid fee's and the demand charge's windows leave out (no setting).
+    data.holidays = HolidaySource(hass)
+    data.holidays.async_start()
     await async_setup_auto_settings(hass)
     # The price entries' marker, duplicates and revision ledger, before any entry answers a settings record.
     await async_setup_price_store(hass)
+    # The installation's phones, migrated once from the chargers' and the heat card's choices, before any entry sends.
+    await async_setup_phones(hass)
     # A car's target is the car's at every charger (`vehicles/vehicle_target.py`).
     async_setup_vehicle_targets(hass)
     # The charge sessions' record, loaded before any charger entry starts recording into it.
@@ -186,6 +267,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_setup_site_settings_api(hass)
     async_setup_price_source_api(hass)
     async_setup_grid_tariff_api(hass)
+    async_setup_site_price_api(hass)
     async_setup_entsoe_key_api(hass)
     async_setup_setup_api(hass)
     async_setup_entity_config_api(hass)
@@ -194,13 +276,30 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_setup_own_mode_api(hass)
     async_setup_import_target_api(hass)
     async_setup_power_month_api(hass)
+    async_setup_strings_api(hass)
+    async_setup_house_api(hass)
+    async_setup_plan_api(hass)
+    async_setup_house_now_api(hass)
+    async_setup_heat_api(hass)
+    async_setup_pool_spa_api(hass)
+    async_setup_house_history_api(hass)
+    async_setup_year_review_api(hass)
+    async_setup_house_loads_api(hass)
+    async_setup_heat_history_api(hass)
+    async_setup_detected_api(hass)
     async_setup_target_suggestion_api(hass)
     async_setup_camera_api(hass)
     async_setup_debug_api(hass)
+    async_setup_beta_api(hass)
     async_setup_blueprints_api(hass)
+    async_setup_site_view_api(hass)
+    async_setup_phones_api(hass)
+    async_setup_notification_phones_api(hass)
+    async_setup_make_home_api(hass)
     # Static route for the bundled card asset, versioned by the manifest.
     await async_setup_card_asset(hass)
     async_register_pairing(hass)
+    async_register_site_webhooks(hass)
     # SpotNav's automation blueprints, copied to blueprints/automation/spotnav/ when they differ and were not edited
     # (`blueprint_install.py`).
     hass.async_create_background_task(async_install_blueprints(hass), "spotnav blueprints")
@@ -227,16 +326,45 @@ async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
     Settings and installed plans are left alone; stopping Home Assistant is not an instruction to
     stop charging. A site's controller is shut down as its unload would (no entry is unloaded): its timers and
     listeners end, and no apply pass of it reaches a charger while Home Assistant stops.
+
+    The chargers' sessions are saved first, then every site shuts down at once: each hands back its hardware test,
+    home battery and heat path by `SITE_STOP_HAND_BACK_S`, then saves, all of them within `SITE_STOP_TOTAL_S` (what
+    is not handed back stays stored and is handed back at the next start, and is logged), so a slow plant neither
+    costs the sessions nor holds Home Assistant's stop.
     """
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        site = site_data(hass, entry.entry_id)
-        if site is not None:
-            await site.controller.async_shutdown()
     loaded = [
         data
         for entry in hass.config_entries.async_entries(DOMAIN)
         if (data := charger_data(hass, entry.entry_id)) is not None
     ]
+    for data in loaded:
+        try:
+            await data.controller.async_flush_session()
+        except Exception:  # noqa: BLE001 - saved again below; the battery's hand-back must still run
+            _LOGGER.warning("SpotNav: saving a charge session at stop failed", exc_info=True)
+    if (sessions := getattr(domain_data(hass), "session_store", None)) is not None:
+        # Saved before the sites too: their shutdown may use up the stop's time.
+        try:
+            await sessions.async_flush()
+        except Exception:  # noqa: BLE001 - flushed again at the end
+            _LOGGER.warning("SpotNav: saving the sessions at stop failed", exc_info=True)
+    sites = [
+        site for entry in hass.config_entries.async_entries(DOMAIN) if (site := site_data(hass, entry.entry_id)) is not None
+    ]
+    deadline = asyncio.get_running_loop().time() + SITE_STOP_HAND_BACK_S
+    try:
+        async with asyncio.timeout(SITE_STOP_TOTAL_S):
+            results = await asyncio.gather(
+                *(site.controller.async_shutdown(deadline) for site in sites), return_exceptions=True
+            )
+        for site, result in zip(sites, results, strict=True):
+            if isinstance(result, BaseException):
+                _LOGGER.warning("SpotNav site %s: the shutdown at stop failed", site.controller.entry_id, exc_info=result)
+    except TimeoutError:
+        _LOGGER.warning(
+            "SpotNav: the sites' shutdown did not finish within %ss of the stop; what they still hold is handed back at"
+            " the next start", SITE_STOP_TOTAL_S,
+        )
     for data in loaded:
         if data.executor is not None:
             await data.executor.async_shutdown()
@@ -261,8 +389,12 @@ async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
         await fx_rates.async_stop()
     if (buffer := getattr(domain_data(hass), "log_buffer", None)) is not None:
         await buffer.async_flush()
+    if (beta := getattr(domain_data(hass), "beta", None)) is not None:
+        await beta.async_stop()
+    if (holidays := getattr(domain_data(hass), "holidays", None)) is not None:
+        holidays.async_stop()
     if (sessions := getattr(domain_data(hass), "session_store", None)) is not None:
-        # Both session stores current at a clean stop: an older version, installed again, reads only the big one.
+        # Both session stores current at a clean stop.
         await sessions.async_flush()
 
 
@@ -308,17 +440,20 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         car yields a reading with no usable value, not "no vehicle".
         """
         charger_reading = resolve_charger_soc_reading(hass, controller.charge_control)
-        if charger_reading is not None and charger_reading.soc_percent is not None:
+        live = charger_soc_live(hass, dict(entry.data))
+        if live is None and charger_reading is not None and charger_reading.soc_percent is not None:
             return charger_reading
-        return resolve_soc_reading(
-            hass,
-            vehicle_id=vehicle_id,
-            entity_id=vehicle_soc_entity_id(hass, vehicle_id),
+        return choose_soc_reading(
+            charger_reading,
+            resolve_soc_reading(hass, vehicle_id=vehicle_id, entity_id=vehicle_soc_entity_id(hass, vehicle_id)),
+            charger_live=live,
         )
 
     # A detected charger stored without its lifetime register gets the one detection finds now, before
     # the controller reads its config (`energy_register.py`).
     async_store_detected_register(hass, entry)
+    # A charger on a charge point with several connectors reads its own connector's currents (`connector_currents.py`).
+    async_move_to_own_connector(hass, entry)
     # With no register at all, a detected charger whose integration has none counts the energy from its own power.
     charger_power = charger_power_counted(hass, dict(entry.data))
     def _learned_kwh_per_percent(vehicle_id: str | None, capacity: float | None) -> float | None:
@@ -419,10 +554,13 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
     _async_start_session_recorder(hass, entry, data, controller)
     # Still no register: take the charger's own as soon as its integration registers or reports one.
     async_watch_for_register(hass, entry, controller)
+    await _async_start_promises(hass, entry, data)
     await _async_start_notifier(hass, entry, data, controller)
     await _async_start_identifier(hass, entry, data, controller)
     # A charger the flow was asked to add to the site joins it now that its entry id exists.
     await async_apply_site_join(hass, entry)
+    # Enabled again: a site that left it alone while it was disabled takes it on again.
+    async_reload_sites_of(hass, entry.entry_id, governed=False)
     # After the join, so the site's wiring and fuse are known to the defaults.
     await async_seed_first_run(hass, entry, controller, data.preview)
     # No electricity price yet: the first one, from Home Assistant's location (`pricing/price_setup.py`).
@@ -528,6 +666,13 @@ async def _async_start_notifier(
     await notifier.async_load()
     entry.async_on_unload(notifier.async_shutdown)
     notifier.async_start(data.preview)
+
+
+async def _async_start_promises(hass: HomeAssistant, entry: ChargerConfigEntry, data: ChargerData) -> None:
+    """What must not happen at the charger, counted for the diagnostics (`execution/promises_runtime.py`)."""
+    promises = data.promises = ChargerPromises(hass, entry.entry_id, lambda now: read_facts(data, now))
+    entry.async_on_unload(promises.async_shutdown)
+    await promises.async_start()
 
 
 async def _async_start_debug_day(
@@ -654,6 +799,13 @@ async def _async_setup_auto_preview(
 
         return fresh
 
+    async def _reading_wake(vehicle_id: str, occasion: str) -> None:
+        # A plan's window the car drew nothing in, on a level read before it (`planning/no_draw_wake.py`): hear of
+        # the next reading, ask the car's integration to read it again, and wake the car once for this plug-in when
+        # its wake is turned on and the re-read brings nothing fresh (`vehicle_wake`).
+        data.soc_reader.notify_next_reading()
+        await async_ask_vehicle_update(hass, vehicle_id, wake_occasion=occasion, fresh=_fresh(vehicle_id))
+
     def _consumption(vehicle_id: str) -> float | None:
         return consumption_kwh_per_10km(
             hass, resolve_target_vehicle(hass, vehicle_id or None, charger_vehicle_ids(hass, entry_id))[0]
@@ -679,18 +831,40 @@ async def _async_setup_auto_preview(
         consumption_reader=_consumption,
         observation=observation,
         vehicle_update=_vehicle_update,
+        reading_wake=_reading_wake,
         learned=learned,
         learned_energy=learned_energy,
     )
     entry.async_on_unload(preview.async_shutdown)
+
+    # Before the first plan: it arms what listens to the car (`_async_arm_target_listener`).
+    def _planned_car() -> str | None:
+        # The car Auto plans for: none for a guest's (`resolve_target_vehicle`).
+        return resolve_target_vehicle(
+            hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
+        )[0]
+
+    data.controller.set_planned_car(_planned_car)
+    entry.async_on_unload(lambda: data.controller.set_planned_car(None))
     await preview.async_start()
 
     def _soc_moved() -> None:
         # New session or real progress, or the car's battery size or limit became known or changed: plan again from
-        # what is known now. A target's need and "Fill"'s room both follow the car's level and battery size.
+        # what is known now. A target's need and "Fill"'s room both follow the car's level and battery size. Not
+        # while the charger says the car is unplugged: a car driving reports a lower level every few minutes, and
+        # each plan for it was installed and armed for nothing (27 November: some 50 plans in six hours away);
+        # the plug-in plans again from the latest level (`AutoPlannerController.note_connection`).
+        if data.controller.known_connected is False:
+            return
         settings = settings_store.settings(entry_id)
-        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit:
+        # A kWh need is counted, not read, but it follows the battery's room while that caps it, and from a car's own
+        # end in this plug-in, when its plan may be cleared (`async_end_plan_car_full`): each lower level or raised
+        # limit gives more room. Asked of the end too, since a snapshot is published only after its plan is applied:
+        # room that comes while a plan is being cleared would be missed on the snapshot alone.
+        room = data.controller.car_ended_at is not None or preview.snapshot().room_limited
+        if settings.driver == DRIVER_TARGET_SOC or settings.fill_to_limit or room:
             entry.async_create_task(hass, preview.async_recalculate(), f"{entry_id} recalculate")
+        data.controller.note_car_level()
 
     data.soc_reader.set_on_reading(_soc_moved)
 
@@ -698,19 +872,23 @@ async def _async_setup_auto_preview(
         # The car stopped taking the plan's charge by itself: hear of its next reading, ask its integration once to
         # read it again (`refresh_vehicle`'s own call and interval), and plan again from what is known now (a car
         # full by the estimate, or a stale reading the charge already covered, waits for that reading instead of
-        # being planned again). While the plan waits for the car's level, a car whose wake is turned on is woken
-        # once for this end when the re-read brings nothing fresh (`vehicle_wake`).
+        # being planned again). While the plan waits for the car's level, or is done for the plug-in with no level read
+        # (a kWh plan, say; never for a guest's car, which is not the one known here), a car whose wake is turned on is
+        # woken once for this end when the re-read brings nothing fresh (`vehicle_wake`).
         data.soc_reader.notify_next_reading()
         car = vehicle_id or resolve_target_vehicle(
             hass, settings_store.settings(entry_id).target.vehicle_id, charger_vehicle_ids(hass, entry_id)
         )[0]
         if car:
             ended_at = data.controller.car_ended_at
+            done = data.controller.car_ended_done is not None and not is_guest(settings_store.settings(entry_id))
             occasion = (
                 f"car_ended:{ended_at.isoformat()}"
-                if ended_at is not None and data.controller.car_ended_wait is not None
+                if ended_at is not None and (data.controller.car_ended_wait is not None or done)
                 else None
             )
+            # What it reads plans again (`_soc_moved`, a kWh need too once the car ended its charge): the plan's last
+            # window may have ended meanwhile, and the kWh left been planned without it.
             entry.async_create_background_task(
                 hass,
                 async_ask_vehicle_update(hass, car, wake_occasion=occasion, fresh=_fresh(car)),
@@ -740,6 +918,16 @@ async def _async_setup_auto_preview(
 
     data.controller.set_reading_asker(_ask_reading)
     entry.async_on_unload(lambda: data.controller.set_reading_asker(None))
+
+    def _car_start_target() -> tuple[str | None, float | None]:
+        # The car the charger plans for and its target, as the settings name them, for the car refusing the offered
+        # current outside the plan's charge (`execution/car_start.py`).
+        settings = settings_store.settings(entry_id)
+        vehicle_id, _ = resolve_target_vehicle(hass, settings.target.vehicle_id, charger_vehicle_ids(hass, entry_id))
+        return vehicle_id, settings.target.target_percent if settings.driver == DRIVER_TARGET_SOC else None
+
+    data.controller.set_car_start_target(_car_start_target)
+    entry.async_on_unload(lambda: data.controller.set_car_start_target(None))
 
     def _floor_inputs() -> FloorInputs | None:
         # The car the charger plans for, read as the planner reads it, with no side effect on the planner's wait.
@@ -784,7 +972,14 @@ async def _async_setup_auto_preview(
 
 
 async def _async_setup_site_entry(hass: HomeAssistant, entry: SiteConfigEntry) -> bool:
-    """Set up a site capacity (dynamic load balancing) entry. Registers no webhook."""
+    """Set up a site (a home: load balancing, house, battery, heat) entry, and its webhook."""
+    # Registered whatever the load state (a new or just migrated site here; every known one at the integration's
+    # setup) and kept across unloads: a site not loaded answers `spotnav_site_unloaded`, never "gone".
+    async_ensure_site_webhook(hass, entry)
+    # A copy of this site before (a reload, a setup retried after a failure) hands back and saves first: the two
+    # never write to the plant at once, and the old one never saves over what this one reads and writes.
+    if not await async_wait_for_shutdown(hass, entry.entry_id, SITE_SHUTDOWN_WAIT_S):
+        raise ConfigEntryNotReady("the site's previous run is still handing its devices back")
     if hass.state is not CoreState.running:
         # At boot every entry is known once Home Assistant has started: then drop members a former
         # version left behind when their charger was deleted, and reload if any were.
@@ -805,10 +1000,32 @@ async def _async_setup_site_entry(hass: HomeAssistant, entry: SiteConfigEntry) -
     filled = backfill_profile_measured_sources(hass, entry)
     if filled is not None:
         hass.config_entries.async_update_entry(entry, data=filled)
-    controller = SiteCapacityController(hass, entry.entry_id, dict(entry.data))
+    # A member whose charger entry is disabled was handed back and is left to itself (`balanced_members`).
+    members = list(entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
+    controller = SiteCapacityController(
+        hass, entry.entry_id, {**entry.data, CONF_CHARGER_ENTRY_IDS: balanced_members(hass, members)}
+    )
     entry.runtime_data = SiteData(controller)
+    # The cars' energy per hour for the house forecast's hours filled from the statistics (the site never imports
+    # the API, so the setup wires it).
+    controller.house_forecast.car_kwh_by_hour = partial(async_car_kwh_by_hour, hass, controller)
+    # The shutdown runs from `async_unload_entry`, awaited in full; these two only clean up a setup that failed
+    # (the shutdown runs once, whoever asks). Unbound first (unload callbacks run last first): no member charger's
+    # sun reads this controller once it is going.
     entry.async_on_unload(controller.async_shutdown)
+    entry.async_on_unload(partial(async_unbind_solar_execution, hass, controller))
+    entry.async_on_unload(partial(forget_cached_flow, hass, entry.entry_id))
+    entry.async_on_unload(partial(forget_cached_heat, hass, entry.entry_id))
+    entry.async_on_unload(partial(forget_cached_history, hass, entry.entry_id))
+    entry.async_on_unload(partial(forget_cached_savings, hass, entry.entry_id))
+    entry.async_on_unload(partial(forget_cached_loads, hass, entry.entry_id))
+    entry.async_on_unload(partial(forget_cached_heat_history, hass, entry.entry_id))
     await controller.async_initialize()
+    # The year's review (`year_review/runtime.py`): its store, the fuse's episode count and the nightly run.
+    year_review = SiteYearReview(hass, entry.entry_id, controller)
+    entry.async_on_unload(year_review.async_close)
+    await year_review.async_start()
+    entry.runtime_data.year_review = year_review
     # Entry load order is not guaranteed: rebind every member charger's solar coordinator now
     # that this controller exists (also covers this site reloading).
     async_rebind_solar_execution(hass, list(entry.data.get(CONF_CHARGER_ENTRY_IDS) or []))
@@ -859,11 +1076,40 @@ def _platforms_for(entry: ConfigEntry) -> list[str]:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a SpotNav entry.
 
-    Only the platforms are unloaded here; everything else stops through `async_on_unload`. A failed
-    platform unload leaves the entry loaded and running. An unload is not an instruction to stop
-    charging.
+    A site shuts down here, after its platforms: Home Assistant awaits this in full (an `async_on_unload` task only
+    about ten seconds), so its hardware test, home battery and heat path are handed back and its stores saved before
+    a reload sets it up again or a removal forgets its stores. Its platforms go first: one that fails to unload
+    leaves the entry FAILED_UNLOAD, which cannot be reloaded, and the site then keeps running (load balancing, the
+    chargers' start cap) rather than stand shut down until Home Assistant restarts. Inside the shutdown the site's
+    own timers still stop before anything is handed back. Everything else stops through `async_on_unload`. An
+    unload is not an instruction to stop charging.
     """
-    return await hass.config_entries.async_unload_platforms(entry, _platforms_for(entry))
+    unloaded = await hass.config_entries.async_unload_platforms(entry, _platforms_for(entry))
+    if unloaded and entry_kind(entry) == ENTRY_TYPE_SITE and (site := site_data(hass, entry.entry_id)) is not None:
+        # No member charger's sun reads the controller once it is going.
+        async_unbind_solar_execution(hass, site.controller)
+        await site.controller.async_shutdown()
+        if entry.disabled_by is not None:
+            # A disabled site does not come back by itself: as at a removal, a charge its load balancing held back is
+            # given back or forgotten, since no regulator resumes it, and its single-phase conflict issue goes.
+            await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
+            async_delete_phase_conflict_issue(hass, entry.entry_id)
+    elif (
+        unloaded
+        and entry.disabled_by is not None
+        and entry_kind(entry) == ENTRY_TYPE_CHARGER
+        and (data := charger_data(hass, entry.entry_id)) is not None
+    ):
+        # A disabled charger does not come back by itself: it is handed back as at a removal, once its controller
+        # has stopped and saved what the hand-back reads (its `async_on_unload` shutdown then finds nothing left).
+        await data.controller.async_shutdown()
+        data.controller.retire_record()
+        await async_hand_back_charger(hass, entry, why="disabled")
+        # Enabled again, it starts afresh: no stop or balancing pause of before is taken up again.
+        await async_forget_handed_back(hass, entry.entry_id)
+        # Its site leaves it alone while it is disabled.
+        async_reload_sites_of(hass, entry.entry_id, governed=True)
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -872,35 +1118,75 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     Unload does not come here (a reload must find its settings). Charger entries only; a site entry
     never writes settings, and an electricity price keeps nothing but its entry (its numbers' last values
-    are Home Assistant's restore state); the pointers to a removed electricity price are dropped.
+    are Home Assistant's restore state) and, while it is its area's last, the area's price sensor; the pointers to a
+    removed electricity price are dropped.
     """
     if entry_kind(entry) == ENTRY_TYPE_PRICE:
         # No site or charger keeps a pointer to an entry that is gone.
         async_drop_pointers(hass, entry.entry_id)
+        # The area's price sensor goes with its last price (a disabled one still counts): the area added again starts
+        # with its usual source.
+        area_id = entry.data.get(CONF_PRICE_AREA)
+        others = [other for other in hass.config_entries.async_entries(DOMAIN) if other.entry_id != entry.entry_id]
+        if area_id and all(
+            entry_kind(other) != ENTRY_TYPE_PRICE or other.data.get(CONF_PRICE_AREA) != area_id for other in others
+        ):
+            await (await async_setup_price_store(hass)).async_set_price_sensor(area_id, None)
         async_price_sources_changed(hass, entry.entry_id)
         return
+    if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE:
+        # Its door closes for good, before anything here awaits: the id answers nothing any more.
+        async_drop_site_webhook(hass, entry.entry_id)
     await async_sync_resolution_repairs(hass, (entry.entry_id,))
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE:
+        # Its last run has handed back and saved (its unload awaited that; a setup that failed may still be at it):
+        # the stores below are read and removed after it, never written again by it.
+        if not await async_wait_for_shutdown(hass, entry.entry_id, SITE_SHUTDOWN_WAIT_S):
+            _LOGGER.warning("SpotNav site %s: removed while its last run was still handing back", entry.entry_id)
         # Its load balancing is gone with it: a charge it held back is given back or forgotten.
         await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
+        # Its single-phase conflict issue too (the unload before this left it, as for a reload).
+        async_delete_phase_conflict_issue(hass, entry.entry_id)
         await SiteHistory.async_remove_stored(hass, entry.entry_id)
+        await DecisionRecorder.async_remove_stored(hass, entry.entry_id)
+        await hass.async_add_executor_job(remove_archive, hass.config.config_dir, entry.entry_id)
+        await SitePhasePeaks.async_remove_stored(hass, entry.entry_id)
         await SiteDemand.async_remove_stored(hass, entry.entry_id)
+        await SiteHouseForecast.async_remove_stored(hass, entry.entry_id)
+        await SiteSunReview.async_remove_stored(hass, entry.entry_id)
+        await SiteYearReview.async_remove_stored(hass, entry.entry_id)
         await SiteCapacityController.async_remove_released(hass, entry.entry_id)
+        await BatteryShadow.async_remove_stored(hass, entry.entry_id)
+        await BatteryControl.async_remove_stored(hass, entry.entry_id, dict(entry.data))
+        await SwitchLoadShadow.async_remove_stored(hass, entry.entry_id)
+        await SiteSolarCorrection.async_remove_stored(hass, entry.entry_id)
+        await SiteSolarShadow.async_remove_stored(hass, entry.entry_id)
+        await HeatShadow.async_remove_stored(hass, entry.entry_id)
+        await HeatControl.async_remove_stored(hass, entry.entry_id)
+        await PoolSpaShadow.async_remove_stored(hass, entry.entry_id)
+        await PoolSpaControl.async_remove_stored(hass, entry.entry_id)
+        await SafetyNotice.async_remove_stored(hass, entry.entry_id)
+        await HardwareTest.async_remove_stored(hass, entry.entry_id)
+        await ChargerTestHold.async_remove_stored(hass, entry.entry_id)
         return
     # The charger is given back as SpotNav found it, as far as SpotNav knows: the current it had before SpotNav,
     # and a stop of SpotNav's own undone. Read before the stores below go (it is kept in the controller's).
     await async_hand_back_charger(hass, entry)
+    await async_remove_controller_store(hass, entry.entry_id)
     async_leave_sites(hass, entry.entry_id)
     if (price_store := domain_data(hass).price_store) is not None:
         price_store.forget(entry.entry_id)
     await async_remove_auto_state(hass, entry.entry_id)
     await SocReader.async_remove_stored(hass, entry.entry_id)
     await ChargerPush.async_remove_stored(hass, entry.entry_id)
+    if (phones := domain_data(hass).phones) is not None:
+        await phones.async_forget_charger(entry.entry_id)
     await VehicleIdentifier.async_remove_stored(hass, entry.entry_id)
     await ReferenceStore.async_remove_stored(hass, entry.entry_id)
     await ChargerNotifier.async_remove_stored(hass, entry.entry_id)
     await OwnershipCoverage.async_remove_stored(hass, entry.entry_id)
     await ChargerDay.async_remove_stored(hass, entry.entry_id)
+    await ChargerPromises.async_remove_stored(hass, entry.entry_id)
     await LearnedPowerStore.async_remove_stored(hass, entry.entry_id)
     await LearnedEnergyStore.async_remove_stored(hass, entry.entry_id)
     session_store = domain_data(hass).session_store

@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from custom_components.spotnav.api import dashboard as dashboard_api
 from custom_components.spotnav.planning.status_compose import (
     STATUS_CODES,
+    CatchUpFacts,
     HybridFacts,
     LoadBalancingFacts,
     OwnModeFacts,
@@ -191,6 +192,17 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ),
         "normal",
         [{"code": "car_ended_waiting", "params": {"soc_percent": 43.0, "estimated": False}}],
+    ),
+    (
+        "the car stopped the plan's charge by itself and the plan is done until midnight: Start charges it now",
+        base(
+            installed_periods=((at(-1), at(1)), (at(2), at(3))),
+            relation_applied=True,
+            proposal=proposal(),
+            car_ended_done_until=at(10),
+        ),
+        "normal",
+        [{"code": "car_ended_done", "params": {"until": aware_iso(at(10))}}],
     ),
     (
         "a person's pause wins over the wait for the car's level",
@@ -883,6 +895,39 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "held_by_charger", "params": {}}],
     ),
     (
+        "SpotNav started the charge in a car that took no current: a normal fact line",
+        base(car_start_state="started", waiting_for_tomorrow=True),
+        "normal",
+        [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "car_start_made", "params": {}}],
+    ),
+    (
+        "a car that still takes no current below its target is a notice with its level and target",
+        base(
+            car_start_state="refuses", car_start_soc_percent=65.04, car_start_target=80.0,
+            car_start_since=datetime(2026, 11, 24, 3, 7, tzinfo=timezone.utc), waiting_for_tomorrow=True,
+        ),
+        "notice",
+        [
+            {"code": "waiting_for_tomorrow", "params": {}},
+            {
+                "code": "car_refuses",
+                "params": {"soc_percent": 65.0, "target": 80.0, "since": "2026-11-24T03:07:00+00:00"},
+            },
+        ],
+    ),
+    (
+        "a charge an Easee circuit limit caps below what SpotNav set says so, only while it charges",
+        base(circuit_limit_a=10.0, charging=True),
+        "notice",
+        [{"code": "charging_now", "params": {"until": None}}, {"code": "charger_circuit_limited", "params": {"limit_a": 10.0}}],
+    ),
+    (
+        "a circuit limit is no line while nothing charges",
+        base(circuit_limit_a=10.0, waiting_for_tomorrow=True),
+        "normal",
+        [{"code": "waiting_for_tomorrow", "params": {}}],
+    ),
+    (
         "a charger whose own enable switch is off says so, and only while it is not charging",
         base(charger_disabled=True, charger_disabled_entity="switch.easee_is_enabled", waiting_for_tomorrow=True),
         "notice",
@@ -1278,6 +1323,24 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         [{"code": "held_until_window", "params": {"time": iso(2)}}, *PLANNED[1:]],
     ),
     (
+        "a need capped at the room in the car: the plan's energy, cost and distance stop at the room, not the slots'",
+        base(
+            hold_until=at(2),
+            installed_periods=((at(2), at(3)),),
+            proposal=proposal(planned_kwh=4.6, requested_kwh=4.1, cost=5.90, distance_mil=2.3),
+            relation_applied=True,
+            planning=PlanningFacts(state="proposal_ready", reason="ready", energy_basis="register", room_kwh=4.1),
+        ),
+        "normal",
+        [
+            {"code": "held_until_window", "params": {"time": iso(2)}},
+            {"code": "plan_energy", "params": {"kwh": 4.1}},
+            {"code": "plan_cost", "params": {"amount_minor": 526, "currency": "SEK"}},
+            {"code": "plan_distance", "params": {"mil": 2.05}},
+            {"code": "need_limited_by_room", "params": {"kwh": 4.1}},
+        ],
+    ),
+    (
         "a pending proposal's figures are another plan's: the wait for the installed window stands alone",
         base(
             hold_until=at(2),
@@ -1425,6 +1488,84 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
             {"code": "hybrid_satisfied", "params": {}},
             {"code": "charging_to_vehicle_limit", "params": {"percent": 80}},
             {"code": "topping_off", "params": {"until": aware_iso(NOW + timedelta(minutes=30))}},
+        ],
+    ),
+    (
+        "a charge after a missed departure says the target, the level and its latest end",
+        base(
+            charging=True,
+            installed_periods=((at(-1), at(2)),),
+            catch_up=CatchUpFacts(until=at(2), target=100.0, level=68.04),
+        ),
+        "normal",
+        [
+            {
+                "code": "charging_after_departure",
+                "params": {"target": 100.0, "level": 68.0, "until": iso(2), "kwh": None, "requested_kwh": None},
+            },
+        ],
+    ),
+    (
+        "a charge after a missed departure for an amount says the energy instead of percentages",
+        base(
+            charging=True,
+            installed_periods=((at(-1), at(1)),),
+            catch_up=CatchUpFacts(until=at(1), kwh=12.345, requested_kwh=20.0),
+        ),
+        "normal",
+        [
+            {
+                "code": "charging_after_departure",
+                "params": {"target": None, "level": None, "until": iso(1), "kwh": 12.35, "requested_kwh": 20.0},
+            },
+        ],
+    ),
+    (
+        "a charge after a missed departure under hybrid takes the hybrid line's place",
+        base(
+            charging=True,
+            strategy="hybrid",
+            installed_periods=((at(-1), at(2)),),
+            hybrid=HybridFacts(reason="satisfied_need_met"),
+            catch_up=CatchUpFacts(until=at(2), target=80.0, level=70.0),
+        ),
+        "normal",
+        [
+            {
+                "code": "charging_after_departure",
+                "params": {"target": 80.0, "level": 70.0, "until": iso(2), "kwh": None, "requested_kwh": None},
+            },
+        ],
+    ),
+    (
+        "a charge after a missed departure that load balancing paused is told as the pause",
+        base(
+            charging=False,
+            balancing_paused=True,
+            installed_periods=((at(-1), at(2)),),
+            proposal=proposal(periods=((at(-1), at(2)),)),
+            catch_up=CatchUpFacts(until=at(2), target=100.0, level=68.0),
+        ),
+        "normal",
+        [
+            {"code": "balancing_paused", "params": {"retry_at": None, "cause": None}},
+            {"code": "plan_energy", "params": {"kwh": 20.0}},
+            {"code": "plan_cost", "params": {"amount_minor": 1250, "currency": "SEK"}},
+        ],
+    ),
+    (
+        "a charge after a missed departure that ended short says where it ended, until the unplug",
+        base(
+            planning=planning("nothing_to_charge", "already_at_target"),
+            catch_up=CatchUpFacts(until=at(-0.5), target=100.0, level=85.0, ended_short=True),
+        ),
+        "normal",
+        [
+            {"code": "nothing_to_charge", "params": {}},
+            {
+                "code": "not_reached_after_departure",
+                "params": {"target": 100.0, "level": 85.0, "kwh": None, "requested_kwh": None},
+            },
         ],
     ),
     (
@@ -1853,7 +1994,14 @@ def test_a_line_that_is_blocking_is_never_composed_with_normal_life() -> None:
 
 
 #: Headlines that say the car is charging now: a stop told after one would contradict it.
-CHARGING_HEADLINES = ("solar_charging", "charging_now", "min_soc_charging", "topping_off", "charging_without_prices")
+CHARGING_HEADLINES = (
+    "solar_charging",
+    "charging_now",
+    "min_soc_charging",
+    "topping_off",
+    "charging_after_departure",
+    "charging_without_prices",
+)
 
 
 def _with_stop(facts: StatusFacts) -> StatusFacts:

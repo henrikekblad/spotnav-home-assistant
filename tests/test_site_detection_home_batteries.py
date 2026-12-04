@@ -167,9 +167,66 @@ def test_a_single_marstek_is_read_by_its_own_battery_power() -> None:
     assert battery.entity_id == "sensor.venus_ee01_battery_power" and battery.inverted is False
 
 
-def test_marstek_over_modbus_is_not_detected_because_its_sign_is_not_known() -> None:
+def test_marstek_over_modbus_is_read_by_its_battery_power_which_is_charge_positive() -> None:
+    """`marstek_modbus` (ViperRNMC 2026.10.1): `<entry id>_<key>`; its AC power is the other sign and not read."""
     r = Registry()
-    r.device("venus", model="Venus E", manufacturer="Marstek", name="Venus", entry="mm")
+    r.device("venus", model="Venus", manufacturer="Marstek", name="Venus", entry="mm")
+    r.add("marstek_modbus", "venus_ac_power", "01JABCDEF_ac_power", device_class="power", unit="W", device="venus", entry="mm")
     r.add("marstek_modbus", "venus_battery_power", "01JABCDEF_battery_power", device_class="power", unit="W", device="venus", entry="mm")
 
+    [battery] = r.detect().batteries
+
+    assert battery.integration == "marstek_modbus"
+    assert battery.entity_id == "sensor.venus_battery_power"
+    assert battery.inverted is False and battery.discharge_entity_id is None
+
+
+# ---- never a car's or a phone's battery ----------------------------------------------------------------------------
+
+
+def test_a_cars_or_a_phones_battery_is_never_offered_as_the_home_battery() -> None:
+    """The detection offers only the catalogue's battery rows: a phone's "Battery power" (the Android companion app), a
+    car's power and level (Tibber's Data API, MG, Volkswagen, TeslaMate over MQTT, Octopus Intelligent) and a Tesla
+    integration's car (beside a Powerwall's site) are none of them."""
+    r = Registry()
+    r.device("phone", model="Pixel 9", manufacturer="Google", entry="app")
+    r.add("mobile_app", "pixel_battery_power", "abc_battery_power", device_class="power", unit="W", device="phone", entry="app")
+    r.add("mobile_app", "pixel_battery_level", "abc_battery_level", device_class="battery", unit="%", device="phone", entry="app")
+    for platform, slug in (
+        ("tibber", "car"), ("mg_saic", "mg4"), ("volkswagen_we_connect_id", "id4"), ("mqtt", "teslamate_1"),
+        ("octopus_energy", "intelligent"),
+    ):
+        r.device(slug, entry=platform)
+        r.add(platform, f"{slug}_battery_power", f"{slug}_battery_power", device_class="power", unit="W", device=slug, entry=platform)
+        r.add(platform, f"{slug}_battery_level", f"{slug}_battery_level", device_class="battery", unit="%", device=slug, entry=platform)
+    r.device("car", model="Model Y", manufacturer="Tesla", entry="fleet")
+    r.add("tesla_fleet", "model_y_battery_level", "VIN1-charge_state_battery_level", device_class="battery", unit="%", device="car", entry="fleet")
+    r.add("tesla_fleet", "model_y_power", "VIN1-drive_state_power", device_class="power", unit="kW", device="car", entry="fleet")
     assert r.detect().batteries == ()
+    # The Powerwall's site in the same entry is the one offered.
+    r.device("site", model="Powerwall", manufacturer="Tesla", entry="fleet")
+    r.add("tesla_fleet", "home_battery_power", "1234-battery_power", device_class="power", unit="kW", device="site", entry="fleet")
+    [battery] = r.detect().batteries
+    assert battery.entity_id == "sensor.home_battery_power"
+
+
+# ---- Omnibattery ----------------------------------------------------------------------------------
+
+
+def omnibattery() -> Registry:
+    """`omnibattery`: the system's aggregates have the legacy unique id `marstek_venus_system_<key>`; each battery has
+    its own `<device key>_<key>` entities, one of them a signed cell power too."""
+    r = Registry()
+    r.device("system", name="Omnibattery", entry="omni")
+    for key in ("system_battery_cell_power", "system_charge_power", "system_discharge_power"):
+        r.add("omnibattery", f"omnibattery_{key}", f"marstek_venus_system_{key}", device_class="power", unit="W", device="system", entry="omni", translation_key=key)
+    r.add("omnibattery", "marstek_a_battery_power", "marstek_a_battery_power", device_class="power", unit="W", device="system", entry="omni", translation_key="battery_power")
+    return r
+
+
+def test_the_omnibattery_system_cell_power_is_the_battery_and_is_charge_positive() -> None:
+    [battery] = omnibattery().detect().batteries
+
+    assert battery.integration == "omnibattery"
+    assert battery.entity_id == "sensor.omnibattery_system_battery_cell_power"
+    assert battery.inverted is False

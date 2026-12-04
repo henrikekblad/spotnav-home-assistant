@@ -87,6 +87,16 @@ _EASEE_AUTHORIZATION_ATTRIBUTE: Final = "config_authorizationrequired"
 #: The disabled-by-default diagnostic sensor that carries the dynamic limit (easee_hass
 #: `dynamic_charger_limit`); its state is the only read-back there is.
 EASEE_LIMIT_SENSOR_KEY: Final = "dynamic_charger_limit"
+#: The circuit's dynamic limit, on the circuit's master charger only and disabled by default (easee_hass
+#: nordicopen/easee_hass `d05d7d41`, v2026.11.0, `const.py` `dynamic_circuit_limit`: `only_master`, attributes
+#: `circuit_id` and `state_dynamicCircuitCurrentP1..P3`). pyeasee (nordicopen/pyeasee `840ab44a`, v0.8.23,
+#: `const.py`) names it "Dynamically set circuit maximum current for phase N", beside `dynamicChargerCurrent`, "Max
+#: current this charger is allowed to offer to car": a circuit limit below the charger's caps it (the circuit's
+#: chargers share it), so a `set_charger_dynamic_limit` above it is taken and read back but not drawn. Read only,
+#: for the diagnostics and the status (`charger_circuit_limited`); SpotNav never writes it (a circuit limit is the
+#: whole circuit's, every charger on it, and Easee's Equalizer or the person's own automation may own it).
+EASEE_CIRCUIT_LIMIT_SENSOR_KEY: Final = "dynamic_circuit_limit"
+_EASEE_CIRCUIT_PHASE_ATTRIBUTES: Final = tuple(f"state_dynamiccircuitcurrentp{n}" for n in (1, 2, 3))
 #: After a charge was started or re-sent at the floor, the regulator may not take it lower for this
 #: long: a fast 7 A to 6 A drop aborts charges on slow cars (evcc#33963).
 EASEE_START_HOLD_S: Final = 60.0
@@ -194,6 +204,11 @@ class EaseeCommandPath(StartStopPath):
         #: `True` after a pause of ours, `False` after a resume, `None` when nothing is known (a
         #: restart, a plug-in).
         self.paused: bool | None = None
+        #: `True` from a resume of ours until a pause of ours, an unplug or a plug-in (never kept across a restart):
+        #: the charge control as SpotNav last set it, for a car that finishes the charge itself
+        #: (`ChargingController._finished_with_control_on`). `paused` false is not that: a plug-in or a restart
+        #: also leave it false or unknown without any resume of ours.
+        self.resumed = False
         # A pause command on its way: the status still says `charging` until the charger has paused, and a
         # dynamic limit written meanwhile would lift the pause the moment it lands.
         self._pausing = False
@@ -225,6 +240,7 @@ class EaseeCommandPath(StartStopPath):
         if status is not None:
             if status in _EASEE_NO_CABLE:
                 self.paused = None  # unplugged: the plug-in clears Easee's dynamic limit and with it the pause
+                self.resumed = False
                 return False
             if status == "charging":
                 if not self._pause_lagging():
@@ -268,7 +284,13 @@ class EaseeCommandPath(StartStopPath):
         a stale read-back of the old limit still says.
         """
         self.paused = False
+        self.resumed = False
         self._pause_sent_at = None
+
+    def resumed_by_us(self) -> bool:
+        """Whether SpotNav's last command to this charger was a resume, not followed by a pause of ours, an unplug or
+        a plug-in (`resumed`)."""
+        return self.resumed and self.paused is not True
 
     def _start_owed(self) -> bool:
         """Whether a `start` (authorize) must precede the `resume`: the charger says it waits for an
@@ -305,6 +327,7 @@ class EaseeCommandPath(StartStopPath):
             await self._command(device_id, "start")
         await self._command(device_id, "resume")
         self.paused = False
+        self.resumed = True
         self._pause_sent_at = None
         return True
 
@@ -322,6 +345,7 @@ class EaseeCommandPath(StartStopPath):
         finally:
             self._pausing = False
         self.paused = True
+        self.resumed = False
         return True
 
     def enabled_state(self) -> None:
@@ -607,10 +631,21 @@ class EaseeDynamicLimit(CurrentPath):
     def describe(self) -> dict[str, Any]:
         return current_description(self.kind, service=f"{_EASEE_DOMAIN}.set_charger_dynamic_limit")
 
+    def circuit_limit_a(self) -> float | None:
+        """The circuit's dynamic limit (A), the lowest of its phases above 0, where its sensor is enabled; `None`
+        otherwise. A phase at 0 is one the circuit does not use (a one-phase install reads 16/0/0), and a circuit at 0
+        on every phase is read as no limit: it is no reading SpotNav can tell apart from an unset one."""
+        found = easee_circuit_limit(self.hass, self.status_entity_id)
+        used = [] if found is None else [value for value in found[1] if value > 0]
+        return min(used) if used else None
+
     def describe_state(self) -> dict[str, Any]:
+        circuit = easee_circuit_limit(self.hass, self.status_entity_id)
         return {
             "last_written_a": self.last_written_a,
             "read_back_a": self.read_back_a(),
+            # Read only: a circuit limit below the charger's caps it (`EASEE_CIRCUIT_LIMIT_SENSOR_KEY`).
+            "circuit_limit": None if circuit is None else {"entity_id": circuit[0], "phases_a": list(circuit[1])},
             "limit_sensor_enabled": self.limit_entity_id() is not None,
             "cache_suspect": self.cache_suspect(),
             "holding_start_floor": self._holding_start_floor(),
@@ -681,6 +716,39 @@ def _circuit_of(hass: HomeAssistant, status_entity_id: str) -> str | None:
     if value is None or isinstance(value, bool) or str(value).strip() == "":
         return None
     return str(value).strip()
+
+
+def easee_circuit_limit(hass: HomeAssistant, status_entity_id: str | None) -> tuple[str, tuple[float, ...]] | None:
+    """The circuit's dynamic limit per phase (A) and the sensor read, from the enabled `dynamic_circuit_limit` sensor
+    of whichever Easee charger is master of this charger's circuit (by `circuit_id`); `None` when there is none or it
+    reads nothing. Read only (`EASEE_CIRCUIT_LIMIT_SENSOR_KEY`)."""
+    if not status_entity_id:
+        return None
+    circuit = _circuit_of(hass, status_entity_id)
+    if circuit is None:
+        return None
+    registry = er.async_get(hass)
+    for entry in list(registry.entities.values()):
+        if (
+            entry.platform != _EASEE_DOMAIN
+            or entry.domain != "sensor"
+            or entry.disabled_by is not None
+            or not entity_matches_keys(
+                translation_key=entry.translation_key, unique_id=entry.unique_id, keys=(EASEE_CIRCUIT_LIMIT_SENSOR_KEY,)
+            )
+            or _circuit_of(hass, entry.entity_id) != circuit
+        ):
+            continue
+        phases = tuple(
+            value for name in _EASEE_CIRCUIT_PHASE_ATTRIBUTES
+            if (value := _finite(_attribute(hass, entry.entity_id, name))) is not None and value >= 0
+        )
+        if not phases:
+            state = hass.states.get(entry.entity_id)
+            total = _finite(state.state) if state is not None else None
+            phases = () if total is None or total < 0 else (total,)
+        return (entry.entity_id, phases) if phases else None
+    return None
 
 
 def easee_alone_on_circuit(hass: HomeAssistant, status_entity_id: str) -> bool:

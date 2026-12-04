@@ -21,6 +21,11 @@ export interface FormatContext {
   countries?: readonly string[];
   /** Home Assistant's own words for an entity the backend names (`entity-words.ts`); raw values without it. */
   entityWords?: EntityWords;
+  /**
+   * A charger given a power (a DC charger, `current_range.kw_per_a`): the kW one ampere per phase is written as, so a
+   * current a status line names is shown as that power. Absent for any other charger: amperes.
+   */
+  kwPerA?: number;
 }
 
 /**
@@ -63,18 +68,23 @@ function dateFormat(language: Language | "en-GB", options: Intl.DateTimeFormatOp
   return created;
 }
 
+/** A value that rounds to zero at `digits` decimals becomes a plain zero, so no figure ever reads "-0,00". */
+function unsigned(value: number, digits: number): number {
+  return Math.abs(value) < 0.5 * 10 ** -digits ? 0 : value;
+}
+
 export function formatFixed(language: Language, value: number, digits = 1): string {
   return numberFormat(language, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(value);
+  }).format(unsigned(value, digits));
 }
 
 export function formatNumber(language: Language, value: number, digits = 1): string {
   return numberFormat(language, {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
-  }).format(value);
+  }).format(unsigned(value, digits));
 }
 
 /** Which unit per-kWh prices are shown in: one choice per device, the minor unit unless chosen otherwise. */
@@ -152,10 +162,64 @@ export function money(context: FormatContext, value: number | null): string {
   return context.majorUnit === null ? amount : `${amount} ${context.majorUnit}`;
 }
 
+/** A power in kW to one decimal: "5,9 kW". */
+export function kwText(language: Language, value: number): string {
+  return `${formatFixed(language, value, 1)} kW`;
+}
+
+/** An energy in kWh: one decimal, none from 100 (on the absolute value): "2,5 kWh", "150 kWh". */
+export function kwhText(language: Language, value: number): string {
+  return `${formatFixed(language, value, Math.abs(value) >= 100 ? 0 : 1)} kWh`;
+}
+
+/** `kwhText` for readouts where small loads matter: two decimals below 1 kWh ("0,42 kWh"). */
+export function kwhFineText(language: Language, value: number): string {
+  return `${formatFixed(language, value, value >= 100 ? 0 : value > 0 && value < 1 ? 2 : 1)} kWh`;
+}
+
+/** The money units a payload states: either may be missing. */
+export interface MoneyUnits {
+  major_unit: string | null;
+  minor_unit: string | null;
+}
+
+/**
+ * An amount given in the minor unit, shown in the major one: two decimals below 10 major units, so a small
+ * amount keeps its öre ("4,57 kr", "0,83 kr"), exactly zero as "0 kr", whole units from 10 up ("25 kr"). Negative amounts
+ * follow their absolute value. Without a major unit the minor figure is shown whole.
+ */
+export function moneyMinorAsMajor(language: Language, minor: number, units: MoneyUnits | null): string {
+  if (units === null || units.major_unit === null) {
+    return `${formatNumber(language, minor, 0)}${units?.minor_unit ? ` ${units.minor_unit}` : ""}`;
+  }
+  const major = minor / 100;
+  return `${formatFixed(language, major, Math.abs(major) >= 10 || major === 0 ? 0 : 2)} ${units.major_unit}`;
+}
+
+/** `moneyMinorAsMajor`, but a whole amount without its decimals: "−7 kr", not "−7,00 kr" (and never "−0 kr"). */
+export function moneyTidy(language: Language, minor: number, units: MoneyUnits | null): string {
+  const rounded = Math.round(minor) || 0;
+  if (units !== null && units.major_unit !== null && rounded % 100 === 0) {
+    return `${formatFixed(language, rounded / 100 || 0, 0)} ${units.major_unit}`;
+  }
+  return moneyMinorAsMajor(language, minor, units);
+}
+
+/** One rule for a column of amounts (minor units), so its figures read alike: whole major units where any is 10 or
+ * more ("24 kr", "0 kr"), else two decimals ("0,35 kr", "7,00 kr"); never "−0". */
+export function moneyColumn(language: Language, values: ReadonlyArray<number | null>, units: MoneyUnits | null): (minor: number) => string {
+  if (units === null || units.major_unit === null) {
+    return (minor) => moneyMinorAsMajor(language, minor, units);
+  }
+  const decimals = values.some((value) => value !== null && Math.abs(value) >= 1000) ? 0 : 2;
+  const unit = units.major_unit;
+  return (minor) => `${formatFixed(language, Number((minor / 100).toFixed(decimals)) || 0, decimals)} ${unit}`;
+}
+
 /** An amount in a currency the way the language writes money, or the plain form if the code is unknown. */
 export function localeMoney(language: Language, value: number, currency: string, label: string | null): string {
   try {
-    return numberFormat(language, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(value);
+    return numberFormat(language, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(unsigned(value, 2));
   } catch {
     const amount = formatFixed(language, value, 2);
     return label === null ? amount : `${amount} ${label}`;
@@ -180,6 +244,21 @@ export function energyTenths(language: Language, value: number | null): string {
     return "";
   }
   return `${formatNumber(language, value, 1)} kWh`;
+}
+
+/** A percentage given as a number of percent, whole: "45 %". */
+export function percentWhole(language: Language, percent: number): string {
+  return `${formatNumber(language, percent, 0)} %`;
+}
+
+/** A number as two digits: "07". */
+export function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** The wall clock as the backend wrote it (its own zone): `2026-09-22T19:00:00+02:00` -> `19:00`, "" if it is no instant. */
+export function clockOf(iso: string): string {
+  return /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})/.exec(iso)?.[1] ?? "";
 }
 
 export function percentAmount(language: Language, value: number): string {

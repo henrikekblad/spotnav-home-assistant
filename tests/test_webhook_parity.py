@@ -299,8 +299,12 @@ async def test_site_settings_over_the_webhook_write_solar_only(
     assert success["site"]["solar_priority"] == SOLAR_PRIORITY_BATTERY_FIRST
     assert success["site"]["solar_forecast"]["selected"] == [roof.entry_id]
     assert success["site"]["active_control"]["writable"] is False and success["site"]["writable"] is True
+    # Stored as the battery's place in the site's priority list (above the cars), the old key derived from it.
     assert site.data[CONF_SOLAR_PRIORITY] == SOLAR_PRIORITY_BATTERY_FIRST
-    assert other_site.data.get(CONF_SOLAR_PRIORITY) != SOLAR_PRIORITY_BATTERY_FIRST
+    assert site.data["priority"].index("battery") < min(
+        index for index, item in enumerate(site.data["priority"]) if item.startswith("charger:")
+    )
+    assert "priority" not in other_site.data
     assert other_site.data.get(CONF_SOLAR_FORECAST_ENTRIES, []) == []
 
     status, conflict = await post(
@@ -332,7 +336,7 @@ async def test_site_settings_over_the_webhook_write_solar_only(
         assert refused["site"]["active_control"]["writable"] is False
         forbidden.append(refused)
     assert site.data.get(CONF_ACTIVE_CONTROL_ENABLED) == active_before
-    assert site.data[CONF_SOLAR_PRIORITY] == SOLAR_PRIORITY_BATTERY_FIRST
+    assert success["site"]["solar_priority"] == SOLAR_PRIORITY_BATTERY_FIRST == site.data[CONF_SOLAR_PRIORITY]
     status, other_version = await post(
         client, "webhook-entry_site",
         {"action": "update_site_settings", "api_version": 2, "expected": {}, "changes": {"solar_priority": SOLAR_PRIORITY_CAR_FIRST}},
@@ -418,6 +422,8 @@ async def test_charger_priority_over_the_webhook_shares_the_sockets_core(
         {"action": "update_charger_priority", "api_version": 1, "expected": "normal", "priority": "first"},
     )
     assert status == 200 and success["ok"] is True and success["error"] is None
+    # The site's priority list holds the order, beside the value the app wrote, which it reads back
+    # (`const.CONF_PRIORITY_CLASSES`); the charger keeps that old value too, for a downgrade.
     assert success["charger_priority"] == {"value": "first", "choices": ["first", "normal", "last"], "writable": True}
     assert charger.data[CONF_CHARGER_PRIORITY] == "first"
     # A priority alone is read live by the site: the charger is not reloaded for it.
@@ -430,7 +436,7 @@ async def test_charger_priority_over_the_webhook_shares_the_sockets_core(
         client, "webhook-entry_prio", {"action": "update_charger_priority", "expected": "normal", "priority": "last"}
     )
     assert status == 409 and conflict["error"] == "spotnav_conflict"
-    assert conflict["charger_priority"]["value"] == "first" and charger.data[CONF_CHARGER_PRIORITY] == "first"
+    assert conflict["charger_priority"]["value"] == "first" == charger.data[CONF_CHARGER_PRIORITY]
 
     status, invalid = await post(
         client, "webhook-entry_prio", {"action": "update_charger_priority", "expected": "first", "priority": "top"}
@@ -459,12 +465,12 @@ async def test_charger_priority_over_the_webhook_shares_the_sockets_core(
     assert status == 400 and no_site["error"] == "spotnav_no_site" and no_site["charger_priority"] is None
     assert CONF_CHARGER_PRIORITY not in lone.data
 
-    # Back to the default: stored as nothing, as the socket stores it.
+    # Back to the default: the old value derived from the list, as the socket stores it.
     status, back = await post(
         client, "webhook-entry_prio", {"action": "update_charger_priority", "expected": "first", "priority": "normal"}
     )
     assert status == 200 and back["charger_priority"]["value"] == "normal"
-    assert CONF_CHARGER_PRIORITY not in charger.data
+    assert charger.data[CONF_CHARGER_PRIORITY] == "normal"
 
     # The socket refuses the same stale write with the same code.
     frame = (
@@ -734,6 +740,8 @@ async def test_no_fixture_is_left_unwritten() -> None:
             "price_days_nordpool_fi.json",
             "price_days_held_gb.json",
             "price_days_held_se4.json",
+            "phone_notifications_invalid.json",
+            "phone_notifications_success.json",
             "push_register_invalid.json",
             "push_register_success.json",
             "suggest_import_target_success.json",
@@ -754,5 +762,80 @@ async def test_no_fixture_is_left_unwritten() -> None:
             "update_vehicle_refused.json",
             "update_vehicle_success.json",
             "update_vehicle_unknown_vehicle.json",
+            # The site's actions (`tests/test_webhook_site_parity.py`).
+            "battery_control_invalid_value.json",
+            "battery_control_mode.json",
+            "battery_control_not_permitted.json",
+            "battery_control_success.json",
+            "get_heat_history_success.json",
+            "get_heat_success.json",
+            "get_house_history_invalid_date.json",
+            "get_house_history_success.json",
+            "get_house_loads_success.json",
+            "get_house_no_site.json",
+            "get_house_now_success.json",
+            "get_house_success.json",
+            "get_plan_success.json",
+            "get_site_settings_view_success.json",
+            "pool_extra_filtering.json",
+            "pool_invalid_value.json",
+            "pool_not_supported.json",
+            "pool_success.json",
+            "sauna_invalid_value.json",
+            "sauna_no_later_session.json",
+            "sauna_success.json",
+            "spa_bath_now_rate_limited.json",
+            "spa_baths.json",
+            "spa_no_later_bath.json",
+            "spa_not_supported.json",
+            "spa_success.json",
+            # A site with every kind of row in its priority list (`tests/test_site_priority.py`).
+            "get_site_settings_view_priority.json",
+            "sessions_plug_in_saving.json",
+            "sessions_success.json",
+            "update_heat_away.json",
+            "update_heat_away_delta.json",
+            "update_heat_conflict.json",
+            "update_heat_indoor_offsets.json",
+            "update_heat_indoor_offsets_not_permitted.json",
+            "update_heat_invalid_value.json",
+            "update_heat_night.json",
+            "update_heat_zone_offsets.json",
+            "update_heat_zones_not_permitted.json",
+            "update_heat_not_permitted.json",
+            "update_heat_success.json",
+            # A charge that does not fit: the plan's and the dashboard's block and the app's two choices.
+            "dashboard_does_not_fit.json",
+            "get_plan_does_not_fit.json",
+            "get_plan_takes_what_fits.json",
+            "later_departure_no_departure.json",
+            "later_departure_no_later_departure.json",
+            "later_departure_success.json",
+            "take_what_fits_no_departure.json",
+            "take_what_fits_success.json",
+            "take_what_fits_unsupported_version.json",
+            # The home's webhook and get_site_access (`tests/test_site_entry_webhook.py`).
+            "get_site.json",
+            "get_site_no_charger.json",
+            "get_site_access_no_site.json",
+            "get_site_access_rate_limited.json",
+            "get_site_access_site_unloaded.json",
+            "get_site_access_success.json",
+            "site_webhook_charger_not_in_site.json",
+            "site_webhook_charger_required.json",
+            "site_webhook_get_site_settings_view.json",
+            "site_webhook_price_not_permitted.json",
+            "site_webhook_site_unloaded.json",
+            "site_webhook_update_site_settings.json",
+            # The year review for the paired phone (`tests/test_year_review_webhook.py`).
+            "get_year_review_no_site.json",
+            "get_year_review_success.json",
+            "get_year_review_viewed.json",
+            "year_review_seen_invalid.json",
+            "year_review_seen_success.json",
+            # The card's words for the app (`tests/test_strings_api.py`).
+            "get_strings_english.json",
+            "get_strings_success.json",
+            "get_strings_unchanged.json",
         ]
     )

@@ -40,6 +40,8 @@ NO_DEMAND = {
     "hour": None,
     "import_target_kw": None,
     "effective_target_kw": None,
+    "power_level": None,
+    "level_count": None,
 }
 #: The pilot's tariff (Tekniska verken "alternativ"): a day peak 06-23 and a night peak 23-06, all year.
 DAY = {"days": "all", "from_month": 1, "to_month": 12, "from_hour": 6, "to_hour": 23}
@@ -90,6 +92,12 @@ async def test_the_block_sits_beside_the_price_source_and_is_off_until_written(
         "transfer_high": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
         "high_load_window": None,
         "demand": NO_DEMAND,
+        "supplier_markup": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
+        "sell_adjustment": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
+        "sell_fixed": {"policy": "off", "explicit_value": None, "effective_value": None, "unit": "öre/kWh"},
+        "fee_bands": None,
+        # A charger in no site: nothing sold on this price.
+        "sells": False,
         "writable": True,
     }
 
@@ -411,3 +419,164 @@ async def test_the_demand_components_are_written_read_back_and_kept_by_a_writer_
     frame = await ws_call(client, update("entry_a", 3, {**OWNER, "demand_components": []}))
     assert frame["result"]["grid_tariff"]["demand"]["components"] == []
     assert price.data["demand_components"] == []
+
+
+async def test_the_supplier_figures_are_written_read_back_and_kept_by_a_writer_that_does_not_know_them(
+    hass: HomeAssistant, hass_ws_client, hass_client_no_auth, freezer
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    app = await hass_client_no_auth()
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass)
+    revision = price_source_for(hass, "entry_a").revision
+    markup = {"enabled": True, "value": 4.5}
+    sell = {"enabled": True, "value": -2.0}
+
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "supplier_markup": markup, "sell_adjustment": sell}))
+    assert frame["success"] is True, frame
+    block = frame["result"]["grid_tariff"]
+    assert block["supplier_markup"] == {"policy": "manual", "explicit_value": 4.5, "effective_value": 4.5, "unit": "öre/kWh"}
+    assert block["sell_adjustment"] == {"policy": "manual", "explicit_value": -2.0, "effective_value": -2.0, "unit": "öre/kWh"}
+    assert (price.data["supplier_markup"], price.data["sell_adjustment"]) == (markup, sell)
+    assert price_source_for(hass, "entry_a").revision != revision
+    fiscal = price_source_for(hass, "entry_a").fiscal
+    assert fiscal is not None and (fiscal.markup_minor_per_kwh, fiscal.sell_adjustment) == (4.5, -2.0)
+
+    # A body without them (an older card or the app before them) changes the rest and keeps them.
+    frame = await ws_call(client, update("entry_a", 1, {**OWNER, "transfer_percent": OFF}))
+    assert frame["success"] is True, frame
+    assert frame["result"]["grid_tariff"]["supplier_markup"]["effective_value"] == 4.5
+    assert (price.data["supplier_markup"], price.data["sell_adjustment"]) == (markup, sell)
+
+    # A negative markup is refused; only what a sold kWh earns may be a deduction.
+    refused = await ws_call(client, update("entry_a", 2, {**OWNER, "supplier_markup": {"enabled": True, "value": -1}}))
+    assert refused["success"] is False and refused["error"]["code"] == "invalid_fiscal"
+    assert price.data["supplier_markup"] == markup
+
+    # Over the webhook the app meets them only when it reads them, and its write without them keeps them.
+    def dashboard_reads(*reads: str) -> dict[str, Any]:
+        return {"version": 1, "action": "dashboard", "api_version": 1, "reads": ["grid_tariff", *reads]}
+
+    unread = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads())).json())["grid_tariff"]
+    assert "supplier_markup" not in unread and "sell_adjustment" not in unread and "sells" not in unread
+    read = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads("supplier_fees"))).json())[
+        "grid_tariff"
+    ]
+    assert read["sell_adjustment"]["effective_value"] == -2.0 and read["sells"] is False
+    response = await app.post(
+        "/api/webhook/webhook-a",
+        json={"version": 1, "action": "update_grid_tariff", "expected_write_revision": 2, "grid_tariff": OWNER},
+    )
+    body = await response.json()
+    assert response.status == 200, body
+    assert "supplier_markup" not in body["grid_tariff"]
+    assert (price.data["supplier_markup"], price.data["sell_adjustment"]) == (markup, sell)
+    # Turned off, each figure kept.
+    frame = await ws_call(
+        client, update("entry_a", 3, {**OWNER, "supplier_markup": {**markup, "enabled": False}, "sell_adjustment": OFF})
+    )
+    assert frame["result"]["grid_tariff"]["supplier_markup"] == {
+        "policy": "off", "explicit_value": 4.5, "effective_value": None, "unit": "öre/kWh"
+    }
+    fiscal = price_source_for(hass, "entry_a").fiscal
+    assert fiscal is not None and (fiscal.markup_minor_per_kwh, fiscal.sell_adjustment) == (None, 0.0)
+
+
+#: A §14a Module 3 shape as the card states it (example fees, öre here because the test area is SE4).
+BANDS = [
+    {"name": "NT", "days": "all", "from_month": 10, "to_month": 3, "start": "00:00", "end": "06:00", "fee": 2.0},
+    {"name": "HT", "days": "all", "from_month": 10, "to_month": 3, "start": "17:00", "end": "20:45", "fee": 14.0},
+]
+
+
+async def test_the_fee_bands_and_the_fixed_sell_price_are_written_read_back_and_kept_by_a_writer_that_does_not_know_them(
+    hass: HomeAssistant, hass_ws_client, hass_client_no_auth, freezer
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    app = await hass_client_no_auth()
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass)
+    revision = price_source_for(hass, "entry_a").revision
+    fixed = {"enabled": True, "value": 7.86}
+
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "fee_bands": BANDS, "sell_fixed": fixed}))
+    assert frame["success"] is True, frame
+    block = frame["result"]["grid_tariff"]
+    assert block["fee_bands"] == BANDS
+    assert block["sell_fixed"] == {"policy": "manual", "explicit_value": 7.86, "effective_value": 7.86, "unit": "öre/kWh"}
+    assert price.data["fee_bands"] == BANDS and price.data["sell_fixed"] == fixed
+    source = price_source_for(hass, "entry_a")
+    assert source.revision != revision
+    fiscal = source.fiscal
+    assert fiscal is not None and fiscal.sell_fixed_minor_per_kwh == 7.86
+    assert fiscal.fee_bands is not None and fiscal.fee_bands.tz == "Europe/Stockholm"
+
+    # A body without them (an older card or app) changes the rest and keeps them.
+    frame = await ws_call(client, update("entry_a", 1, {**OWNER, "transfer_percent": OFF}))
+    assert frame["success"] is True, frame
+    assert price.data["fee_bands"] == BANDS and price.data["sell_fixed"] == fixed
+
+    # A band off the quarter hour is refused by name.
+    bad = [{**BANDS[0], "start": "00:10"}]
+    refused = await ws_call(client, update("entry_a", 2, {**OWNER, "fee_bands": bad}))
+    assert refused["success"] is False and refused["error"]["code"] == "invalid_fiscal"
+    assert price.data["fee_bands"] == BANDS
+
+    # The app meets them only when it reads them.
+    def dashboard_reads(*reads: str) -> dict[str, Any]:
+        return {"version": 1, "action": "dashboard", "api_version": 1, "reads": ["grid_tariff", *reads]}
+
+    unread = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads())).json())["grid_tariff"]
+    assert "fee_bands" not in unread and "sell_fixed" not in unread
+    read = (await (await app.post("/api/webhook/webhook-a", json=dashboard_reads("fee_bands"))).json())["grid_tariff"]
+    assert read["fee_bands"] == BANDS and read["sell_fixed"]["effective_value"] == 7.86
+
+    # `null` removes the bands.
+    frame = await ws_call(client, update("entry_a", 2, {**OWNER, "fee_bands": None, "sell_fixed": OFF}))
+    assert frame["success"] is True, frame
+    assert frame["result"]["grid_tariff"]["fee_bands"] is None
+    assert price.data["fee_bands"] is None
+    fiscal = price_source_for(hass, "entry_a").fiscal
+    assert fiscal is not None and fiscal.fee_bands is None and fiscal.sell_fixed_minor_per_kwh is None
+
+
+@pytest.mark.parametrize(("area", "peak"), [
+    ("BE", {"period_min": 15, "min_kw": 2.5, "step_kw": None, "step_factor": 1.0}),
+    ("AT", {"period_min": 15, "min_kw": 0.0, "step_kw": None, "step_factor": 1.0}),
+])
+async def test_a_part_written_without_peak_rules_takes_the_areas_capacity_tariff(
+    hass: HomeAssistant, hass_ws_client, freezer, area: str, peak: dict[str, Any]
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass, area=area)
+    # The card's new part: all hours, the month's highest peak, a price per kW and month (Fluvius Antwerpen 2026,
+    # 52.37 EUR/kW/year incl. VAT, / 12).
+    part = {"window": None, "top_n": 1, "price_per_kw": {"winter": 4.36, "summer": 4.36}}
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "transfer_high": OFF, "demand_components": [part]}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == [{**part, "peak": peak}]
+    # A part that states its own rules keeps them.
+    own = {**part, "peak": {"period_min": 15, "min_kw": 2.0, "step_kw": 10.0, "step_factor": 1.5}}
+    frame = await ws_call(client, update("entry_a", 1, {**OWNER, "transfer_high": OFF, "demand_components": [own]}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == [own]
+
+
+async def test_a_part_in_an_area_without_a_capacity_tariff_is_kept_as_written(
+    hass: HomeAssistant, hass_ws_client, freezer
+) -> None:
+    await setup_charger(hass)
+    client = await admin(hass, hass_ws_client)
+    freezer.move_to(NOW)
+    await go_auto(hass)
+    price = await add_price(hass)
+    frame = await ws_call(client, update("entry_a", 0, {**OWNER, "demand_components": PILOT}))
+    assert frame["success"] is True, frame
+    assert price.data["demand_components"] == PILOT

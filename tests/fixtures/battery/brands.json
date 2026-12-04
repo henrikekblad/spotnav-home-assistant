@@ -1,0 +1,4935 @@
+{
+ "sigenergy": {
+  "_source": "A real plant's registry and states on 2026-11-13 (config entry id replaced), firmware SPC117, AI mode; the plant maximum and the three reserve entities added from the same registry later that day (the reserves disabled, as there). The plant's and the grid sensor's per-phase power added from the same registry on 2026-11-16 (enabled there that day; states of that afternoon).",
+  "platform": "sigen",
+  "manufacturer": "Sigenergy",
+  "battery": "sensor.sigen_plant_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.sigen_plant_battery_power",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_power",
+    "device": "battery",
+    "state": "4.603",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_battery_state_of_charge",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_soc",
+    "device": "battery",
+    "state": "44.6",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_ess_rated_charging_power",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_rated_charging_power",
+    "device": "battery",
+    "state": "20.6",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_ess_rated_discharging_power",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_rated_discharging_power",
+    "device": "battery",
+    "state": "23.04",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_rated_energy_capacity",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_rated_energy_capacity",
+    "device": "battery",
+    "state": "40.3",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_max_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_max_active_power",
+    "device": "battery",
+    "state": "13.2",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_discharge_cut_off_soc",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_discharge_cut_off_soc",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "number.sigen_plant_ess_discharge_cut_off_state_of_charge",
+    "unique_id": "ENTRY_sigen_plant_plant_discharge_cut_off_soc",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "number.sigen_plant_ess_backup_state_of_charge",
+    "unique_id": "ENTRY_sigen_plant_plant_backup_soc",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sigen_plant_ems_work_mode",
+    "unique_id": "ENTRY_sigen_plant_plant_ems_work_mode",
+    "device": "battery",
+    "state": "ai_mode",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_grid_connection_status",
+    "unique_id": "ENTRY_sigen_plant_plant_on_off_grid_status",
+    "device": "battery",
+    "state": "on_grid",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_inverter_firmware_version",
+    "unique_id": "ENTRY_sigen_inverter_inverter_machine_firmware_version",
+    "device": "inverter",
+    "state": "V100R001C21SPC117",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sigen_plant_ess_max_discharging_limit",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_max_discharging_limit",
+    "device": "battery",
+    "state": "23.04",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.sigen_plant_remote_ems_control_mode",
+    "unique_id": "ENTRY_sigen_plant_plant_remote_ems_control_mode",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "switch.sigen_plant_remote_ems_controlled_by_home_assistant",
+    "unique_id": "ENTRY_sigen_plant_plant_remote_ems_enable",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "number.sigen_plant_grid_import_limitation",
+    "unique_id": "ENTRY_sigen_plant_plant_grid_maximum_import_limitation",
+    "device": "battery",
+    "state": null,
+    "unit": null,
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sigen_plant_ess_average_cell_temperature",
+    "unique_id": "ENTRY_sigen_plant_plant_ess_average_cell_temperature",
+    "device": "battery",
+    "state": "20.8",
+    "unit": "°C",
+    "device_class": "temperature",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_inverter_battery_average_cell_temperature",
+    "unique_id": "ENTRY_sigen_inverter_inverter_ess_average_cell_temperature",
+    "device": "battery",
+    "state": "20.8",
+    "unit": "°C",
+    "device_class": "temperature",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_phase_a_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_phase_a_active_power",
+    "device": "battery",
+    "state": "0.285",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_phase_b_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_phase_b_active_power",
+    "device": "battery",
+    "state": "0.078",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_phase_c_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_phase_c_active_power",
+    "device": "battery",
+    "state": "0.081",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_grid_phase_a_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_grid_sensor_phase_a_active_power",
+    "device": "battery",
+    "state": "0.0",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_grid_phase_b_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_grid_sensor_phase_b_active_power",
+    "device": "battery",
+    "state": "0.0",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sigen_plant_grid_phase_c_active_power",
+    "unique_id": "ENTRY_sigen_plant_plant_grid_sensor_phase_c_active_power",
+    "device": "battery",
+    "state": "0.0",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sigenergy",
+   "soc_pct": 44.6,
+   "capacity_kwh": 40.3,
+   "rated_charge_kw": 20.6,
+   "rated_discharge_kw": 23.04,
+   "firmware": "V100R001C21SPC117",
+   "on_grid": true,
+   "management": "self_managed",
+   "hold_entity": "number.sigen_plant_ess_max_discharging_limit",
+   "hold_usable": true,
+   "hold_unset": true,
+   "grid_charge_usable": false
+  }
+ },
+ "huawei": {
+  "_source": "Unique ids from wlcrs/huawei_solar c754df5 and huawei-solar 3.1.0 register names.",
+  "platform": "huawei_solar",
+  "manufacturer": "Huawei",
+  "battery": "sensor.batteries_charge_discharge_power",
+  "entities": [
+   {
+    "entity_id": "sensor.batteries_charge_discharge_power",
+    "unique_id": "HV2140123_storage_charge_discharge_power",
+    "device": "battery",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.batteries_state_of_capacity",
+    "unique_id": "HV2140123_storage_state_of_capacity",
+    "device": "battery",
+    "state": "71",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.batteries_rated_capacity",
+    "unique_id": "HV2140123_storage_rated_capacity",
+    "device": "battery",
+    "state": "10000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.batteries_maximum_charge_power",
+    "unique_id": "HV2140123_storage_maximum_charge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.batteries_maximum_discharge_power",
+    "unique_id": "HV2140123_storage_maximum_discharge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.batteries_working_mode",
+    "unique_id": "HV2140123_storage_working_mode_settings",
+    "device": "battery",
+    "state": "maximise_self_consumption",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.batteries_maximum_discharging_power",
+    "unique_id": "HV2140123_storage_maximum_discharging_power",
+    "device": "battery",
+    "state": "2500",
+    "unit": "W",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "huawei",
+   "soc_pct": 71.0,
+   "capacity_kwh": 10.0,
+   "rated_charge_kw": 5.0,
+   "rated_discharge_kw": 5.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": "number.batteries_maximum_discharging_power",
+   "hold_usable": true,
+   "hold_unset": false,
+   "grid_charge_usable": true
+  }
+ },
+ "solaredge": {
+  "_source": "Unique ids from WillCodeForCats/solaredge-modbus-multi 0ab6569: battery facts on the B1 device, controls on the inverter.",
+  "platform": "solaredge_modbus_multi",
+  "manufacturer": "SolarEdge",
+  "battery": "sensor.solaredge_b1_dc_power",
+  "entities": [
+   {
+    "entity_id": "sensor.solaredge_b1_dc_power",
+    "unique_id": "SE10K_7E1234_B1_dc_power",
+    "device": "battery",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solaredge_b1_state_of_energy",
+    "unique_id": "SE10K_7E1234_B1_battery_soe",
+    "device": "battery",
+    "state": "55",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solaredge_b1_maximum_energy",
+    "unique_id": "SE10K_7E1234_B1_max_energy",
+    "device": "battery",
+    "state": "9700",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solaredge_b1_max_charge_power",
+    "unique_id": "SE10K_7E1234_B1_max_charge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solaredge_b1_max_discharge_power",
+    "unique_id": "SE10K_7E1234_B1_max_discharge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solaredge_i1_storage_control_mode",
+    "unique_id": "SE10K_7E1234_storage_control_mode",
+    "device": "inverter",
+    "state": "Maximize Self Consumption",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solaredge_i1_storage_discharge_limit",
+    "unique_id": "SE10K_7E1234_storage_discharge_limit",
+    "device": "inverter",
+    "state": "unavailable",
+    "unit": "W",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solaredge_i1_storage_command_mode",
+    "unique_id": "SE10K_7E1234_storage_command_mode",
+    "device": "inverter",
+    "state": "unavailable",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "solaredge",
+   "soc_pct": 55.0,
+   "capacity_kwh": 9.7,
+   "rated_charge_kw": 5.0,
+   "rated_discharge_kw": 5.0,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": "number.solaredge_i1_storage_discharge_limit",
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": false
+  }
+ },
+ "solax": {
+  "_source": "Unique ids from wills106/homeassistant-solax-modbus 8a1f3fc (`<hub name>_<key>`).",
+  "platform": "solax_modbus",
+  "manufacturer": "SolaX Power",
+  "battery": "sensor.solax_battery_power_charge",
+  "entities": [
+   {
+    "entity_id": "sensor.solax_battery_power_charge",
+    "unique_id": "SolaX_battery_power_charge",
+    "device": "battery",
+    "state": "-1243",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solax_battery_capacity",
+    "unique_id": "SolaX_battery_capacity",
+    "device": "battery",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solax_bms_battery_capacity",
+    "unique_id": "SolaX_bms_battery_capacity",
+    "device": "battery",
+    "state": "5800",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solax_battery_install_capacity",
+    "unique_id": "SolaX_battery_install_capacity",
+    "device": "battery",
+    "state": "11.6",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": true
+   },
+   {
+    "entity_id": "select.solax_charger_use_mode",
+    "unique_id": "SolaX_charger_use_mode",
+    "device": "battery",
+    "state": "Self Use Mode",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solax_remotecontrol_power_control",
+    "unique_id": "SolaX_remotecontrol_power_control",
+    "device": "battery",
+    "state": "Disabled",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "solax",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": "select.solax_remotecontrol_power_control",
+   "hold_usable": true,
+   "hold_unset": null,
+   "grid_charge_usable": true
+  }
+ },
+ "sofar": {
+  "_source": "Unique ids from wills106/homeassistant-solax-modbus 4acd644 (`<hub name>_<key>`), plugin_sofar.py; the whole entity sets are in tests/fixtures/solax_plugins.",
+  "platform": "solax_modbus",
+  "manufacturer": "Sofar Solar",
+  "battery": "sensor.sofar_battery_power_total",
+  "entities": [
+   {
+    "entity_id": "sensor.sofar_battery_power_total",
+    "unique_id": "Sofar_battery_power_total",
+    "device": "battery",
+    "state": "1.2",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sofar_battery_capacity_total",
+    "unique_id": "Sofar_battery_capacity_total",
+    "device": "battery",
+    "state": "57",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sofar_battery_capacity_1",
+    "unique_id": "Sofar_battery_capacity_1",
+    "device": "battery",
+    "state": "55",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sofar_batconfig_depth_of_discharge",
+    "unique_id": "Sofar_bat_config_depth_of_discharge",
+    "device": "battery",
+    "state": "80",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sofar_batconfig_capacity",
+    "unique_id": "Sofar_bat_config_capacity",
+    "device": "battery",
+    "state": "50",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "select.sofar_energy_storage_mode",
+    "unique_id": "Sofar_charger_use_mode",
+    "device": "battery",
+    "state": "Time of Use",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sofar",
+   "soc_pct": 57.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "growatt": {
+  "_source": "Unique ids from wills106/homeassistant-solax-modbus 4acd644 (`<hub name>_<key>`), plugin_growatt.py; the whole entity sets are in tests/fixtures/solax_plugins.",
+  "platform": "solax_modbus",
+  "manufacturer": "Growatt New Energy",
+  "battery": "sensor.growatt_battery_combined_power",
+  "entities": [
+   {
+    "entity_id": "sensor.growatt_battery_combined_power",
+    "unique_id": "Growatt_battery_combined_power",
+    "device": "battery",
+    "state": "-850",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_soc",
+    "unique_id": "Growatt_battery_soc",
+    "device": "battery",
+    "state": "41",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_soh",
+    "unique_id": "Growatt_battery_soh",
+    "device": "battery",
+    "state": "98",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.growatt_load_first_battery_minimum_soc",
+    "unique_id": "Growatt_load_first_battery_minimum_soc",
+    "device": "battery",
+    "state": "12",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_load_first_battery_minimum_soc",
+    "unique_id": "Growatt_load_first_battery_minimum_soc",
+    "device": "battery",
+    "state": "12",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.growatt_priority",
+    "unique_id": "Growatt_priority",
+    "device": "battery",
+    "state": "Load First",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "growatt",
+   "soc_pct": 41.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "solinteg": {
+  "_source": "Unique ids from wills106/homeassistant-solax-modbus 4acd644 (`<hub name>_<key>`), plugin_solinteg.py; the whole entity sets are in tests/fixtures/solax_plugins.",
+  "platform": "solax_modbus",
+  "manufacturer": "Gabriel C.",
+  "battery": "sensor.solinteg_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.solinteg_battery_power",
+    "unique_id": "Solinteg_battery_power",
+    "device": "battery",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solinteg_battery_soc",
+    "unique_id": "Solinteg_battery_soc",
+    "device": "battery",
+    "state": "64.5",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solinteg_battery_rated_capacity",
+    "unique_id": "Solinteg_battery_rated_capacity",
+    "device": "battery",
+    "state": "10240",
+    "unit": "Wh",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solinteg_battery_voltage",
+    "unique_id": "Solinteg_battery_voltage",
+    "device": "battery",
+    "state": "200",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solinteg_battery_charge_limit",
+    "unique_id": "Solinteg_battery_charge_limit",
+    "device": "battery",
+    "state": "25",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solinteg_battery_discharge_limit",
+    "unique_id": "Solinteg_battery_discharge_limit",
+    "device": "battery",
+    "state": "30",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solinteg_battery_soc_min_on_grid",
+    "unique_id": "Solinteg_battery_soc_min_ongrid",
+    "device": "battery",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solinteg_working_mode",
+    "unique_id": "Solinteg_working_mode",
+    "device": "battery",
+    "state": "General",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "solinteg",
+   "soc_pct": 64.5,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": 5.0,
+   "rated_discharge_kw": 6.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "victron": {
+  "_source": "Unique ids from core victron_gx with victron-mqtt 2026.11.1 (`<installation>_<device type>_<id>_<short id>`).",
+  "platform": "victron_gx",
+  "manufacturer": "Victron Energy",
+  "battery": "sensor.victron_system_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.victron_system_battery_power",
+    "unique_id": "c0619ab1_system_0_system_dc_battery_power",
+    "device": "battery",
+    "state": "-2100",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_system_battery_soc",
+    "unique_id": "c0619ab1_system_0_system_dc_battery_soc",
+    "device": "battery",
+    "state": "83.5",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.victron_settings_ess_mode",
+    "unique_id": "c0619ab1_settings_0_system_ess_batterylife_state",
+    "device": "settings",
+    "state": "optimized_no_battery_life",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.victron_settings_dess_mode",
+    "unique_id": "c0619ab1_settings_0_system_settings_dess_mode",
+    "device": "settings",
+    "state": "auto_vrm",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.victron_settings_ess_max_inverter_power_limit",
+    "unique_id": "c0619ab1_settings_0_system_ess_max_inverter_power_limit",
+    "device": "settings",
+    "state": "-1",
+    "unit": "W",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_installed_capacity",
+    "unique_id": "c0619ab1_battery_512_battery_installed_capacity",
+    "device": "bms",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_max_charge_current",
+    "unique_id": "c0619ab1_battery_512_battery_max_charge_current",
+    "device": "bms",
+    "state": "100",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_max_discharge_current",
+    "unique_id": "c0619ab1_battery_512_battery_max_discharge_current",
+    "device": "bms",
+    "state": "150",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_system_battery_voltage",
+    "unique_id": "c0619ab1_system_0_system_dc_battery_voltage",
+    "device": "battery",
+    "state": "51.2",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.victron_settings_ess_min_soc_limit",
+    "unique_id": "c0619ab1_settings_0_system_ess_min_soc_limit",
+    "device": "settings",
+    "state": "20",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "victron",
+   "soc_pct": 83.5,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": 5.12,
+   "rated_discharge_kw": 7.68,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": "number.victron_settings_ess_max_inverter_power_limit",
+   "hold_usable": true,
+   "hold_unset": true,
+   "grid_charge_usable": null
+  }
+ },
+ "goodwe": {
+  "_source": "Unique ids from core goodwe (`goodwe-<key>-<serial>`) with goodwe 0.4.10.",
+  "platform": "goodwe",
+  "manufacturer": "GoodWe",
+  "battery": "sensor.goodwe_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.goodwe_battery_power",
+    "unique_id": "goodwe-pbattery1-9010KETU000W0000",
+    "device": "battery",
+    "state": "1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.goodwe_battery_state_of_charge",
+    "unique_id": "goodwe-battery_soc-9010KETU000W0000",
+    "device": "battery",
+    "state": "38",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.goodwe_inverter_operation_mode",
+    "unique_id": "goodwe-operation_mode-9010KETU000W0000",
+    "device": "battery",
+    "state": "eco",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.goodwe_battery_voltage",
+    "unique_id": "goodwe-vbattery1-9010KETU000W0000",
+    "device": "battery",
+    "state": "51.2",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.goodwe_battery_charge_limit",
+    "unique_id": "goodwe-battery_charge_limit-9010KETU000W0000",
+    "device": "battery",
+    "state": "50",
+    "unit": "A",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.goodwe_battery_discharge_limit",
+    "unique_id": "goodwe-battery_discharge_limit-9010KETU000W0000",
+    "device": "battery",
+    "state": "60",
+    "unit": "A",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "goodwe",
+   "soc_pct": 38.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": 2.56,
+   "rated_discharge_kw": 3.072,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": true
+  }
+ },
+ "enphase": {
+  "_source": "Unique ids from core enphase_envoy (`<serial>_<key>`).",
+  "platform": "enphase_envoy",
+  "manufacturer": "Enphase",
+  "battery": "sensor.envoy_battery_discharge",
+  "entities": [
+   {
+    "entity_id": "sensor.envoy_battery_discharge",
+    "unique_id": "122233445566_battery_discharge",
+    "device": "envoy",
+    "state": "0.4",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.envoy_battery",
+    "unique_id": "122233445566_battery_level",
+    "device": "envoy",
+    "state": "90",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.envoy_battery_capacity",
+    "unique_id": "122233445566_max_capacity",
+    "device": "envoy",
+    "state": "10080",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.envoy_aggregated_capacity",
+    "unique_id": "122233445566_aggregated_max_battery_capacity",
+    "device": "envoy",
+    "state": "13440",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.enpower_storage_mode",
+    "unique_id": "482211_storage_mode",
+    "device": "enpower",
+    "state": "self_consumption",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.enpower_charge_from_grid",
+    "unique_id": "482211_charge_from_grid",
+    "device": "enpower",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "enphase",
+   "soc_pct": 90.0,
+   "capacity_kwh": 10.08,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": true
+  }
+ },
+ "victron_modbus": {
+  "_source": "Unique ids from the community victron integration (sfstar/hass-victron 32fb345): `<unit id>_<register key>`; its battery capacity register is Ah but carries the unit A.",
+  "platform": "victron",
+  "manufacturer": null,
+  "battery": "sensor.victron_system_battery_power",
+  "expected": {
+   "brand": "victron_modbus",
+   "soc_pct": 71.0,
+   "capacity_kwh": 15.0,
+   "rated_charge_kw": 4.0,
+   "rated_discharge_kw": 5.0,
+   "on_grid": null,
+   "management": "unknown",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  },
+  "entities": [
+   {
+    "entity_id": "sensor.victron_system_battery_power",
+    "unique_id": "100_system_battery_power",
+    "device": "system",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_system_battery_soc",
+    "unique_id": "100_system_battery_soc",
+    "device": "system",
+    "state": "71",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_system_battery_voltage",
+    "unique_id": "100_system_battery_voltage",
+    "device": "system",
+    "state": "50.0",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_settings_dynamicess_batterycapacity",
+    "unique_id": "100_settings_dynamicess_batterycapacity",
+    "device": "system",
+    "state": "15.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_capacity",
+    "unique_id": "225_battery_capacity",
+    "device": "bms",
+    "state": "300",
+    "unit": "A",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_info_maxchargecurrent",
+    "unique_id": "225_battery_info_maxchargecurrent",
+    "device": "bms",
+    "state": "80",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.victron_battery_info_maxdischargecurrent",
+    "unique_id": "225_battery_info_maxdischargecurrent",
+    "device": "bms",
+    "state": "100",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   }
+  ]
+ },
+ "ferroamp": {
+  "_source": "Unique ids from henricm/ha-ferroamp b18097f (`<slug>_ehub-<key>[-L1..L3]`, ESOs `<slug>_eso_<id>-<key>`).",
+  "platform": "ferroamp",
+  "manufacturer": "Ferroamp",
+  "battery": "sensor.ferroamp_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.ferroamp_battery_power",
+    "unique_id": "ferroamp_ehub-pbat",
+    "device": "ehub",
+    "state": "-3219",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ferroamp_system_state_of_charge",
+    "unique_id": "ferroamp_ehub-soc",
+    "device": "ehub",
+    "state": "61.5",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ferroamp_total_rated_capacity_of_all_batteries",
+    "unique_id": "ferroamp_ehub-ratedcap",
+    "device": "ehub",
+    "state": "20000",
+    "unit": "Wh",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ferroamp_eso_100_state_of_charge",
+    "unique_id": "ferroamp_eso_100-soc",
+    "device": "eso",
+    "state": "99",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ferroamp_last_cmd",
+    "unique_id": "ferroamp_ehub_last_cmd",
+    "device": "ehub",
+    "state": "auto",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "ferroamp",
+   "soc_pct": 61.5,
+   "capacity_kwh": 20.0,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "tesla": {
+  "_source": "Unique ids from core tesla_fleet / teslemetry (`<energy site id>-<key>`), core 3df9333, read 2026-11-18.",
+  "platform": "tesla_fleet",
+  "manufacturer": "Tesla",
+  "battery": "sensor.home_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.home_battery_power",
+    "unique_id": "1234567890-battery_power",
+    "device": "battery",
+    "state": "1000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.home_percentage_charged",
+    "unique_id": "1234567890-percentage_charged",
+    "device": "battery",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.home_total_pack_energy",
+    "unique_id": "1234567890-total_pack_energy",
+    "device": "battery",
+    "state": "13500",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.home_island_status",
+    "unique_id": "1234567890-island_status",
+    "device": "battery",
+    "state": "on_grid",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.home_allow_export_mode",
+    "unique_id": "1234567890-default_real_mode",
+    "device": "battery",
+    "state": "self_consumption",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.home_backup_reserve",
+    "unique_id": "1234567890-backup_reserve_percent",
+    "device": "battery",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.home_allow_charging_from_grid",
+    "unique_id": "1234567890-components_disallow_charge_from_grid_with_solar_installed",
+    "device": "battery",
+    "state": "on",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "tesla",
+   "soc_pct": 64.0,
+   "capacity_kwh": 13.5,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": true,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "foxess": {
+  "_source": "Unique ids from nathanmarlor/foxess_modbus 94252f0 (`foxess_modbus_<key>`, no prefix), an H3-Pro with two battery packs; the whole family sets are in tests/fixtures/foxess.",
+  "platform": "foxess_modbus",
+  "manufacturer": "FoxESS",
+  "battery": "sensor.invbatpower",
+  "entities": [
+   {
+    "entity_id": "sensor.invbatpower",
+    "unique_id": "foxess_modbus_invbatpower",
+    "device": "inverter",
+    "state": "-1.2",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.invbatpower_1",
+    "unique_id": "foxess_modbus_invbatpower_1",
+    "device": "inverter",
+    "state": "-0.8",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.invbatpower_2",
+    "unique_id": "foxess_modbus_invbatpower_2",
+    "device": "inverter",
+    "state": "-0.4",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_soc_1",
+    "unique_id": "foxess_modbus_battery_soc_1",
+    "device": "inverter",
+    "state": "60",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_soc_2",
+    "unique_id": "foxess_modbus_battery_soc_2",
+    "device": "inverter",
+    "state": "60",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.bms_kwh_remaining_1",
+    "unique_id": "foxess_modbus_bms_kwh_remaining_1",
+    "device": "inverter",
+    "state": "6.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.bms_kwh_remaining_2",
+    "unique_id": "foxess_modbus_bms_kwh_remaining_2",
+    "device": "inverter",
+    "state": "3.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.min_soc_on_grid",
+    "unique_id": "foxess_modbus_min_soc_on_grid",
+    "device": "inverter",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.min_soc_on_grid",
+    "unique_id": "foxess_modbus_min_soc_on_grid",
+    "device": "inverter",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.work_mode",
+    "unique_id": "foxess_modbus_work_mode",
+    "device": "inverter",
+    "state": "Self Use",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.master_version",
+    "unique_id": "foxess_modbus_master_version",
+    "device": "inverter",
+    "state": "1.22",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "foxess",
+   "soc_pct": 60.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "solis": {
+  "_source": "Unique ids from Pho3niX90/solis_modbus v4.5.0 f92ead8 (`solis_modbus_<serial>_<unique>`, helpers.py unique_id_generator; selects `<register>_select`, switches `<register>_<on value>`), an S6-EH3P hybrid as in the tester's report; the Ah setting and the off-grid and force-charge SoC are there to show they are not read.",
+  "platform": "solis_modbus",
+  "manufacturer": "Solis",
+  "battery": "sensor.solis_s6_eh3p_battery_power_net",
+  "entities": [
+   {
+    "entity_id": "sensor.solis_s6_eh3p_battery_power_net",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_power_combined",
+    "device": "inverter",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_battery_soc",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_soc",
+    "device": "inverter",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_battery_voltage_bms",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_voltage_bms",
+    "device": "inverter",
+    "state": "400.00",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_battery_charge_current_limitation_bms",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_charge_current_limitation_bms",
+    "device": "inverter",
+    "state": "25.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_battery_discharge_current_limitation_bms",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_discharge_current_limitation_bms",
+    "device": "inverter",
+    "state": "30.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solis_s6_eh3p_overdischarge_soc",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_overdischarge_soc",
+    "device": "inverter",
+    "state": "20",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_overdischarge_soc",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_overdischarge_soc",
+    "device": "inverter",
+    "state": "20",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solis_s6_eh3p_overdischarge_offgrid_soc",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_overdischarge_offgrid_soc",
+    "device": "inverter",
+    "state": "10",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solis_s6_eh3p_force_charge_soc",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_force_charge_soc",
+    "device": "inverter",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solis_s6_eh3p_battery_rated_capacity",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_battery_rated_capacity",
+    "device": "inverter",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solis_s6_eh3p_hmi_version",
+    "unique_id": "solis_modbus_2403123456_solis_modbus_inverter_hmi_version",
+    "device": "inverter",
+    "state": "59",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solis_s6_eh3p_storage_mode",
+    "unique_id": "solis_modbus_2403123456_43110_select",
+    "device": "inverter",
+    "state": "Self-Use",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.solis_s6_eh3p_rc_force_battery_charge",
+    "unique_id": "solis_modbus_2403123456_43135_1",
+    "device": "inverter",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.solis_s6_eh3p_rc_force_battery_discharge",
+    "unique_id": "solis_modbus_2403123456_43135_2",
+    "device": "inverter",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "solis",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": 10.0,
+   "rated_discharge_kw": 12.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "marstek": {
+  "_source": "Unique ids from jaapp/ha-marstek-local-api 624881c (`<mac>_<key>`, sensor.py lines 644 and 694), one Venus E 3.0 on firmware 148 in its own entry; the remaining capacity and the CT's phase power are there to show they are not read.",
+  "platform": "marstek_local_api",
+  "manufacturer": "Marstek",
+  "battery": "sensor.marstek_venuse_3_0_power",
+  "entities": [
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_power",
+    "unique_id": "aabbccddeeff_battery_power",
+    "device": "venus",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_state_of_charge",
+    "unique_id": "aabbccddeeff_battery_soc",
+    "device": "venus",
+    "state": "55",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_rated_capacity",
+    "unique_id": "aabbccddeeff_battery_rated_capacity",
+    "device": "venus",
+    "state": "5.12",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_remaining_capacity",
+    "unique_id": "aabbccddeeff_battery_capacity",
+    "device": "venus",
+    "state": "2.816",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_firmware_version",
+    "unique_id": "aabbccddeeff_firmware_version",
+    "device": "venus",
+    "state": "148",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_operating_mode",
+    "unique_id": "aabbccddeeff_operating_mode",
+    "device": "venus",
+    "state": "Auto",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_venuse_3_0_ct_phase_a_power",
+    "unique_id": "aabbccddeeff_ct_phase_a_power",
+    "device": "venus",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "marstek",
+   "soc_pct": 55.0,
+   "capacity_kwh": 5.12,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": null,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "solaredge_modbus": {
+  "_source": "Core solaredge_modbus (home-assistant/core d33dfe3a, solaredged 0.5.0): `<entry serial>_battery_<battery serial>_<key>` on the Battery 1 device. Not a real registry; built from entity.py and sensor.py.",
+  "platform": "solaredge_modbus",
+  "manufacturer": "SolarEdge",
+  "battery": "sensor.battery_1_dc_power",
+  "entities": [
+   {
+    "entity_id": "sensor.battery_1_dc_power",
+    "unique_id": "01JSEMODBUSCORE000000000_battery_B1SERIAL_dc_power",
+    "device": "battery",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_1_state_of_energy",
+    "unique_id": "01JSEMODBUSCORE000000000_battery_B1SERIAL_state_of_energy",
+    "device": "battery",
+    "state": "55",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_1_usable_capacity",
+    "unique_id": "01JSEMODBUSCORE000000000_battery_B1SERIAL_energy_max",
+    "device": "battery",
+    "state": "9700",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_1_maximum_charge_power",
+    "unique_id": "01JSEMODBUSCORE000000000_battery_B1SERIAL_max_charge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_1_maximum_discharge_power",
+    "unique_id": "01JSEMODBUSCORE000000000_battery_B1SERIAL_max_discharge_power",
+    "device": "battery",
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "solaredge_modbus",
+   "soc_pct": 55.0,
+   "capacity_kwh": 9.7,
+   "rated_charge_kw": 5.0,
+   "rated_discharge_kw": 5.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "ecoflow": {
+  "_source": "EcoFlow PowerOcean through MaxGrmm/EF-PowerOcean-TcpModbus 56331de (2.10.1): `<config entry id>_<key>` (entity.py line 38), keys from definitions.py. Not a real registry; built from the source. The ecoflow_energy keys are built in tests/test_battery_ecoflow.py.",
+  "platform": "ef_powerocean_tcpmodbus",
+  "manufacturer": "EcoFlow",
+  "battery": "sensor.ecoflow_powerocean_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_power",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_battery_power",
+    "device": "inv",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_soc",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_battery_soc",
+    "device": "inv",
+    "state": "62",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_capacity",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_battery_capacity",
+    "device": "inv",
+    "state": "10240",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_charged_total",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_bat_charged_total",
+    "device": "inv",
+    "state": "812.4",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_discharged_total",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_bat_discharged_total",
+    "device": "inv",
+    "state": "760.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_reserve_effective",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_battery_reserve_effective",
+    "device": "inv",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_operating_mode",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_operating_mode",
+    "device": "inv",
+    "state": "self_consumption",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.ecoflow_powerocean_modbus_control",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_modbus_control",
+    "device": "inv",
+    "state": "off",
+    "unit": null,
+    "device_class": "running",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.ecoflow_powerocean_battery_charge_power_limit",
+    "unique_id": "01JEFPOWEROCEANENTRY0000_battery_charge_power_limit",
+    "device": "inv",
+    "state": "3200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "ecoflow",
+   "soc_pct": 62.0,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "kostal": {
+  "_source": "Core kostal_plenticore (home-assistant/core 42f4a32, pykoplenti): `<entry id>_<module id>_<data id>` (sensor.py line 867), the select `<entry id>_devices:local` (select.py line 104). Not a real registry; built from the source (the number is enabled here, disabled by default there).",
+  "platform": "kostal_plenticore",
+  "manufacturer": "Kostal",
+  "battery": "sensor.scb_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.scb_battery_power",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local:battery_P",
+    "device": "inv",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.scb_battery_soc",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local:battery_SoC",
+    "device": "inv",
+    "state": "47",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.scb_battery_cycles",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local:battery_Cycles",
+    "device": "inv",
+    "state": "212",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.scb_home_power_from_battery",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local_HomeBat_P",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.scb_battery_discharge_total",
+    "unique_id": "01JKOSTALENTRY000000000_scb:statistic:EnergyFlow_Statistic:EnergyDischarge:Total",
+    "device": "inv",
+    "state": "1250.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.scb_battery_charge_from_grid_total",
+    "unique_id": "01JKOSTALENTRY000000000_scb:statistic:EnergyFlow_Statistic:EnergyChargeGrid:Total",
+    "device": "inv",
+    "state": "400.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.scb_battery_min_soc",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local_Battery:MinSoc",
+    "device": "inv",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.scb_battery_charging_usage_mode",
+    "unique_id": "01JKOSTALENTRY000000000_devices:local",
+    "device": "inv",
+    "state": "None",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "kostal",
+   "soc_pct": 47.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "unknown",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "fronius": {
+  "_source": "Core fronius (home-assistant/core 42f4a32): `<storage serial>-<key>` (sensor.py line 1266), `<inverter id>-modbus-<key>` (lines 1200-1202, number.py line 150, switch.py line 135), `<solar net id>-power_flow-<key>` (line 1282). Not a real registry; built from the source. The power is discharge-positive, which the site negates.",
+  "platform": "fronius",
+  "manufacturer": "Fronius",
+  "battery": "sensor.solarnet_power_battery",
+  "entities": [
+   {
+    "entity_id": "sensor.solarnet_power_battery",
+    "unique_id": "solar_net_123456789-power_flow-power_battery",
+    "device": "solarnet",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.byd_state_of_charge",
+    "unique_id": "BATSERIAL1-state_of_charge",
+    "device": "battery",
+    "state": "41",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.byd_designed_capacity",
+    "unique_id": "BATSERIAL1-capacity_designed",
+    "device": "battery",
+    "state": "10240",
+    "unit": "Wh",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.byd_maximum_capacity",
+    "unique_id": "BATSERIAL1-capacity_maximum",
+    "device": "battery",
+    "state": "9800",
+    "unit": "Wh",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.inverter_battery_power_limit_reference",
+    "unique_id": "123456789-modbus-battery_power_limit_reference",
+    "device": "inverter",
+    "state": "6000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.inverter_storage_energy_charged_total",
+    "unique_id": "123456789-modbus-storage_energy_charged_total",
+    "device": "inverter",
+    "state": "5200000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.inverter_storage_energy_discharged_total",
+    "unique_id": "123456789-modbus-storage_energy_discharged_total",
+    "device": "inverter",
+    "state": "4700000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.inverter_battery_minimum_reserve",
+    "unique_id": "123456789-modbus-battery_minimum_reserve",
+    "device": "inverter",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.inverter_battery_charge_power_limit_enabled",
+    "unique_id": "123456789-modbus-battery_charge_power_limit_enabled",
+    "device": "inverter",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.inverter_battery_discharge_power_limit_enabled",
+    "unique_id": "123456789-modbus-battery_discharge_power_limit_enabled",
+    "device": "inverter",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.inverter_battery_grid_charging",
+    "unique_id": "123456789-modbus-battery_grid_charging",
+    "device": "inverter",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "fronius",
+   "soc_pct": 41.0,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": 6.0,
+   "rated_discharge_kw": 6.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "homevolt": {
+  "_source": "Core homevolt (home-assistant/core 42f4a32, pyHomevolt 0.7.0): `<ecu id>_<key>` (sensor.py line 324) with the library's display keys (homevolt.py lines 815-860), `<ecu id>_local_mode` (switch.py line 305). Not a real registry; built from the source.",
+  "platform": "homevolt",
+  "manufacturer": "Tibber",
+  "battery": "sensor.homevolt_power",
+  "entities": [
+   {
+    "entity_id": "sensor.homevolt_power",
+    "unique_id": "b8747fe8c066_Power",
+    "device": "ems",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_state_of_charge",
+    "unique_id": "b8747fe8c066_State of Charge",
+    "device": "ems",
+    "state": "68.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_available_charging_energy",
+    "unique_id": "b8747fe8c066_Available Charging Energy",
+    "device": "ems",
+    "state": "10743",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_available_discharge_energy",
+    "unique_id": "b8747fe8c066_Available Discharge Energy",
+    "device": "ems",
+    "state": "74",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_available_charging_power",
+    "unique_id": "b8747fe8c066_Available Charging Power",
+    "device": "ems",
+    "state": "6028",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_energy_imported",
+    "unique_id": "b8747fe8c066_Energy imported",
+    "device": "ems",
+    "state": "812.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_energy_exported",
+    "unique_id": "b8747fe8c066_Energy exported",
+    "device": "ems",
+    "state": "700.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_battery_1_power",
+    "unique_id": "b8747fe8c066_Homevolt battery 1 power",
+    "device": "blade",
+    "state": "-700",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_battery_1",
+    "unique_id": "b8747fe8c066_Homevolt battery 1",
+    "device": "blade",
+    "state": "66",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.homevolt_power_grid",
+    "unique_id": "b8747fe8c066_Power grid",
+    "device": "grid",
+    "state": "900",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.homevolt_local_mode",
+    "unique_id": "b8747fe8c066_local_mode",
+    "device": "ems",
+    "state": "on",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "homevolt",
+   "soc_pct": 68.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "deye": {
+  "_source": "davidrapan/ha-solarman 84982c5 with the `deye_hybrid` profile: `<entry id>_<slug of the item's name>_<platform>` (entity.py line 74, common.py lines 217-220); the device's manufacturer is the profile's `info.manufacturer` (common.py line 167). Not a real registry; built from the source and the profile's item names.",
+  "platform": "solarman",
+  "manufacturer": "Deye",
+  "battery": "sensor.deye_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.deye_battery_power",
+    "unique_id": "01jdeyehybridentry0000000_battery_power_sensor",
+    "device": "inv",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.deye_battery",
+    "unique_id": "01jdeyehybridentry0000000_battery_sensor",
+    "device": "inv",
+    "state": "56",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.deye_battery_capacity",
+    "unique_id": "01jdeyehybridentry0000000_battery_capacity_sensor",
+    "device": "inv",
+    "state": "10.2",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.deye_battery_capacity",
+    "unique_id": "01jdeyehybridentry0000000_battery_capacity_number",
+    "device": "inv",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.deye_battery_voltage",
+    "unique_id": "01jdeyehybridentry0000000_battery_voltage_sensor",
+    "device": "inv",
+    "state": "51.2",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.deye_total_battery_charge",
+    "unique_id": "01jdeyehybridentry0000000_total_battery_charge_sensor",
+    "device": "inv",
+    "state": "3200.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.deye_total_battery_discharge",
+    "unique_id": "01jdeyehybridentry0000000_total_battery_discharge_sensor",
+    "device": "inv",
+    "state": "3000.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.deye_battery_max_charging_current",
+    "unique_id": "01jdeyehybridentry0000000_battery_max_charging_current_number",
+    "device": "inv",
+    "state": "37",
+    "unit": "A",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.deye_battery_max_discharging_current",
+    "unique_id": "01jdeyehybridentry0000000_battery_max_discharging_current_number",
+    "device": "inv",
+    "state": "37",
+    "unit": "A",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.deye_time_of_use",
+    "unique_id": "01jdeyehybridentry0000000_time_of_use_select",
+    "device": "inv",
+    "state": "Disabled",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "deye",
+   "soc_pct": 56.0,
+   "capacity_kwh": 10.2,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "anker": {
+  "_source": "anker-charging/ha-anker-solix-official a9930d7 (1.5.1), Solarbank Max AC profile (config/8fcbb87c...yaml): `<config entry id>_<key>` (base_entity.py line 48). Not a real registry; built from the profile's keys.",
+  "platform": "anker_solix_official",
+  "manufacturer": "Anker",
+  "battery": "sensor.solarbank_battery_charging_power",
+  "entities": [
+   {
+    "entity_id": "sensor.solarbank_battery_charging_power",
+    "unique_id": "01janksolixofficial0000_battery_charging_power",
+    "device": "sb",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_battery_discharging_power",
+    "unique_id": "01janksolixofficial0000_battery_discharging_power",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_battery_soc",
+    "unique_id": "01janksolixofficial0000_battery_soc",
+    "device": "sb",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_rated_energy",
+    "unique_id": "01janksolixofficial0000_rated_energy",
+    "device": "sb",
+    "state": "7.0",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_device_sw_version",
+    "unique_id": "01janksolixofficial0000_device_sw_version",
+    "device": "sb",
+    "state": "1.0.2.23",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_cumulative_charge_energy",
+    "unique_id": "01janksolixofficial0000_cumulative_charge_energy",
+    "device": "sb",
+    "state": "207.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarbank_cumulative_discharge_energy",
+    "unique_id": "01janksolixofficial0000_cumulative_discharge_energy",
+    "device": "sb",
+    "state": "122.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solarbank_discharge_limit_soc",
+    "unique_id": "01janksolixofficial0000_discharge_limit_soc",
+    "device": "sb",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solarbank_backup_reserve_soc",
+    "unique_id": "01janksolixofficial0000_backup_reserve_soc",
+    "device": "sb",
+    "state": "30",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.solarbank_operating_mode",
+    "unique_id": "01janksolixofficial0000_operating_mode",
+    "device": "sb",
+    "state": "self_consumption",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "anker",
+   "soc_pct": 64.0,
+   "capacity_kwh": 7.0,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "zendure": {
+  "_source": "Zendure/Zendure-HA e67b04e: `snakecase(<device name lower>_<property>)` (entity.py lines 24-35, 59-65), one config entry for all devices; the manager is a device of its own. Not a real registry; built from the source.",
+  "platform": "zendure_ha",
+  "manufacturer": "Zendure",
+  "battery": "sensor.solarflow_2400_ac_plus_output_pack_power",
+  "entities": [
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_output_pack_power",
+    "unique_id": "solarflow_2400_ac_plus_output_pack_power",
+    "device": "sf",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_pack_input_power",
+    "unique_id": "solarflow_2400_ac_plus_pack_input_power",
+    "device": "sf",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_electric_level",
+    "unique_id": "solarflow_2400_ac_plus_electric_level",
+    "device": "sf",
+    "state": "58",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_total_kwh",
+    "unique_id": "solarflow_2400_ac_plus_total_kwh",
+    "device": "sf",
+    "state": "5.76",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_inverse_max_power",
+    "unique_id": "solarflow_2400_ac_plus_inverse_max_power",
+    "device": "sf",
+    "state": "2400",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_charge_max_limit",
+    "unique_id": "solarflow_2400_ac_plus_charge_max_limit",
+    "device": "sf",
+    "state": "3200",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_aggr_charge",
+    "unique_id": "solarflow_2400_ac_plus_aggr_charge",
+    "device": "sf",
+    "state": "120.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_aggr_discharge",
+    "unique_id": "solarflow_2400_ac_plus_aggr_discharge",
+    "device": "sf",
+    "state": "108.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.solarflow_2400_ac_plus_min_soc",
+    "unique_id": "solarflow_2400_ac_plus_min_soc",
+    "device": "sf",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.solarflow_2400_ac_plus_hems_state",
+    "unique_id": "solarflow_2400_ac_plus_hems_state",
+    "device": "sf",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.solarflow_2400_ac_plus_soc_status",
+    "unique_id": "solarflow_2400_ac_plus_soc_status",
+    "device": "sf",
+    "state": "0",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.zendure_manager_total_kwh",
+    "unique_id": "zendure_manager_total_kwh",
+    "device": "manager",
+    "state": "5.76",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.zendure_manager_operation",
+    "unique_id": "zendure_manager_operation",
+    "device": "manager",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "zendure",
+   "soc_pct": 58.0,
+   "capacity_kwh": 5.76,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": 2.4,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "sungrow": {
+  "_source": "mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant e2adb62 (modbus_sungrow.yaml, 2026-11-20): the unique ids are the package's own literals; platforms `modbus` (registers) and `template` (selects); no config entry and no device. Not a real registry; states made up.",
+  "platform": "modbus",
+  "manufacturer": null,
+  "battery": "sensor.battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.battery_power",
+    "unique_id": "sg_battery_power",
+    "platform": "modbus",
+    "device": null,
+    "state": "-1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_level",
+    "unique_id": "sg_battery_level",
+    "platform": "modbus",
+    "device": null,
+    "state": "63.5",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.battery_capacity_high_precision",
+    "unique_id": "uid_battery_capacity_high_precision",
+    "platform": "modbus",
+    "device": null,
+    "state": "9.6",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.bdc_rated_power",
+    "unique_id": "sg_bdc_rated_power",
+    "platform": "modbus",
+    "device": null,
+    "state": "5000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.total_battery_charge",
+    "unique_id": "sg_total_battery_charge",
+    "platform": "modbus",
+    "device": null,
+    "state": "812.4",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.total_battery_discharge",
+    "unique_id": "sg_total_battery_discharge",
+    "platform": "modbus",
+    "device": null,
+    "state": "741.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.inverter_firmware_version",
+    "unique_id": "sg_inverter_firmware_version",
+    "platform": "modbus",
+    "device": null,
+    "state": "SAPPHIRE-H_P_V11 V01 B 95.14",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.ems_mode",
+    "unique_id": "uid_ems_mode",
+    "platform": "template",
+    "device": null,
+    "state": "Self-consumption mode (default)",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.battery_forced_charge_discharge",
+    "unique_id": "uid_battery_forced_charge_discharge",
+    "platform": "template",
+    "device": null,
+    "state": "Stop (default)",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sungrow",
+   "soc_pct": 63.5,
+   "capacity_kwh": 9.6,
+   "rated_charge_kw": 5.0,
+   "rated_discharge_kw": 5.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "omnibattery": {
+  "_source": "ffunes/Omnibattery e60eb4f (1.6.1): system aggregates `marstek_venus_system_<key>` (infra/entity_naming.py, sensors/aggregate_sensors.py). Not a real registry; built from the source.",
+  "platform": "omnibattery",
+  "manufacturer": null,
+  "battery": "sensor.omnibattery_system_battery_cell_power",
+  "entities": [
+   {
+    "entity_id": "sensor.omnibattery_system_battery_cell_power",
+    "unique_id": "marstek_venus_system_system_battery_cell_power",
+    "device": "sys",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_soc",
+    "unique_id": "marstek_venus_system_system_soc",
+    "device": "sys",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_total_energy",
+    "unique_id": "marstek_venus_system_system_total_energy",
+    "device": "sys",
+    "state": "10.24",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_charge_power",
+    "unique_id": "marstek_venus_system_system_charge_power",
+    "device": "sys",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_discharge_power",
+    "unique_id": "marstek_venus_system_system_discharge_power",
+    "device": "sys",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_daily_charging_energy",
+    "unique_id": "marstek_venus_system_system_daily_charging_energy",
+    "device": "sys",
+    "state": "3.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.omnibattery_system_daily_discharging_energy",
+    "unique_id": "marstek_venus_system_system_daily_discharging_energy",
+    "device": "sys",
+    "state": "1.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.marstek_a_battery_soc",
+    "unique_id": "marstek_a_battery_soc",
+    "device": "a",
+    "state": "60",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "omnibattery",
+   "soc_pct": 64.0,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "sonnen": {
+  "_source": "weltmeyer/ha_sonnenbatterie 9441b4a (2026.11.6): sensors `sensor.sonnenbatterie_<serial>_<key>` (a literal `sensor.` is inside the unique id, sensor.py line 108; the key is the `legacy_key` when one is set), selects and numbers `sonnenbatterie_<serial>_<key>` (entities.py). Not a real registry; built from the source and sensor_list.py, the installed-capacity sensors disabled by default as there.",
+  "platform": "sonnenbatterie",
+  "manufacturer": "sonnen",
+  "battery": "sensor.sonnen_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.sonnen_battery_power",
+    "unique_id": "sensor.sonnenbatterie_123456_state_battery_inout",
+    "device": "sb",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_state_of_charge",
+    "unique_id": "sensor.sonnenbatterie_123456_state_charge_user",
+    "device": "sb",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_real_state_of_charge",
+    "unique_id": "sensor.sonnenbatterie_123456_state_charge_real",
+    "device": "sb",
+    "state": "61",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sonnen_installed_capacity",
+    "unique_id": "sensor.sonnenbatterie_123456_state_total_capacity_real",
+    "device": "sb",
+    "state": "10000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sonnen_usable_capacity",
+    "unique_id": "sensor.sonnenbatterie_123456_state_total_capacity_usable",
+    "device": "sb",
+    "state": "9000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sonnen_max_power",
+    "unique_id": "sensor.sonnenbatterie_123456_max_power",
+    "device": "sb",
+    "state": "4000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_tou_max_power",
+    "unique_id": "sensor.sonnenbatterie_123456_tou_max_power",
+    "device": "sb",
+    "state": "2500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_operating_mode",
+    "unique_id": "sensor.sonnenbatterie_123456_operating_mode",
+    "device": "sb",
+    "state": "2",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.sonnen_operating_mode",
+    "unique_id": "sonnenbatterie_123456_select_operating_mode",
+    "device": "sb",
+    "state": "automatic",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_backup_buffer",
+    "unique_id": "sensor.sonnenbatterie_123456_backup_buffer",
+    "device": "sb",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sonnen_battery_reserve",
+    "unique_id": "sonnenbatterie_123456_battery_reserve",
+    "device": "sb",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_energy_battery_charge",
+    "unique_id": "sensor.sonnenbatterie_123456_energy_battery_charge",
+    "device": "sb",
+    "state": "12.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_energy_battery_discharge",
+    "unique_id": "sensor.sonnenbatterie_123456_energy_battery_discharge",
+    "device": "sb",
+    "state": "10.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sonnen_grid_power",
+    "unique_id": "sensor.sonnenbatterie_123456_state_grid_inout",
+    "device": "sb",
+    "state": "200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sonnen",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": 4.0,
+   "rated_discharge_kw": 4.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "alphaess": {
+  "_source": "senalse/ha-alphaess-modbus b256f55 (v1.15.0): `<config entry id>_<key>` on every platform (sensor.py line 173, number.py line 65, select.py line 48), the keys from const.py; the device's manufacturer is \"AlphaESS\" (__init__.py line 94). Not a real registry; built from the source, the battery capacity disabled by default as there.",
+  "platform": "alphaess_modbus",
+  "manufacturer": "AlphaESS",
+  "battery": "sensor.alphaess_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.alphaess_battery_power",
+    "unique_id": "01jaess00000000000000000_power_battery",
+    "device": "inv",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_battery_state_of_charge",
+    "unique_id": "01jaess00000000000000000_soc_battery",
+    "device": "inv",
+    "state": "64.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_battery_state_of_health",
+    "unique_id": "01jaess00000000000000000_soh_battery",
+    "device": "inv",
+    "state": "98.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_battery_capacity",
+    "unique_id": "01jaess00000000000000000_battery_capacity_kwh",
+    "device": "inv",
+    "state": "10.1",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.alphaess_total_energy_charge_battery",
+    "unique_id": "01jaess00000000000000000_total_energy_charge_battery",
+    "device": "inv",
+    "state": "4100.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_total_energy_discharge_battery",
+    "unique_id": "01jaess00000000000000000_total_energy_discharge_battery",
+    "device": "inv",
+    "state": "3800.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_total_energy_charge_battery_from_grid",
+    "unique_id": "01jaess00000000000000000_total_energy_charge_battery_from_grid",
+    "device": "inv",
+    "state": "900.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_ems_version",
+    "unique_id": "01jaess00000000000000000_ems_version",
+    "device": "inv",
+    "state": "V0.11.627",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_inverter_version",
+    "unique_id": "01jaess00000000000000000_inverter_version",
+    "device": "inv",
+    "state": "3.015",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_battery_max_charge_current",
+    "unique_id": "01jaess00000000000000000_battery_max_charge_current",
+    "device": "inv",
+    "state": "25",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_discharging_cutoff_soc",
+    "unique_id": "01jaess00000000000000000_discharging_cutoff_soc",
+    "device": "inv",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.alphaess_discharging_cutoff_soc",
+    "unique_id": "01jaess00000000000000000_discharging_cutoff_soc",
+    "device": "inv",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_dispatch_start",
+    "unique_id": "01jaess00000000000000000_dispatch_start",
+    "device": "inv",
+    "state": "0",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_charging_time_period_control",
+    "unique_id": "01jaess00000000000000000_charging_time_period_control",
+    "device": "inv",
+    "state": "0",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.alphaess_charging_time_period_control",
+    "unique_id": "01jaess00000000000000000_charging_time_period_control",
+    "device": "inv",
+    "state": "Disable",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.alphaess_grid_power",
+    "unique_id": "01jaess00000000000000000_power_grid",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "alphaess",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "e3dc": {
+  "_source": "torbennehmer/hacs-e3dc 3fd5ab0 (4.0.0): `<config entry unique id, the device's serial>_<key>` on every platform (sensor.py, binary_sensor.py), the keys hyphenated; the day, month and year statistics are `db-day-`, `db-month-` and `db-year-` before the key; the device's manufacturer is \"E3DC\" (coordinator.py line 867). Not a real registry; built from the source, the signed `battery-netchange` and the idle-period sensors disabled by default as there.",
+  "platform": "e3dc_rscp",
+  "manufacturer": "E3DC",
+  "battery": "sensor.s10_battery_charge",
+  "entities": [
+   {
+    "entity_id": "sensor.s10_battery_charge",
+    "unique_id": "S10-123456789_battery-charge",
+    "device": "s10",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_battery_discharge",
+    "unique_id": "S10-123456789_battery-discharge",
+    "device": "s10",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_battery_netchange",
+    "unique_id": "S10-123456789_battery-netchange",
+    "device": "s10",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.s10_state_of_charge",
+    "unique_id": "S10-123456789_soc",
+    "device": "s10",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_installed_capacity",
+    "unique_id": "S10-123456789_system-battery-installed-capacity",
+    "device": "s10",
+    "state": "13800",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_max_charge_power",
+    "unique_id": "S10-123456789_system-battery-charge-max",
+    "device": "s10",
+    "state": "4000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_max_discharge_power",
+    "unique_id": "S10-123456789_system-battery-discharge-max",
+    "device": "s10",
+    "state": "4000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_power_mode",
+    "unique_id": "S10-123456789_power-mode",
+    "device": "s10",
+    "state": "2",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_day_battery_charge",
+    "unique_id": "S10-123456789_db-day-battery-charge",
+    "device": "s10",
+    "state": "4100",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_month_battery_charge",
+    "unique_id": "S10-123456789_db-month-battery-charge",
+    "device": "s10",
+    "state": "90000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_year_battery_charge",
+    "unique_id": "S10-123456789_db-year-battery-charge",
+    "device": "s10",
+    "state": "900000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.s10_day_battery_discharge",
+    "unique_id": "S10-123456789_db-day-battery-discharge",
+    "device": "s10",
+    "state": "3800",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.s10_power_limits_enabled",
+    "unique_id": "S10-123456789_pset-limit-enabled",
+    "device": "s10",
+    "state": "off",
+    "unit": null,
+    "device_class": "running",
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.s10_manual_charge_active",
+    "unique_id": "S10-123456789_manual-charge-active",
+    "device": "s10",
+    "state": "off",
+    "unit": null,
+    "device_class": "running",
+    "disabled": false
+   },
+   {
+    "entity_id": "binary_sensor.s10_charge_idle_period_active",
+    "unique_id": "S10-123456789_system-charge-idle-period-active",
+    "device": "s10",
+    "state": "off",
+    "unit": null,
+    "device_class": "running",
+    "disabled": true
+   },
+   {
+    "entity_id": "binary_sensor.s10_discharge_idle_period_active",
+    "unique_id": "S10-123456789_system-discharge-idle-period-active",
+    "device": "s10",
+    "state": "off",
+    "unit": null,
+    "device_class": "running",
+    "disabled": true
+   }
+  ],
+  "expected": {
+   "brand": "e3dc",
+   "soc_pct": 64.0,
+   "capacity_kwh": 13.8,
+   "rated_charge_kw": 4.0,
+   "rated_discharge_kw": 4.0,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "growatt_modbus": {
+  "_source": "0xAHA/Growatt_ModbusTCP 29d6b2b (v2.0.7): `<config entry id>_<key>` on every platform (entity.py line 55), the key the sensor's or the control's name in the register map; the battery's sensors sit on a sub-device of the inverter (coordinator.py line 2616), the inverter's manufacturer is \"Growatt\"; `battery_power` is signed, positive = charging (sensor.py line 736). Not a real registry; built from the source and const.py.",
+  "platform": "growatt_modbus",
+  "manufacturer": "Growatt",
+  "battery": "sensor.growatt_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.growatt_battery_power",
+    "unique_id": "01jgrowattmodbus0000000000_battery_power",
+    "device": "bat",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_charge_power",
+    "unique_id": "01jgrowattmodbus0000000000_battery_charge_power",
+    "device": "bat",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_discharge_power",
+    "unique_id": "01jgrowattmodbus0000000000_battery_discharge_power",
+    "device": "bat",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_soc",
+    "unique_id": "01jgrowattmodbus0000000000_battery_soc",
+    "device": "bat",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_voltage",
+    "unique_id": "01jgrowattmodbus0000000000_battery_voltage",
+    "device": "bat",
+    "state": "51.2",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_full_charge_capacity",
+    "unique_id": "01jgrowattmodbus0000000000_bms_gauge_fcc",
+    "device": "bat",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery2_full_charge_capacity",
+    "unique_id": "01jgrowattmodbus0000000000_battery2_full_charge_capacity",
+    "device": "bat",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_charge_total",
+    "unique_id": "01jgrowattmodbus0000000000_battery_charge_total",
+    "device": "bat",
+    "state": "5200.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_discharge_total",
+    "unique_id": "01jgrowattmodbus0000000000_battery_discharge_total",
+    "device": "bat",
+    "state": "4800.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_battery_charge_today",
+    "unique_id": "01jgrowattmodbus0000000000_battery_charge_today",
+    "device": "bat",
+    "state": "8.4",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_ac_charge_energy_total",
+    "unique_id": "01jgrowattmodbus0000000000_ac_charge_energy_total",
+    "device": "bat",
+    "state": "1200.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_priority_mode",
+    "unique_id": "01jgrowattmodbus0000000000_priority_mode",
+    "device": "bat",
+    "state": "Load First",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_vpp_control_state",
+    "unique_id": "01jgrowattmodbus0000000000_vpp_control_state",
+    "device": "inv",
+    "state": "released",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.growatt_load_first_battery_minimum_soc",
+    "unique_id": "01jgrowattmodbus0000000000_load_first_battery_minimum_soc",
+    "device": "bat",
+    "state": "15",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.growatt_discharge_stopped_soc",
+    "unique_id": "01jgrowattmodbus0000000000_grid_first_discharge_stopped_soc",
+    "device": "bat",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.growatt_grid_first_discharge_stopped_soc_old",
+    "unique_id": "01jgrowattmodbus0000000000_discharge_stopped_soc",
+    "device": "bat",
+    "state": "90",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.growatt_grid_power",
+    "unique_id": "01jgrowattmodbus0000000000_power_to_user",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "growatt_modbus",
+   "soc_pct": 64.0,
+   "capacity_kwh": 10.24,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "senec": {
+  "_source": "marq24/ha-senec-v3 32eed20 (2026.11.3), local lala.cgi entry (V2.1 and V3): `senec.<entry title>_<key>`, lower case (the title is the person's, `senec` by default; `__init__.py` lines 986-995), the keys from const.py `MAIN_SENSOR_TYPES` and `MAIN_SWITCH_TYPES`. Not a real registry; built from the source, `spare_capacity` disabled by default as there.",
+  "platform": "senec",
+  "manufacturer": "SENEC GmbH",
+  "battery": "sensor.senec_battery_state_power",
+  "entities": [
+   {
+    "entity_id": "sensor.senec_battery_state_power",
+    "unique_id": "senec.senec_battery_state_power",
+    "device": "s",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_charge_power",
+    "unique_id": "senec.senec_battery_charge_power",
+    "device": "s",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_discharge_power",
+    "unique_id": "senec.senec_battery_discharge_power",
+    "device": "s",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_charge_percent",
+    "unique_id": "senec.senec_battery_charge_percent",
+    "device": "s",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_soh_remaining_capacity",
+    "unique_id": "senec.senec_battery_soh_remaining_capacity",
+    "device": "s",
+    "state": "97",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_total_charged",
+    "unique_id": "senec.senec_battery_total_charged",
+    "device": "s",
+    "state": "3200.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_battery_total_discharged",
+    "unique_id": "senec.senec_battery_total_discharged",
+    "device": "s",
+    "state": "2900.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_system_state",
+    "unique_id": "senec.senec_system_state",
+    "device": "s",
+    "state": "OWN CONSUMPTION",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.senec_safe_charge",
+    "unique_id": "senec.senec_safe_charge",
+    "device": "s",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.senec_spare_capacity",
+    "unique_id": "senec.senec_spare_capacity",
+    "device": "s",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.senec_grid_state_power",
+    "unique_id": "senec.senec_grid_state_power",
+    "device": "s",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "senec",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "saj": {
+  "_source": "stanus74/home-assistant-saj-h2-modbus 3f5cd84 (v3.1.3): sensors `<entry name>_<key>` (a `fast` copy `<entry name>_fast_<key>`), numbers `<entry name>_<key>_input` (sensor.py lines 72-80, number.py line 333), the entry name the person's (`SAJ` by default) and the keys camel-cased in const.py; the device's manufacturer is \"SAJ Electric\" (const.py line 35). Not a real registry; built from the source, the energy counters and the fast copy disabled by default as there. `BatCapcity` and `BatUserCap` carry no unit (the `information_sensors` group).",
+  "platform": "saj_h2_modbus",
+  "manufacturer": "SAJ Electric",
+  "battery": "sensor.saj_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.saj_battery_power",
+    "unique_id": "SAJ_batteryPower",
+    "device": "inv",
+    "state": "441",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_fast_battery_power",
+    "unique_id": "SAJ_fast_batteryPower",
+    "device": "inv",
+    "state": "441",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.saj_battery_power_inverter",
+    "unique_id": "SAJ_BatPower",
+    "device": "inv",
+    "state": "440",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_energy_percent",
+    "unique_id": "SAJ_batEnergyPercent",
+    "device": "inv",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_1_soc",
+    "unique_id": "SAJ_Bat1SOC",
+    "device": "inv",
+    "state": "61",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_capacity",
+    "unique_id": "SAJ_BatCapcity",
+    "device": "inv",
+    "state": "200",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_user_capacity",
+    "unique_id": "SAJ_BatUserCap",
+    "device": "inv",
+    "state": "180",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_voltage_inverter",
+    "unique_id": "SAJ_BatVolt",
+    "device": "inv",
+    "state": "51.2",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_battery_total_charge",
+    "unique_id": "SAJ_bat_total_charge",
+    "device": "inv",
+    "state": "4100.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.saj_battery_total_discharge",
+    "unique_id": "SAJ_bat_total_discharge",
+    "device": "inv",
+    "state": "3800.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.saj_app_mode",
+    "unique_id": "SAJ_AppMode",
+    "device": "inv",
+    "state": "0",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.saj_app_mode",
+    "unique_id": "SAJ_app_mode_input",
+    "device": "inv",
+    "state": "0",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.saj_battery_on_grid_discharge_depth",
+    "unique_id": "SAJ_battery_on_grid_discharge_depth_input",
+    "device": "inv",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.saj_total_grid_power",
+    "unique_id": "SAJ_totalgridPower",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "saj",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "sma": {
+  "_source": "home-assistant/core `sma` (09cac8e, pysma 1.1.9) and littleyoda/ha-pysmaplus 5d74e78: `<config entry unique id, the serial>-<pysma key>_<key index>` (core sensor.py lines 891-893), the pysma keys from kellerza/pysma 029e574 `definitions/webconnect.py`, so a hexadecimal `6100_00295A00` and not a name; the per-battery A, B and C sensors are disabled by default. `Battery Capacity Total` (6100_00696E00) is a percent. Not a real registry; built from the source.",
+  "platform": "sma",
+  "manufacturer": "SMA",
+  "battery": "sensor.sma_battery_power_charge_total",
+  "entities": [
+   {
+    "entity_id": "sensor.sma_battery_power_charge_total",
+    "unique_id": "1234567890-6100_00496900_0",
+    "device": "sbs",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_power_discharge_total",
+    "unique_id": "1234567890-6100_00496A00_0",
+    "device": "sbs",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_power_charge_a",
+    "unique_id": "1234567890-6100_00499300_0",
+    "device": "sbs",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sma_battery_soc_total",
+    "unique_id": "1234567890-6100_00295A00_0",
+    "device": "sbs",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_soc_a",
+    "unique_id": "1234567890-6100_00498F00_0",
+    "device": "sbs",
+    "state": "60",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": true
+   },
+   {
+    "entity_id": "sensor.sma_battery_capacity_total",
+    "unique_id": "1234567890-6100_00696E00_0",
+    "device": "sbs",
+    "state": "100",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_charge_total",
+    "unique_id": "1234567890-6400_00496700_0",
+    "device": "sbs",
+    "state": "2100.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_discharge_total",
+    "unique_id": "1234567890-6400_00496800_0",
+    "device": "sbs",
+    "state": "1900.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_battery_operating_mode",
+    "unique_id": "1234567890-6180_08495E00_0",
+    "device": "sbs",
+    "state": "Charge",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sma_grid_power",
+    "unique_id": "1234567890-6100_40263F00_0",
+    "device": "sbs",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sma",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "givenergy": {
+  "_source": "britkat1980/giv_tcp 788b53f (v3.6.14), MQTT discovery (`GivTCP/HA_Discovery.py` lines 191-218, `entity_lut.py`): `<ha_device_prefix>_<serial>_<Key>` with the prefix `givtcp` by default and the keys' case kept, the device's manufacturer \"GivEnergy\"; the inverter's serial has the shape `SD2345G123`. Platform `mqtt` (no config entry of its own): the two unrelated MQTT entities of another device are in it on purpose. Not a real registry; built from the source and DATAPOINTS.md.",
+  "platform": "mqtt",
+  "manufacturer": "GivEnergy",
+  "battery": "sensor.givtcp_sd2345g123_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_battery_power",
+    "unique_id": "givtcp_SD2345G123_Battery_Power",
+    "device": "inv",
+    "state": "1000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_charge_power",
+    "unique_id": "givtcp_SD2345G123_Charge_Power",
+    "device": "inv",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_discharge_power",
+    "unique_id": "givtcp_SD2345G123_Discharge_Power",
+    "device": "inv",
+    "state": "1000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_soc",
+    "unique_id": "givtcp_SD2345G123_SOC",
+    "device": "inv",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_soc_kwh",
+    "unique_id": "givtcp_SD2345G123_SOC_kWh",
+    "device": "inv",
+    "state": "6.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_battery_capacity_kwh",
+    "unique_id": "givtcp_SD2345G123_Battery_Capacity_kWh",
+    "device": "inv",
+    "state": "9.5",
+    "unit": "kWh",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_invertor_max_bat_rate",
+    "unique_id": "givtcp_SD2345G123_Invertor_Max_Bat_Rate",
+    "device": "inv",
+    "state": "2600",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_battery_charge_energy_total_kwh",
+    "unique_id": "givtcp_SD2345G123_Battery_Charge_Energy_Total_kWh",
+    "device": "inv",
+    "state": "3100.5",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_battery_discharge_energy_total_kwh",
+    "unique_id": "givtcp_SD2345G123_Battery_Discharge_Energy_Total_kWh",
+    "device": "inv",
+    "state": "2900.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_battery_charge_energy_today_kwh",
+    "unique_id": "givtcp_SD2345G123_Battery_Charge_Energy_Today_kWh",
+    "device": "inv",
+    "state": "8.0",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.givtcp_sd2345g123_mode",
+    "unique_id": "givtcp_SD2345G123_Mode",
+    "device": "inv",
+    "state": "Eco",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_sd2345g123_system_mode",
+    "unique_id": "givtcp_SD2345G123_System_Mode",
+    "device": "inv",
+    "state": "Grid_tied",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.givtcp_sd2345g123_enable_charge_schedule",
+    "unique_id": "givtcp_SD2345G123_Enable_Charge_Schedule",
+    "device": "inv",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.givtcp_sd2345g123_enable_discharge_schedule",
+    "unique_id": "givtcp_SD2345G123_Enable_Discharge_Schedule",
+    "device": "inv",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "select.givtcp_sd2345g123_battery_pause_mode",
+    "unique_id": "givtcp_SD2345G123_Battery_pause_mode",
+    "device": "inv",
+    "state": "Disabled",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.givtcp_sd2345g123_battery_power_reserve",
+    "unique_id": "givtcp_SD2345G123_Battery_Power_Reserve",
+    "device": "inv",
+    "state": "4",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.givtcp_bg2134g000_battery_soc",
+    "unique_id": "givtcp_BG2134G000_Battery_SOC",
+    "device": "mod",
+    "state": "63",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_soc",
+    "unique_id": "esp32cam_abc123_soc",
+    "device": "oth",
+    "state": "12",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_battery_power",
+    "unique_id": "teslamate_1_battery_power",
+    "device": "oth",
+    "state": "7",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "givenergy",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": 2.6,
+   "rated_discharge_kw": 2.6,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "emaldo": {
+  "_source": "wertigpar/ha-emaldo dfb7d88 (1.0.0-beta54): unique ids `<uid base>_<key>` on every platform (`sensor.py` `_uid_base`, the Emaldo device's id), the device's manufacturer \"Emaldo\"; entity ids as `has_entity_name` makes them from the English names (`translations/en.json`). Not a real registry; built from the source.",
+  "platform": "emaldo",
+  "manufacturer": "Emaldo",
+  "battery": "sensor.emaldo_battery_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.emaldo_battery_battery_power",
+    "unique_id": "HMvSUfAafuYCokvv_battery_power",
+    "device": "em",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_soc",
+    "unique_id": "HMvSUfAafuYCokvv_battery_soc",
+    "device": "em",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_module_1_soc",
+    "unique_id": "HMvSUfAafuYCokvv_module_slot_0_soc",
+    "device": "em",
+    "state": "12",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_total_energy",
+    "unique_id": "HMvSUfAafuYCokvv_total_energy",
+    "device": "em",
+    "state": "6400",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_module_1_maximum_capacity",
+    "unique_id": "HMvSUfAafuYCokvv_module_slot_0_full_energy_wh",
+    "device": "em",
+    "state": "5000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_charged_today",
+    "unique_id": "HMvSUfAafuYCokvv_battery_charged_today",
+    "device": "em",
+    "state": "3.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_battery_discharged_today",
+    "unique_id": "HMvSUfAafuYCokvv_battery_discharged_today",
+    "device": "em",
+    "state": "2.9",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_grid_power",
+    "unique_id": "HMvSUfAafuYCokvv_grid_power",
+    "device": "em",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_solar_power",
+    "unique_id": "HMvSUfAafuYCokvv_solar_power",
+    "device": "em",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_plan_source",
+    "unique_id": "HMvSUfAafuYCokvv_plan_source",
+    "device": "em",
+    "state": "Internal",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_active_mode",
+    "unique_id": "HMvSUfAafuYCokvv_active_mode",
+    "device": "em",
+    "state": "Idle",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_battery_balancing_state",
+    "unique_id": "HMvSUfAafuYCokvv_balancing_state",
+    "device": "em",
+    "state": "idle",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_ai_battery_range_override",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_override",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_manual_selling",
+    "unique_id": "HMvSUfAafuYCokvv_manual_selling",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.emaldo_battery_emergency_charge",
+    "unique_id": "HMvSUfAafuYCokvv_emergency_charge",
+    "device": "em",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.emaldo_battery_ai_emergency_reserve",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_emergency",
+    "device": "em",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.emaldo_battery_ai_smart_reserve",
+    "unique_id": "HMvSUfAafuYCokvv_battery_range_smart",
+    "device": "em",
+    "state": "72",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "emaldo",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "emaldo_local": {
+  "_source": "johanneswilm/emaldo-local abfff0a: MQTT discovery (`app/src/discovery.rs` `publish_discovery`), unique ids `<prefix>:<device id>:<object id>` with the prefix `emaldo-local` by default, the device's manufacturer \"Emaldo (community Rust driver)\". Platform `mqtt` (shared): the unrelated MQTT entities of another device are in it on purpose. Not a real registry; built from the source.",
+  "platform": "mqtt",
+  "manufacturer": "Emaldo (community Rust driver)",
+  "battery": "sensor.emaldo_power_core_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_power",
+    "device": "pc",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_soc",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_soc",
+    "device": "pc",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_battery_temperature",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:battery_temp",
+    "device": "pc",
+    "state": "21",
+    "unit": "°C",
+    "device_class": "temperature",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_grid_net_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:grid_net_power",
+    "device": "pc",
+    "state": "-300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_pv_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:pv_power",
+    "device": "pc",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_load_net_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:load_net_power",
+    "device": "pc",
+    "state": "700",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_inverter_0_power",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:inverter_0_power",
+    "device": "pc",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_optimizer",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:optimizer",
+    "device": "pc",
+    "state": "optimize",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.emaldo_power_core_grid_import_today",
+    "unique_id": "emaldo-local:HMvSUfAafuYCokvv:grid_import_today",
+    "device": "pc",
+    "state": "4.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_device_battery_soc",
+    "unique_id": "other:abc:battery_soc",
+    "device": "other",
+    "state": "12",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.other_device_optimizer",
+    "unique_id": "other:abc:optimizer",
+    "device": "other",
+    "state": "auto",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "emaldo_local",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "pixii": {
+  "_source": "lemehavit/pixiihome-controller-hacs 655328c (0.5.36, beta): unique ids `<gateway serial>_<key>` (`sensor.py` `PixiiSensor`, `switch.py`, the adaptive peak shaving switch's `aps_keep_active`), the gateway's device manufacturer \"Pixii\"; the feature switches on their child devices; entity ids as `has_entity_name` makes them from the English names. Not a real registry; built from the source.",
+  "platform": "pixiihome_controller",
+  "manufacturer": "Pixii",
+  "battery": "sensor.pixii_gateway_px2405a0123_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_power",
+    "unique_id": "PX2405A0123_battery_power",
+    "device": "gw",
+    "state": "-1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_raw_battery_soc",
+    "unique_id": "PX2405A0123_raw_soc",
+    "device": "gw",
+    "state": "58",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_usable_battery_soc",
+    "unique_id": "PX2405A0123_usable_soc",
+    "device": "gw",
+    "state": "52",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_stored_energy",
+    "unique_id": "PX2405A0123_stored_energy",
+    "device": "gw",
+    "state": "5.8",
+    "unit": "kWh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_battery_state_of_health",
+    "unique_id": "PX2405A0123_battery_soh",
+    "device": "gw",
+    "state": "98",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_grid_meter_power",
+    "unique_id": "PX2405A0123_meter_power",
+    "device": "gw",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_building_power",
+    "unique_id": "PX2405A0123_building_power",
+    "device": "gw",
+    "state": "2000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_current_service",
+    "unique_id": "PX2405A0123_current_service",
+    "device": "gw",
+    "state": "Idle",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.pixii_gateway_px2405a0123_production_control_authority",
+    "unique_id": "PX2405A0123_production_control",
+    "device": "gw",
+    "state": "disabled",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.pixii_gateway_px2405a0123_production_control_authority",
+    "unique_id": "PX2405A0123_production_control",
+    "device": "gw",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.price_optimization_px2405a0123_automatic_price_optimization",
+    "unique_id": "PX2405A0123_automatic_price_optimization",
+    "device": "po",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.automatic_solar_charging_px2405a0123_automatic_solar_charging",
+    "unique_id": "PX2405A0123_automatic_solar_charging",
+    "device": "sc",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.adaptive_peak_shaving_px2405a0123_adaptive_peak_shaving",
+    "unique_id": "PX2405A0123_aps_keep_active",
+    "device": "aps",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.load_balancing_px2405a0123_load_balancing",
+    "unique_id": "PX2405A0123_load_balancing",
+    "device": "lb",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "pixii",
+   "soc_pct": 58.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "sessy": {
+  "_source": "PimDoos/ha-sessy d9d908d (1.0.6, sessypy 0.2.6): unique ids `sessy-<dongle serial>-sensor-<English name without spaces>`, lower-cased, on every platform (`entity.py`); the battery's entities on the \"Sessy Battery\" device, manufacturer \"Sessy\". Not a real registry; built from the source.",
+  "platform": "sessy",
+  "manufacturer": "Sessy",
+  "battery": "sensor.sessy_battery_ab12_power",
+  "entities": [
+   {
+    "entity_id": "sensor.sessy_battery_ab12_power",
+    "unique_id": "sessy-ab12cd34-sensor-power",
+    "device": "sb",
+    "state": "-800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_charge_power",
+    "unique_id": "sessy-ab12cd34-sensor-chargepower",
+    "device": "sb",
+    "state": "800",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_discharge_power",
+    "unique_id": "sessy-ab12cd34-sensor-dischargepower",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_state_of_charge",
+    "unique_id": "sessy-ab12cd34-sensor-stateofcharge",
+    "device": "sb",
+    "state": "64.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_charged_energy",
+    "unique_id": "sessy-ab12cd34-sensor-chargedenergy",
+    "device": "sb",
+    "state": "1250000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_discharged_energy",
+    "unique_id": "sessy-ab12cd34-sensor-dischargedenergy",
+    "device": "sb",
+    "state": "1100000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.sessy_battery_ab12_external_power",
+    "unique_id": "sessy-ab12cd34-sensor-externalpower",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.sessy_battery_ab12_power_strategy",
+    "unique_id": "sessy-ab12cd34-sensor-powerstrategy",
+    "device": "sb",
+    "state": "nom",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_minimum_state_of_charge",
+    "unique_id": "sessy-ab12cd34-sensor-minimumstateofcharge",
+    "device": "sb",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_maximum_power",
+    "unique_id": "sessy-ab12cd34-sensor-maximumpower",
+    "device": "sb",
+    "state": "2200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_minimum_power",
+    "unique_id": "sessy-ab12cd34-sensor-minimumpower",
+    "device": "sb",
+    "state": "50",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "number.sessy_battery_ab12_power_setpoint",
+    "unique_id": "sessy-ab12cd34-sensor-powersetpoint",
+    "device": "sb",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "sessy",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "rct_power": {
+  "_source": "weltenwort/home-assistant-rct-power-integration da9724f (0.14.2, rctclient 0.0.3): unique ids `<config entry id>-<object id in decimal>` (`lib/entity.py`), the battery's entities on the \"RCT Power Battery\" device and the battery power on the inverter's, manufacturer \"RCT Power\". Not a real registry; built from the source.",
+  "platform": "rct_power",
+  "manufacturer": "RCT Power",
+  "battery": "sensor.rct_power_storage_battery_power",
+  "entities": [
+   {
+    "entity_id": "sensor.rct_power_storage_battery_power",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1074725211",
+    "device": "inv",
+    "state": "-900",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_state_of_charge",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2509844671",
+    "device": "bat",
+    "state": "64.0",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_stored_energy",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1433419803",
+    "device": "bat",
+    "state": "4200000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_used_energy",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2835560576",
+    "device": "bat",
+    "state": "3900000",
+    "unit": "Wh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_minimum_state_of_charge",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-3458625295",
+    "device": "bat",
+    "state": "7.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_minimum_state_of_charge_island",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2394920308",
+    "device": "bat",
+    "state": "30.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_charge_capacity",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-3044759997",
+    "device": "bat",
+    "state": "52",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_voltage",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-1710149915",
+    "device": "bat",
+    "state": "420.5",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_battery_state_of_charge_target",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2342514696",
+    "device": "bat",
+    "state": "97.0",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.rct_power_storage_grid_power",
+    "unique_id": "01JDX4K7M2N3P4Q5R6S7T8V9W0-2439085144",
+    "device": "inv",
+    "state": "300",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "rct_power",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "varta": {
+  "_source": "Vip0r/varta_storage acc0f7c (0.1.9, vartastorage 0.4.3): unique ids `<serial>-<key>` with camel-cased keys (`sensor.py`), one \"VARTA Battery\" device, manufacturer \"VARTA\"; the inverter counters only with the CGI option. Not a real registry; built from the source.",
+  "platform": "varta_storage",
+  "manufacturer": "VARTA",
+  "battery": "sensor.varta_active_power",
+  "entities": [
+   {
+    "entity_id": "sensor.varta_active_power",
+    "unique_id": "2118123456-powerActive",
+    "device": "va",
+    "state": "-1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_apparent_power",
+    "unique_id": "2118123456-powerApparent",
+    "device": "va",
+    "state": "1.3",
+    "unit": "kW",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_charge_power",
+    "unique_id": "2118123456-powerCharge",
+    "device": "va",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_discharge_power",
+    "unique_id": "2118123456-powerDischarge",
+    "device": "va",
+    "state": "1200",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_state_of_charge",
+    "unique_id": "2118123456-stateOfCharge",
+    "device": "va",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_installed_capacity",
+    "unique_id": "2118123456-installed_capacity",
+    "device": "va",
+    "state": "6500",
+    "unit": "W",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_grid_power",
+    "unique_id": "2118123456-gridPower",
+    "device": "va",
+    "state": "150",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_total_charged_energy",
+    "unique_id": "2118123456-powerChargeTotal",
+    "device": "va",
+    "state": "5100",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_inverter_charged",
+    "unique_id": "2118123456-inverterCharged",
+    "device": "va",
+    "state": "5300",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_inverter_discharged",
+    "unique_id": "2118123456-inverterDischarged",
+    "device": "va",
+    "state": "4700",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.varta_state",
+    "unique_id": "2118123456-state",
+    "device": "va",
+    "state": "3",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "varta",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "luxpower": {
+  "_source": "ant0nkr/luxpower-ha-integration 66d1315 (1.1.2): unique ids `<prefix>_<register>_<name>` with the default empty prefix, calculated entities `<prefix>_<registers>_<name>`, per-pack ones `<prefix>_batt_<serial>_<register>_<name>` (`entity.py`); manufacturer \"LuxpowerTek\". Not a real registry; built from the source.",
+  "platform": "lxp_modbus",
+  "manufacturer": "LuxpowerTek",
+  "battery": "sensor.lux_battery_flow",
+  "entities": [
+   {
+    "entity_id": "sensor.lux_battery_flow",
+    "unique_id": "_10_11_battery_flow",
+    "device": "lx",
+    "state": "-1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_charge_power",
+    "unique_id": "_10_battery_charge_power",
+    "device": "lx",
+    "state": "1500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_discharge_power",
+    "unique_id": "_11_battery_discharge_power",
+    "device": "lx",
+    "state": "0",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_soc",
+    "unique_id": "_5_battery_soc",
+    "device": "lx",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_voltage",
+    "unique_id": "_4_battery_voltage",
+    "device": "lx",
+    "state": "52.0",
+    "unit": "V",
+    "device_class": "voltage",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_capacity",
+    "unique_id": "_97_battery_capacity",
+    "device": "lx",
+    "state": "200",
+    "unit": "Ah",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_bms_max_charge_current",
+    "unique_id": "_81_bms_max_charge_current",
+    "device": "lx",
+    "state": "100.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_bms_max_discharge_current",
+    "unique_id": "_82_bms_max_discharge_current",
+    "device": "lx",
+    "state": "100.0",
+    "unit": "A",
+    "device_class": "current",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_charge_energy_total",
+    "unique_id": "_50_51_charge_energy_total",
+    "device": "lx",
+    "state": "2100.4",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_discharge_energy_total",
+    "unique_id": "_52_53_discharge_energy_total",
+    "device": "lx",
+    "state": "1950.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_ac_charge_energy_total",
+    "unique_id": "_48_49_ac_charge_energy_total",
+    "device": "lx",
+    "state": "800.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.lux_battery_ab1234_soc",
+    "unique_id": "_batt_ab1234_5_soc",
+    "device": "pack",
+    "state": "12",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.lux_ac_charging",
+    "unique_id": "_21_ac_charging",
+    "device": "lx",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "switch.lux_forced_discharge",
+    "unique_id": "_21_forced_discharge",
+    "device": "lx",
+    "state": "off",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.lux_on_grid_cut_off_soc",
+    "unique_id": "_105_on-grid_cut-off_soc",
+    "device": "lx",
+    "state": "20",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.lux_off_grid_cut_off_soc",
+    "unique_id": "_125_off-grid_cut-off_soc",
+    "device": "lx",
+    "state": "10",
+    "unit": "%",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "luxpower",
+   "soc_pct": 64.0,
+   "capacity_kwh": 10.4,
+   "rated_charge_kw": 5.2,
+   "rated_discharge_kw": 5.2,
+   "on_grid": null,
+   "management": "free",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ },
+ "zonneplan": {
+  "_source": "home-assistant/core 4c39d6e (zonneplan, pyzonneplan 0.3.2): unique ids `<contract uuid>_<key>` on the battery's device, manufacturer \"Zonneplan\" (`entity.py`); the account's entities `<user uuid>_<key>`. Not a real registry; built from the source.",
+  "platform": "zonneplan",
+  "manufacturer": "Zonneplan",
+  "battery": "sensor.nexus_power",
+  "entities": [
+   {
+    "entity_id": "sensor.nexus_power",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_power",
+    "device": "nx",
+    "state": "-2500",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_state_of_charge",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_state_of_charge",
+    "device": "nx",
+    "state": "64",
+    "unit": "%",
+    "device_class": "battery",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_battery_state",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_battery_state",
+    "device": "nx",
+    "state": "charging",
+    "unit": null,
+    "device_class": "enum",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_energy_charged_today",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_energy_charged_today",
+    "device": "nx",
+    "state": "4.2",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_energy_discharged_today",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_energy_discharged_today",
+    "device": "nx",
+    "state": "3.1",
+    "unit": "kWh",
+    "device_class": "energy",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.nexus_backup_power_capacity",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_backup_power_capacity",
+    "device": "nx",
+    "state": "8000",
+    "unit": "Wh",
+    "device_class": "energy_storage",
+    "disabled": false
+   },
+   {
+    "entity_id": "select.nexus_control_mode",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_control_mode",
+    "device": "nx",
+    "state": "dynamic_charging",
+    "unit": null,
+    "device_class": null,
+    "disabled": false
+   },
+   {
+    "entity_id": "number.nexus_max_charge_power",
+    "unique_id": "5f0c3e2a-9b1d-4c8e-a7f6-2d4b8e1c9a03_max_charge_power",
+    "device": "nx",
+    "state": "10000",
+    "unit": "W",
+    "device_class": "power",
+    "disabled": false
+   },
+   {
+    "entity_id": "sensor.zonneplan_current_electricity_price",
+    "unique_id": "0a9e7d4c-1b2f-4e3a-8c5d-6f7a8b9c0d1e_current_electricity_price",
+    "device": "acct",
+    "state": "0.21",
+    "unit": "EUR/kWh",
+    "device_class": null,
+    "disabled": false
+   }
+  ],
+  "expected": {
+   "brand": "zonneplan",
+   "soc_pct": 64.0,
+   "capacity_kwh": null,
+   "rated_charge_kw": null,
+   "rated_discharge_kw": null,
+   "on_grid": null,
+   "management": "self_managed",
+   "hold_entity": null,
+   "hold_usable": false,
+   "hold_unset": null,
+   "grid_charge_usable": null
+  }
+ }
+}

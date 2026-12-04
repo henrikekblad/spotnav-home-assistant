@@ -1,0 +1,64 @@
+{
+  "action": "pool",
+  "api_version": 1,
+  "error": null,
+  "ok": true,
+  "pool": {
+    "circulation": {
+      "failures": 0,
+      "kw": 0.4,
+      "kw_source": "entered",
+      "live": false,
+      "on": false,
+      "paused_until": null,
+      "reason": "cheap",
+      "state": "watched"
+    },
+    "extra": null,
+    "heat_pump": {
+      "failures": 0,
+      "heating": false,
+      "kw": 1.6,
+      "kw_source": "entered",
+      "live": false,
+      "on": true,
+      "paused_until": null,
+      "reason": "cheap",
+      "state": "watched"
+    },
+    "notes": [],
+    "planned": [
+      {
+        "end": "2026-09-22T17:00:00+00:00",
+        "reason": "cheap",
+        "start": "2026-09-22T07:00:00+00:00",
+        "what": "heat"
+      },
+      {
+        "end": "2026-09-23T07:00:00+00:00",
+        "reason": "cheap",
+        "start": "2026-09-22T18:00:00+00:00",
+        "what": "heat"
+      }
+    ],
+    "season_hint": false,
+    "season_open": true,
+    "target_c": 28.0,
+    "today": {
+      "done_h": 0.0,
+      "heat_h": 22.5,
+      "kwh": 28.0,
+      "need_h": 8.0,
+      "need_source": "water",
+      "planned_h": 14.0
+    },
+    "water_at": "2026-09-21T23:56:00-07:00",
+    "water_c": 24.0,
+    "water_source": "heat_pump",
+    "would": {
+      "action": "heat",
+      "reason": "cheap",
+      "until": "2026-09-22T17:00:00+00:00"
+    }
+  }
+}

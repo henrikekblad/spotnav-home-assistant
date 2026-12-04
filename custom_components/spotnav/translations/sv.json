@@ -9,7 +9,7 @@
           "pair_deny": "Neka"
         },
         "title": "En telefon vill ansluta",
-        "description": "En enhet som kallar sig **{device}** vill ansluta och visar koden **{code}**. Godkänn bara om samma kod står på dess skärm. Ett godkännande lämnar över den här instansens laddare; koden är bara till för att jämföra."
+        "description": "En enhet som kallar sig **{device}** vill ansluta och visar koden **{code}**. Godkänn bara om samma kod står på dess skärm. Ett godkännande lämnar över den här instansens laddare och hem; koden är bara till för att jämföra."
       },
       "pair_approve": {
         "title": "Godkänn"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "Vad vill du lägga till?",
-        "description": "En laddare kopplar en fysisk laddpunkt till SpotNav. En site är valfri: den lastbalanserar alla laddare på samma elanslutning under huvudsäkringen. Ett elpris ger andra automationer SpotNavs priser med dina avgifter.",
+        "description": "Ditt hem: husets mätare, hembatteri, värme och lastbalansering under huvudsäkringen, med eller utan laddare. En laddare kopplar en fysisk laddpunkt till SpotNav; i ett hem delar den huvudsäkringen med huset. Ett elpris ger andra automationer SpotNavs priser med dina avgifter.",
         "data": {
           "entry_type": "Vad som ska läggas till"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Site",
-        "description": "Siten håller laddarnas sammanlagda ström under huvudsäkringen. Lastbalansering kan slås på och av senare; den är bästa möjliga försök, inte ett skyddsorgan. Huvudsäkringens storlek måste anges uttryckligen -- den gissas aldrig utifrån uppmätt last. {charger_hint}",
+        "title": "Ditt hem",
+        "description": "Ditt hem är huvudsäkringen och elmätaren. SpotNav behöver det för huskortet, hembatteriet, värmen, solladdning och lastbalansering. Lastbalansering kan slås på senare; den är bästa möjliga försök, inte ett skyddsorgan. Huvudsäkringens storlek måste anges, aldrig gissas utifrån uppmätt last. {charger_hint}",
         "data": {
           "name": "Sitenamn",
           "main_fuse_a": "Huvudsäkring (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Mätentiteter",
-        "description": "Välj elmätarens sensorer. Alla sensorer godtas; enheten kontrolleras när du fortsätter (ström i A eller mA, effekt i W eller kW, spänning i V, reaktiv effekt i var eller kvar, skenbar effekt i VA eller kVA). Endast fält som passar vald mätkälla visas. Därefter följer varje ansluten laddares fasinkoppling, en laddare i taget.{charger_hint}",
+        "description": "Välj elmätarens sensorer. Alla sensorer godtas; enheten kontrolleras när du fortsätter (ström i A eller mA, effekt i W eller kW, spänning i V, reaktiv effekt i var eller kvar, skenbar effekt i VA eller kVA). Endast fält som passar vald mätkälla visas. Därefter följer varje ansluten laddares fasinkoppling, en laddare i taget. Vid enfasig anslutning fyller du bara i L1.{charger_hint}",
         "data": {
           "direct_L1": "L1 nätström",
           "direct_L2": "L2 nätström",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Elpriser",
-        "description": "SpotNav hämtar dina Agile-priser för {area} från integrationen Octopus Energy, som installeras via HACS: [Octopus Energy]({link}). Mätarens tariff måste vara Agile. Du kan också göra det senare; SpotNav-kortets inställningar påminner under Elpris."
+        "description": "SpotNav hämtar dina Octopus-priser för {area} från integrationen Octopus Energy, som installeras via HACS: [Octopus Energy]({link}). Alla Octopus-tariffer fungerar (Agile, Flux, Go, fast); med en exportmätare är dess priser vad en såld kWh ger. Du kan också göra det senare; SpotNav-kortets inställningar påminner under Elpris."
       }
     },
     "abort": {
       "already_configured": "Den här laddaren eller siten är redan konfigurerad.",
-      "pairing_approved": "Godkänt. Telefonen har nu den här instansens laddare.",
+      "pairing_approved": "Godkänt. Telefonen har nu den här instansens laddare och hem.",
       "pairing_denied": "Avslaget. Telefonen fick besked och inget lämnades över.",
       "pairing_request_expired": "Den parkopplingen har gått ut. Börja om i telefonen.",
       "no_supported_charger": "Ingen laddare som stöds hittades. Ställ först in laddarens egen integration, eller välj Manuell.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav känner inte igen den här integrationen. Välj Manuell i stället.",
       "charger_not_controllable": "SpotNav kan inte starta eller stoppa den här laddaren. Den kan bara läsas.",
       "no_price_areas": "Listan över elområden kunde inte läsas. Försök igen om en minut.",
-      "no_pending_entry": "Inget väntade på att sparas."
+      "no_pending_entry": "Inget väntade på att sparas.",
+      "unknown_price_area": "Prisområdet är okänt. Välj ett annat.",
+      "invalid_price_fees": "Prisposten har ogiltiga avgifter."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "Säkerhetsmarginalen måste vara lägre än huvudsäkringen, annars blir ingen ström kvar till laddarna.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Varje fas behöver en egen entitet.",
       "fee_value_required": "Ange en egen siffra, eller välj förslaget.",
       "fee_no_suggestion": "Elområdet har inget förslag för den: ange en egen siffra eller välj inget.",
-      "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu.",
+      "dc_charger_three_phase": "En DC-laddare styrs bara på tre faser: SpotNav skriver effekten för tre faser, som på en fas skulle dra tre gånger den ström som räknas. Välj 3.",
+      "dc_charger_single_phase_site": "Anläggningen är enfas (endast L1), och en DC-laddare styrs bara på tre faser, så den kan inte ingå i den här anläggningen. Stäng dialogen och spara anläggningen utan den här laddaren, eller med mätarens sensorer för L2 och L3.",
+      "phases_incomplete": "Vid enfasig anslutning lämnar du L2 och L3 tomma; annars fyller du i alla tre faserna."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Lastbalansering",
           "max_age_s": "Högsta ålder på mätvärden (sekunder)",
           "yield_stepping_enabled": "Bilen får ta hembatteriets andel",
-          "solar_priority": "Bil eller husbatteri först",
           "battery_aggregate_power_entity": "Hembatteriets effekt (valfritt)",
           "solar_forecast_entries": "Solprognos (valfritt)",
+          "change_switch_load": "Nästa: last på brytare (varmvattenberedare)",
           "change_measurement": "Nästa: ändra mätare och faser"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Sänker laddarnas ström när huset drar mycket, så att huvudsäkringen inte löser ut. Av: SpotNav visar bara vad den skulle göra. Görs efter bästa förmåga och ersätter inte säkringen.",
           "max_age_s": "Ett mätvärde som är äldre än så litar SpotNav inte på. Höj den bara om mätaren verkligen uppdaterar så sällan.",
           "yield_stepping_enabled": "Låter bilen ta mer än huvudsäkringens andel medan ett hembatteri som visat sig ge vika slutar ladda, aldrig över 1,15 gånger huvudsäkringen. Slå på om ett hembatteri håller nätet vid säkringen.",
-          "solar_priority": "Vem som får gå först när bilen och husbatteriet vill ha samma el.\n\n• Bil först: Bilen får solöverskottet före batteriet. När batteriet laddar från nätet ger det plats åt bilen vid huvudsäkringen (med ”Bilen får ta hembatteriets andel” på). Effektmålet räknar bara el från nätet.\n• Batteri först: Batteriet får solöverskottet först, och bilen laddar på det som blir över. Vid huvudsäkringen backar bilen för batteriet. Effektmålet räknar även batteriets urladdning som import, så att bilen inte betalas av batteriet.",
           "battery_aggregate_power_entity": "Hembatteriets effektsensor, positiv när det laddar. Solladdningen och hembatteriets andel ovan använder den för att se när batteriet laddar.",
           "solar_forecast_entries": "Var hybridstrategin hämtar sin solprognos. Tomt: hybrid laddar bara på de billigaste timmarna.",
+          "change_switch_load": "En varmvattenberedare eller annan last på en brytare, som körs under de billigaste timmarna. I den här versionen visar SpotNav bara när den skulle slå om den; den gör det aldrig.",
           "change_measurement": "Lämna av för att bara spara det som står på den här sidan."
+        }
+      },
+      "site_switch_load": {
+        "title": "Last på brytare",
+        "description": "En last på en brytare, till exempel en varmvattenberedare, som körs under de billigaste timmarna inom huvudsäkringen och effektmålet. SpotNav visar bara när den skulle slå på eller av den (i anläggningens diagnostik); i den här versionen slår den aldrig om den. Lämna brytaren tom för att ta bort lasten.",
+        "data": {
+          "switch_entity": "Brytare",
+          "rated_kw": "Märkeffekt",
+          "runtime_h": "Drifttid inom varje 28 timmar",
+          "temperature_entity": "Temperaturgivare (valfri)",
+          "floor_c": "Lägsta temperatur (valfri)"
+        },
+        "data_description": {
+          "switch_entity": "Brytaren som slår på och av lasten. Tom: ingen last.",
+          "rated_kw": "Vad lasten drar när den är på, enligt märkskylten.",
+          "runtime_h": "Hur länge den måste gå inom varje period på 28 timmar. SpotNav väljer de billigaste timmarna för det, så en körning kan flytta några timmar senare från en dag till nästa när priserna gör det.",
+          "temperature_entity": "Till exempel varmvattenberedarens tanktemperatur. Med en lägsta temperatur går lasten oavsett pris när det är kallare.",
+          "floor_c": "Under den här temperaturen går lasten direkt, tills det är 2 °C varmare. Kräver temperaturgivaren."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Mätentiteter",
-        "description": "{reason}Välj elmätarens sensorer. Alla sensorer godtas; enheten kontrolleras när du fortsätter (ström i A eller mA, effekt i W eller kW, spänning i V, reaktiv effekt i var eller kvar, skenbar effekt i VA eller kVA). Endast fält som passar vald mätkälla visas. Därefter följer varje ansluten laddares fasinkoppling, en laddare i taget.",
+        "description": "{reason}Välj elmätarens sensorer. Alla sensorer godtas; enheten kontrolleras när du fortsätter (ström i A eller mA, effekt i W eller kW, spänning i V, reaktiv effekt i var eller kvar, skenbar effekt i VA eller kVA). Endast fält som passar vald mätkälla visas. Därefter följer varje ansluten laddares fasinkoppling, en laddare i taget. Vid enfasig anslutning fyller du bara i L1.",
         "data": {
           "direct_L1": "L1 nätström",
           "direct_L2": "L2 nätström",
@@ -471,12 +494,16 @@
         "title": "Avgifter och moms",
         "description": "Elområde {area}. Dess förslag: moms {vat_suggestion}, energiskatt {tax_suggestion}, nätavgift {transfer_suggestion}. Välj för var och en förslaget, en egen siffra eller inget. En ✓ betyder att det publicerade priset redan innehåller den och att inget läggs till.",
         "data": {
+          "price_sensor": "Prissensor (valfri)",
           "vat_mode": "Moms",
           "vat_value": "Moms, egen siffra",
           "tax_mode": "Energiskatt",
           "tax_value": "Energiskatt, egen siffra",
           "transfer_mode": "Nätavgift",
           "transfer_value": "Nätavgift, egen siffra"
+        },
+        "data_description": {
+          "price_sensor": "En sensor vars attribut listar områdets kommande priser, från en integration som SpotNav inte läser direkt (Frank Energie, Nord Pool från HACS, EPEX Spot, …). Den går före alla andra källor för området. Om dess pris redan innehåller moms och avgifter, stäng av områdets avgifter nedan. Lämna tomt för områdets vanliga källa."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Varje fas behöver en egen entitet.",
       "fee_value_required": "Ange en egen siffra, eller välj förslaget.",
       "fee_no_suggestion": "Elområdet har inget förslag för den: ange en egen siffra eller välj inget.",
-      "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E godtog inte nyckeln. Kontrollera den, eller skapa en ny på transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kan inte läsa priser från den här sensorn. Attributen måste ha en lista med tider och priser (eller listor för i dag och i morgon) med hela dagens priser, och enheten måste vara områdets valuta per kWh eller MWh. SpotNavs egna sensorer kan inte användas.",
+      "switch_load_incomplete": "Ange lastens märkeffekt och drifttid.",
+      "switch_load_floor_pair": "Temperaturgivaren och den lägsta temperaturen hör ihop: ange båda eller ingen.",
+      "dc_charger_three_phase": "En DC-laddare styrs bara på tre faser: SpotNav skriver effekten för tre faser, som på en fas skulle dra tre gånger den ström som räknas. Välj 3.",
+      "dc_charger_single_phase_site": "Anläggningen är enfas (endast L1), och en DC-laddare styrs bara på tre faser, så den kan inte ingå i den här anläggningen. Stäng dialogen och spara anläggningen utan den här laddaren, eller med mätarens sensorer för L2 och L3.",
+      "phases_incomplete": "Vid enfasig anslutning lämnar du L2 och L3 tomma; annars fyller du i alla tre faserna."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "En laddare",
-        "site": "En site (lastbalansering)",
+        "site": "Ditt hem (hus, batteri, värme, lastbalansering)",
         "resolve_vehicle": "Lös upp ett upptäckt fordon",
         "price": "Ett elpris"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Direkt fasström från elmätaren (att föredra)",
         "derived_phase_current": "Härledd från effekt och spänning (mer exakt med mätarens ström, skenbara eller reaktiva effekt; annars uppskattas strömmen)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Bil först",
-        "battery_first": "Batteri först"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Solöverskott"
+      },
+      "expected_solar_surplus": {
+        "name": "Förväntat solöverskott"
+      },
+      "house_load_forecast": {
+        "name": "Husets lastprognos"
+      },
+      "solar_forecast": {
+        "name": "Solprognos"
       },
       "charger_proposed_current": {
         "name": "Föreslagen ström – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Avresetid gäller"
+      },
+      "heat_away": {
+        "name": "Värme borta"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Två SpotNav-laddare är samma laddare",
       "description": "**{charger}** och **{other}** är samma fysiska laddare: de delar enhet, uppmätt ström, OCPP-uttag eller Easee-enhet. Två SpotNav-laddare på en laddare skickar motstridiga kommandon. Ta bort en av dem: Inställningar → Enheter och tjänster → SpotNav → postens meny → Ta bort. SpotNav tar aldrig bort en åt dig."
     },
-    "site_without_chargers": {
-      "title": "Lägg till en laddare på anläggningen",
-      "description": "Anläggningen **{site}** har ingen laddare än. Lägg till en laddare: Inställningar → Enheter och tjänster → SpotNav → Lägg till post → Laddare; den erbjuder sig att ansluta till den här anläggningen."
-    },
     "core_decision_failed": {
       "title": "En laddares laddbeslut misslyckades",
       "description": "SpotNav kunde inte fatta sitt laddbeslut för **{charger}** flera gånger det senaste dygnet, så vid de tillfällena startade eller stoppade den inget automatiskt och beslutade igen vid nästa. Det du själv startar eller stoppar fungerar fortfarande, och lastbalanseringen skyddar fortfarande säkringen. För att hjälpa till att rätta felet: ladda ner felsökningsinfon (kugghjulet på SpotNav-kortet → Ladda ner felsökningsinfo) och bifoga den i ett ärende på GitHub. Meddelandet försvinner efter ett dygn utan fel."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "Inga elpriser för {area}",
       "description": "**{price}** har inga priser: ingen källa är uppsatt för {area}. Öppna SpotNav-kortets inställningar, Elpris: där står vad som ska läggas till (Home Assistants Nord Pool-integration, din egen ENTSO-E-nyckel, PVPC-, Octopus Energy- eller Zonneplan-integrationen). Meddelandet försvinner av sig självt när priserna är tillbaka."
+    },
+    "price_supplier_missing": {
+      "title": "Inga elpriser för {area}",
+      "description": "**{price}** har inga priser: de kommer från Home Assistants integration {integration}. Lägg till den under Inställningar → Enheter och tjänster, eller öppna den där och kontrollera att den fungerar om du redan har den. Meddelandet försvinner av sig självt när priserna är tillbaka."
+    },
+    "hardware_test_out_of_service": {
+      "title": "En OCPP-laddare är fortfarande otillgänglig efter hårdvarutestet",
+      "description": "SpotNav satte **{switches}** som otillgänglig under hårdvarutestet och kunde inte göra den tillgänglig igen. Slå på den Availability-brytaren själv (Inställningar → Enheter och tjänster → OCPP). Tills dess laddar laddaren inte. Meddelandet försvinner när den är på."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Ställ tillbaka hembatteriets inställningar för {site}",
+      "description": "SpotNav för **{site}** stängdes av innan hembatteriets egna inställningar hann ställas tillbaka, och inget kan skriva dem medan det är avstängt. Ställ in dessa själv i Home Assistant: {values}. Meddelandet försvinner när SpotNav för anläggningen är påslaget igen och har ställt tillbaka dem."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} är inställd som enfas, men en laddare drar ström på flera faser",
+      "description": "**{site}** är inställd som enfas (endast L1), men **{charger}** mäts dra ström på mer än en fas. Huset har då faser som SpotNav inte övervakar, så SpotNav har slutat reglera den här anläggningen: laddarna hålls på sin lägsta ström, och husbatteriet och andra laster får inget från nätet. Om huset har tre faser: öppna anläggningens inställningar i SpotNav-kortet och lägg till mätarens sensorer för L2 och L3. Om huset verkligen har en fas: laddarens uppmätta ström är fel på L2 och L3, rätta den i laddarens inkoppling i anläggningens inställningar. Meddelandet försvinner av sig självt när det är gjort."
+    },
+    "charger_current_unread": {
+      "title": "Strömmen för {charger} kan inte läsas",
+      "description": "SpotNav kan inte läsa vad **{charger}** drar: strömsensorn ger inget användbart värde ({sensor}). Lastbalanseringen kan inte reglera laddaren under tiden. Om huvudsäkringen överbelastas sänks laddaren till sin lägsta ström, och pausas om det inte räcker. Den ligger sedan kvar på sin lägsta ström eller pausad, och en pausad laddning återupptas när det finns utrymme för hela den ström den begär. Kontrollera att sensorns integration är igång, eller välj en annan sensor för laddarens ström i anläggningens inställningar i SpotNav-kortet. Meddelandet försvinner av sig självt när sensorn läser igen, och senast när bilen kopplas ur."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Ställ först in höglasttiden: på elprisenheten (Höglasttid börjar och slutar, bland dess dolda entiteter) eller i kortet."
+    },
+    "export_site_unknown": {
+      "message": "Ingen inläst SpotNav-anläggning har det id:t."
+    },
+    "export_no_site": {
+      "message": "Det finns ingen inläst SpotNav-anläggning att exportera."
+    },
+    "export_site_required": {
+      "message": "Det finns mer än en anläggning: ange vilken som ska exporteras."
+    },
+    "export_date_future": {
+      "message": "Det dygnet har inte börjat än."
+    },
+    "export_write_failed": {
+      "message": "Dygnets underlag kunde inte skrivas till {path}."
+    },
+    "battery_control_refused": {
+      "message": "Batteristyrningen nekade: {reason}."
+    },
+    "year_review_no_year": {
+      "message": "Det finns ingen berättelse om {year} än: året har ingen dag bakom sig."
+    },
+    "year_review_not_loaded": {
+      "message": "SpotNav-anläggningen är inte inläst, så årets berättelse kan inte visas. Läs in anläggningen igen och försök på nytt."
+    },
+    "year_review_failed": {
+      "message": "Berättelsen om {year} kunde inte tas fram. Loggen säger varför; den förra berättelsen finns kvar."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "Slut",
           "description": "Var det slutar (standard: slutet av i morgon när de priserna är publicerade, annars slutet av i dag)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Exportera ett dygns underlag",
+      "description": "Skriver ett dygn för en anläggning, så som SpotNav beslutade och mätte det, till en JSON-fil i konfigurationsmappen (spotnav_archive): prognoserna med utfall, priserna, batteriplanens kvartar och utvärdering, husets timmar, inställningarna och skuggloggarna. Svarar med filens sökväg och antal.",
+      "fields": {
+        "site": {
+          "name": "Anläggning",
+          "description": "Anläggningen att exportera. Utelämna när det bara finns en."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Det lokala dygnet att exportera (standard: i går)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Testa hembatteristyrningen (ägaren)",
+      "description": "Bara för ägarens tester på plats: kör en åtgärd genom SpotNavs batteristyrning, med alla säkerhetsregler, i några minuter och lämna sedan tillbaka batteriet. Nekas när platsen bara skuggkör om inte Tvinga test är på. Endast administratörer.",
+      "fields": {
+        "site": {
+          "name": "Plats",
+          "description": "Platsen. Utelämna när det bara finns en."
+        },
+        "action": {
+          "name": "Åtgärd",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export eller stop för att avsluta ett pågående test."
+        },
+        "power": {
+          "name": "Effekt",
+          "description": "kW för grid_charge och export_discharge (standard 2)."
+        },
+        "minutes": {
+          "name": "Minuter",
+          "description": "Hur länge åtgärden körs innan batteriet lämnas tillbaka (standard 15, högst 120)."
+        },
+        "force_test": {
+          "name": "Tvinga test",
+          "description": "Kör även när platsen bara skuggkör (tester på plats)."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Inställningar för hembatteristyrning (ägaren)",
+      "description": "För ägarens tester på plats tills kortet har reglaget: skriv platsens inställningar för batteristyrning. Att stänga av styrningen lämnar först tillbaka batteriet. Endast administratörer.",
+      "fields": {
+        "site": {
+          "name": "Plats",
+          "description": "Platsen. Utelämna när det bara finns en."
+        },
+        "battery_control_enabled": {
+          "name": "Styrning på",
+          "description": "Låt SpotNav styra batteriet när kontrollen har godkänts."
+        },
+        "battery_control_shadow_only": {
+          "name": "Bara skuggkörning",
+          "description": "Skriv inget, logga bara vad som skulle göras (på som standard)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "AI-läge övertagande läst",
+          "description": "Personen har läst att SpotNav tar över anläggningen från Sigenergys AI-läge."
+        },
+        "battery_mode": {
+          "name": "Batteriläge",
+          "description": "Vad batteriet är till för. Balanserad säljer till nätet bara när det är mycket lönsamt, Max vinst så fort det lönar sig."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "Importgränsen verkar",
+          "description": "Testet på plats visade att anläggningens importgräns verkar under Remote EMS."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Home Assistant nere godkänt",
+          "description": "Personen godkänner att en säkring kan lösa ut om Home Assistant stannar eller tappar kontakten med batteriet eller elmätaren under en nätladdning av husbatteriet; laddningen begränsas då till vad säkringen klarar med ett tomt hus."
+        },
+        "export_curtail_enabled": {
+          "name": "Ingen export vid negativa priser",
+          "description": "Sätt anläggningens exportgräns till noll medan en såld kWh ger mindre än noll, och återställ den efteråt. För en anläggning med eller utan batteri; batteristyrningens reglage slår inte på den."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Visa Året med SpotNav",
+      "description": "Räkna fram anläggningens \"Året med SpotNav\" nu och visa den i husets och laddarens kort i sju dagar, oavsett datum: bandet och raden under Inställningar, Support. Svarar med berättelsens siffror, så att en ny installation kan se dem här. Bara för administratörer.",
+      "fields": {
+        "site": {
+          "name": "Anläggning",
+          "description": "Anläggningen. Utelämna när det bara finns en."
+        },
+        "year": {
+          "name": "År",
+          "description": "Året att visa (standard: i år i december, förra året i januari, annars året hittills)."
+        },
+        "reset": {
+          "name": "Visa bandet igen",
+          "description": "Visa bandet igen för alla som öppnat eller stängt det (på som standard)."
         }
       }
     }

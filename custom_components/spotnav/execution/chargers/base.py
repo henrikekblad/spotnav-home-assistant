@@ -19,85 +19,44 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, Literal
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ...const import DEFAULT_MIN_CURRENT_A
+from ..charger_outcomes import (  # noqa: F401 - the adapters' names for them
+    ASSIGN_ASSIGNED,
+    ASSIGN_BELOW_MINIMUM,
+    ASSIGN_NO_TARGET,
+    ASSIGN_READ_FAILED,
+    ASSIGN_WRITE_FAILED,
+    ASSIGN_UNCONFIRMED,
+    ASSIGN_UNCHANGED,
+    ASSIGN_RATE_LIMITED,
+    ASSIGN_FLASH_GUARD,
+    ASSIGN_IGNORED_WHILE_PAUSED,
+    ASSIGN_INSTALLATION_SHARED,
+    ASSIGN_EXTERNAL_BALANCER,
+    ASSIGN_UNSUPPORTED,
+    ASSIGN_UNIT_UNKNOWN,
+    ASSIGN_TARGET_UNAVAILABLE,
+    ASSIGN_REBOOT_REQUIRED,
+    STOP_HELD_AT_FLOOR,
+    IN_EFFECT_OUTCOMES,
+    WRITE_SESSION_START,
+    WRITE_REGULATOR,
+    WRITE_RESTORE,
+    WRITE_RESEND,
+    WRITE_SOLAR,
+    WRITE_SETTING,
+    WRITE_HANDBACK,
+    WRITE_LOWER_AGAIN,
+    MODULATION_WRITES,
+)
 from ..charger_profiles import entity_matches_keys, WritePolicy
 
 _ADAPTER_LOGGER = logging.getLogger(__name__)
-
-# Why a write was not made, or what became of it: stable codes, never prose.
-ASSIGN_ASSIGNED: Final = "assigned"
-ASSIGN_BELOW_MINIMUM: Final = "below_minimum"
-ASSIGN_NO_TARGET: Final = "no_connector_target"
-ASSIGN_READ_FAILED: Final = "assigned_current_unreadable"
-ASSIGN_WRITE_FAILED: Final = "write_failed"
-ASSIGN_UNCONFIRMED: Final = "unconfirmed"
-#: The charger already carries the value; nothing was sent.
-ASSIGN_UNCHANGED: Final = "unchanged"
-#: The write policy's minimum interval (or per-minute budget) has not elapsed.
-ASSIGN_RATE_LIMITED: Final = "rate_limited"
-#: The setting is stored in flash: never written from the regulator loop.
-ASSIGN_FLASH_GUARD: Final = "flash_guard"
-#: A write while paused would only be stored (Peblar), so none is made.
-ASSIGN_IGNORED_WHILE_PAUSED: Final = "ignored_while_paused"
-#: The number caps every charger of an installation that has more than one.
-ASSIGN_INSTALLATION_SHARED: Final = "installation_shared"
-#: Another system writes the same installation-wide limit (Perific balancing a Zaptec installation),
-#: so SpotNav starts and stops only.
-ASSIGN_EXTERNAL_BALANCER: Final = "external_balancer"
-#: This charger has no way to take a current.
-ASSIGN_UNSUPPORTED: Final = "unsupported"
-#: The number's unit is neither A nor mA, so its value is never assumed to be amperes.
-ASSIGN_UNIT_UNKNOWN: Final = "unit_unknown"
-#: The entity is unavailable or gone.
-ASSIGN_TARGET_UNAVAILABLE: Final = "target_unavailable"
-#: The charge point stored the value but needs a reboot before it applies it.
-ASSIGN_REBOOT_REQUIRED: Final = "reboot_required"
-
-#: A stop that did not pause the charge: the charger (a Peblar out of its relay-protection pauses) lowered it to the
-#: 6 A floor instead, so the charge runs on at that current. Truthy, but never a stop.
-STOP_HELD_AT_FLOOR: Final = "held_at_floor"
-
-#: Outcomes in which the charger now carries the requested current.
-IN_EFFECT_OUTCOMES: Final = frozenset({ASSIGN_ASSIGNED, ASSIGN_UNCONFIRMED, ASSIGN_UNCHANGED})
-#: Outcomes in which a write was refused by policy or capability, before anything was sent.
-REFUSED_OUTCOMES: Final = frozenset(
-    {
-        ASSIGN_RATE_LIMITED,
-        ASSIGN_FLASH_GUARD,
-        ASSIGN_IGNORED_WHILE_PAUSED,
-        ASSIGN_INSTALLATION_SHARED,
-        ASSIGN_EXTERNAL_BALANCER,
-        ASSIGN_UNSUPPORTED,
-        ASSIGN_UNIT_UNKNOWN,
-        ASSIGN_TARGET_UNAVAILABLE,
-        ASSIGN_BELOW_MINIMUM,
-    }
-)
-
-# Why a current is being written: a session start (or a manual one), the regulator loop, the
-# restore after active control is turned off, a re-send after the charger forgot its limit, the sun's own
-# modulation on a site where the regulator does not write it, or a change of the current the person set, written to
-# the charge that runs.
-WRITE_SESSION_START: Final = "session_start"
-WRITE_REGULATOR: Final = "regulator"
-WRITE_RESTORE: Final = "restore"
-WRITE_RESEND: Final = "resend"
-WRITE_SOLAR: Final = "solar"
-WRITE_SETTING: Final = "setting"
-#: The one write that gives a charger back the current it had before SpotNav when its SpotNav entry is deleted for
-#: good (`execution/charger_handback.py`): written once, so a flash-stored setting takes it too.
-WRITE_HANDBACK: Final = "handback"
-#: The regulator's lowering for the fuse, sent again as nothing shows that the charger took it
-#: (`CurrentPath.lowering_doubt`): what was sent before does not stop it.
-WRITE_LOWER_AGAIN: Final = "lower_again"
-#: The writes that modulate a running charge, again and again: each obeys a charger's policy for repeated writes
-#: (no flash-stored setting, the Easee's start floor held, the same value not sent twice) and never lands while a
-#: stop is on its way.
-MODULATION_WRITES: Final = frozenset({WRITE_REGULATOR, WRITE_LOWER_AGAIN, WRITE_SOLAR, WRITE_SETTING})
 
 #: A lowering the fuse needs, asked for again on a charger whose limit cannot be read back (`lowering_doubt`): how long
 #: the last send has to take (a cloud's own time), and how long after it a send already repeated counts as refused;
@@ -201,6 +160,17 @@ def _entity_ready(hass: HomeAssistant, entity_id: str, *, unknown_ok: bool = Fal
     if state is None or state.state == STATE_UNAVAILABLE:
         return False
     return unknown_ok or state.state != STATE_UNKNOWN
+
+
+def entities_offline(hass: HomeAssistant, entity_ids: tuple[str, ...]) -> bool:
+    """Whether one of the entities is there but `unavailable` because its device is: its integration has loaded it
+    (a state of its own, not the `restored` placeholder Home Assistant keeps for an entity whose integration has not
+    loaded yet), as when an OCPP charge point's link is down."""
+    for entity_id in entity_ids:
+        state = hass.states.get(entity_id)
+        if state is not None and state.state == STATE_UNAVAILABLE and not state.attributes.get(ATTR_RESTORED):
+            return True
+    return False
 
 
 def _not_executed(entity_id: str) -> bool:
@@ -424,6 +394,15 @@ class CurrentPath(ABC):
         """The limit the charger itself reports, `None` when it reports none."""
         return self.read_back_a()
 
+    def reports_lowering(self, amps: int) -> bool:
+        """Whether the charger itself shows a lowering to `amps` as taken: a path that reads its must-lower writes back
+        (`confirms_must_lower`), or a limit the charger reports at or below `amps`. Where it does and the car still
+        draws more, sending the lowering again cannot help (`lowering_doubt` trusts it): the site stops the charge."""
+        if self.confirms_must_lower:
+            return True
+        read = self._reported_a()
+        return read is not None and read <= amps + 1e-9
+
     def lowering_doubt(self, amps: int) -> LoweringDoubt:
         """Asked before a lowering to `amps` the fuse needs is written: whether an earlier one can be trusted to have
         been taken. A path whose call can fail unseen answers with `_doubt`; one that reads its writes back itself
@@ -457,12 +436,35 @@ class CurrentPath(ABC):
         controller's `_assign_lock` held.
         """
 
+    def min_a(self) -> float:
+        """The lowest current this path writes, per phase: the 6 A pilot floor of an AC charger. A path that sets a
+        power instead (`sigenergy.PowerCurrent`) has its own, from the charger's lowest power, and it need not be a
+        whole ampere."""
+        return DEFAULT_MIN_CURRENT_A
+
+    def run_min_a(self) -> float:
+        """The lowest current a charge that is already running is written, per phase: `min_a`, except for a path
+        whose charger holds a lower one once it charges (`sigenergy.PowerCurrent.run_min_a`, behind its recipe's
+        fact)."""
+        return self.min_a()
+
     def setpoint_a(self) -> int | None:
         """What the charger is set to, as far as it can be known."""
         return self.last_written_a
 
     def read_back_a(self) -> int | None:
         """The limit the charger itself reports, when it can be read back; `None` otherwise."""
+        return None
+
+    def offered_a(self) -> float | None:
+        """The current the charger offers the car, as far as it can be known (`setpoint_a`: the limit read back where
+        the charger reports it, such as Easee's dynamic limit sensor when enabled, else what SpotNav last set);
+        `None` when it cannot be known."""
+        return self.setpoint_a()
+
+    def circuit_limit_a(self) -> float | None:
+        """A lower limit outside SpotNav's reach that caps the charger whatever this path sets (Easee's circuit
+        dynamic limit), when it can be read; `None` otherwise. Read only: SpotNav never writes it."""
         return None
 
     async def async_present_a(self) -> int | None:
@@ -550,12 +552,15 @@ class PhaseSwitch(ABC):
         *,
         switching_entity_ids: tuple[str, ...] = (),
         switching_values: frozenset[str] = frozenset(),
+        pause_values: frozenset[str] = frozenset(),
     ) -> None:
         self.hass = hass
         self.entity_id = entity_id
         #: Status sensors that say, with one of `switching_values` (lower case), that the charger is switching now.
         self.switching_entity_ids = switching_entity_ids
         self.switching_values = switching_values
+        #: The same sensors' values (lower case) for a minimum pause of the charger's own (`pausing`).
+        self.pause_values = pause_values
 
     @abstractmethod
     async def async_set_phases(self, phases: Literal[1, 3]) -> PhaseSwitchResult:
@@ -572,6 +577,14 @@ class PhaseSwitch(ABC):
         counted as a settle, like the time after a switch of ours (`ChargingController.phase_switch_settling`)."""
         return any(
             _lower(self.hass.states.get(entity_id)) in self.switching_values for entity_id in self.switching_entity_ids
+        )
+
+    def pausing(self) -> bool:
+        """Whether the charger reports that it waits out a minimum charge pause of its own (go-e's `mcpd`, which also
+        follows a phase switch): the switch's settle only right after a switch of ours
+        (`phase_switching.PhaseSwitchState.pause_is_switch`)."""
+        return bool(self.pause_values) and any(
+            _lower(self.hass.states.get(entity_id)) in self.pause_values for entity_id in self.switching_entity_ids
         )
 
 

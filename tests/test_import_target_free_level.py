@@ -143,6 +143,7 @@ async def test_the_hold_lets_the_hour_reach_the_months_peak_and_says_so(hass: Ho
         assert controller.load_balancing_limit(charger) == (8.0, LIMIT_CAUSE_IMPORT_TARGET)
         assert controller.import_target_snapshot()["effective"] == {
             "kw": pytest.approx(7.0), "free_kw": pytest.approx(7.0), "hold_kw": pytest.approx(_lifted(7.0)),
+            "level_kw": None,
         }
         assert controller.import_target_snapshot()["budget"]["hold_kw"] == pytest.approx(_lifted(7.0))
         # The plan counts on the target as set less its margin (5.88 kW) less the house: the lift is the running
@@ -185,8 +186,8 @@ async def test_a_departure_at_risk_is_told_at_the_months_peak(hass: HomeAssistan
         _peak(world, 7.0)
         await world.run(10)
         told = _told(world)
-        # The month's peak and the import target as set, both named.
-        assert told and "the month's peak of 7.0 kW (import target 6.0 kW)" in told[-1]["message"], told
+        # The month's peak and the import target as set, both named (one notice per departure).
+        assert told and "under the month's peak of 7.0 kW (import target 6.0 kW)" in told[-1]["message"], told
         status = world.halo.controller.import_target_status(world.halo.charger.entry_id)
         assert status is not None and status.at_risk is not None
         assert status.at_risk.target_kw == 7.0 and status.at_risk.set_kw == 6.0

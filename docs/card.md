@@ -1,4 +1,33 @@
-# The SpotNav card
+---
+title: "The charging card"
+description: "The day-to-day view of one charger: the price graph, the plan, the buttons, the status lines and the settings."
+order: 10
+section: Charging
+---
+
+# The charging card
+
+## In short
+
+- **What it does for you.** One card per charger shows the price of every hour, when SpotNav plans to charge and what
+  it costs, and lets you start, stop or pause a charge.
+- **What you need.** A SpotNav charger entry. Add the card from the card picker, one card per charger
+  ([Add the card](setup.md#3-add-the-card)).
+- **What to do.** Set how much to charge and by when in the **Plan** cell, pick a **Strategy** (Cheapest, Solar or
+  Hybrid), and leave the rest to the plan. Everything else is under the gear icon, **Settings**.
+- **Who may change what.** Anyone can read the card and press Start, Stop, Pause and Resume. Settings, the strategy
+  and the plan need an administrator, unless an administrator allows other users.
+
+| Part of the card | What it is for |
+| --- | --- |
+| [Header](#header) | The charger's name, what it can do, the charge history and Settings; a banner when something needs attention. |
+| [The price graph](#the-price-graph) | The price of each interval, with the planned charging marked. |
+| [The plan](#the-plan) | The planned charging periods, their energy and cost. |
+| [The buttons](#the-buttons) | Charge now / Stop, Pause / Resume, Strategy and Plan. |
+| [Status lines](#status-lines) | What SpotNav is doing now and why, in one line each. |
+| [Charge history](#charge-history) | Every charge with its energy and cost, and the site's power per hour and day. |
+| [The settings popover](#the-settings-popover) | Price, car, charger, site, solar, home battery, heating, notifications, display and support. |
+| [Plan settings](#plan-settings) | How much to charge (energy or a target level), the departure and the current. |
 
 The card is the day-to-day view of one charger: the price graph, the charging plan, the buttons
 and all of the settings. One card shows one charger. [Add it](setup.md#3-add-the-card) from the
@@ -33,7 +62,7 @@ The header shows the charger's name and three icons.
   marked available or unavailable for this charger. An item that is unavailable here cannot be
   switched on from the card. The list is taken from what the integration reports for the charger.
 - **Charge history** (the clock icon) opens [the charge history](#charge-history).
-- **Card settings** (the gear icon) opens [the settings popover](#the-settings-popover). It is shown to a
+- **Settings** (the gear icon) opens [the settings popover](#the-settings-popover). It is shown to a
   user who is not an administrator only when the popover holds something they may change.
 
 When something needs attention, a banner says so: a notice in a neutral colour, or a message in
@@ -69,20 +98,28 @@ each with a button to where it is done:
   chosen or the paired SpotNav app has its instant notifications on (opens the phones in Settings → Notifications);
 - **the SpotNav app**, until it has been used with this Home Assistant (opens it on Google Play).
 
-Every row but the car's charge level can be answered **Not needed**; that holds for every charger and every browser. Each row goes by
-itself once the thing is done. The prices are not a row: the Electricity price section already says what an area
-without a source needs.
+A charger in a site also gets two of the site's own rows, as the [house card](house-card.md)'s settings show them:
+a **home battery** that was found while SpotNav's battery control is off (opens the battery section in Settings)
+and a **heat pump** that was found with no heating set up (opens the heat section). A row both lists, such as the
+solar forecast, is shown once.
+
+Every row but the car's charge level can be answered **Not needed**; that holds for every charger, every card and
+every browser. Each row goes by itself once the thing is done. The prices are not a row: the Electricity price
+section already says what an area without a source needs.
+
+For an administrator with rows left, **Settings** starts with the same **Get started** section, with the same
+buttons, as the settings of the house and heat cards.
 
 ## The price graph
 
 The graph shows the price of every interval per kWh, in the price area's small unit (öre, cent) or, if
 chosen under [Display](#display), its main unit (kr, €).
 
-- By default (**Day**) the horizontal axis is one local day, labelled with the hour every three hours
+- With **Day** (see [Display](#display)) the horizontal axis is one local day, labelled with the hour every three hours
   (00, 03, 06 ... 21, 24), with a line every six. Today is drawn over tomorrow, and an earlier day is
   subdued. Tomorrow's prices appear once they are published, usually
   in the afternoon.
-- With **From now** (see [Display](#display)) and tomorrow's prices published, the axis runs in real
+- By default (**From now**) and with tomorrow's prices published, the axis runs in real
   time from the start of the current hour to the end of the last published day, about 32 to 35 hours,
   with the now line near the left edge. Every interval sits at its own time: nothing that has already
   ended is drawn, tomorrow is drawn like today, and a charging period across midnight is one band.
@@ -182,6 +219,7 @@ serious each is. Examples:
 | The home battery charges from the grid and shares the main fuse: the car gets 11 A. / House consumption limits the car to 11 A. | The same, with the cause when SpotNav knows it. |
 | The site's meter has no fresh reading: load balancing holds the car at its minimum of 6 A until it is back. | The site's measurement has been stale or missing for a minute: load balancing holds the car at its minimum current until the meter reads again. |
 | Paused – the house is using the whole fuse; trying again at 04:30 | Load balancing paused the plan's charge inside its window for want of room for the car's minimum; it is tried again then ("when there is room" when no time is set; "the home battery charges from the grid and fills the main fuse" when that is why). |
+| Does not fit under the ceiling (6.0 kW): 4 kWh short by 07:00. · **Take what fits (≈ 12 kWh)** · **Later departure (17:00)** · **Allow the peak (≈ 12 kW, ≈ 105 kr)** | The [import target](site-and-load-balancing.md#holding-the-chargers-under-the-import-target) or the power level holds the hour and the car cannot be ready by its departure under it. Each choice is for this departure only: take what fits, move this departure to the earliest whole hour by which all of it fits (without a time the button opens the departure's editor), or set the ceiling aside for this charge (confirmed first). Once chosen the line says so: *The car takes what fits by 07:00 (12 kWh).* |
 | Charging to the minimum level (30 %) | The car is below its [minimum charge level](target-soc.md#minimum-charge-level), so SpotNav charges at once at the set current; the strategy takes over at the floor. |
 | Solar · charging 9 A from surplus | The solar strategy's state: waiting for sun, surplus found and starting soon, surplus fading, charging, or no usable reading. |
 | Solar · 1 phase · 2.9 kW | A solar charge the sun has switched to one phase (see *Phase switching for solar* below), with the power it charges at on that phase. |
@@ -190,12 +228,6 @@ serious each is. Examples:
 | Solar · waiting for sun · 6.3 kWh expected from the sun 11:00–16:00 | With a forecast source on the site, the solar strategy says how much sun the car can expect for the rest of today (else *tomorrow*), and when, reckoned as hybrid reckons it. |
 | The energy meter cannot be read: 6.5 kWh remains, from its last reading. / No energy meter: 3 kWh remains, counted from this charger's recorded charges. | The requested energy is counted without the charger's energy register, see [counting the requested energy](strategies.md#cheapest). |
 | Charging was started, but the vehicle is not requesting current. | The connector reports the car is not asking for current. It is an observation only: check the car's charging settings or reconnect the cable. |
-
-<!-- Screenshot to add when available: ![The card while waiting for tomorrow's prices](images/card-waiting.png) -->
-
-<!-- Screenshot to add when available: ![The card during a charge, with the state of charge estimate](images/card-charging.png) -->
-
-<!-- Screenshot to add when available: ![The card with the solar strategy on a sunny day](images/card-solar.png) -->
 
 ## Charge history
 
@@ -260,7 +292,7 @@ shows the site's whole import, not only this charger's:
   (see [the month's peak lifts the target](site-and-load-balancing.md#holding-the-chargers-under-the-import-target)):
   over each day from the one it was set, at the level that applied to that day's highest hour, and in a day's hours
   only over the hours a part counts. The legend names it (*The month's peak 6.7 kW*).
-- **Days from Home Assistant's statistics** are hatched, and the legend and a note under it say so (see
+- **Days from Home Assistant's statistics** are paler, and the legend and a note under it say so (see
   [earlier months](site-and-load-balancing.md#earlier-months-from-home-assistants-statistics)).
 - **A tapped day** shows its hours the same way, an hour with gaps in the reading paler; *Whole month* goes back.
   Hover or focus a bar for its figures, for example *Tue 15 Sep: highest 5.9 kW at 19:00 · house 2.3 kW, car
@@ -272,10 +304,11 @@ three months back, where they hold the site's grid power.
 
 ## The settings popover
 
-The gear icon opens **Card settings**, built fresh each time you open it. The plan and the strategy
+The gear icon opens **Settings**, built fresh each time you open it. The plan and the strategy
 have their own cells on the card; everything else is here, in sections headed by what they are about
-(**Electricity price**, **Car**, **Charger · …**, **Site · …**, **Solar**, **Notifications**, **Display**,
-**Support**). Each value is one row; an administrator taps a value to open its own editor. **Display**
+(**Electricity price**, **Car**, **Charger · …**, **Site · …**, **Solar**, **Home battery** (when SpotNav finds one),
+**Heating**, **Notifications**, **Display**, **Support**). **Electricity price**, **Solar**, **Home battery** and
+**Heating** are the same sections as in the house and heat cards' settings (see [the house card](house-card.md#settings)). Each value is one row; an administrator taps a value to open its own editor. **Display**
 belongs to this device, and anyone can change it. A user who is not an administrator is shown only the
 sections holding something they may change (today **Display**), and no gear icon when there are none.
 
@@ -289,11 +322,16 @@ SpotNav makes it from your Home Assistant country and location when the first ch
 new charger already has an area (see [first-run defaults](setup.md#first-run-defaults)).
 
 The section shows, under its heading, which electricity price this charger uses and how many chargers
-use it ("Electricity price SE4 · used by all 2 chargers"; with one charger only its name), and, when more
+use it ("Electricity price SE4 · used by all 2 chargers"; nothing with one charger, where the area says it), and, when more
 than one uses it, that a change here applies to every charger using it. Below are the area and the VAT,
 energy tax and grid fee as the plan applies them. Tapping the area or a tax opens the editor. *Grid fee in
 high-load hours* and *High-load hours* open the same dialog, with the fee and its hours together, one *Save* and
-*Remove the high-load fee* (see [a grid fee higher in high-load hours](prices.md#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)).
+*Remove the high-load fee* (see [a grid fee higher in high-load hours](prices.md#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)). Below the fees, *Supplier markup*
+(on each bought kWh, without VAT) and *Extra for sold power* (as it is paid out, without VAT; a deduction
+is a negative figure) are off until set (see [the supplier's markup](prices.md#the-suppliers-markup-and-what-a-sold-kwh-earns)). The sold-kWh
+row shows only on a price used by a site with a home battery, solar production, a solar forecast or a separate export
+meter, or where it already has a figure. Fees that are off (the percentage of spot, the high-load fee, the supplier's
+two figures, the demand charge) are folded under *More fees*, so the list holds what you pay.
 
 ![The electricity price settings](images/card-settings-price.png)
 
@@ -423,8 +461,8 @@ For administrators. Lists the charger's entities (**Charge control**, **Current 
 starts and stops a charge, how the current is set, where the charging state is read, the charger's
 write limits, and whether load balancing can change the current during a charge. If the charger's
 own smart mode is on, the card warns because it can fight SpotNav. **Change charger entities** opens
-the editor, where a charger on a site also has its **Charger priority** (first, normal or last; see
-[site and load balancing](site-and-load-balancing.md)). Under **Energy**, **None** is kept as your
+the editor. A charger's place among the site's chargers is its row in the site's
+[priority list](site-and-load-balancing.md#the-priority-list), set in the house card's settings. Under **Energy**, **None** is kept as your
 choice: SpotNav then reads no energy register and looks for none, and lists one it finds on the charger
 under **To check**.
 
@@ -457,10 +495,12 @@ several. A charger with no site says so.
 
 ![The site settings with active load balancing](images/card-settings-site.png)
 
-- **Car or home battery first** (beside the home battery row, formerly *Solar priority* in the Solar section): **Car first** or **Battery first**. It decides who gets the sun's surplus, who
-  goes first at the main fuse while the battery charges from the grid (under *car first*, with *Car may take the
-  home battery's share* on, the battery gives way; under *battery first* the car backs off), and what the import
-  target counts as import (under *battery first* the battery's discharge counts too).
+- **Car or home battery first** is no longer a row here: it is the home battery's place in the site's
+  [priority list](site-and-load-balancing.md#the-priority-list) (above the cars is *battery first*), which the house
+  card's settings edit. It decides who gets the sun's surplus, who goes first at the main fuse while the battery
+  charges from the grid (under *car first*, with *Car may take the home battery's share* on, the battery gives way;
+  under *battery first* the car backs off), and what the import target counts as import (under *battery first* the
+  battery's discharge counts too).
 - **Solar forecast sources** (the only row left in the Solar section): the forecast integrations the site may use for Hybrid. Without one,
   Hybrid plans like Cheapest.
 - **Load balancing**: a switch for administrators, best effort and not a protective
@@ -485,8 +525,8 @@ several. A charger with no site says so.
 
 How this device draws the card, marked "Only this device": nothing is sent to Home Assistant, and the
 choice applies to every SpotNav card in this browser (on other devices and browsers each keeps its own).
-**Chart time axis** is **Day** (00–24, tomorrow drawn over today; the default) or **From now** (from
-this hour to the end of the last published day; see [The price graph](#the-price-graph)).
+**Chart time axis** is **From now** (from this hour to the end of the last published day; the default) or
+**Day** (00–24, tomorrow drawn over today; see [The price graph](#the-price-graph)).
 **Price unit** is the price area's small unit (**öre/kWh**, **cent/kWh**; the default) or its main unit
 (**kr/kWh**, **€/kWh**), named from the area's own currency. It applies to every price per kWh on the
 card: **Now**, the highest and lowest price (▲ ▼), the graph's price axis, the readout of a chosen
@@ -494,7 +534,7 @@ interval, and the average price in the charge history. The small unit shows a te
 the main unit two decimals (1,63 kr/kWh), and the axis as many decimals as its range needs. Amounts of
 money, such as the plan's cost, are always in the main unit. The choice is not offered for an area
 without a small unit. Where the browser cannot store these choices, for example in a private window,
-they hold until the page is reloaded and the card then starts on **Day** and the small unit.
+they hold until the page is reloaded and the card then starts on **From now** and the small unit.
 
 ### Support
 
@@ -509,7 +549,7 @@ happened and roughly when (required) and an e-mail address (optional, for an ans
 mention in your post or message; when sending fails, it says why and suggests the download instead (see
 [Send debug info](troubleshooting.md#send-debug-info)).
 
-![Support: Automations, the debug info and About this card](images/card-settings-support.png)
+![Support, the same in every card: Automations, Beta tester and Hardware test, then Documentation, the debug info, Disconnect all phones and Support the SpotNav project](images/settings-support.png)
 
 ## Plan settings
 

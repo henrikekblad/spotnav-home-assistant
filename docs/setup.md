@@ -1,14 +1,40 @@
-# Set up SpotNav
+---
+title: Setup in detail
+description: Every setup dialog for chargers and sites, the manual path, special chargers, and what to do when detection finds nothing.
+order: 90
+section: Advanced
+---
 
-This page walks through the whole setup in Home Assistant, dialog by dialog. It assumes you
-installed SpotNav from **Settings → Marketplace** (Home Assistant 2026.11 and newer) or from HACS (older versions,
-then restart Home Assistant); see the [README](../README.md). SpotNav
+# Setup in detail
+
+## In short
+
+- **What it does for you.** Setup tells SpotNav which charger to plan, which home (main fuse and grid meter) it
+  belongs to, and where the prices come from. SpotNav finds most of it by itself and asks you to confirm.
+- **What you need.** SpotNav installed, your charger's own integration in Home Assistant, your main fuse rating, and
+  for a home also your grid meter's integration. A price source: Nord Pool (built in), your own free ENTSO-E key,
+  PVPC in Spain or Octopus Energy in Great Britain.
+- **What to do.** Add a charger, then your home, then the card. Pair the app if you want it. Nothing is applied until
+  you confirm, and everything can be changed later.
+
+| Step | What it asks | Needed for | Change it later |
+| --- | --- | --- | --- |
+| [1. Add a charger](#1-add-a-charger) | The charger's device (found automatically), or a switch for a manual charger | The charging card and its plan | The card's **Settings → Charger entities**, or **Configure** on the entry |
+| [2. Add your home](#2-add-your-home) | Name, main fuse, safety margin, the grid meter, the chargers on this fuse | The house card, home battery, heating, solar charging and load balancing | **Configure** on the site's entry, or the card's **Site** section |
+| [Where the prices come from](#where-the-prices-come-from) | A price source for your area, once | Every plan | The card's **Settings → Electricity price** |
+| [3. Add the card](#3-add-the-card) | Nothing: pick the card and the charger | Seeing and steering it all | The card's editor |
+| [4. Pair the app](#4-pair-the-app-optional) | A six-digit code to compare | The SpotNav app (optional) | Pair again, or disconnect every phone under **Support** |
+
+This page walks through the whole setup in Home Assistant, dialog by dialog. For the short version, see
+[Get started](get-started.md). It assumes you installed SpotNav from **Settings → Marketplace** (Home Assistant
+2026.11 and newer) or from HACS (older versions, then restart Home Assistant). SpotNav
 itself needs no account; the prices come from a source you add in Home Assistant (below).
 
-There are four steps, and only the first is required:
+There are four steps:
 
-1. [Add a charger](#1-add-a-charger).
-2. [Add a site](#2-add-a-site-optional) if you want load balancing or solar charging.
+1. [Add a charger](#1-add-a-charger), if you have one.
+2. [Add your home](#2-add-your-home): needed for the house card, the home battery, the heating, solar charging and
+   load balancing.
 3. [Add the card](#3-add-the-card).
 4. [Pair the app](#4-pair-the-app-optional) if you want to use the SpotNav app.
 
@@ -35,6 +61,12 @@ SpotNav fills in only what Home Assistant already knows:
   a question. With no country, an unlisted country or a location far from every area, nothing is
   made: choose the area in the card, which makes it then. Great Britain is left empty too: choose
   your region in the card, where **Find my region** looks it up from your postcode (see below).
+- **Amps**: the charger's own maximum when it states one, otherwise 16, and never above the site's
+  main fuse minus its safety margin.
+
+The card says so: "Suggested from your location and charger – check
+Settings." Check the values in **Settings** and change any that are wrong. Nothing you have saved is ever overwritten, and a
+value you clear is not filled in again.
 
 ### Where the prices come from
 
@@ -72,12 +104,6 @@ there. SpotNav is not affiliated with Octopus Energy.
 **Not on Intelligent Octopus Go.** Octopus does not allow a third party to control the charging of a
 car on Intelligent Octopus Go; its customers must opt out of other apps' smart charging. Do not use
 SpotNav to control charging on that tariff. More in [supported price areas](supported.md#supported-price-areas).
-- **Amps**: the charger's own maximum when it states one, otherwise 16, and never above the site's
-  main fuse minus its safety margin.
-
-The card says so: "Suggested from your location and charger – check
-Settings." Check the values in **Settings** and change any that are wrong. Nothing you have saved is ever overwritten, and a
-value you clear is not filled in again.
 
 ## 1. Add a charger
 
@@ -203,6 +229,122 @@ site**, which is on by default. Otherwise the dialog says SpotNav cannot tell ho
 wired, so it is not added automatically; add it from the site's settings (see [Change these
 choices later](#change-these-choices-later)).
 
+### Sigenergy DC charger
+
+Sigenergy's DC charger (EVDC) on a hybrid inverter is added like any other charger, through the
+[Sigenergy ESS integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus) (2.0.4 or newer: earlier releases can lose writes for about ten minutes after a
+router restart). In
+**Automatic**, pick the device named after the inverter with **DC Charger** at the end: the
+integration's plant, inverter and battery devices are not offered. SpotNav suggests its Start and Stop
+buttons, its **Max Charging Power Limit** with **The charger's power limit in kW**, its total charged
+energy and its running state.
+
+How it differs from an AC charger:
+
+- **Power, not current.** SpotNav still plans and balances in amperes per phase, and writes the power
+  three phases carry at the site's voltage between phases: one ampere is 0.69 kW at 400 V, so 16 A is
+  11.1 kW. The charger's rating is the most it is given, and the card shows the planned power in kW.
+  The lowest step is the charger's own lowest power, 1.5 kW, not an AC charger's 6 A (4.2 kW): 2.17 A
+  per phase at 400 V. Solar starts, holds and stops at it, so a winter surplus of about 1.5 kW is
+  enough, and load balancing holds the charge there before it pauses it. Above it the steps are whole
+  amperes, 0.69 kW each. The charging power you set in the card starts at the first whole ampere
+  above that floor, 3 A (2.1 kW at 400 V), and the card names the power in kW, also where load
+  balancing, the import target or the sun holds the charge.
+- **Load balancing.** The charger draws through the inverter, from the battery, the sun or the grid,
+  so the fuse sees only what the inverter imports. Load balancing reads the site's grid meter as
+  always, and reads the charger's own output power as its draw, spread evenly over the three phases.
+  When the site would go over its fuse, the power limit is lowered as a current would be. The house
+  card shows the car as a load of its own, so the battery plan does not take its energy for the house.
+- **The car's level.** The charger reads the car's state of charge only while it charges. Before a
+  session it shows 0 %, which SpotNav takes as unknown. A car integration, where there is one, is
+  preferred; the charger's reading fills in during a charge when the car's is not fresh.
+- **No phases.** A DC charger charges the battery past the car's own charger, so the car's onboard
+  phases do not limit it and there is no phase switching.
+- **Three-phase only.** Sigenergy's hybrid inverters with a DC charger are three-phase installations,
+  and SpotNav writes the power of three phases. On one phase the same power would draw three times
+  the current SpotNav counts, so the site's wiring step does not accept one phase for a DC charger,
+  and a charger wired as one phase is never given a power limit. A single-phase site (its meter
+  measures L1 only) cannot take a DC charger at all: the wiring step says so and does not save it.
+- **Its rating.** The most it is given is its **Rated Charging Power** sensor. When that sensor is
+  unavailable, reads 0 or is disabled, SpotNav uses the last rating it read (kept across restarts);
+  with none, it never raises the limit above what the charger already carries. Keep the rated and
+  output power sensors enabled; SpotNav offers to enable them when they are not.
+- **Never above the fuse.** Load balancing measures what the inverter imports, after the battery and
+  the sun, so with a home battery the room can look far larger than the fuse. When the battery
+  reaches its floor, all of the car's power lands on the grid at once. So SpotNav never gives a DC
+  charger more than the power of three phases at the main fuse less the safety margin: on a 20 A
+  fuse with a 1 A margin at 400 V, 19 A, 13.2 kW. Once the site's own battery import limit has been
+  confirmed to act (battery control, test T3), that limit holds the grid and the cap is lifted.
+- **Started only with its limit set.** SpotNav presses **Start** only once the power limit for the
+  session is in effect, or the limit the charger already carries is no higher than what the site
+  allows. Otherwise the charger would start at whatever its limit was, up to its whole rating.
+
+Until it has been tested on real hardware, SpotNav drives it carefully:
+
+- a pause presses **Stop**; SpotNav never writes 0 kW to pause it;
+- it never writes a power limit below 1.5 kW;
+- it writes the limit at most every 10 s, and waits 30 s after a write before it raises the power;
+- when the fuse needs the power lowered within those 10 s, it presses **Stop** instead. The log says
+  "DC charger stopped to protect the fuse (write interval)", and the debug report counts these stops;
+- the running state **Ended** is read as neither a car plugged in nor a car gone.
+
+**For the tester.** The debug report (gear, **Settings**, **Support**) shows every power limit,
+Start and Stop SpotNav sent, with the charger's output power 5, 15, 30 and 60 s later. With it, these
+can be answered:
+
+1. Does a limit of 0 kW pause the charge, or must Stop be pressed?
+2. What is the lowest power it holds? Set the limit to 1.5, 3 and 4 kW and note the output.
+3. How fast does it follow a new limit, up and down?
+4. What does the grid meter show while the car charges from the house battery?
+5. What does the running state show after Stop with the car still plugged in, and after it is unplugged?
+
+**A lower minimum while it charges (to confirm).** Sigenergy's own surplus mode has been seen keeping
+a DC charge going at about 0.7 kW, so the charger may hold a lower power once it charges than it needs
+to start. SpotNav can lower a running charge to 1.0 kW before the sun stops it or load balancing
+pauses it, but this stays off until a tester has confirmed it; starts still need 1.5 kW. To check it:
+
+1. Start a charge from the card and wait until the output power has settled at the set power.
+2. In Home Assistant, set **Max Charging Power Limit** to **1.0** kW by hand.
+3. Watch for five minutes: does the limit stay at 1.0 kW, or does the charger or the integration
+   change it? Does the output power follow to about 1.0 kW? Does the running state stay
+   **Charging**, and does the car keep charging, or does the charge stop or pause?
+4. Note the limit's lowest value in its settings (the number's minimum), and the grid meter's
+   reading while it holds 1.0 kW.
+5. Set the limit back to 1.5 kW, or press Stop, then send the report with **Send debug info**
+   (gear, **Settings**, **Support**) and say what you saw.
+
+### Sigenergy AC charger
+
+Sigenergy's AC charger (EVAC, 7, 11 or 22 kW) is added the same way, through the same integration with
+the charger's Modbus address set in its configuration. In **Automatic**, pick the AC charger's own device
+(**Sigen AC Charger** unless you named it otherwise). A plant with both a DC and an AC charger offers
+each as its own charger. SpotNav suggests its **Start Charging** and **Stop Charging** buttons, its
+**Charger Output Current**, its total energy consumed and its system state.
+
+It is an ordinary AC charger given a current in amperes:
+
+- **Enable the current number.** The integration ships **Charger Output Current** disabled; SpotNav
+  offers to enable it. The number is unavailable until the charger has reported its rated current and
+  its input breaker's, and it never takes more than the lower of the two.
+- **6 A or more.** The charger takes 6 A and up, so a pause presses **Stop**.
+- **Buttons without a state.** Start and Stop write a register that cannot be read back, so whether it
+  charges is read from its **System State**. The integration shows the buttons only while a car is
+  plugged in.
+- **Phases.** The 7 kW model is one-phase, the 11 and 22 kW models three-phase: say which when the
+  flow asks.
+- **Write pace.** SpotNav writes the current at most every 10 s.
+
+It has not been tested on real hardware yet. **For the tester**, with the debug report (gear,
+**Settings**, **Support**):
+
+1. Does Start begin a charge, and Stop end it with the car still plugged in? Does a later Start resume it,
+   or must the car be unplugged first?
+2. What does **System State** show before plug-in, plugged in and stopped, charging, after Stop, and
+   when the car is full?
+3. Does a new output current take effect while it charges, and how soon? Is a current written while it
+   is stopped kept for the next Start?
+4. Do the rated current and input breaker sensors read plausible values, and is the number available?
+
 ### Renaming a charger
 
 Renaming a charger's entry under **Settings, Devices & services, SpotNav** changes the name shown
@@ -231,19 +373,20 @@ cannot start or stop the charger and that it can only be read. The
 SpotNav knows is not a charger, such as a heater or an outlet controller, is never offered in the
 list.
 
-## 2. Add a site (optional)
+## 2. Add your home
 
-A site is one electrical connection, usually your main fuse, shared by one or more chargers. You
-need it for [load balancing and solar charging](site-and-load-balancing.md). A charger can belong
-to only one site.
+Your home (a *site* in SpotNav's settings) is one electrical connection, usually your main fuse, shared by one or
+more chargers. You need it for the house card, the home battery, the heating, and
+[load balancing and solar charging](site-and-load-balancing.md). A charger can belong to only one site.
 
-Go to **Settings, Devices & services, Add integration, SpotNav** and choose **A site (load
-balancing)**.
+Go to **Settings, Devices & services, Add integration, SpotNav** and choose
+**Your home (house, battery, heat, load balancing)**.
 
-A site with no charger yet is fine, but nothing is shared until it has one, and the card needs a
-charger to show anything. The site's setup steps (including the confirmation), its Repairs entry,
-its own sensor and the card's editor all say the same thing: **Add a charger: Settings, Devices & services, SpotNav, Add entry, Charger; it will
-offer to join this site.**
+A site with no charger is fine: a home with only a battery or heating starts with the
+[house card](house-card.md), whose gear opens the site's settings (Get started, price, site, home battery, heating).
+The charging card needs a charger. The site's setup steps (including the confirmation) and the charging card's editor
+say how to add one: **Add a charger: Settings, Devices & services, SpotNav, Add entry, Charger; it will offer to join
+this site.** Get started in the settings popover offers it too, and **Not needed** keeps that row away.
 
 ### The basics
 
@@ -292,7 +435,9 @@ charger with no single measured-current sensor), it goes on with the forms.
 
 Manual measurement has two shapes. Choose **one entity with the three phase currents as
 attributes** when a single entity carries them (the Easee Equalizer does). Choose **three separate
-entities, one per phase** when each phase is its own sensor, which is typical for P1 readers. A
+entities, one per phase** when each phase is its own sensor, which is typical for P1 readers. On a
+single-phase supply fill in L1 only and leave L2 and L3 empty: SpotNav then treats the site as one
+phase (see [Add a site](site-and-load-balancing.md#add-a-site)). A
 sensor without a device class can be picked, which a DIY meter reader needs. SpotNav checks the
 unit instead: current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar,
 and apparent power in VA or kVA; a sensor in another unit is refused.
@@ -307,7 +452,8 @@ and apparent power in VA or kVA; a sensor in another unit is refused.
   entity's state and its recent history and asks you to tick **save anyway** only when it could
   verify nothing.
 - **Phase wiring and measurement entities** asks, for each charger, whether it is three-phase or on
-  one phase, and for a single-phase charger which phase. It also asks, when not already chosen, for
+  one phase, and for a single-phase charger which phase (on a single-phase site both are fixed: one
+  phase, on L1). It also asks, when not already chosen, for
   the per-phase sensors: a current sensor per phase in direct mode, or a power sensor and a voltage
   sensor per phase in derived mode, with optional export power, reactive power, apparent power and
   current. Two tick boxes say how your meter's signs work: **The grid current is signed (export is
@@ -355,6 +501,11 @@ charger: <charger config entry id>
 
 The card is described in [The card](card.md).
 
+The same bundle has two more cards, for a site: **SpotNav house** (`type: custom:spotnav-house-card`, see
+[The house card](house-card.md)) and **SpotNav heating** (`type: custom:spotnav-heat-card`, see
+[Heat pumps](heat-pumps.md#the-heat-card)). Each takes `site: <the site's entry id>`, or `charger:` to use that
+charger's site.
+
 ## 4. Pair the app (optional)
 
 1. In the SpotNav app choose **Log in to Home Assistant** and enter your Home Assistant address.
@@ -362,21 +513,27 @@ The card is described in [The card](card.md).
    services** named after the phone, with the same code.
 3. Check that the codes match and choose **Approve**. **Deny** refuses the request.
 
-<!-- Screenshot to add when available: ![The pairing approval in Home Assistant](images/pairing-approve.png) -->
-
 A pairing request expires after five minutes; start again on the phone. No Home Assistant password
-or access token is ever stored on the phone. Approving hands over the chargers of this instance,
-each with its own private webhook secret. Treat webhook ids as secrets. See
-[Apps and API](api.md).
+or access token is ever stored on the phone. Approving hands over the homes and chargers of this instance,
+each with its own private webhook secret, so a home without a charger can use the app too. A charger added to the
+home later shows up in the app by itself. Treat webhook ids as secrets. See
+[Connect the app](api.md#connect-the-app).
+
+**Disconnect all phones.** In a card's **Settings**, **Support**, an administrator can disconnect every paired
+phone at once: every phone then has to be paired again. Charging and heating go on as before.
+
+**A charger without a home.** When the installation has no home (site) yet, the charger's **Settings** offer
+**Make a home of this**. It asks for the main fuse and, once you confirm, makes a home around the charger, so the
+house, battery and heat pages can follow. The meter for load balancing is chosen later in the home's settings.
 
 ## Change these choices later
 
-- **A charger's entities.** Open the charger's card, then **Card settings**, then **Charger
+- **A charger's entities.** Open the charger's card, then **Settings**, then **Charger
   entities, Change charger entities**. Administrators can also use **Configure** on the charger's
   entry under **Settings, Devices & services, SpotNav**, which shows **Charge control**, **Charging
   current (optional)**, the energy meter and **Set the charger current**.
 - **A site.** Use **Configure** on the site's entry. The first page, **Site settings**, has the
-  site's basics, load balancing, whether the car may take the home battery's share, car or home battery first, the home
+  site's basics, load balancing, whether the car may take the home battery's share, the home
   battery power sensor and the solar forecast sources, each with a line on what it does, and last the
   switch **Next: change meter and phases**.
 

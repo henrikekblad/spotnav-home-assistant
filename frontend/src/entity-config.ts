@@ -10,64 +10,11 @@
 import type { TranslationKey } from "./i18n";
 import { ENTITY_CONFIG_API_VERSION } from "./types";
 import { decodeVehicle as decodeVehicleRow, type Vehicle } from "./validate";
-
-class MalformedPayload extends Error {}
-
-function bad(): never {
-  throw new MalformedPayload("malformed");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : bad();
-}
-
-function exactKeys(source: Record<string, unknown>, keys: readonly string[]): void {
-  if (Object.keys(source).length !== keys.length) {
-    bad();
-  }
-  for (const key of keys) {
-    if (!Object.prototype.hasOwnProperty.call(source, key)) {
-      bad();
-    }
-  }
-}
+import { Malformed, bad, isRecord, record, exactKeys, textOrNullAt as textOrNull, flagAt as flag, numberOrNullAt as numberOrNull, listAt as list, textListAt as textList } from "./decode-primitives";
 
 function text(source: Record<string, unknown>, key: string): string {
   const value = source[key];
   return typeof value === "string" && value !== "" ? value : bad();
-}
-
-function textOrNull(source: Record<string, unknown>, key: string): string | null {
-  const value = source[key];
-  if (value === null) {
-    return null;
-  }
-  return typeof value === "string" ? value : bad();
-}
-
-function flag(source: Record<string, unknown>, key: string): boolean {
-  const value = source[key];
-  return typeof value === "boolean" ? value : bad();
-}
-
-function textList(source: Record<string, unknown>, key: string): string[] {
-  const value = source[key];
-  if (!Array.isArray(value)) {
-    return bad();
-  }
-  return value.map((entry) => (typeof entry === "string" ? entry : bad()));
-}
-
-function numberOrNull(source: Record<string, unknown>, key: string): number | null {
-  const value = source[key];
-  if (value === null) {
-    return null;
-  }
-  return typeof value === "number" && Number.isFinite(value) ? value : bad();
 }
 
 export const ENTITY_NOT_ADMIN = "spotnav_not_admin";
@@ -267,7 +214,7 @@ export interface ControlStartStop {
 
 /** How a current is set, if it is. `enabled` is the person's opt-in. */
 export interface ControlCurrent {
-  kind: "none" | "ocpp" | "number" | "service";
+  kind: "none" | "ocpp" | "number" | "service" | "power" | "other";
   entityId: string | null;
   service: string | null;
   enabled: boolean;
@@ -320,7 +267,8 @@ export interface EntityControl {
 }
 
 export interface EntityConfig {
-  chargerId: string;
+  /** `null` when the site was named by its own id (the shared settings popover): the site's fields alone. */
+  chargerId: string | null;
   fields: EntityField[];
   site: EntitySite | null;
   vehicles: VehicleSoc[];
@@ -454,11 +402,6 @@ function decodeField(raw: unknown): EntityField {
     return { ...base, kind, value: flag(source, "value") };
   }
   return bad();
-}
-
-function list(source: Record<string, unknown>, key: string): unknown[] {
-  const value = source[key];
-  return Array.isArray(value) ? value : bad();
 }
 
 function intervalOrNull(source: Record<string, unknown>, key: string): number | null {
@@ -703,6 +646,8 @@ function oneOf<T extends string>(source: Record<string, unknown>, key: string, a
 }
 
 const START_STOP_KINDS = ["switch", "select", "buttons", "easee", "number_pause"] as const;
+/** `power`: a limit in kW (Sigenergy's DC charger). */
+const CURRENT_KINDS = ["none", "ocpp", "number", "service", "power"] as const;
 
 /** A kind this card knows, or `other` for one a newer backend added: it is worded, never rejected. */
 function lenientKind<T extends string>(source: Record<string, unknown>, key: string, allowed: readonly T[]): T | "other" {
@@ -769,7 +714,7 @@ function decodeControl(raw: unknown): EntityControl {
       stopOption: textOrNull(startStop, "stop_option"),
     },
     current: {
-      kind: oneOf(current, "kind", ["none", "ocpp", "number", "service"] as const),
+      kind: lenientKind(current, "kind", CURRENT_KINDS),
       entityId: textOrNull(current, "entity_id"),
       service: textOrNull(current, "service"),
       enabled: flag(current, "enabled"),
@@ -844,7 +789,7 @@ function decodeConfig(raw: unknown): EntityConfig {
     };
   }
   return {
-    chargerId: text(source, "charger_id"),
+    chargerId: source["charger_id"] === null ? null : text(source, "charger_id"),
     fields: fields.map(decodeField),
     site,
     vehicles: vehicles.map(decodeVehicle),
@@ -912,7 +857,7 @@ export function decodeEntityAnswer(raw: unknown): EntityDecodeResult {
       value: { ok: false, code: envelope.error ?? "", config: envelope.config, fieldErrors: envelope.fieldErrors },
     };
   } catch (error) {
-    if (error instanceof MalformedPayload || (error instanceof Error && error.message === "malformed")) {
+    if (error instanceof Malformed) {
       return { ok: false, failure: "malformed" };
     }
     throw error;
@@ -960,7 +905,7 @@ export function decodeVehicleAnswer(raw: unknown): VehicleDecodeResult {
       },
     };
   } catch (error) {
-    if (error instanceof MalformedPayload || (error instanceof Error && error.message === "malformed")) {
+    if (error instanceof Malformed) {
       return { ok: false, failure: "malformed" };
     }
     throw error;
@@ -984,6 +929,21 @@ export function directFieldName(phase: string): string {
 
 export function derivedFieldName(phase: string, kind: string): string {
   return `derived_${phase}_${kind}`;
+}
+
+/**
+ * The fields `name` gives for the phases a site's meter covers: L1 alone (a single-phase supply) while none of L2's
+ * and L3's `probes` fields (by default `name`'s own) is filled, else all three, as the backend holds them
+ * (`_measured_phases`).
+ */
+export function phasesNamed(
+  draft: Record<string, string>,
+  name: (phase: string) => string,
+  probes: ReadonlyArray<(phase: string) => string> = [name],
+): string[] {
+  const others = PHASES.filter((phase) => phase !== "L1");
+  const filled = others.some((phase) => probes.some((probe) => (draft[probe(phase)] ?? "").trim() !== ""));
+  return (filled ? PHASES : (["L1"] as const)).map((phase) => name(phase));
 }
 
 const PHASE_FIELD = /^(direct_L[123]|derived_L[123]_(power|power_export|reactive_power|apparent_power|current|voltage))$/;
@@ -1023,7 +983,8 @@ export function phaseField(config: EntityConfig, field: string): EntityFieldEnti
     field,
     kind: "entity",
     scope: "site",
-    required: derived === null || DERIVED_REQUIRED_KINDS.includes(derived[1] ?? ""),
+    // L2's and L3's meters may stay empty for a single-phase supply; L1's never.
+    required: field.includes("_L1") && (derived === null || DERIVED_REQUIRED_KINDS.includes(derived[1] ?? "")),
     writable: true,
     current: null,
     effective: null,
@@ -1212,6 +1173,7 @@ const FIELD_LABELS: Record<string, TranslationKey> = {
   battery_aggregate_power_entity: "entity.field.batteryPower",
   battery_discharge_power_entity: "entity.field.batteryDischargePower",
   battery_power_inverted: "entity.field.batteryPowerInverted",
+  heat_meter_entity: "entity.field.heatMeter",
   site_current_signed: "entity.field.siteCurrentSigned",
   grid_power_inverted: "entity.field.gridPowerInverted",
   grid_power_source_power: "entity.field.gridPowerSource",
@@ -1320,6 +1282,7 @@ const FIELD_HELP: Record<string, TranslationKey> = {
   battery_aggregate_power_entity: "entity.help.batteryPower",
   battery_discharge_power_entity: "entity.help.batteryDischargePower",
   battery_power_inverted: "entity.help.batteryPowerInverted",
+  heat_meter_entity: "entity.help.heatMeter",
   site_current_signed: "entity.help.siteCurrentSigned",
   grid_power_inverted: "entity.help.gridPowerInverted",
   grid_power_source_power: "entity.help.gridPowerSource",

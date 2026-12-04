@@ -1,7 +1,17 @@
-"""Zonneplan's dynamic tariff in the Netherlands through the "Zonneplan" integration (HACS, fsaris).
+"""Zonneplan's dynamic tariff in the Netherlands through a Zonneplan integration: Home Assistant's own or HACS's.
 
 SpotNav never calls Zonneplan itself: it reads the prices the integration the person added has already fetched.
-What the integration exposes (version 2026.10.0, `custom_components/zonneplan_one/`, `const.py`, `sensor.py`,
+There are two such integrations, and either one is read:
+
+**Home Assistant's own `zonneplan`** (core, from Home Assistant 2026.12; `homeassistant/components/zonneplan/
+services.py` at commit `d196f8e1c81f381e13aff5c16173a065e4d63d8a`, library `pyzonneplan` 0.3.2) has the action
+`zonneplan.get_electricity_prices` with `config_entry` and `interval` (`hour` or `quarter`). It answers the prices its
+coordinator holds, `{"prices": [{"start", "end", "price"}]}`: ISO strings, `price` the tax-included amount in EUR
+per kWh; a `ServiceValidationError` (`no_electricity_prices`) before the first fetch. SpotNav asks every loaded
+entry for quarter-hours and pools the answers as below. When that action is there it is used, before the HACS
+integration's sensor; a `zonneplan` entry on a Home Assistant without the action (2026.10, 2026.11) is not counted.
+
+**The HACS "Zonneplan" integration** (fsaris). What it exposes (version 2026.10.0, `custom_components/zonneplan_one/`, `const.py`, `sensor.py`,
 `coordinators/electricity_prices_data_coordinator.py`):
 
 * per electricity connection one sensor, platform `zonneplan_one`, translation key and unique-id suffix
@@ -55,10 +65,15 @@ from ..area_catalogue import BundledCatalogue
 from ..day_document import build_day_document
 from ..relay_contract import AreaPublication, PriceDocument
 from . import DayFetch, FailureCode, market_today, ProviderKey
+from .actions import action_ready, async_call, loaded_entry_ids, Refusal
 
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN: Final = "zonneplan_one"
+
+#: Home Assistant's own Zonneplan integration and its price action.
+CORE_DOMAIN: Final = "zonneplan"
+CORE_ACTION: Final = "get_electricity_prices"
 
 #: The tariff sensor's key: its translation key and the end of its unique id.
 TARIFF_KEY: Final = "current_quarter_hourly_electricity_tariff"
@@ -149,15 +164,21 @@ class ZonneplanProvider:
         routes = self._bundled.routes.get(area_id)
         return routes is not None and routes.zonneplan
 
+    def core_ready(self) -> bool:
+        """Whether Home Assistant's own Zonneplan is there to ask: an entry loaded and its price action registered."""
+        return action_ready(self._hass, CORE_DOMAIN, CORE_ACTION)
+
     def serves(self, area_id: str) -> bool:
-        """Whether Zonneplan's tariff is there for the area (a loaded entry with an enabled tariff sensor)."""
-        return self.has_route(area_id) and bool(self._entities)
+        """Whether Zonneplan's tariff is there for the area: Home Assistant's own integration with its action, or a
+        loaded HACS entry with an enabled tariff sensor."""
+        return self.has_route(area_id) and (self.core_ready() or bool(self._entities))
 
     def alternative_for(self, area_id: str) -> bool:
-        """Whether the area is another area of a country Zonneplan's tariff area is in (NL beside NL-ZONNEPLAN)."""
+        """Whether the area is another spot area of a country Zonneplan's tariff area is in (NL beside NL-ZONNEPLAN);
+        another supplier's own tariff (an area that includes a fee) is not offered Zonneplan's."""
         catalogue = self._bundled.catalogue
         area = catalogue.area(area_id)
-        if area is None or self.has_route(area_id):
+        if area is None or self.has_route(area_id) or area.included:
             return False
         countries = set(area.countries)
         return any(
@@ -179,7 +200,8 @@ class ZonneplanProvider:
         entry = self._bundled.catalogue.area(area_id)
         if routes is None or not routes.zonneplan or entry is None:
             return DayFetch("failed", code="source_missing")
-        if not self._entities:
+        core = self.core_ready()
+        if not core and not self._entities:
             return DayFetch("failed", code="zonneplan_unavailable")
         zone = time_zones.require_zone(routes.cet_market_tz)
         start = datetime.combine(market_day, time(0), tzinfo=zone).astimezone(dt_util.UTC)
@@ -187,7 +209,7 @@ class ZonneplanProvider:
         now = self._now()
         today = market_today(now, routes.cet_market_tz)
         try:
-            pool, step = _pool(self._forecasts())
+            pool, step = await self._async_core_pool() if core else _pool(self._forecasts())
             prices = _cut(pool, step, start, end, now=now, today=market_day == today, future=market_day > today)
         except _Refusal as err:
             _LOGGER.debug("Zonneplan %s %s: %s", area_id, market_day, err.code)
@@ -211,6 +233,27 @@ class ZonneplanProvider:
             retrieved=now,
         )
         return DayFetch("fetched", document=document)
+
+    async def _async_core_pool(self) -> tuple[dict[datetime, float], timedelta]:
+        """Every loaded core entry's quarter-hours, pooled by instant as the sensors' forecasts are."""
+        rows: list[tuple[datetime, timedelta, float]] = []
+        for entry_id in loaded_entry_ids(self._hass, CORE_DOMAIN):
+            try:
+                answer = await async_call(
+                    self._hass,
+                    CORE_DOMAIN,
+                    CORE_ACTION,
+                    {"config_entry": entry_id, "interval": "quarter"},
+                    unavailable="zonneplan_unavailable",
+                    error="zonneplan_unavailable",
+                )
+            except Refusal as err:
+                raise _Refusal(err.code) from err
+            prices = answer.get("prices") if isinstance(answer, dict) else None
+            if not isinstance(prices, list):
+                raise _Refusal("provider_refused")
+            rows.extend(_core_row(row) for row in prices)
+        return _pool_rows(rows)
 
     def _forecasts(self) -> list[list[Any]]:
         """Every tariff sensor's forecast that is there; none at all is not there to read."""
@@ -256,19 +299,37 @@ def _row(row: Any) -> tuple[datetime, timedelta, float]:
     return slot_start, step, price
 
 
+def _core_row(row: Any) -> tuple[datetime, timedelta, float]:
+    """One row of the core action's answer as (start, step, EUR per kWh including tax); anything else is refused."""
+    if not isinstance(row, dict):
+        raise _Refusal("provider_refused")
+    slot_start = _instant(row.get("start"))
+    step = _instant(row.get("end")) - slot_start
+    if step.total_seconds() / 60 not in RESOLUTIONS:
+        raise _Refusal("provider_refused")
+    price = row.get("price")
+    if isinstance(price, bool) or not isinstance(price, (int, float)) or not math.isfinite(price):
+        raise _Refusal("provider_refused")
+    if abs(price) > _MAX_ABS_PRICE:
+        raise _Refusal("provider_refused")
+    return slot_start, step, float(price)
+
+
 def _pool(forecasts: list[list[Any]]) -> tuple[dict[datetime, float], timedelta]:
     """Every price the forecasts hold, by start instant (UTC), and their one step; two forecasts that disagree
     about one slot, or a mix of steps, refuse the pool."""
+    return _pool_rows(_row(row) for forecast in forecasts for row in forecast)
+
+
+def _pool_rows(rows: Iterable[tuple[datetime, timedelta, float]]) -> tuple[dict[datetime, float], timedelta]:
     pool: dict[datetime, float] = {}
     steps: set[timedelta] = set()
-    for forecast in forecasts:
-        for row in forecast:
-            slot_start, step, price = _row(row)
-            held = pool.get(slot_start)
-            if held is not None and held != price:
-                raise _Refusal("provider_refused")
-            pool[slot_start] = price
-            steps.add(step)
+    for slot_start, step, price in rows:
+        held = pool.get(slot_start)
+        if held is not None and held != price:
+            raise _Refusal("provider_refused")
+        pool[slot_start] = price
+        steps.add(step)
     if not pool:
         raise _Refusal("zonneplan_unavailable")
     if len(steps) != 1:

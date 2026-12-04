@@ -36,7 +36,7 @@ from homeassistant.util import dt as dt_util
 from .ownership_coverage import OwnershipCoverage
 
 from ..core.events import CommandResult, Event, PlugIn, Unplug
-from ..core.ownership import Command, decide
+from ..core.ownership import Command, clock_rebased, decide
 from ..core.session import ChargeSession, ManualPause
 
 _LOGGER = logging.getLogger(__name__)
@@ -123,6 +123,9 @@ class NullRunner:
         return
 
     def check_intent(self, where: str, *, told: bool = False) -> None:
+        return
+
+    def observe_clock(self) -> None:
         return
 
     def failed(self, where: str, kind: str | None, error: BaseException | None = None, **_kwargs: Any) -> None:
@@ -339,6 +342,26 @@ class SessionRunner:
             self._persisted()
         except Exception:  # noqa: BLE001 - the runner never raises into the controller
             self._error("check_intent")
+
+    def observe_clock(self) -> None:
+        """The clock as the controller reads a gap of the session's (the safety gap): a stamp further in the future than
+        its gap (the clock stepped back by more) is taken as stamped now, once seen so for a minute, and kept (`ownership.clock_rebased`), so the
+        gap runs out one gap after the step even when no event comes to decide meanwhile. Not while a feed is open
+        (its decision reads the session through the same rule). Never raises."""
+        if self._any_open():
+            return
+        try:
+            now = self._now()
+            rebased = clock_rebased(self.session, now)
+            if rebased is self.session:
+                return
+            _LOGGER.info(
+                "SpotNav charger %s: the clock stepped back past a gap's stamp; the gap runs from now", self._name
+            )
+            self.session = rebased
+            self._persisted()
+        except (TypeError, ValueError, OverflowError):  # instants it cannot compare: the runner never raises
+            self._error("observe_clock")
 
     # ------------------------------------------------------------------ inside
 

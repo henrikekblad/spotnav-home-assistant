@@ -39,14 +39,14 @@ record a charger keeps across restarts (`to_store`/`from_store`) leaves out what
 
 Version 2 keeps the whole car-ended record (`car_ended`) where version 1 kept only its instant (`car_ended_at`). A
 version 1 record is still read (`from_dict`, `from_store`): its car-ended record has that instant and nothing else
-known (no level, no car, no wait). Only version 2 is written; a build that knows only version 1 refuses it and reads
-today's keys instead, which are still written.
+known (no level, no car, no wait). Only version 2 is written (read by every release from 2.1 on); a build that knows
+only version 1 refuses it and reads the ownership keys instead, which 3.0 no longer writes, so it reads nobody's charge.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from typing import Any, Final
 
@@ -168,21 +168,33 @@ class CarEndedWait:
 @dataclass(frozen=True)
 class CarEnded:
     """The car ended a charge by itself in this plug-in (R3): when, its level then when one was read (never an
-    estimate: only a read level says the car is full), which car was read (`None`: not known), and what the plan
-    waits for (`None`: nothing)."""
+    estimate: only a read level says the car is full), which car was read (`None`: not known), what the plan
+    waits for (`None`: nothing), and until when the plan is done for the plug-in (`plan_done_until`, the local midnight
+    after the end; `None`: not done): the car stopped taking the plan's own charge after it had drawn (or the charger
+    said it finished), not shown full, with no wait for a level and no fresh level read then that showed room.
+    Serialised only when set, so every other record keeps the shape an earlier build reads."""
 
     at: datetime
     soc: float | None = None
     vehicle: str | None = None
     wait: CarEndedWait | None = None
+    plan_done_until: datetime | None = None
+
+    @property
+    def plan_done(self) -> bool:
+        """Whether the record says the plan is done for the plug-in (until `plan_done_until`)."""
+        return self.plan_done_until is not None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "at": _iso(self.at),
             "soc": self.soc,
             "vehicle": self.vehicle,
             "wait": None if self.wait is None else self.wait.to_dict(),
         }
+        if self.plan_done_until is not None:
+            out["plan_done_until"] = _iso(self.plan_done_until)
+        return out
 
 
 @dataclass(frozen=True)
@@ -376,7 +388,10 @@ class ChargeSession:
         car_ended = raw.get("car_ended")
         if isinstance(car_ended, dict):
             # Likewise in the car-ended record and its wait.
+            bound = _stored_bound(car_ended)
             car_ended = {key: value for key, value in car_ended.items() if key in _CAR_ENDED_KEYS}
+            if bound is not None:
+                car_ended["plan_done_until"] = bound
             if isinstance(car_ended.get("wait"), dict):
                 car_ended["wait"] = {key: value for key, value in car_ended["wait"].items() if key in _WAIT_KEYS}
             raw["car_ended"] = car_ended
@@ -416,14 +431,34 @@ def upgraded(raw: Any) -> dict[str, Any]:
     return upgraded_raw
 
 
+#: The bound is the local midnight after the end: at most a day of 25 hours later.
+_MAX_PLAN_DONE: Final = timedelta(hours=25)
+
+
+def _stored_bound(raw: dict[str, Any]) -> str | None:
+    """A stored record's `plan_done_until`, or `None` when it is missing, unreadable or no midnight after the end: it
+    only holds a charge back, so a bad one is dropped alone, never with the record of who owns the charge."""
+    try:
+        bound = _instant(raw.get("plan_done_until"), "car_ended.plan_done_until")
+        at = _required_instant(raw.get("at"), "car_ended.at")
+    except SessionError:
+        return None
+    if bound is None or not at < bound <= at + _MAX_PLAN_DONE:
+        return None
+    return str(raw["plan_done_until"])
+
+
 _CAR_ENDED_KEYS: Final = frozenset({"at", "soc", "vehicle", "wait"})
+#: Written only when set. `plan_done` is the unbounded flag of a build before 3.0.0b9: read and dropped (a plan done
+#: with no bound holds no window).
+_CAR_ENDED_OPTIONAL_KEYS: Final = frozenset({"plan_done", "plan_done_until"})
 _WAIT_KEYS: Final = frozenset({"target", "level", "estimated"})
 
 
 def _car_ended(raw: Any) -> CarEnded | None:
     if raw is None:
         return None
-    if not isinstance(raw, dict) or set(raw) != _CAR_ENDED_KEYS:
+    if not isinstance(raw, dict) or set(raw) - _CAR_ENDED_OPTIONAL_KEYS != _CAR_ENDED_KEYS:
         raise SessionError("car_ended is not a car-ended record")
     wait = raw["wait"]
     if wait is not None:
@@ -439,6 +474,7 @@ def _car_ended(raw: Any) -> CarEnded | None:
         soc=_optional_number(raw["soc"], "car_ended.soc"),
         vehicle=_optional_text(raw["vehicle"], "car_ended.vehicle"),
         wait=wait,
+        plan_done_until=_instant(raw.get("plan_done_until"), "car_ended.plan_done_until"),
     )
 
 

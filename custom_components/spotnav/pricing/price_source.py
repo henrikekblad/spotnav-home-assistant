@@ -36,9 +36,11 @@ sum could fall; the installation's ledger then lifts it above every revision ans
 
 from __future__ import annotations
 
+import logging
 import hashlib
 import json
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -60,13 +62,20 @@ from ..planning.auto_settings import (
     AutoSettings,
     AutoSettingsError,
     DEMAND_COMPONENTS,
+    FEE_BANDS,
     DemandComponent,
     FiscalOverride,
     GRID_TARIFF_FEES,
     GridTariff,
+    POWER_LEVEL,
+    PowerLevel,
+    SELL_FIXED,
+    SUPPLIER_FEES,
 )
-from ..runtime import domain_data
+from ..runtime import domain_data, holiday_dates
 from .relay_contract import AreaEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from ..planning.planner import FiscalChoice
@@ -124,15 +133,27 @@ class PriceSource:
     revision: str
     #: How many times the price entry's area or fees were written in place; 0 for the charger's own settings.
     write_revision: int = 0
+    #: The public holidays the high-load window leaves out (`site/holidays.py`), as read when the source was.
+    holidays: frozenset[date] = frozenset()
+    #: Whether the area's prices come from a sensor the person picked (`pricing/providers/price_sensor.py`).
+    price_sensor: bool = False
 
     @property
     def fiscal(self) -> FiscalChoice | None:
-        """The fees resolved for the area exactly as a plan resolves them, or `None` when they cannot be."""
+        """The fees resolved for the area exactly as a plan resolves them, or `None` when they cannot be.
+
+        A picked price sensor without VAT on top is taken as all-in (a household pays VAT): its price says nothing of
+        what a sold kWh earns (`FiscalChoice.spot_price`), as for an area whose `included` holds something."""
         if self.area is None:
             return None
         from ..planning.auto_controller import fiscal_choice_for  # noqa: PLC0415 - the planner imports this module
 
-        return fiscal_choice_for(AutoSettings(area_id=self.area_id, overrides=(self.overrides,)), self.area)
+        fiscal = fiscal_choice_for(
+            AutoSettings(area_id=self.area_id, overrides=(self.overrides,)), self.area, self.holidays
+        )
+        if fiscal is not None and self.price_sensor and not fiscal.vat_enabled:
+            return replace(fiscal, spot_price=False)
+        return fiscal
 
     @property
     def currency(self) -> str | None:
@@ -166,13 +187,23 @@ def source_revision(overrides: AreaAutoSettings) -> str:
     """A digest of an area and its fees: equal for equal fees, different when the area or a fee moves.
 
     The grid tariff joins the digest only while one is stored, so an entry without one keeps the revision it had;
-    its demand-charge components only while there are any, so a tariff without them keeps its revision too.
+    its demand-charge components only while there are any, so a tariff without them keeps its revision too (its power
+    level likewise only while one is set); the
+    supplier's two figures and the fixed sell price likewise only while one is stored (off with no figure is none), and
+    the fee bands only while there are any.
     """
     body = overrides.as_dict()
     if overrides.grid_tariff is not None:
         tariff = overrides.grid_tariff.as_dict()
         if not overrides.grid_tariff.demand:
             del tariff[DEMAND_COMPONENTS]
+        if overrides.grid_tariff.power_level is None:
+            del tariff[POWER_LEVEL]
+        if overrides.grid_tariff.fee_bands is None:
+            del tariff[FEE_BANDS]
+        for name in (*SUPPLIER_FEES, SELL_FIXED):
+            if getattr(overrides.grid_tariff, name) == FiscalOverride():
+                del tariff[name]
         body = {**body, "grid_tariff": tariff}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
@@ -189,10 +220,12 @@ def fees_from_data(area_id: str, data: Any) -> AreaAutoSettings:
         try:
             fees[component] = FiscalOverride.from_stored(data.get(component), component)
         except Exception:  # noqa: BLE001 - a stored fee that cannot be read adds nothing
+            _LOGGER.debug("fees_from_data: ignored failure (a stored fee that cannot be read adds nothing)", exc_info=True)
             fees[component] = FiscalOverride()
     try:
         tariff: GridTariff | None = GridTariff.from_data(data)
     except Exception:  # noqa: BLE001 - a stored tariff that cannot be read adds nothing
+        _LOGGER.debug("fees_from_data: ignored failure (a stored tariff that cannot be read adds nothing)", exc_info=True)
         tariff = None
     return AreaAutoSettings(area_id=area_id, **fees, grid_tariff=None if tariff is None or tariff.empty else tariff)
 
@@ -236,6 +269,11 @@ def _area(hass: HomeAssistant, area_id: str) -> AreaEntry | None:
     return None if repository is None else repository.catalogue_snapshot().area(area_id)
 
 
+def _sensor_picked(hass: HomeAssistant, area_id: str) -> bool:
+    store = domain_data(hass).price_store
+    return store is not None and store.price_sensor(area_id) is not None
+
+
 def _from_entry(hass: HomeAssistant, entry: ConfigEntry, via: str) -> PriceSource:
     area_id = str(entry.data[CONF_PRICE_AREA])
     overrides = fees_from_data(area_id, entry.data)
@@ -247,6 +285,8 @@ def _from_entry(hass: HomeAssistant, entry: ConfigEntry, via: str) -> PriceSourc
         area=_area(hass, area_id),
         revision=source_revision(overrides),
         write_revision=price_write_revision(entry),
+        holidays=holiday_dates(hass),
+        price_sensor=_sensor_picked(hass, area_id),
     )
 
 
@@ -290,10 +330,29 @@ def site_price_source(hass: HomeAssistant, site_entry_id: str) -> PriceSource | 
 
 
 def site_demand_components(hass: HomeAssistant, site_entry_id: str) -> tuple[DemandComponent, ...]:
-    """The demand-charge components of the electricity price the site measures for (none without one)."""
+    """The demand-charge components of the electricity price the site measures for (none without one), each window
+    with the installation's public holidays (`site/holidays.py`): a holiday hour no window part counts."""
     source = site_price_source(hass, site_entry_id)
     tariff = None if source is None else source.overrides.grid_tariff
-    return () if tariff is None else tariff.demand
+    if tariff is None:
+        return ()
+    return tuple(
+        component
+        if component.window is None
+        else replace(component, window=replace(component.window, holidays=source.holidays))
+        for component in tariff.demand
+    )
+
+
+def site_power_level(hass: HomeAssistant, site_entry_id: str) -> PowerLevel | None:
+    """The power level of the electricity price the site measures for (`None` without one), its window with the
+    installation's public holidays as the demand-charge parts' (`site_demand_components`)."""
+    source = site_price_source(hass, site_entry_id)
+    tariff = None if source is None else source.overrides.grid_tariff
+    level = None if tariff is None else tariff.power_level
+    if level is None or level.window is None:
+        return level
+    return replace(level, window=replace(level.window, holidays=source.holidays))
 
 
 def price_source_for(
@@ -320,6 +379,8 @@ def price_source_for(
         overrides=overrides,
         area=_area(hass, settings.area_id),
         revision=source_revision(overrides),
+        holidays=holiday_dates(hass),
+        price_sensor=_sensor_picked(hass, settings.area_id),
     )
 
 
@@ -346,11 +407,17 @@ def plan_revision_for(hass: HomeAssistant, charger_id: str) -> str | None:
 
 
 def wire_offset(hass: HomeAssistant, charger_id: str, settings_revision: int) -> int:
-    """What the charger's wire revision adds to its own revision: its price entry's write counter, plus the offset
-    the installation's ledger keeps for it since its source last moved (`pricing/price_store.py`)."""
+    """What the charger's wire revision adds to its own revision: its price entry's write counter and the phones'
+    changes of its `notifications` view, plus the offset the installation's ledger keeps for it since its source last
+    moved (`pricing/price_store.py`)."""
     source = entry_source_for(hass, charger_id)
     source_id = None if source is None else source.entry_id
     write = 0 if source is None else source.write_revision
+    # The phones' changes of what an older client reads as this charger's `notifications`: a body read before one is
+    # a conflict (`notifications/phone_store.view_revision`).
+    phones = domain_data(hass).phones
+    if phones is not None:
+        write += phones.view_revision(charger_id)
     store = domain_data(hass).price_store
     if store is None:
         return write
@@ -418,10 +485,16 @@ def async_write_price_entry(
     }
     if tariff is not None:
         data.update(tariff.as_dict())
-    elif previous_area and previous_area != overrides.area_id and HIGH_FEE in data:
-        # The high-load fee is a figure in the old area's unit: another area starts with it off, the figure kept so
-        # switching it on again is one step. The percentage and the window carry no unit and stay.
+    elif previous_area and previous_area != overrides.area_id:
+        # The high-load fee and the supplier's two figures are in the old area's unit: another area starts with them
+        # off, each figure kept so switching it on again is one step. The percentage and the window carry no unit and
+        # stay.
         stored = fees_from_data(str(previous_area), entry.data).grid_tariff
-        kept = None if stored is None else stored.transfer_high.value
-        data[HIGH_FEE] = FiscalOverride(enabled=False, value=kept).as_dict()
+        for name in (HIGH_FEE, *SUPPLIER_FEES, SELL_FIXED):
+            if name in data:
+                kept = None if stored is None else getattr(stored, name).value
+                data[name] = FiscalOverride(enabled=False, value=kept).as_dict()
+        # The fee bands' fees are in the old area's unit and its operator's hours: another area starts without them.
+        if data.get(FEE_BANDS) is not None:
+            data[FEE_BANDS] = None
     hass.config_entries.async_update_entry(entry, data=data, title=title)

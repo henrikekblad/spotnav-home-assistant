@@ -1,4 +1,21 @@
+---
+title: Prices
+description: Where the spot prices come from, what you pay on top, and how SpotNav uses them.
+order: 61
+section: Settings
+---
+
 # Prices
+
+## In short
+
+- **What it does for you.** SpotNav plans on the spot price of every interval, with your own fees, taxes and VAT
+  added, so a plan shows what you really pay.
+- **What you need.** A price source in Home Assistant for your area: Nord Pool (built in) for most of Europe, PVPC in
+  Spain, Octopus Energy in Great Britain, Zonneplan in the Netherlands, or your own free ENTSO-E key elsewhere
+  ([Where prices come from](#where-prices-come-from)).
+- **What to do.** Add the source once, then check your fees in the card's **Settings → Electricity price**
+  ([What you pay](#what-you-pay)).
 
 Where SpotNav's prices come from, what is added to them, and how the integration uses them. The
 last part describes the day document SpotNav keeps and hands to the app, for anyone who reads it
@@ -18,8 +35,12 @@ source an area uses follows from what you have set up; there is no setting to ch
 |---|---|---|
 | Sweden, Norway, Denmark, Finland, Estonia, Latvia, Lithuania, Germany/Luxembourg, the Netherlands, Belgium, France, Austria, Poland, Romania, Bulgaria | Nord Pool, through Home Assistant's built-in [Nord Pool](https://www.home-assistant.io/integrations/nordpool/) integration | The Nord Pool integration (**Settings → Devices & services → Add integration → Nord Pool**) |
 | Spain – PVPC (regulated) | Red Eléctrica, through Home Assistant's built-in [PVPC](https://www.home-assistant.io/integrations/pvpc_hourly_pricing/) integration | The PVPC integration |
-| Great Britain – Octopus Agile (14 regions) | Your own Agile rates, through the [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) integration | The Octopus Energy integration, from HACS, with your Agile meter |
-| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration | The Zonneplan integration, from HACS |
+| Great Britain – Octopus Energy (14 regions) | Your own rates on any Octopus tariff (Agile, Flux, Go, fixed), through the [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) integration | The Octopus Energy integration, from HACS, with your meter |
+| Netherlands (day-ahead) | EnergyZero, through Home Assistant's built-in [EnergyZero](https://www.home-assistant.io/integrations/energyzero/) integration (also listed as ANWB Energie; Home Assistant 2026.10 or later; no key needed) | The EnergyZero integration, if Nord Pool is not set up |
+| Spain (day-ahead), Portugal | OMIE, through Home Assistant's built-in [OMIE](https://www.home-assistant.io/integrations/omie/) integration (no key needed) | The OMIE integration, or your own ENTSO-E key |
+| Netherlands – Zonneplan | Zonneplan's dynamic tariff, through Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/) integration (Home Assistant 2026.12 or later) or the [Zonneplan](https://github.com/fsaris/home-assistant-zonneplan-one) integration from HACS | One of the two Zonneplan integrations |
+| Netherlands – easyEnergy | easyEnergy's dynamic tariff as billed, through Home Assistant's built-in [easyEnergy](https://www.home-assistant.io/integrations/easyenergy/) integration | The easyEnergy integration |
+| Sweden – Tibber, Norway – Tibber, Germany – Tibber, Netherlands – Tibber | Your Tibber home's own price, through Home Assistant's built-in [Tibber](https://www.home-assistant.io/integrations/tibber/) integration | The Tibber integration (its *Electricity price* sensor on) |
 | Every other area: Switzerland, Czechia, Slovakia, Hungary, Slovenia, Croatia, Greece, Italy (all zones), Spain (day-ahead) and Portugal | The ENTSO-E Transparency Platform | Your own free ENTSO-E key |
 
 - **Nord Pool.** SpotNav asks the integration's `nordpool.get_prices_for_date` for each day of the area it
@@ -39,20 +60,72 @@ source an area uses follows from what you have set up; there is no setting to ch
   **Settings → Electricity price**, or in the electricity price's **Configure**. There is one key for the
   whole installation. It is stored in Home Assistant, never logged and never shown in diagnostics; ENTSO-E
   checks it once when you save it.
-- **PVPC** reads the prices the PVPC integration already holds. **Octopus Agile** reads your meter's rates
-  from the Octopus Energy integration, so they are your own tariff's prices; see
-  [Great Britain](supported.md#great-britain-octopus-agile).
-- **Zonneplan** reads the tariff the Zonneplan integration already holds, for the area
-  *Netherlands – Zonneplan*. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
+- **OMIE** is the Iberian market's own day-ahead price, the same figure ENTSO-E publishes for Spain and Portugal,
+  without a key. SpotNav asks the integration's `omie.get_prices_for_date` for each CET day it needs, in quarter-hours
+  and euro, and adds your own fees as for any spot area. Where both are there, OMIE is used before your ENTSO-E key.
+- **EnergyZero** answers the Dutch day-ahead price too. SpotNav asks its `energyzero.get_energy_prices` for the
+  market price without VAT, in quarter-hours, and files it as the area *Netherlands* (`NL`) with your own fees. Its
+  "all-in" price is only that market price plus the energy tax (no supplier's fee), which `NL`'s own VAT and tax
+  suggestions already add, so it is not read. Nord Pool comes first where both are set up; EnergyZero comes before
+  your ENTSO-E key.
+- **easyEnergy** gives the area *Netherlands – easyEnergy* (`NL-EASYENERGY`): SpotNav asks its
+  `easyenergy.get_energy_usage_prices` for the invoice price in quarter-hours, which is what an easyEnergy customer
+  is billed per kWh (the market price, energy tax and easyEnergy's purchase fee, all with VAT). VAT and tax show as
+  *Included in the price* and nothing is added. Like Zonneplan's area it never shares days with *Netherlands*.
+  easyEnergy's integration reports "no prices yet" and "cannot reach easyEnergy" alike, so tomorrow that fails is
+  taken as not out yet.
+- **Tibber** gives one area per country it sells in (`SE-TIBBER`, `NO-TIBBER`, `DE-TIBBER`, `NL-TIBBER`), priced at
+  your home's own Tibber price in quarter-hours, through `tibber.get_prices`. That price is Tibber's total, so what
+  it already holds is locked as *Included in the price*: in Sweden VAT; in Norway VAT; in the Netherlands VAT and energy tax; in Germany VAT, taxes and grid fees. Add what your
+  grid bill charges per kWh on top yourself, with VAT (see [What you pay](#what-you-pay)). For the Swedish energy
+  tax, SpotNav suggests 45 öre: 36 öre plus 25 % VAT. Sources disagree on whether Tibber's price already holds the
+  tax, and SpotNav has not been able to confirm either. Tibber's API reference says it does, while a comparison of
+  the API's price with the market price ([switsys/Home-Energy, pull request
+  22](https://github.com/switsys/Home-Energy/pull/22)) found it missing. Swedish grid companies have collected the
+  tax since 2018. Check your grid bill: if the tax is there, enter that figure with VAT (some municipalities in
+  northern Sweden have a lower tax); if it is not, compare your Tibber invoice and turn the tax off if its price
+  holds it. The home is the one whose *Electricity price* sensor is in the area's
+  currency; with two such homes their prices must be the same. The price is kept in euro with the day's ECB rate,
+  like every non-euro area. Tibber holds only today and tomorrow, so there is no history to fetch.
+- **PVPC** reads the prices the PVPC integration already holds. **Octopus Energy** reads your meter's rates
+  from the Octopus Energy integration, whatever the tariff, so they are your own tariff's prices; with an export
+  meter there, its rates are what a sold kWh earns. On a tariff with the same rates every day (Flux, Go, Cosy,
+  fixed), tomorrow's rates reach the integration only in the afternoon, so until then the battery plan repeats
+  today's rates for tomorrow (import and export) and sees tonight's cheap hours; these provisional prices are
+  replaced as soon as the real ones arrive and never count in the day's record or review. The battery plan's inputs
+  in the diagnostics (`provisional`) say from when until when the plan is priced on today's pattern, and the log says
+  once when a day needs it and once when its real rates replace it. Agile and Intelligent
+  Octopus wait for the published rates. See [Great Britain](supported.md#great-britain-octopus-energy).
+- **Zonneplan** reads the tariff a Zonneplan integration already holds, for the area
+  *Netherlands – Zonneplan*: Home Assistant's built-in [Zonneplan](https://www.home-assistant.io/integrations/zonneplan/)
+  integration (its action `zonneplan.get_electricity_prices`, from Home Assistant 2026.12) or the one from HACS (its
+  sensor *Current quarter hourly electricity tariff*). With both, the built-in one is used. That tariff already contains Zonneplan's purchase fee, energy tax and VAT, so
   VAT and tax show as *Included in the price* and nothing is added. The area *Netherlands* stays the spot
   price with your own fees: the two areas never share days or a price history, and when the Zonneplan
   integration is down there is no fallback to the spot price. While the Zonneplan integration is loaded and
   the area *Netherlands* has prices of its own, it shows a hint to choose *Netherlands – Zonneplan*. See
   [the Netherlands](supported.md#netherlands-zonneplan).
 
+- **A price sensor of your own.** For a price integration SpotNav does not read directly (Frank Energie, Nord Pool
+  or ENTSO-E from HACS, EPEX Spot, Energi Data Service, Ostrom, ...), pick its price sensor in the electricity
+  price's **Configure** (*Price sensor*). It then comes before every other source for that area. While it is picked,
+  only that sensor's prices count: if it is missing, as a template sensor can be just after a start, SpotNav waits
+  for it and never falls back to another source. Picking, changing or removing the sensor drops the prices and the
+  price history of the source before it. Removing an area's last electricity price also forgets its sensor. SpotNav reads
+  only shapes it can read without guessing: one attribute holding a list of slots with a start (`start`,
+  `start_time`, `startsAt`, `from`, `time`), optionally an end (`end`, `end_time`, `till`, `until`) and a number
+  (`value`, `price`, `price_per_kwh`, `total`), or a `raw_today`/`raw_tomorrow` or `prices_today`/`prices_tomorrow`
+  pair of such lists (`prices` beside the latter pair, as ENTSO-E from HACS has it, is read when the lists share slots
+  and agree on every one of them), or plain `today`/`tomorrow` number lists from local midnight in hours or quarter-hours. The
+  sensor's unit must be the area's currency or that currency's own minor unit (cent, öre in Sweden, øre in Norway and
+  Denmark, penny) per kWh or MWh. A sensor with two different such lists, another unit, or less than the whole of
+  today (a list that starts now) is refused when you pick it, and so are SpotNav's own sensors. SpotNav cannot tell from the attributes whether the price
+  is the spot price or already all-in: for an all-in sensor (Frank Energie's *current electricity price*), turn the
+  area's VAT, tax and grid fee off below it in the same step, or they are added twice.
+
 An area with no source of its own shows a notice in the card (**Settings → Electricity price**) with the
 one step that gives it one ("Add Nord Pool", "Add your ENTSO-E key", "Add PVPC", "Add Octopus Energy",
-"Add Zonneplan"),
+"Add Zonneplan", "Add easyEnergy", "Add Tibber"),
 and the electricity price device names it as its problem. Prices it already holds keep showing. Once
 there is nothing priced for today, Home Assistant also raises a Repairs issue; it goes away by itself
 when prices arrive. See [Troubleshooting](troubleshooting.md#prices-are-missing).
@@ -61,7 +134,7 @@ The SpotNav relay no longer delivers prices (since SpotNav 2.0); it only wakes t
 notifications.
 
 **What SpotNav contacts for prices.** Only Home Assistant's own integrations that you added (which
-contact Nord Pool, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
+contact Nord Pool, OMIE, EnergyZero, easyEnergy, Tibber, Red Eléctrica, Octopus Energy or Zonneplan themselves), the ENTSO-E platform
 (`web-api.tp.entsoe.eu`) when you have entered a key, and the European Central Bank's public reference
 rates (`www.ecb.europa.eu`, once a day) for an area priced in another currency than the euro. Nothing
 about your charging is sent anywhere.
@@ -94,11 +167,15 @@ Prices for tomorrow are published once a day, at a time that depends on the sour
 |---|---|
 | Nord Pool through Home Assistant | about 12:45 Brussels time |
 | ENTSO-E day-ahead (your key) | about 13:00 Brussels time |
-| Octopus Agile (Great Britain) | about 16:00 UK time |
+| OMIE through Home Assistant (Spain, Portugal) | about 13:00 Brussels time |
+| EnergyZero through Home Assistant (Netherlands) | after the 13:00 Brussels auction |
+| easyEnergy (Netherlands – easyEnergy) | after the 13:00 Brussels auction |
+| Tibber (the Tibber areas) | shortly after the 13:00 Brussels auction |
+| Octopus Energy (Great Britain) | Agile about 16:00 UK time; a tariff known in advance (Flux, Go, fixed) in the afternoon, planned on today's rates until then |
 | Zonneplan (Netherlands – Zonneplan) | in the afternoon, after the 13:00 Brussels auction |
 | Red Eléctrica PVPC (Spain, regulated) | about 20:15 Madrid time |
 
-SpotNav knows each source's time, so it knows when to look and how long to wait. Until then only today's prices are known. SpotNav never plans on prices that are not published; see
+SpotNav knows each source's time, so it knows when to look and how long to wait. Until then only today's prices are known. SpotNav never plans on prices that are not published (the one exception is the battery plan on an Octopus tariff with the same rates every day, above); see
 [Waiting for tomorrow's prices](#waiting-for-tomorrows-prices).
 
 ## What you pay
@@ -107,17 +184,19 @@ A spot price has no VAT, tax or grid fee. You can add each of them in the card, 
 additions are applied as:
 
 ```text
-(spot price + electricity tax + grid fee) × (1 + VAT)
+(spot price + supplier markup + electricity tax + grid fee) × (1 + VAT)
 ```
 
-VAT is applied last because it is charged on the tax and the grid fee too. The electricity tax and
+VAT is applied last because it is charged on the markup, the tax and the grid fee too. The supplier markup is off
+until you set it (see [The supplier's markup, and what a sold kWh earns](#the-suppliers-markup-and-what-a-sold-kwh-earns)). The electricity tax and
 the grid fee are in the area's smallest currency unit per kWh (öre, cent, pence); VAT is a
 percentage.
 
 - **Each addition is off, the suggestion, or your own value.** All three are off on a new area, so
   the plan starts on the bare spot price. Switch on the ones that apply to you.
 - **Suggestions are per area and editable.** SpotNav suggests a VAT rate and an electricity tax
-  where they are known, and a grid fee for a few areas (the Swedish ones). An area without a suggestion leaves the
+  where they are known, and a grid fee for a few areas (the Swedish ones). The household figures and their
+  sources are in [Country notes](#country-notes). An area without a suggestion leaves the
   field for you to fill in. A suggested zero is a real value: northern Norway (NO4) has no VAT.
 - **Grid fees are yours to check.** They depend on your network operator and your agreement, and a
   suggestion is only a typical figure.
@@ -125,8 +204,11 @@ percentage.
   plan or a charge's cost.
 - **Included in the price.** Where the published price already contains a part of the bill, that
   part is shown as *Included in the price*, checked and locked, and nothing is added for it again.
-  Spain's PVPC includes the network charges (grid fee), so VAT is still added. Great Britain's Agile
+  Spain's PVPC includes the network charges (grid fee), so VAT is still added. Great Britain's Octopus
   price includes VAT, tax and network charges, so nothing is added.
+- **Where VAT is included, enter every other figure with VAT.** VAT is locked there, so SpotNav adds none to what
+  you add yourself: the energy tax, the grid fee (its high-load fee and time bands too) and the supplier markup. This
+  goes for the Tibber areas, Zonneplan and easyEnergy. A grid company's 36 öre before 25 % VAT is entered as 45.
 
 ### A grid fee that is a percentage of spot, or higher in high-load hours
 
@@ -148,9 +230,28 @@ for next time):
   run over midnight, such as 22-06; those night hours belong to the day the window starts on, so weekdays 22-06
   holds Friday night until Saturday 06:00 but not Sunday night, and 31 March 22-06 in a November-to-March window
   holds the morning of 1 April too. In Home Assistant its entities start from weekdays 07-19, November to March.
-  Public holidays count as the weekdays they fall on. There is one window and one high-load fee: where the
-  peak fee differs by season, set the window and fee of the season that matters (for example October to March),
-  and the other months pay the ordinary grid fee.
+  A window on weekdays or Monday to Saturday leaves public holidays out (see below); one on every day keeps them.
+  There is one window and one high-load fee: where the peak fee differs by season, set the window and fee of the
+  season that matters (for example October to March), and the other months pay the ordinary grid fee.
+
+**Public holidays** (no setting). Operators bill weekday hours without public holidays (*helgfri vardag*), so a
+window on weekdays or Monday to Saturday, the high-load fee's and a demand charge part's alike, leaves a public
+holiday out as it leaves out a Sunday: the high-load fee is not charged then and the hours set no peak. A window
+that runs over midnight leaves out the night that starts on the holiday (its morning hours too) and keeps the
+night that ends on it. SpotNav finds the holidays itself, in this order:
+
+1. A **Workday** binary sensor (Home Assistant's Workday integration), so its own settings count: the one for Home
+   Assistant's country when there are several, else the only one; a sensor with a day offset is not used. A day it
+   calls no workday although its weekday is one of its work days is a holiday. Christmas Eve, Midsummer Eve and New
+   Year's Eve are only in its *de facto* holidays category, which the sensor leaves out unless chosen. Where your
+   operator counts Christmas Eve and New Year's Eve as red days (Göteborg Energi does), add the *de facto*
+   category in the sensor's options, or add the dates as holidays of their own.
+2. Else the **holiday calendar** the house load forecast reads (Home Assistant's Holiday integration). For Sweden,
+   Christmas Eve and New Year's Eve are added: Göteborg Energi counts both as red days, and the Holiday
+   integration leaves them out unless its de facto category is chosen.
+3. Else none: a holiday counts as the weekday it falls on.
+
+The dates (about forty days back and ahead) are read once a day and are in the site's diagnostics (`holidays`).
 
 With both, the price of each interval is:
 
@@ -174,24 +275,129 @@ area switches the high-load fee off (its figure is in the old area's unit) but k
 again is one step; the percentage and the window stay as they are. Check the values against your contract. The cost of past charges in the charge history is recalculated with your
 current values every time it is shown (see [Charge history](card.md#charge-history)).
 
+### A grid fee by time band
+
+Many grid operators in Europe charge their energy fee in fixed time bands: Germany's §14a Module 3 (a high, a
+standard and a low band, set per grid operator and per quarter), Spain's 2.0TD periods (P1, P2, P3), Italy's F1-F3,
+Austria's cheaper summer midday (SNAP) and, from October 2027, winter night (WiNAP), Denmark's winter evening peak,
+Poland's G12/G13 and the Swiss HT/NT. An electricity price can hold such a schedule, **fee bands**, beside the grid
+fee. Each band has:
+
+- **Days**: every day, weekdays, Monday to Saturday, weekends, Saturdays or Sundays. A public holiday (found as
+  [below](#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)) counts as a Sunday, as Spain's P3
+  and Italy's F3 bill it.
+- **Months**: a first and a last month, both included, running over the new year if needed (10 to 3 is October to
+  March; a calendar quarter is three months).
+- **Start and end**: quarter hours of the area's own clock (`17:00`, `20:45`, `24:00` for midnight). An end before
+  the start runs over midnight, and those hours belong to the day the band starts on.
+- **Fee**: the grid fee in the band, in the area's smallest unit per kWh **without VAT**, in place of the ordinary
+  grid fee (and of the high-load fee).
+
+The first band that holds an interval sets its fee; an interval in no band pays the ordinary grid fee. The bands are
+tried before the high-load hours, which SpotNav prices as one more band. They are part of every price with fees:
+plans, the battery plan, the house card and the day's review. On the clock-change days the band is read on the local
+clock: the repeated October hour is in the same band twice, the missing March hour in none.
+
+The card shows the bands read-only, under the grid fee, one row each (*Grid fee band HT · Every day 17:00–20:45,
+Oct–Mar: 14 cent/kWh*). They are set with `spotnav/update_grid_tariff` (`fee_bands`, see [the API](api.md)); a band
+editor in the card is not there yet. Moving the electricity price to another area removes them (their fees and hours
+belong to the old area's operator). They are locked, like the other grid fees, where the area's price already
+includes the grid fee.
+
+A German §14a Module 3 shape, as an example (the hours and fees are your operator's; these are made up):
+
+```json
+[
+  {"name": "NT", "days": "all", "from_month": 1, "to_month": 3, "start": "00:00", "end": "06:00", "fee": 2.0},
+  {"name": "HT", "days": "all", "from_month": 1, "to_month": 3, "start": "17:00", "end": "21:00", "fee": 14.0},
+  {"name": "NT", "days": "all", "from_month": 10, "to_month": 12, "start": "00:00", "end": "06:00", "fee": 2.0},
+  {"name": "HT", "days": "all", "from_month": 10, "to_month": 12, "start": "17:00", "end": "21:00", "fee": 14.0}
+]
+```
+
+with the ordinary grid fee (the ST band) as the *Grid fee*. Spain's 2.0TD periods on the peninsula are P3 all day on
+weekends and national holidays and 00:00-08:00 on weekdays, P1 10:00-14:00 and 18:00-22:00 on weekdays, and P2 the
+rest; list the weekend P3 band first, then the night P3, then P1, then P2 for 08:00-24:00 on weekdays (the first that
+holds wins).
+
+### The supplier's markup, and what a sold kWh earns
+
+Two more figures make SpotNav's costs match your invoice. Both belong to the electricity price, both are in the
+area's smallest currency unit per kWh (öre, cent, pence), and both are off until you set them in the card's
+Settings, below the grid fees. Neither has a suggestion: take them from your contract or invoice.
+
+- **Supplier markup** (*påslag*). What your electricity supplier adds to each bought kWh on top of the spot price,
+  **without VAT**, like the tax and the grid fee: VAT is added on top. It is a real cost, so it is in every plan's
+  price, in what a charge cost and in the charge history; it adds the same to every hour, so it hardly moves when a
+  plan charges. A grid fee that is a percentage of spot stays a percentage of the spot price alone.
+- **Extra for sold power**. What each kWh you sell earns beyond the spot price, **as it is paid out,
+  without VAT** (a private seller charges none): your grid operator's credit for production (*nätnytta*, a few öre
+  in Sweden) plus or minus what your supplier adds or deducts for bought-back power. A deduction is a negative
+  figure. A sold kWh earns spot + this figure, and nothing else is added to it. The home battery's plan, the
+  house card's sell price, the day's review and the rule that stops exporting when a sold kWh would earn less than
+  nothing all use it: with a credit of 5 öre, export stops only when the spot price is below -5 öre.
+  Where the supplier's own export rates are read (an Octopus export meter in Great Britain), a half-hour they
+  cover earns that rate instead, and this figure is not added to it.
+
+For example, with a markup of 4 öre, 36 öre of tax, a grid fee of 16 öre and 25 % VAT, a spot price of 80 öre costs
+(80 + 4 + 36 + 16) × 1.25 = 170 öre; with a sale figure of 5 öre a sold kWh at the same spot price earns 85 öre.
+**Fixed price for sold power** (a feed-in tariff). Where a sold kWh earns a fixed price whatever the spot price (the
+German EEG feed-in tariff, a French or Swiss purchase tariff, a Dutch contract after net metering ends on 1 January
+2027), set it here, in the area's smallest unit per kWh as it is paid out, without VAT. While it is on, every sold kWh
+earns it, in place of the spot price and the *Extra for sold power*; the battery plan, the house card, the day's review
+and the rule that stops exporting at a negative sell price all use it (with a fixed price above zero, that rule never
+stops the export). A supplier's own export rates, where they are read, still win. Some German systems built since
+February 2025 are paid nothing in hours with a negative spot price; SpotNav does not model that yet (unverified rule,
+Solarspitzengesetz).
+
+**Where the price is all-in, a sold kWh's price is not known.** A price that already holds VAT, tax or grid fees
+says nothing of what a sold kWh earns, with *Extra for sold power* or without. That is every area where something
+shows as *Included in the price* (Zonneplan, easyEnergy, Tibber, Spain's PVPC, Great Britain's Octopus regions), and
+an area whose prices come from a sensor you picked while its VAT is off (a household pays VAT, so such a price holds
+it). On these, SpotNav knows the sell price only where the supplier's own export rates cover the hour, or once you
+set **Fixed price for sold power**. Until then:
+
+- the battery never sells to the grid, in any mode, and its plan counts the sun's surplus as worth 0, so the sun is
+  stored or used first (a heat pump, hot-water, pool or spa plan counts it the same way);
+- *No export at negative prices* does nothing;
+- the card and the app show no sell price, and what you sell counts as 0 in the costs and savings. The year's review
+  claims nothing for those hours;
+- the foot of the house card's history says so, with the one thing to do.
+
+This changes what 3.0.0b9 did on Zonneplan, on PVPC and on Octopus without export rates: it took the price you buy
+at as what a sold kWh earns. If you use one of these areas and want the battery to sell, set the fixed price. Days
+b9 has already counted keep their figures. Dutch net metering (*salderen*) ends on 1 January 2027. Until then, on
+such an area, you can set what a sold kWh is worth to you as the fixed price; SpotNav does not work out net metering
+itself.
+
+Moving the electricity price to another area switches the three off and keeps the figures, as for the high-load fee. The
+sold-kWh rows show in the card only on a price used by a site with a home battery, solar production, a solar forecast or a
+separate export meter, or where it already has a figure.
+
 ### A demand charge
 
 Some network operators charge per kW of the month's highest hourly mean of import (a demand charge, *effektavgift*)
-on top of the energy fees. SpotNav does not price it into a plan; it measures it on the site's meter and shows it,
+on top of the energy fees. The plans in force do not price it yet (the 3.0 betas do so in [shadow](#a-power-level-and-the-demand-charge-in-shadow-30-beta)); SpotNav measures it on the site's meter and shows it,
 so you can compare it with your operator's figures. In the card's Settings the price section has one row,
 *Demand charge: None*, until you add a part. A demand charge has up to three parts, each with:
 
 - **Hours that count**: all hours, or only certain hours, set like the high-load hours (the days, the first and
   last month, from and to hour; an end before the start runs over midnight and the night counts as the day it
-  starts on). Public holidays count as the weekdays they fall on.
+  starts on). A part on weekdays or Monday to Saturday leaves public holidays out, found as for the high-load
+  hours ([Public holidays](#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)): a holiday
+  hour sets no peak, as on the bill.
 - **Peaks per month**: the highest hour, or the mean of the 3 or 5 highest hours, each on a different day.
 - **Price per kW** in November to March and in April to October, in the area's currency. Either may stay empty;
-  nothing is priced with it yet, it is shown beside the part.
+  no plan in force is priced with it yet, it is shown beside the part (and used by the shadow below).
 
 Linköping's alternative tariff (Tekniska verken) is two parts with one peak each: every day 06-23 all year at
 45 / 23 kr/kW, and every day 23-06 all year at 12 / 8 kr/kW. Göteborg Energi's standard tariff is one part: all
 hours, the mean of the 3 highest days. A tariff that stacks a winter weekday part on an all-hours part (Karlstad,
 Borås) is two parts.
+
+SpotNav counts the hours on the area's own clock. Göteborg Energi counts its hours in standard time (*normaltid*):
+07-20 in winter time is 08-21 in summer time, so in the last days of March, after the clocks go forward, SpotNav
+may count one hour off (07-08 instead of 20-21) for a part that runs to March.
 
 Under each part the card shows this month's figure and its peaks, for example *This month: 7.0 kW – Tue 22 Sep
 09:00 · 7.0 kW*. An hour is the meter's net import over a clock hour of the area (export in the same hour counts
@@ -202,6 +408,74 @@ site was not measuring: an hour with more than ten minutes without a reading is 
 
 The month day by day is in the charge history's [Power view](card.md#power): each day's highest hour, with the
 days that hold each part's counted peak outlined and numbered, and a tapped day's hours.
+
+### A power level, and the demand charge in shadow (3.0 beta)
+
+Some grid companies sell a **power level** (Göteborg Energi's *tidsindelad* tariff, for one): an hourly mean you stay
+under in its hours, which you may exceed a few times a year before you are moved to another tariff. Add it in the
+price section beside the demand charge (**Power level**). SpotNav holds the chargers under it in its hours, as it
+holds them under an [import target](site-and-load-balancing.md#holding-the-chargers-under-the-import-target), never
+plans above it, and counts its exceedances over the last 12 months ("Exceedances: 1 of 3 in the last 12 months");
+allowing the peak for a charge says which exceedance it would be.
+
+In the 3.0 betas the demand charge's price is also worked into a **soft ceiling** for the plans, in **shadow** only:
+SpotNav works out what it would do and logs it, and holds nothing back for it.
+
+* **The home battery**: each night the battery plan's demand variant is reviewed against the plan in force.
+* **The car** (since 3.0.0b3): the cars' charges for the rest of the month are predicted from their weekday habits
+  (the charge history's last four weeks, to each charger's daily departure) and counted in the day peaks beside the
+  house forecast. After each plan of a car SpotNav plans it once more under the soft ceiling, less the house and the
+  other cars, and where that misses the departure, with the least raise of the ceiling that is ready in time. Both
+  plans are costed against the ceiling, and the shadow plan is kept in the diagnostics' plan watch and the site's
+  change log. It is made again only when the plan or its ceiling moved.
+
+**Belgium (Flanders) and Austria.** A part added in the Belgian area takes Flanders' capacity tariff rules by
+itself: the month's highest **quarter-hour** peak, at least **2.5 kW** billed (VREG). Add one part, all hours, the
+highest peak, and enter your network area's yearly price per kW divided by 12, with VAT, as the price for both seasons.
+VREG's 2026 prices for a digital meter, in €/kW per year (without VAT / with 6 % VAT): Antwerpen 49.40 / 52.37,
+Halle-Vilvoorde 56.04 / 59.41, Imewo 54.20 / 57.45, Kempen 56.21 / 59.58, Limburg 49.05 / 51.99, Midden-Vlaanderen
+50.12 / 53.13, West 57.10 / 60.53, Zenne-Dijle 56.12 / 59.49 (2027 without VAT: 53.87, 59.77, 57.56, 61.24, 54.21,
+55.68, 62.45, 58.86). The bill charges the mean of the last twelve monthly peaks; a kW more in one month's peak costs a
+twelfth of the yearly price for twelve months, which is what one part at the yearly price ÷ 12 prices. A part in the
+Austrian area takes the new household *Leistungspreis* rules from 1 January 2027: the month's highest quarter hour.
+Until 30 November 2027 (each network area may move this to 30 June 2028 at the latest) it is one price per kW for the
+whole peak; after that the part up to 10 kW and the part above it have two prices, with at least 2 kW billed. E-Control's
+draft tariff regulation has the upper price at 1.5 times the lower in every network area (press reports of "double"
+do not match it); SpotNav keeps 1.5 until the regulation is final. The prices per network area are still a draft, so
+enter yours from your bill.
+
+These rules are why the demand charge of these two countries is the clearest case for pricing it in the plans. The
+plans still do so only in shadow: the shadow is held back for the planning itself (a backtest and two weeks of shadow
+on the testers' sites), not for the rules of any country.
+
+The shadow ceiling is never a "does not fit" and is never shed for: only an import target or a power level does
+that. A part can also carry its grid company's peak rules as data (a quarter-hour peak period, a least billed kW, a
+price step above a kW, and a power level counted on quarter hours): where a tariff counts quarter hours, the import
+target holds the running quarter hour instead of the hour. The card does not edit these rules; it keeps them as
+they are stored.
+
+## Country notes
+
+The VAT and tax suggestions, without VAT, per kWh, for a household (checked 2026-11-28):
+
+| Area | VAT | Electricity tax | Source and notes |
+|---|---|---|---|
+| DE-LU | 19 % | 2.05 cent | UStG §12, StromStG §3 (20.50 €/MWh). The Bundestag voted on 27 Nov 2026 to cut it to 0.1 cent for 2027 only; the Bundesrat has not voted yet, so 2.05 stays until the law is final. Luxembourg's VAT is 8 %: override it there. Grid fees are your operator's (*Netzentgelt*); §14a Module 3 bands go in [fee bands](#a-grid-fee-by-time-band). |
+| NL | 21 % | 9.161 cent | Energy tax 2026, first bracket. The 2027 figure (8.80 cent in the Finance Ministry's key-figure table) is not final until the Eerste Kamer passes the 2027 tax plan in December; the suggestion changes once it is. After 1 January 2027 net metering ends: see [the fixed price for sold power](#the-suppliers-markup-and-what-a-sold-kwh-earns) or a negative *Extra for sold power* for feed-in costs. |
+| BE | 6 % | none | Flanders' capacity tariff: see [A demand charge](#a-demand-charge). |
+| AT | 20 % | 0.1 cent | Elektrizitätsabgabe cut for 2026; recheck for 2027. The 2027 *Leistungspreis*: see [A demand charge](#a-demand-charge). |
+| PL | 23 % | 0.5 grosz | Excise 5 zł/MWh, on the sale to the household. |
+| EE | 24 % | 0.21 cent | Excise 2.10 €/MWh; a rise is still scheduled for May 2027. |
+| LV | 21 % | 0 | Households are exempt from the electricity tax. |
+| LT | none | 0 | Households are exempt from the excise. VAT is left for you: 21 % is the standard rate, and a reduced rate for household electricity from 2026 is reported but not confirmed. |
+| SK | 19 % | 0 | The reduced VAT rate covers electricity; households are exempt from the excise. |
+
+A suggestion is a figure per area: a change on 1 January needs a new release, and until then enter the new figure as
+your own value.
+
+**Grid operator throttling** (Germany's §14a control box, Austria's flexible tariff): SpotNav does not read a
+throttling signal yet. When the grid operator limits the chargers or the heat pump, the operator wins; SpotNav sees
+the lower power and plans around it.
 
 ## How the integration uses the prices
 
@@ -336,7 +610,7 @@ The prices are what the source published, converted to EUR/kWh. They contain onl
 `included` says. For Great Britain Octopus's pence are converted to EUR with the ECB rate in `fx`, so
 multiplying back by `fx.GBP` gives Octopus's price.
 
-### The history profile
+### The history profile document
 
 ```json
 {

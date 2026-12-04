@@ -1,6 +1,22 @@
+---
+title: Troubleshooting
+description: Diagnostics, the debug info for a bug report, and fixes for common problems.
+order: 80
+section: Help
+---
+
 # Diagnostics and troubleshooting
 
 For when something does not work as expected: how to get diagnostics and the debug info for a bug report, and fixes for the common problems.
+
+## In short
+
+- **To report a problem**, right after it happened: the card's **Settings → Support → Send debug info**
+  ([Send debug info](#send-debug-info)): write what happened, tick the box and press **Send** (administrators).
+  Mention the reference it shows when you write about it.
+- **To look yourself**, find your problem below: [the cards](#the-cards), [setting up](#setting-up),
+  [charging](#charging), [prices](#prices), [vehicles](#vehicles), [the site](#site) or
+  [phone and pairing](#phone-and-pairing).
 
 ## Diagnostics
 
@@ -22,22 +38,28 @@ public GitHub issue: open the issue with the **bug report** form, then email the
 ### Send debug info
 
 Instead of downloading the file and emailing it, an administrator can send it from the card: **Settings, Support,
-Send debug info**. Write what happened and roughly when, add an e-mail address if you want an answer, tick the box
+Send debug info**. Write what happened and roughly when, add an e-mail address if you want an answer (it is kept in
+Home Assistant for next time, the same address as under [Beta tester](beta-testing.md), and filled in the next time), tick the box
 to agree that the information is sent to SpotNav's developer, and press **Send**. The card then shows a reference
 such as `SN-7KQ4`: mention it in your forum post, your message in the group or your GitHub issue, so the report can
 be found.
 
 What is sent is the same file **Download debug info** saves (below): versions, settings, entity names, and the
-logs and charge history of the last days, with no passwords, tokens, e-mail addresses or exact location, and without
+logs and charge history of the last days, with no passwords, tokens, e-mail addresses or exact location (the solar forecast's review states only the
+latitude in whole degrees, about 110 km, never the longitude), and without
 the browser's user agent. With it go your message,
 the e-mail address if you gave one, the SpotNav and Home Assistant versions, and an anonymous id for the
 installation (a salted hash of Home Assistant's instance id, never the id itself), which lets the server limit how
 many reports one installation sends a day. Nothing is sent until you press **Send**; SpotNav never sends a report
-by itself. The report is kept for 30 days and read only by the developer, and the e-mail address is used only to
+by itself, unless you ticked [Beta tester](beta-testing.md). The report is kept for 30 days and read only by the developer, and the e-mail address is used only to
 answer you; see the [privacy policy](https://spotnav.sensnology.se/privacy).
 
 If sending fails (too many reports today, no connection, or the server is unavailable), the dialog says why.
 Download the debug info instead and email it as above.
+
+### Beta testing
+
+The beta tester mode and the hardware test have their own page: [Beta testing](beta-testing.md).
 
 ### What the debug bundle holds
 
@@ -84,7 +106,12 @@ downloaded in the evening still shows the afternoon. Nothing is read from the re
   balancing 150), and `dropped` counts the older ones it let go. A new plug-in starts a new entry;
   what happens while no car is plugged in goes with the plug-in before.
 - `log.warnings_24h`: SpotNav's warnings and errors of the last 24 hours (at most 500), also from
-  before a restart. `log.records` stays as it was: the last records at INFO and above since the start.
+  before a restart. `log.records` stays as it was: the last records at INFO and above since the start. SpotNav's own
+  INFO lines are kept for the bundle even at Home Assistant's default log level (WARNING), without being added to
+  Home Assistant's log: that shows only what its level lets through, as before. A module you set quieter in
+  Home Assistant's `logger` stays so in its log.
+- `shed_order` in the site's diagnostics: the [shed order](site-and-load-balancing.md#the-shed-order-under-the-ceiling)'s
+  steps (live or *would*), the projection of the hour it judged, what was blocked and why, and a log.
 - `client`, added by the card to the file it saves: the card version and bundle hash this browser runs
   and a short user agent, next to the backend's `versions.card_bundle_hash` (the file) and
   `card_bundle_hash_served` (the one browsers are handed). When they differ, the file says so in
@@ -97,6 +124,11 @@ downloaded in the evening still shows the afternoon. Nothing is read from the re
   kind, zero until seen), how many events it decided and failed on, and when it first and last saw one. Unlike the
   rest of `ownership` it is kept across restarts, from `since` (under the integration's `version` then) until the
   charger is removed.
+- `promises` in each charger's diagnostics: things that should not happen, checked afterwards once a minute and only
+  counted (nothing is changed or told; a hit is one info line in the log). `days` has the counts per local day
+  (30 days), `recent` the last ten: `met_but_planned` (the target has been met for ten minutes or more while a plan
+  still waits; once per plan) and `many_pauses` (three pauses of two minutes or more within eight hours, each inside
+  one window of the plan; another system's pauses count too). A hit is a clue, not proof of a fault.
 - `auto_price.plan_watch` in each charger's diagnostics: `behind_check`, the last look at a running
   period (when, the period, the energy the plan expected by then and the energy delivered, the decision:
   `on_plan`, `behind_unconfirmed`, `replan`, `replanned_recently`, `held_by_spotnav` with what held it,
@@ -111,6 +143,9 @@ downloaded in the evening still shows the afternoon. Nothing is read from the re
   own sample that waits for its end (`pending_sample`), whether it is trusted, whether a target's need uses it
   (`used`), how many samples were discarded as unbelievable (`discarded`), and the start of the stretch
   being measured (`stretch_start`: level, when and the count then).
+- `day_records` per site: the last three completed days as the action `spotnav.export_day` writes them (see
+  [Keep SpotNav's records](battery-plan.md#keep-spotnavs-records)), newest first, without the chargers' plug-ins
+  (they are under `sessions`). About 50-60 kB a day.
 - `yield_stepping`, `solar_surplus` and `hybrid` in the site's diagnostics, per charger (version 7):
   the last yield-stepping verdict, the solar surplus state and the hybrid state, which the *Capacity
   state* sensor carried as attributes up to 1.14.3.
@@ -131,12 +166,27 @@ surplus* and one *Proposed current* sensor per charger.
 *Capacity state* carries what a person reads it for: `reason`, `site_activity`, `measurement_mode`,
 `confidence`, `current_estimated`, the membership conflicts, the measurement health, why load balancing
 is blocked, whether it is available and on, whether solar can run (`solar_capable`, `solar_reason`) and
-the car or home battery first setting. *Proposed current* carries the requested current, the setpoint, the allocation's
+the car or home battery first setting (derived from the site's priority list). *Proposed current* carries the requested current, the setpoint, the allocation's
 `state` and `reason`, the charger measurement's health and the regulator's proposal and reason. The
 per-phase readings, their ages, the headroom figures, the limiting phase, the grid power and the
 per-charger solar, hybrid, yield-stepping, battery-probe and resume detail are in the site's
 diagnostics; they change with every meter reading. Both sensors are written only when what they show
 changes.
+
+## The cards
+
+- **The cards show "Configuration error", or SpotNav's cards are missing from the card picker, after an
+  update.** The integration runs, but the page still holds an old copy of the card. SpotNav gives every
+  version of the card a new address, so a reload is normally enough:
+  - **In a browser:** reload the page with Ctrl+Shift+R (Cmd+Shift+R on a Mac).
+  - **In the Home Assistant companion app:** the app keeps its own copy of Home Assistant's pages, which a
+    reload does not clear. Android: **Settings, Companion app, Troubleshooting, Reset frontend cache**.
+    iPhone and iPad: **Settings, Companion app, Debugging, Reset frontend cache**. Then close the app fully
+    and open it again.
+  - **Still broken?** Open Home Assistant in a browser on a computer. If the cards work there, it was only
+    the app. If they are broken in the browser too, press F12, open **Console**, and send a picture of the
+    red lines together with the diagnostics (**Settings, Devices & services, SpotNav**, the menu, **Download
+    diagnostics**). The app has no console of its own.
 
 ## Setting up
 
@@ -160,6 +210,15 @@ changes.
   start that does not take is sent again up to three times in its first ten minutes; the charger's
   diagnostics show them under `controller.window_start_retry` (`retries`, and what the last one
   found in `last.result`).
+- **"... was not sent, the charger is offline (its entities are unavailable)."** The charger's integration has
+  loaded, but the charger itself is not reachable (an OCPP charge point whose link is down). SpotNav decides again
+  once it is back. A link that keeps dropping is logged once per outage (until it has stayed up for half an hour);
+  `controller.owed_wait.waits_this_outage` in the diagnostics counts the drops. In the first two minutes after
+  Home Assistant starts (or SpotNav is reloaded) it is an info line, since an OCPP charger takes about a minute to
+  reconnect, and a warning only if the charger is still offline two minutes later. "... the charger is not ready yet
+  (its integration has not loaded)" is the same right after a restart, before the charger's integration is there:
+  an info line, since it loads within seconds, and a warning only if it is still not ready two minutes later.
+  While the charger last said no car is plugged in, an offline moment starts nothing at all.
 - **"This charge control is already used by another SpotNav charger."** A charge control or current
   number can belong to only one SpotNav charger.
 - **"{name} and this charger are the same physical charger."** Two SpotNav chargers share a Home
@@ -171,9 +230,11 @@ changes.
 - **A new charger was not added to the site.** Only a charger whose wiring SpotNav can tell (three
   phases and exactly one measured-current source on its device) is offered to the site. Add it from
   the site's **Configure**.
-- **A site has no charger.** The card is shown per charger, so a site on its own has no card. Add a
-  charger: **Settings, Devices & services, SpotNav, Add entry, Charger**; it offers to join the
-  site. The same sentence is in the site's Repairs entry and in its sensor's `next_step` attribute.
+- **A site has no charger.** That is fine for a home with only a battery or heating: use the
+  [house card](house-card.md) (and the heat card); their gear opens the site's settings. The charging card is shown
+  per charger. To add one later: **Settings, Devices & services, SpotNav, Add entry, Charger**; it offers to join the
+  site. The settings popover's **Get started** says the same and can be answered **Not needed**; there is no Repairs
+  entry for it.
 - **The site needs its meter chosen.** When no grid meter is found, pick the entities yourself or
   skip and finish later under the site's **Configure**. See
   [Set up SpotNav](setup.md#when-the-meter-is-not-found).
@@ -196,6 +257,14 @@ changes.
   use under the integration's **Configure** action.
 - **A remote start or stop is rejected.** There may be no active transaction, or the connected
   vehicle is not requesting energy.
+- **The car does not take current.** The charger offers current but the car asks for none (`SuspendedEV`; Easee
+  *Ready to charge* or *Completed*) below its target: the car has stopped its own charge, from its app, a schedule in
+  the car, or a service linked to the car (an electricity company's smart charging, for example). Nothing the charger
+  does clears that. For a Tesla on Tesla Fleet, Teslemetry or Tessie, at an OCPP or Easee charger, SpotNav starts the
+  charge in the car once per plug-in when it is sure the Tesla is the car at that charger
+  ([starting the charge in the car](target-soc.md#starting-the-charge-in-the-car)); when that did not help, the status
+  and a notification say *Start the charge in the car's app*. Otherwise start it in the car's app yourself. Check the car's own charging
+  schedule and any service linked to the car too.
 - **Nothing is planned.** The card lists what is missing, for example the price area or the charging current.
   While tomorrow's prices are not published, SpotNav buys what the deadline requires now and plans the rest
   later.
@@ -231,6 +300,9 @@ once there is nothing priced for today Home Assistant raises the Repairs issue *
   ENTSO-E's API is granted by e-mail and can take a few days; until then the platform refuses the key.
 - **"ENTSO-E did not accept the saved key"**: the key was refused when it was saved or later. Generate a new
   one under **My Account → Web API Access** on transparency.entsoe.eu and enter it.
+- **"Add easyEnergy"** or **"Add Tibber"** (the areas of their own tariffs): add that integration of Home Assistant's.
+  **"… is added in Home Assistant, but SpotNav gets no prices from it"**: open it and check that it has started; for
+  Tibber also that its *Electricity price* sensor is on and in the area's currency.
 - **"Add PVPC"** (Spain, regulated): add Home Assistant's PVPC integration.
 - **"Add Octopus Energy (HACS)"** (Great Britain): install the Octopus Energy integration from HACS and add
   it with your account. **"Octopus Energy found no meter on an Agile tariff"** means the integration is
@@ -257,6 +329,10 @@ the history profile and the charge history.
 
 ## Site
 
+- **The clock was set back.** After a big step back (a time sync, a manual change), a safety stop or a battery
+  re-arm is held for one gap from a minute after the step was seen, so it never waits out hours of a clock that was
+  wrong. The minute lets a host without a clock battery (a Raspberry Pi after a power cut) boot on its old time and
+  be set right by the network first, so the gap is not cut short. Nothing needs doing.
 - **`invalid_measurements`.** The chargers' measured currents together exceed the site's total on
   a phase. Usually a wrong sensor, a sensor mapped twice, or the wrong phase.
 - **Load balancing cannot be turned on.** The card says why: no commandable charger, a

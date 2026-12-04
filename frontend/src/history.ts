@@ -2,24 +2,18 @@
 //
 // What each charge cost is the backend's figure (the plan's own effective price with the person's tax,
 // grid fee and VAT as they are set now, calculated from the stored energy and spot prices); nothing is
-// recomputed here. The savings line compares with the day's average price and is always worded as an estimate. Every text from the answer
+// recomputed here. The savings line is SpotNav's saving against charging at once on plug-in where the answer has it (the
+// house card's own figure for the car, so both cards agree), else the day's average price, worded as an estimate. Every text from the answer
 // (a vehicle's name) is written with `textContent`, never parsed as markup.
 
 import { SESSIONS_API_VERSION } from "./types";
 import { scrubBars } from "./chart-scrub";
-import {
-  dateLabel,
-  DEFAULT_PRICE_UNIT,
-  energyTenths,
-  formatNumber,
-  money,
-  pricePerKwh,
-  type FormatContext,
-  type PriceUnit,
-} from "./format";
+import { clockOf, dateLabel, DEFAULT_PRICE_UNIT, energyTenths, formatNumber, money, pad2, percentWhole, pricePerKwh, type FormatContext, type PriceUnit } from "./format";
 import { pluralForm, translate, type Language, type TranslationKey } from "./i18n";
 import { powerBody, type PowerHandlers, type PowerState, type PowerUi } from "./power-view";
 import { VISUAL_CLASSES as C } from "./visual-styles";
+import { bad, record, textAt as text, textOrNullAt as textOrNull, numberAt as number, numberOrNullAt as numberOrNull, flagAt as flag } from "./decode-primitives";
+import { element } from "./dom";
 
 export interface SessionRecord {
   id: string;
@@ -41,6 +35,9 @@ export interface SessionRecord {
   solar_share: number | null;
   reference_cost: number | null;
   savings: number | null;
+  /** What SpotNav saved against charging at once on plug-in (major unit), the house card's own figure for the car;
+   * `null` where it cannot be known, `undefined` from an answer without it (a charger in no site, an older backend). */
+  plug_in_saving?: number | null;
 }
 
 export interface SessionBucket {
@@ -55,6 +52,8 @@ export interface SessionBucket {
   solar_share: number | null;
   reference_cost: number | null;
   savings: number | null;
+  /** As `SessionRecord.plug_in_saving`, summed over the bucket's sessions that have it. */
+  plug_in_saving?: number | null;
   estimated: boolean;
 }
 
@@ -80,43 +79,6 @@ export interface SessionsAnswer {
 export type SessionsDecodeResult =
   | { ok: true; value: SessionsAnswer }
   | { ok: false; failure: "unsupported" | "malformed" };
-
-class Malformed extends Error {}
-
-function bad(): never {
-  throw new Malformed();
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : bad();
-}
-
-function text(source: Record<string, unknown>, key: string): string {
-  const value = source[key];
-  return typeof value === "string" ? value : bad();
-}
-
-function textOrNull(source: Record<string, unknown>, key: string): string | null {
-  const value = source[key];
-  return value === null ? null : typeof value === "string" ? value : bad();
-}
-
-function number(source: Record<string, unknown>, key: string): number {
-  const value = source[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : bad();
-}
-
-function numberOrNull(source: Record<string, unknown>, key: string): number | null {
-  const value = source[key];
-  return value === null ? null : typeof value === "number" && Number.isFinite(value) ? value : bad();
-}
-
-function flag(source: Record<string, unknown>, key: string): boolean {
-  const value = source[key];
-  return typeof value === "boolean" ? value : bad();
-}
 
 function shareOrNull(source: Record<string, unknown>, key: string): number | null {
   const value = numberOrNull(source, key);
@@ -146,6 +108,7 @@ function decodeBucket(raw: unknown): SessionBucket {
     solar_share: shareOrNull(source, "solar_share"),
     reference_cost: numberOrNull(source, "reference_cost"),
     savings: numberOrNull(source, "savings"),
+    ...plugIn(source),
     estimated: flag(source, "estimated"),
   };
 }
@@ -171,7 +134,13 @@ function decodeRecord(raw: unknown): SessionRecord {
     solar_share: shareOrNull(source, "solar_share"),
     reference_cost: numberOrNull(source, "reference_cost"),
     savings: numberOrNull(source, "savings"),
+    ...plugIn(source),
   };
+}
+
+/** The additive `plug_in_saving`: absent stays absent, present must be a number or `null`. */
+function plugIn(source: Record<string, unknown>): { plug_in_saving?: number | null } {
+  return "plug_in_saving" in source ? { plug_in_saving: numberOrNull(source, "plug_in_saving") } : {};
 }
 
 function list<T>(source: Record<string, unknown>, key: string, decode: (raw: unknown) => T): T[] {
@@ -231,10 +200,6 @@ function monthParts(period: string): [number, number] | null {
   return match === null ? null : [Number(match[1]), Number(match[2])];
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
 /** The month `offset` months from `period` (negative is earlier), `YYYY-MM`. */
 export function shiftMonth(period: string, offset: number): string {
   const parts = monthParts(period);
@@ -242,7 +207,7 @@ export function shiftMonth(period: string, offset: number): string {
     return period;
   }
   const index = parts[0] * 12 + parts[1] - 1 + offset;
-  return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
+  return `${Math.floor(index / 12)}-${pad2((index % 12) + 1)}`;
 }
 
 /**
@@ -347,33 +312,8 @@ function formatContext(
   };
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-  content?: string,
-): HTMLElementTagNameMap[K] {
-  const created = doc.createElement(tag);
-  if (className !== undefined) {
-    created.className = className;
-  }
-  if (content !== undefined) {
-    created.textContent = content;
-  }
-  return created;
-}
-
-/** The wall clock as the backend wrote it (Home Assistant's own zone): `2026-09-22T14:05:00+02:00` -> `14:05`. */
-function clockOf(iso: string): string {
-  return /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})/.exec(iso)?.[1] ?? "";
-}
-
 function dayOf(iso: string): string {
   return iso.slice(0, 10);
-}
-
-function percent(language: Language, share: number): string {
-  return `${formatNumber(language, share * 100, 0)} %`;
 }
 
 function sessionsCount(language: Language, count: number): string {
@@ -396,11 +336,21 @@ function startedByKey(startedBy: string): TranslationKey {
   }
 }
 
-/** The savings as a sentence, or `null` when there is nothing to compare (or no difference worth a line). */
+/** The savings as a sentence, or `null` when there is nothing to compare (or no difference worth a line). Where the
+ * answer has SpotNav's saving against charging at once on plug-in (the house card's figure for the car), that one;
+ * else the older comparison with the day's average price. */
 export function savingsLine(
   language: Language,
-  source: { savings: number | null; currency: string | null; major_unit: string | null; minor_unit: string | null },
+  source: { savings: number | null; plug_in_saving?: number | null; currency: string | null; major_unit: string | null; minor_unit: string | null },
 ): string | null {
+  if (source.plug_in_saving !== undefined) {
+    const value = source.plug_in_saving;
+    if (value === null || Math.abs(value) < 0.005) {
+      return null;
+    }
+    const amount = money(formatContext(language, source), Math.abs(value));
+    return translate(language, value > 0 ? "history.savings.plugIn" : "history.savings.plugInExtra", { amount });
+  }
   if (source.savings === null || Math.abs(source.savings) < 0.005) {
     return null;
   }
@@ -428,7 +378,7 @@ function monthSummary(doc: Document, language: Language, bucket: SessionBucket, 
   card.append(element(doc, "p", C.historyFigures, figures(language, bucket, priceUnit)));
   const notes = [sessionsCount(language, bucket.sessions)];
   if (bucket.solar_share !== null) {
-    notes.push(translate(language, "history.solar", { percent: percent(language, bucket.solar_share) }));
+    notes.push(translate(language, "history.solar", { percent: percentWhole(language, bucket.solar_share * 100) }));
   }
   if (bucket.estimated) {
     notes.push(translate(language, "history.estimated"));
@@ -449,7 +399,7 @@ export function dayFigures(language: Language, day: SessionBucket, priceUnit: Pr
   }
   const parts = [figures(language, day, priceUnit)];
   if (day.solar_share !== null) {
-    parts.push(translate(language, "history.solar", { percent: percent(language, day.solar_share) }));
+    parts.push(translate(language, "history.solar", { percent: percentWhole(language, day.solar_share * 100) }));
   }
   return `${date} · ${parts.join(" · ")}`;
 }
@@ -552,7 +502,7 @@ function sessionRow(doc: Document, language: Language, session: SessionRecord, p
     notes.push(session.vehicle);
   }
   if (session.solar_share !== null) {
-    notes.push(translate(language, "history.solar", { percent: percent(language, session.solar_share) }));
+    notes.push(translate(language, "history.solar", { percent: percentWhole(language, session.solar_share * 100) }));
   }
   if (session.estimated) {
     notes.push(translate(language, "history.estimated"));
@@ -744,7 +694,8 @@ export function historyBody(
     month.append(latest);
   }
   body.append(month);
-  body.append(element(doc, "p", `${C.muted} ${C.historyFootnote}`, translate(language, "history.savings.note")));
+  const plugIn = answer.this_month.plug_in_saving !== undefined;
+  body.append(element(doc, "p", `${C.muted} ${C.historyFootnote}`, translate(language, plugIn ? "history.savings.plugInNote" : "history.savings.note")));
   if (answer.cost_basis === "current_settings") {
     body.append(element(doc, "p", `${C.muted} ${C.historyFootnote}`, translate(language, "history.costBasis")));
   }

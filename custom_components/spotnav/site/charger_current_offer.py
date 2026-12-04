@@ -25,17 +25,22 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from ..const import CONF_CHARGER_ENTRY_IDS, CONF_MEASURED_CURRENT_SOURCE, CONF_PHASE_WIRING
-from ..execution.charger_entities import EntityMatcher
-from ..execution.charger_profiles import profile_for
+from ..const import (
+    CONF_CHARGER_ENTRY_IDS,
+    CONF_MEASURED_CURRENT_SOURCE,
+    CONF_PHASE_WIRING,
+    VOLTAGE_BETWEEN_PHASES_IT_V,
+)
+from ..execution.charger_entities import charge_control_of, charger_device_id, control_scope, EntityMatcher, is_current_sensor
+from ..execution.charger_profiles import device_profile
+from ..planning.first_run import site_for_charger
 from ..planning.grid_voltage import stored_voltage_between_phases_v
 from .measurement_source import PhaseMeasurementSource, source_to_dict
 from .site_capacity import PHASES, PhaseName
+from .site_join import MEASURED_SOURCE_DECLINED
 
 #: The prefix of an offer's id, followed by the charger's entry id (`apply_detection` takes it).
 OFFER_PREFIX: Final = "charger_current:"
-#: Network voltage between phases that selects a profile's IT attribute names (Norway's 230 V IT grid).
-_IT_VOLTAGE_V: Final = 230
 _TRAILING_NUMBER: Final = re.compile(r"^(.*?)(\d+)$")
 
 
@@ -111,24 +116,28 @@ def own_current_sensors(
     phases: int = 3,
     phase: str | None = None,
     voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> OwnCurrentSensors | None:
     """The measured-current sensors the charger's platform profile names on `device_id`, disabled ones
-    included, or `None` when its profile names none, they are not all there, or a person disabled one."""
+    included, or `None` when its profile names none, they are not all there, or a person disabled one. On a charge
+    point with several connectors, those of `charge_control`'s own connector (`EntityMatcher.scope`)."""
     if not device_id:
         return None
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(registry, device_id, include_disabled_entities=True)
-    # Imported here: the flows import this package's modules.
-    from ..flows.charger_detection import _is_current_sensor
-
     for platform in dict.fromkeys(entry.platform for entry in entries):
-        profile = profile_for(platform)
+        profile = device_profile(platform, entries)
         if profile is None:
             continue
-        matcher = EntityMatcher(hass, [entry for entry in entries if entry.platform == platform], profile)
+        matcher = EntityMatcher(
+            hass,
+            [entry for entry in entries if entry.platform == platform],
+            profile,
+            scope=control_scope(hass, charge_control, profile),
+        )
         attribute_names = (
             profile.current_attributes_it
-            if voltage_between_phases_v == _IT_VOLTAGE_V and profile.current_attributes_it
+            if voltage_between_phases_v == VOLTAGE_BETWEEN_PHASES_IT_V and profile.current_attributes_it
             else profile.current_attributes
         )
         if profile.current_attribute_sensor_key and len(attribute_names) == len(PHASES):
@@ -137,7 +146,7 @@ def own_current_sensors(
                 continue
             if not _usable(found):
                 return None
-            if phases == 1 and voltage_between_phases_v == _IT_VOLTAGE_V:
+            if phases == 1 and voltage_between_phases_v == VOLTAGE_BETWEEN_PHASES_IT_V:
                 return None  # a one-phase charger on an IT network uses two terminals: not mapped here
             return OwnCurrentSensors(
                 integration=profile.name,
@@ -159,7 +168,7 @@ def own_current_sensors(
         chosen = [sensor for sensor in sensors if sensor is not None]
         if len({sensor.entity_id for sensor in chosen}) != len(PHASES):
             continue
-        if not all(_is_current_sensor(hass, sensor) for sensor in chosen):
+        if not all(is_current_sensor(hass, sensor) for sensor in chosen):
             continue
         if not all(_usable(sensor) for sensor in chosen):
             return None
@@ -176,10 +185,6 @@ def own_current_sensors(
 
 def charger_own_current_sensors(hass: HomeAssistant, charger_entry_id: str) -> OwnCurrentSensors | None:
     """`own_current_sensors` for a charger, read with its site's wiring (its phases, the network)."""
-    # Imported here: the flows import this package's modules.
-    from ..flows.measured_source import charger_device_id
-    from ..planning.first_run import site_for_charger
-
     site = site_for_charger(hass, charger_entry_id)
     wiring = ((site.data.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id) or {}) if site is not None else {}
     return own_current_sensors(
@@ -188,6 +193,7 @@ def charger_own_current_sensors(hass: HomeAssistant, charger_entry_id: str) -> O
         phases=1 if wiring.get("phases") == 1 else 3,
         phase=wiring.get("phase"),
         voltage_between_phases_v=None if site is None else stored_voltage_between_phases_v(site.data),
+        charge_control=charge_control_of(hass, charger_entry_id),
     )
 
 
@@ -218,8 +224,6 @@ def charger_current_offers(hass: HomeAssistant, site: ConfigEntry) -> list[Charg
 def apply_charger_current_offer(data: dict[str, Any], offer: ChargerCurrentOffer) -> dict[str, Any]:
     """The site's data with the offer's source in that charger's wiring; a source a person had removed on
     purpose (`MEASURED_SOURCE_DECLINED`) is now chosen again."""
-    from .site_join import MEASURED_SOURCE_DECLINED
-
     wiring_by_charger = dict(data.get(CONF_PHASE_WIRING) or {})
     wiring = {
         key: value

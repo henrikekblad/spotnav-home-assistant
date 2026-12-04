@@ -9,7 +9,7 @@
           "pair_deny": "Ablehnen"
         },
         "title": "Ein Telefon möchte sich verbinden",
-        "description": "Ein Gerät, das sich **{device}** nennt, möchte sich verbinden und zeigt den Code **{code}**. Lass es nur zu, wenn derselbe Code auf seinem Bildschirm steht. Beim Zulassen werden die Ladestationen dieser Instanz übergeben; der Code dient nur zum Vergleichen."
+        "description": "Ein Gerät, das sich **{device}** nennt, möchte sich verbinden und zeigt den Code **{code}**. Lass es nur zu, wenn derselbe Code auf seinem Bildschirm steht. Beim Zulassen werden die Ladestationen und Zuhause dieser Instanz übergeben; der Code dient nur zum Vergleichen."
       },
       "pair_approve": {
         "title": "Zulassen"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "Was möchtest du hinzufügen?",
-        "description": "Eine Ladestation verbindet einen physischen Ladepunkt mit SpotNav. Ein Standort ist optional: Er verteilt die Last aller Ladestationen an einem Netzanschluss unter der Hauptsicherung. Ein Strompreis gibt anderen Automationen SpotNavs Preise mit deinen Abgaben.",
+        "description": "Dein Zuhause: der Zähler des Hauses, ein Heimspeicher, die Heizung und das Lastmanagement unter der Hauptsicherung, mit oder ohne Ladestation. Eine Ladestation verbindet einen physischen Ladepunkt mit SpotNav; in einem Zuhause teilt sie sich die Hauptsicherung mit dem Haus. Ein Strompreis gibt anderen Automationen SpotNavs Preise mit deinen Abgaben.",
         "data": {
           "entry_type": "Was hinzufügen"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Standort",
-        "description": "Der Standort hält den gemeinsamen Strom seiner Ladestationen unter der Hauptsicherung. Das Lastmanagement lässt sich später ein- und ausschalten; es arbeitet nach bestem Bemühen und ist keine Schutzeinrichtung. Die Hauptsicherung muss ausdrücklich eingegeben werden -- sie wird nie aus der gemessenen Last geschätzt. {charger_hint}",
+        "title": "Dein Zuhause",
+        "description": "Dein Zuhause ist die Hauptsicherung und der Netzzähler. SpotNav braucht sie für die Hauskarte, den Heimspeicher, die Heizung, das Solarladen und das Lastmanagement. Das Lastmanagement lässt sich später einschalten; es arbeitet nach bestem Bemühen und ist keine Schutzeinrichtung. Die Hauptsicherung muss eingegeben werden und wird nie aus der gemessenen Last geschätzt. {charger_hint}",
         "data": {
           "name": "Name des Standorts",
           "main_fuse_a": "Hauptsicherung (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Messentitäten",
-        "description": "Wähle die Sensoren des Netzzählers. Jeder Sensor wird angenommen; seine Einheit wird beim Fortfahren geprüft (Strom in A oder mA, Leistung in W oder kW, Spannung in V, Blindleistung in var oder kvar, Scheinleistung in VA oder kVA). Es werden nur die Felder der gewählten Messquelle angezeigt. Danach folgt die Phasenbelegung jeder zugehörigen Ladestation, eine nach der anderen.{charger_hint}",
+        "description": "Wähle die Sensoren des Netzzählers. Jeder Sensor wird angenommen; seine Einheit wird beim Fortfahren geprüft (Strom in A oder mA, Leistung in W oder kW, Spannung in V, Blindleistung in var oder kvar, Scheinleistung in VA oder kVA). Es werden nur die Felder der gewählten Messquelle angezeigt. Danach folgt die Phasenbelegung jeder zugehörigen Ladestation, eine nach der anderen. Bei einem einphasigen Anschluss nur L1 ausfüllen.{charger_hint}",
         "data": {
           "direct_L1": "Netzstrom L1",
           "direct_L2": "Netzstrom L2",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Strompreise",
-        "description": "SpotNav liest deine Agile-Preise für {area} aus der Integration Octopus Energy, die über HACS installiert wird: [Octopus Energy]({link}). Der Tarif deines Zählers muss Agile sein. Das geht auch später; die Einstellungen der SpotNav-Karte erinnern unter Strompreis daran."
+        "description": "SpotNav liest deine Octopus-Preise für {area} aus der Integration Octopus Energy, die über HACS installiert wird: [Octopus Energy]({link}). Jeder Octopus-Tarif geht (Agile, Flux, Go, fest); mit einem Einspeisezähler sind dessen Preise das, was eine verkaufte kWh bringt. Das geht auch später; die Einstellungen der SpotNav-Karte erinnern unter Strompreis daran."
       }
     },
     "abort": {
       "already_configured": "Diese Ladestation oder dieser Standort ist bereits eingerichtet.",
-      "pairing_approved": "Zugelassen. Das Telefon verwaltet jetzt die Ladestationen dieser Instanz.",
+      "pairing_approved": "Zugelassen. Das Telefon verwaltet jetzt die Ladestationen und Zuhause dieser Instanz.",
       "pairing_denied": "Abgelehnt. Das Telefon wurde informiert, und nichts wurde übergeben.",
       "pairing_request_expired": "Diese Kopplungsanfrage ist abgelaufen. Starte sie auf dem Telefon neu.",
       "no_supported_charger": "Es wurde keine unterstützte Ladestation gefunden. Richte zuerst die eigene Integration der Ladestation ein oder wähle Manuell.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav kennt diese Integration nicht. Wähle stattdessen Manuell.",
       "charger_not_controllable": "SpotNav kann diese Ladestation nicht starten oder stoppen. Sie lässt sich nur auslesen.",
       "no_price_areas": "Die Liste der Preiszonen konnte nicht gelesen werden. Versuche es in einer Minute erneut.",
-      "no_pending_entry": "Es wartete nichts darauf, gespeichert zu werden."
+      "no_pending_entry": "Es wartete nichts darauf, gespeichert zu werden.",
+      "unknown_price_area": "Dieses Preisgebiet ist unbekannt. Wähle ein anderes.",
+      "invalid_price_fees": "Die Gebühren des Preiseintrags sind ungültig."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "Die Sicherheitsreserve muss kleiner als die Hauptsicherung sein, sonst bleibt kein Strom für die Ladestationen.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Jede Phase braucht eine eigene Entität.",
       "fee_value_required": "Gib einen eigenen Wert ein oder wähle den Vorschlag.",
       "fee_no_suggestion": "Diese Preiszone hat dafür keinen Vorschlag: gib einen eigenen Wert ein oder wähle nichts.",
-      "entsoe_key_rejected": "ENTSO-E hat diesen Schlüssel nicht akzeptiert. Prüfe ihn oder erzeuge einen neuen auf transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E hat diesen Schlüssel nicht akzeptiert. Prüfe ihn oder erzeuge einen neuen auf transparency.entsoe.eu.",
+      "dc_charger_three_phase": "Ein DC-Lader wird nur dreiphasig gesteuert: SpotNav schreibt ihm die Leistung von drei Phasen, die auf einer Phase den dreifachen gerechneten Strom ziehen würde. Wähle 3.",
+      "dc_charger_single_phase_site": "Der Standort ist einphasig (nur L1), und ein DC-Lader wird nur dreiphasig gesteuert, daher kann er nicht zu diesem Standort gehören. Schließe diesen Dialog und speichere den Standort ohne diesen Lader oder mit den Sensoren des Zählers für L2 und L3.",
+      "phases_incomplete": "Bei einem einphasigen Anschluss L2 und L3 leer lassen; sonst alle drei Phasen ausfüllen."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Lastmanagement",
           "max_age_s": "Maximales Alter der Messung (Sekunden)",
           "yield_stepping_enabled": "Auto darf den Anteil der Hausbatterie nehmen",
-          "solar_priority": "Auto oder Hausbatterie zuerst",
           "battery_aggregate_power_entity": "Leistung der Hausbatterie (optional)",
           "solar_forecast_entries": "Solarprognose (optional)",
+          "change_switch_load": "Weiter: geschaltete Last (Warmwasserspeicher)",
           "change_measurement": "Weiter: Zähler und Phasen ändern"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Senkt den Strom der Ladestationen, wenn das Haus viel verbraucht, damit die Hauptsicherung nicht auslöst. Aus: SpotNav zeigt nur, was es tun würde. Nach bestem Bemühen; ersetzt die Sicherung nicht.",
           "max_age_s": "Einem älteren Messwert vertraut SpotNav nicht. Nur erhöhen, wenn Ihr Zähler wirklich so selten meldet.",
           "yield_stepping_enabled": "Lässt das Auto mehr als den Anteil der Hauptsicherung nehmen, während eine Hausbatterie, die nachweislich nachgibt, das Laden einstellt, nie über das 1,15-Fache der Hauptsicherung. Einschalten, wenn eine Hausbatterie das Netz an der Sicherung hält.",
-          "solar_priority": "Wer zuerst darf, wenn Auto und Hausbatterie denselben Strom wollen.\n\n• Zuerst das Auto: Das Auto bekommt den Solarüberschuss vor der Batterie. Lädt die Batterie aus dem Netz, weicht sie an der Hauptsicherung dem Auto (bei eingeschaltetem „Auto darf den Anteil der Hausbatterie nehmen“). Das Leistungsziel zählt nur Strom aus dem Netz.\n• Zuerst die Batterie: Die Batterie bekommt den Solarüberschuss zuerst, das Auto lädt mit dem, was übrig bleibt. An der Hauptsicherung weicht das Auto der Batterie. Das Leistungsziel zählt auch die Entladung der Batterie als Bezug, damit die Batterie das Auto nicht bezahlt.",
           "battery_aggregate_power_entity": "Der Leistungssensor der Hausbatterie, positiv beim Laden. Solarladen und der Anteil der Hausbatterie oben lesen daraus, wann die Batterie lädt.",
           "solar_forecast_entries": "Woher die Hybrid-Strategie ihre Solarprognose nimmt. Leer: Hybrid lädt nur in den günstigsten Stunden.",
+          "change_switch_load": "Ein Warmwasserspeicher oder eine andere Last an einem Schalter, die in den günstigsten Stunden läuft. In dieser Version zeigt SpotNav nur, wann es sie schalten würde; es schaltet sie nie.",
           "change_measurement": "Aus lassen, um nur diese Seite zu speichern."
+        }
+      },
+      "site_switch_load": {
+        "title": "Geschaltete Last",
+        "description": "Eine Last an einem Schalter, zum Beispiel ein Warmwasserspeicher, die in den günstigsten Stunden innerhalb der Hauptsicherung und des Leistungsziels läuft. SpotNav zeigt nur, wann es sie ein- oder ausschalten würde (in der Diagnose des Standorts); in dieser Version schaltet es sie nie. Lass den Schalter leer, um die Last zu entfernen.",
+        "data": {
+          "switch_entity": "Schalter",
+          "rated_kw": "Nennleistung",
+          "runtime_h": "Laufzeit innerhalb von je 28 Stunden",
+          "temperature_entity": "Temperatursensor (optional)",
+          "floor_c": "Mindesttemperatur (optional)"
+        },
+        "data_description": {
+          "switch_entity": "Der Schalter, der die Last ein- und ausschaltet. Leer: keine Last.",
+          "rated_kw": "Was die Last eingeschaltet bezieht, laut Typenschild.",
+          "runtime_h": "Wie lange sie innerhalb von jeweils 28 Stunden laufen muss. SpotNav wählt dafür die günstigsten Stunden, sodass sich ein Lauf von einem Tag zum nächsten um einige Stunden nach hinten verschieben kann, wenn die Preise es tun.",
+          "temperature_entity": "Zum Beispiel die Speichertemperatur des Warmwasserspeichers. Mit einer Mindesttemperatur läuft die Last unabhängig vom Preis, wenn es kälter ist.",
+          "floor_c": "Darunter läuft die Last sofort, bis es 2 °C wärmer ist. Braucht den Temperatursensor."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Messentitäten",
-        "description": "{reason}Wähle die Sensoren des Netzzählers. Jeder Sensor wird angenommen; seine Einheit wird beim Fortfahren geprüft (Strom in A oder mA, Leistung in W oder kW, Spannung in V, Blindleistung in var oder kvar, Scheinleistung in VA oder kVA). Es werden nur die Felder der gewählten Messquelle angezeigt. Danach folgt die Phasenbelegung jeder zugehörigen Ladestation, eine nach der anderen.",
+        "description": "{reason}Wähle die Sensoren des Netzzählers. Jeder Sensor wird angenommen; seine Einheit wird beim Fortfahren geprüft (Strom in A oder mA, Leistung in W oder kW, Spannung in V, Blindleistung in var oder kvar, Scheinleistung in VA oder kVA). Es werden nur die Felder der gewählten Messquelle angezeigt. Danach folgt die Phasenbelegung jeder zugehörigen Ladestation, eine nach der anderen. Bei einem einphasigen Anschluss nur L1 ausfüllen.",
         "data": {
           "direct_L1": "Netzstrom L1",
           "direct_L2": "Netzstrom L2",
@@ -471,12 +494,16 @@
         "title": "Abgaben und MwSt.",
         "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt.",
         "data": {
+          "price_sensor": "Preissensor (optional)",
           "vat_mode": "MwSt.",
           "vat_value": "MwSt., eigener Wert",
           "tax_mode": "Stromsteuer",
           "tax_value": "Stromsteuer, eigener Wert",
           "transfer_mode": "Netzentgelt",
           "transfer_value": "Netzentgelt, eigener Wert"
+        },
+        "data_description": {
+          "price_sensor": "Ein Sensor, dessen Attribute die kommenden Preise dieser Zone auflisten, aus einer Integration, die SpotNav nicht direkt liest (Frank Energie, Nord Pool aus HACS, EPEX Spot, …). Er geht allen anderen Quellen dieser Zone vor. Enthält sein Preis schon Mehrwertsteuer und Abgaben, schalte die Abgaben der Zone unten aus. Leer lassen für die übliche Quelle der Zone."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Jede Phase braucht eine eigene Entität.",
       "fee_value_required": "Gib einen eigenen Wert ein oder wähle den Vorschlag.",
       "fee_no_suggestion": "Diese Preiszone hat dafür keinen Vorschlag: gib einen eigenen Wert ein oder wähle nichts.",
-      "entsoe_key_rejected": "ENTSO-E hat diesen Schlüssel nicht akzeptiert. Prüfe ihn oder erzeuge einen neuen auf transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E hat diesen Schlüssel nicht akzeptiert. Prüfe ihn oder erzeuge einen neuen auf transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav kann aus diesem Sensor keine Preise lesen. Seine Attribute brauchen eine Liste mit Zeiten und Preisen (oder Listen für heute und morgen) mit allen Preisen des heutigen Tages, und seine Einheit muss die Währung der Zone pro kWh oder MWh sein. SpotNavs eigene Sensoren können nicht verwendet werden.",
+      "switch_load_incomplete": "Gib die Nennleistung und die Laufzeit der Last an.",
+      "switch_load_floor_pair": "Temperatursensor und Mindesttemperatur gehören zusammen: gib beide oder keines an.",
+      "dc_charger_three_phase": "Ein DC-Lader wird nur dreiphasig gesteuert: SpotNav schreibt ihm die Leistung von drei Phasen, die auf einer Phase den dreifachen gerechneten Strom ziehen würde. Wähle 3.",
+      "dc_charger_single_phase_site": "Der Standort ist einphasig (nur L1), und ein DC-Lader wird nur dreiphasig gesteuert, daher kann er nicht zu diesem Standort gehören. Schließe diesen Dialog und speichere den Standort ohne diesen Lader oder mit den Sensoren des Zählers für L2 und L3.",
+      "phases_incomplete": "Bei einem einphasigen Anschluss L2 und L3 leer lassen; sonst alle drei Phasen ausfüllen."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "Eine Ladestation",
-        "site": "Einen Standort (Lastmanagement)",
+        "site": "Dein Zuhause (Haus, Batterie, Heizung, Lastmanagement)",
         "resolve_vehicle": "Ein erkanntes Fahrzeug klären",
         "price": "Einen Strompreis"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Direkter Netzstrom pro Phase (bevorzugt)",
         "derived_phase_current": "Aus Leistung und Spannung abgeleitet (genauer mit Strom, Schein- oder Blindleistung des Zählers; sonst wird der Strom geschätzt)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Zuerst das Auto",
-        "battery_first": "Zuerst die Batterie"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Solarüberschuss"
+      },
+      "expected_solar_surplus": {
+        "name": "Erwarteter Solarüberschuss"
+      },
+      "house_load_forecast": {
+        "name": "Hauslast-Prognose"
+      },
+      "solar_forecast": {
+        "name": "Solarprognose"
       },
       "charger_proposed_current": {
         "name": "Vorgeschlagener Strom – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Abfahrtszeit einhalten"
+      },
+      "heat_away": {
+        "name": "Heizung abwesend"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Zwei SpotNav-Ladestationen sind dieselbe Ladestation",
       "description": "**{charger}** und **{other}** sind dieselbe physische Ladestation: Sie teilen sich ein Gerät, einen gemessenen Strom, einen OCPP-Anschluss oder ein Easee-Gerät. Zwei SpotNav-Ladestationen an einer Ladestation senden ihr widersprüchliche Befehle. Entferne eine davon: Einstellungen → Geräte & Dienste → SpotNav → Menü des Eintrags → Löschen. SpotNav entfernt nie selbst eine."
     },
-    "site_without_chargers": {
-      "title": "Eine Ladestation zum Standort hinzufügen",
-      "description": "Der Standort **{site}** hat noch keine Ladestation. Ladestation hinzufügen: Einstellungen → Geräte & Dienste → SpotNav → Eintrag hinzufügen → Ladestation; sie bietet dann an, diesem Standort beizutreten."
-    },
     "core_decision_failed": {
       "title": "Ladeentscheidungen einer Ladestation sind fehlgeschlagen",
       "description": "SpotNav konnte für **{charger}** am letzten Tag mehrmals keine Ladeentscheidung treffen; in diesen Momenten hat es daher nichts automatisch gestartet oder gestoppt und beim nächsten Mal neu entschieden. Was du selbst startest oder stoppst, funktioniert weiterhin, und das Lastmanagement schützt weiterhin die Sicherung. Um beim Beheben zu helfen: Lade die Debug-Infos herunter (Zahnrad auf der SpotNav-Karte → Debug-Infos herunterladen) und hänge sie an ein Issue auf GitHub an. Diese Meldung verschwindet nach einem Tag ohne Fehler."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "Keine Strompreise für {area}",
       "description": "**{price}** hat keine Preise: Für {area} ist keine Quelle eingerichtet. Öffne die Einstellungen der SpotNav-Karte, Strompreis: Dort steht, was hinzuzufügen ist (Home Assistants Nord-Pool-Integration, dein eigener ENTSO-E-Schlüssel, die PVPC-, die Octopus-Energy- oder die Zonneplan-Integration). Diese Meldung verschwindet von selbst, sobald wieder Preise da sind."
+    },
+    "price_supplier_missing": {
+      "title": "Keine Strompreise für {area}",
+      "description": "**{price}** hat keine Preise: Sie kommen aus der Integration {integration} von Home Assistant. Füge sie unter Einstellungen → Geräte & Dienste hinzu oder öffne sie dort und prüfe, ob sie funktioniert, wenn du sie schon hast. Diese Meldung verschwindet von selbst, sobald wieder Preise da sind."
+    },
+    "hardware_test_out_of_service": {
+      "title": "Eine OCPP-Ladestation ist nach dem Hardwaretest weiterhin nicht verfügbar",
+      "description": "SpotNav hat **{switches}** für den Hardwaretest auf nicht verfügbar gesetzt und konnte sie nicht wieder verfügbar machen. Schalten Sie diesen Availability-Schalter selbst ein (Einstellungen → Geräte & Dienste → OCPP). Bis dahin lädt die Ladestation nicht. Diese Meldung verschwindet, sobald er eingeschaltet ist."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Einstellungen der Hausbatterie für {site} zurücksetzen",
+      "description": "SpotNav für **{site}** wurde ausgeschaltet, bevor die eigenen Einstellungen der Hausbatterie zurückgesetzt waren, und solange es aus ist, kann nichts sie schreiben. Stelle diese Werte selbst in Home Assistant ein: {values}. Diese Meldung verschwindet, sobald SpotNav für den Standort wieder eingeschaltet ist und sie zurückgesetzt hat."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} ist als einphasig eingerichtet, aber eine Ladestation zieht Strom auf mehreren Phasen",
+      "description": "**{site}** ist als einphasig eingerichtet (nur L1), aber bei **{charger}** wird Strom auf mehr als einer Phase gemessen. Das Haus hat dann Phasen, die SpotNav nicht überwacht, deshalb regelt SpotNav diesen Standort nicht mehr: Die Ladestationen werden auf ihrem niedrigsten Strom gehalten, und Hausbatterie und andere Verbraucher bekommen nichts aus dem Netz. Hat das Haus drei Phasen: Öffne die Einstellungen des Standorts in der SpotNav-Karte und füge die Sensoren des Zählers für L2 und L3 hinzu. Hat es wirklich nur eine Phase: Der gemessene Strom der Ladestation ist auf L2 und L3 falsch, korrigiere ihn im Anschluss der Ladestation in den Einstellungen des Standorts. Diese Meldung verschwindet von selbst, sobald das erledigt ist."
+    },
+    "charger_current_unread": {
+      "title": "Der Strom von {charger} kann nicht gelesen werden",
+      "description": "SpotNav kann nicht lesen, was **{charger}** zieht: Der Stromsensor liefert keinen brauchbaren Wert ({sensor}). Das Lastmanagement kann die Ladestation währenddessen nicht regeln. Wird die Hauptsicherung überlastet, wird die Ladestation auf ihren niedrigsten Strom gesenkt und pausiert, wenn das nicht reicht. Sie bleibt dann auf ihrem niedrigsten Strom oder pausiert, und ein pausierter Ladevorgang wird fortgesetzt, sobald Platz für den gesamten angeforderten Strom ist. Prüfe, ob die Integration des Sensors läuft, oder wähle in den Einstellungen des Standorts in der SpotNav-Karte einen anderen Sensor für den Strom der Ladestation. Diese Meldung verschwindet von selbst, sobald der Sensor wieder liest, spätestens wenn das Auto abgesteckt wird."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Lege zuerst die Hochlastzeit fest: am Strompreis-Gerät (Hochlastzeit beginnt und endet, unter seinen ausgeblendeten Entitäten) oder in der Karte."
+    },
+    "export_site_unknown": {
+      "message": "Kein geladener SpotNav-Standort hat diese ID."
+    },
+    "export_no_site": {
+      "message": "Es gibt keinen geladenen SpotNav-Standort zum Exportieren."
+    },
+    "export_site_required": {
+      "message": "Es gibt mehr als einen Standort: Gib den zu exportierenden an."
+    },
+    "export_date_future": {
+      "message": "Dieser Tag hat noch nicht begonnen."
+    },
+    "export_write_failed": {
+      "message": "Die Tagesdaten konnten nicht nach {path} geschrieben werden."
+    },
+    "battery_control_refused": {
+      "message": "Die Batteriesteuerung hat abgelehnt: {reason}."
+    },
+    "year_review_no_year": {
+      "message": "Für {year} gibt es noch keinen Rückblick: Das Jahr hat noch keinen Tag hinter sich."
+    },
+    "year_review_not_loaded": {
+      "message": "Der SpotNav-Standort ist nicht geladen, daher kann sein Jahresrückblick nicht gezeigt werden. Lade den Standort neu und versuche es noch einmal."
+    },
+    "year_review_failed": {
+      "message": "Der Rückblick auf {year} konnte nicht erstellt werden. Das Protokoll nennt den Grund; der vorige Rückblick bleibt erhalten."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "Ende",
           "description": "Wo es endet (Standard: das Ende von morgen, wenn dessen Preise veröffentlicht sind, sonst das Ende von heute)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Tagesdaten exportieren",
+      "description": "Schreibt einen Tag eines Standorts, wie SpotNav ihn entschieden und gemessen hat, in eine JSON-Datei im Konfigurationsordner (spotnav_archive): die Prognosen mit ihren Ergebnissen, die Preise, die Viertelstunden und die Auswertung des Batterieplans, die Stunden des Hauses, die Einstellungen und die Schattenprotokolle. Antwortet mit dem Pfad der Datei und den Anzahlen.",
+      "fields": {
+        "site": {
+          "name": "Standort",
+          "description": "Der zu exportierende Standort. Weglassen, wenn es nur einen gibt."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Der zu exportierende lokale Tag (Standard: gestern)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Heimbatteriesteuerung testen (Eigentümer)",
+      "description": "Nur für die Tests des Eigentümers vor Ort: eine Aktion mit allen Sicherheitsregeln einige Minuten lang über die Batteriesteuerung von SpotNav ausführen und die Batterie danach zurückgeben. Abgelehnt, solange der Standort nur im Schattenbetrieb läuft, außer Test erzwingen ist gesetzt. Nur Administratoren.",
+      "fields": {
+        "site": {
+          "name": "Standort",
+          "description": "Der Standort. Weglassen, wenn es nur einen gibt."
+        },
+        "action": {
+          "name": "Aktion",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export oder stop, um einen laufenden Test zu beenden."
+        },
+        "power": {
+          "name": "Leistung",
+          "description": "kW für grid_charge und export_discharge (Standard 2)."
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Wie lange die Aktion läuft, bevor die Batterie zurückgegeben wird (Standard 15, höchstens 120)."
+        },
+        "force_test": {
+          "name": "Test erzwingen",
+          "description": "Auch im Schattenbetrieb ausführen (Tests vor Ort)."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Einstellungen der Heimbatteriesteuerung (Eigentümer)",
+      "description": "Für die Tests des Eigentümers vor Ort, bis die Karte den Schalter hat: die Einstellungen der Batteriesteuerung des Standorts schreiben. Beim Ausschalten wird die Batterie zuerst zurückgegeben. Nur Administratoren.",
+      "fields": {
+        "site": {
+          "name": "Standort",
+          "description": "Der Standort. Weglassen, wenn es nur einen gibt."
+        },
+        "battery_control_enabled": {
+          "name": "Steuerung an",
+          "description": "SpotNav die Batterie steuern lassen, sobald die Prüfung bestanden ist."
+        },
+        "battery_control_shadow_only": {
+          "name": "Nur Schattenbetrieb",
+          "description": "Nichts schreiben, nur protokollieren, was getan würde (standardmäßig an)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "Übernahme aus dem KI-Modus gelesen",
+          "description": "Die Person hat gelesen, dass SpotNav die Anlage aus dem KI-Modus von Sigenergy übernimmt."
+        },
+        "battery_mode": {
+          "name": "Batteriemodus",
+          "description": "Wofür der Akku da ist. Ausgewogen verkauft nur ins Netz, wenn es sich sehr lohnt, Maximaler Gewinn, sobald es sich lohnt."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "Importgrenze wirkt",
+          "description": "Der Test vor Ort hat gezeigt, dass die Importgrenze der Anlage unter Remote EMS wirkt."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Ausfall von Home Assistant akzeptiert",
+          "description": "Die Person akzeptiert, dass eine Sicherung auslösen kann, wenn Home Assistant während einer Netzladung des Hausakkus stoppt oder die Verbindung zum Akku oder zum Stromzähler verliert; die Ladung wird dann auf das begrenzt, was die Sicherung bei leerem Haus zulässt."
+        },
+        "export_curtail_enabled": {
+          "name": "Keine Einspeisung bei negativen Preisen",
+          "description": "Die Einspeisebegrenzung der Anlage auf null setzen, solange eine verkaufte kWh weniger als nichts einbringt, und sie danach zurücksetzen. Für eine Anlage mit oder ohne Batterie; der Schalter der Batteriesteuerung schaltet dies nicht ein."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Jahresrückblick zeigen",
+      "description": "Den \"Jahresrückblick mit SpotNav\" eines Standorts jetzt berechnen und sieben Tage lang in der Haus- und der Ladekarte anbieten, unabhängig vom Datum: das Banner und die Zeile unter Einstellungen, Support. Antwortet mit den Zahlen des Rückblicks, damit eine neue Installation sie hier sieht. Nur für Administratoren.",
+      "fields": {
+        "site": {
+          "name": "Standort",
+          "description": "Der Standort. Weglassen, wenn es nur einen gibt."
+        },
+        "year": {
+          "name": "Jahr",
+          "description": "Das Jahr des Rückblicks (Standard: im Dezember dieses Jahr, im Januar das Vorjahr, sonst das Jahr bis heute)."
+        },
+        "reset": {
+          "name": "Banner wieder zeigen",
+          "description": "Das Banner allen wieder zeigen, die es geöffnet oder geschlossen haben (standardmäßig an)."
         }
       }
     }

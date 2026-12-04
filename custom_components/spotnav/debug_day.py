@@ -29,7 +29,9 @@ import logging
 import math
 from typing import Any, Final
 
-from homeassistant.core import callback, HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.core import callback, Event, HomeAssistant
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -47,6 +49,9 @@ SAMPLE_INTERVAL_S: Final = 60
 SAMPLE_COUNT: Final = HISTORY_S // SAMPLE_INTERVAL_S
 #: Plug-ins kept per charger, the current one included.
 SESSIONS_KEPT: Final = 5
+#: A plug-in this soon after the unplug is the same plug-in to the vehicle identification
+#: (`vehicles/identification.UNPLUG_DEBOUNCE_S`).
+REPLUG_S: Final = 120.0
 #: Entries kept per log of one plug-in (the oldest dropped first, and counted). Solar's are kept longest: at a
 #: decision a minute they are five hours of a sunny day. The commands and load balancing's decisions are as frequent
 #: and longer each; the minute rows state the current written and asked for over the whole day, so half do.
@@ -81,7 +86,11 @@ LOG_STORE_KEY: Final = f"{DOMAIN}.debug_day.log"
 class DayStore:
     """A debounced `Store` (module docstring). `data` returns what to write; the owner calls `changed` after each
     change and `async_load` once before anything is written. `save_delay_s` shortens the wait for a keeper that
-    needs it (the site's hour tracker, `site/demand_tracker.py`)."""
+    needs it (the site's hour tracker, `site/demand_tracker.py`).
+
+    `off_loop` is for a large table: its own timer takes the snapshot (`data` must then return a fresh structure, not
+    live containers) on the loop, and the JSON and the file write run in the executor (`Store` with
+    `serialize_in_event_loop=False`). Home Assistant's final write at its stop writes one still waiting."""
 
     def __init__(
         self,
@@ -90,9 +99,13 @@ class DayStore:
         data: Callable[[], dict[str, Any]],
         *,
         save_delay_s: float = SAVE_DELAY_S,
+        off_loop: bool = False,
     ) -> None:
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, key)
+        self._off_loop = off_loop
+        self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, key, serialize_in_event_loop=not off_loop)
+        self._timer_cancel: Callable[[], None] | None = None
+        self._final_cancel: Callable[[], None] | None = None
         self._data = data
         # How long a change waits for its write (`SAVE_DELAY_S` unless the keeper needs it sooner).
         self._save_delay_s = save_delay_s
@@ -125,7 +138,14 @@ class DayStore:
             return
         self._save_waits = True
         try:
-            self._store.async_delay_save(self._to_save, self._save_delay_s)
+            if self._off_loop:
+                self._timer_cancel = async_call_later(self._hass, self._save_delay_s, self._timer_fired)
+                if self._final_cancel is None:
+                    self._final_cancel = self._hass.bus.async_listen_once(
+                        EVENT_HOMEASSISTANT_FINAL_WRITE, self._final_write
+                    )
+            else:
+                self._store.async_delay_save(self._to_save, self._save_delay_s)
         except Exception:  # noqa: BLE001 - a diagnostic store must never disturb a decision
             # No traceback: this also runs for a logged warning, and must not log one of its own.
             self._save_waits = False
@@ -136,10 +156,33 @@ class DayStore:
         self._dirty = False
         return self._data()
 
+    @callback
+    def _timer_fired(self, _now: datetime) -> None:
+        self._timer_cancel = None
+        if self._closed or not self._dirty:
+            self._save_waits = False
+            return
+        snapshot = self._to_save()
+        self._hass.async_create_background_task(self._async_write(snapshot), "spotnav day store write")
+
+    async def _async_write(self, snapshot: dict[str, Any]) -> None:
+        try:
+            await self._store.async_save(snapshot)
+        except Exception:  # noqa: BLE001 - kept for the next write
+            self._dirty = True
+            _LOGGER.debug("SpotNav debug day: %s could not be written", self._store.key, exc_info=True)
+
+    async def _final_write(self, _event: Event) -> None:
+        self._final_cancel = None
+        await self.async_flush()
+
     async def async_flush(self) -> None:
         """Write a change still waiting (an unload, Home Assistant's stop). Never raises."""
         if not self._loaded or not self._dirty:
             return
+        if self._timer_cancel is not None:
+            self._timer_cancel()
+            self._timer_cancel = None
         try:
             await self._store.async_save(self._to_save())
         except Exception:  # noqa: BLE001 - kept for the next write
@@ -150,6 +193,12 @@ class DayStore:
         """An unload: write what waits, then schedule nothing more."""
         await self.async_flush()
         self._closed = True
+        if self._timer_cancel is not None:
+            self._timer_cancel()
+            self._timer_cancel = None
+        if self._final_cancel is not None:
+            self._final_cancel()
+            self._final_cancel = None
 
     @staticmethod
     async def async_remove(hass: HomeAssistant, key: str) -> None:
@@ -266,6 +315,11 @@ def _instant(value: Any) -> str | None:
 
 def _count(value: Any) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _moment(value: Any) -> datetime | None:
+    moment = dt_util.parse_datetime(value) if isinstance(value, str) else None
+    return moment if moment is not None and moment.tzinfo is not None else None
 
 
 def _new_session(now: datetime, plugged_in_at: str | None, strategy: str | None) -> dict[str, Any]:
@@ -417,11 +471,29 @@ class ChargerDay:
         strategy = self._strategy()
         if strategy is not None and strategy != self._session_strategy(session):
             changed |= self._strategy_changed(session, strategy)
-        vehicle = self._vehicle(session["plugged_in_at"])
-        if session["unplugged_at"] is None and isinstance(vehicle, dict) and vehicle != session["vehicle"]:
-            session["vehicle"] = dict(vehicle)
-            changed = True
+        # The car is decided for the identification's plug-in, which takes in the replugs within its debounce:
+        # every plug-in of that run without a car gets it, also one already unplugged (decided after the unplug);
+        # one still plugged in follows a correction too.
+        run = self._last_run()
+        vehicle = self._vehicle(run[0]["plugged_in_at"])
+        if isinstance(vehicle, dict):
+            for member in run:
+                if vehicle != member["vehicle"] and (member["vehicle"] is None or member["unplugged_at"] is None):
+                    member["vehicle"] = dict(vehicle)
+                    changed = True
         return changed
+
+    def _last_run(self) -> list[dict[str, Any]]:
+        """The last plug-in with those before it that came back within `REPLUG_S` of their unplug, oldest first:
+        what the vehicle identification counts as one plug-in."""
+        run = [self._sessions[-1]]
+        for earlier in reversed(self._sessions[:-1]):
+            unplugged = _moment(earlier["unplugged_at"])
+            plugged = _moment(run[0]["plugged_in_at"])
+            if unplugged is None or plugged is None or (plugged - unplugged).total_seconds() > REPLUG_S:
+                break
+            run.insert(0, earlier)
+        return run
 
     @staticmethod
     def _session_strategy(session: dict[str, Any]) -> str | None:
@@ -454,6 +526,7 @@ class ChargerDay:
         try:
             return reader()
         except Exception:  # noqa: BLE001
+            _LOGGER.debug("safe: ignored failure", exc_info=True)
             return None
 
     def ensure_session(self, plugged_in_at: datetime | None) -> None:

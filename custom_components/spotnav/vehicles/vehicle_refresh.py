@@ -10,9 +10,9 @@ update). A person's Refresh never calls a brand's own force-update service, whic
 
 The one exception is opt-in per car: with "Wake the car for a reading" turned on, and an integration
 that offers a wake (`vehicle_wake.WAKE_METHODS`, the only place a brand is named), SpotNav's own ask at a
-charge's end (`async_ask_vehicle_update` with an occasion) follows the cheap re-read with a wake when
-the reading is still not fresh, at most once per charge end and once per `vehicle_wake.WAKE_MIN_INTERVAL_S`,
-then re-reads again.
+charge's end, or after a plan's window the car took nothing in (`async_ask_vehicle_update` with an occasion),
+follows the cheap re-read with a wake when the reading is still not fresh, at most once per occasion and once per
+`vehicle_wake.WAKE_MIN_INTERVAL_S`, then re-reads again.
 """
 
 from __future__ import annotations
@@ -145,6 +145,7 @@ async def async_ask_vehicle_update(
         if fresh is not None and fresh():
             return asked
     except Exception:  # noqa: BLE001 - what cannot be read is not fresh
+        _LOGGER.debug("async_ask_vehicle_update: ignored failure (what cannot be read is not fresh)", exc_info=True)
         pass
     if await async_wake_vehicle(hass, vehicle_id, wake_occasion) == RESULT_OK:
         await _async_reread_after_wake(hass, vehicle_id)

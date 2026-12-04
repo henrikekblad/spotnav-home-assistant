@@ -15,7 +15,12 @@ from pathlib import Path
 import pytest
 
 PACKAGE = Path(__file__).resolve().parent.parent / "custom_components" / "spotnav"
-CONTROLLER = PACKAGE / "execution" / "controller.py"
+#: The controller's package: the class and its mixins, each on the one state.
+CONTROLLER = PACKAGE / "execution" / "controller"
+#: The controller's own parts (`PersonHold` keeps its state on the controller): they read the accessors as the
+#: controller does, and keep no ownership of their own either. The host protocol (`host.py`) is not one: it only
+#: declares every member for the type checker, each accessor's getter among them.
+CONTROLLER_PARTS = tuple(sorted(path for path in CONTROLLER.glob("*.py") if path.name != "host.py"))
 
 #: The controller's fields that mirrored the session before it was the truth: none may come back.
 GONE: frozenset[str] = frozenset(
@@ -71,14 +76,15 @@ def violations(source: str) -> list[str]:
     return found
 
 
-def test_the_controller_keeps_no_ownership_of_its_own() -> None:
-    assert violations(CONTROLLER.read_text(encoding="utf-8")) == []
+@pytest.mark.parametrize("path", CONTROLLER_PARTS, ids=lambda path: path.relative_to(PACKAGE).as_posix())
+def test_the_controller_keeps_no_ownership_of_its_own(path: Path) -> None:
+    assert violations(path.read_text(encoding="utf-8")) == []
 
 
 def test_every_accessor_is_a_read_only_property() -> None:
-    tree = ast.parse(CONTROLLER.read_text(encoding="utf-8"))
     roles: dict[str, list[str]] = {name: [] for name in ACCESSORS}
-    for node in ast.walk(tree):
+    nodes = [node for path in CONTROLLER_PARTS for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))]
+    for node in nodes:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ACCESSORS:
             for decorator in node.decorator_list:
                 if isinstance(decorator, ast.Name) and decorator.id == "property":
@@ -94,7 +100,7 @@ def test_no_other_module_reaches_into_the_accessors() -> None:
     names = GONE | ACCESSORS
     found = []
     for path in sorted(PACKAGE.rglob("*.py")):
-        if path == CONTROLLER:
+        if path in CONTROLLER_PARTS:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute) and node.attr in names and not _is_self(node.value):

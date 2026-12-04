@@ -13,10 +13,13 @@ import { translate, type Language, type TranslationKey } from "./i18n";
 import {
   HIGH_LOAD_DAYS,
   type DemandComponent,
+  type FeeBand,
+  type FeeBandDays,
   type GridTariffBlock,
   type GridTariffFee,
   type HighLoadDays,
   type HighLoadWindow,
+  type PowerLevel,
 } from "./validate";
 import { shell, type EditorHandlers, type SaveValue } from "./value-editors";
 import { VISUAL_CLASSES as C } from "./visual-styles";
@@ -36,6 +39,13 @@ export interface GridTariffBody {
   transfer_high: GridTariffFeeBody;
   high_load_window: HighLoadWindow | null;
   demand_components?: DemandComponent[];
+  /** The supplier's two figures, whenever the backend states them (an older one refuses the keys). */
+  supplier_markup?: GridTariffFeeBody;
+  sell_adjustment?: GridTariffFeeBody;
+  /** The fixed sell price, sent only when it changes (absent keeps the stored one, as for an older backend). */
+  sell_fixed?: GridTariffFeeBody;
+  /** The power level (`null`: none), whenever the backend states it (an older one refuses the key). */
+  power_level?: PowerLevel | null;
 }
 
 /** The write's refusal when the electricity price was written since the block was read. */
@@ -65,11 +75,16 @@ function feeBody(fee: GridTariffFee): GridTariffFeeBody {
 }
 
 function copyComponent(component: DemandComponent): DemandComponent {
-  return {
+  const copy: DemandComponent = {
     window: component.window === null ? null : { ...component.window },
     top_n: component.top_n,
     price_per_kw: { ...component.price_per_kw },
   };
+  // The grid company's peak rules are not edited here: kept as they came.
+  if (component.peak !== undefined) {
+    copy.peak = { ...component.peak };
+  }
+  return copy;
 }
 
 /** The tariff as stored, as a write would state it. */
@@ -79,7 +94,44 @@ export function storedBody(block: GridTariffBlock): GridTariffBody {
     transfer_high: feeBody(block.transfer_high),
     high_load_window: block.high_load_window === null ? null : { ...block.high_load_window },
   };
-  return block.demand === null ? body : { ...body, demand_components: block.demand.components.map(copyComponent) };
+  if (block.demand !== null) {
+    body.demand_components = block.demand.components.map(copyComponent);
+  }
+  if (block.supplier_markup !== null && block.sell_adjustment !== null) {
+    body.supplier_markup = feeBody(block.supplier_markup);
+    body.sell_adjustment = feeBody(block.sell_adjustment);
+  }
+  const level = block.demand?.power_level;
+  if (level !== undefined) {
+    body.power_level = level === null ? null : copyLevel(level);
+  }
+  return body;
+}
+
+function copyLevel(level: PowerLevel): PowerLevel {
+  const copy: PowerLevel = {
+    level_kw: level.level_kw,
+    window: level.window === null ? null : { ...level.window },
+    outside: level.outside,
+  };
+  if (level.period_min !== undefined) {
+    copy.period_min = level.period_min;
+  }
+  return copy;
+}
+
+/** The power level set (`null` removes it), the rest as stored. */
+export function withPowerLevel(block: GridTariffBlock, level: PowerLevel | null): GridTariffBody {
+  return { ...storedBody(block), power_level: level === null ? null : copyLevel(level) };
+}
+
+/** Whether two power levels are the same. */
+export function sameLevel(a: PowerLevel | null | undefined, b: PowerLevel | null | undefined): boolean {
+  if (a === undefined || b === undefined || a === null || b === null) {
+    return a === b;
+  }
+  const window = a.window === null || b.window === null ? a.window === b.window : sameWindow(a.window, b.window);
+  return window && a.level_kw === b.level_kw && a.outside === b.outside && a.period_min === b.period_min;
 }
 
 /** The demand-charge components set, the rest as stored. */
@@ -107,9 +159,12 @@ export function sameComponent(a: DemandComponent, b: DemandComponent): boolean {
     window &&
     a.top_n === b.top_n &&
     a.price_per_kw.winter === b.price_per_kw.winter &&
-    a.price_per_kw.summer === b.price_per_kw.summer
+    a.price_per_kw.summer === b.price_per_kw.summer &&
+    JSON.stringify(a.peak ?? null) === JSON.stringify(b.peak ?? null)
   );
 }
+
+const OFF_FEE: GridTariffFee = { policy: "off", explicit_value: null, effective_value: null, unit: null };
 
 /** A fee turned on with `value`, or off (`null`) keeping its stored figure, so turning it on again is one step. */
 function feeChange(fee: GridTariffFee, value: number | null): GridTariffFeeBody {
@@ -119,6 +174,24 @@ function feeChange(fee: GridTariffFee, value: number | null): GridTariffFeeBody 
 /** The percentage of spot set (`null` is off), the rest as stored. */
 export function withPercent(block: GridTariffBlock, value: number | null): GridTariffBody {
   return { ...storedBody(block), transfer_percent: feeChange(block.transfer_percent, value) };
+}
+
+/** The supplier's markup set (`null` is off, its figure kept), the rest as stored. */
+export function withMarkup(block: GridTariffBlock, value: number | null): GridTariffBody {
+  const fee = block.supplier_markup ?? OFF_FEE;
+  return { ...storedBody(block), supplier_markup: feeChange(fee, value) };
+}
+
+/** What a sold kWh earns beyond spot set (`null` is off, its figure kept), the rest as stored. */
+export function withSellAdjustment(block: GridTariffBlock, value: number | null): GridTariffBody {
+  const fee = block.sell_adjustment ?? OFF_FEE;
+  return { ...storedBody(block), sell_adjustment: feeChange(fee, value) };
+}
+
+/** The fixed price for each sold kWh set (`null` is off, its figure kept), the rest as stored. */
+export function withSellFixed(block: GridTariffBlock, value: number | null): GridTariffBody {
+  const fee = block.sell_fixed ?? OFF_FEE;
+  return { ...storedBody(block), sell_fixed: feeChange(fee, value) };
 }
 
 /** The high-load hours set, the fees as stored. */
@@ -140,6 +213,8 @@ export function sameBody(left: GridTariffBody, right: GridTariffBody): boolean {
   const fee = (a: GridTariffFeeBody, b: GridTariffFeeBody): boolean => a.enabled === b.enabled && a.value === b.value;
   const window = (a: HighLoadWindow | null, b: HighLoadWindow | null): boolean =>
     a === null || b === null ? a === b : sameWindow(a, b);
+  const optional = (a: GridTariffFeeBody | undefined, b: GridTariffFeeBody | undefined): boolean =>
+    a === undefined || b === undefined ? a === b : fee(a, b);
   const components = (a: DemandComponent[] | undefined, b: DemandComponent[] | undefined): boolean =>
     a === undefined || b === undefined
       ? a === b
@@ -148,7 +223,11 @@ export function sameBody(left: GridTariffBody, right: GridTariffBody): boolean {
     fee(left.transfer_percent, right.transfer_percent) &&
     fee(left.transfer_high, right.transfer_high) &&
     window(left.high_load_window, right.high_load_window) &&
-    components(left.demand_components, right.demand_components)
+    components(left.demand_components, right.demand_components) &&
+    optional(left.supplier_markup, right.supplier_markup) &&
+    optional(left.sell_adjustment, right.sell_adjustment) &&
+    optional(left.sell_fixed, right.sell_fixed) &&
+    sameLevel(left.power_level, right.power_level)
   );
 }
 
@@ -240,6 +319,107 @@ export function gridTariffRows(language: Language, block: GridTariffBlock | null
     });
   }
   return rows;
+}
+
+/** The largest supplier figure the card takes either way (the area's minor unit per kWh). */
+export const SUPPLIER_MAX = 10000;
+
+export type SupplierRowKey = "supplier_markup" | "sell_adjustment" | "sell_fixed";
+
+export interface SupplierRow {
+  key: SupplierRowKey;
+  label: string;
+  value: string;
+  /** One plain line under the row: what it is and how VAT is handled. */
+  help: string;
+}
+
+/**
+ * The electricity supplier's two figures below the grid fees: the markup on each bought kWh and what a sold kWh earns
+ * beyond spot. Never locked (no area's price holds them); none from a backend before them.
+ */
+export function supplierRows(language: Language, block: GridTariffBlock | null): SupplierRow[] {
+  if (block === null || block.supplier_markup === null || block.sell_adjustment === null) {
+    return [];
+  }
+  const rows: SupplierRow[] = [
+    {
+      key: "supplier_markup",
+      label: translate(language, "supplier.markup"),
+      value: feeText(language, block.supplier_markup),
+      help: translate(language, "supplier.markup.help"),
+    },
+  ];
+  if (showsSellAdjustment(block)) {
+    rows.push({
+      key: "sell_adjustment",
+      label: translate(language, "supplier.sell"),
+      value: feeText(language, block.sell_adjustment),
+      help: translate(language, "supplier.sell.help"),
+    });
+  }
+  const fixed = block.sell_fixed;
+  if (fixed !== null && (block.sells !== false || fixed.policy !== "off" || fixed.explicit_value !== null)) {
+    rows.push({
+      key: "sell_fixed",
+      label: translate(language, "supplier.sellFixed"),
+      value: feeText(language, fixed),
+      help: translate(language, "supplier.sellFixed.help"),
+    });
+  }
+  return rows;
+}
+
+const BAND_DAY_WORDS = {
+  all: "gridFee.window.everyDay",
+  weekdays: "gridFee.window.weekdays",
+  mon_sat: "gridFee.window.monSat",
+  weekends: "gridFee.band.weekends",
+  saturday: "gridFee.band.saturday",
+  sunday: "gridFee.band.sunday",
+} as const satisfies Record<FeeBandDays, TranslationKey>;
+
+export interface FeeBandRow {
+  key: string;
+  label: string;
+  value: string;
+}
+
+/**
+ * The grid fee's time bands, one read-only row each ("HT · Every day 17:00–20:45, Oct–Mar: 14.00 cent/kWh"), in the
+ * order they are tried; none while the price already includes the grid fee or there are no bands.
+ */
+export function feeBandRows(language: Language, block: GridTariffBlock | null): FeeBandRow[] {
+  if (block === null || block.fee_bands === null || gridTariffIncluded(block)) {
+    return [];
+  }
+  const unit = block.transfer_high.unit;
+  return block.fee_bands.map((band: FeeBand, index: number) => {
+    const months = monthsText(language, { days: "all", from_month: band.from_month, to_month: band.to_month, from_hour: 0, to_hour: 24 });
+    const fee = formatNumber(language, band.fee, 2);
+    return {
+      key: `fee_band_${index}`,
+      label: band.name === "" ? translate(language, "gridFee.band") : `${translate(language, "gridFee.band")} ${band.name}`,
+      value: translate(language, "gridFee.band.line", {
+        days: translate(language, BAND_DAY_WORDS[band.days]),
+        hours: `${band.start}–${band.end}`,
+        months,
+        fee: unit === null ? fee : `${fee} ${unit}`,
+      }),
+    };
+  });
+}
+
+/**
+ * Whether the sale figure is shown: where something is sold on this price (`sells`, which a backend before it does
+ * not say: shown then), or wherever the figure is already on or set (a figure in use is never hidden).
+ */
+export function showsSellAdjustment(block: GridTariffBlock): boolean {
+  const fee = block.sell_adjustment;
+  if (fee === null) {
+    return false;
+  }
+  return block.sells !== false || fee.policy !== "off" || fee.explicit_value !== null;
 }
 
 function hourSelect(doc: Document, id: string, from: number, to: number, selected: number): HTMLSelectElement {

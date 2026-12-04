@@ -4,6 +4,8 @@ regulator's single write, for chargers that are not OCPP.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -11,7 +13,10 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from custom_components.spotnav.flows.charger_detection import detect_charger
 from custom_components.spotnav.execution.chargers.base import (
     ASSIGN_FLASH_GUARD,
+    ASSIGN_NO_TARGET,
     ASSIGN_RATE_LIMITED,
+    ASSIGN_READ_FAILED,
+    ASSIGN_TARGET_UNAVAILABLE,
 )
 from custom_components.spotnav.execution.controller import (
     ChargingController,
@@ -23,6 +28,7 @@ from custom_components.spotnav.execution.controller import (
     RESTORE_RESTORED,
 )
 
+from . import controller_patch
 from .charger_helpers import Clock, detected_config, enable_easee_limit_sensor
 from .charger_shapes import register_shape, SHAPES
 
@@ -284,6 +290,57 @@ async def test_a_refused_write_that_is_not_below_what_the_charger_has_does_not_s
     result = await controller.async_apply_regulated_current(12, must_lower=True)
 
     assert result.outcome == REGULATED_HELD and turn_off == []
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_stops_when_the_charger_cannot_say_what_it_carries(hass: HomeAssistant) -> None:
+    """SpotNav last wrote 10 A; the charger has gone back to 16 A on its own (a reboot) and its number is unavailable.
+    What SpotNav last wrote is not what the charger carries: a refused lowering to 12 A must stop the charge."""
+    clock = Clock()
+    controller = await _controller(hass, "wallbox", clock=clock)
+    async_mock_service(hass, "number", "set_value")
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    await controller.async_apply_regulated_current(10, must_lower=False)
+    hass.states.async_set("number.wallbox_maximum_charging_current", "unavailable", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+    clock.advance(20)
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert [call.data["entity_id"] for call in turn_off] == ["switch.wallbox_pause_resume"]
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_is_not_held_on_the_request_on_record(hass: HomeAssistant) -> None:
+    """After a restart nothing is written yet and the request on record is 10 A; the charger runs on its own setting
+    with its number unavailable. The request is what SpotNav asked for, not what the charger carries: stopped."""
+    controller = await _controller(hass, "wallbox", clock=Clock())
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    controller._requested_current_a = 10  # noqa: SLF001 - the request restored from the record
+    hass.states.async_set("number.wallbox_maximum_charging_current", "unavailable", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert len(turn_off) == 1
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_counts_the_last_write_the_charger_has_not_reported_yet(hass: HomeAssistant) -> None:
+    """The charger's number still reports 10 A while SpotNav's accepted write of 14 A is on its way: a refused
+    lowering to 12 A is below what the charger may carry, so it stops."""
+    clock = Clock()
+    controller = await _controller(hass, "wallbox", clock=clock)
+    async_mock_service(hass, "number", "set_value")
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    await controller.async_apply_regulated_current(14, must_lower=False)
+    hass.states.async_set("number.wallbox_maximum_charging_current", "10", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+    clock.advance(20)
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert len(turn_off) == 1
     await controller.async_shutdown()
 
 
@@ -594,4 +651,56 @@ async def test_a_pause_asked_for_by_several_passes_at_once_is_logged_once(
     assert len(said) == 1 and said[0].levelno == logging.INFO
     assert not [record for record in caplog.records if "cannot be lowered in time" in record.getMessage()]
     assert len([r for r in caplog.records if "already holds the charge paused" in r.getMessage()]) == 2
+    await controller.async_shutdown()
+
+
+@pytest.mark.parametrize("outcome", [ASSIGN_READ_FAILED, ASSIGN_NO_TARGET, ASSIGN_TARGET_UNAVAILABLE])
+async def test_a_refused_lowering_that_already_says_the_charger_cannot_be_read_stops_without_another_read(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, outcome: str
+) -> None:
+    """The write's own answer says the charger cannot be read now: a stop at once, not one more read first (on OCPP a
+    service call that may wait for the charge point's own timeout during the overload)."""
+    controller = await _controller(hass, "wallbox", clock=Clock())
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    reads: list[int] = []
+
+    async def refused(amps, *, reason, verify=False):
+        return outcome
+
+    async def present():
+        reads.append(1)
+        return 6.0  # would hold: the proposal is above it
+
+    monkeypatch.setattr(controller, "_async_assign_current_outcome", refused)
+    monkeypatch.setattr(controller.adapter.current, "async_present_a", present)
+
+    result = await controller.async_apply_regulated_current(12, must_lower=True)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop") and reads == []
+    assert len(turn_off) == 1
+    await controller.async_shutdown()
+
+
+async def test_a_refused_lowering_whose_present_read_does_not_answer_in_time_stops(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller = await _controller(hass, "wallbox", clock=Clock())
+    turn_off = async_mock_service(hass, "switch", "turn_off")
+    controller_patch.patch(monkeypatch, "PRESENT_READ_TIMEOUT_S", 0.01)
+    never = asyncio.Event()
+
+    async def refused(amps, *, reason, verify=False):
+        return ASSIGN_RATE_LIMITED
+
+    async def present():
+        await never.wait()
+        return 6.0
+
+    monkeypatch.setattr(controller, "_async_assign_current_outcome", refused)
+    monkeypatch.setattr(controller.adapter.current, "async_present_a", present)
+
+    result = await asyncio.wait_for(controller.async_apply_regulated_current(12, must_lower=True), 2.0)
+
+    assert (result.outcome, result.code) == (REGULATED_STOPPED, "safety_stop")
+    assert len(turn_off) == 1
     await controller.async_shutdown()

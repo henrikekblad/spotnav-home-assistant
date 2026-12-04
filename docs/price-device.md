@@ -1,3 +1,10 @@
+---
+title: "The electricity price"
+description: "One price device for the whole installation: its entities, several prices, and the spotnav.get_prices action."
+order: 62
+section: Settings
+---
+
 # The electricity price
 
 An **Electricity price** is where SpotNav keeps your price area, VAT, energy tax and grid fee. Every
@@ -83,13 +90,20 @@ follow the device's name, which you can change).
 | **Cheap hours per day**, **Expensive hours per day** (numbers) | 0 to 24 in quarter-hours. They keep their value across restarts. |
 | **Price area** (select), the three fee policies (selects) and **VAT**, **Energy tax**, **Grid transfer fee** (numbers) | The area and fees this electricity price uses. A change takes effect at once, for every charger that prices with it. |
 | **Grid fee, % of spot**, **Grid fee in high-load hours** (numbers) | The grid tariff beyond the fixed grid fee (see [What you pay](prices.md#a-grid-fee-that-is-a-percentage-of-spot-or-higher-in-high-load-hours)): a percentage of the spot price, and the grid fee inside the high-load window. Setting one switches it on with that figure. The high-load fee needs the high-load hours first: set while no window is stored, it is refused with a message saying so (set the window with the hidden entities below, or in the card). Unknown while never set, unavailable where the area's price already includes the grid fee. |
+| No entity: the supplier markup and the sold kWh's extra or deduction | Set in the card (see [The supplier's markup, and what a sold kWh earns](prices.md#the-suppliers-markup-and-what-a-sold-kwh-earns)). Only the markup is part of **Price now** and of every price with fees; the sold-kWh figure changes only what a sold kWh earns (the battery plan, the house card and the export rule). |
 | No entity: the demand charge's parts | A [demand charge](prices.md#a-demand-charge) is a list of up to three parts, which no number or select can hold; the card and the app set it. Each site using this electricity price measures it and has a **Demand-charge peak** sensor while a part exists ([Demand charge and import target](site-and-load-balancing.md#demand-charge-and-import-target)). |
 | Hidden by default: the two grid fee policies (selects, off or manual), **High-load hours start** and **High-load hours end** (numbers, whole hours; a start after the end runs over midnight), **High-load days** (every day, weekdays or Monday to Saturday), **High-load hours first month** and **High-load hours last month** (selects, both months included, wrapping over the new year) | The rest of the grid tariff, for automations. The card and the app set it; enable these under the device's entities when you want it in Home Assistant. A window part set while none is stored starts from the usual window, weekdays 07-19, November to March, with that part changed. |
 
-Price now's attributes are small on purpose: the area, the currency, the resolution in minutes, the
-spot price without fees, when the price next changes and whether tomorrow's prices are published.
-The two binary sensors carry the day's threshold price and when they next turn on or off. None of
-the attributes are recorded in the history; only the states are.
+Price now's attributes are the area, the currency, the resolution in minutes, the spot price without
+fees, when the price next changes, whether tomorrow's prices are published and `forecast`. The two
+binary sensors carry the day's threshold price and when they next turn on or off. None of the
+attributes are recorded in the history; only the states are.
+
+`forecast` is a list of `{time, value}`, one row per interval from the running one on (up to two days),
+with `time` as an ISO 8601 time with its time zone and `value` as the price with fees and VAT in the
+sensor's own unit (for example kr/kWh). It is the shape energy optimisers such as HAEO read from a
+sensor's `forecast` attribute, and ApexCharts and templates can use it as it is. The `spotnav.get_prices`
+action below stays the way to get the prices with their fees broken down.
 
 ### How the hours are chosen
 
@@ -107,7 +121,7 @@ block is not there yet.
 
 ## Example: a bathroom floor
 
-Warmer while power is cheap, cooler while it is dear, and the normal setpoint in between:
+Warmer while power is cheap, cooler while it is expensive, and the normal setpoint in between:
 
 ```yaml
 automation:
@@ -151,7 +165,7 @@ already holds and never asks a source.
 The answer follows Home Assistant's own Nord Pool action: a list of intervals under the area's id, with
 the currency, unit and resolution beside it. `price` is with your fees and VAT, `spot_price` without;
 both in the area's currency per kWh, four decimals. For an area whose price already includes VAT or tax
-(Great Britain's Agile regions, Spain's PVPC, Netherlands – Zonneplan), `spot_price` is that all-in price, not
+(Great Britain's Octopus regions, Spain's PVPC, Netherlands – Zonneplan), `spot_price` is that all-in price, not
 a day-ahead spot price.
 
 ```yaml

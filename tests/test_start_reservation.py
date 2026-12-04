@@ -20,6 +20,7 @@ from custom_components.spotnav.site.measurement_source import PhaseMeasurementSo
 
 from .helpers import make_site_entry, setup_two_chargers
 from .world import PHASES, controller_of, set_charger_delivered_a, set_derived_site_entities, set_site_current_a
+from tests import site_patch
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
@@ -117,8 +118,7 @@ async def test_one_chargers_failure_does_not_abort_the_pass_for_the_others(
         a.entry_id: _overload(a.entry_id),
         b.entry_id: _overload(b.entry_id),
     }
-    monkeypatch.setattr(
-        "custom_components.spotnav.site.site_capacity_controller.applyability_failure", lambda **_kwargs: None
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None
     )
     await site._async_apply_active_control()  # noqa: SLF001
 

@@ -9,11 +9,13 @@ could not be known stays absent: `cost_minor` is `None` for a session none of wh
 published price, never zero.
 
 A record written before that (it carries only `cost_minor`) is kept as it was, under `legacy_*` names,
-and says so with `cost_basis: "stored"` until `history_import.migrate_legacy` can re-derive its intervals.
+and says so with `cost_basis: "stored"` until `history_import.migrate_legacy` can re-derive its intervals: a past
+session's cost is never lost. Only such a record is ever written with a stored cost; a session recorded since
+always has its intervals.
 
 Stored JSON is untrusted: `from_dict` checks every field `as_dict` writes and answers `None` for a record
 whose fields are missing or not of their kind, so one bad record never takes the others down. A field it does
-not know is a later release's (3.0 adds `plugged_in_at`): read past, and kept as it was (`later_release`), so
+not know is a later release's (3.0 added `plugged_in_at`): read past, and kept as it was (`later_release`), so
 going back to this release from a later one loses no session, and going forward again loses nothing of it.
 """
 
@@ -74,6 +76,7 @@ _OPTIONAL_FIELDS: Final = frozenset(
         "vehicle_decided_by",
         "start_soc_percent",
         "register_entity",
+        "plugged_in_at",
     }
 )
 #: How the session's vehicle was decided (`vehicles/identification.py`'s `METHODS`).
@@ -148,6 +151,10 @@ class ChargeSession:
     #: another origin, so a reading of it is never measured against this one's (`recorder._accrue`). An open record
     #: from before it was written is taken, when loaded, as the register the charger's entry names then.
     register_entity: str | None = None
+    #: When the car was plugged in for this charge, where the charger can say (`ChargingController.plugged_in_at`
+    #: while it reads connected): what SpotNav's saving on the car is measured from (`site/spotnav_saving.py`).
+    #: `None` in a record from before it, an imported one and where the charger cannot say.
+    plugged_in_at: datetime | None = None
     #: The fields a later release stored that this one does not know, as they were read (`from_dict`): not used
     #: here, written back by `as_dict` so a save in this release does not lose them. Not part of equality.
     later_release: tuple[tuple[str, Any], ...] = field(default=(), compare=False, repr=False)
@@ -254,6 +261,8 @@ class ChargeSession:
             record["start_soc_percent"] = self.start_soc_percent
         if self.register_entity is not None:
             record["register_entity"] = self.register_entity
+        if self.plugged_in_at is not None:
+            record["plugged_in_at"] = self.plugged_in_at.isoformat()
         return record
 
     @classmethod
@@ -272,8 +281,10 @@ class ChargeSession:
         area_id = raw.get("area_id")
         decided_by = raw.get("vehicle_decided_by")
         start_soc = raw.get("start_soc_percent")
+        plugged = None if raw.get("plugged_in_at") is None else _instant(raw.get("plugged_in_at"))
         if (
-            (source is not None and source not in IMPORT_SOURCES)
+            (raw.get("plugged_in_at") is not None and plugged is None)
+            or (source is not None and source not in IMPORT_SOURCES)
             or (area_id is not None and not isinstance(area_id, str))
             or (decided_by is not None and not isinstance(decided_by, str))
             or (start_soc is not None and _number(start_soc) is None)
@@ -360,6 +371,7 @@ class ChargeSession:
             vehicle_decided_by=decided_by,
             start_soc_percent=None if start_soc is None else _number(start_soc),
             register_entity=_text(raw.get("register_entity")),
+            plugged_in_at=plugged,
             later_release=tuple(later),
         )
 

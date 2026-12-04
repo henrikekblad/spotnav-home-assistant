@@ -1,36 +1,207 @@
+---
+title: Apps and API
+description: The pairing, webhook and WebSocket contracts, for developers of apps and clients.
+order: 92
+section: Advanced
+---
+
 # Apps and API
 
 For developers of apps and Home Assistant clients, and anyone who wants to see what SpotNav exposes. Everyday users do not need this page.
 
 Everything the card and the SpotNav app do goes through two transports that share one set of
 contracts: authenticated **WebSocket commands** (for the card and other Home Assistant clients)
-and a per-charger **webhook** (for clients that cannot open a WebSocket, such as the app). All
+and a per-home and per-charger **webhook** (for clients that cannot open a WebSocket, such as the app). All
 contracts are version 1; each response carries `api_version`. A request for another version is
 refused with `spotnav_unsupported_api_version`.
 
-## Pairing
+**Version 1 is frozen (since SpotNav 3.0).** Every document on this page, over both transports, changes under
+`api_version` 1 only by addition: a new key, a new action or command, a new stable code, a new value where the
+document says the list is open (status codes, capability flags). A key is never renamed, removed or given another
+type or unit, and a required request field is never added, under version 1: such a change is a new `api_version`
+for that contract, answered beside version 1 for as long as a released app or card asks for it. So a client
+decodes the keys it needs strictly and ignores the keys it does not know. The exceptions are the documents an app
+released before 3.0 decodes with exact keys (the dashboard, the settings record, the sessions and the vehicle
+rows): the webhook adds to those only for a request that names the addition in `reads` (below). The contract
+fixtures under `tests/fixtures/` are the shapes, written by the backend and read by the card's and the app's tests.
 
-The app never holds a Home Assistant password or token. It pairs through one fixed, public
-webhook, `POST /api/webhook/spotnav_pairing`, that grants nothing by itself:
+**Money.** A document that states sums of money carries one block for its units,
+`money: {"currency", "major_unit", "minor_unit"}` (`"SEK"`, `"kr"`, `"öre"`), `null` where the site has no
+electricity price. The house and the heat documents share it (the heat documents' `major`/`minor` of the 3.0
+previews are gone). Sums are in the minor unit unless a key says otherwise.
+
+## Connect the app
+
+The app never holds a Home Assistant password or token. It holds webhook ids: long random secrets, one per home
+(site) and one per charger, each an internet-reachable door to that home or charger only.
+
+**Since 3.0 the home's webhook is the app's single door.** It answers the home's own actions and every charger
+action for any charger of that home, named by `charger_id`; a charger added to the home later shows up in
+`get_site` with no new pairing. The charger webhooks stay as they were, for apps before 3.0.
+
+How a phone gets the ids:
+
+* **Pairing** (below): an administrator approves the phone in Home Assistant; the phone gets every home and every
+  charger of the instance.
+* **`get_site_access`** on a charger's webhook: a phone paired before 3.0, which holds charger webhooks only, asks
+  each once and moves to the home's webhook. This grants the home's webhook, which reaches every charger of that
+  home, also ones added later. That is consistent with an approved phone getting the instance: an administrator
+  approved the phone for every charger, and a later charger belongs to the same installation. Revoke with
+  Disconnect all phones. A charger only ever yields its own home.
+
+How to take them back: **Disconnect all phones** (the cards' Settings, Support; administrators only) gives every
+charger and home a new webhook id. Every old id stops answering at once, every phone's notifications are cleared and
+every phone has to be paired again, and waiting approval items are withdrawn. Charging and heating go on; nothing
+is reloaded. Removing a charger or home entry
+also ends its id.
+
+Both kinds of webhook id are `secrets.token_urlsafe(32)` (256 bits), registered with Home Assistant's webhook
+component (POST only, reachable from outside like any webhook), never logged by SpotNav (Home Assistant's own
+webhook component logs the id of a call at debug level), never in an entity, redacted in diagnostics and the debug
+bundle. An unknown id gets Home Assistant's empty HTTP 200, which the app reads as "pair again": only a removed
+entry or a replaced id (Disconnect all phones) does that. A home's webhook is registered whatever the home's load
+state, so a home that is starting, reloading or failed to set up answers HTTP 503 `spotnav_site_unloaded` (try
+again later), never "gone". A home's id is
+added to every existing home by config entry minor version 2 on the first start of 3.0; a downgrade to 2.5 keeps
+the entry loadable (Home Assistant refuses only a higher major version) and the home's door is then closed (2.5 has
+no such webhook) until 3.0 runs again.
+
+### Pairing
+
+One fixed, public webhook, `POST /api/webhook/spotnav_pairing`, that grants nothing by itself:
 
 1. `{"version": 1, "action": "request", "code": "123456", "device": "Pixel"}` records a pending
-   request and shows an approval item in Home Assistant with the device name and the code.
+   request and shows an approval item in Home Assistant with the device name and the code. Since 3.0 the app may add
+   `"model"` (its model, the name being the phone's own) and `"app_id"`; on approval its phone is linked to its
+   Companion phone (see `phone_notifications` below).
    The code must be six digits; the answer is `{"ok": true, "request_id": "..."}`.
 2. The person compares the code and chooses **Approve** or **Deny** in Home Assistant.
 3. `{"version": 1, "action": "poll", "request_id": "..."}` answers `pending`, `denied`,
-   `expired` or `approved`. `approved` carries `url` (the instance address) and `chargers`,
-   a list of `{id, name, webhook}`. It is delivered once.
+   `expired` or `approved`. `approved` carries `url` (the instance address), `chargers` and, since 3.0, `sites`:
 
-Requests live in memory for five minutes, at most eight at a time, and codes and ids are never logged.
-The chargers' webhook ids are the credentials handed over; each one is scoped to its own charger.
-The approved handshake is the only way a webhook id leaves Home Assistant: no entity carries one in
-its state or attributes. (The *App connection* and *App pairing* sensors of releases up to 1.17.0 did;
-they are removed on upgrade, together with their recorded history.) Treat webhook ids as secrets.
+```json
+{"status": "approved", "url": "https://ha.example.com",
+ "chargers": [{"id": "<charger entry id>", "name": "Garage", "webhook": "<secret>", "site_id": "<site entry id>"}],
+ "sites": [{"id": "<site entry id>", "name": "Home", "webhook": "<secret>",
+            "chargers": [{"id": "<charger entry id>", "name": "Garage"}]}]}
+```
+
+`sites` lists every home, with and without chargers, in creation order; each home's `chargers` are its chargers in
+the home's order, addressed on its webhook by their `id`. A charger's `site_id` names its home and is absent for a
+charger in none. An app before 3.0 reads `chargers` by `id`, `name` and `webhook` only and passes both additions
+by. Example: `tests/fixtures/pairing/approved_v1_sites.json`.
+
+Requests live in memory for five minutes, at most five at a time, one per address per ten seconds, and codes and ids
+are never logged by SpotNav. An approval can be fetched again for a minute; Disconnect all phones drops every pending request
+and approval. The approved handshake is the only way a charger's webhook id leaves Home Assistant, and it and
+`get_site_access` the only ways a home's does: no entity carries one in its state or attributes. (The *App
+connection* and *App pairing* sensors of releases up to 1.17.0 did; they are removed on upgrade, together with their
+recorded history.) Treat webhook ids as secrets.
+
+### The home's webhook
+
+`POST /api/webhook/<home webhook id>` with `{"version": 1, "action": ..., ...}`, the same envelope, HTTP statuses
+and refusals as the charger webhook below. It answers:
+
+* **The home's own actions**, bound to this home (a `site_id` in the body is never read), for a home with or without
+  a charger: `get_site` (below); the actions of [the site over the webhook](#the-site-over-the-webhook) (`get_house`,
+  `get_house_now`, `get_house_history`, `get_house_loads`, `get_heat`, `get_heat_history`, `get_plan`,
+  `get_site_settings_view`, `battery_control`, `update_heat`, `heat_boost`, `pool`, `spa`, `sauna`,
+  `get_year_review`, `year_review_seen`), each answering
+  exactly what a charger's webhook of the same home answers; `update_site_settings` (as on a charger's webhook, for the home itself; load
+  balancing is `spotnav_not_permitted_over_webhook`, 403); `get_power_month`, `suggest_import_target` and
+  `get_strings` (as on a charger's webhook).
+* **Every charger action** of the charger webhook (`dashboard`, `start`, `stop`, `settings`, `sessions`,
+  `push_register`, …) with `"charger_id": "<charger entry id>"` in the body: the same answer the charger's own
+  webhook gives. A `charger_id` beside a home action is checked the same way.
+
+| Refusal | HTTP | When |
+| ------- | ---- | ---- |
+| `spotnav_site_unloaded` | 503 | The home exists but is not loaded (starting, reloading, failed to set up, disabled): every known action, until it loads. Never read it as "pair again". |
+| `spotnav_charger_required` | 400 | A charger action without `charger_id`. |
+| `spotnav_unknown_charger` | 404 | `charger_id` names no SpotNav charger. |
+| `spotnav_charger_not_in_site` | 403 | `charger_id` names a charger of another home, of none, or a home. |
+| `spotnav_charger_unloaded` | 503 | The charger is this home's, but not loaded. |
+| `spotnav_not_permitted_over_webhook` | 403 | `choose_price_source`, `answer_price_duplicate` or `update_grid_tariff` without `charger_id`: the price and the grid tariff are read-only for the home itself in the beta (`get_site_settings_view` says `writable: false` on `price_settings.price_source` and `.grid_tariff`). They are allowed only with a `charger_id`: then they are that charger's own actions, answered as on its webhook (parity with the charger webhook). The control opt-ins, as on a charger's webhook. |
+
+Each refusal is `{"ok": false, "error": <code>, "action": <action>}` (`site_webhook_site_unloaded.json` for the 503). There is no `push_register` for the home
+itself (an older app's, with a `charger_id`); `phone_notifications` (below) is answered on the home's webhook without
+one, as on a charger's: the phones are the installation's. Examples: `tests/fixtures/webhook/site_webhook_*.json`.
+
+**`get_site`** (`api_version` optional, `1`), read on open and now and then, not on the live loop:
+
+```json
+{"ok": true, "action": "get_site", "api_version": 1, "site_id": "<site entry id>", "name": "Home", "loaded": true,
+ "capabilities": {"get_house": true, "get_heat": true, "battery_control": true, "get_site_settings_view": true,
+                  "update_site_settings": true, "get_power_month": true, "suggest_import_target": true,
+                  "get_plan": true},
+ "chargers": [{"id": "<charger entry id>", "name": "Garage"}]}
+```
+
+The capabilities are true while the home is loaded (the flag list is open: a later key is added, never renamed).
+Examples: `get_site.json`, `get_site_no_charger.json`.
+
+**`get_site_access`** on a **charger's** webhook (`api_version` optional, `1`) answers the charger's home in the
+shape of one element of the pairing's `sites`: `{"ok": true, "action": "get_site_access", "api_version": 1,
+"site": {"id", "name", "webhook", "chargers": [{"id", "name"}]}}`. A charger in no home
+is HTTP 400 `spotnav_no_site` (keep using the charger's webhook); a home that exists but is not loaded is HTTP 503
+`spotnav_site_unloaded` (ask again later; it is not "no home"); more than six asks per charger a minute is
+HTTP 429 `spotnav_rate_limited` with `retry_after_s` and `Retry-After`. Over the home's webhook with a `charger_id`
+it answers the same. Examples: `get_site_access_success.json`, `get_site_access_no_site.json`,
+`get_site_access_rate_limited.json`, `get_site_access_site_unloaded.json`.
+
+**`get_strings`** on either webhook (`api_version` optional, `1`), and `spotnav/get_strings` over the WebSocket for any
+signed-in user: the card's own words in one language, so the app says what the card says without an app release. The
+words are the card's built language files (`custom_components/spotnav/www/i18n/<lang>.<hash>.json`, English
+included), not a copy. Request `{"language", "known_hash"?}`: `language` is a language tag (`sv`, `sv-SE`, `nb_NO`),
+resolved as the card resolves Home Assistant's (`no` and `nn` are `nb`; a language the card has no words for is
+English); `known_hash` is the hash the app already holds for it.
+
+```json
+{"ok": true, "action": "get_strings", "api_version": 1, "language": "sv", "hash": "4635a84f", "unchanged": false,
+ "strings": {"house.title": "Huset", "heat.measured": "Inne {value}", "learning.daysLeft.one": "{days} dygn kvar"}}
+```
+
+`hash` is the file's content hash, so it changes with any wording; with `known_hash` equal to it the answer is
+`"unchanged": true` and `"strings": null`. The texts are plain text with the card's `{name}` placeholders, plural
+forms as separate `.one` / `.other` keys. Read it after connecting, not on the live loop. Refusals (HTTP 400 on the
+webhook, WebSocket errors): `spotnav_unsupported_api_version`, `spotnav_invalid_value` (`language` missing or not a
+string, `known_hash` not a string); `spotnav_strings_unavailable` (HTTP 404) when the package has no language file. A
+Home Assistant before it answers HTTP 400 "Unsupported action": keep the app's own words. Examples:
+`get_strings_success.json`, `get_strings_unchanged.json`, `get_strings_english.json`.
+
+### For administrators
+
+* `spotnav/disconnect_phones {"api_version": 1}`: Disconnect all phones (above). Every id is replaced first, all at
+  once; then the pending pairings and their approval items in Devices & services are withdrawn; then every phone's
+  SpotNav app wake-up reference is cleared (the phones and their choices stay, for when they pair again). Answers
+  `{"api_version": 1, "ok", "error", "chargers", "sites", "notifications_not_cleared"}`: the counts of webhook ids
+  replaced (always all) and, when the references could not be cleared, the chargers (logged; press again to retry). Anyone but an administrator gets `ok: false`,
+  `error: "spotnav_not_admin"` and nothing changes.
+* `spotnav/notification_phones {"api_version": 1}`: the phones and what each hears (see
+  [Notifications](notifications.md)): `{"api_version": 1, "ok", "error", "phones": [{"id", "name", "on", "events",
+  "chargers" (null for every charger), "companion": {"service", "name", "found"} | null, "app": {"instant"} | null,
+  "route": "app" | "companion" | "none"}], "chargers": [{"id", "name"}], "loads": {"chargers", "pool", "spa", "sauna"},
+  "events"}`. A Companion phone nobody has touched is listed off with the defaults, as `"id": "notify:<service>"`.
+* `spotnav/update_notification_phone {"api_version": 1, "phone", "changes"}`: one phone's `{"on"?, "events"?,
+  "chargers"?}`, or one of `{"link": <id>}` (the Companion phone and the SpotNav app of one phone become one entry),
+  `{"unlink": true}`, `{"forget": true}`. Answers the listing again, or `ok: false` with `spotnav_unknown_phone` or
+  `spotnav_invalid_value` (nothing written).
+* `spotnav/make_home {"api_version": 1, "charger_id", "main_fuse_a"}`: "Make a home of this", the card's one action
+  in the Settings of a charger whose installation has no home. The card says what it does and asks for the main fuse
+  first; the home is made around that charger through the config flow with the fuse given, the default safety margin
+  and the network's voltage between phases as the site flow suggests it (230 V in Norway, else 400 V), load balancing
+  off, the charger's own phases (else three), no meter yet (chosen later in the home's settings), and the site flow's
+  default name and unique id. Two presses at once make one home. Answers `{"api_version": 1, "ok", "error", "site_id"}`;
+  refusals: `spotnav_not_admin`, `spotnav_unknown_charger`, `spotnav_site_not_charger`, `spotnav_home_exists` (the
+  installation has a home: add the charger to it there) and `spotnav_invalid_value` (a fuse that is not a number
+  from 6 A to 1000 A).
 
 ## Charger webhook
 
 `POST /api/webhook/<webhook id>` with a JSON body `{"version": 1, "action": ..., ...}`. The
-webhook is bound to its own charger. A `charger_id` in the body is ignored. Success is
+webhook is bound to its own charger. A `charger_id` in the body is ignored. (Every action here is also answered by
+[the home's webhook](#the-homes-webhook) with a `charger_id`.) Success is
 `{"ok": true, "action": ...}`; errors are `{"ok": false, "error": ...}` with HTTP 400 (bad
 request), 409 (refused by the automatic-execution boundary, with a stable code), 429 (per-vehicle rate
 limit, or the plan preview's, with `Retry-After`) or 502 (the charger command failed). A `start` or an immediate `stop` the
@@ -40,7 +211,7 @@ charger executed whose pause could not be saved answers `{"ok": true, "action": 
 | Action | Effect |
 | ------ | ------ |
 | `dashboard` | The dashboard document below, for this charger. Takes an optional `api_version`. |
-| `sessions` | The charge history, the same request and answer as `spotnav/get_sessions` below (`month`, `format`, `limit`, `from`, `to`), with `"ok": true` and the `action` beside it. A refusal is HTTP 400 with `{"ok": false, "error": "spotnav_invalid_range" \| "spotnav_unsupported_api_version", "action": "sessions"}`. Nothing is withheld. |
+| `sessions` | The charge history, the same request and answer as `spotnav/get_sessions` below (`month`, `format`, `limit`, `from`, `to`), with `"ok": true` and the `action` beside it. With `"reads": ["plug_in_saving"]` each summary and session also has `plug_in_saving` (see [the site over the webhook](#the-site-over-the-webhook)). A refusal is HTTP 400 with `{"ok": false, "error": "spotnav_invalid_range" \| "spotnav_unsupported_api_version", "action": "sessions"}`. Nothing is withheld. |
 | `price_days` | The charger's electricity prices for today and tomorrow and the history profile, as day documents (see below). Takes an optional `api_version` (`1`). |
 | `settings` | Replace the charger's settings: `{"expected_revision": n, "settings": {...}}`. |
 | `plan_preview` | What a `settings` replacement of this body would plan, with nothing saved: `{"settings": {...}}` (see **Plan preview over the webhook** below). |
@@ -50,21 +221,40 @@ charger executed whose pause could not be saved answers `{"ok": true, "action": 
 | `refresh_vehicle` | Re-read the vehicle's Home Assistant entities (`vehicle_id`); never a brand's wake-up (Kia Uvo may still ask the car itself, see [target SoC](target-soc.md)). |
 | `set_charge_limit` | Write the vehicle's charge-limit entity (`vehicle_id`, `percent`). |
 | `update_vehicle` | Change a vehicle's capacity, consumption, onboard charger, target, minimum charge level or wake for a reading, with `expected` values. |
-| `update_site_settings` | Change car or home battery first (`solar_priority`), forecast sources or the import target of the charger's site (see below). |
-| `update_charger_priority` | Change this charger's priority on its site: `{"priority", "expected"}` (see below). |
+| `update_site_settings` | Change car or home battery first (`solar_priority`, kept for older apps: it moves the battery in the site's priority list), forecast sources or the import target of the charger's site (see below). The priority list itself is not written over a webhook. |
+| `update_charger_priority` | Kept for older apps: move this charger in its site's priority list: `{"priority", "expected"}` (see below). |
 | `update_phase_switching` | Turn phase switching for solar on or off for this charger: `{"enabled", "expected"}` (see below). |
 | `choose_price_source` | The electricity price this charger uses: `{"price_entry_id"}` (see below). |
 | `answer_price_duplicate` | Answer the same-area question: `{"area_id", "keep_entry_id"}` (see below). |
 | `update_grid_tariff` | The electricity price's grid tariff (a percentage of spot, a high-load fee and its window): `{"expected_write_revision", "grid_tariff"}` (see below). |
-| `push_register` | The app's instant notifications: `{"push_ref", "events"}`, or `{"push_ref": null}` to stop (see below). |
+| `push_register` | An app before SpotNav 3.0: its instant notifications, `{"push_ref", "events"}`, or `{"push_ref": null}` to stop (see below). |
+| `phone_notifications` | The app's own phone: `{"app_id", "name"?, "model"?, "push_ref"?, "shows"?, "set"?}` (see below). |
 | `identify_vehicle` | Answer "which car is plugged in?": `{"vehicle_id"}` (see [vehicle identification](#vehicle-identification)). |
 | `choose_vehicle_identification` | Choose a car's plug or location source: `{"vehicle_id", "source", "entity_id"}` (see [vehicle identification](#vehicle-identification)). |
 | `update_guest` | The guest amount a guest car's plan starts from: `{"amount_kwh"}` (see [the guest car](#the-guest-car)). |
 | `dismiss_setup_item` | Answer a "Get started" row with "Not needed": `{"item"}` (see below). |
 | `fix_own_mode` | Set one of the charger's own settings back to the value SpotNav works with: `{"entity_id", "value"}` (see below). |
 | `release_import_target` | Set the site's import target aside for this charge until its departure: `{}` (see below). |
+| `take_what_fits` | The "does not fit" line's "Take what fits": this charge's departure is held as `if_not_ready` `hold` would, for that departure only; the lasting `if_not_ready` is left as it is: `{}`. Refusals `spotnav_no_import_target`, `spotnav_no_departure`. Examples: `take_what_fits_*.json`, `get_plan_takes_what_fits.json`. |
+| `later_departure` | The "does not fit" line's "Later departure (14:00)": this charge's departure is moved to the later one the block proposes (the `later` choice's `departure`), for that departure only; the departure's settings are left as they are, and the plan is made again: `{}`. Ends at that departure, an unplug or another departure set. Refusals `spotnav_no_import_target`, `spotnav_no_departure`, `spotnav_no_later_departure`. Examples: `later_departure_*.json`; the block itself in `get_plan_does_not_fit.json` and `dashboard_does_not_fit.json`. |
 | `get_power_month` | One month of this charger's site's measured import: `{"month"}` (optional), the answer of `spotnav/get_power_month` with `"ok": true` and the `action` beside it; a refusal is HTTP 400 with `{"ok": false, "error", "action"}` (see [Power by month](#power-by-month)). |
 | `suggest_import_target` | A suggested import target for this charger's site from Home Assistant's statistics: `{}`, the answer of `spotnav/suggest_import_target` with `"ok": true` and the `action` beside it; a refusal is HTTP 400 with `{"ok": false, "error", "action"}` (see [A suggested import target](#a-suggested-import-target)). |
+| `get_house` | The house card's view of this charger's site: `{"date"}` (optional), the answer of `spotnav/get_house` (see [the site over the webhook](#the-site-over-the-webhook)). |
+| `get_house_now` | The site's live flows: `{}`, the answer of `spotnav/get_house_now`. Cheap enough to poll every 10 s. |
+| `get_house_history` | One day, month or year of the house: `{"period", "date"}`, the answer of `spotnav/get_house_history`. |
+| `get_house_loads` | The pie behind House or Heat: `{"period", "date", "kind"}`, the answer of `spotnav/get_house_loads`. |
+| `get_heat` | The heat card's view of the site: `{}`, the answer of `spotnav/get_heat` as someone who is no administrator reads it. |
+| `get_heat_history` | One day, month or year of the heating: `{"period", "date"}`, the answer of `spotnav/get_heat_history`. |
+| `get_plan` | The house card's Plan tab for this charger's site: `{}`, or `{"date"}` / `{"start"}` to step back (since 3.0.0b4), the answer of `spotnav/get_plan`, each car's `does_not_fit` block in its lane, and the top-level `not_ready` (what will not be ready in time across the site's deadlines, the choices ranked by what they free; `null` when all fits). An item's and a ranked choice's `load_id` is the charger's entry id for a car (`kind` `car`; the priority list names the same car `charger:<entry id>`), `spa` or `sauna` for a bath or a session, and `null` for the site's one `accept_peak`. |
+| `update_heat` | The dial, home or away, the away setback, the cooler night and each zone's and indoor sensor's offset: `{"changes": {"target_c", "mode", "away_until", "away_delta_c", "night", "zones", "indoor_offsets"}, "expected"}`, the envelope of `spotnav/update_heat`. Nothing else may be named. |
+| `heat_boost` | The heat card's **Hot water now** button: `{"boost_action": "start" \| "stop"}`, the answer of `spotnav/heat_boost` (see below). Any paired phone may press it, as anyone who sees the card may. |
+| `pool` | The heat card's Pool tab: `{"pool_action": "target" \| "season" \| "extra_filtering" \| "cancel_extra", "target_c"?, "open"?, "hours"?}`, the answer of `spotnav/pool` (`{"api_version", "ok", "error", "pool"}`, see [pool, spa and sauna over the webhook](#pool-spa-and-sauna-over-the-webhook)). Any paired phone may press it. |
+| `spa` | The heat card's Spa tab: `{"spa_action", "value"?}`, the answer of `spotnav/spa` (`{"api_version", "ok", "error", "spa"}`, see [pool, spa and sauna over the webhook](#pool-spa-and-sauna-over-the-webhook)). |
+| `sauna` | The heat card's Sauna tab: `{"sauna_action", "value"?}`, the answer of `spotnav/sauna` (`{"api_version", "ok", "error", "sauna"}`, see [pool, spa and sauna over the webhook](#pool-spa-and-sauna-over-the-webhook)). |
+| `battery_control` | The site's battery control status; with `{"changes": {"battery_mode"}}` the battery mode is written first. Nothing else may be named. |
+| `get_site_settings_view` | The settings' site block: `{}`, the answer of `spotnav/get_site_settings_view`. |
+| `get_year_review` | The year review for this phone: `{"app_id"}` (the app's secret id, as `phone_notifications`; without it, a phone that has seen nothing), the answer of `spotnav/get_year_review` (`{"api_version", "site_id", "year", "state", "banner", "row", "review"}`) with `banner` by this phone's own seen state. |
+| `year_review_seen` | This phone opened the review of a year or closed its banner: `{"app_id", "year", "seen_action": "viewed" \| "dismissed"}` (`action` routes the body), answered `{"ok": true, "action"}`; `spotnav_invalid_request` (400) for an `app_id`, year or `seen_action` that is not one. Kept per phone (the hashed `app_id`), apart from the card's users. |
 
 **Charge periods.** `max_periods` is `null` for automatic periods (the default: the planner counts a start
 cost of a quarter of a kWh at the window's average price for each period and keeps each period at least half an
@@ -93,7 +283,9 @@ is all three: they are locked as included in the price and nothing is added for 
 area's override says. It is withheld from the webhook like the two fields above (ask with
 `"reads": ["fiscal_included"]`); a replacement that echoes it is accepted and it is never stored.
 
-The record also carries `notifications` (see [Notifications](notifications.md)): `targets` (notify
+The record also carries `notifications`, kept for clients from before the per-phone settings (SpotNav 3.0, see
+[Notifications](notifications.md)): it is read from the phones (the Companion phones that are on and follow this
+charger, and the union of their charger events) and a write is applied to them as the change it makes. `targets` (notify
 service names such as `mobile_app_pixel_8`, at most ten), `events` (any of `plan_stopped`,
 `plan_at_risk`, `charge_complete`, `charge_started`, `plugged_in`, `unplugged`, `plan_installed`,
 `vehicle_identify`; default `plan_stopped`, `plan_at_risk`, `charge_complete` and `vehicle_identify`; a choice
@@ -148,11 +340,60 @@ A plan field: a user who may change the plan may change it. A replacement may le
 value is kept; any other value is refused with `invalid_departure`. It is withheld from the webhook like the fields
 above (ask with `"reads": ["if_not_ready"]`), so an older app's full write keeps it.
 
+Since 3.0 the record carries `departure_calendar`: `null` (the default) or a Home Assistant calendar entity
+(`calendar.…`, any calendar integration) whose events are departures. The first event of a day replaces the daily
+departure on its day (its start is the departure; later events that day are not departures, also once the first has
+gone; a day without one keeps the daily departure on its weekdays); an all-day event is a departure at the daily
+time on its first day, and that day's first unless a timed event that day starts earlier (at the same minute the
+timed one is the first); a multi-day event is one at its start. A target in the
+event's title or description (`mål: 80`, `target: 80 %`, `80%`, `30 kWh`) is the plan's for that departure where it
+fits the driver (a level for a target, energy for an amount). A one-off `departure_date` still ahead wins over the
+calendar; the departure switch off or a guest car reads no calendar; a calendar that cannot be read leaves the
+daily departure (events are read every 15 minutes, and a calendar that stops answering keeps its last answer for
+an hour). Only events within `MAX_DEPARTURE_DAYS_AHEAD` (7) days count. A plan field. A replacement may leave it
+out, and then it is kept; anything that is not `null` or a calendar entity id is refused with
+`invalid_departure`. It is withheld from the webhook like the fields above, and so is the dashboard's
+`departure_calendar` block (ask with `"reads": ["departure_calendar"]`).
+
+Since 3.0 the record also carries `departure_calendar_only` (a boolean, `false` by default; stored only when `true`):
+the calendar alone decides. A day without an event then has no departure, and the plan runs to the next event; with
+no event within the seven days there is no departure at all, and the charger plans as with the departure switched
+off (the block's `state` is `no_event`). A one-off `departure_date` no longer goes first: with the switch on and a
+calendar chosen every write clears it (the card, the settings API, the date entity and an app's full write alike), and
+one stored earlier is ignored in planning. A calendar that cannot be
+read falls back to the daily departure as without the switch (`unavailable`): a car that must leave is safer
+charged by the daily time than not at all. A plan field. A replacement may leave it out, and then it is kept; a
+value that is not a boolean is refused with `invalid_departure`. It is withheld from the webhook like the fields
+above (ask with `"reads": ["departure_calendar_only"]`).
+
+The additive root block `departure_calendar` is present where Home Assistant has a calendar or one is chosen:
+`{"calendars": [{"entity_id", "name"}], "entity_id", "state", "departure", "summary", "all_day", "target_percent",
+"target_kwh", "target_used"}`, every key always present. `state` is what the last calculation made of the chosen
+calendar: `used` (its departure is the plan's: `departure` the instant, `summary` the event's title or `null` when
+an event only moved the daily departure to its next day, `target_percent`/`target_kwh` what its text gives and
+`target_used` `percent`, `kwh` or `null`), `daily` (no event moves the daily departure), `date` (a chosen date
+wins), `unavailable` (it cannot be read: the daily departure is used), `no_event` (the calendar alone decides and
+has no event ahead: no departure), `off` (no departure, or a guest car), or `null` (none chosen, or not calculated
+yet).
+
+The additive root block `sun` is present where the site has a solar forecast (ask with `"reads": ["sun"]`):
+`{"hours": [{"start", "kw", "measured"}], "quarters": [{"start", "kw"}], "peak_kw"}`, the sun's mean power per local hour of today and tomorrow in kW. Before the
+running hour `kw` is the measured production (`measured` true), from the running hour on the corrected forecast the plan
+uses (`measured` false), the running hour included; an hour with no figure is left out. The forecast reaches 24 hours
+ahead, so tomorrow is partly there. `quarters` is today's measured mean power in kW per quarter hour up to now (at most
+96, from the recorder's 5-minute statistics, read off the event loop and refreshed every five minutes); it is empty where
+those are missing, and a client then draws the hourly measured figures. A client that has quarters draws them in place of
+the measured hours they cover and starts the forecast where the last quarter ends. `peak_kw` is the site's peak
+production in kW, for a client to scale the sun against so a dull day is drawn small: the highest hour ever measured
+(the solar correction's record), else the array's size where the forecast integration states it; the key is left out
+where neither is known, and the client then scales against the day's own tallest hour. A client uses the larger of
+`peak_kw` and the day's tallest hour, so a record hour still fits.
+
 **Who may replace the settings.** An administrator may change any field. A user who is not one is refused with
 `spotnav_not_admin` while the charger's `users_change_plan` is off; while it is on, a replacement from them is
 accepted only when every field it changes is one of the strategy and plan fields: `strategy`, `requested_kwh`,
-`fill_to_limit`, `driver`, `target`, `departure_enabled`, `departure_time`, `departure_date`,
-`departure_weekdays` and `amps` (`NON_ADMIN_FIELDS` in `custom_components/spotnav/api/settings.py`). One that
+`fill_to_limit`, `driver`, `target`, `departure_enabled`, `departure`, `departure_date`,
+`departure_weekdays`, `departure_calendar`, `departure_calendar_only`, `amps` and `if_not_ready` (`NON_ADMIN_FIELDS` in `custom_components/spotnav/api/settings.py`). One that
 also changes anything else (`area_id`, `overrides`, `max_periods`, `notifications`, `vehicle_ids`,
 `identify_mode`, `identify_camera`, `users_change_plan`) is refused whole with `spotnav_not_admin` and
 nothing is written. The check is made again inside the store's lock against the record being replaced.
@@ -202,6 +443,26 @@ the next plug-in. A car whose only plug evidence is its charging state (a Skoda'
 a change of that state: a value it reports again says nothing. When neither can, the line `stop_unplug_unseen` (no params, tone `normal`) follows the `paused`
 headline: only Start or Resume ends the Stop. It is a status line only, never a notification. The webhook leaves it
 out unless the request asks for it (`"reads": ["stop_unplug_unseen"]`).
+
+**A charge capped by the Easee circuit.** While an Easee charger charges and the enabled `dynamic_circuit_limit`
+sensor of its circuit (on the circuit's master charger, disabled by default in the Easee integration) reads a limit
+below the current SpotNav set, the line `charger_circuit_limited` (`limit_a`, the lowest limit of a phase above 0, in A; tone
+`notice`) says so. SpotNav reads that limit and never writes it. The webhook leaves it out, and works the block's tone
+out again, unless the request asks for it (`"reads": ["circuit_limited"]`).
+
+**The car takes no current.** When the car refuses the current the charger offers in a charge SpotNav runs, below
+its target and its own limit ([starting the charge in the car](target-soc.md#starting-the-charge-in-the-car)):
+`car_start_made` (no params, tone `normal`) while SpotNav has started the charge in the car and the car has not taken
+it yet, then `car_refuses` (`soc_percent`, the car's level; `target`, the target capped by the car's own limit, both
+percent or `null`; `since`, when it was told, kept across a restart, so a client tells it once by it, or `null`;
+tone `notice`) once the person is told (the car still refuses, or has no charge switch SpotNav
+knows), until the car draws or is unplugged. The notification is `plan_stopped` with the reason `car_refuses`, once
+per plug-in. The webhook leaves both lines out, and works the block's tone out again, unless the request asks for them
+(`"reads": ["car_start"]`). The charger's diagnostics carry `vehicle_charge_start`: per car the last start (`at`,
+`integration`, `entity_id`, `plug_in`, `result`: `asked`, `ok`, `failed` or `timeout`, `calls`: the starts of the
+last 24 hours, at most three), the notice told (`notice_plug_in`, `notice_at`, `notice_soc_percent`,
+`notice_target`, and `notice_line`: whether its status line still stands) and `switch` (the car's charge switch now, `null` when it has none or it is
+unavailable).
 
 **The sun filling past a reached target.** Under Solar or Hybrid with a target, once the car is at the target and
 below its own known charge limit, the sun may keep charging it to that limit. The status then says
@@ -256,6 +517,30 @@ departure. The phone's button on the notification does the same (its action id i
 plan's sets nothing aside (`spotnav_stale_departure`, logged). The dashboard's `charger.capabilities` carries
 `release_import_target`, `true` where the webhook answers the action.
 
+**Does not fit (since 3.0.0b3).** While the planned charge does not fit under the ceiling by its departure (or the
+peak was accepted for it), the charger's dashboard carries an additive root block `does_not_fit` (the webhook sends it
+only with `"reads": ["does_not_fit"]`), and `spotnav/get_plan` carries the same block in the car's lane:
+`{"departure", "short_kwh", "deliverable_kwh", "ceiling", "ceiling_kw", "set_kw", "chosen", "choices"}`. `ceiling` is
+`import_target` or `power_level` (a shadow-only ceiling and the main fuse never make one); `ceiling_kw` the level that
+holds this hour and `set_kw` the target or power level as set (below `ceiling_kw` where the month's peak lifts the
+hour); `short_kwh` what will be missing by `departure` (an instant), `deliverable_kwh` what is still delivered (`null`
+where the need is not known). `chosen` is `takes_what_fits`, `accept_peak` (then `short_kwh` is `null`) or `null` (the
+plan asks). `choices` lists the ones not chosen, each `{"code", "kwh", "peak_kw", "cost", "departure"}`:
+`takes_what_fits` (`kwh` what it delivers), `later` (`departure` the earliest whole hour by which all of it fits under
+the same ceiling within the prices held, `null` where none does) and `accept_peak` (`peak_kw` the hour's import it may
+reach, `cost` what that adds to the month's demand charge in the area's minor unit, `null` without one). Every choice
+is for this departure only; the lasting `if_not_ready` is never changed by one.
+
+`spotnav/take_what_fits {"api_version": 1, "charger_id"}` and `spotnav/later_departure {"api_version": 1,
+"charger_id"}` (any user, as a Start) answer as `spotnav/release_import_target`, with the refusals `spotnav_no_site`,
+`spotnav_no_import_target`, `spotnav_no_departure`, `spotnav_no_later_departure` (the latter only; nothing later fits
+within the prices held) and the charger lookup's codes; the webhook's `take_what_fits` and `later_departure` are the
+same. `accept_peak` is `release_import_target`. A later departure moves this departure alone (never the daily
+departure, its weekdays or the calendar) and ends at that departure, an unplug, a plan for another departure, or a
+write that changes the departure. The notice's buttons are `SPOTNAV_TAKE_WHAT_FITS_<charger id>_<departure, epoch
+seconds>`, `SPOTNAV_LATER_DEPARTURE_<charger id>_<departure>_<new departure, epoch seconds>` and the release's
+`SPOTNAV_IMPORT_TARGET_RELEASE_` id; a press for a departure that is no longer the plan's is refused.
+
 A load-balancing limit or pause the target makes carries `cause` `import_target` (in `load_balancing_limited`, and in
 `balancing_paused` with `retry_at` the next hour's start). The webhook gives an app that does not ask for them
 (`"reads": ["import_target_status"]`) the lines it already words in their place: `load_balancing_limited`
@@ -287,13 +572,60 @@ unplugged for longer than two minutes), so the app can take its notification dow
 15-minute repeat rule or the hourly limit, though both count towards the limit; a plug-in asks at most once, so
 a question wakes at most twice. One that comes while a wake-up is under way sends one more after it. Both are
 the same empty wake-up: the app tells them apart by reading `identification`. A relay answer of 404
-`unknown_ref` drops the reference. This is independent of the Companion phones chosen in
-`notifications`. Examples are in `tests/fixtures/webhook/push_register_*.json`.
+`unknown_ref` drops the reference. Since SpotNav 3.0 the reference is the phone's (an app from before is one
+phone, named "SpotNav app", following the chargers that registered it), and a phone whose app can be woken gets no
+Companion notification for the same notice. Examples are in `tests/fixtures/webhook/push_register_*.json`.
+
+**The app's own phone** (SpotNav 3.0). `phone_notifications` reads and writes the calling app's own phone only:
+
+```json
+{"action": "phone_notifications", "api_version": 1, "app_id": "<base64url, 32 to 128 characters>",
+ "name": "Anna's Pixel 8", "model": "Pixel 8", "push_ref": "<ref>" | null, "shows": ["plan_stopped", "...", "pool_season", "safety", "charger_unread", "heat_at_risk"],
+ "set": {"on": true, "events": ["plan_stopped", "..."], "chargers": null}}
+```
+
+`app_id` is a secret the app makes once and keeps (also sent with its pairing request); Home Assistant keeps it hashed
+and never answers or logs it. The first call makes the phone (on, the default events, every charger), adopting the
+phone of an older app whose `push_ref` is the same, and linking it to its Companion phone. A link keeps what both
+entries heard: on if either was on, the union of the events and of the chargers of the entries that are on. A Companion
+phone that was off is turned on by a pairing, or by the app's own `set` in that call, never by the call alone. While the phone has no
+Companion service and no administrator split the two, every call tries that link: the one Companion phone whose
+name or name in Home Assistant is `name` (or ends with it as a word, or `name` ends with it), else the one whose model
+is `model` (or `name`: an older app sends its model as its name); two that match link nothing. `push_ref`
+sets the wake-up reference (`null` clears it); `shows` says which notices the app shows itself (a notice it cannot show
+goes to the phone's Companion service instead); `set` changes `on`, `events` and `chargers` (`null` for every charger).
+Every field but `app_id` is optional. The answer: `{"ok": true, "action", "api_version": 1, "phone": {"id", "name",
+"on", "events", "chargers", "companion": {"name", "found"} | null, "instant"}, "chargers": [{"id", "name"}], "loads":
+{"chargers", "pool", "spa", "sauna"}, "events"}`; `companion.found` says whether the Companion service exists now:
+while it does and `instant` is false, Home Assistant tells the phone there, and the app shows nothing of its own; a body that cannot be stored HTTP 400 `{"ok": false, "error":
+"invalid_phone_notifications", "action"}`. Examples: `tests/fixtures/webhook/phone_notifications_*.json`.
+
+**Safety notices.** The phone events `safety` and `charger_unread` (in `events`, after `pool_season`; a Home
+Assistant before them lists neither, and an app that does not know them leaves them as they are) tell a protection
+that cannot be verified, and a charger whose own current cannot be read
+([notifications](notifications.md#safety-notices)). An app that shows them itself sends both in `shows` and reads the
+cases from `spotnav/get_house`'s `safety` (a list; a client that does not find the key reads none) or from the heat
+answer's `notes` (one `{"code": "safety", "params": {...}}` per case): `{"case", "event", "key", "title", "message",
+"since", "told_at", "urgent"}`, `title` and `message` in Home Assistant's language. `event` is the phone event that
+tells it; `key` is the occurrence (two cases with one `key` are one notice, whose words changed); `told_at` is when
+the phones were last told (`null` until one took it): a client shows its own notice again when it changes, which
+gives the daily reminder; a case gone from the list is over. `case` is one of `spa_frost`, `legionella`,
+`pool_no_flow`, `sauna_on`, `water_heater_off`, `relay_lowered`, `relay_raised`, `relay_left`, `battery_contact`,
+`battery_stop`, `charger_unread`; a client shows `message` also for a case it does not know. The battery's two are
+also in `spotnav/battery_control`'s `status.safety` (the same objects; a client that does not find the key reads none).
 
 Turning **active load balancing** on or off is not available through the webhook, only through
 the WebSocket by an administrator.
 
-**Charger priority.** `update_charger_priority` takes `priority` and `expected`, each `"first"`,
+**Charger priority.** Since 3.0 a charger's place is its row in the site's
+[priority list](site-and-load-balancing.md#the-priority-list), and `charger_priority` is kept for older apps only:
+its value is derived from the list (the top car `"first"`, the bottom one `"last"`, the others and a car alone
+`"normal"`; before the list is first saved, the value stored on the charger). A write whose value differs from the
+one shown moves the charger's row ("first" to the top of the cars, "last" to their bottom, "normal" by its class
+among the others) and always stores the list, also where the order stays the same, with every member's value as
+the app was shown it and this one as written (the site's `priority_classes`): the app reads back what it wrote, and
+the order follows those classes. Saving the list itself drops them, and the values are derived from the positions
+again. `update_charger_priority` takes `priority` and `expected`, each `"first"`,
 `"normal"` or `"last"`, and an optional `api_version` (`1`); `expected` is the value the caller last
 saw (the dashboard's `charger_priority.value`). It is validated and written by the same core as
 `spotnav/update_entity_config`'s `charger_priority` field, and the charger is not reloaded for it. The
@@ -377,7 +709,7 @@ published price already holds the grid fee: locked like `transfer`, nothing is a
 `explicit_value` is what is stored (kept while off), `effective_value` what is added (`null` while off or
 included). There is no `suggested` policy: no area suggests either figure. `high_load_window` is `null` or
 `{"days", "from_month", "to_month", "from_hour", "to_hour"}`, all on the area's own clock: `days` is `all`,
-`weekdays` (Monday to Friday; public holidays count as the weekdays they fall on) or `mon_sat`; `from_month` and
+`weekdays` (Monday to Friday; the public holidays SpotNav finds are left out, see `prices.md`) or `mon_sat`; `from_month` and
 `to_month` are 1-12, both included, wrapping over the new year (11 and 3 is November to March, equal is one month,
 1 and 12 is all year); `from_hour` 0-23 and `to_hour` 1-24 are whole hours, and a `from_hour` after `to_hour`
 wraps over midnight (22 and 6 is 22:00-06:00); equal hours are refused. The hours after midnight of such a window
@@ -410,21 +742,56 @@ in the dashboard and in `update_grid_tariff`'s answer). `import_target_kw` is th
 of at least 0.1, `null` or `""` to clear; written without reloading the site). Since 2.3 the import target holds
 the site's chargers through load balancing (the status lines below); a demand charge is measured only. A full example is `tests/fixtures/grid_tariff/pilot_demand.json`.
 
+The block also carries the electricity supplier's two figures (additive, 3.0), each
+`{"policy", "explicit_value", "effective_value", "unit"}` with `policy` `off` or `manual` (never `included`) and
+`unit` the area's minor unit per kWh: `supplier_markup`, the supplier's markup on each bought kWh, added before VAT
+like the other fees (spot + markup + energy tax + grid fee, then VAT; a grid fee's percentage stays a percentage of
+the spot price alone), and `sell_adjustment`, what a sold kWh earns beyond the spot price as it is paid out (the
+grid operator's credit for production plus or minus the supplier's terms): never with VAT, and negative for a
+deduction. The block also carries `sells` (boolean, read-only): whether anything is sold on this price, true when any
+site whose chargers use this price entry has a home battery, a solar forecast, solar production statistics on the
+Energy dashboard or a measured grid export (the meter's separate export entity). A client shows `sell_adjustment`
+only where `sells` is true or the figure is on or has a stored value (never hide a figure in use), and shows it when
+`sells` is absent. The webhook sends the two figures and `sells` only to an app that asks for them (`"reads":
+["supplier_fees"]`, in the dashboard and in `update_grid_tariff`'s answer).
+
+Two more additive keys: `sell_fixed`, a fixed price for each sold kWh (a feed-in tariff, `{policy, explicit_value,
+effective_value, unit}`, `policy` `off` or `manual`, the area's minor unit per kWh, never with VAT): while on, a sold
+kWh earns it in every slot in place of spot plus `sell_adjustment`; and `fee_bands`, the grid fee by time band or
+`null`: `[{"name", "days", "from_month", "to_month", "start", "end", "fee"}]`, `days` one of `all`, `weekdays`,
+`mon_sat`, `weekends`, `saturday`, `sunday` (a public holiday counts as a Sunday), months 1-12 wrapping over the new
+year, `start`/`end` quarter hours as `"HH:MM"` on the area's clock (`end` up to `"24:00"`; an end before the start
+wraps over midnight and the night belongs to the day it starts on), `fee` the grid fee in the band (minor unit per
+kWh, before VAT) in place of the grid fee and the high-load fee. The first band that holds an interval wins; at most
+16. The webhook sends both only to an app that asks for them (`"reads": ["fee_bands"]`).
+
 `update_grid_tariff {"expected_write_revision", "grid_tariff"}` replaces the three parts in full; `grid_tariff` is
 `{"transfer_percent": {"enabled", "value"}, "transfer_high": {"enabled", "value"}, "high_load_window"}`, every key
 required, and optionally `"demand_components"` (the list as `demand.components` states it, `[]` removes every
-part; absent keeps the stored parts, so a writer that does not know them leaves them alone). A part needs `top_n`
+part; absent keeps the stored parts, so a writer that does not know them leaves them alone), and optionally
+`"supplier_markup"` and `"sell_adjustment"` (each `{"enabled", "value"}`, absent keeps the stored figure; only
+`sell_adjustment` may be negative), `"sell_fixed"` (`{"enabled", "value"}`, absent keeps it) and `"fee_bands"`
+(the list as the block states it, `null` removes them, absent keeps them). A part needs `top_n`
 1, 3 or 5, a window of whole hours or `null`, and prices that are `null` or not negative; at most three parts. A fee that is on needs its figure, and the high-load fee needs a window (a window may stay while its fee
 is off). It is the card's `spotnav/update_grid_tariff` for the webhook's own charger, through the same core, and
 answers `{"ok", "error", "field_errors", "grid_tariff", "action"}` with the block re-read after the write. HTTP 200
 on success; 409 `revision_conflict` (the electricity price was written since `write_revision`); 400
 `invalid_fiscal` (with `field_errors` `[{"field": "transfer_percent" | "transfer_high" | "high_load_window" |
-"demand_components" | "grid_tariff", "code": "invalid_value"}]`), `invalid_number` (`expected_write_revision` is not a whole number) or
+"demand_components" | "supplier_markup" | "sell_adjustment" | "grid_tariff", "code": "invalid_value"}]`), `invalid_number` (`expected_write_revision` is not a whole number) or
 `spotnav_no_price_entry` (the charger prices with its own settings). Nothing is written on a refusal. The write
 counts as a write of the electricity price: every charger using it replans, and their settings records' `revision`
 moves with it. A write of the tariff as stored (all off where nothing is stored) passes the compare-and-set and
 writes nothing: `write_revision` stays and nothing replans. The settings record itself never carries the grid tariff: its `overrides` rows keep exactly their
 four keys, and a full `settings` replacement from a client that does not know the tariff leaves it as stored.
+
+**A charger given a power.** The dashboard's `current_range` (`{min_a, max_a, source}`, whole amperes) carries an
+additive `kw_per_a` for a charger SpotNav gives a power rather than a current (Sigenergy's DC charger): the kW one
+ampere per phase is written as, `sqrt(3)` times the voltage between phases (0.6928 at 400 V). `max_a` is then the
+charger's rating as a current per phase, and `min_a` the first whole ampere at or above the charger's lowest power
+(1.5 kW: 3 A at 400 V, 4 A at 230 V), not 6; a settings write with `amps` below it is refused (`invalid_amps`). The
+key is absent for every other charger, and sent to the webhook only when
+the request asks for it (`"reads": ["power_charger"]`); a client without it shows the current in amperes, which stays
+what `settings.amps` stores. The summary's `current_path` is then `power`.
 
 **Where the prices come from.** The dashboard's `prices` block carries an additive `provider` object, sent to the
 webhook only when the request asks for it (`"reads": ["price_provider"]`):
@@ -434,15 +801,17 @@ webhook only when the request asks for it (`"reads": ["price_provider"]`):
              "notice": {"code": "add_nordpool", "params": {}}}
 ```
 
-`key` is `nordpool`, `entsoe`, `pvpc`, `octopus` or `zonneplan` (`null`, with `name` and `url`, when the area has no
+`key` is `nordpool`, `entsoe`, `pvpc`, `octopus`, `zonneplan` (Home Assistant's own or the HACS integration), `omie`, `energyzero`, `easyenergy`, `tibber` or `price_sensor` (`null`, with `name` and `url`, when the area has no
 source at all; since 2.0 no area is read from the relay, and a reader should treat an unknown key as no key); `null` for the whole object without an area. `notice` is `null` while the area has a source of its
 own, else the one thing an administrator can do: `add_nordpool`, `nordpool_not_loaded`, `nordpool_custom` (Nord Pool from HACS stands in for Home Assistant's, which has the action SpotNav reads), `add_entsoe_key`,
 `entsoe_key_rejected`, `add_pvpc`, `pvpc_not_loaded`, `add_octopus`, `octopus_not_loaded`, `octopus_no_agile`,
 `octopus_region_mismatch` (`params.region`, the meter's region, whose rates are used), `add_zonneplan`,
 `zonneplan_not_loaded`, `zonneplan_no_tariff`, `zonneplan_area` (a hint on another area of the Netherlands while
 the Zonneplan integration is loaded: choose *Netherlands – Zonneplan*; shown only while that area has a working
-source of its own, beside it, so an area without a source always gets its own notice first) or
-`source_missing`. An area
+source of its own, beside it, so an area without a source always gets its own notice first), `add_supplier` and
+`supplier_not_ready` (since 3.0.0b10, a supplier's own tariff area, easyEnergy's or Tibber's: `params.integration` is
+the integration's name and `params.domain` its domain, not added, or added without what SpotNav reads) or
+`source_missing`. A reader shows no notice for a code it has no words for. An area
 with no source keeps showing the days it holds, with its notice. A source that is there but failing is no notice
 (the prices are `stale` or `degraded` as before). `market.source` is the provider's attribution, `null` with no
 source. `prices.index_state` and `prices.index_revision` are always `null` since 2.0 (there is no index); they stay
@@ -462,8 +831,8 @@ charger has no site), `solar_forecast` (the site can measure solar surplus and h
 one without the meter's total grid power; never dismissible), `grid_power_sign` and `grid_current_sign` (since 2.4.3:
 the charger's site reads its grid power, or a direct site its signed phase currents, with the sign the wrong way round,
 as the chargers' own steps show; never dismissible, and gone by itself once the steps agree or the setting is changed),
-`phase_switching` (offered for the charger and off), `phone` (no phone is chosen for notifications and the paired
-app has no push registration) or `app` (no charger's webhook has been used yet); a reader should skip an id it does not know. `spotnav/dismiss_setup_item {"item"}` (administrators
+`phase_switching` (offered for the charger and off), `phone` (no phone that is on follows the charger through the
+Companion app or a SpotNav app that can be woken) or `app` (no charger's webhook has been used yet); for a charger in a site (SpotNav 3.0) also the site's `battery` and `heat` rows as `spotnav/get_site_settings_view` states them (never its `price`), each id once; a reader should skip an id it does not know. `spotnav/dismiss_setup_item {"item"}` (administrators
 only) keeps a dismissible row away for the whole installation and answers `{"ok": true}`, else
 `spotnav_setup_item_not_dismissible`. A grid sign row also carries `field` (the site option, `grid_power_inverted` or
 `site_current_signed`) and `value` (what its button writes), e.g. `{"id": "grid_power_sign", "dismissible": false,
@@ -506,7 +875,7 @@ so a client that read the relay reads them unchanged:
   and tomorrow in the area's `tz`: two when its calendars agree, up to three when they do not (a Finnish day from
   Nord Pool's CET days, a London day from Paris days). A file not held yet is absent; cut the display days from the
   files by instant.
-- `profile` is the history profile ([prices](prices.md#the-history-profile-1)), `null` until 21 of the last 28 days
+- `profile` is the history profile ([prices](prices.md#the-history-profile-document)), `null` until 21 of the last 28 days
   are held.
 
 Refusals are HTTP 400 `{"ok": false, "error", "action": "price_days"}`: `spotnav_no_price_area` (nothing names an
@@ -553,7 +922,76 @@ integration refused the write). Each write is logged at INFO.
 **Capabilities of the webhook.** The dashboard's `charger.capabilities` has `plan_preview`, `dismiss_setup_item` and
 `fix_own_mode` beside `price_days`, `true` where the webhook answers that action. An older Home Assistant leaves them
 out (and answers the action `Unsupported action`), so an app offers the feature only where its key is `true`.
-`site_import_target` is `true` where `update_site_settings` takes `import_target_kw` (below).
+`site_import_target` is `true` where `update_site_settings` takes `import_target_kw` (below). Since 3.0 the list
+ends with `get_house`, `get_heat`, `battery_control` and `get_site_settings_view`: `true` where this charger's
+webhook answers the site's actions (the charger is in a loaded site), `false` for a charger in no site, and absent
+from a 2.x Home Assistant (see [the site over the webhook](#the-site-over-the-webhook)).
+
+**The priority list.** Since 3.0 a site has one priority list (`site/priority.py`; see
+[the priority list](site-and-load-balancing.md#the-priority-list)): load ids, top first, the top gets energy first
+and gives way last. `spotnav/get_site_settings_view` (and the webhooks' `get_site_settings_view`) answers it as
+`priority: {"order": [{"id", "name"}], "writable"}`: the rows of the loads the site has; `id` is `heat`,
+`charger:<entry id>`, `spa` (a booked bath), `sauna`, `cooling`, `water_heater`, `battery`, `spa_idle` (the spa
+between baths), `pool_circulation` or `pool_heat` (a reader skips an id it does not know); `name` is a charger's
+title, `null` for the other rows. `writable` is true for an administrator's socket only; an app shows the list read
+only. `spotnav/update_site_settings` takes `priority` in `changes`: exactly the ids of `order` in a new order (else
+`spotnav_invalid_value`), with `expected.priority` the order last read (another is `spotnav_conflict`); naming
+`solar_priority` beside it is `spotnav_invalid_value`. Stored without a reload; rows of loads the site does not have
+keep their places; the old `solar_priority` and each charger's `charger_priority` are written as derived from the list
+(read only while no list is stored, so going back to an older release keeps the order). The answer carries
+`priority` (as the view states it) beside `site`. Over the webhook it is `spotnav_not_permitted_over_webhook`. The
+`site` block's `solar_priority` stays, derived from the list: `battery_first` where the battery stands above every
+car (with no car, above the water heater), else `car_first`; a write of it moves the battery's row. Example with
+every kind of row a site with two chargers, house heat, a water heater, a battery and a pool shows:
+`tests/fixtures/webhook/get_site_settings_view_priority.json`.
+
+**No export at negative prices.** Since 3.0.0b6 a site has one switch for its export limit, apart from the battery
+control's (see [No export at negative prices](solar-export.md)). `spotnav/get_site_settings_view` (and the
+webhooks' `get_site_settings_view`) answers it as `export_curtail` (additive; `null` while the site is not running,
+and absent from an earlier Home Assistant, which a reader takes as `null`):
+
+```json
+{"found": true, "enabled": false, "brand": "sigenergy", "state": "off", "beta": true, "need": null,
+ "entity_id": null,
+ "saving": {"days": 30, "kwh": 41.2, "minor": 1236.0, "blocked_minor": 0.0, "major_unit": "kr", "minor_unit": "öre"},
+ "writable": true}
+```
+
+- `found`: Home Assistant has a brand's export limit that SpotNav can run. A reader shows the switch only then.
+- `enabled`: the switch, the site option `export_curtail_enabled` (default `false`).
+- `brand`: `sigenergy`, `victron`, `sungrow`, `solis`, `goodwe` or `solax`; `null` when none is found. A reader
+  shows a brand it does not know by its key.
+- `state`: `off`, `on`, `beta_only` (the brand's recipe has not run on a real plant and the installation is no
+  beta tester's: nothing is written) or `no_control`.
+- `beta`: the brand's recipe has not run on a real plant yet.
+- `need`: at most one thing the person can act on, else `null`: `control_disabled` (the limit's entity,
+  `entity_id`, is disabled in Home Assistant), `limit_unset` (no export limit is set on the plant, and SpotNav never
+  sets one), `not_obeyed` (the inverter did not follow the limit; turning the switch off and on tries again),
+  `import_rose` (the site imported under the limit, so it was put back; SpotNav tries again by itself the next
+  local day, nothing to do),
+  `not_taken` (a write was not taken; the same), `needs_hacs_integration:<owner/repository>` (the limit is not
+  enabled in the inverter and only that integration can enable it), `beta_only`, `no_grid_reading` (the site
+  measures no grid power with a direction). A reader shows nothing for a code it does not know.
+- `saving`: what the site exported while the sell price was below zero in the last `days`, counted whether the
+  switch was on or off: `kwh`, `minor` (what it cost, in the area's minor unit), `blocked_minor` (the part of it on
+  days the limit could not have been run) and the units (`null` while no price area is known).
+- `writable`: `true` for an administrator's socket only.
+
+The switch is written by an administrator over the WebSocket: `spotnav/battery_control` with
+`{"changes": {"export_curtail_enabled": true}}` (a boolean; anything else is `spotnav_invalid_value`). It is stored
+without a reload, and turning it off hands the limit back before the answer. The battery control's own options are
+untouched by it, and `battery_control_enabled` does not arm it; the answer's `status.options` does not carry it (read
+the view again). Over a webhook it is `spotnav_not_permitted_over_webhook`: an app shows the switch read only
+(`writable` is `false` there). The owner's service `spotnav.battery_control_settings` takes
+`export_curtail_enabled` too. Examples: `tests/fixtures/site_view/villa.json` (found, off, with a saving) and
+`tests/fixtures/webhook/get_site_settings_view_success.json`.
+
+**Where a meter belongs.** Since 3.0 `spotnav/update_site_settings` takes `meter_belongs` in `changes`: `{statistic
+id: "house" | "heat" | "car" | "none"}` for Energy dashboard individual devices, merged into the site's stored choices
+(`house`, the default, removes one; at most 64 kept), written without a reload. `expected` may name the whole stored
+mapping as last read (`{}` for none; `get_house_loads` answers it as `belongs`): another is `spotnav_conflict`. An
+unknown place or an empty mapping is `spotnav_invalid_value`. The answer carries `meter_belongs` (the mapping stored
+now) beside `site`. WebSocket only, administrators only: over the webhook it is `spotnav_not_permitted_over_webhook`.
 
 **The site's import target over the webhook.** Since 2.3 `update_site_settings` (and `spotnav/update_site_settings`)
 takes `import_target_kw` in `changes`: a JSON number from 0.1 to 1000 (kW, an hourly mean), or `null` to clear it.
@@ -576,8 +1014,221 @@ write keeps it. The dashboard shows it in `grid_tariff.demand.import_target_kw`.
 
 **Permissions over the webhook.** The webhook id is the credential: whoever holds it acts as an administrator for
 its own charger (the dashboard's `writable` flags are true), so these writes, like `update_site_settings` and
-`update_charger_priority`, need nothing more. Only switching active load balancing and choosing the entities SpotNav
-uses stay WebSocket-only.
+`update_charger_priority`, need nothing more. What stays WebSocket-only, for a signed-in administrator: the control
+opt-ins (active load balancing, the battery control's switch and its other options, the heat control's switch) and
+choosing the entities SpotNav uses (the heat sensors, zones and control path among them). Naming one of them over the
+webhook is `spotnav_not_permitted_over_webhook` (HTTP 403) and nothing is written.
+
+### The site over the webhook
+
+Since 3.0 a charger's webhook also answers for the charger's **site**: the house, the heating and the home battery,
+which the [house card](house-card.md) and the heat card read over the WebSocket. Each action is the twin of a
+WebSocket command and answers that command's own document for the same moment, with `"ok": true` and the routing
+`"action"` beside it (`tests/test_webhook_site_parity.py` asserts the two equal). The site is always the webhook's
+own charger's: a `site_id` or `charger_id` in the body is not read. `api_version` is optional in every body (`1`).
+
+| Action | Twin | Body | Example (`tests/fixtures/webhook/`) |
+| ------ | ---- | ---- | ------- |
+| `get_house` | `spotnav/get_house` | `date` (`YYYY-MM-DD`, optional: a past day) | `get_house_success.json`, `get_house_no_site.json` |
+| `get_house_now` | `spotnav/get_house_now` | | `get_house_now_success.json` |
+| `get_house_history` | `spotnav/get_house_history` | `period` (`day`, `month`, `year`), `date` (optional: today) | `get_house_history_success.json`, `get_house_history_invalid_date.json` |
+| `get_house_loads` | `spotnav/get_house_loads` | `period`, `date`, `kind` (`house`, `heat`), all optional | `get_house_loads_success.json` |
+| `get_heat` | `spotnav/get_heat` | | `get_heat_success.json` |
+| `get_heat_history` | `spotnav/pool` | The heat card's Pool tab, for anyone who sees the card: `{"api_version": 1, "site_id" \| "charger_id", "action": "target" \| "season" \| "extra_filtering" \| "cancel_extra", "target_c"?, "open"?, "hours"?}`. Answers `{"api_version", "ok", "error", "pool"}`, `pool` as `get_heat`'s after the press. Over the webhook: `pool` (see [pool, spa and sauna over the webhook](#pool-spa-and-sauna-over-the-webhook)). |
+| `spotnav/spa`, `spotnav/sauna` | The heat card's Spa and Sauna tabs, for anyone who sees the card: `{"api_version": 1, "site_id" \| "charger_id", "action", "value"?}`. Answers `{"api_version", "ok", "error", "spa" \| "sauna"}`. Over the webhook: `spa` and `sauna`, with the actions and refusals listed there. |
+| `spotnav/get_heat_history` | `period`, `date` (optional) | `get_heat_history_success.json` |
+| `get_plan` | `spotnav/get_plan` | `date` or `start` (optional, since 3.0.0b4) | `get_plan_success.json`, `get_plan_does_not_fit.json` |
+| `update_heat` | `spotnav/update_heat` | `changes`, `expected` | `update_heat_success.json`, `update_heat_away.json`, `update_heat_away_delta.json`, `update_heat_night.json`, `update_heat_zone_offsets.json`, `update_heat_indoor_offsets.json`, `update_heat_indoor_offsets_not_permitted.json`, `update_heat_conflict.json`, `update_heat_invalid_value.json`, `update_heat_not_permitted.json`, `update_heat_zones_not_permitted.json` |
+| `heat_boost` | `spotnav/heat_boost` | `boost_action` (`start` or `stop`) | |
+| `pool` | `spotnav/pool` | `pool_action` (`target`, `season`, `extra_filtering`, `cancel_extra`), `target_c`, `open`, `hours` | `pool_success.json`, `pool_extra_filtering.json`, `pool_invalid_value.json`, `pool_not_supported.json` |
+| `spa` | `spotnav/spa` | `spa_action`, `value` | `spa_success.json`, `spa_baths.json`, `spa_bath_now_rate_limited.json`, `spa_no_later_bath.json`, `spa_not_supported.json` |
+| `sauna` | `spotnav/sauna` | `sauna_action`, `value` | `sauna_success.json`, `sauna_invalid_value.json`, `sauna_no_later_session.json` |
+| `battery_control` | `spotnav/battery_control` | `changes` (optional) | `battery_control_success.json`, `battery_control_mode.json`, `battery_control_invalid_value.json`, `battery_control_not_permitted.json` |
+| `get_site_settings_view` | `spotnav/get_site_settings_view` | | `get_site_settings_view_success.json` |
+| `get_year_review` | `spotnav/get_year_review` | `app_id` (optional) | `get_year_review_success.json`, `get_year_review_viewed.json`, `get_year_review_no_site.json` |
+| `year_review_seen` | `spotnav/year_review_seen` | `app_id`, `year`, `seen_action` (`viewed`, `dismissed`) | `year_review_seen_success.json`, `year_review_seen_invalid.json` |
+
+Richer examples of each document (a villa with sun, a battery and a heat pump) are the WebSocket shapes in
+`tests/fixtures/house/`, `house_now/`, `house_history/`, `house_loads/`, `heat_card/`, `heat_history/`,
+`battery_control/` and `site_view/`.
+
+**Refusals of the reads** are HTTP 400 with `{"ok": false, "error", "action"}` and the command's own stable code:
+`spotnav_unsupported_api_version`, `spotnav_no_site` (the charger is in no site, or the site is not loaded),
+`spotnav_invalid_date` (a date or period that cannot be shown), `spotnav_invalid_kind`, `spotnav_read_failed` (the
+pie's statistics could not be read).
+
+**Detecting it.** `charger.capabilities` in the dashboard: `get_house` (with it `get_house_now`,
+`get_house_history`, `get_house_loads`), `get_heat` (with it `get_heat_history`, `update_heat`), `battery_control`
+and `get_site_settings_view`. A 2.x Home Assistant has none of the keys and answers the actions `Unsupported action`.
+`get_plan` has no key of its own in the dashboard: the home's `get_site.capabilities.get_plan` says it (since 3.0.0b3), and
+`get_site.capabilities.get_plan_history` (since 3.0.0b4; no action has that name) says that `get_plan` takes a `date` or
+`start` to step back;
+an older Home Assistant answers it `Unsupported action` (HTTP 400).
+What a site has to show is in the answers themselves: `get_house_now`'s `has` (`sun`, `battery`, `car`, `heat`),
+`get_site_settings_view`'s `battery.found` (and `battery_control`'s `status.battery_found`), and in `get_heat` a
+`meter`, a `pump`, `zones` or indoor sensors. The capabilities say only that the action is answered: `get_heat` and
+`battery_control` are `true` on a site with no heating or no battery too.
+
+**`get_house_now` is made to be polled.** It reads what the site already holds in memory (the grid power, the
+chargers' draw, the battery's facts, the power sensors' states); the one recorder read behind it, the day's energy
+flow for a site whose sun or heat has no power sensor, is kept until the recorder's next 5-minute row. The answer is
+about 0.3 to 0.4 kB and takes about 0.1 ms to build. An app may ask every 10 s while its Now tab is in view; the
+other reads are heavier (`get_house` and `get_heat` are 8 to 20 kB, a history 3 to 16 kB) and are meant
+for once on opening a tab and then about once a minute.
+
+**`get_heat`** answers the heat card's whole view (`heat/view.py` has the shape): `config` (the settings below),
+`comfort` (the band around the target now), `indoor` (the measured value, the coldest room, each sensor), `outdoor`,
+`zones`, `pump`, `meter`, `today` (the day's heat, hot water and `cost`, with `money`), `status` (what the pump does
+and what SpotNav would do or does), `band` (the day's plan by the hour), `control`, `relay`, `review`, `indoor_day`,
+`notes`, `ahead` (the next 12 hours of the plan), `water_heater` (a plain water heater on a switch, `null` without
+one: its state, windows and whether SpotNav switches it), each zone's `control` (SpotNav setting its thermostat, `null`
+while watched only), `pool`, `spa` and `sauna` (each part's `state`, `reason`, `paused_until` and `failures`: watched
+until its own opt-in is on, then `controlled`, `paused` or `handed_back`; see [Pool, spa and sauna](pool-spa.md)) and
+`shadow` (`false` only while SpotNav's heat control runs). Over the webhook `writable` is `false` and
+`choices` is `null`: they describe the configuration (sensors, zones, control path), which is set in Home Assistant.
+The dial and home or away are everyone's, whatever `writable` says.
+
+**`get_heat_history`** answers one day, month or year of the heating (`heat/history.py` has the shape): `energy`,
+`buckets` (an hour, a day or a month each, with its `parts` and `saving`), `parts`, `saving`, `degree_days`,
+`comfort`, `shadow`, `runs`, `review`, `indoor_day`, `model` and `money`. `period` and `date` as
+`get_house_history`'s. A part's `kind` is `pump`, `hot_water`, `zone`, `other`, or `pool`, `spa` and `sauna`: those
+loads' energy as SpotNav counted it from when they ran and their entered (or a typical) power, kept 14 days.
+
+**`update_heat`** writes the everyday choices of the heat card, judged as `spotnav/update_heat` judges them:
+
+- `target_c`: 16 to 25 in steps of 0.5 (`out_of_range`, `not_a_step`, `invalid_value`).
+- `mode`: `home` or `away`; going away needs `away_until`, an ISO instant with its offset, in the future and at
+  most 90 days ahead (`away_until_required` and the range codes). Home clears it.
+- `away_delta_c` (the setback while away): 1 to 6 in steps of 0.5, 3 by default, `null` returns to 3
+  (`out_of_range`, `not_a_step`, `invalid_value`). Away holds the target less this, never below 16 °C; the warm-up
+  before the return is unchanged. `get_heat` reads it as `config.away_delta_c`.
+- `night` (the cooler night): `{"on", "delta_c", "start", "end"}`, `delta_c` 0.5 to 3 in steps of 0.5, the times
+  `HH:MM`; a key left out keeps its stored value.
+- `zones`: each zone's offset against the house temperature, `[{"entity_id", "offset_c"}]` with `offset_c` -3 to 3
+  in steps of 0.5. The list must name exactly the zones stored (`config.zones`), in their order: which entities
+  are zones is configuration, and a list that adds, drops, swaps or reorders one is
+  `spotnav_not_permitted_over_webhook`. Each stored zone also has `control` (SpotNav sets its thermostat): a zone
+  written without it keeps its own, and one that changes it is `spotnav_not_permitted_over_webhook`. Since 3.0 a
+  zone's offset no longer acts (SpotNav sets a controlled zone from its own setpoint); it is kept.
+- `indoor_offsets`: each indoor sensor's own aim against the house temperature, `[{"entity_id", "offset_c"}]` with
+  `offset_c` -3 to 3 in steps of 0.5. The list is sparse, as `config.indoor_offsets` is: a sensor left out or at 0
+  has no offset, and `null` clears them all. Every `entity_id` must be one of the stored `config.indoor_sensors`;
+  naming any other entity is `spotnav_not_permitted_over_webhook`. Which sensors are read never changes by it.
+- `expected` (optional) names the values last read; a stored value that differs is `spotnav_conflict` and nothing
+  is written.
+
+The answer is the command's envelope with the `action`: `{"api_version": 1, "ok", "error", "field_errors":
+[{"field", "code"}], "config", "action": "update_heat"}`, `config` re-read after the write. HTTP 200 written; 400
+`spotnav_invalid_value` (with `field_errors`; an unknown field is `unknown_field`); 409 `spotnav_conflict`; 403
+`spotnav_not_permitted_over_webhook` for any other heat setting, alone or beside an allowed one:
+`control_enabled` ("Styr värmen"), the control path and its entities, the hot water entity, which sensors are read
+(`indoor_sensors`, `outdoor_sensor`), which entities are zones, and the meter are written in Home Assistant by an administrator.
+
+```json
+{"version": 1, "action": "update_heat", "changes": {"target_c": 21.5}, "expected": {"target_c": 21.0}}
+→ {"api_version": 1, "ok": true, "error": null, "field_errors": [], "config": {"target_c": 21.5, …},
+   "action": "update_heat"}
+```
+
+**`battery_control`** answers `{"api_version": 1, "ok", "error", "status", "action": "battery_control"}`, `status`
+the control's state, its one line, the options, what it needs and its notes (see [home batteries](home-battery.md);
+`tests/fixtures/battery_control/` has a plant under control). `status.needs` is a list of codes; since 3.0.0b6 it
+may carry `hardware_test_first`: the plant's recipe runs only after the site's own hardware test passed once with
+that brand (`spotnav/beta`'s `start_test`), and until then the control only watches (`status.state` `shadow_only`,
+while `status.options` shows the switches as stored). After that first pass a change of firmware, integration version
+or recipe revision is checked by the routine by itself; `hardware_test_again` says that check (or a later hardware
+test) failed on the key now, and the control only watches until a hardware test passes again. `recipe_blocked` says
+this release holds the brand's recipe back on the plant's firmware or the recipe's revision (only watching).
+Since 3.0.0b10 `integration_update:<domain>:<release>` asks for the battery's integration to be updated to that
+release or newer (a known problem, control goes on), and `integration_too_old:<domain>:<release>` says control only
+watches until it is (the release breaks the settings the control writes; reading goes on).
+Since 3.0.0b6 a recipe still being tested (every brand but Sigenergy and Solis; a plant whose control already ran keeps it and
+shows no `tester`) also needs the person's sign-up as a tester
+before its first hardware test (`tester_signup`: the test's `blocked` is `tester_signup` too) and, after the test
+passed, the developer's control code (`control_code`); `status.tester` says where the tester stands (below). `restore_by_hand:<entity_id>=<value>|...` names, in order, what a hand-back could not write back (the person sets it by hand; the line goes once the executor no longer holds them). With `changes` it writes first, and the only key the
+webhook takes is `battery_mode`: `self_consumption`, `balanced` or `max_profit`. HTTP 200 written (the plan is made
+again at once); 400 `spotnav_invalid_value` (another mode, an unknown key, no changes); 403
+`spotnav_not_permitted_over_webhook` for `battery_control_enabled` ("Styr batteriet") and the other
+`battery_control_*` options, alone or beside a mode, with nothing written; 400 `spotnav_no_site`. A refusal has
+`"status": null`. An app shows the switch read-only (`status.options.battery_control_enabled`, `status.state`).
+`status.options.battery_wear_minor_per_kwh` (additive under version 1) is the site's own wear per kWh each way in the
+area's minor unit, or `null` for the currency's default; a client that does not find the key reads it as `null`. It
+is written over the WebSocket only, by an administrator: `spotnav/battery_control` with
+`{"changes": {"battery_wear_minor_per_kwh": 20}}` takes a finite number from 0 to ten times the currency's default
+(`spotnav_invalid_value` otherwise), and `null` goes back to the default. Over the webhook it is
+`spotnav_not_permitted_over_webhook`.
+
+`status.plan_costs` (additive under version 1) names the battery plan's two figures in the site's price area money:
+`{"wear_minor_per_kwh": 15.0, "wear_default_minor_per_kwh": 15.0, "balanced_margin_minor_per_kwh": 100.0,
+"major_unit": "kr", "minor_unit": "öre"}`: the wear counted per kWh each way (the site's own when one is set, else the
+currency's default, which `wear_default_minor_per_kwh` names; that key is additive too), and what a kWh sold must earn
+at least, net, before Balanced sells it. Both are in the minor unit (`minor_unit`; `major_unit` is the unit above it, 100 minor to one major
+where the area's money has that). The whole block is `null` while the site has no price area. A client that does not
+find the key shows no line.
+
+`status.battery_found` (additive under version 1) is `true` where the site's battery facts name a battery (the same
+as `get_site_settings_view`'s `battery.found`). Without one the status is still answered in full (Mode, plan costs,
+the switch off), so a client hides its battery card on `false`, and keeps the place where a battery is added. A Home
+Assistant before the key leaves it out: read it as `true`.
+
+`status.preheat` (additive under version 1) is the battery section's line about a cold battery's own heater, `null`
+when none shows: `{"code": "off" | "disabled", "cell_c": 2.4, "entity_id": "switch.…_ess_preheating_enable",
+"device_id": "…"}`. `off`: SpotNav runs the battery, its cells are below 5 °C and its preheating switch is off;
+`disabled`: the same with the switch disabled in Home Assistant, so it cannot be read. `device_id` (or `null`) is
+the device that holds the switch. A client that does not find the key, or a code it does not know, shows no line.
+
+**`get_site_settings_view`** answers the settings' site block as an administrator reads it, with one difference
+the webhook's dashboard also has: `site.active_control.writable` is `false`. `import_target` (additive under
+version 1) is `{"available", "reason"}`: `available` is `false`, with `reason` `needs_total_grid_power`, on a site
+that cannot measure an import target (a direct site without the meter's total grid power), the same rule as the
+dashboard's `grid_tariff.demand`. A client hides the import target row then, unless a target is set (so it can be
+cleared). A Home Assistant before the key leaves it out: read it as available. `writable` is `true` for what the
+webhook's own writes change (`update_site_settings`, `choose_price_source`, `update_grid_tariff`); the price's
+fees (`price_settings.fees`) are shown but have no webhook write.
+
+#### Pool, spa and sauna over the webhook
+
+The heat card's Pool, Spa and Sauna tabs are household controls, like the dial: any paired phone may press them
+(see [Pool, spa and sauna](pool-spa.md)). Each is `spotnav/pool`, `spotnav/spa` or `spotnav/sauna` with the routing
+key in place of the command's `action`; the answer is the command's envelope with the `action` beside it. The block
+after the press is `get_heat`'s `pool`, `spa` or `sauna`, `null` where the site has none. Nothing here turns a load's
+control on or off: those switches stay with an administrator in Home Assistant.
+
+| Action | Routing key and value | Field |
+| ------ | --------------------- | ----- |
+| `pool` | `"pool_action": "target"` | `target_c`: the wanted water temperature, 18 to 40 in steps of 0.5. |
+| `pool` | `"pool_action": "season"` | `open`: `true` or `false`. Closed, SpotNav writes nothing to the pool and an extra filtering ends. |
+| `pool` | `"pool_action": "extra_filtering"` | `hours`: `2` or `4`, placed in the cheapest or sunniest hours of the next 24 (a second press replaces the first; refused while the season is closed or no circulation is chosen). |
+| `pool` | `"pool_action": "cancel_extra"` | Ends the extra filtering. |
+| `spa` | `"spa_action": "bath_c"` | `value`: the bath temperature (20 to 40), in steps of 0.5. The temperature between baths is an administrator's setting (`spotnav/update_heat`'s `spa.idle_c`), not a webhook action. |
+| `spa` | `"spa_action": "baths"` | `value`: up to four weekly bath times, `[{"weekdays": [1, …, 7], "time": "HH:MM"}]`, the weekdays numbered as a car's `departure_weekdays` (Monday 1 to Sunday 7, each once). `[]` or `null` clears them. |
+| `spa` | `"spa_action": "bath_once"` | `value`: one bath on a date, an ISO instant with its offset in the next 30 days, or `null` to clear it. |
+| `spa` | `"spa_action": "bath_now"` / `"cancel_now"` | Heat at once at any price (still under the fuse) until the bath temperature is reached and held two hours; once per ten minutes. |
+| `spa` | `"spa_action": "take_what_fits"` / `"later_bath"` / `"accept_peak"` | The answers to a bath that will not be ready (`get_heat`'s `spa.not_ready`, `get_plan`'s `not_ready`): heat as far as it can, move the bath to the earliest later hour that fits, or allow the peak (only when the import target or a power level holds it). |
+| `sauna` | `"sauna_action": "target_c"` | `value`: the session temperature, 40 to 110 in whole degrees. |
+| `sauna` | `"sauna_action": "sessions"` / `"session_once"` | As the spa's `baths` and `bath_once`. |
+| `sauna` | `"sauna_action": "session_now"` / `"cancel_now"` | As the spa's `bath_now` and `cancel_now`. |
+| `sauna` | `"sauna_action": "take_what_fits"` / `"later_session"` / `"accept_peak"` | As the spa's, for a session that will not be ready. |
+
+HTTP 200 written (or pressed); 400 `spotnav_invalid_value` (a value out of range, an unknown routing value, an answer
+to a bath or session that is not late); 429 `spotnav_rate_limited` (a second "now" within ten minutes); 409
+`spotnav_not_supported` (the site has no pool, spa or sauna), `spotnav_no_later_bath` (the spa) or
+`spotnav_no_later_session` (the sauna) when no later hour fits; 400
+`spotnav_unsupported_api_version` and `spotnav_no_site` as the reads'. A refusal still carries the block as it stands
+(`null` for `spotnav_not_supported`).
+
+```json
+{"version": 1, "action": "spa", "spa_action": "baths", "value": [{"weekdays": [5, 6], "time": "19:00"}]}
+→ {"api_version": 1, "ok": true, "error": null, "spa": {"baths": [{"weekdays": [5, 6], "time": "19:00"}], …},
+   "action": "spa"}
+```
+
+**`plug_in_saving` on `sessions`.** With `"reads": ["plug_in_saving"]` the webhook's `sessions` answer is the
+WebSocket's whole: every summary (`this_month`, `last_month`, `months`, `days`, `month_summary`, `month_days`) and
+every session has `plug_in_saving`, what SpotNav saved against charging at once on plug-in (major unit; `null` where
+it cannot be known, such as a session from before plug-in times were kept). The keys are absent for a charger in no
+loaded site and for a request that does not read them. Examples: `sessions_plug_in_saving.json`,
+`sessions_success.json`.
 
 ## WebSocket commands
 
@@ -594,21 +1245,37 @@ and `charger_priority.writable` say whether it may change those (an administrato
 | ------- | ------- |
 | `spotnav/list_chargers` | The chargers on this instance (`id`, `name`). |
 | `spotnav/get_dashboard` | The dashboard document for one charger. |
+| `spotnav/get_house` | The [house card's](house-card.md) read-only view of one site (a shadow preview): `{"api_version": 1, "charger_id" or "site_id", "date"}`, `date` (a day, `YYYY-MM-DD`) optional for a past day. `battery.now` `{action, power_kw}` is what the battery does now, for the card's header: `action` the action SpotNav's battery control runs (`grid_charge`, `hold`, `discharge_house`, `export_discharge`, …; `null` when it runs none) and `power_kw` the battery's measured power (+ charging, `null` unread); absent from a backend before it. Each of `hours` has `house_forecast_kw`, the house forecast as the car's planner counts on it (the 75th percentile with the in-day adjustment), and (added 3.0.0b10) `house_median_kw`, the median the battery plan counts on (a past hour the first logged, ahead the latest), with `house_band_low_kw` and `house_band_high_kw`, its learnt error band (10th and 90th percentile of the outcome, from the last two weeks' misses at that hour and day type); `heat_band_low_kw` and `heat_band_high_kw` are the heat forecast's band (around `heat_forecast_kw`). Each `null` without the figure or while its band is learning (a week of scored hours); the card draws the median and the band. Each hour also has `car_kw`, the cars' measured mean power in a completed hour (`null` ahead, in the running hour and where the cars could not be measured), and `car_planned_kw` (added 3.0 beta), the cars' planned charge: the chargers' installed plans' windows, the same as the Plan tab draws, as the mean kW over the hour (each window's power for its share of the hour, every charger added; a quarter-hour window counts a quarter). It is its own field and never part of `car_kw` or the house figure, which is the house without the cars. `null` in a past hour, on a past day and where no plan can be known (no charger, or none loaded); `0` where the chargers are known and plan nothing in the hour. The running hour has no measured `car_kw`, so its `car_planned_kw` is the whole hour's mean of the windows, as the Plan tab's first hour: nothing is counted twice. Over the webhook `get_house` leaves `car_planned_kw` out of every hour unless the request asks for it with `"reads": ["car_planned"]`; the WebSocket always has it. `energy_flow.inverter_kwh` (added 3.0 beta, also in `spotnav/get_house_history`'s flow): on a battery read at the battery (a hybrid's DC side, its Energy dashboard meters the battery's own sensors) the battery's nodes are as its counters say and the house holds the inverter's loss and standby; this is what the inverter used of it over the period (kWh: the way-in loss on the part of a charge the import gave, the way-out loss on the discharge, and the standby where learnt); `null` for a battery read on the AC side or without one. (A beta before it turned the battery to the AC side and said `inverter_loss_kwh`; gone.) |
+| `spotnav/get_house_now` | The [house card's](house-card.md#now) live flows for its Now tab, read-only: `{"api_version": 1, "charger_id" or "site_id"}`. Answers `{api_version, site_id, at, grid_kw, sun_kw, sun_from, battery_kw, soc_pct, car_kw, car_connected, car_soc_pct, heat_kw, heat_from, house_kw, has: {sun, battery, car, heat}, battery_ac_kw, house_from}`: `grid_kw` the net grid power now (+ import), `battery_kw` the battery's as read (+ charging), the line the card draws, `battery_ac_kw` the battery on the AC side (added 3.0 beta; as `battery_kw` for a battery read on the AC side; for one read at the battery, a hybrid's DC side, the reading turned with the learnt or assumed inverter loss), as the review counts it, `car_kw` what the chargers draw, `car_connected` whether a car is plugged in (`null` without chargers), `car_soc_pct` its level where its plan's vehicle reads one, `sun_kw` the Energy dashboard's solar power sensors summed (`sun_from: "power"`) or the last energy-flow period's mean when it ended within 20 minutes (`"recent"`), `heat_kw` likewise from the heat pump's meter, `house_kw` the whole house (the heat included), never below 0: grid + sun − `battery_kw` − cars (`house_from: "balance"`), so grid + sun = house + cars + `battery_kw` and a hybrid's inverter loss and standby are in the house (a beta before it took a plant's own load, `"plant"`); each `null` unread, and `has` the parts the site has. The card polls it every 30 s while the tab is shown. Refusals as `get_house`'s. |
+| `spotnav/get_plan` | The [house card's](house-card.md#plan) Plan tab, read-only: `{"api_version": 1, "charger_id" or "site_id", "date"?, "start"?}`. Since 3.0.0b4 `date` (`YYYY-MM-DD`, the site's local day) or `start` (an ISO instant, its local day) steps back: a day before today is read from the decision history (what was planned at each hour's start, what ran and why), today's hours gone by likewise and the rest from the live answer, with `past: true`; without either the live answer as before, `past: false`. At most 7 days back; `spotnav_invalid_date` for a day that is not one, after today, or older. Every load the site plans on one rolling time axis from the running hour to the end of the prices held (at most 36 h): per hour the price, the house forecast, the sun, the net from the grid and the ceiling that applies (`import_target`, `power_level`, `power_tariff` or `fuse`); per load (`car`, `home_battery`, `heat`, `heat_zone`, `water_heater`) its kW or level per hour, `state` `live` or `would` (only watched), and its runs in words (a step the [shed order](site-and-load-balancing.md#the-shed-order-under-the-ceiling) holds is a run with the reason `ceiling`: the water heater `paused`, the heat `lower`), and a car's `does_not_fit` block (see *Does not fit* above); the window's cost, highest hour and the month's peak. Shape in `site/plan_view.py`. Refusals as `spotnav/get_house`. |
+| `spotnav/get_house_history` | One day, month or year of the house for the card's history and its period tabs: `{"api_version": 1, "charger_id" or "site_id", "period", "date"}`. Each of its `buckets` (an hour, a day or a month) has, besides the energy, the cost and the reviews, `arbitrage`: what the battery earned in it, the card's headline measure (minor unit; each kWh it gave back over what that energy cost to store, as `battery/stored_value.py` keeps it: by the hour 40 days back, by the day 400 days back; `null` without a battery or where nothing is kept), `battery_flow`: what that is made of, `{discharged, worth, cost, charged, charge_cost}` (kWh and minor units; the energy given back, what it was worth, what it cost out of the stock, and the energy charged with its cost; kept as `arbitrage` is, `null` where it is not), and `buy`, `sell`: the mean prices over its priced periods (minor unit per kWh, weighted by minutes; `null` unpriced), and `sun_gave`: the sun's value over its reviewed days, the same nightly reviews' figure as the period's `review.sun_gave` (the sun's energy the house used, at the buying price then, plus what was sold; `null` on a day's hours, where no day of it has the figure, without a battery's reviews or without the sun's production; added within API version 1, absent from an older backend); on a site with the sun and no home battery `sun_gave` comes from SpotNav's own sun valuation instead and a day's hours have it too. The answer's `sun` is that valuation's period sum, `{gave, days, period_days, estimated_days}` (minor unit; over `days` of the period's `period_days` days before today, `estimated_days` of them estimated from the hourly statistics, the rest by the quarter hour from the 5-minute statistics; `null` on a battery site, whose `review.sun_gave` has the figure, without the sun or with no valued day; added within API version 1, absent from an older backend). The full shape is in `site/house_period.py`. |
+| `spotnav/get_house_loads` | What the house's known meters used over one period, for the [house card's](house-card.md#what-the-house-used) pie: `{"api_version": 1, "charger_id" or "site_id", "period", "date", "kind"}`, `period` `day` (the default), `month` or `year`, `date` a day inside it (absent: today), `kind` `house` (the default) or `heat`. Answers `{api_version, site_id, kind, period, date, end, through, house_kwh, meters_kwh, other_kwh, over_kwh, inverter_kwh, unknown_kwh, clamped_kwh, loads: [{statistic_id, name, kwh, source, changed, estimated, clamped_kwh}], moved: [{statistic_id, name, belongs}], belongs: {statistic_id: belongs}, implausible: [{statistic_id, name, hours, left_out}]}`: `house_kwh` is the energy flow's house block (with `kind: "heat"` its heat block) for the period (`null` without the Energy dashboard's grid meter); `loads` the Energy dashboard's individual devices (largest first) less those sorted out by themselves (a charger's sensor or device, the heat pump's meter, a heating zone's sensor or device), any nested in another device and any the household moved (`moved`, with where to: `heat`, `car` or `none`); with `kind: "heat"` the heat pump's meter (`source` `heat_pump`), each heating zone counted (`zone`) and each meter moved to heat (`meter`, `changed` true). Read from the recorder's statistics up to `through`; an hour above what the block used in it (+0.2 kWh) or above the main fuse is not counted and the meter is in `implausible` (`left_out` when no hour was left). `other_kwh` the block less them, never below 0, and `over_kwh` how much they exceed it; `inverter_kwh` (added 3.0 beta) what a hybrid's inverter used of the house (the energy flow's `inverter_kwh`, at most `other_kwh`; `null` where it is not counted and in a heat pie), the pie's own slice, and `unknown_kwh` `other_kwh` less it (`other_kwh` keeps its meaning, so an older client shows the inverter inside Unknown); `belongs` the stored choices (the `expected` of a write). With `kind: "heat"` the pool's, the spa's and the sauna's parts are rows too (`source` the part); a part without its own trusted power sensor is an estimate (on time at its power), which the energy flow lets take only what the house has left after every measured use, quarter by quarter (an hour for a month or a year), so it never swallows the house: `estimated` (added 3.0 beta) is true on such a row (the card names it "(estimated)"), its `clamped_kwh` the estimate the house had no room for (left in the house, 0 when it fit) and the answer's `clamped_kwh` their sum (the card then says once that estimated parts were limited to what was measured); a meter is never estimated, and one over the heat is still `over_kwh`. Read-only; refusals as the house history's, `spotnav_invalid_kind` for another `kind`, and `spotnav_read_failed` when the statistics cannot be read. |
+| `spotnav/get_heat` | The heat card's view of one site: `{"api_version": 1, "charger_id" or "site_id"}`. The shape is in `heat/view.py`; `writable` and `choices` (the entities each setting may be set to) only for an administrator. Refusals as `get_house`'s. Over the webhook: `get_heat` (see [the site over the webhook](#the-site-over-the-webhook)). |
+| `spotnav/update_heat` | Change the site's heat settings with a compare-and-set: `{"api_version": 1, "charger_id" or "site_id", "changes", "expected"}`, keys `target_c`, `mode`, `away_until`, `away_delta_c`, `night`, `indoor_sensors`, `indoor_offsets`, `outdoor_sensor`, `control_path`, `control_entity`, `control_entity_b`, `hot_water_entity`, `zones`, `control_enabled`, `heat_meter_entity`. Answers `{api_version, ok, error, field_errors, config}`; `error` is `spotnav_conflict`, `spotnav_invalid_value` (with `field_errors`) or `spotnav_not_admin` (someone who is no administrator named anything but `target_c`, `mode`, `away_until`). `control_path` may also be `sg_ready_api` (NIBE S series: `control_entity` the mode's number, `control_entity_b` its activation switch). With `"enable_control_entities": true` (an administrator's confirm of the answer's `control.enable_entities`, never over the webhook) the stored control path's disabled entities are enabled and their integration reloaded once before the write; `spotnav_enable_failed` when that could not be done. Over the webhook: `update_heat`, those three keys, `away_delta_c`, `night` and the offsets of the stored zones and indoor sensors only. |
+| `spotnav/heat_boost` | The **Hot water now** button, for anyone who sees the card: `{"api_version": 1, "site_id" \| "charger_id", "action": "start" \| "stop"}`. Answers `{"api_version", "ok", "error", "boost"}`, where `boost` is `get_heat`'s `hot_water.boost` after the press (`null` when the pump has no boost that ends by itself). Refusals: `spotnav_not_supported` (no boost route, or a stop with no way to end it early), `spotnav_busy` (a start is pending), `spotnav_rate_limited` (one start per ten minutes per site), `spotnav_no_headroom` (a phase is already over the main fuse less its margin), `spotnav_write_failed`, `spotnav_not_own` (a stop of a run that is not the household's). Over the webhook the action is `heat_boost` with `boost_action` in place of `action`. |
+| `spotnav/get_heat_history` | One day, month or year of a site's heating: `{"api_version": 1, "charger_id" or "site_id", "period", "date"}`, as `get_house_history`. The shape is in `heat/history.py`. Over the webhook: `get_heat_history`. |
 | `spotnav/get_settings`, `spotnav/update_settings` | Read and replace the settings record. |
 | `spotnav/manual_action` | `start`, `stop` (with an optional pause `choice`) or `resume`; any signed-in user. |
 | `spotnav/plan_preview` | What a Save would plan, with nothing saved (see [Plan preview](#plan-preview)). |
 | `spotnav/get_market_options` | Price areas from the area list bundled with SpotNav and their suggested fiscal values. |
 | `spotnav/find_region` | A Great Britain postcode to its price region (`GB-A` … `GB-P`): `{"postcode": "SW1A 1AA"}` answers `region` (one), `regions` (the listed ones) and `reason` (`null`, `invalid_postcode`, `not_found`, `unavailable`). Home Assistant asks Octopus Energy's public lookup directly; the postcode never reaches the relay and is neither stored nor logged. |
-| `spotnav/get_entity_config`, `spotnav/update_entity_config` | The entities a charger and its site use. |
+| `spotnav/get_entity_config`, `spotnav/update_entity_config` | The entities a charger and its site use. With `site_id` in place of `charger_id` (a site with or without chargers), the site's alone: only the scope `site`, `charger_id` and `control` `null`, `vehicles` empty; an unknown id is `spotnav_unknown_site`, an unloaded site `spotnav_no_site`. |
+| `spotnav/list_sites` | The loaded sites: `{"api_version": 1, "sites": [{"site_id", "name", "charger_ids"}]}`, by name. |
+| `spotnav/get_site_settings_view` | The settings popover's site block, by `site_id` or a `charger_id` in the site: `{"api_version": 1, "site_id", "name", "charger_ids", "writable", "price": {"entry_id", "title", "area_id", "area_name"} or null, "battery": {"found"}, "import_target": {"available", "reason"}, "setup": {"items": [...]}, "price_settings", "site", "priority", "export_curtail"}` (`priority` and `export_curtail`: see "The priority list" and "No export at negative prices" above). `import_target.available` is `false` (`reason` `needs_total_grid_power`) where the site cannot measure an import target. `price_settings` (`null` exactly where `price` is) is the popover's price section: `market` (the area's facts), `fiscal`, `fees` (the price's stored row, `{area_id, vat, tax, transfer}`), `provider`, `price_source` and `grid_tariff` as the dashboard states them, read for the site. `site` is the site's own `site` block (solar priority, forecast sources, load balancing), `null` while the site is not running. `setup` has the site's own Get started rows in the dashboard's shape: `charger` (no charger; dismissible), `price` (no electricity price applies), `grid_power_sign`, `grid_current_sign`, `solar_forecast`, `demand_grid_power`, `battery` (a battery found, control off; dismissible), `heat` (a heat pump found, no heat settings; dismissible). Refusals `spotnav_unknown_site`, `spotnav_no_site` and the charger lookup's. |
+| `spotnav/battery_control` | The site's battery control status, after writing `changes` when given (see [home batteries](home-battery.md)); by `site_id`, or by `charger_id` for that charger's site. `"clear_outside_control": true` (administrators only, not over the webhook) ends an outside-control verdict found by the battery's own settings or behaviour (or, since 3.0.0b6, `foreign_command`: a command SpotNav did not write seen standing on a recipe that holds its whole command in one place, Solis's RC force; the need reads `outside_control:foreign_command`), logged as cleared by a person; one from an integration or a planner, or none, is `spotnav_not_clearable`. `"enable_control_entities": true` enables the brand's disabled control entities (the status's `enable_entities`) and `"enable_fact_entities": true` only the disabled entities holding a fact the plan needs, its size or floor (the status's `enable_facts`: `{integration, entities: [{entity_id, name}], needs: ["size" \| "floor"]}` or `null`); both reload that integration once, administrators only, never over the webhook; `spotnav_enable_failed` when the reload failed. A battery brand still being tested (`hardware_test_first` in its recipe, not yet field tested: FoxESS, EcoFlow, Marstek, Solis; since 3.0.0b6) carries `status.tester`: `{stage: "none" \| "asked" \| "tested" \| "control_code", brand, sent_at, result_sent_at, test_passed, code_entered_at}` (`null` for every other brand; a client that does not find the key reads it as `null`). `"tester_signup": {"email", "note"?}` (administrators only, never over the webhook) sends the `battery_tester` report with the address (required) and note, turns beta on with the address and unlocks the hardware test; refusals `spotnav_tester_not_needed`, `spotnav_report_invalid_email`, `spotnav_report_invalid_message` or the report's own codes (`spotnav_report_rate_limited`, `spotnav_report_network`, …; nothing is unlocked then). `"enter_code": {"code"}` (administrators only, never over the webhook) takes the developer's control code (`battery/codes.py`: Ed25519-signed, bound to the installation and brand, checked offline); refusals `spotnav_code_invalid`, `spotnav_code_other_install`, `spotnav_code_other_brand`, `spotnav_code_blocked` (this release holds the recipe back; a sign-up is refused with it too), `spotnav_code_not_needed`, `spotnav_code_test_first` (no hardware test passed on the plant with the brand yet); a refusal carries the status beside it. Both actions in one request is `spotnav_invalid_value`; a wrong shape is the command's `invalid_format`. A person is a tester only while beta mode is on: unticking it ends the sign-up (`stage` back to `none`) and nothing more is sent. `"set_import_limit": true` (administrators only, never over the webhook; since 3.0.0b4) is the tap on the per-phase import-limit line: SpotNav lowers the plant's own grid import limit to `grid_charge_cap.import_limit.per_phase.set_kw` when it reads more than guards the fuse (never raised, never written over a limit that reads nothing, nothing written to the plant while battery control is off or only watches), reads it back for up to 15 s and only then turns `battery_control_import_limit_acts` on; a limit that already guards only gets that option turned on. A refusal is `spotnav_import_limit_not_set` with the status beside it (the reason in the log). `changes` is validated before any of these runs. The status's `grid_charge_cap.import_limit.per_phase` carries `set_kw` (since 3.0.0b4): what that tap writes, `null` when the limit already guards, reads nothing or the per-phase hold is no way on the site; a client that does not find the key reads it as `null`. |
 | `spotnav/choose_vehicle_soc` | Choose (or clear) a vehicle's state-of-charge sensor. |
 | `spotnav/update_vehicle` | A vehicle's battery capacity, consumption, onboard charger, target, minimum charge level and wake for a reading. |
 | `spotnav/write_charge_limit` | Write a car's own charge limit (`vehicle_id`, `percent`), the webhook's `set_charge_limit` over the WebSocket: same entity, range checks and one write a minute per car. Answers `{"api_version": 1, "ok", "error", "retry_after_s"}`; refusals `spotnav_invalid_value` (not a car with a writable limit, or a percent it cannot take), `spotnav_too_soon` (with `retry_after_s`), `spotnav_charge_limit_failed` (the car's integration failed the write). |
 | `spotnav/fix_own_mode` | Set one of the charger's own settings back (administrators only), the card's button on the status lines `charger_own_mode` (`entity`, `label`, `state`, `value`: one of the charger's own modes is on and works against SpotNav; `value` is the one value that ends it, `null` where there is no single safe one; `entity_name`, `state_name`, `value_name`: Home Assistant's name of the entity and the display names of `state` and `value` in its configured language, for a client without its frontend, the id or the raw value where it names none, `value_name` `null` with `value`) and `charger_disabled` (`entity`: its own enable switch, turned on; `entity_name` its name, `null` with `entity`). `{"api_version": 1, "charger_id", "entity_id", "value"}` is written only when, read again, that entity is still a conflict of this charger (an entity of its own device and integration that its profile names) and `value` is that conflict's fix: `select.select_option`, `switch.turn_off` or, for the enable switch, `switch.turn_on`. Answers `{"api_version": 1, "ok", "error"}`; refusals `spotnav_no_conflict` (any other entity or value, or a conflict that has ended) and `spotnav_own_mode_failed` (the charger's integration refused the write). Each write is logged at INFO. The webhook leaves `charger_own_mode` out unless the request asks for it (`"reads": ["own_mode_status"]`), and the block's tone is then its strongest line left. |
-| `spotnav/update_site_settings` | Car or home battery first (`solar_priority`), forecast sources, the import target, active load balancing. |
-| `spotnav/update_grid_tariff` | The grid tariff of the charger's electricity price (administrators only): `{"charger_id", "expected_write_revision", "grid_tariff"}` as the webhook's `update_grid_tariff` (see **Grid tariff** under [Charger webhook](#charger-webhook)). Answers `{"ok": true, "grid_tariff": {...}}` with the block re-read, or the error codes `invalid_fiscal`, `invalid_number`, `revision_conflict`, `spotnav_no_price_entry`, `spotnav_not_admin` and the charger lookup's. |
+| `spotnav/update_site_settings` | The site's priority list (`priority`, below), car or home battery first (`solar_priority`, derived from the list and kept for older apps), forecast sources, the import target, active load balancing, where meters of the house pie belong (`meter_belongs`, below). With `site_id` in place of `charger_id` (a site with or without chargers), the site itself; the answer's `site` block is then the site's own. |
+| `spotnav/get_market_options`, `spotnav/choose_price_source` | The area list with the stored area, and the electricity price a charger uses. With `site_id` in place of `charger_id` (or `entry_id`): the area of the price the site reads, and pointing the site at a price (its chargers follow). |
+| `spotnav/update_price` | The area and fees of the electricity price a site reads (administrators only): `{"site_id", "expected_write_revision", "price": {"area_id", "vat", "tax", "transfer"}}`, the row as the settings body states it, compare-and-set on the price's write counter (`grid_tariff.write_revision`). Answers `{"ok": true}`, or the codes `revision_conflict`, `invalid_area`, `invalid_fiscal`, `invalid_number`, `missing_field`, `unknown_field`, `spotnav_no_price_entry`, `spotnav_unknown_site`, `spotnav_not_admin`. The charger card writes these through the charger's settings; the app has no twin. |
+| `spotnav/update_grid_tariff` | The grid tariff of the charger's electricity price (administrators only): `{"charger_id", "expected_write_revision", "grid_tariff"}` as the webhook's `update_grid_tariff` (see **Grid tariff** under [Charger webhook](#charger-webhook)). Answers `{"ok": true, "grid_tariff": {...}}` with the block re-read, or the error codes `invalid_fiscal`, `invalid_number`, `revision_conflict`, `spotnav_no_price_entry`, `spotnav_not_admin` and the charger lookup's. With `site_id` in place of `charger_id`, the price the site reads (a site without chargers too), answered with the site's block. |
 | `spotnav/get_debug_bundle` | The redacted installation-wide debug bundle (administrators only). |
-| `spotnav/send_debug_info` | Send that same bundle to SpotNav's developer (administrators only; a non-administrator gets Home Assistant's `unauthorized`): `{"api_version": 1, "message", "email"?, "client"?}`, `message` required (at most 4000 characters), `email` optional (at most 254), `client` the card's own block (its known keys only). Sent only when this command is called, gzip-compressed, to `https://spotnav.sensnology.se/v1/support/report`, with the installation as a salted SHA-256 of Home Assistant's instance id, never the id. Answers `{"api_version": 1, "ok", "error", "ref", "retry_after_s"}`: `ref` the reference to quote (`SN-XXXX`); refusals `spotnav_report_invalid_message`, `spotnav_report_invalid_email`, `spotnav_report_rate_limited` (with `retry_after_s`), `spotnav_report_too_large`, `spotnav_report_rejected`, `spotnav_report_network`, `spotnav_report_server`. |
+| `spotnav/send_debug_info` | Send that same bundle to SpotNav's developer (administrators only; a non-administrator gets Home Assistant's `unauthorized`): `{"api_version": 1, "message", "email"?, "client"?}`, `message` required (at most 4000 characters), `email` optional (at most 254), `client` the card's own block (its known keys only). A given `email` is kept as the installation's one address (the same as `spotnav/beta`'s), so the next report and the beta box have it filled in; a blank one sends without an address and keeps the saved one. Sent only when this command is called, gzip-compressed, to `https://spotnav.sensnology.se/v1/support/report`, with the installation as a salted SHA-256 of Home Assistant's instance id, never the id. Answers `{"api_version": 1, "ok", "error", "ref", "retry_after_s"}`: `ref` the reference to quote (`SN-XXXX`); refusals `spotnav_report_invalid_message`, `spotnav_report_invalid_email`, `spotnav_report_rate_limited` (with `retry_after_s`), `spotnav_report_too_large`, `spotnav_report_rejected`, `spotnav_report_network`, `spotnav_report_server`. |
+| `spotnav/beta` | The beta tester mode and the site's hardware test (administrators only; otherwise `ok` false, `error` `spotnav_not_admin`): `{"api_version": 1, "site_id"? \| "charger_id"?, "action"?, "changes"?}`. `action`: `get` (default), `set` with `changes: {on?: bool, email?: str \| null}` (ticking starts a 14-day period of nightly `beta_daily` reports; an address that is none is `spotnav_report_invalid_email`), `start_test` (refused with `spotnav_test_blocked`, the reason in `test.blocked`: `running`, `nothing_to_test` (no battery or heat control to test; before the day's slot), `once_a_day` with `next_at`, `not_ready` (a part is there but none can run now: starting, busy or waiting for an acknowledgement), `battery_run_elsewhere` (none can run and the battery's part is refused because something else runs the battery: an outside system, its own optimiser or a force left standing, to be paused first; since 3.0.0b6), `waiting` (one pressed earlier waits; since 3.0.0b6)). A test with a battery part that cannot run at once is not refused: it answers `test.state` `waiting` (since 3.0.0b6) and runs by itself at the first moment that suits its battery steps (the house using more than the sun gives, the battery between 30 and 80 %, no car charging, room under the fuse), within three days; `next_at` is then when that is likely (`null`: soon), `waiting_for` (only while waiting; since 3.0.0b7) is `charge_no_room` while the one thing it waits for is the house using less power, so that all of the test's grid charge fits under the fuse once the battery stops covering the house (else `null`; a wait that ends on it records that as the skipped step's reason), and `result` the previous run's, `partial` when it runs again by itself because a step could not be judged. The other actions: `stop_test` (also ends a waiting test), `send_test` (the last finished test as a `beta_test` report; the `spotnav_report_*` codes and `spotnav_no_test`). Answers `{"api_version": 1, "ok", "error", "beta": {on, started_at, ends_at, ended, email}, "test": {state (`idle`, `waiting`, `running`, `done`), blocked, next_at, started_at, finished_at, result (`passed`, `partial` with a part skipped, `skipped` with none run, `failed`, `incomplete` when nothing failed but the battery's part did not show every step its recipe waits for before control may start; a partial, skipped or incomplete test leaves the day's slot), steps: [{part, step, status, reason}], missing: [{step, reason}] (for `incomplete`: the battery steps still to be shown and why each was not, else empty), sent_ref} \| null, "ref", "retry_after_s"}` (`test` null without a site). A battery step is `hold`, `charge`, `discharge`, `hand_back` or, right after the hold where the plant's own dead-man is timed (EcoFlow, Solis; since 3.0.0b6), `deadman`; a client shows a step it does not know by its code. Not over the charger webhook. |
 | `spotnav/get_blueprints` | How many automations use each of SpotNav's [blueprints](automations.md) (administrators only): `{"api_version": 1, "ok": true, "error": null, "blueprints": [{"file", "path", "automations"}]}`, one row per blueprint, `path` being `spotnav/<file>` as an automation refers to it. A non-administrator gets `spotnav_not_admin` and no rows. Not a dashboard field, so the app is never handed a key it does not know. |
+| `spotnav/get_strings` | The card's words in one language, for any signed-in user: `{"api_version": 1, "language", "known_hash"?}` answers `{"api_version", "language", "hash", "unchanged", "strings"}` (see [the home's webhook](#the-homes-webhook), `get_strings`). |
 | `spotnav/get_card_info` | Which card the integration serves, for any signed-in user: `{"api_version": 1, "ok": true, "error": null, "spotnav_version", "card_bundle_hash"}`. The card compares the hash with the one in the URL it was loaded from. Not a dashboard field, so an older card is never handed a key it does not know. |
 | `spotnav/identify_vehicle`, `spotnav/choose_vehicle_identification` | Answer "which car is plugged in?", and choose a car's plug or location source (see [vehicle identification](#vehicle-identification)). |
 | `spotnav/update_guest` | The guest amount, administrators only (see [the guest car](#the-guest-car)). |
@@ -619,7 +1286,9 @@ and `charger_priority.writable` say whether it may change those (an administrato
 Rules that hold across them:
 
 - **Full replacement, not patches.** Settings are replaced in full and name the `revision` they
-  edited (`expected_revision`); a stale write returns `revision_conflict` with the current record.
+  edited (`expected_revision`); a stale write returns `revision_conflict` with the current record. A charger's
+  `revision` also moves when the phones that hear it change (its `notifications` as an older client reads them), so
+  an older client's body read before such a change is a conflict rather than an echo that undoes it.
   Other writes carry `expected` values and answer `conflict` with the current state.
 - **Stable codes, no prose.** Refusals are codes (`spotnav_unknown_charger`,
   `spotnav_charger_unloaded`, `spotnav_invalid_value` with per-field `field_errors`, and so on);
@@ -845,6 +1514,15 @@ end may keep its charge control on), the plan's lines and `waiting_for_vehicle_u
 The webhook says `waiting_for_vehicle_update` (no params) in its place unless the request asks for it
 (`"reads": ["car_ended_waiting"]`).
 
+**The car stopped the plan's charge by itself, with no level to show room.** When the car drew in the plan's charge
+and then stopped by itself (or the charger says it finished) with no level read to show it has room (no level
+sensor, an older reading, or a plan with no target), no window starts it again before the next local midnight, a
+level read that shows room (also one read in an open window, which starts it), a plan for another need or departure,
+a new plug-in, or a person's Start. The status headline is `car_ended_done` (tone `normal`; `until`, the instant the
+windows charge it again at the latest) while the car draws nothing; clients say that Start charges it now. The
+webhook says `waiting_for_vehicle_update` (no params) in its place unless the request asks for it
+(`"reads": ["car_ended_done"]`).
+
 **Best effort before a departure.** When the need cannot be met by the departure, the plan is every
 whole quarter-hour from the first usable one up to the departure (one run, automatic or whatever number `max_periods` says,
 so the period limit never costs energy), installed and charged like any other: `planning` stays
@@ -861,8 +1539,20 @@ to; a fact line after `charging_to_vehicle_limit` under a solar or hybrid headli
 stays, and the execution state is `active`. A charge the car ended this way is notified as *Charging
 complete: the car is full*; one that reached the hour ends as the window's end would have.
 
+**Charging after a missed departure.** When the departure passes with the plan's need not met, the car plugged in
+and Auto not paused, the plan charges on at once (`execution/catch_up.py`): one period from the departure to at most
+three hours after it, installed as any plan (`planning.departure_at` is then that end). Meanwhile the status headline
+is `charging_after_departure` (`target` and `level`, percent, for a target; `kwh` delivered toward the missed need
+and `requested_kwh` for an amount, the others null; `until`, the latest instant it may run to), in place of
+`charging_now` and, under hybrid, of the hybrid line. One that reaches its end still short adds the fact line
+`not_reached_after_departure` (`target`, `level`, `kwh`, `requested_kwh`, as above) until the car is unplugged, the
+need reads met or another departure passes; there is no notification. The webhook gives an app `charging_now`
+(`until`) in place of the headline and leaves the fact line out unless the request asks for them
+(`"reads": ["charging_after_departure"]`). An older client that does not know the codes refuses the document.
+
 The additive `charger_priority` block is this charger's place in its site's order, which capacity
-allocation and solar surplus both follow: `null` for a charger on no site, else `{"value": "first" |
+allocation and solar surplus both follow (since 3.0 derived from the site's priority list, for older apps; see
+**Charger priority** above): `null` for a charger on no site, else `{"value": "first" |
 "normal" | "last", "choices": ["first", "normal", "last"], "writable": bool}`. `writable` is true over
 the webhook (`update_charger_priority`) and for an administrator's socket (`spotnav/update_entity_config`),
 false for a reader. An older backend has no block; a client then shows no priority.

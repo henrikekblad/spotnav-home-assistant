@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import secrets
 from typing import Any
 
 import voluptuous as vol
@@ -23,6 +22,7 @@ from homeassistant.util import slugify
 
 from ..api.entity_fields import duplicate_placeholders, validate_charger_entities
 from ..api.pairing import PairingRegister
+from ..entry_migration import new_webhook_id
 from ..const import (
     CONF_ACTIVE_CONTROL_ENABLED,
     CONF_CHARGE_CONTROL,
@@ -56,10 +56,12 @@ from ..const import (
     CONF_SITE_CURRENT_SOURCE,
     CONF_WEBHOOK_ID,
     CONF_YIELD_STEPPING_ENABLED,
+    CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
     CURRENT_CONTROL_EASEE,
     CURRENT_CONTROL_NUMBER,
+    CURRENT_CONTROL_POWER,
     DEFAULT_MAX_AGE_S,
     DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
     DEFAULT_YIELD_STEPPING_ENABLED,
@@ -75,6 +77,7 @@ from ..const import (
 )
 from ..execution.charger_profiles import (
     detectable_platforms,
+    device_profile,
     PATH_EASEE,
     profile_for,
     ROLE_CHARGER,
@@ -83,6 +86,8 @@ from ..execution.charger_profiles import (
 from ..repairs import async_sync_resolution_repairs
 from ..runtime import domain_data
 from ..planning.first_run import charger_phases_from_entry
+from ..planning.phases import dc_charger
+from ..core.electric import site_phase_count, stored_safety_margin_a
 from ..planning.grid_voltage import default_voltage_between_phases_v, stored_voltage_between_phases_v
 from ..site.measurement_source import grid_power_source_to_dict, source_to_dict
 from ..site.site_join import queue_site_join
@@ -91,6 +96,7 @@ from ..site.site_detection import (
     BatteryCandidate,
     detect_site_from_hass,
     enable_disabled_entities,
+    is_single_phase_candidate,
     MeterCandidate,
 )
 from ..site.site_membership import site_membership_errors
@@ -119,7 +125,7 @@ from ..vehicles.vehicle_discovery import discover_ambiguous_vehicles
 from ..execution.chargers.ocpp import assigned_amps_for_connector, read_assigned_current_value
 from ..execution.charger_entities import control_path_for_entity, own_mode_conflicts
 from .charger_wiring import ChargerWiringSteps
-from .charger_detection import detect_charger, DetectedCharger, identifier_domains
+from .charger_detection import detect_charger, DetectedCharger, identifier_domains, is_charger_device
 from .labels import current_control_selector, MANUAL_ATTRIBUTES_CHOICE, SKIP_CHOICE
 from .measured_source import (
     async_charger_measured_candidates,
@@ -137,6 +143,7 @@ from .site_form import (
     default_site_name,
     detected_defaults,
     parse_site_details,
+    pending_single_phase,
     parse_site_flags,
     PendingSiteDetails,
     resolve_site_current_choice,
@@ -171,6 +178,7 @@ class SpotNavChargingConfigFlow(
     """Configure SpotNav charging control."""
 
     VERSION = CONFIG_ENTRY_VERSION
+    MINOR_VERSION = CONFIG_ENTRY_MINOR_VERSION
 
     def __init__(self) -> None:
         self._mode = MODE_OCPP
@@ -264,6 +272,21 @@ class SpotNavChargingConfigFlow(
             return self.async_abort(reason="pairing_request_expired")
         return self.async_abort(reason="pairing_approved")
 
+    async def async_step_make_home(self, home: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A home made from the card's "Make a home of this" (`api/make_home.py`), after the person confirmed it there
+        and gave the main fuse: created as it was prepared. Only that command starts this step (its source is not one
+        Home Assistant's own frontend can start); it shows nothing."""
+        prepared = isinstance(home, dict) and isinstance(home.get("data"), dict)
+        if not prepared or any(
+            entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE for entry in self._async_current_entries()
+        ):
+            return self.async_abort(reason="already_configured")
+        title = str(home.get("title") or default_site_name(self.hass))
+        # Identified as the site flow identifies a site: by the name it was created under.
+        await self.async_set_unique_id(f"site:{slugify(title)}")
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=title, data=home["data"])
+
     async def async_step_pair_deny(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -278,8 +301,8 @@ class SpotNavChargingConfigFlow(
         return self.async_abort(reason="pairing_denied")
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Choose what to add: a charger, a site capacity/load-balancing group, an electricity price for
-        other automations, or a resolution for a vehicle detection could not decide about.
+        """Choose what to add: the home (a site: the house, battery, heat and load balancing), a charger, an
+        electricity price for other automations, or a resolution for a vehicle detection could not decide about.
         """
         # A first charger's flow can run before the integration's setup has read SpotNav's texts.
         await async_load_texts(self.hass)
@@ -296,12 +319,14 @@ class SpotNavChargingConfigFlow(
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_ENTRY_TYPE, default=ENTRY_TYPE_CHARGER
+                        CONF_ENTRY_TYPE, default=ENTRY_TYPE_SITE
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
+                            # The home first (SpotNav 3.0): the house, battery, heat and load balancing, with or
+                            # without a charger.
                             options=[
-                                ENTRY_TYPE_CHARGER,
                                 ENTRY_TYPE_SITE,
+                                ENTRY_TYPE_CHARGER,
                                 ENTRY_TYPE_PRICE,
                                 # Only offered when detection has something it refuses to guess.
                                 *(
@@ -605,6 +630,7 @@ class SpotNavChargingConfigFlow(
             async with asyncio.timeout(PROBE_TIMEOUT_S):
                 value = await read_assigned_current_value(self.hass, target.devid)
         except Exception:  # timeouts included
+            _LOGGER.debug("probe_assigned_current: ignored failure", exc_info=True)
             return PROBE_UNREACHABLE
         if (
             isinstance(value, str)
@@ -779,6 +805,7 @@ class SpotNavChargingConfigFlow(
             for kind, applies in (
                 (CURRENT_CONTROL_NUMBER, profile is not None and bool(profile.current_keys)),
                 (CURRENT_CONTROL_EASEE, profile is not None and profile.easee_current),
+                (CURRENT_CONTROL_POWER, profile is not None and profile.power_controlled),
             )
             if applies
         )
@@ -832,7 +859,7 @@ class SpotNavChargingConfigFlow(
         if path is None:
             errors[CONF_CHARGE_CONTROL] = "control_path_unknown"
         control = user_input.get(CONF_CURRENT_CONTROL) or ""
-        if control == CURRENT_CONTROL_NUMBER and not user_input.get(CONF_CURRENT_LIMIT):
+        if control in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER) and not user_input.get(CONF_CURRENT_LIMIT):
             errors[CONF_CURRENT_CONTROL] = "current_limit_required"
         if control == CURRENT_CONTROL_EASEE and (path is None or path.get("kind") != "easee"):
             errors[CONF_CURRENT_CONTROL] = "current_control_unsupported"
@@ -878,7 +905,7 @@ class SpotNavChargingConfigFlow(
                 else None
             ),
             CONF_CHARGER_CURRENT_ENTITIES: list(detected.current_entities),
-            CONF_WEBHOOK_ID: secrets.token_urlsafe(32),
+            CONF_WEBHOOK_ID: new_webhook_id(),
         }
         if chose_none:
             data[CONF_ENERGY_REGISTER_NONE] = True
@@ -953,7 +980,7 @@ class SpotNavChargingConfigFlow(
             CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT, ""),
             CONF_CURRENT_CONTROL: user_input.get(CONF_CURRENT_CONTROL) or "",
             CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
-            CONF_WEBHOOK_ID: secrets.token_urlsafe(32),
+            CONF_WEBHOOK_ID: new_webhook_id(),
         }
         if user_input.get(CONF_POWER_ENTITY):
             data[CONF_POWER_ENTITY] = user_input[CONF_POWER_ENTITY]
@@ -978,6 +1005,10 @@ class SpotNavChargingConfigFlow(
         """Ask what the charger's entities cannot say (its phases, and in Norway the voltage between
         phases), then create the entry, after offering to add it to the installation's one site.
         """
+        profile = profile_for(data.get(CONF_CHARGER_PLATFORM))
+        if profile is not None and profile.power_controlled and charger_phases_from_entry(data) is None:
+            # A DC charger is driven only on three phases (`execution/chargers/sigenergy.py`): never asked.
+            data = {**data, CONF_CHARGER_PHASES: 3}
         self._installation_charger = (title, data)
         if any(self._installation_questions(data)):
             return await self.async_step_charger_installation()
@@ -1056,9 +1087,16 @@ class SpotNavChargingConfigFlow(
             self.hass,
             charger_device_id=entity.device_id if entity is not None else None,
             voltage_between_phases_v=stored_voltage_between_phases_v(site.data),
+            charge_control=data[CONF_CHARGE_CONTROL],
         )
         wiring: dict[str, Any] | None = None
-        if len(candidates) == 1:
+        single_phase_site = site_phase_count(site.data) == 1
+        profile = profile_for(data.get(CONF_CHARGER_PLATFORM))
+        # A DC charger is driven only on three phases, which a single-phase site does not have: never added.
+        dc_on_single_phase = single_phase_site and profile is not None and profile.power_controlled
+        if len(candidates) == 1 and not dc_on_single_phase:
+            # Stored as three phases also on a single-phase site, where every charger is run on L1 whatever is
+            # stored (`site_form.parse_charger_wiring`).
             wiring = {
                 "phases": 3,
                 "phase": None,
@@ -1074,7 +1112,10 @@ class SpotNavChargingConfigFlow(
             description_placeholders={
                 "site": site.title,
                 "summary": site_join_summary(
-                    self.hass, candidates[0] if wiring is not None else None
+                    self.hass,
+                    candidates[0] if wiring is not None else None,
+                    single_phase_site=single_phase_site,
+                    dc_charger=dc_on_single_phase,
                 ),
             },
         )
@@ -1190,13 +1231,17 @@ class SpotNavChargingConfigFlow(
             return None
         chargers = []
         charger_inputs: dict[str, dict[str, Any]] = {}
+        single_phase_site = is_single_phase_candidate(chosen)
         for charger_entry_id in charger_entry_ids:
             found = charger_candidates.get(charger_entry_id) or []
             entry = self.hass.config_entries.async_get_entry(charger_entry_id)
             if len(found) != 1 or entry is None:
                 return None
+            if single_phase_site and dc_charger(self.hass, charger_entry_id):
+                # Nothing to confirm: the charger's wiring step says why it cannot be on this site.
+                return None
             wiring_defaults = charger_wiring_schema(
-                self.hass, charger_entry_id, candidates=found
+                self.hass, charger_entry_id, candidates=found, single_phase_site=single_phase_site
             )({})
             charger_inputs[charger_entry_id] = {
                 **wiring_defaults,
@@ -1359,6 +1404,10 @@ class SpotNavChargingConfigFlow(
             description_placeholders={"charger_hint": self._charger_hint()},
         )
 
+    def _pending_single_phase(self) -> bool:
+        pending = self._pending_site
+        return pending is not None and pending_single_phase(pending, self._site_current_source)
+
     async def _finish_pending_site(self) -> ConfigFlowResult:
         """Save the site whose `site_details` submission started this run of manual entries (the create
         flow's half). `async` so both flows' step bodies read identically.
@@ -1393,6 +1442,7 @@ class SpotNavChargingConfigFlow(
             charger_candidates=pending.charger_candidates,
             manual_sources=manual_sources,
             charger_inputs=pending.charger_inputs,
+            single_phase_site=pending_single_phase(pending, self._site_current_source),
         )
         data = {
             CONF_ENTRY_TYPE: ENTRY_TYPE_SITE,
@@ -1401,7 +1451,7 @@ class SpotNavChargingConfigFlow(
             # (see `CONF_ACTIVE_CONTROL_ENABLED` in const.py).
             CONF_ACTIVE_CONTROL_ENABLED: False,
             CONF_MAIN_FUSE_A: self._site_basic[CONF_MAIN_FUSE_A],
-            CONF_SAFETY_MARGIN_A: self._site_basic.get(CONF_SAFETY_MARGIN_A, 0.0),
+            CONF_SAFETY_MARGIN_A: stored_safety_margin_a(self._site_basic),
             CONF_VOLTAGE_BETWEEN_PHASES_V: voltage_between_phases_from_form(self._site_basic),
             CONF_MEASUREMENT_MODE: pending.mode,
             CONF_CHARGER_ENTRY_IDS: pending.charger_entry_ids,
@@ -1409,6 +1459,8 @@ class SpotNavChargingConfigFlow(
             CONF_DIRECT_ENTITIES: direct_entities,
             CONF_DERIVED_ENTITIES: derived_entities,
             CONF_SITE_CURRENT_SOURCE: self._site_current_source,
+            # The site webhook's secret (`api/site_entry_webhook.py`), as a charger's.
+            CONF_WEBHOOK_ID: new_webhook_id(),
             **parse_site_flags(pending.details, pending.mode),
             CONF_MAX_AGE_S: DEFAULT_MAX_AGE_S,
             # Yield-verified stepping: off by default and set from the options flow.
@@ -1457,6 +1509,12 @@ class SpotNavChargingConfigFlow(
                 entities, device.id
             ):
                 continue
+            else:
+                device_entries = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
+                profile = device_profile(domains.get(device.config_entry_id), device_entries)
+                if profile is not None and not is_charger_device(profile, device_entries):
+                    # A Sigenergy plant, inverter or battery: the platform's other devices are not chargers.
+                    continue
             label = device.name_by_user or device.name or device.id
             area = areas.async_get_area(device.area_id) if device.area_id else None
             if area is not None:

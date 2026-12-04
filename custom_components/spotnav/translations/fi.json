@@ -9,7 +9,7 @@
           "pair_deny": "Hylkää"
         },
         "title": "Puhelin haluaa muodostaa yhteyden",
-        "description": "Laite, joka kutsuu itseään nimellä **{device}**, pyytää yhteyttä ja näyttää koodin **{code}**. Hyväksy vain, jos sama koodi näkyy sen näytöllä. Hyväksyminen luovuttaa tämän Home Assistantin laturit; koodi on vain vertailua varten."
+        "description": "Laite, joka kutsuu itseään nimellä **{device}**, pyytää yhteyttä ja näyttää koodin **{code}**. Hyväksy vain, jos sama koodi näkyy sen näytöllä. Hyväksyminen luovuttaa tämän Home Assistantin laturit ja kodit; koodi on vain vertailua varten."
       },
       "pair_approve": {
         "title": "Hyväksy"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "Mitä haluat lisätä?",
-        "description": "Laturi liittää yhden fyysisen latauspisteen SpotNaviin. Kohde on valinnainen: se hallitsee kaikkien saman sähköliittymän laturien kuormaa pääsulakkeen alapuolella. Sähkön hinta antaa muille automaatioille SpotNavin hinnat maksuineen.",
+        "description": "Kotisi: talon mittari, kotiakku, lämmitys ja kuormanhallinta pääsulakkeen alapuolella, laturin kanssa tai ilman. Laturi liittää yhden fyysisen latauspisteen SpotNaviin; kodissa se jakaa pääsulakkeen talon kanssa. Sähkön hinta antaa muille automaatioille SpotNavin hinnat maksuineen.",
         "data": {
           "entry_type": "Lisättävä"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Kohde",
-        "description": "Kohde pitää laturiensa yhteenlasketun virran pääsulakkeen alapuolella. Kuormanhallinnan voi kytkeä päälle ja pois myöhemmin; se toimii parhaan kyvyn mukaan, eikä se ole suojalaite. Pääsulakkeen koko on annettava erikseen -- sitä ei koskaan arvata mitatusta kuormasta. {charger_hint}",
+        "title": "Kotisi",
+        "description": "Kotisi tarkoittaa pääsulaketta ja sähkömittaria. SpotNav tarvitsee sen talokorttia, kotiakkua, lämmitystä, aurinkolatausta ja kuormanhallintaa varten. Kuormanhallinnan voi kytkeä päälle myöhemmin; se toimii parhaan kyvyn mukaan, eikä se ole suojalaite. Pääsulakkeen koko on annettava, sitä ei koskaan arvata mitatusta kuormasta. {charger_hint}",
         "data": {
           "name": "Kohteen nimi",
           "main_fuse_a": "Pääsulakkeen koko (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Mittausentiteetit",
-        "description": "Valitse sähkömittarin anturit. Mikä tahansa anturi kelpaa; sen yksikkö tarkistetaan, kun jatkat (virta A tai mA, teho W tai kW, jännite V, loisteho var tai kvar, näennäisteho VA tai kVA). Vain valittuun mittaustapaan sopivat kentät näytetään. Sen jälkeen määritetään kunkin liitetyn laturin vaihekytkentä, laturi kerrallaan.{charger_hint}",
+        "description": "Valitse sähkömittarin anturit. Mikä tahansa anturi kelpaa; sen yksikkö tarkistetaan, kun jatkat (virta A tai mA, teho W tai kW, jännite V, loisteho var tai kvar, näennäisteho VA tai kVA). Vain valittuun mittaustapaan sopivat kentät näytetään. Sen jälkeen määritetään kunkin liitetyn laturin vaihekytkentä, laturi kerrallaan. Yksivaiheisessa liittymässä täytä vain L1.{charger_hint}",
         "data": {
           "direct_L1": "L1-verkkovirta",
           "direct_L2": "L2-verkkovirta",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Sähkön hinnat",
-        "description": "SpotNav lukee alueen {area} Agile-hintasi Octopus Energy -integraatiosta, joka asennetaan HACSin kautta: [Octopus Energy]({link}). Mittarisi tariffin on oltava Agile. Voit tehdä tämän myös myöhemmin; SpotNav-kortin asetukset muistuttavat siitä kohdassa Sähkön hinta."
+        "description": "SpotNav lukee alueen {area} Octopus-hintasi Octopus Energy -integraatiosta, joka asennetaan HACSin kautta: [Octopus Energy]({link}). Mikä tahansa Octopus-tariffi käy (Agile, Flux, Go, kiinteä); vientimittarin hinnat ovat se, mitä myyty kWh tuottaa. Voit tehdä tämän myös myöhemmin; SpotNav-kortin asetukset muistuttavat siitä kohdassa Sähkön hinta."
       }
     },
     "abort": {
       "already_configured": "Tämä laturi tai kohde on jo määritetty.",
-      "pairing_approved": "Hyväksytty. Puhelimella on nyt tämän Home Assistantin laturit.",
+      "pairing_approved": "Hyväksytty. Puhelimella on nyt tämän Home Assistantin laturit ja kodit.",
       "pairing_denied": "Hylätty. Puhelimelle ilmoitettiin, eikä mitään luovutettu.",
       "pairing_request_expired": "Pariliitospyyntö on vanhentunut. Aloita uudelleen puhelimessa.",
       "no_supported_charger": "Tuettua laturia ei löytynyt. Määritä ensin laturin oma integraatio tai valitse Manuaalinen.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav ei tunne tätä integraatiota. Valitse sen sijaan Manuaalinen.",
       "charger_not_controllable": "SpotNav ei voi käynnistää tai pysäyttää tätä laturia. Sitä voi vain lukea.",
       "no_price_areas": "Hinta-alueiden luetteloa ei voitu lukea. Yritä uudelleen minuutin kuluttua.",
-      "no_pending_entry": "Mikään ei odottanut tallennusta."
+      "no_pending_entry": "Mikään ei odottanut tallennusta.",
+      "unknown_price_area": "Hinta-aluetta ei tunneta. Valitse toinen.",
+      "invalid_price_fees": "Hintatietueen maksut eivät kelpaa."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "Turvamarginaalin on oltava pääsulaketta pienempi, muuten latureille ei jää virtaa.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Jokainen vaihe tarvitsee oman entiteettinsä.",
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
-      "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu.",
+      "dc_charger_three_phase": "DC-laturia ohjataan vain kolmella vaiheella: SpotNav kirjoittaa sille kolmen vaiheen tehon, joka yhdellä vaiheella ottaisi kolminkertaisen virran laskettuun nähden. Valitse 3.",
+      "dc_charger_single_phase_site": "Kohde on yksivaiheinen (vain L1), ja DC-laturia ohjataan vain kolmella vaiheella, joten se ei voi kuulua tähän kohteeseen. Sulje tämä ikkuna ja tallenna kohde ilman tätä laturia tai mittarin L2- ja L3-antureiden kanssa.",
+      "phases_incomplete": "Yksivaiheisessa liittymässä jätä L2 ja L3 tyhjiksi; muuten täytä kaikki kolme vaihetta."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Kuormanhallinta",
           "max_age_s": "Mittauksen enimmäisikä (sekuntia)",
           "yield_stepping_enabled": "Auto saa ottaa kotiakun osuuden",
-          "solar_priority": "Auto vai kotiakku ensin",
           "battery_aggregate_power_entity": "Kotiakun teho (valinnainen)",
           "solar_forecast_entries": "Aurinkoennuste (valinnainen)",
+          "change_switch_load": "Seuraavaksi: kytkimellä ohjattu kuorma (lämminvesivaraaja)",
           "change_measurement": "Seuraavaksi: muuta mittaria ja vaiheita"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Pienentää laturien virtaa, kun talo kuluttaa paljon, jotta pääsulake ei pala. Pois: SpotNav vain näyttää, mitä se tekisi. Toimii parhaan kyvyn mukaan eikä korvaa sulaketta.",
           "max_age_s": "Tätä vanhempaan lukemaan SpotNav ei luota. Suurenna vain, jos mittari todella päivittyy näin harvoin.",
           "yield_stepping_enabled": "Antaa auton ottaa enemmän kuin pääsulakkeen osuuden, kun joustavaksi havaittu kotiakku lakkaa latautumasta, ei koskaan yli 1,15-kertaisesti pääsulakkeeseen nähden. Ota käyttöön, jos kotiakku pitää verkon sulakkeen kohdalla.",
-          "solar_priority": "Kumpi saa mennä ensin, kun auto ja kotiakku haluavat saman sähkön.\n\n• Auto ensin: Auto saa aurinkoylijäämän ennen akkua. Kun akku lataa verkosta, se väistää autoa pääsulakkeella (kun ”Auto saa ottaa kotiakun osuuden” on päällä). Tehotavoite laskee vain verkosta otetun sähkön.\n• Akku ensin: Akku saa aurinkoylijäämän ensin, ja auto lataa sillä, mikä jää yli. Pääsulakkeella auto väistää akkua. Tehotavoite laskee myös akun purkamisen tuonniksi, jotta akku ei maksa auton latausta.",
           "battery_aggregate_power_entity": "Kotiakun tehoanturi, positiivinen akun latautuessa. Aurinkolataus ja yllä oleva kotiakun osuus käyttävät sitä nähdäkseen, milloin akku latautuu.",
           "solar_forecast_entries": "Mistä hybridistrategia saa aurinkoennusteensa. Tyhjä: hybridi lataa vain halvimpina tunteina.",
+          "change_switch_load": "Lämminvesivaraaja tai muu kytkimellä ohjattu kuorma, joka käy halvimpina tunteina. Tässä versiossa SpotNav näyttää vain, milloin se kytkisi sen; se ei koskaan kytke sitä.",
           "change_measurement": "Jätä pois päältä, jos haluat tallentaa vain tämän sivun tiedot."
+        }
+      },
+      "site_switch_load": {
+        "title": "Kytkimellä ohjattu kuorma",
+        "description": "Kytkimellä ohjattu kuorma, esimerkiksi lämminvesivaraaja, joka käy halvimpina tunteina pääsulakkeen ja tehotavoitteen rajoissa. SpotNav näyttää vain, milloin se kytkisi sen päälle tai pois (kohteen diagnostiikassa); tässä versiossa se ei koskaan kytke sitä. Jätä kytkin tyhjäksi poistaaksesi kuorman.",
+        "data": {
+          "switch_entity": "Kytkin",
+          "rated_kw": "Nimellisteho",
+          "runtime_h": "Käyntiaika jokaisen 28 tunnin aikana",
+          "temperature_entity": "Lämpötila-anturi (valinnainen)",
+          "floor_c": "Alin lämpötila (valinnainen)"
+        },
+        "data_description": {
+          "switch_entity": "Kytkin, joka kytkee kuorman päälle ja pois. Tyhjä: ei kuormaa.",
+          "rated_kw": "Mitä kuorma ottaa päällä ollessaan, arvokilven mukaan.",
+          "runtime_h": "Kuinka kauan sen on käytävä jokaisen 28 tunnin jakson aikana. SpotNav valitsee siihen halvimmat tunnit, joten käynti voi siirtyä päivästä toiseen muutaman tunnin myöhemmäksi, kun hinnat siirtyvät.",
+          "temperature_entity": "Esimerkiksi lämminvesivaraajan säiliön lämpötila. Kun alin lämpötila on annettu, kuorma käy hinnasta riippumatta, kun on kylmempää.",
+          "floor_c": "Tämän alapuolella kuorma käy heti, kunnes lämpötila on 2 °C korkeampi. Vaatii lämpötila-anturin."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Mittausentiteetit",
-        "description": "{reason}Valitse sähkömittarin anturit. Mikä tahansa anturi kelpaa; sen yksikkö tarkistetaan, kun jatkat (virta A tai mA, teho W tai kW, jännite V, loisteho var tai kvar, näennäisteho VA tai kVA). Vain valittuun mittaustapaan sopivat kentät näytetään. Sen jälkeen määritetään kunkin liitetyn laturin vaihekytkentä, laturi kerrallaan.",
+        "description": "{reason}Valitse sähkömittarin anturit. Mikä tahansa anturi kelpaa; sen yksikkö tarkistetaan, kun jatkat (virta A tai mA, teho W tai kW, jännite V, loisteho var tai kvar, näennäisteho VA tai kVA). Vain valittuun mittaustapaan sopivat kentät näytetään. Sen jälkeen määritetään kunkin liitetyn laturin vaihekytkentä, laturi kerrallaan. Yksivaiheisessa liittymässä täytä vain L1.",
         "data": {
           "direct_L1": "L1-verkkovirta",
           "direct_L2": "L2-verkkovirta",
@@ -471,12 +494,16 @@
         "title": "Maksut ja ALV",
         "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä.",
         "data": {
+          "price_sensor": "Hintasensori (valinnainen)",
           "vat_mode": "ALV",
           "vat_value": "ALV, oma luku",
           "tax_mode": "Sähkövero",
           "tax_value": "Sähkövero, oma luku",
           "transfer_mode": "Siirtomaksu",
           "transfer_value": "Siirtomaksu, oma luku"
+        },
+        "data_description": {
+          "price_sensor": "Sensori, jonka attribuutit listaavat alueen tulevat hinnat integraatiosta, jota SpotNav ei lue suoraan (Frank Energie, HACS:n Nord Pool, EPEX Spot, …). Se menee alueen kaikkien muiden lähteiden edelle. Jos sen hinta sisältää jo arvonlisäveron ja maksut, poista alueen maksut käytöstä alla. Jätä tyhjäksi, jos haluat alueen tavallisen lähteen."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Jokainen vaihe tarvitsee oman entiteettinsä.",
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
-      "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E ei hyväksynyt avainta. Tarkista se tai luo uusi osoitteessa transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav ei voi lukea hintoja tästä sensorista. Attribuuteissa pitää olla yksi lista aikoja ja hintoja (tai tämän päivän ja huomisen listat), jossa on koko tämän päivän hinnat, ja yksikön pitää olla alueen valuutta per kWh tai MWh. SpotNavin omia sensoreita ei voi käyttää.",
+      "switch_load_incomplete": "Anna kuorman nimellisteho ja käyntiaika.",
+      "switch_load_floor_pair": "Lämpötila-anturi ja alin lämpötila kuuluvat yhteen: anna molemmat tai ei kumpaakaan.",
+      "dc_charger_three_phase": "DC-laturia ohjataan vain kolmella vaiheella: SpotNav kirjoittaa sille kolmen vaiheen tehon, joka yhdellä vaiheella ottaisi kolminkertaisen virran laskettuun nähden. Valitse 3.",
+      "dc_charger_single_phase_site": "Kohde on yksivaiheinen (vain L1), ja DC-laturia ohjataan vain kolmella vaiheella, joten se ei voi kuulua tähän kohteeseen. Sulje tämä ikkuna ja tallenna kohde ilman tätä laturia tai mittarin L2- ja L3-antureiden kanssa.",
+      "phases_incomplete": "Yksivaiheisessa liittymässä jätä L2 ja L3 tyhjiksi; muuten täytä kaikki kolme vaihetta."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "Latauslaite",
-        "site": "Kohde (kuormanhallinta)",
+        "site": "Kotisi (talo, akku, lämmitys, kuormanhallinta)",
         "resolve_vehicle": "Ratkaise tunnistettu ajoneuvo",
         "price": "Sähkön hinta"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Suora vaihekohtainen verkkovirta (suositeltu)",
         "derived_phase_current": "Johdettu tehosta ja jännitteestä (tarkempi mittarin virran, näennäis- tai loistehon kanssa; muuten virta arvioidaan)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Auto ensin",
-        "battery_first": "Akku ensin"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Aurinkoylijäämä"
+      },
+      "expected_solar_surplus": {
+        "name": "Odotettu aurinkoylijäämä"
+      },
+      "house_load_forecast": {
+        "name": "Talon kuormaennuste"
+      },
+      "solar_forecast": {
+        "name": "Aurinkoennuste"
       },
       "charger_proposed_current": {
         "name": "Ehdotettu virta – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Lähdön määräaika"
+      },
+      "heat_away": {
+        "name": "Lämmitys poissa"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Kaksi SpotNav-laturia on sama laturi",
       "description": "**{charger}** ja **{other}** ovat sama fyysinen laturi: niillä on yhteinen laite, mitattu virta, OCPP-liitin tai Easee-laite. Kaksi SpotNav-laturia yhdessä laturissa lähettää sille ristiriitaisia komentoja. Poista toinen niistä: Asetukset → Laitteet ja palvelut → SpotNav → merkinnän valikko → Poista. SpotNav ei koskaan poista kumpaakaan puolestasi."
     },
-    "site_without_chargers": {
-      "title": "Lisää laturi kohteeseen",
-      "description": "Kohteessa **{site}** ei ole vielä laturia. Lisää laturi: Asetukset → Laitteet ja palvelut → SpotNav → Lisää merkintä → Latauslaite; se tarjoutuu liittymään tähän kohteeseen."
-    },
     "core_decision_failed": {
       "title": "Laturin latauspäätökset epäonnistuivat",
       "description": "SpotNav ei pystynyt tekemään latauspäätöstä laturille **{charger}** useita kertoja viimeisen vuorokauden aikana, joten niinä hetkinä se ei käynnistänyt eikä pysäyttänyt mitään automaattisesti vaan päätti uudelleen seuraavalla kerralla. Itse käynnistämäsi ja pysäyttämäsi lataus toimii edelleen, ja kuormanhallinta suojaa edelleen sulaketta. Voit auttaa vian korjaamisessa: lataa vianetsintätiedot (SpotNav-kortin ratas → Lataa vianetsintätiedot) ja liitä ne GitHubin issueen. Ilmoitus poistuu vuorokauden kuluttua ilman virheitä."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "Alueella {area} ei ole sähkön hintoja",
       "description": "Kohteella **{price}** ei ole hintoja: alueelle {area} ei ole määritetty lähdettä. Avaa SpotNav-kortin asetukset, Sähkön hinta: siellä kerrotaan, mitä lisätä (Home Assistantin Nord Pool -integraatio, oma ENTSO-E-avaimesi, PVPC-, Octopus Energy- tai Zonneplan-integraatio). Ilmoitus poistuu itsestään, kun hinnat palaavat."
+    },
+    "price_supplier_missing": {
+      "title": "Alueella {area} ei ole sähkön hintoja",
+      "description": "Kohteella **{price}** ei ole hintoja: ne tulevat Home Assistantin integraatiosta {integration}. Lisää se kohdassa Asetukset → Laitteet ja palvelut, tai avaa se siellä ja tarkista, että se toimii, jos sinulla on se jo. Ilmoitus poistuu itsestään, kun hinnat palaavat."
+    },
+    "hardware_test_out_of_service": {
+      "title": "OCPP-laturi on yhä poissa käytöstä laitetestin jälkeen",
+      "description": "SpotNav asetti **{switches}** pois käytöstä laitetestin ajaksi eikä saanut sitä takaisin käyttöön. Kytke tuo Availability-kytkin päälle itse (Asetukset → Laitteet ja palvelut → OCPP). Siihen asti laturi ei lataa. Viesti poistuu, kun kytkin on päällä."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Palauta kotiakun asetukset kohteelle {site}",
+      "description": "SpotNav kohteelle **{site}** kytkettiin pois ennen kuin kotiakun omat asetukset ehdittiin palauttaa, eikä mikään voi kirjoittaa niitä, kun se on pois päältä. Aseta nämä itse Home Assistantissa: {values}. Viesti poistuu, kun SpotNav on kytketty kohteelle uudelleen päälle ja on palauttanut ne."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} on määritetty yksivaiheiseksi, mutta laturi ottaa virtaa usealta vaiheelta",
+      "description": "**{site}** on määritetty yksivaiheiseksi (vain L1), mutta laitteen **{charger}** mitataan ottavan virtaa useammalta kuin yhdeltä vaiheelta. Talossa on silloin vaiheita, joita SpotNav ei valvo, joten SpotNav on lakannut säätämästä tätä kohdetta: sen laturit pidetään pienimmällä virrallaan, eivätkä kotiakku ja muut kuormat saa mitään verkosta. Jos talossa on kolme vaihetta: avaa kohteen asetukset SpotNav-kortista ja lisää mittarin anturit vaiheille L2 ja L3. Jos talossa on todella yksi vaihe: laturin mitattu virta on väärä vaiheilla L2 ja L3, korjaa se laturin kytkennässä kohteen asetuksissa. Tämä ilmoitus poistuu itsestään, kun se on tehty."
+    },
+    "charger_current_unread": {
+      "title": "Laturin {charger} virtaa ei voi lukea",
+      "description": "SpotNav ei voi lukea, paljonko **{charger}** ottaa virtaa: virta-anturi ei anna käyttökelpoista arvoa ({sensor}). Kuormanhallinta ei voi sillä välin säätää laturia. Jos pääsulake ylikuormittuu, laturi lasketaan pienimmälle virralleen ja keskeytetään, jos se ei riitä. Sen jälkeen se pysyy pienimmällä virrallaan tai keskeytettynä, ja keskeytetty lataus jatkuu, kun koko sen pyytämälle virralle on tilaa. Tarkista, että anturin integraatio on käynnissä, tai valitse laturin virralle toinen anturi kohteen asetuksista SpotNav-kortissa. Tämä viesti poistuu itsestään, kun anturi lukee taas, ja viimeistään kun auto irrotetaan."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Aseta huippukuormitustunnit ensin: sähkön hinnan laitteella (Huippukuormitustunnit alkavat ja päättyvät, piilotettujen entiteettien joukossa) tai kortissa."
+    },
+    "export_site_unknown": {
+      "message": "Millään ladatulla SpotNav-kohteella ei ole tätä tunnistetta."
+    },
+    "export_no_site": {
+      "message": "Vietävää ladattua SpotNav-kohdetta ei ole."
+    },
+    "export_site_required": {
+      "message": "Kohteita on useampi: nimeä vietävä kohde."
+    },
+    "export_date_future": {
+      "message": "Tämä vuorokausi ei ole vielä alkanut."
+    },
+    "export_write_failed": {
+      "message": "Vuorokauden tietoja ei voitu kirjoittaa kohteeseen {path}."
+    },
+    "battery_control_refused": {
+      "message": "Akunohjaus kieltäytyi: {reason}."
+    },
+    "year_review_no_year": {
+      "message": "Vuodesta {year} ei ole vielä katsausta: vuodella ei ole yhtään päivää takanaan."
+    },
+    "year_review_not_loaded": {
+      "message": "SpotNav-kohde ei ole ladattuna, joten sen vuosikatsausta ei voi näyttää. Lataa kohde uudelleen ja yritä uudestaan."
+    },
+    "year_review_failed": {
+      "message": "Vuoden {year} katsausta ei voitu laskea. Loki kertoo syyn; edellinen katsaus säilyy."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "Loppu",
           "description": "Mihin lopetetaan (oletus: huomisen loppu, kun sen hinnat on julkaistu, muuten tämän päivän loppu)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Vie vuorokauden tiedot",
+      "description": "Kirjoittaa yhden kohteen vuorokauden, sellaisena kuin SpotNav sen päätti ja mittasi, JSON-tiedostoon asetuskansioon (spotnav_archive): ennusteet toteumineen, hinnat, akkusuunnitelman varttitunnit ja arvion, talon tunnit, asetukset ja varjolokit. Vastaa tiedoston polulla ja määrillä.",
+      "fields": {
+        "site": {
+          "name": "Kohde",
+          "description": "Vietävä kohde. Jätä pois, kun kohteita on vain yksi."
+        },
+        "date": {
+          "name": "Päivä",
+          "description": "Vietävä paikallinen vuorokausi (oletus: eilen)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Testaa kotiakun ohjausta (omistaja)",
+      "description": "Vain omistajan paikan päällä tekemiin testeihin: aja yksi toiminto SpotNavin akunohjauksen läpi kaikilla turvasäännöillä muutaman minuutin ajan ja palauta sitten akku. Estetty, kun kohde on vain varjoajossa, ellei Pakota testi ole päällä. Vain ylläpitäjät.",
+      "fields": {
+        "site": {
+          "name": "Kohde",
+          "description": "Kohde. Jätä pois, kun niitä on vain yksi."
+        },
+        "action": {
+          "name": "Toiminto",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export tai stop käynnissä olevan testin lopettamiseksi."
+        },
+        "power": {
+          "name": "Teho",
+          "description": "kW toiminnoille grid_charge ja export_discharge (oletus 2)."
+        },
+        "minutes": {
+          "name": "Minuutit",
+          "description": "Kuinka kauan toiminto kestää ennen akun palauttamista (oletus 15, enintään 120)."
+        },
+        "force_test": {
+          "name": "Pakota testi",
+          "description": "Aja myös, kun kohde on vain varjoajossa (paikan päällä tehtävät testit)."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Kotiakun ohjauksen asetukset (omistaja)",
+      "description": "Omistajan paikan päällä tekemiin testeihin, kunnes kortissa on kytkin: kirjoita kohteen akunohjauksen asetukset. Ohjauksen sammuttaminen palauttaa ensin akun. Vain ylläpitäjät.",
+      "fields": {
+        "site": {
+          "name": "Kohde",
+          "description": "Kohde. Jätä pois, kun niitä on vain yksi."
+        },
+        "battery_control_enabled": {
+          "name": "Ohjaus päällä",
+          "description": "Anna SpotNavin ohjata akkua, kun tarkistus on hyväksytty."
+        },
+        "battery_control_shadow_only": {
+          "name": "Vain varjoajo",
+          "description": "Älä kirjoita mitään, kirjaa vain mitä tehtäisiin (oletuksena päällä)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "AI-tilan haltuunotto luettu",
+          "description": "Henkilö on lukenut, että SpotNav ottaa laitteiston Sigenergyn AI-tilasta."
+        },
+        "battery_mode": {
+          "name": "Akun tila",
+          "description": "Mihin akkua käytetään. Tasapainoinen myy verkkoon vain, kun se on erittäin kannattavaa, Suurin voitto aina kun se kannattaa."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "Tuontiraja toimii",
+          "description": "Paikan päällä tehty testi osoitti, että laitteiston tuontiraja toimii Remote EMS -tilassa."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Home Assistantin katkos hyväksytty",
+          "description": "Henkilö hyväksyy, että sulake voi palaa, jos Home Assistant pysähtyy tai menettää yhteyden akkuun tai sähkömittariin kotiakun verkkolatauksen aikana; lataus rajataan silloin siihen, mitä sulake kestää tyhjässä talossa."
+        },
+        "export_curtail_enabled": {
+          "name": "Ei vientiä negatiivisilla hinnoilla",
+          "description": "Aseta kohteen vientiraja nollaan, kun myydystä kWh:sta saa alle nollan, ja palauta se sen jälkeen. Kohteelle akulla tai ilman; akun ohjauksen kytkin ei kytke tätä päälle."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Näytä vuosi SpotNavin kanssa",
+      "description": "Laske kohteen \"Vuosi SpotNavin kanssa\" nyt ja näytä se talon ja laturin korteissa seitsemän päivän ajan päivämäärästä riippumatta: banneri ja rivi kohdassa Asetukset, Tuki. Vastaa katsauksen luvuilla, jotta uusi asennus näkee ne täällä. Vain ylläpitäjille.",
+      "fields": {
+        "site": {
+          "name": "Kohde",
+          "description": "Kohde. Jätä pois, kun kohteita on vain yksi."
+        },
+        "year": {
+          "name": "Vuosi",
+          "description": "Näytettävä vuosi (oletus: joulukuussa tämä vuosi, tammikuussa edellinen, muuten vuosi tähän asti)."
+        },
+        "reset": {
+          "name": "Näytä banneri uudelleen",
+          "description": "Näytä banneri uudelleen kaikille, jotka avasivat tai sulkivat sen (oletuksena päällä)."
         }
       }
     }

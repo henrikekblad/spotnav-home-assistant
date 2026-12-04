@@ -325,3 +325,113 @@ def test_storage_is_untrusted() -> None:
 
 def test_a_gap_hour_limit_is_ten_minutes() -> None:
     assert GAP_MAX_S == 600.0
+
+
+# ---------------------------------------------------------------------------------------------- outdoor temperature
+
+
+def test_an_hour_carries_the_mean_outdoor_temperature_read_in_it_and_none_without_a_reading() -> None:
+    tracker = HourTracker(tz=TZ)
+    start = cet(2026, 11, 2, 18)
+    tracker.observe(start, 1000.0, 0.0, outdoor_c=2.0)
+    tracker.observe(start + timedelta(minutes=20), 1000.0, 0.0, outdoor_c=4.0)
+    tracker.observe(start + timedelta(minutes=40), 1000.0, 0.0, outdoor_c=float("nan"))  # not a reading
+    tracker.observe(start + timedelta(minutes=50), 1000.0, 0.0, outdoor_c=999.0)  # not a reading either
+    tracker.observe(start + timedelta(minutes=60, seconds=1), 1000.0, 0.0)
+    tracker.observe(start + timedelta(minutes=121), 1000.0, 0.0)
+    assert [hour.outdoor_c for hour in tracker.hours] == [3.0, None]
+
+
+def test_the_outdoor_temperature_is_kept_beside_the_rows_and_survives_a_restart() -> None:
+    tracker = HourTracker(tz=TZ)
+    start = cet(2026, 11, 2, 18)
+    tracker.observe(start, 1000.0, 0.0, outdoor_c=-3.5)
+    tracker.observe(start + timedelta(minutes=30), 1000.0, 0.0, outdoor_c=-4.5)
+    tracker.observe(start + timedelta(minutes=60, seconds=1), 1000.0, 0.0, outdoor_c=-6.0)
+    document = tracker.month_dict()
+    # The rows keep their length: a release that knows rows only still reads every one.
+    assert all(len(row) == 7 for row in document["hours"])
+    assert document["outdoor_c"] == {start.isoformat(): -4.0}
+    running = tracker.running.as_dict()  # type: ignore[union-attr]
+    restored = HourTracker(tz=TZ)
+    restored.restore(document, running)
+    assert restored.hours[0].outdoor_c == -4.0
+    assert restored.running is not None and restored.running.outdoor_n == 1
+    assert restored.running.outdoor_sum == -6.0
+
+
+def test_a_kept_month_without_outdoor_temperatures_or_with_bad_ones_reads_as_none() -> None:
+    start = cet(2026, 11, 2, 18)
+    row = [start.isoformat(), 3.0, 1.0, 0, 0, 0, 3.0]
+    for outdoor in (None, "junk", {start.isoformat(): "cold"}, {"nonsense": 3.0}, {start.isoformat(): 400.0}):
+        tracker = HourTracker(tz=TZ)
+        tracker.restore({"month": "2026-11", "hours": [row], "outdoor_c": outdoor}, None)
+        assert [hour.outdoor_c for hour in tracker.hours] == [None], outdoor
+    running = RunningHour.from_dict(
+        {"start": start.isoformat(), "import_wh": 1, "covered_s": 1, "house_wh": 1, "house_covered_s": 1,
+         "outdoor_sum": "x", "outdoor_n": True}
+    )
+    assert running is not None and (running.outdoor_sum, running.outdoor_n) == (0.0, 0)
+
+
+# ---------------------------------------------------------------------------------------------- the house without the battery
+
+
+def test_an_hour_carries_grid_less_car_less_battery_signed_on_a_site_that_reads_a_battery() -> None:
+    tracker = HourTracker(tz=TZ)
+    start = cet(2026, 11, 2, 12)
+    moment = start
+    # Half an hour of sun: 1 kW exported while the battery charges at 3 kW and the car draws nothing.
+    while moment < start + timedelta(minutes=30):
+        tracker.observe(moment, -1000.0, 0.0, battery_w=3000.0)
+        moment += timedelta(seconds=30)
+    # Half an hour of the battery covering the house (1.5 kW) and the car's 4 kW from the grid.
+    while moment < start + timedelta(minutes=60):
+        tracker.observe(moment, 4000.0, 4000.0, battery_w=-1500.0)
+        moment += timedelta(seconds=30)
+    tracker.observe(moment + timedelta(seconds=1), 0.0, 0.0, battery_w=0.0)
+    [completed] = tracker.hours
+    # (-4 kW + 1.5 kW) / 2: the house less the sun, never clipped; the net figure stays as it was.
+    assert completed.ex_battery_kw == pytest.approx(-1.25, abs=0.01)
+    assert completed.house_kw == pytest.approx(0.0, abs=0.01)
+
+
+def test_without_a_battery_reading_for_most_of_the_hour_there_is_no_figure() -> None:
+    tracker = HourTracker(tz=TZ)
+    start = cet(2026, 11, 2, 12)
+    moment = run(tracker, start, 60, 2000.0, car_w=0.0)
+    tracker.observe(moment, 2000.0, 0.0)
+    [completed] = tracker.hours
+    assert completed.house_kw == pytest.approx(2.0) and completed.ex_battery_kw is None
+    # Read for 45 minutes only: more than the gap allowance without it.
+    tracker = HourTracker(tz=TZ)
+    moment = start
+    while moment < start + timedelta(minutes=60):
+        battery = 500.0 if moment < start + timedelta(minutes=45) else None
+        tracker.observe(moment, 2000.0, 0.0, battery_w=battery)
+        moment += timedelta(seconds=30)
+    tracker.observe(moment, 2000.0, 0.0)
+    assert tracker.hours[0].ex_battery_kw is None and tracker.hours[0].house_kw == pytest.approx(2.0)
+
+
+def test_the_figure_is_kept_beside_the_rows_and_survives_a_restart() -> None:
+    tracker = HourTracker(tz=TZ)
+    start = cet(2026, 11, 2, 12)
+    moment = start
+    while moment < start + timedelta(minutes=90):
+        tracker.observe(moment, 1000.0, 0.0, battery_w=-500.0)
+        moment += timedelta(seconds=30)
+    month, running = tracker.month_dict(), tracker.running.as_dict()  # type: ignore[union-attr]
+    # Beside the rows: each row keeps its length, so a build before the figure reads every row.
+    assert all(len(row) == 7 for row in month["hours"])
+    assert month["ex_battery_kw"] == {start.isoformat(): pytest.approx(1.5)}
+    restored = HourTracker(tz=TZ)
+    restored.restore(month, running)
+    assert restored.hours[0].ex_battery_kw == pytest.approx(1.5)
+    assert restored.running is not None and restored.running.ex_battery_covered_s == pytest.approx(1770.0)
+    # A store from before the figure, and a malformed one: no figure, every row read.
+    older = {key: value for key, value in month.items() if key != "ex_battery_kw"}
+    again = HourTracker(tz=TZ)
+    again.restore({**older, "ex_battery_kw": {"bad": 1.0, start.isoformat(): "x"}}, {**running, "ex_battery_wh": "x"})
+    assert again.hours[0].ex_battery_kw is None and again.hours[0].kw == pytest.approx(1.0)
+    assert again.running is not None and again.running.ex_battery_wh == 0.0

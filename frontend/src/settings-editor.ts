@@ -4,7 +4,7 @@
 // card own every judgement and request.
 
 import { ageSentence as sharedAgeSentence } from "./vehicle-line";
-import { energyAmount, formatFixed, formatNumber, percentAmount } from "./format";
+import { departureDayLabel, energyAmount, formatFixed, formatNumber, percentAmount } from "./format";
 import { pluralForm, translate, type Language, type TranslationKey } from "./i18n";
 import {
   CURRENT_SLIDER_STEP_A,
@@ -12,6 +12,7 @@ import {
   ENERGY_SLIDER_STEP_KWH,
   TARGET_PERCENT_MAX,
   TARGET_PERCENT_MIN,
+  currentText,
   energyFillTop,
   energySliderMaximum,
   nominalPowerKw,
@@ -22,9 +23,11 @@ import {
 } from "./settings";
 import { VISUAL_CLASSES as C, summaryValueClass } from "./visual-styles";
 import { settingRow } from "./value-editors";
+import { infoButton, type InfoButton } from "./info-button";
 import { floorSegment, placeMarks, targetTicks } from "./percent-slider";
 import { chargeCeiling, effectiveTarget, targetNeedKwh } from "./target-need";
-import type { Soc, Vehicle } from "./validate";
+import type { DepartureCalendarBlock, Soc, Vehicle } from "./validate";
+import { element } from "./dom";
 
 export interface SettingsEditorForm {
   kind: SettingsEditorKind;
@@ -67,6 +70,13 @@ export interface SettingsEditorForm {
   days?: DepartureDays | null;
   /** The charger's site has an import target: the Plan dialog asks what it does when the car cannot be ready. */
   importTarget?: boolean;
+  /**
+   * The departure calendar (`departure_calendar`): the calendars to choose from and what the plan made of the chosen
+   * one. Absent or `null`: no calendar is offered.
+   */
+  calendar?: DepartureCalendarBlock | null;
+  /** The departure the calendar made the plan's, as a local date and wall time in the market's zone, or `null`. */
+  calendarDeparture?: { date: string; time: string } | null;
 }
 
 export interface SettingsEditorHandlers {
@@ -91,17 +101,6 @@ export interface SettingsEditorBody {
   values: () => SettingsFormValues;
   /** Where the Plan dialog's live preview is painted (`plan-preview.ts`); `null` for any other dialog. */
   preview: HTMLElement | null;
-}
-
-function element(doc: Document, tag: string, className?: string, text?: string): HTMLElement {
-  const node = doc.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
 }
 
 /**
@@ -497,8 +496,165 @@ export function settingsEditorBody(
     paint();
   };
 
+  /**
+   * The departure calendar: one optional picker below the day. An event in it is that day's departure, and a target in
+   * its text is the plan's; what the last plan made of it is said under the picker. Only where the backend has the
+   * field and Home Assistant has a calendar (or one is chosen).
+   */
+  const appendCalendar = (into: HTMLElement): void => {
+    const block = form.calendar ?? null;
+    if (form.values.departureCalendar === undefined) {
+      return;
+    }
+    if (block === null) {
+      // Home Assistant has no calendar (and none is chosen): one note says where the departure could come from.
+      const missing = element(doc, "p", C.settingsNote, translate(language, "settings.deadline.calendarMissing"));
+      missing.dataset["note"] = "departure-calendar-missing";
+      into.append(missing);
+      return;
+    }
+    const chosen = form.values.departureCalendar;
+    const group = element(doc, "div");
+    group.dataset["part"] = "departure-calendar";
+    calendarSelect = doc.createElement("select") as HTMLSelectElement;
+    const select = calendarSelect;
+    select.className = C.settingsInput;
+    select.disabled = form.readOnly;
+    const option = (value: string, label: string): void => {
+      const item = doc.createElement("option") as HTMLOptionElement;
+      item.value = value;
+      item.textContent = label;
+      select.append(item);
+    };
+    option("", translate(language, "settings.deadline.calendarNone"));
+    for (const calendar of block.calendars) {
+      option(calendar.entity_id, calendar.name);
+    }
+    if (chosen !== "" && !block.calendars.some((calendar) => calendar.entity_id === chosen)) {
+      // A calendar that is gone stays chosen until the reader picks another: named by its id.
+      option(chosen, chosen);
+    }
+    select.value = chosen;
+    const note = element(doc, "p", C.settingsNote);
+    note.dataset["note"] = "departure-calendar";
+    note.setAttribute("aria-live", "polite");
+    const help = element(doc, "p", C.settingsNote, translate(language, "settings.deadline.calendarHelp"));
+    help.dataset["note"] = "departure-calendar-help";
+    const helpInfo = infoButton(doc, language, help, `${idPrefix}-deadline-calendar-help`);
+    // Whether the calendar alone decides: only where the backend has the field, and shown once a calendar is chosen.
+    let onlyRow: HTMLElement | null = null;
+    let onlyHelp: HTMLElement | null = null;
+    let onlyInfo: InfoButton | null = null;
+    if (form.values.departureCalendarOnly !== undefined) {
+      calendarOnlyInput = doc.createElement("input") as HTMLInputElement;
+      calendarOnlyInput.type = "checkbox";
+      calendarOnlyInput.className = C.settingsInput;
+      calendarOnlyInput.checked = form.values.departureCalendarOnly;
+      calendarOnlyInput.disabled = form.readOnly;
+      onlyRow = checkboxField(
+        doc,
+        `${idPrefix}-deadline-calendar-only`,
+        translate(language, "settings.deadline.calendarOnly"),
+        calendarOnlyInput,
+      );
+      onlyRow.dataset["part"] = "departure-calendar-only";
+      onlyHelp = element(doc, "p", C.settingsNote, translate(language, "settings.deadline.calendarOnlyHelp"));
+      onlyHelp.dataset["note"] = "departure-calendar-only-help";
+      onlyInfo = infoButton(doc, language, onlyHelp, `${idPrefix}-deadline-calendar-only-help`);
+      onlyRow.append(onlyInfo.button);
+    }
+    const paint = (): void => {
+      syncCalendarOnly();
+      const text = select.value !== "" && select.value === block.entity_id ? calendarNote(block) : "";
+      note.textContent = text;
+      note.hidden = text === "";
+      if (onlyRow !== null && onlyInfo !== null) {
+        onlyRow.hidden = select.value === "";
+        if (select.value === "") {
+          onlyInfo.collapse();
+        }
+      }
+    };
+    select.addEventListener("change", paint);
+    calendarOnlyInput?.addEventListener("change", paint);
+    const selectField = field(doc, `${idPrefix}-deadline-calendar`, translate(language, "settings.deadline.calendar"), select);
+    // The info button sits beside the label, and the help it folds away goes under the picker.
+    const selectLabel = selectField.querySelector("label");
+    if (selectLabel !== null) {
+      const head = element(doc, "div");
+      head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px";
+      selectLabel.replaceWith(head);
+      head.append(selectLabel, helpInfo.button);
+    }
+    group.append(selectField);
+    if (onlyRow !== null && onlyHelp !== null) {
+      group.append(onlyRow, onlyHelp);
+    }
+    group.append(note, help);
+    into.append(group);
+    paint();
+  };
+
+  /** What the last plan made of the chosen calendar, in a sentence, or `""` when there is nothing to say. */
+  const calendarNote = (block: DepartureCalendarBlock): string => {
+    switch (block.state) {
+      case "used": {
+        const at = form.calendarDeparture ?? null;
+        if (at === null) {
+          return "";
+        }
+        const day =
+          departureDayLabel(language, at.date, form.days?.today ?? null, {
+            today: translate(language, "settings.deadline.today"),
+            tomorrow: translate(language, "settings.deadline.tomorrow"),
+          }) ?? at.date;
+        const when = `${day} ${at.time}`;
+        const target =
+          block.target_used === "percent" && block.target_percent !== null
+            ? percentAmount(language, block.target_percent)
+            : block.target_used === "kwh" && block.target_kwh !== null
+              ? energyAmount(language, block.target_kwh)
+              : null;
+        const ignored = block.target_used === null && (block.target_percent !== null || block.target_kwh !== null);
+        const line =
+          target === null
+            ? translate(language, "settings.deadline.calendarUsed", { when })
+            : translate(language, "settings.deadline.calendarUsedTarget", { when, target });
+        return ignored ? `${line} ${translate(language, "settings.deadline.calendarTargetIgnored")}` : line;
+      }
+      case "daily":
+        return translate(language, "settings.deadline.calendarDaily");
+      case "date":
+        return translate(language, "settings.deadline.calendarDate");
+      case "unavailable":
+        return translate(language, "settings.deadline.calendarUnavailable");
+      case "no_event":
+        return translate(language, "settings.deadline.calendarNoEvent");
+      default:
+        return "";
+    }
+  };
+
   /** The weekdays a daily departure applies on: one toggle per day, Monday first, named in the card's language. */
   const weekdayChecks: HTMLInputElement[] = [];
+  let calendarSelect: HTMLSelectElement | null = null;
+  let calendarOnlyInput: HTMLInputElement | null = null;
+  /** The weekdays and the date, and the departure time's label: they follow whether the calendar alone decides. */
+  let dayControls: HTMLElement | null = null;
+  let timeLabel: HTMLElement | null = null;
+  /** Whether the calendar alone decides now: the box ticked with a calendar chosen. */
+  const calendarAlone = (): boolean =>
+    calendarOnlyInput !== null && calendarSelect !== null && calendarOnlyInput.checked && calendarSelect.value !== "";
+  /** Hide the weekdays and the date while the calendar alone decides; the time is then only the fallback. */
+  const syncCalendarOnly = (): void => {
+    const alone = calendarAlone();
+    if (dayControls !== null) {
+      dayControls.hidden = alone;
+    }
+    if (timeLabel !== null) {
+      timeLabel.textContent = translate(language, alone ? "settings.deadline.timeFallback" : "settings.deadline.time");
+    }
+  };
   const weekdayGroup = (): HTMLElement => {
     const group = element(doc, "fieldset", C.siteFieldset);
     group.dataset["part"] = "departure-weekdays";
@@ -531,10 +687,16 @@ export function settingsEditorBody(
     // The departure (time and day) only exists while the deadline is on; off, the time is today.
     const departure = element(doc, "div");
     departure.dataset["part"] = "departure";
-    departure.append(field(doc, `${idPrefix}-deadline-time`, translate(language, "settings.deadline.time"), timeInput));
+    const timeField = field(doc, `${idPrefix}-deadline-time`, translate(language, "settings.deadline.time"), timeInput);
+    timeLabel = timeField.querySelector("label");
+    departure.append(timeField);
     if (form.guest !== true) {
-      // A guest leaves at the next occurrence of the time: the household's date and weekdays are not shown.
-      appendDate(departure);
+      // A guest leaves at the next occurrence of the time: the household's date, weekdays and calendar are not shown.
+      dayControls = element(doc, "div");
+      dayControls.dataset["part"] = "departure-day-controls";
+      appendDate(dayControls);
+      departure.append(dayControls);
+      appendCalendar(departure);
     }
     departure.hidden = !enabledInput.checked;
     enabledInput.addEventListener("change", () => {
@@ -549,9 +711,16 @@ export function settingsEditorBody(
     translate(language, count === 1 ? "settings.phases.one" : "settings.phases.three");
 
   const appendCurrent = (): void => {
+    // A charger given a power (a DC charger) is shown in kW: the stored value stays the current per phase it is
+    // written from, and phases do not apply to it.
+    const kwPerA = form.currentRange.kwPerA;
     const power = element(doc, "p", C.settingsPower);
     power.setAttribute("aria-live", "polite");
     const paintPower = (): void => {
+      if (kwPerA !== undefined) {
+        power.hidden = true;
+        return;
+      }
       const amps = storedNumber(currentValue);
       const phases = form.phases;
       const nominal = nominalPowerKw(amps, phases);
@@ -571,11 +740,17 @@ export function settingsEditorBody(
     };
     const currentRow = sliderRow(doc, {
       id: `${idPrefix}-current`,
-      labelText: translate(language, "settings.current.label"),
-      sliderLabel: translate(language, "settings.current.slider", {
-        min: formatNumber(language, form.currentRange.minA, 0),
-        max: formatNumber(language, form.currentRange.maxA, 0),
-      }),
+      labelText: translate(language, kwPerA === undefined ? "settings.current.label" : "settings.current.labelPower"),
+      sliderLabel:
+        kwPerA === undefined
+          ? translate(language, "settings.current.slider", {
+              min: formatNumber(language, form.currentRange.minA, 0),
+              max: formatNumber(language, form.currentRange.maxA, 0),
+            })
+          : translate(language, "settings.current.sliderPower", {
+              min: formatNumber(language, form.currentRange.minA * kwPerA, 1),
+              max: formatNumber(language, form.currentRange.maxA * kwPerA, 1),
+            }),
       minimum: form.currentRange.minA,
       step: CURRENT_SLIDER_STEP_A,
       maximum: form.currentRange.maxA,
@@ -588,7 +763,7 @@ export function settingsEditorBody(
     const showCurrent = (): void => {
       const amps = storedNumber(currentValue);
       currentRow.show(
-        Number.isFinite(amps) ? `${formatNumber(language, amps, 3)} A` : translate(language, "settings.value.unset"),
+        Number.isFinite(amps) ? currentText(language, amps, kwPerA, 3) : translate(language, "settings.value.unset"),
       );
     };
     currentRow.slider.addEventListener("input", () => {
@@ -599,7 +774,7 @@ export function settingsEditorBody(
     showCurrent();
     body.append(currentRow.group);
     body.append(power);
-    if (form.limitedBy === "vehicle") {
+    if (form.limitedBy === "vehicle" && kwPerA === undefined) {
       const reason = element(doc, "p", C.settingsNote, translate(language, "settings.phases.limitedByVehicle"));
       reason.dataset["part"] = "phases-reason";
       body.append(reason);
@@ -770,6 +945,7 @@ export function settingsEditorBody(
       if (soc.vehicles.length > 1) {
         const select = doc.createElement("select") as HTMLSelectElement;
         select.dataset["soc"] = "vehicle-choice";
+        select.className = C.settingsInput;
         select.disabled = form.readOnly;
         const current = values.vehicleId !== "" ? values.vehicleId : (soc.vehicle_id ?? "");
         if (current === "") {
@@ -1046,7 +1222,8 @@ export function settingsEditorBody(
     values.energy = energyValue;
     values.deadlineEnabled = enabledInput.checked;
     values.deadlineTime = timeInput.value;
-    values.departureDate = dateInput.value;
+    // The calendar alone decides: no date is sent, so none is kept behind the hidden control.
+    values.departureDate = calendarAlone() ? "" : dateInput.value;
     if (weekdayChecks.length > 0) {
       values.departureWeekdays = weekdayChecks
         .filter((check) => check.checked)
@@ -1054,6 +1231,12 @@ export function settingsEditorBody(
         .join("");
     }
     values.current = currentValue;
+    if (calendarSelect !== null) {
+      values.departureCalendar = calendarSelect.value;
+    }
+    if (calendarOnlyInput !== null) {
+      values.departureCalendarOnly = calendarOnlyInput.checked;
+    }
     const chosenIfNotReady = ifNotReadyRadios.find((radio) => radio.checked);
     if (chosenIfNotReady !== undefined) {
       values.ifNotReady = chosenIfNotReady.value;

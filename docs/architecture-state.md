@@ -1,10 +1,17 @@
+---
+title: "Charge ownership: the session model"
+description: "How charger control is structured inside the integration. For developers."
+order: 95
+section: Advanced
+---
+
 # Charge ownership: the session model
 
 > **Developer documentation.** Who owns a charger's charge and which person intent holds is one record per charger,
 > changed only by one pure decision. Names and fields below follow the code.
 
 For developers. Who owns a charger's charge, and which person intent holds, is one explicit record (`ChargeSession`)
-and one pure decision (`decide`). The controller (`execution/controller.py`) and the execution boundary
+and one pure decision (`decide`). The controller (`execution/controller/`) and the execution boundary
 (`execution/auto_execution.py`) feed every happening to the decision through a runner (`execution/session_runner.py`),
 act on the commands it decides and read ownership from the record. How it came to be is at the end.
 
@@ -21,7 +28,7 @@ it: the controller's accessors (`_owner_origin`, `_is_plan_charge`, `_balancing`
 | `manual` | A person's Start or Stop pausing Auto for the plug-in session: `action` and `scope` (`plug_in`, or `next_plug_in` for a Stop given with no car). |
 | `span_pause` | A pause the person picked for a span (`next_period`, `until_tomorrow`, `until_resumed`). Never beside `manual`. |
 | `held`, `overridden` | The hold of a charge that began by itself outside a window, and a person's override of it. |
-| `car_ended` | The car ended a charge by itself in this plug-in (R3): a person's, or the plan's in an open window (`car_ended` with `plan`). One record (`CarEnded`): when, its level read then (never an estimate), which car was read, and what the plan waits for (`CarEndedWait`: the target then, the level it ended at, whether that was an estimate). Version 2 of the record; version 1 kept only the instant (`car_ended_at`) and is still read. |
+| `car_ended` | The car ended a charge by itself in this plug-in (R3): a person's, or the plan's in an open window (`car_ended` with `plan`). One record (`CarEnded`): when, its level read then (never an estimate), which car was read, and what the plan waits for (`CarEndedWait`: the target then, the level it ended at, whether that was an estimate), and `plan_done_until` when the car drew and then ended the plan's charge with no level showing room (the local midnight after the end: every later window that opens before it holds until a level read since shows room or a plan for another need or departure is installed; written only when set; the unbounded `plan_done` of a build before 3.0.0b9 is read and dropped). Version 2 of the record; version 1 kept only the instant (`car_ended_at`) and is still read. |
 | `balancing_paused`, `paused_origin` | Load balancing holds a charge back, and whose it was. |
 | `held_for_safety`, `safety_stopped_at` | That hold was a safety stop, resumed no sooner than its gap. |
 | `hold_stop_*` | The stops under a person's Stop (C7): when they went out, the last try, the give-up, one on its way. |

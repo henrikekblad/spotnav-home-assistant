@@ -51,8 +51,9 @@ from .pricing.price_points import (
 )
 from .pricing.price_refresh import AreaPriceSnapshot, PriceRefreshManager
 from .pricing.price_repository import CatalogueSnapshot
-from .pricing.providers.notices import SourceStatus
+from .pricing.providers.notices import SourceStatus, SUPPLIER_NOTICES
 from .pricing.relay_contract import AreaEntry
+from .runtime import holiday_dates
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -69,6 +70,8 @@ MAX_SPAN_DAYS: Final = 7
 
 #: The Repairs issue of an area with no price source whose prices have stopped (`const.py`).
 SOURCE_MISSING_ISSUE: Final = PRICE_SOURCE_MISSING_ISSUE
+#: The same issue's texts where the area is a supplier's own tariff (they name its integration).
+SUPPLIER_MISSING_ISSUE: Final = "price_supplier_missing"
 
 
 def source_missing_issue_id(entry_id: str) -> str:
@@ -247,14 +250,21 @@ class PriceDevice:
         )
         issue_id = source_missing_issue_id(self._entry_id)
         if stopped:
+            notice = source.notice if source is not None else None
+            # A supplier's own tariff area says which integration it needs.
+            supplier = notice is not None and notice.code in SUPPLIER_NOTICES
             ir.async_create_issue(
                 self._hass,
                 DOMAIN,
                 issue_id,
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
-                translation_key=SOURCE_MISSING_ISSUE,
-                translation_placeholders={"price": self._title, "area": self.area_id},
+                translation_key=SUPPLIER_MISSING_ISSUE if supplier else SOURCE_MISSING_ISSUE,
+                translation_placeholders={
+                    "price": self._title,
+                    "area": self.area_id,
+                    **({"integration": notice.params["integration"]} if supplier and notice is not None else {}),
+                },
             )
             self._issue_raised = True
         elif self._issue_raised:
@@ -362,7 +372,7 @@ class PriceDevice:
 
     @property
     def fiscal(self) -> FiscalChoice | None:
-        return fiscal_for(self.overrides, self.area)
+        return fiscal_for(self.overrides, self.area, holiday_dates(self._hass))
 
     @property
     def points(self) -> tuple[PricePoint, ...]:
@@ -380,7 +390,8 @@ class PriceDevice:
     @property
     def source(self) -> str | None:
         """The key of the provider the area's prices come from (`nordpool`, `entsoe`, `pvpc`, `octopus`,
-        `zonneplan`), `None` with no source at all or before it is known."""
+        `zonneplan`, `omie`, `energyzero`,
+        `easyenergy`, `tibber`, `price_sensor`), `None` with no source at all or before it is known."""
         return None if self._source is None else self._source.key
 
     def hours(self, kind: str) -> float:

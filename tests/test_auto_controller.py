@@ -874,6 +874,58 @@ async def test_a_callback_from_the_area_this_charger_left_is_inert(
     assert len(recording.snapshots) == delivered
 
 
+async def test_the_plan_is_made_off_the_event_loop(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A search with per-hour caps can take a noticeable part of a second: it never runs in the event loop."""
+    import threading
+
+    from custom_components.spotnav.planning import auto_controller
+
+    threads: list[bool] = []
+    real = auto_controller.calculate_plan
+
+    def spy(request: Any) -> Any:
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real(request)
+
+    serve(harness.transport)
+    monkeypatch.setattr(auto_controller, "calculate_plan", spy)
+    controller = await harness.auto()
+    await controller.async_recalculate()
+
+    assert controller.snapshot().state == "proposal_ready"
+    assert threads and not any(threads)
+
+
+async def test_a_calculation_overtaken_by_a_newer_one_is_dropped(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two calculations in flight: the older one, finishing last, does not replace the newer one's answer."""
+    import asyncio
+
+    serve(harness.transport)
+    controller = await harness.auto()
+    gate = asyncio.Event()
+    real = AutoPlannerController._plan_in_executor
+    calls = 0
+
+    async def slow_first(self: Any, request: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await gate.wait()
+        return await real(self, request)
+
+    monkeypatch.setattr(AutoPlannerController, "_plan_in_executor", slow_first)
+    older = asyncio.ensure_future(controller.async_recalculate())
+    await asyncio.sleep(0)
+    harness.clock.advance(minutes=5)
+    newer = await controller.async_recalculate()
+    gate.set()
+    await older
+
+    assert controller.snapshot() is newer
+
+
 async def test_a_callback_after_shutdown_is_inert(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1182,7 +1234,7 @@ async def test_diagnostics_describe_every_auto_state(
 
     # 3. A ready proposal.
     await controller.async_apply_settings(
-        mutate=lambda settings: replace(settings, area_id=SE4, amps=10, phases=1, departure_enabled=False)
+        mutate=lambda settings: replace(settings, area_id=SE4, amps=10, departure_enabled=False)
     )
     ready = await auto_section(hass, entry)
     assert ready["state"] == "proposal_ready" and ready["reason"] == "ready"
@@ -1195,6 +1247,8 @@ async def test_diagnostics_describe_every_auto_state(
     proposal = ready["proposal"]
     assert proposal["historical"] is False and proposal["in_process"] is True
     assert proposal["applied"] is False and len(proposal["periods"]) >= 1
+    # No site and so no house forecast: the plan had no per-hour caps to count on.
+    assert proposal["per_hour_caps"] is None
 
     # 4. Prices whose next attempt failed: the same proposal, a different state.
     await today_fails(harness)
@@ -1311,7 +1365,7 @@ async def test_no_auto_path_ever_reaches_a_charger(
 
     await controller.async_recalculate()
     with pytest.raises(AutoSettingsError):
-        await controller.async_apply_settings(mutate=lambda settings: replace(settings, phases=2))
+        await controller.async_apply_settings(mutate=lambda settings: replace(settings, amps=0))
     await controller.async_apply_settings(
         mutate=lambda settings: replace(settings, area_id=DE_LU)
     )

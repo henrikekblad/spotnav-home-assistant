@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 import logging
 
 from homeassistant.core import HomeAssistant
 
 from custom_components.spotnav.debug_bundle import (
+    _related_integrations,
     async_build_debug_bundle,
     redact_bundle,
     REDACTED,
@@ -109,18 +111,93 @@ def test_ring_buffer_is_bounded_and_split_by_level() -> None:
     assert debug[-1]["message"] == f"debug {MAX_DEBUG_RECORDS + 19}"
 
 
-def test_ring_buffer_takes_only_spotnav_loggers_and_leaves_levels_alone() -> None:
+def test_ring_buffer_takes_only_spotnav_loggers() -> None:
     buffer = attach_log_buffer()
     spotnav = logging.getLogger(SPOTNAV_LOGGER)
-    level_before = spotnav.level
     try:
         logging.getLogger("some.other.integration").warning("not ours")
         logging.getLogger(f"{SPOTNAV_LOGGER}.execution").error("ours")
         names = [r["logger"] for r in buffer.records()]
-        assert spotnav.level == level_before
     finally:
         spotnav.removeHandler(buffer)
     assert names == [f"{SPOTNAV_LOGGER}.execution"]
+
+
+class _Collect(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
+@contextmanager
+def _home_assistant_log(root_level: int, spotnav_level: int = logging.NOTSET):
+    """A root handler standing in for Home Assistant's log, at the given levels; restored after."""
+    root, spotnav = logging.getLogger(), logging.getLogger(SPOTNAV_LOGGER)
+    collect = _Collect()
+    root_before = root.level
+    root.addHandler(collect)
+    root.setLevel(root_level)
+    buffer = attach_log_buffer()
+    user_before = spotnav.__dict__.get("_spotnav_user_level", logging.NOTSET)
+    spotnav.setLevel(spotnav_level)
+    try:
+        yield buffer, collect
+    finally:
+        spotnav.setLevel(user_before)
+        spotnav.removeHandler(buffer)
+        root.removeHandler(collect)
+        root.setLevel(root_before)
+
+
+def test_info_is_captured_at_home_assistants_default_level_but_not_logged() -> None:
+    """HA's default WARNING: the bundle still gets SpotNav's INFO lines, HA's log only the warnings."""
+    with _home_assistant_log(logging.WARNING) as (buffer, collect):
+        logger = logging.getLogger(f"{SPOTNAV_LOGGER}.test_capture")
+        logger.info("plan made")
+        logger.debug("detail")
+        logger.warning("charger offline")
+        logging.getLogger("some.other.integration").info("not ours")
+        captured = [r["message"] for r in buffer.records()]
+        debug = buffer.debug_records()
+    assert captured == ["plan made", "charger offline"]
+    assert debug == []
+    assert collect.messages == ["charger offline"]
+
+
+def test_a_debug_level_set_on_spotnav_is_respected() -> None:
+    with _home_assistant_log(logging.WARNING, logging.DEBUG) as (buffer, collect):
+        logger = logging.getLogger(f"{SPOTNAV_LOGGER}.test_capture")
+        logger.debug("detail")
+        logger.info("plan made")
+        debug = [r["message"] for r in buffer.debug_records()]
+    assert debug == ["detail"]
+    assert collect.messages == ["detail", "plan made"]
+
+
+def test_a_debug_default_level_still_gives_spotnav_debug() -> None:
+    with _home_assistant_log(logging.DEBUG) as (buffer, collect):
+        logging.getLogger(f"{SPOTNAV_LOGGER}.test_capture").debug("detail")
+        debug = [r["message"] for r in buffer.debug_records()]
+    assert debug == ["detail"]
+    assert collect.messages == ["detail"]
+
+
+def test_a_warning_level_set_on_one_spotnav_module_still_captures_its_info_elsewhere() -> None:
+    """A module the person quietened stays quiet in HA's log; the others' INFO is captured."""
+    quiet = logging.getLogger(f"{SPOTNAV_LOGGER}.test_quiet")
+    with _home_assistant_log(logging.INFO) as (buffer, collect):
+        quiet.setLevel(logging.ERROR)
+        try:
+            quiet.warning("hidden")
+            logging.getLogger(f"{SPOTNAV_LOGGER}.test_capture").info("shown")
+        finally:
+            quiet.setLevel(logging.NOTSET)
+        captured = [r["message"] for r in buffer.records()]
+    assert captured == ["shown"]
+    assert collect.messages == ["shown"]
 
 
 def test_attaching_again_replaces_the_buffer() -> None:
@@ -484,3 +561,62 @@ def test_the_bundle_is_detached_from_live_containers_before_the_executor_redacts
     assert redact_bundle(copy, scrubber) == redact_bundle(
         {"rows": [{"a": 1}], "set": {"x"}, "tuple": (1, "token"), "text": "plain"}, scrubber
     )
+
+
+async def test_a_charger_stored_by_profile_key_is_noted_by_its_integration(hass: HomeAssistant) -> None:
+    """Sigenergy's AC charger is stored as the profile key `sigen_ac`; the integration it runs on is `sigen`."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.spotnav.const import CONF_CHARGER_PLATFORM, DOMAIN
+
+    ac = MockConfigEntry(domain=DOMAIN, data={CONF_CHARGER_PLATFORM: "sigen_ac"})
+    other = MockConfigEntry(domain=DOMAIN, data={CONF_CHARGER_PLATFORM: "easee"})
+    related = await _related_integrations(hass, [ac, other], (), ())
+    charger_domains = {item["domain"] for item in related if "charger" in item["roles"]}
+    assert charger_domains == {"sigen", "easee"}
+
+
+def test_home_assistant_s_own_logger_service_levels_reach_its_log_and_the_buffer_as_set() -> None:
+    """The pre-release review (2026-11-22): the level set with Home Assistant's `logger` integration (its own
+    `_set_log_level`, what `logger.set_level` calls) is what Home Assistant's log shows; the buffer keeps INFO and up
+    whatever it is, and DEBUG only when DEBUG is set."""
+    from homeassistant.components.logger.helpers import _set_log_level
+
+    spotnav = logging.getLogger(SPOTNAV_LOGGER)
+    child = logging.getLogger(f"{SPOTNAV_LOGGER}.test_service")
+
+    def emit() -> None:
+        child.debug("debug line")
+        child.info("info line")
+        child.warning("warning line")
+        child.error("error line")
+
+    seen: dict[int, tuple[list[str], list[str], list[str]]] = {}
+    with _home_assistant_log(logging.WARNING) as (buffer, collect):
+        for level in (logging.DEBUG, logging.NOTSET, logging.ERROR):
+            _set_log_level(spotnav, level)
+            buffer.clear()
+            collect.messages.clear()
+            emit()
+            seen[level] = (
+                list(collect.messages),
+                [r["message"] for r in buffer.records()],
+                [r["message"] for r in buffer.debug_records()],
+            )
+    every = ["debug line", "info line", "warning line", "error line"]
+    assert seen[logging.DEBUG] == (every, every[1:], ["debug line"])
+    assert seen[logging.NOTSET] == (["warning line", "error line"], every[1:], []), "HA's default: WARNING"
+    assert seen[logging.ERROR] == (["error line"], every[1:], [])
+
+
+def test_the_forwarder_looks_a_logger_up_once_not_per_record(monkeypatch) -> None:
+    with _home_assistant_log(logging.WARNING) as (_buffer, collect):
+        logger = logging.getLogger(f"{SPOTNAV_LOGGER}.test_lookup")
+        logger.warning("first")
+        calls: list[str] = []
+        real = logging.getLogger
+        monkeypatch.setattr(logging, "getLogger", lambda name=None: calls.append(name) or real(name))
+        for _ in range(5):
+            logger.warning("again")
+        monkeypatch.undo()
+    assert calls == [] and collect.messages == ["first"] + ["again"] * 5

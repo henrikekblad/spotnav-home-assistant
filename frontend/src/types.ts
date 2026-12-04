@@ -25,11 +25,6 @@ export type ManualAction =
  */
 export const ACTION_PAUSE = "pause";
 
-export const ACTION_UNAVAILABLE_ERROR = "spotnav_action_unavailable";
-export const ACTION_FAILED_ERROR = "spotnav_action_failed";
-export const ACTION_RECONCILE_FAILED_ERROR = "spotnav_action_reconcile_failed";
-export const INVALID_PAUSE_ERROR = "invalid_pause";
-
 /**
  * The vehicle-side observation vocabulary, as the backend publishes it (`charge_progress.py`): wire
  * strings, not translations. `state` decides whether the card says anything; `reason` is the stable
@@ -106,10 +101,15 @@ export const ENTITY_CONFIG_API_VERSION = 1;
 
 /** The debug-bundle command's own version. */
 export const DEBUG_API_VERSION = 1;
+/** `spotnav/beta`'s contract version (`beta.ts`). */
+export const BETA_API_VERSION = 1;
 /** `spotnav/get_blueprints` (`api/blueprints.py`). */
 export const BLUEPRINTS_API_VERSION = 1;
+/** `spotnav/disconnect_phones` ("Disconnect all phones") and `spotnav/make_home` ("Make a home of this"). */
+export const PHONES_API_VERSION = 1;
+export const NOTIFICATION_PHONES_API_VERSION = 1;
+export const MAKE_HOME_API_VERSION = 1;
 
-export const SETTINGS_DRIVER_MANUAL = "manual_kwh";
 export const SETTINGS_DRIVER_TARGET_SOC = "target_soc";
 
 export const SETTINGS_STRATEGY_CHEAPEST = "cheapest";
@@ -173,6 +173,15 @@ export interface SettingsBody {
    * Added after the first release of the contract: a record without it reads as all seven.
    */
   departure_weekdays: number[];
+  /**
+   * A Home Assistant calendar whose events are departures (added in 3.0: absent on an older backend, and then never
+   * sent): `null` for none.
+   */
+  departure_calendar?: string | null;
+  /**
+   * The calendar alone decides (added in 3.0, absent on an older backend): a day without an event has no departure.
+   */
+  departure_calendar_only?: boolean;
   strategy: string;
   driver: string;
   target: SettingsTarget;
@@ -390,6 +399,8 @@ export interface HomeAssistantLike {
   language?: string;
   /** The reader's locale; its `language` is preferred over `language` above when present. */
   locale?: { language?: string };
+  /** The theme: whether it is dark (`energy-palette.ts` takes its dark values then). */
+  themes?: { darkMode?: boolean } | null;
   /** Home Assistant's own entity state, registry and formatting, all optional (`entity-words.ts`). */
   states?: Record<string, HassStateLike | undefined>;
   entities?: Record<string, { device_id?: string | null; name?: string | null } | undefined>;

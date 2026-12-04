@@ -27,9 +27,9 @@ from custom_components.spotnav.const import CONF_GRID_POWER_SOURCE, CONF_MEASURE
 from custom_components.spotnav.execution.solar_execution import (
     _build_observation,
     _split_total,
-    NOMINAL_PHASE_VOLTAGE_V,
     site_supports_solar,
 )
+from custom_components.spotnav.core.electric import PHASE_V
 from custom_components.spotnav.planning.auto_settings import STRATEGY_HYBRID, STRATEGY_SOLAR
 from custom_components.spotnav.planning.strategy_options import strategy_options_for
 from custom_components.spotnav.runtime import domain_data
@@ -242,6 +242,20 @@ async def test_an_import_export_pair_is_import_minus_export(hass: HomeAssistant)
     assert site.grid_total_reading() == (-2500.0, "fresh")
 
 
+async def test_a_pairs_age_is_its_freshest_half_not_an_export_sitting_at_zero(hass: HomeAssistant, freezer) -> None:
+    """A meter reporting every 10 s whose export half sits at 0 W all night (SN-7PME): the age is the import's."""
+    _c, _s, site, *_ = await direct_solar_setup(hass, source={"power": TOTAL, "power_export": EXPORT_HALF})
+    _set_total(hass, EXPORT_HALF, 0.0)
+    freezer.tick(timedelta(hours=10))
+    _set_total(hass, EXPORT_HALF, 0.0)  # written again, unchanged
+    _set_total(hass, TOTAL, 4474.0)
+    freezer.tick(timedelta(seconds=9))
+
+    snapshot = site.grid_power_snapshot()
+    assert snapshot["value_w"] == 4474.0
+    assert snapshot["age_s"] == pytest.approx(9.0, abs=1.0)
+
+
 @pytest.mark.parametrize("half_state", ["unavailable", None])
 async def test_a_pair_with_a_missing_half_is_missing_never_zero_export(hass: HomeAssistant, half_state) -> None:
     _c, _s, site, *_ = await direct_solar_setup(hass, source={"power": TOTAL, "power_export": EXPORT_HALF})
@@ -317,7 +331,7 @@ async def test_the_observation_of_a_direct_site_splits_the_total_and_caps_by_hea
     observation = _build_observation(site, charger.entry_id, now=0.0)
 
     assert observation.signed_grid_w == {"L1": -1400.0, "L2": -1400.0, "L3": -1400.0}
-    assert observation.voltage_v == {phase: NOMINAL_PHASE_VOLTAGE_V for phase in PHASES}
+    assert observation.voltage_v == {phase: PHASE_V for phase in PHASES}
     # 25 A fuse, 1 A margin, 10 A measured on the phase: 14 A of headroom on top of the car's 4 A.
     assert observation.phase_cap_a == {"L1": 18.0, "L2": 18.0, "L3": 18.0}
 

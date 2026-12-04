@@ -1228,6 +1228,60 @@ def test_the_battery_sign_convention_comes_with_the_integration(build, integrati
     assert battery.inverted is inverted
 
 
+def test_the_community_victron_modbus_battery_is_its_system_battery_power_charge_positive() -> None:
+    r = Registry()
+    r.add("victron", "victron_system_battery_power", "100_system_battery_power", device_class="power", unit="W", entry="vm")
+    r.add("victron", "victron_battery_power", "225_battery_power", device_class="power", unit="W", entry="vm")
+
+    battery = next(b for b in r.detect().batteries if b.integration == "victron")
+
+    assert battery.entity_id == "sensor.victron_system_battery_power"
+    assert battery.inverted is False
+
+
+def _hass_victron(*, grid_meter: bool) -> Registry:
+    """sfstar/hass-victron `32fb345` unique ids (`<unit id>_<register key>`, Victron's case): the GX system at 100,
+    a MultiPlus at 227 and, with `grid_meter`, an ET112 grid meter at 30; each unit its own device."""
+    r = Registry()
+    for n in "123":
+        r.add("victron", f"victron_system_grid_l{n}", f"100_system_grid_L{n}", device_class="power", unit="W", device="u100", entry="vm")
+        r.add("victron", f"victron_system_grid_l{n}_power", f"100_system_grid_L{n}_power", device_class="power", unit="W", device="u100", entry="vm")
+        for key, unit, device_class in (("current", "A", "current"), ("voltage", "V", "voltage"), ("power", "W", "power")):
+            r.add("victron", f"victron_vebus_activein_l{n}_{key}_227", f"227_vebus_activein_L{n}_{key}", device_class=device_class, unit=unit, device="u227", entry="vm")
+            if grid_meter:
+                r.add("victron", f"victron_grid_l{n}_{key}_30", f"30_grid_L{n}_{key}", device_class=device_class, unit=unit, device="u30", entry="vm")
+    r.add("victron", "victron_system_battery_power", "100_system_battery_power", device_class="power", unit="W", device="u100", entry="vm")
+    return r
+
+
+def test_the_community_victron_modbus_grid_meter_is_found_by_its_unit_id_and_the_multi_is_not_offered_beside_it() -> None:
+    meters = _hass_victron(grid_meter=True).detect().meters
+
+    assert {m.candidate_id for m in meters} == {"victron:vm:30"}
+    meter = meters[0]
+    assert meter.mode == MEASUREMENT_MODE_DERIVED and meter.signed_current is True and meter.estimated is False
+    assert meter.derived_entities["L1"] == {
+        "power": "sensor.victron_grid_l1_power_30",
+        "voltage": "sensor.victron_grid_l1_voltage_30",
+        "current": "sensor.victron_grid_l1_current_30",
+    }
+    assert not meter.warnings
+
+
+def test_without_a_grid_meter_the_gx_s_grid_power_and_the_multi_s_ac_input_make_the_meter() -> None:
+    meters = _hass_victron(grid_meter=False).detect().meters
+
+    assert [m.candidate_id for m in meters] == ["victron:vm"]
+    meter = meters[0]
+    assert meter.mode == MEASUREMENT_MODE_DERIVED and meter.signed_current is True and meter.estimated is False
+    assert meter.derived_entities["L1"] == {
+        "power": "sensor.victron_system_grid_l1",
+        "voltage": "sensor.victron_vebus_activein_l1_voltage_227",
+        "current": "sensor.victron_vebus_activein_l1_current_227",
+    }
+    assert meter.warnings == (WARNING_MAY_MEASURE_SUBCIRCUIT,)
+
+
 def test_battery_only_integrations_are_detected_as_batteries() -> None:
     r = Registry()
     r.add("powerwall", "powerwall_battery_power", "PW1_battery_instant_power", device_class="power", unit="kW", entry="pw")
@@ -1280,8 +1334,13 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
         RegistryDevice("op", model="P1", name="ONEp1", config_entry_ids=("onep1_entry",)),
         RegistryDevice("ch", model="Home", name="Easee Home", config_entry_ids=("easee_entry",)),  # a charger
         RegistryDevice("sh", model="Pro 3EM", name="Shelly", config_entry_ids=("shelly_entry",)),
+        # GuardRelay's MQTT discovery states a name only, no manufacturer or model.
+        RegistryDevice("ag", name="Charge Amps Amp Guard", config_entry_ids=("mqtt_entry",)),
+        RegistryDevice("z2m", model="EMIZB-132", name="Z2M EMI", config_entry_ids=("mqtt_entry",)),
+        RegistryDevice("cg", name="Amp Guard", config_entry_ids=("shelly_entry",)),  # not on MQTT
     ]
     platforms = {
+        "mqtt_entry": "mqtt",
         "easee_entry": "easee",
         "zaptec_entry": "zaptec",
         "ferroamp_entry": "ferroamp",
@@ -1296,7 +1355,27 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
         ("zaptec", "Sense"),
         ("ferroamp", "Ferroamp"),
         ("onep1", "ONEp1"),
+        ("mqtt", "Charge Amps Amp Guard"),
     ]
+
+
+def test_guardrelays_amp_guard_is_offered_as_a_low_confidence_meter_with_its_phase_currents() -> None:
+    """GuardRelay (AnderssonPeter/GuardRelay, `cbdd7f9`) publishes `ChargeAmpsGuard_<kind>_<l1..l3|total>`
+    sensors on one MQTT device named "Charge Amps Amp Guard". The generic rules offer it, the sign unverified."""
+    r = Registry()
+    r.device("ag", name="Charge Amps Amp Guard", entry="mqtt")
+    for kind, device_class, unit in (("current", "current", "A"), ("voltage", "voltage", "V"), ("power", "power", "W")):
+        for part in ("l1", "l2", "l3", "total"):
+            r.add("mqtt", f"charge_amps_amp_guard_{kind}_{part}", f"ChargeAmpsGuard_{kind}_{part}", device_class=device_class, unit=unit, device="ag", entry="mqtt")
+
+    candidate = one_meter(r)
+
+    assert candidate.title == "Charge Amps Amp Guard"
+    assert candidate.confidence == "low"
+    assert WARNING_SIGN_UNVERIFIED in candidate.warnings
+    assert {phase: v["current"] for phase, v in candidate.derived_entities.items()} == {
+        phase: f"sensor.charge_amps_amp_guard_current_l{n}" for n, phase in enumerate(PHASES, 1)
+    }
 
 
 # ---- freshness ----------------------------------------------------------------------------------
@@ -1589,6 +1668,45 @@ def test_the_ferroamp_battery_is_discharge_positive_and_is_negated() -> None:
     assert battery.integration == "ferroamp"
     assert battery.entity_id == "sensor.ehub_battery_power"
     assert battery.inverted is True and battery.discharge_entity_id is None
+
+
+def test_the_solis_battery_is_its_discharge_positive_power_net_by_the_unique_key_or_the_name() -> None:
+    """`solis_modbus` 4.5.0 names it "Battery Power Net" under the unique key `battery_power_combined`."""
+    base = "solis_modbus_2403123456_solis_modbus_inverter"
+    for object_id, original_name in (("hus_batteri", None), ("solis_s6_eh3p_battery_power_net", "Battery Power Net")):
+        r = Registry()
+        r.device("solis", model="S6-EH3P", manufacturer="Solis", name="Solis Inverter", entry="solis")
+        r.add("solis_modbus", "solis_battery_power", f"{base}_battery_power", device_class="power", unit="W",
+              device="solis", entry="solis", original_name="Battery Power")
+        r.add("solis_modbus", object_id, f"{base}_battery_power_combined", device_class="power", unit="W",
+              device="solis", entry="solis", original_name=original_name)
+
+        [battery] = r.detect().batteries
+
+        assert battery.entity_id == f"sensor.{object_id}" and battery.inverted is True
+
+
+def test_a_solis_with_a_second_battery_is_read_by_its_combined_power_before_the_power_net() -> None:
+    """`solis_modbus` 4.6.0 adds "Battery Combined Power" (`battery_combined_power`, both batteries) with the second
+    battery's option on: the sign from each battery's direction register over the power's magnitude, discharge-positive
+    on every firmware, where "Battery Power Net" before 4.6.0 applies the sign twice on firmware that reports 33149/50
+    signed (S6-EH3P...-H, Pho3niX90/solis_modbus#578). With both, the combined power is read; without it, the net."""
+    base = "solis_modbus_2403123456_solis_modbus_inverter"
+    for with_combined in (True, False):
+        r = Registry()
+        r.device("solis", model="S6-EH3P50K-H", manufacturer="Solis", name="Solis Inverter", entry="solis")
+        r.add("solis_modbus", "solis_battery_power_net", f"{base}_battery_power_combined", device_class="power",
+              unit="W", device="solis", entry="solis", original_name="Battery Power Net")
+        r.add("solis_modbus", "solis_battery_combined_soc", f"{base}_battery_combined_soc", device_class="battery",
+              unit="%", device="solis", entry="solis", original_name="Battery Combined SOC")
+        if with_combined:
+            r.add("solis_modbus", "solis_battery_combined_power", f"{base}_battery_combined_power",
+                  device_class="power", unit="W", device="solis", entry="solis", original_name="Battery Combined Power")
+
+        [battery] = r.detect().batteries
+
+        expected = "sensor.solis_battery_combined_power" if with_combined else "sensor.solis_battery_power_net"
+        assert battery.entity_id == expected and battery.inverted is True
 
 
 def test_frient_meter_interface_over_zha_gets_its_total_with_the_sign_unverified() -> None:

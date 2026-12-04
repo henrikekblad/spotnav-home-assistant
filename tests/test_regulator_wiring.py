@@ -180,7 +180,7 @@ async def test_irregular_recompute_intervals_are_immune_to_the_relative_age_bug(
 
     fake_now = {"value": real_now}
     monkeypatch.setattr(
-        "custom_components.spotnav.site.site_capacity_controller.dt_util.utcnow",
+        "homeassistant.util.dt.utcnow",
         lambda: fake_now["value"],
     )
 

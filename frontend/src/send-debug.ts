@@ -6,10 +6,14 @@
 // The card never builds or reads the bundle here: `spotnav/send_debug_info` builds the same redacted bundle the
 // download saves, and sends it itself.
 
+import { sendDebugInfo, SpotnavApiError } from "./api";
+import { clientBlock } from "./card-identity";
 import { translate, type Language, type TranslationKey } from "./i18n";
+import type { HomeAssistantLike } from "./types";
 import { DEBUG_API_VERSION } from "./types";
 import { shell, type EditorHandlers } from "./value-editors";
 import { VISUAL_CLASSES as C } from "./visual-styles";
+import { element } from "./dom";
 
 /** The privacy policy, which says what a sent report holds and how long it is kept. */
 export const PRIVACY_URL = "https://spotnav.sensnology.se/privacy";
@@ -92,15 +96,30 @@ export type SendOutcome = { ref: string } | { error: string };
 
 export type SendDebug = (message: string, email: string | null) => Promise<SendOutcome>;
 
-function element(doc: Document, tag: string, className?: string, text?: string): HTMLElement {
-  const node = doc.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
+/**
+ * One send for any card: the backend builds the redacted bundle and sends it (the command needs no charger or site),
+ * the card adds its own `client` block. Any failure is the sentence the dialog shows.
+ */
+export async function sendDebugReport(
+  hass: HomeAssistantLike,
+  language: Language,
+  userAgent: string | null | undefined,
+  servedCardHash: string | null,
+  message: string,
+  email: string | null,
+): Promise<SendOutcome> {
+  const client = clientBlock(userAgent, servedCardHash);
+  let raw: unknown;
+  try {
+    raw = await sendDebugInfo(hass, { message, email, client: { ...client } });
+  } catch (error) {
+    return { error: sendFailureText(language, error instanceof SpotnavApiError ? error.code : null) };
   }
-  if (text !== undefined) {
-    node.textContent = text;
+  const answer = decodeSendAnswer(raw);
+  if (answer === null) {
+    return { error: sendFailureText(language, null) };
   }
-  return node;
+  return answer.ok ? { ref: answer.ref } : { error: sendFailureText(language, answer.code, answer.retryAfterS) };
 }
 
 /**
@@ -113,6 +132,8 @@ export function sendDebugEditor(
   idPrefix: string,
   send: SendDebug,
   handlers: EditorHandlers,
+  /** The installation's saved address (sent before, or the beta box's), filled in so it need not be typed again. */
+  savedEmail: string | null = null,
 ): HTMLFormElement {
   const say = (key: TranslationKey, values?: Record<string, string>): string => translate(language, key, values);
   let sentRef: string | null = null;
@@ -156,8 +177,11 @@ export function sendDebugEditor(
   email.dataset["sendDebugField"] = "email";
   const emailLabel = element(doc, "label", C.settingsLabel, say("sendDebug.email"));
   emailLabel.setAttribute("for", email.id);
+  email.value = savedEmail ?? "";
+  const emailKept = element(doc, "p", C.settingRowHelp, say("sendDebug.emailKept"));
+  emailKept.dataset["sendDebugEmailKept"] = "";
   const emailField = element(doc, "div", C.settingsField);
-  emailField.append(emailLabel, email);
+  emailField.append(emailLabel, email, emailKept);
 
   const consent = doc.createElement("input");
   consent.type = "checkbox";

@@ -16,8 +16,16 @@ import {
   type FormatContext,
 } from "./format";
 import { pluralForm, translate, type Language, type TranslationKey } from "./i18n";
-import { nominalPowerKw } from "./settings";
-import { STATUS_CODE_TABLE, type StatusCode, type StatusLine, type StatusParam, type StatusTone, type Status } from "./validate";
+import { currentText, nominalPowerKw } from "./settings";
+import {
+  STATUS_CODE_TABLE,
+  type DemandBlock,
+  type StatusCode,
+  type StatusLine,
+  type StatusParam,
+  type StatusTone,
+  type Status,
+} from "./validate";
 
 export interface Issue {
   code: string;
@@ -187,6 +195,8 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   stop_unplug_unseen: "status.stopUnplugUnseen",
   charging_now: "status.chargingNow",
   topping_off: "status.toppingOff",
+  charging_after_departure: "status.chargingAfterDeparture",
+  not_reached_after_departure: "status.notReachedAfterDeparture",
   charging_without_prices: "issue.chargingWithoutPrices",
   waiting_for_publication: "status.waitingForPublication",
   waiting_for_history: "status.waitingForHistory",
@@ -199,6 +209,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   nothing_to_charge: "status.nothingToCharge",
   waiting_for_vehicle_update: "status.waitingForVehicleUpdate",
   car_ended_waiting: "status.carEndedWaiting",
+  car_ended_done: "status.carEndedDone",
   plan_energy: "status.planEnergy",
   plan_cost: "status.planCost",
   plan_saving: "status.planSaving",
@@ -242,6 +253,9 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   load_balancing_limited: "status.loadBalancingLimitedTo",
   load_balancing_unavailable: "issue.loadBalancing",
   held_by_charger: "issue.heldByCharger",
+  car_start_made: "status.carStartMade",
+  car_refuses: "issue.carRefuses",
+  charger_circuit_limited: "issue.circuitLimited",
   charger_disabled: "issue.chargerDisabled",
   charger_own_mode: "issue.ownMode",
   held_until_window: "status.heldUntilWindow",
@@ -287,6 +301,7 @@ export const STATUS_VARIANT_KEYS: readonly TranslationKey[] = [
   "control.pausedManualStart",
   "control.pausedManualStartResume",
   "status.targetStoppedAge",
+  "issue.carRefusesNoLevel",
   "status.targetStoppedNow",
   "status.targetStoppedEstimate",
   "status.targetStoppedEstimateAge",
@@ -510,11 +525,75 @@ function monthPeak(p: StatusLine["params"]): boolean {
 const RELEASE_LINES: ReadonlySet<string> = new Set(["import_target_held", "import_target_paused", "import_target_at_risk"]);
 
 /**
+ * The line a release is confirmed from: one that offers it (`releasable`), or with `anyLine` any held, paused or
+ * at-risk line (the "does not fit" line's "Allow the peak" is offered whatever the plan's `if_not_ready`).
+ */
+function releaseLine(status: Status | null, anyLine: boolean): StatusLine | undefined {
+  return status?.lines.find((entry) => RELEASE_LINES.has(entry.code) && (anyLine || entry.params["releasable"] === true));
+}
+
+/** What setting the import target aside would mean (`releaseConfirm`). */
+export interface ReleaseConfirm {
+  text: string;
+  /**
+   * The release would be the last exceedance of the power level allowed in 12 months, or past it: the dialog asks
+   * twice.
+   */
+  askTwice: boolean;
+}
+
+/**
+ * What setting the import target aside would mean, for the confirmation before it is sent: until the unplug (or the
+ * departure, at its time), and the month's peak it may reach against today's level; and where that peak is above the
+ * power level and the level holds before the release ends, which of the allowed exceedances it would be. `null`
+ * when no line offers it.
+ */
+export function releaseConfirm(
+  status: Status | null,
+  format: FormatContext,
+  nowMs: number,
+  demand: DemandBlock | null = null,
+  anyLine = false,
+): ReleaseConfirm | null {
+  const text = releaseConfirmText(status, format, nowMs, anyLine);
+  if (text === null) {
+    return null;
+  }
+  const line = releaseLine(status, anyLine);
+  const level = demand?.power_level ?? null;
+  const count = demand?.level_count ?? null;
+  const peak = line === undefined ? null : num(line.params["release_peak_kw"]);
+  if (level === null || count === null || peak === null || peak <= level.level_kw) {
+    return { text, askTwice: false };
+  }
+  const next = count.next_counted_start === null ? null : Date.parse(count.next_counted_start);
+  const until = line === undefined ? null : ms(line.params["release_until"]);
+  if (next === null || !Number.isFinite(next) || (until !== null && next >= until)) {
+    return { text, askTwice: false };
+  }
+  const language = format.language;
+  const number = count.used + 1;
+  const sentences = [
+    text,
+    translate(language, "release.confirm.level", {
+      n: String(number),
+      allowed: String(count.allowed),
+      kw: formatFixed(language, level.level_kw, 1),
+    }),
+  ];
+  const last = number >= count.allowed;
+  if (last) {
+    sentences.push(translate(language, "release.confirm.levelLast"));
+  }
+  return { text: sentences.join(" "), askTwice: last };
+}
+
+/**
  * What setting the import target aside would mean, for the confirmation before it is sent: until the unplug (or the
  * departure, at its time), and the month's peak it may reach against today's level. `null` when no line offers it.
  */
-export function releaseConfirmText(status: Status | null, format: FormatContext, nowMs: number): string | null {
-  const line = status?.lines.find((entry) => RELEASE_LINES.has(entry.code) && entry.params["releasable"] === true);
+export function releaseConfirmText(status: Status | null, format: FormatContext, nowMs: number, anyLine = false): string | null {
+  const line = releaseLine(status, anyLine);
   if (line === undefined) {
     return null;
   }
@@ -562,6 +641,11 @@ function loadBalancingLimitKey(cause: StatusParam | undefined): TranslationKey {
     return "status.loadBalancingMeasurementLost";
   }
   return "status.loadBalancingLimitedTo";
+}
+
+/** A current a status line names, as the card shows the charger's current: amperes, or kW for a DC charger. */
+function limitText(language: Language, amps: number, format?: FormatContext): string {
+  return currentText(language, amps, format?.kwPerA);
 }
 
 function ms(value: StatusParam | undefined): number | null {
@@ -612,6 +696,33 @@ function manualPauseKey(action: unknown, ends: unknown): TranslationKey {
 }
 
 /**
+ * The figures of a charge after a missed departure: the car's level of its target (whole percent), else the energy
+ * delivered of the energy asked for; `null` when neither is known.
+ */
+function catchUpFigures(
+  language: Language,
+  p: Record<string, StatusParam>,
+): { kwh: boolean; params: Record<string, string> } | null {
+  const target = num(p["target"]);
+  const level = num(p["level"]);
+  if (target !== null && level !== null) {
+    return {
+      kwh: false,
+      params: { level: formatNumber(language, Math.floor(level), 0), target: formatNumber(language, target, 0) },
+    };
+  }
+  const kwh = num(p["kwh"]);
+  const requested = num(p["requested_kwh"]);
+  if (target === null && kwh !== null && requested !== null) {
+    return {
+      kwh: true,
+      params: { kwh: formatNumber(language, kwh, 1), requested: formatNumber(language, requested, 1) },
+    };
+  }
+  return null;
+}
+
+/**
  * One status line in words. `publicationAt` is the planning record's `publication_at`, the time the
  * history-based wait names; a line that needs no time ignores it.
  */
@@ -653,6 +764,32 @@ export function lineText(
       return until === null || !zoned
         ? say("status.toppingOffOpen")
         : say("status.toppingOff", { time: clock(format, until) });
+    }
+    case "charging_after_departure": {
+      // The departure passed short of the plan's need: the car charges on at once, at most until `until`, with the
+      // target and the car's level, or the energy delivered and asked for.
+      const until = ms(p["until"]);
+      const time = until === null || !zoned ? null : clock(format, until);
+      const shown = catchUpFigures(language, p);
+      if (shown === null) {
+        return say("status.chargingAfterDepartureOpen");
+      }
+      if (shown.kwh) {
+        return time === null
+          ? say("status.chargingAfterDepartureKwhNoTime", shown.params)
+          : say("status.chargingAfterDepartureKwh", { ...shown.params, time });
+      }
+      return time === null
+        ? say("status.chargingAfterDepartureNoTime", shown.params)
+        : say("status.chargingAfterDeparture", { ...shown.params, time });
+    }
+    case "not_reached_after_departure": {
+      // That charge reached its end short of the need: where it ended.
+      const shown = catchUpFigures(language, p);
+      if (shown === null) {
+        return say("status.notReachedAfterDepartureOpen");
+      }
+      return say(shown.kwh ? "status.notReachedAfterDepartureKwh" : "status.notReachedAfterDeparture", shown.params);
     }
     case "waiting_for_publication": {
       const at = ms(p["publication_at"]);
@@ -725,7 +862,7 @@ export function lineText(
       const amps = num(p["requested_a"]);
       return amps === null
         ? say("strategy.status.solar.chargingUnknown")
-        : say("strategy.status.solar.charging", { amps: formatNumber(language, amps, 0) });
+        : say("strategy.status.solar.charging", { amps: limitText(language, amps, format) });
     }
     case "solar_charging_one_phase": {
       // The sun switched the charge to one phase: the power is the current on that one phase.
@@ -769,6 +906,8 @@ export function lineText(
         to: clock(format, end),
       });
     }
+    case "car_refuses":
+      return say(...carRefusesWording(language, p));
     case "car_ended_waiting": {
       // The car ended the plan's charge short of the target: at the level it ended at, "~" and "estimated" when that
       // came from the delivered energy, and the plan waits for the car's own level.
@@ -779,6 +918,10 @@ export function lineText(
       const level = formatNumber(language, soc, 0);
       return say(p["estimated"] === true ? "status.carEndedWaitingEstimate" : "status.carEndedWaiting", { soc: level });
     }
+    case "car_ended_done":
+      // The car stopped the plan's charge by itself and nothing shows it has room: the plan charges it again after
+      // midnight (`until`) or once its level shows room; Start charges it now.
+      return say("status.carEndedDone");
     case "balancing_paused": {
       // Load balancing paused the plan's charge: why (the house, or a home battery charging from the grid) and when
       // it is tried again, or that it is when there is room.
@@ -803,7 +946,7 @@ export function lineText(
       }
       return say(peak ? "status.importTargetHeldPeak" : "status.importTargetHeld", {
         ...kw,
-        limit: formatNumber(language, limit, 0),
+        limit: limitText(language, limit, format),
       });
     }
     case "import_target_paused": {
@@ -869,11 +1012,13 @@ export function lineText(
       const time = momentText(format, departure, nowMs);
       return say(automatic ? "status.importTargetReleasedAuto" : "status.importTargetReleased", { time });
     }
+    case "charger_circuit_limited":
+      return say("issue.circuitLimited", { limit: limitText(language, num(p["limit_a"]) ?? 0, format) });
     case "load_balancing_limited": {
       const limit = num(p["limit_a"]);
       return limit === null
         ? say("status.loadBalancingLimited")
-        : say(loadBalancingLimitKey(p["cause"]), { limit: formatNumber(language, limit, 0) });
+        : say(loadBalancingLimitKey(p["cause"]), { limit: limitText(language, limit, format) });
     }
     case "settings_incomplete": {
       // Setup, not a fault: name what is still needed in words; a key with no words is left out, never shown raw.
@@ -975,6 +1120,22 @@ export function statusNeedsSiteSettings(status: Status | null): boolean {
     status?.lines.some((line) => line.code === "solar_charger_current_missing" && entityOf(line.params) === null) ??
     false
   );
+}
+
+/**
+ * The car takes no current the charger offers below its target, and SpotNav could not start the charge in the car: the
+ * level and the target (capped by the car's own limit) as whole percents, or without them when either is not known.
+ */
+function carRefusesWording(
+  language: Language,
+  p: Readonly<Record<string, StatusParam>>,
+): [TranslationKey, Record<string, string>] {
+  const soc = num(p["soc_percent"]);
+  const target = num(p["target"]);
+  if (soc === null || target === null) {
+    return ["issue.carRefusesNoLevel", {}];
+  }
+  return ["issue.carRefuses", { soc: formatNumber(language, soc, 0), target: formatNumber(language, target, 0) }];
 }
 
 /** The suggestion note has its own muted line, never a part of the plan line. */
@@ -1167,6 +1328,16 @@ export function issuesOf(
       });
       continue;
     }
+    if (line.code === "car_refuses") {
+      const [textKey, params] = carRefusesWording(language, line.params);
+      issues.push({ code: line.code, severity, textKey, params, technical: null });
+      continue;
+    }
+    if (line.code === "charger_circuit_limited") {
+      const limit = limitText(language, num(line.params["limit_a"]) ?? 0, format);
+      issues.push({ code: line.code, severity, textKey: "issue.circuitLimited", params: { limit }, technical: null });
+      continue;
+    }
     if (line.code === "duplicate_charger") {
       const other = typeof line.params["other"] === "string" ? line.params["other"] : "";
       issues.push({ code: line.code, severity, textKey: STATUS_WORDING[line.code], params: { other }, technical: null });
@@ -1188,7 +1359,7 @@ export function issuesOf(
             ? "status.loadBalancingLimited"
             : loadBalancingLimitKey(line.params["cause"])
           : STATUS_WORDING[line.code],
-      params: limit === null ? {} : { limit: formatNumber(language, limit, 0) },
+      params: limit === null ? {} : { limit: limitText(language, limit, format) },
       technical: reasonOf(line),
     });
     if (line.code === "settings_incomplete") {

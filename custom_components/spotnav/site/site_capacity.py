@@ -3,7 +3,7 @@
 From a snapshot of configuration and measurements this computes what a
 site-wide load balancer would recommend for each associated SpotNav charger
 (`proposed_current_a`). It never calls a Home Assistant service:
-`site/site_capacity_controller.py` reads entity states, normalizes them into the
+`site/site_capacity_controller/` reads entity states, normalizes them into the
 types here and publishes the result.
 
 - The grid meter sits upstream of every load, so a phase's `measured_total_a`
@@ -54,16 +54,26 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import cast, Literal
 
+from ..core.electric import PHASE_V
 from ..const import (
     CHARGER_PRIORITY_FIRST,
     CHARGER_PRIORITY_LAST,
     CHARGER_PRIORITY_NORMAL,
     DEFAULT_CHARGER_PRIORITY,
+    DEFAULT_MIN_CURRENT_A,
 )
 
 
 PhaseName = Literal["L1", "L2", "L3"]
 PHASES: tuple[PhaseName, ...] = ("L1", "L2", "L3")
+#: The phases of a single-phase site (`core.electric.site_phase_count`): its meter measures L1 alone.
+SINGLE_PHASE: tuple[PhaseName, ...] = ("L1",)
+
+
+def phases_of(count: int) -> tuple[PhaseName, ...]:
+    """A site's phases from its phase count (`core.electric.site_phase_count`)."""
+    return SINGLE_PHASE if count == 1 else PHASES
+
 
 # Prerequisites for commanding chargers: a verified grid-meter sign convention
 # (every source was the inverter's own), a signed source per phase (derived mode's
@@ -81,17 +91,11 @@ MeasurementMode = Literal["direct_phase_current", "derived_phase_current", "unav
 # grid power. `None`: the direction is unknown and the regulator decides nothing on that phase.
 PhaseDirectionSource = Literal["active_power", "signed_current"]
 
-# The phase voltage a direct site's signed current is multiplied by to compare its direction with the
-# regulator's zero band in watts (a direct site measures no voltage). Every other use of it divides out.
-DIRECTION_NOMINAL_PHASE_VOLTAGE_V = 230.0
-
 # A reading beyond this many times what the main fuse carries is a meter or integration fault, not a load:
 # a SolaX register read 1000 times too high, an EDL21 spike, an AMS current mis-decoded as +408 A. It is
 # `invalid`, never a value. A fuse never holds twice its rating for long, so a real overload stays far
 # below the bound and is still read and cut as one.
 IMPLAUSIBLE_FUSE_MULTIPLE = 2.0
-# The phase voltage the bound on a power reading is reckoned at.
-IMPLAUSIBLE_BOUND_PHASE_VOLTAGE_V = 230.0
 
 # Site-level: whether configuration and measurements are healthy enough to compute.
 SiteState = Literal[
@@ -143,9 +147,6 @@ PhaseLiveness = Literal["fresh", "confirmed_unchanged", "unconfirmed_stale", "no
 # "stale" is checked separately against `max_age_s` at the point of use.
 PhaseUnusableReason = Literal["missing", "invalid", "stale"]
 
-# Commonly the AC EVSE floor; overridable per charger (see `ChargerRequest`).
-DEFAULT_MIN_CURRENT_A = 6.0
-
 _PRIORITY_RANK = {CHARGER_PRIORITY_FIRST: 0, CHARGER_PRIORITY_NORMAL: 1, CHARGER_PRIORITY_LAST: 2}
 
 # Allowance for rounding/sensor noise when validating summed charger credits.
@@ -160,6 +161,9 @@ REASON_MISSING = "required_phase_measurement_missing"
 REASON_STALE = "phase_measurement_stale"
 REASON_INVALID = "phase_measurement_invalid"
 REASON_OBSERVING = "observing"
+# A site set up as single-phase (L1 alone) whose charger is measured drawing on more than one phase: the house has
+# phases the site does not watch, so nothing is allocated (`SiteCalculationConfig.phase_conflict`).
+REASON_PHASE_CONFLICT = "single_phase_site_charger_on_several_phases"
 # An "Automatic" single-phase charger that cannot be reckoned on any phase: some phase's headroom is
 # unknown. `calculate_site_capacity` only allocates with every phase known, so it never gives this.
 REASON_UNKNOWN_PHASE = "single_phase_charger_wiring_unknown"
@@ -286,8 +290,9 @@ class ChargerRequest:
     phase: PhaseName | None = None
     min_current_a: float = DEFAULT_MIN_CURRENT_A
     measured_current_a: DirectPhaseMeasurement | None = None
-    #: "first", "normal" or "last": where this charger stands in the allocation order.
-    priority: str = DEFAULT_CHARGER_PRIORITY
+    #: Where this charger stands in the allocation order: its row in the site's priority list (an `int`, 0 the
+    #: top), or, while the site stores none, "first", "normal" or "last".
+    priority: str | int = DEFAULT_CHARGER_PRIORITY
     #: The charger's place in the site's own charger list (the order they joined), which settles
     #: chargers of one priority; equal places fall back to the entry id, so the order never depends
     #: on how the requests are listed.
@@ -298,6 +303,14 @@ class ChargerRequest:
     #: A charger whose current cannot be set, only switched on and off: `requested_current_a` and `min_current_a`
     #: are its switched current, and the regulator only pauses it whole (`regulator.decide_switched_load`).
     switch_only: bool = False
+    #: The room (A per phase it draws on) kept free below the fuse by a write to a charger that takes the next write
+    #: only after its rate-limit interval (`regulator.rate_limit_margin_a`): a raise stops this short of the room the
+    #: phase has, a lowering for an overload goes this much further (never below the charger's minimum). 0 elsewhere.
+    write_margin_a: float = 0.0
+    #: Only read where the charger's own reading cannot be used: its last usable reading showed it drawing nothing and
+    #: no start is on its way (an OCPP charge point sends no meter values while no transaction runs). Such a charger is
+    #: left alone in an overload (`regulator.unread_lowering`); any other is taken to draw.
+    known_idle: bool = False
 
     def phases_used(self) -> tuple[PhaseName, ...] | None:
         """The phases this request draws from, or `None` if that's unknown (an "Automatic" single-phase
@@ -309,16 +322,18 @@ class ChargerRequest:
         return (self.phase,)
 
 
-def worst_phase(headroom_a: Mapping[PhaseName, float | None]) -> PhaseName | None:
-    """The phase with the least headroom (the first in `PHASES` on a tie), or `None` when any phase's
-    headroom is unknown: an "Automatic" single-phase charger may draw on any of them."""
+def worst_phase(
+    headroom_a: Mapping[PhaseName, float | None], phases: Sequence[PhaseName] = PHASES
+) -> PhaseName | None:
+    """The phase of `phases` (the site's) with the least headroom (the first on a tie), or `None` when any of
+    their headroom is unknown: an "Automatic" single-phase charger may draw on any of them."""
     values: dict[PhaseName, float] = {}
-    for phase in PHASES:
+    for phase in phases:
         value = headroom_a.get(phase)
         if value is None:
             return None
         values[phase] = value
-    return min(PHASES, key=lambda phase: values[phase])
+    return min(phases, key=lambda phase: values[phase])
 
 
 def _draw_on_one_phase(
@@ -326,14 +341,24 @@ def _draw_on_one_phase(
 ) -> DirectPhaseMeasurement | None:
     """`measured` with `phase` carrying the largest reading of any phase (with the oldest age among the
     phases that read), so a charger reckoned on a phase it may not be drawing on is still taken to draw
-    what it draws. A phase that reads nothing stays as it is when no phase reads."""
+    what it draws. A phase that reads nothing stays as it is when no phase reads.
+
+    The largest reading is as old as its value; every other phase as old as the charger's last word on it,
+    changed or not (`report_age_s`, where known): a charger on one phase reads exactly 0 A on the others for
+    hours, so their value never changes while it reports them on every poll (a Peblar forced to one phase,
+    2026-11-28, held at `charger_measurement_unusable` for its whole charge)."""
     if measured is None:
         return None
     read = [measured.get(p) for p in PHASES if measured.get(p).value is not None]
     if not read:
         return measured
     largest = max(read, key=lambda value: cast(float, value.value))
-    ages = [value.age_s for value in read]
+    ages = [
+        value.age_s
+        if value is largest or value.age_s is None or value.report_age_s is None
+        else min(value.age_s, value.report_age_s)
+        for value in read
+    ]
     report_ages = [value.report_age_s for value in read]
     moved = replace(
         largest,
@@ -349,13 +374,53 @@ def _draw_on_one_phase(
     )
 
 
+def flat_zero_aged_by_report(
+    measured: DirectPhaseMeasurement | None, max_age_s: float
+) -> DirectPhaseMeasurement | None:
+    """`measured` with each phase that reads about nothing (at most `MEASUREMENT_TOLERANCE_A`) aged by the
+    charger's last word on it (`report_age_s`), changed or not, while another of its phases reads a draw above that,
+    fresh by its value: a charger wired for three phases charging a one-phase car reads exactly 0 A on two phases for
+    hours, so their value never changes while it reports them on every poll (as a one-phase charge's, handled by
+    `_draw_on_one_phase`). Every other phase, and a charger with no fresh draw, is left as it is: a phase not reported
+    either stays as old as its value."""
+    if measured is None:
+        return None
+    values = {phase: measured.get(phase) for phase in PHASES}
+    drawing = any(
+        value.value is not None
+        and value.problem is None
+        and abs(value.value) > MEASUREMENT_TOLERANCE_A
+        and value.age_s is not None
+        and value.age_s <= max_age_s
+        for value in values.values()
+    )
+    if not drawing:
+        return measured
+
+    def aged(value: PhaseValue) -> PhaseValue:
+        if (
+            value.value is None
+            or value.problem is not None
+            or abs(value.value) > MEASUREMENT_TOLERANCE_A
+            or value.age_s is None
+            or value.report_age_s is None
+            or value.report_age_s >= value.age_s
+        ):
+            return value
+        return replace(value, age_s=value.report_age_s)
+
+    return DirectPhaseMeasurement(l1=aged(values["L1"]), l2=aged(values["L2"]), l3=aged(values["L3"]))
+
+
 def resolve_worst_case_phases(
-    requests: Sequence[ChargerRequest], headroom_a: Mapping[PhaseName, float | None]
+    requests: Sequence[ChargerRequest],
+    headroom_a: Mapping[PhaseName, float | None],
+    phases: Sequence[PhaseName] = PHASES,
 ) -> list[ChargerRequest]:
     """Every "Automatic" single-phase charger not followed to a measured phase, reckoned on the phase
     with the least headroom (`worst_phase`), its draw the largest phase its measured current reads.
     Left unresolved (`phases_used` `None`) only when a phase's headroom is unknown."""
-    worst = worst_phase(headroom_a)
+    worst = worst_phase(headroom_a, phases)
     resolved: list[ChargerRequest] = []
     for request in requests:
         if request.phases != 1 or request.phase is not None or worst is None:
@@ -370,6 +435,27 @@ def resolve_worst_case_phases(
             )
         )
     return resolved
+
+
+def on_site_phases(requests: Sequence[ChargerRequest], phases: Sequence[PhaseName]) -> list[ChargerRequest]:
+    """Every request as it can draw on a site of `phases`: on a single-phase site a charger can use no more phases
+    than the site has, so each is a single-phase one on L1, its draw the largest phase its measured current reads.
+    A three-phase site's requests are returned as they are."""
+    if tuple(phases) == PHASES:
+        return list(requests)
+    phase = phases[0]
+    return [
+        request
+        if request.phases == 1 and request.phase == phase
+        else replace(
+            request,
+            phases=1,
+            phase=phase,
+            phase_basis="chosen",
+            measured_current_a=_draw_on_one_phase(request.measured_current_a, phase),
+        )
+        for request in requests
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -420,6 +506,13 @@ class SiteCalculationConfig:
     # `direct_sign_confirmed`: only there does the sign give the phase a direction.
     direct_signed: DirectPhaseMeasurement | None = None
     direct_sign_confirmed: Collection[PhaseName] = ()
+    #: The site's phases (`phases_of`): all three, or L1 alone on a single-phase site, whose L2 and L3 are no phase
+    #: at all: never read, never missing, their margins `None`, and every charger on L1 (`on_site_phases`).
+    phases: tuple[PhaseName, ...] = PHASES
+    #: A single-phase site whose charger is measured drawing on more than one phase: the site's meter does not see
+    #: the phases the charger loads, so its measurement is unusable (`invalid_measurements`,
+    #: `REASON_PHASE_CONFLICT`, no phase's current given) until the site is set up with all three.
+    phase_conflict: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -459,7 +552,7 @@ class SiteCapacityResult:
     )
     # Signed active power in watts (negative = exporting) that the regulator judges a phase's
     # direction on; `None` when not usable (see `_phase_signed_active_power`). Derived mode's active
-    # power, or on a direct site a confirmed signed current times `DIRECTION_NOMINAL_PHASE_VOLTAGE_V`
+    # power, or on a direct site a confirmed signed current times `PHASE_V`
     # (`phase_direction_source` says which).
     phase_signed_active_power_w: Mapping[PhaseName, float | None] = field(
         default_factory=lambda: {phase: None for phase in PHASES}
@@ -511,6 +604,9 @@ class SiteCapacityResult:
     phase_signed_current_a: Mapping[PhaseName, float | None] = field(
         default_factory=lambda: {phase: None for phase in PHASES}
     )
+    #: The site's phases (`SiteCalculationConfig.phases`): L1 alone on a single-phase site, whose L2 and L3 read
+    #: `None` everywhere above and are never a problem.
+    site_phases: tuple[PhaseName, ...] = PHASES
 
 
 # Accepted ampere spellings, shared via `normalized_ampere_unit` with
@@ -638,7 +734,7 @@ def implausible_power(power_w: float, main_fuse_a: float | None, phases: int = 1
     all three)."""
     if main_fuse_a is None or main_fuse_a <= 0:
         return False
-    return abs(power_w) > IMPLAUSIBLE_FUSE_MULTIPLE * main_fuse_a * phases * IMPLAUSIBLE_BOUND_PHASE_VOLTAGE_V
+    return abs(power_w) > IMPLAUSIBLE_FUSE_MULTIPLE * main_fuse_a * phases * PHASE_V
 
 
 def _is_absent(raw: object) -> bool:
@@ -795,11 +891,17 @@ def derived_phase_current(derived_input: DerivedPhaseInput) -> DerivedCurrent:
     )
 
 
-def round_down_to_step(value: float, step: float = 1.0) -> float:
-    """Round down to a multiple of `step`, never up into headroom not available."""
+def round_down_to_step(value: float, step: float = 1.0, *, floor: float | None = None) -> float:
+    """Round down to a multiple of `step`, never up into headroom not available. With `floor` (the charger's minimum
+    current), a value at or above the floor that would round below it is the floor itself: a DC charger's floor need
+    not be a whole ampere (2.17 A at 400 V), and rounded down to 2 A it would be a pause. Never above `value`; for a
+    floor that is a multiple of `step` (6 A) it changes nothing."""
     if step <= 0:
         raise ValueError("step must be positive")
-    return math.floor(value / step) * step
+    stepped = math.floor(value / step) * step
+    if floor is not None and stepped < floor - 1e-9 <= value:
+        return float(floor)
+    return stepped
 
 
 def _credited_current_per_phase(
@@ -985,6 +1087,7 @@ def estimated_headroom_if_battery_yields(
     battery: BatteryYieldEstimate | None,
     voltage_v: Mapping[PhaseName, float | None] | None,
     max_age_s: float,
+    phases: Sequence[PhaseName] = PHASES,
 ) -> tuple[dict[PhaseName, float | None], BatteryPhaseBasis]:
     """`headroom_a` plus the battery's charging current, if it stopped now.
 
@@ -1015,21 +1118,21 @@ def estimated_headroom_if_battery_yields(
         confirmation is not None
         and _fresh_and_positive(confirmation)
         and per_phase is not None
-        and all(_fresh_and_positive(per_phase.get(phase)) for phase in PHASES)
+        and all(_fresh_and_positive(per_phase.get(phase)) for phase in phases)
     ):
         return (
-            {phase: _added_to_headroom(phase, per_phase.get(phase).value) for phase in PHASES},
+            {phase: _added_to_headroom(phase, per_phase.get(phase).value) if phase in phases else None for phase in PHASES},
             "measured_per_phase",
         )
 
     aggregate = battery.aggregate_charge_power_w
     if aggregate is not None and _fresh_and_positive(aggregate) and voltage_v is not None:
-        share_w = aggregate.value / len(PHASES)
+        share_w = aggregate.value / len(phases)
         estimate: dict[PhaseName, float | None] = {}
         any_computed = False
         for phase in PHASES:
             voltage = voltage_v.get(phase)
-            if voltage is None or voltage <= 0:
+            if phase not in phases or voltage is None or voltage <= 0:
                 estimate[phase] = None
                 continue
             estimate[phase] = _added_to_headroom(phase, share_w / voltage)
@@ -1047,7 +1150,8 @@ def _limiting_phase(
 
 
 def allocation_order(requests: Sequence[ChargerRequest]) -> list[ChargerRequest]:
-    """The order a site serves its chargers in: "first" before "normal" before "last".
+    """The order a site serves its chargers in: down the site's priority list (`site/priority.py`); before one is
+    stored, "first" before "normal" before "last".
 
     Chargers of one priority are taken in the site's own charger order (`order`, the order they
     joined), not by their random entry ids; only equal places fall back to the id.
@@ -1058,17 +1162,21 @@ def allocation_order(requests: Sequence[ChargerRequest]) -> list[ChargerRequest]
     )
 
 
-def charger_order_key(priority: str, order: int, charger_entry_id: str) -> tuple[int, int, str]:
-    """Where a charger stands in its site's order: "first" before "normal" before "last" (an unknown
-    priority counts as "normal"), then the site's own charger order, then the entry id. Shared by the
+def charger_order_key(priority: str | int, order: int, charger_entry_id: str) -> tuple[int, int, str]:
+    """Where a charger stands in its site's order: its row in the site's priority list (an `int`, 0 the top,
+    `site/priority.py`) once one is stored; before that "first" before "normal" before "last" (an unknown
+    priority counts as "normal"); then the site's own charger order, then the entry id. Shared by the
     capacity allocation and the solar surplus split, so both serve chargers in the same order.
     """
+    if isinstance(priority, int) and not isinstance(priority, bool):
+        return (priority, order, charger_entry_id)
     return (_PRIORITY_RANK.get(priority, 1), order, charger_entry_id)
 
 
 def allocate_chargers(
     phase_headroom_a: Mapping[PhaseName, float],
     requests: Sequence[ChargerRequest],
+    phases: Sequence[PhaseName] = PHASES,
 ) -> dict[str, ChargerAllocation]:
     """Split each phase's headroom across every charger that uses it.
 
@@ -1078,8 +1186,9 @@ def allocate_chargers(
     charger not followed to a measured phase is reckoned on the phase with the least
     headroom (`resolve_worst_case_phases`).
     """
-    # An "Automatic" single-phase charger is reckoned on the phase with the least headroom.
-    requests = resolve_worst_case_phases(requests, phase_headroom_a)
+    # An "Automatic" single-phase charger is reckoned on the phase with the least headroom; on a single-phase site
+    # every charger is on L1.
+    requests = resolve_worst_case_phases(on_site_phases(requests, phases), phase_headroom_a, phases)
     phases_blocked_by_unknown_request: set[PhaseName] = set()
     for request in requests:
         if request.requested_current_a is None:
@@ -1126,7 +1235,7 @@ def allocate_chargers(
 
         available = min(remaining[phase] for phase in phases_used)
         capped = min(available, request.requested_current_a)
-        floored = max(round_down_to_step(capped), 0.0)
+        floored = max(round_down_to_step(capped, floor=request.min_current_a), 0.0)
         limiting = _limiting_phase(remaining, phases_used)
 
         if request.requested_current_a <= 0.0 and floored < request.min_current_a:
@@ -1209,8 +1318,26 @@ def calculate_site_capacity(
             bases=bases,
         )
 
-    # Every phase is usable here, so every value is a real float.
-    confirmed_measured = cast(dict[PhaseName, float], measured)
+    if config.phase_conflict:
+        # Fails closed as a measurement that cannot be used: no phase's current is given, so every reader of the
+        # result (the regulator's lost measurement, the battery's and the loads' gates) holds as for a lost meter.
+        return _short_circuit(
+            "invalid_measurements",
+            REASON_PHASE_CONFLICT,
+            config,
+            requests,
+            empty_currents,
+            empty_ages,
+            empty_headroom,
+            mode_confidence,
+            report_ages=empty_ages,
+            liveness=empty_liveness,
+        )
+
+    # Every phase of the site is usable here, so every value is a real float; a phase the site does not have
+    # (a single-phase site's L2 and L3) is reckoned at 0 A and its margins are `None` in the result.
+    confirmed_measured = {phase: 0.0 if measured[phase] is None else cast(float, measured[phase]) for phase in PHASES}
+    requests = on_site_phases(requests, config.phases)
     # Phases accepted on a re-reported unchanged value: usable, at a discount.
     uncertain_phases = _confirmed_unchanged_phases(liveness)
     confidence: Confidence = "guarded" if uncertain_phases else mode_confidence
@@ -1244,19 +1371,23 @@ def calculate_site_capacity(
     # the site exports and the direction is known. Without a known direction the charger is
     # treated as additive (`measured_margin`); the odd reading is only reported.
     exceeds = tuple(
-        phase for phase in PHASES if phase in inconsistent_phases and signed_margin[phase] is None
+        phase for phase in config.phases if phase in inconsistent_phases and signed_margin[phase] is None
     )
-    allocations = allocate_chargers(headroom, requests)
+    allocations = allocate_chargers(headroom, requests, config.phases)
 
-    limiting = _limiting_phase(headroom, PHASES)
+    limiting = _limiting_phase(headroom, config.phases)
     ordered_allocations = tuple(allocations[request.charger_entry_id] for request in requests)
     battery_estimate, battery_basis = estimated_headroom_if_battery_yields(
-        headroom, config.battery, _derived_voltage_by_phase(config), config.max_age_s
+        headroom, config.battery, _derived_voltage_by_phase(config), config.max_age_s, config.phases
     )
     signed_power, signed_power_age, signed_power_reason, signed_power_diagnostic = (
         _signed_active_power_by_phase(config)
     )
     voltage_diagnostic = _derived_voltage_diagnostic_by_phase(config)
+    if config.phases != PHASES:
+        headroom = measured_margin = _site_phases_only(measured_margin, config.phases)
+        credited_headroom = _site_phases_only(credited_headroom, config.phases)
+        signed_margin = _site_phases_only(signed_margin, config.phases)
 
     return SiteCapacityResult(
         state="observing",
@@ -1288,7 +1419,13 @@ def calculate_site_capacity(
         charger_reading_exceeds_site_phases=exceeds,
         phase_direction_source=_direction_source_by_phase(config),
         phase_signed_current_a=_signed_current_diagnostic_by_phase(config),
+        site_phases=config.phases,
     )
+
+
+def _site_phases_only(values: Mapping[PhaseName, float | None], phases: Sequence[PhaseName]) -> dict[PhaseName, float | None]:
+    """`values` with every phase the site does not have as `None`."""
+    return {phase: values.get(phase) if phase in phases else None for phase in PHASES}
 
 
 def _signed_margin_per_phase(
@@ -1375,7 +1512,7 @@ def _short_circuit(
         for request in requests
     )
     battery_estimate, battery_basis = estimated_headroom_if_battery_yields(
-        headroom, config.battery, _derived_voltage_by_phase(config), config.max_age_s
+        headroom, config.battery, _derived_voltage_by_phase(config), config.max_age_s, config.phases
     )
     signed_power, signed_power_age, signed_power_reason, signed_power_diagnostic = (
         _signed_active_power_by_phase(config)
@@ -1409,6 +1546,7 @@ def _short_circuit(
         estimated_power_factor=ESTIMATED_POWER_FACTOR if _any_estimated(bases) else None,
         phase_direction_source=_direction_source_by_phase(config),
         phase_signed_current_a=_signed_current_diagnostic_by_phase(config),
+        site_phases=config.phases,
     )
 
 
@@ -1556,7 +1694,7 @@ def _signed_active_power_by_phase(
     dict[PhaseName, float | None],
 ]:
     """Signed power `values`/`ages`/`reasons`/`diagnostic` per phase: derived mode's active power,
-    or a direct site's confirmed signed current times `DIRECTION_NOMINAL_PHASE_VOLTAGE_V`.
+    or a direct site's confirmed signed current times `PHASE_V`.
 
     On a direct site a phase whose sign is not confirmed is `None` with reason `"missing"`, and the
     `diagnostic` stays `None` throughout: it is read as measured active power elsewhere (solar), which
@@ -1576,7 +1714,7 @@ def _signed_active_power_by_phase(
         power = (
             current
             if current.value is None
-            else replace(current, value=current.value * DIRECTION_NOMINAL_PHASE_VOLTAGE_V)
+            else replace(current, value=current.value * PHASE_V)
         )
         values[phase], ages[phase], reasons[phase] = _phase_signed_active_power(power, config.max_age_s)
     return values, ages, reasons, diagnostic
@@ -1616,6 +1754,10 @@ def _resolve_measurements(
     bases: dict[PhaseName, CurrentBasis | None] = {phase: None for phase in PHASES}
 
     for phase in PHASES:
+        if phase not in config.phases:
+            # Not a phase of this (single-phase) site: nothing to read, nothing missing.
+            values[phase] = ages[phase] = report_ages[phase] = liveness[phase] = None
+            continue
         if config.measurement_mode == "direct_phase_current":
             phase_value = config.direct.get(phase) if config.direct is not None else None
             if phase_value is None:

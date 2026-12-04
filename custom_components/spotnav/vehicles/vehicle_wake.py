@@ -5,7 +5,8 @@ can be hours old (an EV6 on kia_uvo read 86 % for a car that had been full at 10
 on "Wake the car for a reading" for one car (`vehicle_properties.KEY_WAKE`, off by default); SpotNav then asks the
 car itself to report, through its integration's own wake, at the two moments a charge's end waits for the car's
 level: the target's confirmation (only an estimate says the target is reached) and a plan charge the car ended by
-itself (`car_ended_waiting`). Never on a person's own Refresh, never anywhere else.
+itself (`car_ended_waiting`); and when a plan's window the car took nothing in rests on a level read before it
+(`planning/no_draw_wake.py`, once per plug-in). Never on a person's own Refresh, never anywhere else.
 
 Which integrations: only those whose wake was read in their own source (`WAKE_METHODS`). An integration not in it
 offers no wake, and the car's settings show no row for it.

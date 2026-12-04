@@ -65,12 +65,14 @@ describe("the demand block", () => {
       [0, "Effektavgift 1", "Högsta timmen, Alla dagar 06–23, hela året"],
       [1, "Effektavgift 2", "Högsta timmen, Alla dagar 23–06, hela året"],
       ["add", "Ytterligare en del av effektavgiften", "Lägg till"],
+      ["add_level", "Effektnivå", "Lägg till"],
     ]);
     expect(rows[0]!.lines).toEqual(["45 / 23 kr/kW (vinter / sommar)", "Den här månaden: 7,0 kW – tis 22 sep. 09:00 · 7,0 kW"]);
     expect(rows[1]!.lines).toEqual(["12 / 8 kr/kW (vinter / sommar)", "Ingen topp än den här månaden"]);
     // Nothing set: one row, "None".
     expect(demandRows(FORMAT, decodeDemand(NONE)).map((row) => [row.key, row.label, row.value])).toEqual([
       ["add", "Effektavgift", "Inget"],
+      ["add_level", "Effektnivå", "Lägg till"],
     ]);
     // A site that cannot measure says why, once.
     const blind = demandRows(FORMAT, decodeDemand({ ...DEMAND, available: false, reason: "needs_total_grid_power", per_component: [], hour: null }));
@@ -105,6 +107,23 @@ describe("the demand block", () => {
     const { demand: _demand, ...withoutDemand } = PILOT;
     const older = decodeGridTariff(withoutDemand);
     expect("demand_components" in storedBody(older)).toBe(false);
+  });
+
+  it("keeps a grid company's quarter-hour peak rules through every write, and refuses a malformed one", () => {
+    const peak = { period_min: 15, min_kw: 2, step_kw: 10, step_factor: 1.5 };
+    const austrian = { window: null, top_n: 1, price_per_kw: { winter: 2.46, summer: 2.46 }, peak };
+    const block = decodeGridTariff({ ...PILOT, demand: { ...DEMAND, components: [austrian], per_component: [] } });
+    const [stored] = (block.demand as DemandBlock).components;
+    expect(stored).toEqual(austrian);
+    expect(storedBody(block).demand_components).toEqual([austrian]);
+    // Another part added beside it: the quarter-hour part keeps its rules.
+    const one = { window: null, top_n: 3 as const, price_per_kw: { winter: 49, summer: 49 } };
+    expect(withComponent(block, 1, one).demand_components).toEqual([austrian, one]);
+    for (const bad of [{ ...peak, period_min: 30 }, { ...peak, step_factor: 0.5 }, { ...peak, extra: 1 }]) {
+      const demand = { ...DEMAND, components: [{ ...austrian, peak: bad }], per_component: [] };
+      const decoded = decodeDashboard(dashboard({ ...PILOT, demand }));
+      expect(decoded.ok && decoded.value.grid_tariff, JSON.stringify(bad)).toBeNull();
+    }
   });
 });
 
@@ -177,14 +196,17 @@ describe("the demand charge in the Electricity price section", () => {
   it("shows one row, None, until a component is added", async () => {
     const { element } = await open({ ...PILOT, demand: NONE });
     const keys = rowKeys(element, "market");
-    expect(keys.filter((key) => key!.startsWith("demand"))).toEqual(["demand_add"]);
+    expect(keys.filter((key) => key!.startsWith("demand"))).toEqual(["demand_add", "demand_add_level"]);
     expect(section(element, "market").querySelector("[data-row='demand_add']")!.textContent).toBe("Demand chargeNone");
   });
 
   it("lists each component with its month beneath, after the fees", async () => {
     const { element } = await open(PILOT, { language: "sv" });
     const keys = rowKeys(element, "market");
-    expect(keys.slice(-3)).toEqual(["demand_0", "demand_1", "demand_add"]);
+    // After the fees that are set; the fees that are off wait under More fees.
+    // Adding a power level waits under More fees, after them.
+    expect(keys.filter((key) => key!.startsWith("demand"))).toEqual(["demand_0", "demand_1", "demand_add", "demand_add_level"]);
+    expect(keys.indexOf("demand_0")).toBeGreaterThan(keys.indexOf("transfer"));
     const help = section(element, "market").querySelector("[data-help='demand_0_1']")!;
     expect(help.textContent).toContain("Den här månaden: 7,0 kW");
   });
@@ -221,6 +243,11 @@ describe("the demand charge in the Electricity price section", () => {
             price_per_kw: { winter: 12, summer: 8.5 },
           },
         ],
+        // The supplier's two figures as stored: the backend states them, so the write carries them unchanged.
+        supplier_markup: { enabled: false, value: null },
+        sell_adjustment: { enabled: false, value: null },
+        // The power level as stored (none), likewise.
+        power_level: null,
       },
     ]);
   });

@@ -33,13 +33,13 @@ from homeassistant.core import HomeAssistant
 from custom_components.spotnav.const import CONF_YIELD_STEPPING_ENABLED
 from custom_components.spotnav.execution.controller import REGULATED_STOPPED, REGULATED_WROTE, RegulatedWrite
 from custom_components.spotnav.execution.yield_stepping import YieldVerdict
-from custom_components.spotnav.site import site_capacity_controller as scc
 from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 from custom_components.spotnav.site.site_capacity import PHASES
 from custom_components.spotnav.site.step_guard import GuardResult, StepGuard
 
 from .test_yield_stepping_wiring import _decision, _yield_setup
 from .world import controller_of
+from tests import site_patch
 
 _OVERLOAD = "reducing_current_due_to_active_import_overload"
 _PAUSE = "paused_safe_current_below_charger_minimum"
@@ -167,7 +167,7 @@ async def test_an_import_overload_always_ends_in_a_lower_write_or_a_safety_stop(
     writes: list[tuple[int, bool]] = []
 
     monkeypatch.setattr(controller, "config", dict(controller.config))
-    monkeypatch.setattr(scc, "applyability_failure", lambda **_kwargs: None)
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None)
     monkeypatch.setattr(type(controller), "membership_conflicts", property(lambda self: ["x"] if current["conflict"] else []))
     monkeypatch.setattr(
         type(controller),
@@ -314,7 +314,7 @@ async def test_the_same_reading_hold_never_raises_and_never_hides_a_newer_overlo
 
     monkeypatch.setattr(controller, "config", dict(controller.config))
     controller.config[CONF_YIELD_STEPPING_ENABLED] = False
-    monkeypatch.setattr(scc, "applyability_failure", lambda **_kwargs: None)
+    site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None)
     monkeypatch.setattr(controller, "_calculate", lambda: replace(calculated, measured_margin_a=current["margins"]))
     monkeypatch.setattr(controller, "_most_restrictive_margin_by_charger", lambda _fresh: {cid: current["margin"]})
     monkeypatch.setattr(

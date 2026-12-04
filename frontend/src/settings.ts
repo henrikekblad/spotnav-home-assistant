@@ -34,54 +34,7 @@ import {
   type SettingsRecord,
 } from "./types";
 import type { Fiscal } from "./validate";
-
-class MalformedPayload extends Error {}
-
-function bad(): never {
-  throw new MalformedPayload("malformed");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : bad();
-}
-
-function exactKeys(source: Record<string, unknown>, keys: readonly string[]): void {
-  if (Object.keys(source).length !== keys.length) {
-    return bad();
-  }
-  for (const key of keys) {
-    if (!Object.prototype.hasOwnProperty.call(source, key)) {
-      return bad();
-    }
-  }
-}
-
-function text(source: Record<string, unknown>, key: string): string {
-  const value = source[key];
-  return typeof value === "string" ? value : bad();
-}
-
-function textOrNull(source: Record<string, unknown>, key: string): string | null {
-  const value = source[key];
-  if (value === null) {
-    return null;
-  }
-  return typeof value === "string" ? value : bad();
-}
-
-function booleanValue(source: Record<string, unknown>, key: string): boolean {
-  const value = source[key];
-  return typeof value === "boolean" ? value : bad();
-}
-
-function finite(source: Record<string, unknown>, key: string): number {
-  const value = source[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : bad();
-}
+import { Malformed, bad, isRecord, record, exactKeys, textAt as text, textOrNullAt as textOrNull, flagAt as booleanValue, numberAt as finite, listAt as list } from "./decode-primitives";
 
 function whole(source: Record<string, unknown>, key: string): number {
   const value = source[key];
@@ -112,11 +65,6 @@ function oneOf<T extends string>(
     return bad();
   }
   return value as T;
-}
-
-function list(source: Record<string, unknown>, key: string): unknown[] {
-  const value = source[key];
-  return Array.isArray(value) ? value : bad();
 }
 
 const WALL_TIME = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -194,6 +142,8 @@ const OPTIONAL_RECORD_KEYS = [
   "identify_camera",
   "users_change_plan",
   "if_not_ready",
+  "departure_calendar",
+  "departure_calendar_only",
 ] as const;
 /** Every weekday, Monday (1) to Sunday (7): what a record without `departure_weekdays` means. */
 export const ALL_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
@@ -370,7 +320,20 @@ export function decodeSettingsRecord(raw: unknown): SettingsRecord {
       ? { users_change_plan: booleanValue(source, "users_change_plan") }
       : {}),
     ...(present.includes("if_not_ready") ? { if_not_ready: oneOf(source, "if_not_ready", IF_NOT_READY) } : {}),
+    ...(present.includes("departure_calendar") ? { departure_calendar: calendarOrNull(source) } : {}),
+    ...(present.includes("departure_calendar_only")
+      ? { departure_calendar_only: booleanValue(source, "departure_calendar_only") }
+      : {}),
   };
+}
+
+/** `departure_calendar`: `null`, or a calendar entity id. */
+function calendarOrNull(source: Record<string, unknown>): string | null {
+  const value = source["departure_calendar"];
+  if (value === null) {
+    return null;
+  }
+  return typeof value === "string" && /^calendar\.\S+$/.test(value) ? value : bad();
 }
 
 /**
@@ -456,7 +419,7 @@ export function decodeSettingsAnswer(raw: unknown): SettingsDecodeResult {
     }
     return { ok: true, value: { ok: false, code: error, settings, pause } };
   } catch (error) {
-    if (error instanceof MalformedPayload) {
+    if (error instanceof Malformed) {
       return malformed();
     }
     throw error;
@@ -512,6 +475,8 @@ export function encodeBody(record: SettingsRecord): SettingsBody {
     ...(record.identify_camera === undefined ? {} : { identify_camera: copyCamera(record.identify_camera) }),
     ...(record.users_change_plan === undefined ? {} : { users_change_plan: record.users_change_plan }),
     ...(record.if_not_ready === undefined ? {} : { if_not_ready: record.if_not_ready }),
+    ...(record.departure_calendar === undefined ? {} : { departure_calendar: record.departure_calendar }),
+    ...(record.departure_calendar_only === undefined ? {} : { departure_calendar_only: record.departure_calendar_only }),
   };
 }
 
@@ -572,32 +537,6 @@ export function usersChangePlanReplacement(record: SettingsRecord, allowed: bool
     body: { ...encodeBody(record), users_change_plan: allowed },
     changed: allowed !== record.users_change_plan,
   };
-}
-
-/** What a notifications Save chooses: the services and events (where a tap opens is the card's own page). */
-export interface NotificationsChoice {
-  targets: string[];
-  events: string[];
-  url: string | null;
-}
-
-/**
- * What a notifications Save would send: the accepted record unchanged, plus `notifications`. Events keep the
- * backend's order; a record from a backend without notifications cannot take one.
- */
-export function notificationsReplacement(record: SettingsRecord, choice: NotificationsChoice): ReplacementCheck {
-  const current = record.notifications;
-  if (current === undefined) {
-    return { ok: false, errorKey: "settings.error.version" };
-  }
-  const events = NOTIFICATION_EVENTS.filter((event) => choice.events.includes(event));
-  const targets = [...new Set(choice.targets)];
-  const notifications = { targets, events, url: choice.url };
-  const changed =
-    targets.join(",") !== current.targets.join(",") ||
-    events.join(",") !== current.events.join(",") ||
-    choice.url !== current.url;
-  return { ok: true, body: { ...encodeBody(record), notifications }, changed };
 }
 
 /** What the identification Save chooses: the mode, and the cars ticked out of every car the card lists. */
@@ -665,6 +604,10 @@ export interface SettingsFormValues {
   vehicleId: string;
   /** The plan's `if_not_ready`, `""` (or absent) against a backend without it. */
   ifNotReady?: string;
+  /** The departure calendar's entity id, `""` for none; absent against a backend without it. */
+  departureCalendar?: string;
+  /** The calendar alone decides; absent against a backend without it. */
+  departureCalendarOnly?: boolean;
 }
 
 export function formFromRecord(record: SettingsRecord): SettingsFormValues {
@@ -681,6 +624,8 @@ export function formFromRecord(record: SettingsRecord): SettingsFormValues {
       record.target.target_percent === null ? "" : String(record.target.target_percent),
     vehicleId: record.target.vehicle_id ?? "",
     ...(record.if_not_ready === undefined ? {} : { ifNotReady: record.if_not_ready }),
+    ...(record.departure_calendar === undefined ? {} : { departureCalendar: record.departure_calendar ?? "" }),
+    ...(record.departure_calendar_only === undefined ? {} : { departureCalendarOnly: record.departure_calendar_only }),
   };
 }
 
@@ -814,6 +759,18 @@ export function checkCurrent(text: string): FormCheck<number> {
 export interface CurrentRange {
   minA: number;
   maxA: number;
+  /** A charger given a power (a DC charger): the kW one ampere per phase is written as. */
+  kwPerA?: number;
+}
+
+/**
+ * The planned current as the reader is shown it: amperes, or for a charger given a power (`kwPerA`) the kW it is
+ * written as, one decimal.
+ */
+export function currentText(language: Language, amps: number, kwPerA: number | undefined, decimals = 0): string {
+  return kwPerA === undefined
+    ? `${formatNumber(language, amps, decimals)} A`
+    : `${formatNumber(language, amps * kwPerA, 1)} kW`;
 }
 
 /**
@@ -1084,6 +1041,32 @@ export function replacementFor(
       changed = changed || values.ifNotReady !== record.if_not_ready;
     }
   }
+  // The departure calendar goes only to a backend that has it, and only when the reader moved it.
+  if (
+    (kind === "deadline" || kind === "plan") &&
+    record.departure_calendar !== undefined &&
+    values.departureCalendar !== undefined
+  ) {
+    const chosen = values.departureCalendar === "" ? null : values.departureCalendar;
+    const shown = opened === null ? record.departure_calendar : (opened.departure_calendar ?? null);
+    if (chosen !== shown) {
+      next.departure_calendar = chosen;
+      changed = changed || chosen !== record.departure_calendar;
+    }
+  }
+  // Whether the calendar alone decides: likewise only to a backend that has it, and only when the reader moved it.
+  if (
+    (kind === "deadline" || kind === "plan") &&
+    record.departure_calendar_only !== undefined &&
+    values.departureCalendarOnly !== undefined
+  ) {
+    const chosen = values.departureCalendarOnly;
+    const shown = opened === null ? record.departure_calendar_only : (opened.departure_calendar_only ?? false);
+    if (chosen !== shown) {
+      next.departure_calendar_only = chosen;
+      changed = changed || chosen !== record.departure_calendar_only;
+    }
+  }
   return { ok: true, body: next, changed };
 }
 
@@ -1125,6 +1108,10 @@ export function settingsSummaries(
   settings: SettingsRecord | null,
   /** Today's local date in the market's zone, when known: names the day as today/tomorrow and drops a past one. */
   today: string | null = null,
+  /** The departure the charger's calendar made the plan's (`model.calendarDeparture`), shown in place of the time. */
+  calendar: { date: string; time: string } | null = null,
+  /** A charger given a power: its kW per ampere, so the current reads as kW. */
+  kwPerA?: number,
 ): SettingsSummaries {
   const energy = settings?.requested_kwh ?? null;
   const amps = settings?.amps ?? null;
@@ -1136,12 +1123,14 @@ export function settingsSummaries(
         : energyAmount(language, energy),
     deadline:
       settings?.departure_enabled === true && time !== null && WALL_TIME.test(time)
-        ? departureText(language, settings.departure_date, time, today)
+        ? calendar !== null
+          ? departureText(language, calendar.date, calendar.time, today)
+          : departureText(language, settings.departure_date, time, today)
         : translate(language, "settings.deadline.none"),
     current:
       amps === null || !Number.isFinite(amps)
         ? translate(language, "settings.current.unset")
-        : `${formatNumber(language, amps, 0)} A`,
+        : currentText(language, amps, kwPerA),
   };
 }
 
@@ -1165,8 +1154,10 @@ export function planSummaryParts(
   language: Language,
   settings: SettingsRecord | null,
   today: string | null = null,
+  calendar: { date: string; time: string } | null = null,
+  kwPerA?: number,
 ): string[] {
-  const summaries = settingsSummaries(language, settings, today);
+  const summaries = settingsSummaries(language, settings, today, calendar, kwPerA);
   // A target-SoC charger leads with the target (`80 %`), a manual one with its energy (`20 kWh`).
   const first =
     settings?.driver === SETTINGS_DRIVER_TARGET_SOC

@@ -14,7 +14,7 @@ is decided on the measured magnitude alone (`magnitude_decision`): a phase over 
 lowers it to the room |I| leaves, and a charger below its request is raised within that room, since a
 raise of d on a phase reading |I| gives at most |I| + d whichever way the phase flows. Only a
 lowering that is not an overload needs the direction. A direct site's signed current stands in
-for active power as `I x DIRECTION_NOMINAL_PHASE_VOLTAGE_V` and goes through the same rules and
+for active power as `I x PHASE_V` and goes through the same rules and
 thresholds; since |I| also carries any reactive part, a decrease there additionally keeps the
 triangle-inequality worst case `|net| + drop` within the ceiling.
 
@@ -29,10 +29,19 @@ Per phase:
   not modelled.
 - Active overload (margin negative) is checked first. Import overload proposes
   a lower current directly; export or unclear overload yields `None`.
+- A charger that takes a current write only every so often and was stopped for it in the last week
+  (`rate_limit_margin_a`) keeps room free with each write: a raise stops that short of the room, an overload's lowering goes that much further, never
+  below its minimum where the fuse alone allows it, so a house step until its next write needs no stop.
 
 Outcomes stay distinct: a legal setpoint (`0` or `>= min_current_a`), a
 confident pause (`0.0`, `_legalize_or_pause`), and `None` for "no reliable
 action" (never just because a computed value was small).
+
+A charger whose own reading cannot be used (missing, unknown, on one phase only, or unchanged for longer than the
+maximum age) gets no decision (`charger_measurement_unusable`), except while the site's own measurement shows an
+overload on a phase it draws on and its charge runs or may run: it is then lowered to its minimum
+(`UNREAD_LOWERING_REASON`), a switch-only one paused whole (`unread_lowering`). A charger known to be idle is left
+alone, and so is one with no reading configured at all.
 
 A site whose measurement is lost (`measurement_lost`) decides nothing, and no decision may be written
 on it (`applyability_failure`). Once it has been lost for `MEASUREMENT_LOST_GRACE_S` the controller
@@ -43,6 +52,7 @@ steps every charger it governs that draws above its minimum to that minimum
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from typing import Collection, Literal, Mapping, Sequence
 
 from .site_capacity import (
@@ -83,6 +93,10 @@ RegulatorReason = Literal[
     "requested_current_unknown",
     "charger_phase_wiring_unknown",
     "charger_measurement_unusable",
+    # The charger's own reading cannot be used, its charge runs or may run, and the site's own measurement shows an
+    # overload on a phase it draws on: lowered to its minimum, as nothing says what it draws (`unread_lowering`). The
+    # controller stops the charge if the overload does not end with that.
+    "charger_unread_lowered_to_minimum_for_overload",
     "phase_measurement_unusable",
     "no_change_requested",
     "increase_within_safe_uncredited_margin",
@@ -125,6 +139,9 @@ MUST_LOWER_REASONS = frozenset({"reducing_current_due_to_active_import_overload"
 # (`magnitude_decision`); the controller writes them on their own path, which needs no signed power.
 MAGNITUDE_LOWERING_REASON: RegulatorReason = "lowering_overload_on_current_magnitude_direction_unknown"
 MAGNITUDE_RAISE_REASON: RegulatorReason = "increase_within_room_on_current_magnitude_direction_unknown"
+# A charger whose own reading cannot be used, lowered to its minimum for an overload the site's measurement shows
+# (`unread_lowering`); the controller writes it on its own path, which reads nothing from the charger.
+UNREAD_LOWERING_REASON: RegulatorReason = "charger_unread_lowered_to_minimum_for_overload"
 # The reasons a charger is held under where its direction is not known; a charge so held is decided on the
 # magnitude (`magnitude_decision`), and a charge paused on it is resumed as any balancing pause is.
 DIRECTION_UNKNOWN_REASONS = frozenset({"phase_direction_unknown", "phase_direction_unknown_at_charge_start"})
@@ -137,6 +154,59 @@ DEFAULT_HELP_MARGIN_FACTOR = 0.5
 
 # Consecutive consistent readings required to confirm a reduction (guards against desync).
 DEFAULT_MIN_CONSECUTIVE_CONFIRMATIONS = 3
+
+# A charger that takes a current write only every so often (its policy's `min_interval_s`, 10 s on a local Alfen or
+# Peblar, 60 s on a cloud one) cannot be lowered while that interval runs: a house load that steps up right after a
+# write overloads the fuse, and the lowering the fuse then needs is refused, so the charge is stopped (`safety_stop:
+# rate_limited`, `ChargingController.async_apply_regulated_current`). Where that has happened to a charger within the
+# last `RATE_LIMIT_MARGIN_DAYS` (`ChargingController.rate_limited_stop_at`, kept through restarts), each of its writes
+# keeps room free on every phase it draws on, so a house step within it fits until the next write is allowed and lowers
+# the charger then; a larger one still stops the charge (the fuse rules are never weaker). A charger never so stopped
+# charges exactly as before (no margin). The room grows with how long the charger stays locked, since more of a
+# house's own loads can step up in a longer lock: `RATE_LIMIT_MARGIN_MIN_W` (some 2.2 A at 230 V) for an interval of
+# `RATE_LIMIT_MARGIN_SHORT_S` or less, linearly up to `RATE_LIMIT_MARGIN_W` (some 6.5 A, a kettle or an oven's element)
+# at `RATE_LIMIT_MARGIN_LONG_S` and more. It costs the charger that much current only while the fuse, not the request,
+# is what holds it.
+RATE_LIMIT_MARGIN_W = 1500.0
+RATE_LIMIT_MARGIN_MIN_W = 500.0
+RATE_LIMIT_MARGIN_SHORT_S = 10.0
+RATE_LIMIT_MARGIN_LONG_S = 60.0
+# The margin is kept only where the interval is at least this long: a shorter one lets the next pass lower in time.
+RATE_LIMIT_MARGIN_FROM_S = 5.0
+# How long after a charger's last `safety_stop: rate_limited` its writes keep the margin.
+RATE_LIMIT_MARGIN_DAYS = 7.0
+
+
+def rate_limit_margin_w(min_interval_s: float) -> float:
+    """The room (W per phase) a write keeps free on a charger with this least interval, once it has had a
+    rate-limited stop (`RATE_LIMIT_MARGIN_MIN_W` up to `RATE_LIMIT_MARGIN_W`, linear in the interval); 0 under
+    `RATE_LIMIT_MARGIN_FROM_S`."""
+    if not min_interval_s >= RATE_LIMIT_MARGIN_FROM_S:
+        return 0.0
+    share = (min_interval_s - RATE_LIMIT_MARGIN_SHORT_S) / (RATE_LIMIT_MARGIN_LONG_S - RATE_LIMIT_MARGIN_SHORT_S)
+    share = min(1.0, max(0.0, share))
+    return RATE_LIMIT_MARGIN_MIN_W + share * (RATE_LIMIT_MARGIN_W - RATE_LIMIT_MARGIN_MIN_W)
+
+
+def rate_limit_margin_active(last_stop_at: datetime | None, now: datetime) -> bool:
+    """Whether a charger's last rate-limited stop (`None`: never) is recent enough for the margin."""
+    return last_stop_at is not None and timedelta(0) <= now - last_stop_at < timedelta(days=RATE_LIMIT_MARGIN_DAYS)
+
+
+def rate_limit_margin_a(
+    min_interval_s: float,
+    *,
+    last_stop_at: datetime | None,
+    now: datetime,
+    confirms_must_lower: bool = False,
+    phase_v: float = 230.0,
+) -> float:
+    """The room (A per phase) a write to this charger keeps free (`rate_limit_margin_w`): 0 without a rate-limited
+    stop in the last `RATE_LIMIT_MARGIN_DAYS`, and for a path whose must-lower write the rate limit never holds back
+    (`confirms_must_lower`: OCPP's `ChangeConfiguration`, read back instead)."""
+    if confirms_must_lower or phase_v <= 0 or not rate_limit_margin_active(last_stop_at, now):
+        return 0.0
+    return rate_limit_margin_w(min_interval_s) / phase_v
 
 # How long (s) the site's measurement may stay lost on a phase a charger may draw on before load balancing steps
 # that charger to its minimum current. A reading is stale only once older than the maximum age (120 s by default),
@@ -215,6 +285,107 @@ def confirmed_direction(
     return first
 
 
+def reading_unusable(measured: PhaseValue, max_age_s: float) -> bool:
+    """Whether a charger's own reading of one phase cannot be decided on: no value, a problem, an unknown age, or
+    unchanged for longer than `max_age_s`."""
+    return (
+        measured.value is None
+        or measured.problem is not None
+        or measured.age_s is None
+        or measured.age_s > max_age_s
+    )
+
+
+def unread_lowering(
+    *,
+    site_result: SiteCapacityResult,
+    request: ChargerRequest,
+    phases: Sequence[PhaseName],
+    max_age_s: float,
+    zero_margin_w: float = DEFAULT_ZERO_MARGIN_W,
+    direction_known: bool = True,
+) -> RegulatorDecision | None:
+    """The decision for a charger whose own reading cannot be used on a phase it draws on, while the site's own
+    measurement shows an overload there; `None` where it is left alone (the caller then gives no decision).
+
+    Lowered to its minimum (`UNREAD_LOWERING_REASON`): nothing says what it draws, so nothing between its minimum and
+    what it carries can be reckoned. A charger that can only be switched is paused whole, under the reason its
+    overload's pause always has. Judged on the site's own margins, never on what other chargers gave up before it in
+    the same pass, and its own relief is counted as nothing for them (`_Allocator.decide`).
+
+    Left alone: a charger that asks for nothing (off, with no start on its way), one known to be idle
+    (`ChargerRequest.known_idle`), a site reading that cannot be used on a phase it draws on, and no phase over the
+    limit. Where the direction is known (`direction_known`) the overload must be a net import, as for any charger, and
+    a charger paused whole must have room for all it asks for on a phase that nets to export (taking it off adds that
+    much there at most). A charger whose current is set always gets the decision while a phase is over on import:
+    the controller judges the step and the later stop against such a phase's room apart
+    (`decide.overload.unread_fits_export`), and holds the charger where it is, said once, rather than leave the
+    overload with no decision. Where it is not known, a phase over by |I| counts unless it is known now to export, as for any
+    charge decided on the magnitude (`magnitude_overload_lowering`)."""
+    requested = request.requested_current_a
+    if request.known_idle or requested is None or requested <= 0.0:
+        return None
+    over: dict[PhaseName, float] = {}
+    basis: dict[PhaseName, PhaseDecisionBasis] = {}
+    for phase in phases:
+        margin = site_result.measured_margin_a.get(phase)
+        if margin is None:
+            return None
+        signed_w = site_result.phase_signed_active_power_w.get(phase)
+        signed_age = site_result.phase_signed_active_power_age_s.get(phase)
+        direction: DirectionClass | None = None
+        if direction_known:
+            if (
+                signed_w is None
+                or site_result.phase_signed_active_power_reason.get(phase) is not None
+                or signed_age is None
+                or signed_age > max_age_s
+            ):
+                return None
+            direction = classify_direction(signed_w, zero_margin_w)
+            if margin < 0.0 and direction != "net_import":
+                return None
+            if request.switch_only and direction == "net_export" and margin < requested:
+                return None
+            if margin < 0.0:
+                over[phase] = margin
+        else:
+            exporting = bool(site_result.phase_direction_source.get(phase)) and (signed_w or 0.0) < 0.0
+            if margin < 0.0 and not exporting:
+                over[phase] = margin
+            signed_w = signed_age = None
+        measured = None if request.measured_current_a is None else request.measured_current_a.get(phase)
+        # Only a reading that can be used stands in the basis: an old value is not what the charger draws.
+        usable = measured is not None and not reading_unusable(measured, max_age_s)
+        basis[phase] = PhaseDecisionBasis(
+            signed_active_power_w=signed_w,
+            signed_active_power_age_s=signed_age,
+            measured_current_a=measured.value if usable and measured is not None else None,
+            measured_current_age_s=measured.age_s if usable and measured is not None else None,
+            requested_current_a=requested,
+            direction=direction,
+            confirmed_direction=None,
+        )
+    if not over:
+        return None
+    limiting_phase = min(over, key=lambda phase: over[phase])
+    if request.switch_only:
+        reason: RegulatorReason = (
+            "switched_load_paused_for_import_overload" if direction_known else MAGNITUDE_LOWERING_REASON
+        )
+        return RegulatorDecision(
+            0.0, reason, limiting_phase, basis, overload=direction_known, overloaded_phases=frozenset(over)
+        )
+    return RegulatorDecision(
+        float(request.min_current_a),
+        UNREAD_LOWERING_REASON,
+        limiting_phase,
+        basis,
+        overload=direction_known,
+        overloaded_phases=frozenset(over),
+    )
+
+
 def _legalize_or_pause(
     proposed: float, min_current_a: float, natural_reason: RegulatorReason
 ) -> tuple[float, RegulatorReason]:
@@ -242,9 +413,12 @@ def _decide_phase(
     direction_from_current: bool = False,
     increase_reserved_a: float = 0.0,
     held_still: bool = False,
+    write_margin_a: float = 0.0,
 ) -> tuple[float | None, RegulatorReason]:
     """One phase's decision; see the module docstring for the rules. `held_still`: the phase's active power sits
-    still and counts as fresh on another reading of the phase only: no increase on it (`held_still_no_raise`)."""
+    still and counts as fresh on another reading of the phase only: no increase on it (`held_still_no_raise`).
+    `write_margin_a`: the room a rate-limited charger's write keeps free (`rate_limit_margin_a`), left out of a raise
+    and added to a lowering for an overload, never below the charger's minimum where the fuse alone allows it."""
     if (
         measured_current.value is None
         or measured_current.problem is not None
@@ -272,7 +446,11 @@ def _decide_phase(
             # Less EV import can only move the total toward zero on the P axis, so
             # no confirmation run is needed; capped below the current draw.
             ceiling = max(0.0, current + safe_uncredited_headroom_a)
-            proposed = round_down_to_step(min(requested_current_a, ceiling))
+            if write_margin_a > 0.0 and ceiling >= min_current_a:
+                # The next write is allowed only after the interval: lowered this much further, to the minimum at
+                # most, so a house step in it fits (a ceiling under the minimum pauses as without the margin).
+                ceiling = max(min_current_a, ceiling - write_margin_a)
+            proposed = round_down_to_step(min(requested_current_a, ceiling), floor=min_current_a)
             return _legalize_or_pause(
                 proposed, min_current_a, "reducing_current_due_to_active_import_overload"
             )
@@ -302,7 +480,11 @@ def _decide_phase(
         # Room another writer was given and has not drawn yet is not given again.
         increase_headroom = max(0.0, increase_headroom - increase_reserved_a)
         cap = current + increase_headroom
-        proposed = round_down_to_step(min(requested_current_a, cap))
+        if write_margin_a > 0.0 and cap >= min_current_a:
+            # A rate-limited charger's write keeps room free for a house step until its next write; never so much
+            # that the margin alone pauses (or keeps from starting) a charge the fuse allows, nor below its draw.
+            cap = max(min_current_a, current, cap - write_margin_a)
+        proposed = round_down_to_step(min(requested_current_a, cap), floor=min_current_a)
         return _legalize_or_pause(proposed, min_current_a, "increase_within_safe_uncredited_margin")
 
     # Decrease, not overloaded: the risky direction.
@@ -575,6 +757,7 @@ def decide_charging_current(
             direction_from_current=direction_sources.get(phase) == "signed_current",
             increase_reserved_a=(increase_reserved_by_phase or {}).get(phase, 0.0),
             held_still=site_result.phase_signed_active_power_held_still.get(phase) is not None,
+            write_margin_a=request.write_margin_a,
         )
         per_phase[phase] = (value, reason)
         if headroom is not None and headroom < 0.0:
@@ -592,6 +775,17 @@ def decide_charging_current(
     for phase in phases:
         value, reason = per_phase[phase]
         if value is None:
+            if reason == "charger_measurement_unusable":
+                # Its own reading cannot be used: lowered to its minimum while the site shows an overload.
+                unread = unread_lowering(
+                    site_result=site_result,
+                    request=request,
+                    phases=phases,
+                    max_age_s=max_age_s,
+                    zero_margin_w=zero_margin_w,
+                )
+                if unread is not None:
+                    return unread
             return RegulatorDecision(None, reason, phase, basis)
 
     if overloaded_phases:
@@ -662,7 +856,15 @@ def decide_switched_load(
             or measured.age_s is None
             or measured.age_s > max_age_s
         ):
-            return RegulatorDecision(None, "charger_measurement_unusable", phase, basis)
+            # Its own reading cannot be used: paused whole while the site shows an overload, unless known to be idle.
+            unread = unread_lowering(
+                site_result=site_result,
+                request=request,
+                phases=phases,
+                max_age_s=max_age_s,
+                zero_margin_w=zero_margin_w,
+            )
+            return unread or RegulatorDecision(None, "charger_measurement_unusable", phase, basis)
         signed_w = site_result.phase_signed_active_power_w.get(phase)
         signed_age = site_result.phase_signed_active_power_age_s.get(phase)
         if (
@@ -750,6 +952,12 @@ def magnitude_overload_lowering(
     measured_source = request.measured_current_a
     if phases is None or measured_source is None:
         return held
+    if any(reading_unusable(measured_source.get(phase), max_age_s) for phase in phases):
+        # Its own reading cannot be used: to its minimum (a switch-only charger paused) while a phase is over by |I|.
+        unread = unread_lowering(
+            site_result=site_result, request=request, phases=phases, max_age_s=max_age_s, direction_known=False
+        )
+        return unread or held
     ceilings: dict[PhaseName, float] = {}
     basis: dict[PhaseName, PhaseDecisionBasis] = {}
     for phase in phases:
@@ -774,11 +982,15 @@ def magnitude_overload_lowering(
         )
         exporting = bool(known.get(phase)) and (signed_power.get(phase) or 0.0) < 0.0
         if margin < 0.0 and not exporting:
-            ceilings[phase] = max(0.0, measured.value + margin)
+            ceiling = max(0.0, measured.value + margin)
+            if request.write_margin_a > 0.0 and not request.switch_only and ceiling >= request.min_current_a:
+                # The rate-limited charger's next write comes only after its interval: further, to its minimum at most.
+                ceiling = max(request.min_current_a, ceiling - request.write_margin_a)
+            ceilings[phase] = ceiling
     if not ceilings:
         return held
     limiting_phase = min(ceilings, key=lambda phase: ceilings[phase])
-    proposed = round_down_to_step(ceilings[limiting_phase])
+    proposed = round_down_to_step(ceilings[limiting_phase], floor=None if request.switch_only else request.min_current_a)
     if request.switch_only or 0.0 < proposed < request.min_current_a:
         # A pause, but kept under this reason: only its own apply path writes it (it needs no signed power). A
         # charger that can only be switched cannot be lowered: any lowering the overload calls for is its pause.
@@ -843,13 +1055,15 @@ def magnitude_decision(
             direction=None,
             confirmed_direction=None,
         )
-        room = max(0.0, room - (increase_reserved_by_phase or {}).get(phase, 0.0))
+        # Less the room a rate-limited charger's write keeps free (`rate_limit_margin_a`); a raise only, so the
+        # margin never lowers the charger here.
+        room = max(0.0, room - (increase_reserved_by_phase or {}).get(phase, 0.0) - request.write_margin_a)
         caps[phase] = measured.value + room
     drawn = max(basis[phase].measured_current_a or 0.0 for phase in phases)
     if drawn < SWITCHED_DRAWING_FROM_A or requested <= drawn:
         return lowering
     limiting_phase = min(caps, key=lambda phase: caps[phase])
-    proposed = round_down_to_step(min(requested, caps[limiting_phase]))
+    proposed = round_down_to_step(min(requested, caps[limiting_phase]), floor=request.min_current_a)
     if proposed <= drawn or proposed < request.min_current_a:
         return lowering
     return RegulatorDecision(proposed, MAGNITUDE_RAISE_REASON, limiting_phase, basis)
@@ -966,8 +1180,8 @@ def _priority_rank(request: ChargerRequest) -> int:
 
 
 def overload_order(requests: Sequence[ChargerRequest]) -> list[ChargerRequest]:
-    """The order an import overload is cut in: lowest priority first ("last", then "normal", then "first"), each
-    class in the site's own order (`allocation_order`). The charger decided first is given the negative headroom,
+    """The order an import overload is cut in: lowest priority first (the bottom of the site's priority list up; before
+    one is stored "last", then "normal", then "first", each class in the site's own order, `allocation_order`). The charger decided first is given the negative headroom,
     so it takes the cut: a charger set to First keeps what it asks for as long as the others can give way."""
     ordered = allocation_order(requests)
     return sorted(ordered, key=lambda request: -_priority_rank(request))
@@ -1078,7 +1292,14 @@ class _Allocator:
             self.decisions[request.charger_entry_id] = decision
             return decision
         request, decision = self._decide_one(request)
-        if phases_used is not None and self.no_raise_phases.intersection(phases_used) and not _lowers(decision, request):
+        # A decision made with the charger's own reading unusable is the overload's lowering to its minimum, or pause.
+        unread = phases_used is not None and decision.proposed_current_a is not None and self._unread(request, phases_used)
+        if (
+            phases_used is not None
+            and not unread
+            and self.no_raise_phases.intersection(phases_used)
+            and not _lowers(decision, request)
+        ):
             decision = RegulatorDecision(
                 None, "shared_phase_blocked_by_another_chargers_undetermined_decision", None, {}
             )
@@ -1100,17 +1321,32 @@ class _Allocator:
         self.used[request.charger_entry_id] = request
         if phases_used is None:
             return decision
+        if unread:
+            # Lowered (or paused) with its own reading unusable: what that frees is not known, so it is counted as
+            # nothing, and nothing is raised on its phases meanwhile; the others' lowerings still go ahead.
+            self.no_raise_phases.update(phases_used)
+            return decision
         if decision.proposed_current_a is None:
             if decision.reason in DIRECTION_UNKNOWN_REASONS and self._on_magnitude(request):
                 # Held on the magnitude: the charger keeps what it draws, which the site reading carries already.
                 return decision
-            if request.switch_only and self._staging:
+            if (request.switch_only and self._staging) or decision.reason == "charger_measurement_unusable":
+                # A charger left alone because its own reading cannot be used (idle, off, or with no reliable
+                # action) takes no raise on its phases, but never holds back another charger's lowering: in an
+                # overload the readable ones are still cut.
                 self.no_raise_phases.update(phases_used)
             else:
                 self.blocked_phases.update(phases_used)
             return decision
         self._take(request, phases_used, decision.proposed_current_a, None)
         return decision
+
+    def _unread(self, request: ChargerRequest, phases_used: Sequence[PhaseName]) -> bool:
+        """Whether the charger's own reading cannot be used on a phase it draws on (`reading_unusable`)."""
+        measured = request.measured_current_a
+        return measured is not None and any(
+            reading_unusable(measured.get(phase), self.max_age_s) for phase in phases_used
+        )
 
     def _take(
         self, request: ChargerRequest, phases_used: Sequence[PhaseName], proposed: float, before: float | None

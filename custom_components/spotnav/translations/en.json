@@ -9,7 +9,7 @@
           "pair_deny": "Deny"
         },
         "title": "A phone wants to connect",
-        "description": "A device calling itself **{device}** is asking to connect, and shows the code **{code}**. Approve only if the same code is on its screen. Approving hands over this instance's chargers; the code is only for comparing."
+        "description": "A device calling itself **{device}** is asking to connect, and shows the code **{code}**. Approve only if the same code is on its screen. Approving hands over this instance's chargers and homes; the code is only for comparing."
       },
       "pair_approve": {
         "title": "Approve"
@@ -19,7 +19,7 @@
       },
       "user": {
         "title": "What do you want to add?",
-        "description": "A charger connects one physical charge point to SpotNav. A site is optional: it balances the load of every charger at one electrical connection under the main fuse. An electricity price gives other automations SpotNav's prices with your fees.",
+        "description": "Your home: the house's meter, a home battery, heating and load balancing under the main fuse, with or without a charger. A charger connects one physical charge point to SpotNav; in a home, it shares the main fuse with the house. An electricity price gives other automations SpotNav's prices with your fees.",
         "data": {
           "entry_type": "What to add"
         }
@@ -75,8 +75,8 @@
         }
       },
       "site": {
-        "title": "Site",
-        "description": "The site keeps its chargers' combined current under the main fuse. Load balancing can be switched on and off later; it is best effort, not a protective device. The main fuse rating must be entered explicitly -- it is never guessed from measured load. {charger_hint}",
+        "title": "Your home",
+        "description": "Your home is the main fuse and the grid meter. SpotNav needs it for the house card, the home battery, the heating, solar charging and load balancing. Load balancing can be switched on later; it is best effort, not a protective device. The main fuse rating must be entered, never guessed from measured load. {charger_hint}",
         "data": {
           "name": "Site name",
           "main_fuse_a": "Main fuse rating (A)",
@@ -103,7 +103,7 @@
       },
       "site_details": {
         "title": "Measurement entities",
-        "description": "Pick the grid meter's sensors. Any sensor is accepted; its unit is checked when you continue (current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar, apparent power in VA or kVA). Only fields matching the chosen measurement source are shown. Each associated charger's phase wiring follows, one charger at a time.{charger_hint}",
+        "description": "Pick the grid meter's sensors. Any sensor is accepted; its unit is checked when you continue (current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar, apparent power in VA or kVA). Only fields matching the chosen measurement source are shown. Each associated charger's phase wiring follows, one charger at a time. On a single-phase supply, fill in L1 only.{charger_hint}",
         "data": {
           "direct_L1": "L1 grid current",
           "direct_L2": "L2 grid current",
@@ -276,12 +276,12 @@
       },
       "prices_octopus": {
         "title": "Electricity prices",
-        "description": "SpotNav reads your Agile rates for {area} from the Octopus Energy integration, which is installed through HACS: [Octopus Energy]({link}). Your meter's tariff has to be Agile. You can also do this later; the SpotNav card's settings say so under Electricity price."
+        "description": "SpotNav reads your Octopus rates for {area} from the Octopus Energy integration, which is installed through HACS: [Octopus Energy]({link}). Any Octopus tariff works (Agile, Flux, Go, fixed); with an export meter its rates are what a sold kWh earns. You can also do this later; the SpotNav card's settings say so under Electricity price."
       }
     },
     "abort": {
       "already_configured": "This charger or site is already set up.",
-      "pairing_approved": "Approved. The phone now holds this instance's chargers.",
+      "pairing_approved": "Approved. The phone now holds this instance's chargers and homes.",
       "pairing_denied": "Denied. The phone was told, and nothing was handed over.",
       "pairing_request_expired": "That pairing request has expired. Start again on the phone.",
       "no_supported_charger": "No supported charger was found. Set up the charger's own integration first, or choose Manual.",
@@ -294,7 +294,9 @@
       "charger_not_recognised": "SpotNav does not know this integration. Choose Manual instead.",
       "charger_not_controllable": "SpotNav cannot start or stop this charger. It can only be read.",
       "no_price_areas": "The list of price areas could not be read. Try again in a minute.",
-      "no_pending_entry": "Nothing was waiting to be saved."
+      "no_pending_entry": "Nothing was waiting to be saved.",
+      "unknown_price_area": "That price area is not known. Pick another one.",
+      "invalid_price_fees": "The price entry's fees are not valid."
     },
     "error": {
       "safety_margin_at_or_above_fuse": "The safety margin must be lower than the main fuse, or no current is left for the chargers.",
@@ -321,7 +323,10 @@
       "manual_entities_duplicate": "Each phase needs its own entity.",
       "fee_value_required": "Enter your own figure, or choose the suggestion.",
       "fee_no_suggestion": "This area has no suggestion for it: enter your own figure or choose nothing.",
-      "entsoe_key_rejected": "ENTSO-E did not accept this key. Check it, or generate a new one on transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E did not accept this key. Check it, or generate a new one on transparency.entsoe.eu.",
+      "dc_charger_three_phase": "A DC charger is driven only on three phases: SpotNav writes it the power of three phases, which on one phase would draw three times the current it counts. Choose 3.",
+      "dc_charger_single_phase_site": "This site is single-phase (L1 only), and a DC charger is driven only on three phases, so it cannot be on this site. Close this dialog and save the site without this charger, or with the meter's sensors for L2 and L3.",
+      "phases_incomplete": "For a single-phase supply leave L2 and L3 empty; otherwise fill in all three phases."
     }
   },
   "options": {
@@ -353,9 +358,9 @@
           "active_control_enabled": "Load balancing",
           "max_age_s": "Maximum measurement age (seconds)",
           "yield_stepping_enabled": "Car may take the home battery's share",
-          "solar_priority": "Car or home battery first",
           "battery_aggregate_power_entity": "Home battery power (optional)",
           "solar_forecast_entries": "Solar forecast (optional)",
+          "change_switch_load": "Next: switched load (water heater)",
           "change_measurement": "Next: change meter and phases"
         },
         "data_description": {
@@ -368,10 +373,28 @@
           "active_control_enabled": "Lowers the chargers' current when the house draws a lot, so the main fuse does not blow. Off: SpotNav only shows what it would do. Best effort; it does not replace the fuse.",
           "max_age_s": "A reading older than this is not trusted. Raise it only if your meter really updates that seldom.",
           "yield_stepping_enabled": "Lets the car take more than the main fuse's share while a home battery shown to give way stops charging, never above 1.15 times the main fuse. Turn it on if a home battery holds the grid at the fuse.",
-          "solar_priority": "Who goes first when the car and the home battery want the same power.\n\n• Car first: The car gets the sun's surplus before the battery. When the battery charges from the grid it gives way to the car at the main fuse (with “Car may take the home battery's share” on). The import target counts only grid power.\n• Battery first: The battery gets the sun's surplus first, and the car charges on what is left. At the main fuse the car backs off for the battery. The import target also counts the battery's discharge as import, so the battery does not pay for the car.",
           "battery_aggregate_power_entity": "The home battery's power sensor, positive while it charges. Solar and the home battery's share above use it to see when the battery charges.",
           "solar_forecast_entries": "Where the hybrid strategy gets its solar forecast. Empty: hybrid charges on the cheapest hours only.",
+          "change_switch_load": "A water heater or another load on a switch, run in the cheapest hours. In this version SpotNav only shows when it would switch it; it never does.",
           "change_measurement": "Leave off to save only what is on this page."
+        }
+      },
+      "site_switch_load": {
+        "title": "Switched load",
+        "description": "A load on a switch, such as a water heater, run in the cheapest hours within the main fuse and the import target. SpotNav only shows when it would switch it on or off (in the site's diagnostics); in this version it never switches it. Leave the switch empty to remove the load.",
+        "data": {
+          "switch_entity": "Switch",
+          "rated_kw": "Rated power",
+          "runtime_h": "Runtime within any 28 hours",
+          "temperature_entity": "Temperature sensor (optional)",
+          "floor_c": "Lowest temperature (optional)"
+        },
+        "data_description": {
+          "switch_entity": "The switch that turns the load on and off. Empty: no load.",
+          "rated_kw": "What the load draws when it is on, as on its rating plate.",
+          "runtime_h": "How long it must run within any 28 hours. SpotNav picks the cheapest hours for it, so a run may move a few hours later from one day to the next when the prices do.",
+          "temperature_entity": "For example the water heater's tank temperature. With a lowest temperature, the load runs whatever the price when it is colder.",
+          "floor_c": "Below this the load runs at once, until it is 2 °C warmer. Needs the temperature sensor."
         }
       },
       "site_current_suggestions": {
@@ -383,7 +406,7 @@
       },
       "site_details": {
         "title": "Measurement entities",
-        "description": "{reason}Pick the grid meter's sensors. Any sensor is accepted; its unit is checked when you continue (current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar, apparent power in VA or kVA). Only fields matching the chosen measurement source are shown. Each associated charger's phase wiring follows, one charger at a time.",
+        "description": "{reason}Pick the grid meter's sensors. Any sensor is accepted; its unit is checked when you continue (current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar, apparent power in VA or kVA). Only fields matching the chosen measurement source are shown. Each associated charger's phase wiring follows, one charger at a time. On a single-phase supply, fill in L1 only.",
         "data": {
           "direct_L1": "L1 grid current",
           "direct_L2": "L2 grid current",
@@ -471,12 +494,16 @@
         "title": "Fees and VAT",
         "description": "Price area {area}. Its suggestions: VAT {vat_suggestion}, energy tax {tax_suggestion}, grid fee {transfer_suggestion}. For each, use the suggestion, a figure of your own, or nothing. A ✓ means the published price already includes it and nothing is added.",
         "data": {
+          "price_sensor": "Price sensor (optional)",
           "vat_mode": "VAT",
           "vat_value": "VAT, my own figure",
           "tax_mode": "Energy tax",
           "tax_value": "Energy tax, my own figure",
           "transfer_mode": "Grid fee",
           "transfer_value": "Grid fee, my own figure"
+        },
+        "data_description": {
+          "price_sensor": "A sensor whose attributes list this area's prices ahead, from an integration SpotNav does not read directly (Frank Energie, Nord Pool from HACS, EPEX Spot, …). It comes before every other source for this area. If its price already includes VAT and fees, turn this area's fees off below. Leave empty to use the area's usual source."
         }
       }
     },
@@ -503,7 +530,13 @@
       "manual_entities_duplicate": "Each phase needs its own entity.",
       "fee_value_required": "Enter your own figure, or choose the suggestion.",
       "fee_no_suggestion": "This area has no suggestion for it: enter your own figure or choose nothing.",
-      "entsoe_key_rejected": "ENTSO-E did not accept this key. Check it, or generate a new one on transparency.entsoe.eu."
+      "entsoe_key_rejected": "ENTSO-E did not accept this key. Check it, or generate a new one on transparency.entsoe.eu.",
+      "price_sensor_unreadable": "SpotNav cannot read prices from this sensor. Its attributes need one list of times and prices (or today/tomorrow lists) with the whole of today, and its unit must be this area's currency per kWh or MWh. SpotNav's own sensors cannot be used.",
+      "switch_load_incomplete": "Give the load's rated power and its runtime.",
+      "switch_load_floor_pair": "The temperature sensor and the lowest temperature go together: give both or neither.",
+      "dc_charger_three_phase": "A DC charger is driven only on three phases: SpotNav writes it the power of three phases, which on one phase would draw three times the current it counts. Choose 3.",
+      "dc_charger_single_phase_site": "This site is single-phase (L1 only), and a DC charger is driven only on three phases, so it cannot be on this site. Close this dialog and save the site without this charger, or with the meter's sensors for L2 and L3.",
+      "phases_incomplete": "For a single-phase supply leave L2 and L3 empty; otherwise fill in all three phases."
     }
   },
   "selector": {
@@ -516,7 +549,7 @@
     "entry_type": {
       "options": {
         "charger": "A charger",
-        "site": "A site (load balancing)",
+        "site": "Your home (house, battery, heat, load balancing)",
         "resolve_vehicle": "Resolve a detected vehicle",
         "price": "An electricity price"
       }
@@ -525,12 +558,6 @@
       "options": {
         "direct_phase_current": "Direct per-phase grid current (preferred)",
         "derived_phase_current": "Derived from power and voltage (more exact with the meter's current, apparent or reactive power; otherwise the current is estimated)"
-      }
-    },
-    "solar_priority": {
-      "options": {
-        "car_first": "Car first",
-        "battery_first": "Battery first"
       }
     },
     "voltage_between_phases": {
@@ -634,6 +661,15 @@
       },
       "solar_surplus": {
         "name": "Solar surplus"
+      },
+      "expected_solar_surplus": {
+        "name": "Expected solar surplus"
+      },
+      "house_load_forecast": {
+        "name": "House load forecast"
+      },
+      "solar_forecast": {
+        "name": "Solar forecast"
       },
       "charger_proposed_current": {
         "name": "Proposed current – {charger}",
@@ -873,6 +909,9 @@
     "switch": {
       "departure_enabled": {
         "name": "Departure deadline"
+      },
+      "heat_away": {
+        "name": "Heat away"
       }
     },
     "time": {
@@ -937,10 +976,6 @@
       "title": "Two SpotNav chargers are the same charger",
       "description": "**{charger}** and **{other}** are the same physical charger: they share a device, a measured current, an OCPP connector or an Easee device. Two SpotNav chargers on one charger send it conflicting commands. Remove one of them: Settings → Devices & services → SpotNav → the entry's menu → Delete. SpotNav never removes one for you."
     },
-    "site_without_chargers": {
-      "title": "Add a charger to the site",
-      "description": "The site **{site}** has no charger yet. Add a charger: Settings → Devices & services → SpotNav → Add entry → Charger; it will offer to join this site."
-    },
     "core_decision_failed": {
       "title": "A charger's charging decisions failed",
       "description": "SpotNav could not take its charging decision for **{charger}** several times in the last day, so at those moments it started or stopped nothing automatically and decided again at the next one. What you start or stop yourself still works, and load balancing still protects the fuse. To help fix it, download the debug info (the gear icon on the SpotNav card → Download debug info) and attach it to an issue on GitHub. This message goes away after a day without failures."
@@ -948,6 +983,26 @@
     "price_source_missing": {
       "title": "No electricity prices for {area}",
       "description": "**{price}** has no prices: no source is set up for {area}. Open the SpotNav card's settings, Electricity price: it says what to add (Home Assistant's Nord Pool integration, your own ENTSO-E key, the PVPC, the Octopus Energy or the Zonneplan integration). This message goes away by itself once prices are back."
+    },
+    "price_supplier_missing": {
+      "title": "No electricity prices for {area}",
+      "description": "**{price}** has no prices: they come from Home Assistant's {integration} integration. Add it under Settings → Devices & services, or open it there and check that it works if you already have it. This message goes away by itself once prices are back."
+    },
+    "hardware_test_out_of_service": {
+      "title": "An OCPP charger is still unavailable after the hardware test",
+      "description": "SpotNav set **{switches}** unavailable for the hardware test and could not set it available again. Turn that Availability switch on yourself (Settings → Devices & services → OCPP). Until then the charger does not charge. This message goes away once it is on."
+    },
+    "battery_set_back_by_hand": {
+      "title": "Set the home battery's settings back for {site}",
+      "description": "SpotNav for **{site}** was turned off before it could set the home battery's own settings back, and nothing can write them while it is off. Set these yourself in Home Assistant: {values}. This message goes away once SpotNav for the site is turned on again and has set them back."
+    },
+    "single_phase_site_charger_on_several_phases": {
+      "title": "{site} is set up as single-phase, but a charger draws on several phases",
+      "description": "**{site}** is set up as single-phase (L1 only), but **{charger}** is measured drawing on more than one phase. The house then has phases SpotNav does not watch, so SpotNav has stopped regulating this site: its chargers are held at their lowest current, and the home battery and other loads are given nothing from the grid. If the house has three phases: open the site's settings in the SpotNav card and add the meter's sensors for L2 and L3. If it really has one phase: the charger's measured current is wrong on L2 and L3, so correct it in the charger's wiring in the site's settings. This message goes away by itself once that is done."
+    },
+    "charger_current_unread": {
+      "title": "The current of {charger} cannot be read",
+      "description": "SpotNav cannot read what **{charger}** draws: its current sensor gives no usable value ({sensor}). Load balancing cannot regulate the charger meanwhile. If the main fuse is overloaded, the charger is lowered to its lowest current, and paused if that is not enough. It then stays at its lowest current or paused, and a paused charge resumes once there is room for all the current it asks for. Check that the sensor's integration is running, or choose another sensor for the charger's current in the site's settings in the SpotNav card. This message goes away by itself once the sensor reads again, and at the latest when the car is unplugged."
     }
   },
   "exceptions": {
@@ -1040,6 +1095,33 @@
     },
     "high_load_window_required": {
       "message": "Set the high-load hours first: on the electricity price device (High-load hours start and end, shown under its hidden entities) or in the card."
+    },
+    "export_site_unknown": {
+      "message": "No loaded SpotNav site has that id."
+    },
+    "export_no_site": {
+      "message": "There is no loaded SpotNav site to export."
+    },
+    "export_site_required": {
+      "message": "There is more than one site: name the one to export."
+    },
+    "export_date_future": {
+      "message": "That day has not begun yet."
+    },
+    "export_write_failed": {
+      "message": "The day's records could not be written to {path}."
+    },
+    "battery_control_refused": {
+      "message": "The battery control refused: {reason}."
+    },
+    "year_review_no_year": {
+      "message": "There is no review of {year} yet: the year has no day behind it."
+    },
+    "year_review_not_loaded": {
+      "message": "The SpotNav site is not loaded, so its year review cannot be shown. Reload the site and try again."
+    },
+    "year_review_failed": {
+      "message": "The review of {year} could not be worked out. The log says why; the review before it is kept."
     }
   },
   "services": {
@@ -1062,6 +1144,102 @@
         "end": {
           "name": "End",
           "description": "Where to stop (default: the end of tomorrow when its prices are published, else the end of today)."
+        }
+      }
+    },
+    "export_day": {
+      "name": "Export a day's records",
+      "description": "Writes one site's day as SpotNav decided and measured it to a JSON file in the configuration folder (spotnav_archive): the forecasts with their outcomes, the prices, the battery plan's quarter hours and review, the house's hours, the settings and the shadow logs. Answers with the file's path and counts.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "The site to export. Leave it out when there is only one."
+        },
+        "date": {
+          "name": "Date",
+          "description": "The local day to export (default: yesterday)."
+        }
+      }
+    },
+    "battery_control_test": {
+      "name": "Test the home battery control (owner)",
+      "description": "For the owner's on-site tests only: run one action through SpotNav's battery control, with every safety rule, for some minutes, then hand the battery back. Refused unless the site's battery control is turned on; while the site is shadow only or the battery check has not passed, only with Force test. Administrators only.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "The site. Leave it out when there is only one."
+        },
+        "action": {
+          "name": "Action",
+          "description": "hold, grid_charge, discharge_house, export_discharge, curtail_export, or stop to end a running test."
+        },
+        "power": {
+          "name": "Power",
+          "description": "kW for grid_charge and export_discharge (default 2)."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long the action runs before it is handed back (default 15, at most 120)."
+        },
+        "force_test": {
+          "name": "Force test",
+          "description": "Run even while the site is shadow only or before the battery check passed (on-site tests). Battery control must still be turned on."
+        }
+      }
+    },
+    "battery_control_settings": {
+      "name": "Home battery control settings (owner)",
+      "description": "For the owner's on-site tests until the card has the switch: write the site's battery control options. Turning control off hands the battery back first. Administrators only.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "The site. Leave it out when there is only one."
+        },
+        "battery_control_enabled": {
+          "name": "Control on",
+          "description": "Let SpotNav run the battery once its check passed."
+        },
+        "battery_control_shadow_only": {
+          "name": "Shadow only",
+          "description": "Write nothing, only log what would be done (on by default)."
+        },
+        "battery_control_ai_takeover_ack": {
+          "name": "AI mode takeover read",
+          "description": "The person read that SpotNav takes the plant over from Sigenergy's AI mode."
+        },
+        "battery_mode": {
+          "name": "Battery mode",
+          "description": "What the battery is for. Balanced sells to the grid only when it is highly profitable, Max profit whenever it pays."
+        },
+        "battery_control_import_limit_acts": {
+          "name": "Import limit acts",
+          "description": "The on-site test showed that the plant's import limit acts under Remote EMS."
+        },
+        "battery_control_accept_ha_down": {
+          "name": "Home Assistant down accepted",
+          "description": "The person accepts that a fuse may trip if Home Assistant stops, or loses contact with the battery or the grid meter, during a grid charge of the home battery; the charge is then capped at what the fuse allows with an empty house."
+        },
+        "export_curtail_enabled": {
+          "name": "No export at negative prices",
+          "description": "Set the site's export limit to zero while a sold kWh earns less than nothing, and put it back afterwards. For a site with or without a battery; the battery control switch does not turn it on."
+        }
+      }
+    },
+    "show_year_review": {
+      "name": "Show the year's review",
+      "description": "Work out a site's \"Year with SpotNav\" now and offer it in the house and charger cards for seven days, whatever the date: the banner and the row under Settings, Support. Answers with the review's figures, so a new installation can see them here. Administrators only.",
+      "fields": {
+        "site": {
+          "name": "Site",
+          "description": "The site. Leave it out when there is only one."
+        },
+        "year": {
+          "name": "Year",
+          "description": "The year to review (default: this year in December, last year in January, else the year so far)."
+        },
+        "reset": {
+          "name": "Show the banner again",
+          "description": "Show the banner again to everyone who opened or closed it (on by default)."
         }
       }
     }

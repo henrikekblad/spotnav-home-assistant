@@ -1,6 +1,6 @@
 {
   "v": 2,
-  "generated": "2026-10-30T16:40:50Z",
+  "generated": "2026-11-29T11:24:19Z",
   "areas": [
     {
       "id": "AT",
@@ -164,6 +164,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 19,
+      "suggested_tax": 2.05,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -183,6 +185,34 @@
           ],
           "half_hourly": false
         },
+        "cet_market_tz": "Europe/Berlin"
+      }
+    },
+    {
+      "id": "DE-TIBBER",
+      "countries": [
+        "DE"
+      ],
+      "name": "Germany – Tibber",
+      "tz": "Europe/Berlin",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax",
+        "grid_fee"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
         "cet_market_tz": "Europe/Berlin"
       }
     },
@@ -257,6 +287,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 24,
+      "suggested_tax": 0.21,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -299,6 +331,7 @@
           "eic": "10YES-REE------0",
           "half_hourly": false
         },
+        "omie": "es",
         "cet_market_tz": "Europe/Madrid"
       }
     },
@@ -1095,6 +1128,7 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1123,6 +1157,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 21,
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1167,6 +1203,61 @@
           "eic": "10YNL----------L",
           "half_hourly": false
         },
+        "energyzero": true,
+        "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
+      "id": "NL-EASYENERGY",
+      "countries": [
+        "NL"
+      ],
+      "name": "Netherlands – easyEnergy",
+      "tz": "Europe/Amsterdam",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "easyenergy": true,
+        "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
+      "id": "NL-TIBBER",
+      "countries": [
+        "NL"
+      ],
+      "name": "Netherlands – Tibber",
+      "tz": "Europe/Amsterdam",
+      "currency": "EUR",
+      "major_unit": "€",
+      "minor_unit": "cent",
+      "included": [
+        "vat",
+        "tax"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
         "cet_market_tz": "Europe/Amsterdam"
       }
     },
@@ -1195,6 +1286,32 @@
       "routes": {
         "zonneplan": true,
         "cet_market_tz": "Europe/Amsterdam"
+      }
+    },
+    {
+      "id": "NO-TIBBER",
+      "countries": [
+        "NO"
+      ],
+      "name": "Norway – Tibber",
+      "tz": "Europe/Oslo",
+      "currency": "NOK",
+      "major_unit": "kr",
+      "minor_unit": "øre",
+      "included": [
+        "vat"
+      ],
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Oslo"
       }
     },
     {
@@ -1358,6 +1475,8 @@
       "currency": "PLN",
       "major_unit": "zł",
       "minor_unit": "gr",
+      "vat_percent": 23,
+      "suggested_tax": 0.5,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"
@@ -1402,6 +1521,7 @@
           "eic": "10YPT-REN------W",
           "half_hourly": false
         },
+        "omie": "pt",
         "cet_market_tz": "Europe/Madrid"
       }
     },
@@ -1432,6 +1552,33 @@
           "half_hourly": false
         },
         "cet_market_tz": "Europe/Brussels"
+      }
+    },
+    {
+      "id": "SE-TIBBER",
+      "countries": [
+        "SE"
+      ],
+      "name": "Sweden – Tibber",
+      "tz": "Europe/Stockholm",
+      "currency": "SEK",
+      "major_unit": "kr",
+      "minor_unit": "öre",
+      "included": [
+        "vat"
+      ],
+      "suggested_tax": 45,
+      "publication": {
+        "time": "13:00",
+        "tz": "Europe/Brussels"
+      },
+      "source": {
+        "name": "SpotNav",
+        "url": "https://spotnav.sensnology.se"
+      },
+      "routes": {
+        "tibber": true,
+        "cet_market_tz": "Europe/Stockholm"
       }
     },
     {
@@ -1598,6 +1745,8 @@
       "currency": "EUR",
       "major_unit": "€",
       "minor_unit": "cent",
+      "vat_percent": 19,
+      "suggested_tax": 0,
       "publication": {
         "time": "13:00",
         "tz": "Europe/Brussels"

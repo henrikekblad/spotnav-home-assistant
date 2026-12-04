@@ -40,6 +40,7 @@ from homeassistant.core import callback, CALLBACK_TYPE, HassJob, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from ...util import error_text
 from ...const import DEFAULT_MIN_CURRENT_A
 from ...vehicles.ocpp_identity import connector_sensor_entity_id, OcppConnectorTarget, STATUS_CONNECTOR_KEY
 from ...vehicles.soc_estimate import read_energy_register_kwh
@@ -66,6 +67,7 @@ from .base import (
     ASSIGN_WRITE_FAILED,
     CurrentPath,
     end_call_tap,
+    entities_offline,
     IN_EFFECT_OUTCOMES,
     phase_switch_facts,
     PhaseSwitch,
@@ -167,6 +169,7 @@ class ChargerAdapter:
         status_entity_id: str | None = None,
         charging_values: tuple[str, ...] = (),
         vehicle_idle_values: tuple[str, ...] = (),
+        car_refuses_values: tuple[str, ...] = (),
         held_values: tuple[str, ...] = (),
         disconnected_values: tuple[str, ...] = (),
         connector_status_entity: Callable[[], str | None] | None = None,
@@ -175,6 +178,7 @@ class ChargerAdapter:
         energy_entity_id: str | None = None,
         current_enabled: bool = False,
         phase_switch: Callable[[], PhaseSwitch | None] | None = None,
+        power_amps: Callable[[], float | None] | None = None,
         now: Callable[[], datetime] = dt_util.utcnow,
     ) -> None:
         self.hass = hass
@@ -190,6 +194,7 @@ class ChargerAdapter:
         self.status_entity_id = status_entity_id
         self._charging_values = tuple(value.lower() for value in charging_values)
         self._idle_values = tuple(value.lower() for value in vehicle_idle_values)
+        self._car_refuses_values = tuple(value.lower() for value in car_refuses_values)
         self._held_values = tuple(value.lower() for value in held_values)
         #: The status values that say no vehicle is plugged in: the profile's, and those the platform's
         #: connection table (what the dashboard shows) words as disconnected, so both read one table.
@@ -201,9 +206,11 @@ class ChargerAdapter:
         #: says when a car is plugged in (`execution/car_plug_fallback.py`); `None`: nothing stands in.
         self.connection_fallback: Callable[[], bool | None] | None = None
         self._phase_switch = phase_switch
-        #: The lowest current a charge is started at: the profile's, never below the 6 A floor.
-        self.min_start_current_a = max(DEFAULT_MIN_CURRENT_A, min_start_current_a or 0.0)
+        self._profile_min_start_a = min_start_current_a or 0.0
         self.current_entity_ids = current_entity_ids
+        #: A charger given a power (`CURRENT_CONTROL_POWER`): its output power as the current per phase it is, the
+        #: same on all three (`sigenergy.py`), read where it has no current sensors of its own; `None` for any other.
+        self._power_amps = power_amps
         self.energy_entity_id = energy_entity_id
         #: The last `COMMAND_LOG_SIZE` commands sent through this adapter, oldest first (memory only).
         self._commands: deque[dict[str, Any]] = deque(maxlen=COMMAND_LOG_SIZE)
@@ -217,6 +224,28 @@ class ChargerAdapter:
         self.pre_current: PreSpotnavCurrent | None = None
         #: Awaited once the reading is recorded, to save it (the controller's store).
         self.pre_current_recorded: Callable[[], Awaitable[None]] | None = None
+        # A path whose floor depends on whether the charger charges (`sigenergy.PowerCurrent`) reads it from here: only
+        # a status that says charging counts (`charging_observation`), so an unreadable one keeps the start floor.
+        bind_charging = getattr(current, "bind_charging", None)
+        if callable(bind_charging):
+            bind_charging(self.observed_charging)
+
+    @property
+    def min_current_a(self) -> float:
+        """The charger's floor, the lowest current it is written (`CurrentPath.min_a`): 6 A for an AC charger, the
+        lowest power as a current per phase for a charger given a power (`sigenergy.PowerCurrent`)."""
+        return self.current.min_a()
+
+    @property
+    def run_min_current_a(self) -> float:
+        """The lowest current a charge that is already running is written (`CurrentPath.run_min_a`): the floor, except
+        for a DC charger whose running minimum is recorded (`sigenergy.EVDC_RUN_MIN_CONFIRMED`)."""
+        return self.current.run_min_a()
+
+    @property
+    def min_start_current_a(self) -> float:
+        """The lowest current a charge is started at: the profile's, never below the charger's floor."""
+        return max(self.min_current_a, self._profile_min_start_a)
 
     # -- what a restart must not forget
 
@@ -344,7 +373,7 @@ class ChargerAdapter:
         try:
             await self._logged(COMMAND_PHASES, run)
         except Exception as err:  # noqa: BLE001 - any failed call is a switch not sent, never a crash of the caller
-            _LOGGER.warning("The charger's phase switch to %s phase(s) failed: %s", phases, err)
+            _LOGGER.warning("The charger's phase switch to %s phase(s) failed: %s", phases, error_text(err))
             return PhaseSwitchResult(False, PHASES_WRITE_FAILED)
         return result
 
@@ -414,6 +443,9 @@ class ChargerAdapter:
         for cancel in tuple(self._after_reads):
             cancel()
         self._after_reads.clear()
+        timing = getattr(self.current, "timing", None)
+        if timing is not None:
+            timing.cancel()
 
     def _status_text(self) -> str | None:
         """The status entity's raw state, or `None` with none configured or no state."""
@@ -481,6 +513,11 @@ class ChargerAdapter:
             return status in self._charging_values
         return self.path.enabled_state() is True
 
+    def observed_charging(self) -> bool:
+        """Whether something readable says the charger is charging (`charging_observation` is `True`): an unreadable
+        status is not charging here, never the charge control in its place."""
+        return self.charging_observation() is True
+
     def charging_observation(self) -> bool | None:
         """Whether the charger is charging, or `None` when nothing readable says it: what the events and
         the session record read, so a charger integration that reloads (its entities unavailable or unknown for
@@ -505,6 +542,13 @@ class ChargerAdapter:
     def status_readable(self) -> bool:
         """Whether the status sensor is configured and says something (not unavailable or unknown)."""
         return self._status() is not None
+
+    def circuit_limit_a(self) -> float | None:
+        """A limit outside SpotNav's reach that caps the charger below what SpotNav set (Easee's circuit dynamic
+        limit, `CurrentPath.circuit_limit_a`), `None` when none is read or it is not below the current set."""
+        limit = self.current.circuit_limit_a()
+        setpoint = self.current.setpoint_a()
+        return limit if limit is not None and setpoint is not None and limit < setpoint else None
 
     def held_by_charger(self) -> bool:
         """Whether the charger's own scheduler or load balancer holds the charge (Easee's
@@ -592,6 +636,22 @@ class ChargerAdapter:
             return CHARGING, None
         return UNKNOWN, None
 
+    def car_refuses_offer(self) -> bool:
+        """Whether the status sensor says the charger offers current and the car refuses it, by the profile's
+        verified values only (`PlatformProfile.car_refuses_values`); `False` for a charger whose values are not
+        verified, or with no readable status. OCPP's connector is read by the controller instead."""
+        status = self._status()
+        return status is not None and status in self._car_refuses_values
+
+    def offered_current_a(self) -> float | None:
+        """The current the charger offers now, as far as SpotNav can read it: its current path's offer
+        (`CurrentPath.offered_a`), capped by a circuit limit outside SpotNav's reach when one is read; `None` when
+        neither can be read (nothing known, which does not hold a start back; a value read too low does)."""
+        offered = self.current.offered_a()
+        circuit = self.current.circuit_limit_a()
+        known = [float(value) for value in (offered, circuit) if value is not None]
+        return min(known) if known else None
+
     def progress_status(self) -> str | None:
         """The status in the progress check's vocabulary: `Charging`, `SuspendedEV` (connected, the
         vehicle asks for no current) or the raw text; `None` with no readable status sensor.
@@ -606,7 +666,10 @@ class ChargerAdapter:
         return status
 
     def measured_current_a(self) -> float | None:
-        """The highest phase current measured, in A, or `None` (none configured or unreadable)."""
+        """The highest phase current measured, in A, or `None` (none configured or unreadable). A charger given a power
+        with no current sensors reads its output power as the current per phase it is."""
+        if not self.current_entity_ids and self._power_amps is not None:
+            return self._power_amps()
         values: list[float] = []
         for entity_id in self.current_entity_ids:
             state = self.hass.states.get(entity_id)
@@ -621,6 +684,9 @@ class ChargerAdapter:
         """The measured current of each phase, in A (`None` for one unreadable), when the charger has
         exactly one current entity per phase; `None` when it does not, so the phases cannot be told apart.
         """
+        if not self.current_entity_ids and self._power_amps is not None:
+            amps = self._power_amps()
+            return None if amps is None else (amps, amps, amps)
         if len(self.current_entity_ids) != 3:
             return None
         values: list[float | None] = []
@@ -648,6 +714,11 @@ class ChargerAdapter:
         charger's integration has not loaded its entities or services, as right after a restart."""
         return self.path.ready()
 
+    def offline(self) -> bool:
+        """Whether a command path's entity is unavailable although its integration has loaded it: the charger is
+        offline (an OCPP charge point whose link is down), not still loading (`entities_offline`)."""
+        return entities_offline(self.hass, self.path.entity_ids())
+
     def current_ready(self) -> bool:
         """Whether a current write could reach the charger now (`CurrentPath.ready`)."""
         return self.current.ready()
@@ -662,7 +733,7 @@ class ChargerAdapter:
                 can_set and self.policy.regulator_writes and self.current.available() is None
             ),
             reads_charging_state=bool(self.status_entity_id),
-            reads_measured_current=bool(self.current_entity_ids),
+            reads_measured_current=bool(self.current_entity_ids) or self._power_amps is not None,
             reads_energy_register=bool(self.energy_entity_id),
         )
 
@@ -728,9 +799,11 @@ def build_adapter(
         CONF_MODE,
         CURRENT_CONTROL_CHANGE_CONFIGURATION,
         CURRENT_CONTROL_NUMBER,
+        CURRENT_CONTROL_POWER,
         MODE_OCPP,
     )
     from ..charger_profiles import policy_for, profile_for
+    from .sigenergy import charger_sensor, charger_voltage_v, kw_per_amp, power_kw
 
     platform = config.get(CONF_CHARGER_PLATFORM) or None
     charge_control: str = config[CONF_CHARGE_CONTROL]
@@ -757,6 +830,7 @@ def build_adapter(
     profile = profile_for(platform)
     charging_values = tuple(str(v) for v in (raw_state.get("charging_values") or ()))
     idle_values = tuple(profile.vehicle_idle_values) if profile is not None else ()
+    car_refuses_values = tuple(profile.car_refuses_values) if profile is not None else ()
     held_values = tuple(profile.held_values) if profile is not None else ()
     min_start_a = profile.min_start_current_a if profile is not None else None
 
@@ -790,6 +864,16 @@ def build_adapter(
     if current is None:
         current = NoCurrent()
 
+    power_amps: Callable[[], float | None] | None = None
+    if control == CURRENT_CONTROL_POWER and current_limit:
+
+        def power_amps() -> float | None:
+            output = charger_sensor(hass, current_limit, "output_power_keys")
+            kw = power_kw(hass.states.get(output)) if output else None
+            if kw is None:
+                return None
+            return max(0.0, kw) / kw_per_amp(charger_voltage_v(hass, charge_control))
+
     current_entities = config.get(CONF_CHARGER_CURRENT_ENTITIES)
     adapter = ChargerAdapter(
         hass,
@@ -800,6 +884,7 @@ def build_adapter(
         status_entity_id=status_entity_id,
         charging_values=charging_values,
         vehicle_idle_values=idle_values,
+        car_refuses_values=car_refuses_values,
         held_values=held_values,
         min_start_current_a=min_start_a,
         current_entity_ids=tuple(current_entities) if isinstance(current_entities, (list, tuple)) else (),
@@ -809,6 +894,7 @@ def build_adapter(
         disconnected_values=tuple(profile.disconnected_values) if profile is not None else (),
         connector_status_entity=_connector_status_entity_of(hass, ocpp_target),
         phase_switch=lambda: build_phase_switch(platform, context),
+        power_amps=power_amps,
     )
     holder["adapter"] = adapter
     return adapter

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -32,18 +32,19 @@ from ..const import (
     CONF_ENTRY_TYPE,
     CONF_MAIN_FUSE_A,
     CONF_PHASE_WIRING,
-    CONF_SAFETY_MARGIN_A,
+    CURRENT_RANGE_MIN_A,
+    CURRENT_RANGE_SOURCE_DEFAULT,
     DOMAIN,
     ENTRY_TYPE_SITE,
 )
-from ..execution.controller import (
-    CURRENT_RANGE_MIN_A,
-    CURRENT_RANGE_SOURCE_DEFAULT,
-    ChargingController,
-)
+from ..core.electric import site_phase_count, stored_safety_margin_a
 from ..pricing.relay_contract import AreaCatalogue
 from ..runtime import domain_data
 from .auto_settings import AutoSettings
+
+if TYPE_CHECKING:
+    # Named for type checking only: the controller reads the planning (`planning/phases.py` through this module).
+    from ..execution.controller import ChargingController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -204,7 +205,12 @@ def suggest_area(
     if catalogue is None or not isinstance(country, str) or not country.strip():
         return None
     code = country.strip().upper()
-    candidates = [entry.id for entry in catalogue.areas if code in (name.upper() for name in entry.countries)]
+    entries = [entry for entry in catalogue.areas if code in (name.upper() for name in entry.countries)]
+    # A supplier's own tariff (Tibber, easyEnergy, Zonneplan: a price that already holds VAT or tax) is a
+    # choice a person makes, never a guess: the country's market areas are suggested first, and a
+    # country with only such tariffs (Great Britain's Agile regions) still gets one.
+    market = [entry for entry in entries if not entry.included]
+    candidates = [entry.id for entry in (market or entries)]
     if not candidates:
         return None
     if len(candidates) == 1:
@@ -235,8 +241,12 @@ def site_for_charger(hass: HomeAssistant, charger_entry_id: str) -> ConfigEntry 
 
 
 def wired_phases(site: ConfigEntry | None, charger_entry_id: str) -> int | None:
+    """The phases the site wires the charger on (1 or 3), `None` where it says nothing; on a single-phase site 1,
+    whatever the wiring says: a charger can use no more phases than the site has."""
     if site is None:
         return None
+    if site_phase_count(site.data) == 1:
+        return 1
     wiring = (site.data.get(CONF_PHASE_WIRING) or {}).get(charger_entry_id)
     phases = wiring.get("phases") if isinstance(wiring, dict) else None
     return phases if phases in (1, 3) and not isinstance(phases, bool) else None
@@ -258,12 +268,9 @@ def site_limit_a(site: ConfigEntry | None) -> int | None:
     if site is None:
         return None
     fuse = site.data.get(CONF_MAIN_FUSE_A)
-    margin = site.data.get(CONF_SAFETY_MARGIN_A, 0.0)
     if isinstance(fuse, bool) or not isinstance(fuse, (int, float)) or not math.isfinite(fuse):
         return None
-    if isinstance(margin, bool) or not isinstance(margin, (int, float)) or not math.isfinite(margin):
-        margin = 0.0
-    return math.floor(fuse - margin)
+    return math.floor(fuse - stored_safety_margin_a(site.data))
 
 
 def first_run_defaults(

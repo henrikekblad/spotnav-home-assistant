@@ -181,3 +181,210 @@ get_prices:
       required: false
       selector:
         datetime:
+
+export_day:
+  name: Export a day's records
+  description: >
+    Write one site's day as SpotNav decided and measured it to a JSON file in
+    the configuration folder, spotnav_archive/<site id>/<date>.json: the
+    forecasts with their outcomes, the prices, the battery plan's quarter
+    hours and review, the house's hours, the settings and the shadow logs.
+    A day already written is overwritten. SpotNav keeps these records for a
+    limited time (the quarter hours for three days, the forecasts for 14), so
+    call it every night to keep them; an older day exports what is left and
+    names what is missing. Answers with the file's path and counts.
+    Administrators only.
+  fields:
+    site:
+      name: Site
+      description: >
+        The site to export. Leave it out when there is only one.
+      required: false
+      selector:
+        config_entry:
+          integration: spotnav
+    date:
+      name: Date
+      description: >
+        The local day to export (default: yesterday).
+      required: false
+      selector:
+        date:
+
+battery_control_test:
+  name: Test the home battery control (owner)
+  description: >
+    For the owner's on-site tests only: run one action through SpotNav's
+    battery control, with every safety rule, for some minutes, then hand the
+    battery back. Refused unless the site's battery control is turned on;
+    while the site is shadow only or the battery check has not passed, only
+    with Force test. Administrators only.
+  fields:
+    site:
+      name: Site
+      description: >
+        The site. Leave it out when there is only one.
+      required: false
+      selector:
+        config_entry:
+          integration: spotnav
+    action:
+      name: Action
+      description: >
+        hold, grid_charge, discharge_house, export_discharge, curtail_export,
+        or stop to end a running test.
+      required: true
+      selector:
+        select:
+          options:
+            - hold
+            - grid_charge
+            - discharge_house
+            - export_discharge
+            - curtail_export
+            - stop
+    power:
+      name: Power
+      description: >
+        kW for grid_charge and export_discharge (default 2).
+      required: false
+      selector:
+        number:
+          min: 0.1
+          max: 100
+          step: 0.1
+          unit_of_measurement: kW
+    minutes:
+      name: Minutes
+      description: >
+        How long the action runs before it is handed back (default 15, at
+        most 120).
+      required: false
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: min
+    force_test:
+      name: Force test
+      description: >
+        Run even while the site is shadow only or before the battery check
+        passed (on-site tests). Battery control must still be turned on.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+battery_control_settings:
+  name: Home battery control settings (owner)
+  description: >
+    For the owner's on-site tests until the card has the switch: write the
+    site's battery control options. Turning control off hands the battery
+    back first. Administrators only.
+  fields:
+    site:
+      name: Site
+      description: >
+        The site. Leave it out when there is only one.
+      required: false
+      selector:
+        config_entry:
+          integration: spotnav
+    battery_control_enabled:
+      name: Control on
+      description: >
+        Let SpotNav run the battery once its check passed.
+      required: false
+      selector:
+        boolean:
+    battery_control_shadow_only:
+      name: Shadow only
+      description: >
+        Write nothing, only log what would be done (on by default).
+      required: false
+      selector:
+        boolean:
+    battery_control_ai_takeover_ack:
+      name: AI mode takeover read
+      description: >
+        The person read that SpotNav takes the plant over from Sigenergy's AI
+        mode.
+      required: false
+      selector:
+        boolean:
+    battery_mode:
+      name: Battery mode
+      description: >
+        What the battery is for. Balanced sells to the grid only when it is highly profitable, Max profit whenever it pays.
+      required: false
+      selector:
+        select:
+          options:
+            - self_consumption
+            - balanced
+            - max_profit
+    battery_control_import_limit_acts:
+      name: Import limit acts
+      description: >
+        The on-site test showed that the plant's import limit acts under
+        Remote EMS.
+      required: false
+      selector:
+        boolean:
+    battery_control_accept_ha_down:
+      name: Home Assistant down accepted
+      description: >
+        The person accepts that a fuse may trip if Home Assistant stops, or
+        loses contact with the battery or the grid meter, during a grid charge
+        of the home battery; the charge is then capped at what the fuse allows
+        with an empty house.
+      required: false
+      selector:
+        boolean:
+    export_curtail_enabled:
+      name: No export at negative prices
+      description: >
+        Set the site's export limit to zero while a sold kWh earns less than
+        nothing, and put it back afterwards. For a site with or without a
+        battery; the battery control switch does not turn it on.
+      required: false
+      selector:
+        boolean:
+
+show_year_review:
+  name: Show the year's review
+  description: >
+    Work out a site's "Year with SpotNav" now and offer it in the house and
+    charger cards for seven days, whatever the date: the banner and the row
+    under Settings, Support. Answers with the review's figures, so a new
+    installation can see them here. Administrators only.
+  fields:
+    site:
+      name: Site
+      description: >
+        The site. Leave it out when there is only one.
+      required: false
+      selector:
+        config_entry:
+          integration: spotnav
+    year:
+      name: Year
+      description: >
+        The year to review (default: this year in December, last year in
+        January, else the year so far).
+      required: false
+      selector:
+        number:
+          min: 2020
+          max: 2100
+          mode: box
+    reset:
+      name: Show the banner again
+      description: >
+        Show the banner again to everyone who opened or closed it (on by
+        default).
+      required: false
+      default: true
+      selector:
+        boolean:

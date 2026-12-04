@@ -18,6 +18,7 @@ Rules:
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from collections.abc import Mapping
@@ -32,6 +33,7 @@ from homeassistant.helpers.translation import async_get_cached_translations
 from homeassistant.util import dt as dt_util
 
 from .. import time_zones
+from ..core.electric import TN_VOLTS_BETWEEN_PHASES
 from ..const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_CHARGE_CONTROL,
@@ -44,11 +46,7 @@ from ..const import (
     CONF_PHASE_SWITCHING,
     MEASUREMENT_MODE_DIRECT,
     CONF_SOLAR_FORECAST_ENTRIES,
-    CONF_SOLAR_PRIORITY,
-    DEFAULT_SOLAR_PRIORITY,
     CHARGER_PRIORITIES,
-    CONF_CHARGER_PRIORITY,
-    DEFAULT_CHARGER_PRIORITY,
     DOMAIN,
     ENTRY_TYPE_SITE,
 )
@@ -87,7 +85,14 @@ from ..execution.controller import (
     CURRENT_RANGE_SOURCE_DEFAULT,
 )
 from ..notifications.targets import available_targets
-from ..setup_checklist import SetupItem, capture_setup, grid_sign_rows, serialize_setup
+from ..setup_checklist import (
+    SetupItem,
+    capture_setup,
+    capture_site_setup,
+    grid_sign_rows,
+    serialize_setup,
+    with_site_rows,
+)
 from ..planning.auto_controller import AutoSnapshot, fiscal_choice_for
 from ..pricing.price_source import effective_settings, wire_revision
 from ..planning.auto_settings import (
@@ -107,8 +112,10 @@ from ..planning.learned_energy import efficiency_for, learned_capacity_kwh, NOTH
 from ..planning.grid_voltage import voltage_between_phases_v
 from ..planning.phases import charging_phases, ChargingPhases, onboard_suggestion
 from ..planning.planner import chart_intervals, ChartInterval
+from .sun import capture_sun
 from ..sessions.inputs import sessions_block
 from ..planning.status_compose import (
+    CatchUpFacts,
     compose_status,
     HybridFacts,
     ImportTargetFacts,
@@ -132,6 +139,7 @@ from ..runtime import (
     controller_for,
     domain_data,
     executor_for,
+    holiday_dates,
     preview_for,
     site_controller_for,
 )
@@ -142,7 +150,8 @@ from ..site.phase_detection import (
     UNKNOWN as UNKNOWN_PHASES,
 )
 from ..site.measurement_problem import MeasurementProblem
-from ..site.site_detection import direction_hint
+from ..site.priority_store import charger_priority_value, site_solar_priority
+from ..site.site_detection import direction_hint, site_detection
 from ..site.site_capacity_controller import SiteCapacityController
 from ..site.solar_capability import REASON_NEEDS_TOTAL_GRID_POWER
 from ..util import aware_iso, finite_number
@@ -158,7 +167,7 @@ from ..vehicles.vehicle_charge_limit import charge_limit_range
 from ..vehicles.vehicle_discovery import discover_vehicles, one_vehicle_scan, resolve_target_vehicle
 from ..vehicles.vehicle_wake import wake_supported
 from .charge_bar import charge_bar, ProgressFacts
-from .entity_fields import phase_switching_offered, site_detection
+from .entity_fields import phase_switching_offered
 from .grid_tariff import capture_grid_tariff, CapturedGridTariff, demand_needs_grid_power, serialize_grid_tariff
 from .price_source import capture_price_source, CapturedPriceSource, serialize_price_source
 from .price_days import serialize_source as source_attribution
@@ -173,6 +182,8 @@ from .common import (
     unsupported_version_text,
 )
 from .settings import encode_pause, encode_settings, included_components, strategy_of
+
+_LOGGER = logging.getLogger(__name__)
 
 
 DASHBOARD_API_VERSION: Final = 1
@@ -199,7 +210,9 @@ STRATEGY_HYBRID_REASON: Final = "needs_solar_and_price_control"
 MAX_RESPONSE_BYTES: Final = 256 * 1024
 
 #: Capability facts every charger advertises, all of them, in this order. The first six are about
-#: this charger's configuration and adapter (`execution/chargers/`); the last eleven are the
+#: this charger's configuration and adapter (`execution/chargers/`); the last four are the site's reads and everyday
+#: writes over the charger's webhook (SpotNav 3.0, `api/site_webhook.py`; `true` for a charger a loaded site lists,
+#: and absent from an older Home Assistant); the eleven between are the
 #: server's abilities and always `true` (`price_days`, `plan_preview`, `dismiss_setup_item`, `fix_own_mode`,
 #: `release_import_target`, `get_power_month`, `suggest_import_target`: the
 #: webhook answers that action, so an app can tell an older Home Assistant that does not; `site_import_target`:
@@ -225,6 +238,10 @@ CAPABILITY_KEYS: Final = (
     "get_power_month",
     "site_import_target",
     "suggest_import_target",
+    "get_house",
+    "get_heat",
+    "battery_control",
+    "get_site_settings_view",
 )
 
 
@@ -283,11 +300,13 @@ class CapturedLive:
 
     charging: bool
     schedule_active: bool
-    requested_current_a: int | None
-    setpoint_current_a: int | None
+    requested_current_a: int | float | None
+    setpoint_current_a: int | float | None
     measured_current_a: float | None
     #: The charger's own scheduler or load balancer holds the charge (Easee's waiting statuses).
     held_by_charger: bool = False
+    #: A limit outside SpotNav's reach that caps the charger below what SpotNav set (A; Easee's circuit limit).
+    circuit_limit_a: float | None = None
     #: The charger's own enable switch is off, so it cannot start.
     charger_disabled: bool = False
     #: The charger's own modes that are on and its own enable switch when it is off, each with its fix.
@@ -313,6 +332,11 @@ class CapturedLive:
     #: The car ended the plan's charge short of the target and the plan waits for its level
     #: (`ChargingController.car_ended_wait`), else `None`.
     car_ended_wait: dict[str, Any] | None = None
+    #: The car stopped taking the plan's charge by itself and the plan is done for the plug-in
+    #: (`ChargingController.car_ended_done`: `{"until"}`), else `None`.
+    car_ended_done: dict[str, Any] | None = None
+    #: The car refusing the offered current (`ChargingController.car_start_status`), else `None`.
+    car_start: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,7 +387,7 @@ class CapturedSite:
     solar_reason: str | None
     #: Count of `CONF_CHARGER_ENTRY_IDS`, for "applies to all N chargers on this site" wording.
     charger_count: int
-    #: Solar priority (`const.CONF_SOLAR_PRIORITY`) and hybrid's forecast sources
+    #: Solar priority (derived from the site's priority list, `site/priority.py`) and hybrid's forecast sources
     #: (`const.CONF_SOLAR_FORECAST_ENTRIES`) from the site entry's data.
     solar_priority: str
     solar_forecast_selected: tuple[str, ...]
@@ -399,6 +423,9 @@ class CapturedSite:
     current_settable: bool = True
     #: What the site's import target does to this charger now (`SiteCapacityController.import_target_status`).
     import_target: Any = None
+    #: The charge does not fit under the ceiling by its departure, with the person's choices (`site/does_not_fit.py`),
+    #: else `None`.
+    does_not_fit: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,7 +493,7 @@ class CapturedVehicle:
 class CapturedSummary:
     """The names a person would recognise the setup by, read once: friendly names, never entity ids.
 
-    `current_path` is `change_configuration`, `number`, `easee_dynamic_limit` or `none` (also when the
+    `current_path` is `change_configuration`, `number`, `easee_dynamic_limit`, `power` or `none` (also when the
     person has not opted in to SpotNav setting the current). `site` is `None` without a site.
     """
 
@@ -549,10 +576,16 @@ class CapturedDashboard:
     #: The camera for identification: what to choose from and each car's reference pictures
     #: (`camera_identification.CameraIdentification.block`); `None` when nothing is offered or chosen.
     camera_identification: dict[str, Any] | None = None
+    #: The departure calendar (`departure_calendar_block`): the calendars to choose from and what the plan made of the
+    #: chosen one; `None` when there is no calendar to choose and none chosen.
+    departure_calendar: dict[str, Any] | None = None
+    #: The sun for the price chart (`api/sun.py`): measured before now, the corrected forecast after; `None` without a
+    #: solar forecast.
+    sun: dict[str, Any] | None = None
     #: A smart plug's measured power now, in kW (`ChargingController.measured_power_w`).
     measured_power_kw: float | None = None
     #: The charger's voltage between phases (`grid_voltage.voltage_between_phases_v`).
-    voltage_between_phases_v: float = 400.0
+    voltage_between_phases_v: float = TN_VOLTS_BETWEEN_PHASES
     #: 1 while the sun switched the charge to one phase (`ChargingController.switched_phases`), else `None`.
     switched_phases: int | None = None
     #: The open charge session, `None` while none runs.
@@ -701,8 +734,12 @@ def capabilities_for(
     `auto_price`: the Auto preview exists; `current_limit`: a current-limit entity is configured, or
     the adapter sets a current some other way; `set_current` and `regulated_current`: what the
     charger's adapter supports now (see `CAPABILITY_KEYS`); `target_soc`: `target_soc_capable`;
-    `load_balancing`: a loaded site lists it; the last eleven are the server's abilities.
+    `load_balancing`: a loaded site lists it; the next eleven are the server's abilities. The last four (SpotNav
+    3.0) are the site's reads and everyday writes over this charger's webhook (`api/site_webhook.py`), true for a
+    charger a loaded site lists: `get_house` (with `get_house_now`, `get_house_history`, `get_house_loads`),
+    `get_heat` (with `get_heat_history`, `update_heat`), `battery_control` and `get_site_settings_view`.
     """
+    in_site = site_binding(hass, entry.entry_id) is not None
     adapter_capabilities = None if controller is None else controller.adapter.capabilities
     set_current = bool(adapter_capabilities is not None and adapter_capabilities.set_current)
     return (
@@ -714,7 +751,7 @@ def capabilities_for(
             bool(adapter_capabilities is not None and adapter_capabilities.regulated_current),
         ),
         ("target_soc", target_soc_capable(hass, entry.entry_id)),
-        ("load_balancing", site_binding(hass, entry.entry_id) is not None),
+        ("load_balancing", in_site),
         ("refresh_vehicle", True),
         ("set_charge_limit", True),
         ("target_stop", True),
@@ -726,6 +763,10 @@ def capabilities_for(
         ("get_power_month", True),
         ("site_import_target", True),
         ("suggest_import_target", True),
+        ("get_house", in_site),
+        ("get_heat", in_site),
+        ("battery_control", in_site),
+        ("get_site_settings_view", in_site),
     )
 
 
@@ -895,6 +936,7 @@ _CURRENT_PATH_CODES: Final = {
     "ocpp": "change_configuration",
     "number": "number",
     "service": "easee_dynamic_limit",
+    "power": "power",
 }
 
 
@@ -1106,7 +1148,7 @@ def capture_site(
         None,
     )
     members = entry.data.get(CONF_CHARGER_ENTRY_IDS) or []
-    solar_priority = entry.data.get(CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY)
+    solar_priority = site_solar_priority(hass, entry)
     selected_forecast_ids = tuple(entry.data.get(CONF_SOLAR_FORECAST_ENTRIES, []) or ())
     solar_snapshot = controller.solar_surplus_snapshot.get(charger_entry_id)
     hybrid_snapshot = controller.hybrid_snapshot.get(charger_entry_id)
@@ -1148,7 +1190,19 @@ def capture_site(
         balancing_cause=None if balancing is None else balancing.cause,
         current_settable=bool(getattr(controller_for(hass, charger_entry_id), "is_commandable", True)),
         import_target=controller.import_target_status(charger_entry_id),
+        does_not_fit=_does_not_fit(controller, charger_entry_id),
     )
+
+
+def _does_not_fit(controller: Any, charger_entry_id: str) -> dict[str, Any] | None:
+    """The charge's "does not fit" block (`site/does_not_fit.py`), or `None`; never fails the dashboard."""
+    from ..site.does_not_fit import site_does_not_fit  # noqa: PLC0415 - it imports the site
+
+    try:
+        return site_does_not_fit(controller, charger_entry_id)
+    except Exception:  # noqa: BLE001 - the dashboard stands without it
+        _LOGGER.debug("SpotNav dashboard: the does-not-fit block could not be made", exc_info=True)
+        return None
 
 
 def _held_documents(
@@ -1237,6 +1291,10 @@ def _capture_dashboard(
     # The area and fees are the price source's (`pricing/price_source.py`): the market, the `fiscal` block and the
     # settings record's `area_id`/`overrides` all follow it. Without a price entry it is the stored record.
     settings = None if store is None else effective_settings(hass, entry_id, store.settings(entry_id))
+    phones = domain_data(hass).phones
+    if settings is not None and phones is not None:
+        # The phones that hear this charger, as a client before the per-phone settings reads them.
+        settings = replace(settings, notifications=phones.charger_view(entry_id, settings.notifications.url))
     snapshot = None if preview is None else preview.snapshot()
     catalogue = None if repository is None else repository.catalogue_snapshot()
     area_id = None if settings is None else settings.area_id
@@ -1245,7 +1303,7 @@ def _capture_dashboard(
     fiscal = (
         None
         if settings is None or area_entry is None
-        else fiscal_choice_for(settings, area_entry)
+        else fiscal_choice_for(settings, area_entry, holiday_dates(hass))
     )
     documents, days = _held_documents(
         repository, area_id, None if area_entry is None else area_entry.tz, now
@@ -1290,6 +1348,7 @@ def _capture_dashboard(
             setpoint_current_a=None if controller is None else controller.setpoint_current_a,
             measured_current_a=measured_current_of(hass, entry_id, controller),
             held_by_charger=bool(controller is not None and controller.held_by_charger),
+            circuit_limit_a=None if controller is None else controller.circuit_limit_a,
             charger_disabled=bool(controller is not None and controller.charger_disabled),
             conflicts=conflicts,
             conflict_words=tuple((found.entity_id, conflict_words(hass, found)) for found in conflicts),
@@ -1302,6 +1361,8 @@ def _capture_dashboard(
             top_off_until=None if controller is None else controller.top_off_until,
             min_soc_percent=_min_soc_percent(hass, entry_id),
             car_ended_wait=None if controller is None else controller.car_ended_wait,
+            car_ended_done=None if controller is None else controller.car_ended_done,
+            car_start=None if controller is None else controller.car_start_status,
         ),
         execution=CapturedExecution(
             state=EXECUTION_NOT_APPLIED if executor is None else executor.execution_state(),
@@ -1350,6 +1411,8 @@ def _capture_dashboard(
         own_current_sensors=_own_current_sensors(hass, entry_id, site),
         identification=_identification(hass, entry_id),
         camera_identification=_camera_identification(hass, entry_id, settings),
+        departure_calendar=departure_calendar_block(hass, entry_id, settings),
+        sun=capture_sun(hass, entry_id, now, None if area_entry is None else area_entry.tz),
         guest=capture_guest(hass, entry_id, settings),
         guest_done=bool(controller is not None and is_guest(settings) and controller.guest_met),
         vehicle_choices=tuple((choice.id, choice.name) for choice in resolve_target_vehicle(hass, None)[1]),
@@ -1360,18 +1423,21 @@ def _capture_dashboard(
         plan_notice=_plan_notice(hass, entry_id),
         price_source=capture_price_source(hass, entry_id),
         grid_tariff=grid_tariff,
-        setup=capture_setup(
-            hass,
-            entry_id,
-            settings=settings,
-            has_vehicle=bool(vehicles),
-            has_soc_source=soc is not None,
-            has_site=site is not None,
-            site_solar_capable=site is not None and site.solar_capable,
-            has_solar_forecast=site is not None and bool(site.solar_forecast_selected),
-            phase_switching=capture_phase_switching(hass, entry),
-            demand_needs_grid_power=demand_needs_grid_power(grid_tariff),
-            grid_sign=_grid_sign_rows(hass, entry_id),
+        setup=with_site_rows(
+            capture_setup(
+                hass,
+                entry_id,
+                settings=settings,
+                has_vehicle=bool(vehicles),
+                has_soc_source=soc is not None,
+                has_site=site is not None,
+                site_solar_capable=site is not None and site.solar_capable,
+                has_solar_forecast=site is not None and bool(site.solar_forecast_selected),
+                phase_switching=capture_phase_switching(hass, entry),
+                demand_needs_grid_power=demand_needs_grid_power(grid_tariff),
+                grid_sign=_grid_sign_rows(hass, entry_id),
+            ),
+            _site_setup(hass, entry_id),
         ),
         solar_forecast=(
             None
@@ -1384,6 +1450,12 @@ def _capture_dashboard(
             )
         ),
     )
+
+
+def _site_setup(hass: HomeAssistant, entry_id: str) -> tuple[SetupItem, ...]:
+    """The "Get started" rows of the charger's site (`setup_checklist.capture_site_setup`); none without a site."""
+    site = site_binding(hass, entry_id)
+    return () if site is None else capture_site_setup(hass, site)
 
 
 def _grid_sign_rows(hass: HomeAssistant, entry_id: str) -> tuple[Any, ...]:
@@ -1472,6 +1544,38 @@ def _camera_identification(hass: HomeAssistant, entry_id: str, settings: AutoSet
     return camera.block([choice.id for choice in choices])
 
 
+#: The departure calendar block's keys, every one always present.
+DEPARTURE_CALENDAR_KEYS: Final = (
+    "calendars", "entity_id", "state", "departure", "summary", "all_day", "target_percent", "target_kwh", "target_used",
+)
+
+
+def departure_calendar_block(hass: HomeAssistant, entry_id: str, settings: AutoSettings | None) -> dict[str, Any] | None:
+    """The dashboard's `departure_calendar`: the calendars Home Assistant has (`{entity_id, name}`, by name) and what
+    the last calculation made of the chosen one (`AutoController.calendar_status`): `state` is `used` (its departure
+    is the plan's: `departure`, the event's `summary`, `all_day`, the target its text gives and `target_used`,
+    `percent`, `kwh` or `null`), `daily` (no event moves the daily departure), `date` (a chosen date wins),
+    `unavailable` (it cannot be read: the daily departure is used), `no_event` (the calendar alone decides and has no
+    event ahead: no departure), `off` (no departure, or a guest car) or `null`
+    (not calculated yet, or none chosen). `None` when there is no calendar and none is chosen."""
+    calendars = sorted(
+        ({"entity_id": state.entity_id, "name": state.name} for state in hass.states.async_all("calendar")),
+        key=lambda item: (item["name"].casefold(), item["entity_id"]),
+    )
+    chosen = None if settings is None else settings.departure_calendar
+    if not calendars and chosen is None:
+        return None
+    preview = preview_for(hass, entry_id)
+    status = None if preview is None or chosen is None else preview.calendar_status()
+    if status is not None and status.get("entity_id") != chosen:
+        status = None
+    block: dict[str, Any] = dict.fromkeys(DEPARTURE_CALENDAR_KEYS)
+    block.update(calendars=calendars, entity_id=chosen, all_day=False)
+    if status is not None:
+        block.update({key: status[key] for key in DEPARTURE_CALENDAR_KEYS if key in status and key != "entity_id"})
+    return block
+
+
 def _measured_power_kw(controller: ChargingController | None) -> float | None:
     watts = None if controller is None else finite_number(controller.measured_power_w())
     return None if watts is None else watts / 1000.0
@@ -1504,10 +1608,12 @@ def _own_current_sensors(hass: HomeAssistant, entry_id: str, site: CapturedSite 
 
 def capture_charger_priority(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
     """The charger's own priority on its site ("first", "normal" or "last"), `None` when it belongs to
-    no site (only a site has an order to take a place in)."""
-    if site_binding(hass, entry.entry_id) is None:
+    no site (only a site has an order to take a place in). Derived from the site's priority list once one is
+    stored (`priority_store.charger_priority_value`): an older app reads it."""
+    site = site_binding(hass, entry.entry_id)
+    if site is None:
         return None
-    return str(entry.data.get(CONF_CHARGER_PRIORITY) or DEFAULT_CHARGER_PRIORITY)
+    return charger_priority_value(hass, site, entry.entry_id)
 
 
 def serialize_charger_priority(priority: str | None, *, can_act: bool) -> dict[str, Any] | None:
@@ -2062,8 +2168,9 @@ def serialize_live(capture: CapturedDashboard) -> dict[str, Any]:
     return {
         "charging": live.charging,
         "schedule_active": live.schedule_active,
-        "requested_current_a": _count(live.requested_current_a),
-        "setpoint_current_a": _count(live.setpoint_current_a),
+        # Whole amps, or a DC charger's floor, which need not be a whole ampere (2.17 A at 400 V).
+        "requested_current_a": finite_number(live.requested_current_a),
+        "setpoint_current_a": finite_number(live.setpoint_current_a),
         "measured_current_a": finite_number(live.measured_current_a),
     }
 
@@ -2161,6 +2268,20 @@ def serialize_dashboard(
         "setup": serialize_setup(capture.setup),
         # Additive: the guest car (`capture_guest`). An app reads it only with `reads: ["guest"]` (`api/webhook.py`).
         "guest": capture.guest,
+        # Additive, and only where there is a calendar to choose or one chosen. An app reads it only with
+        # `reads: ["departure_calendar"]` (`api/webhook.py`).
+        **({} if capture.departure_calendar is None else {"departure_calendar": capture.departure_calendar}),
+        # Additive, and only where the site can run Sol/Hybrid (or has a solar forecast): the sun the price chart draws (`api/sun.py`). An app
+        # reads it only with `reads: ["sun"]` (`api/webhook.py`).
+        **({} if capture.sun is None else {"sun": capture.sun}),
+        # Additive, and only while the planned charge does not fit under the ceiling by its departure (or the peak was
+        # accepted for it): the person's choices (`site/does_not_fit.py`). An app reads it only with
+        # `reads: ["does_not_fit"]` (`api/webhook.py`).
+        **(
+            {}
+            if capture.site is None or capture.site.does_not_fit is None
+            else {"does_not_fit": capture.site.does_not_fit}
+        ),
     }
 
 
@@ -2308,7 +2429,7 @@ def serialize_summary(summary: CapturedSummary | None) -> dict[str, Any] | None:
     """The `summary` block: the setup in words, for a client that shows it without the entity editor.
 
     `charger`: `start_stop_name`, `current_path` (`change_configuration`, `number`,
-    `easee_dynamic_limit`, `none`), `current_entity_name`, `energy_name` (`null` while the energy
+    `easee_dynamic_limit`, `power`, `none`), `current_entity_name`, `energy_name` (`null` while the energy
     register is found automatically) and `energy_automatic`. `site` is `null` without a site, else
     `main_fuse_a`, `measurement_mode` and `battery_name`. `vehicles` maps a vehicle id to
     `soc_sensor_name`. Names are friendly names, never entity ids; every name may be `null`.
@@ -2457,24 +2578,78 @@ def serialize_site(
     """
     if site is None:
         return None
-    if active_control_writable is None:
-        active_control_writable = can_act
+    return _site_dict(
+        name=site.site_name,
+        charger_count=site.charger_count,
+        solar_priority=site.solar_priority,
+        selected=site.solar_forecast_selected,
+        choices=site.solar_forecast_choices,
+        available=site.active_control_available,
+        enabled=site.active_control_enabled,
+        reason=site.active_control_reason,
+        hint=site.active_control_hint,
+        can_act=can_act,
+        active_control_writable=can_act if active_control_writable is None else active_control_writable,
+    )
+
+
+def capture_site_block(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    *,
+    forecast_domains: frozenset[str],
+    can_act: bool,
+    active_control_writable: bool | None = None,
+) -> dict[str, Any] | None:
+    """The `site` block read from the site itself, with or without chargers (`serialize_site` reads it through one
+    of its chargers): the same keys, every one of them the site's own. `None` while the site is not running."""
+    controller = site_controller_for(hass, entry.entry_id)
+    if controller is None:
+        return None
+    selected = tuple(entry.data.get(CONF_SOLAR_FORECAST_ENTRIES, []) or ())
+    reason = _active_control_reason(controller)
+    return _site_dict(
+        name=entry.title,
+        charger_count=len(entry.data.get(CONF_CHARGER_ENTRY_IDS) or []),
+        solar_priority=site_solar_priority(hass, entry),
+        selected=selected,
+        choices=solar_forecast_choices(hass, forecast_domains, selected),
+        available=controller.capability_snapshot.load_balancing.active_available,
+        enabled=controller.active_control_enabled,
+        reason=reason,
+        hint=_active_control_hint(hass, entry, controller, reason),
+        can_act=can_act,
+        active_control_writable=can_act if active_control_writable is None else active_control_writable,
+    )
+
+
+def _site_dict(
+    *,
+    name: str,
+    charger_count: int,
+    solar_priority: str,
+    selected: Iterable[str],
+    choices: Iterable[tuple[str, str]],
+    available: bool,
+    enabled: bool,
+    reason: str | None,
+    hint: str | None,
+    can_act: bool,
+    active_control_writable: bool,
+) -> dict[str, Any]:
     return {
-        "name": site.site_name,
-        "charger_count": site.charger_count,
-        "solar_priority": site.solar_priority,
+        "name": name,
+        "charger_count": charger_count,
+        "solar_priority": solar_priority,
         "solar_forecast": {
-            "selected": list(site.solar_forecast_selected),
-            "choices": [
-                {"id": entry_id, "title": title}
-                for entry_id, title in site.solar_forecast_choices
-            ],
+            "selected": list(selected),
+            "choices": [{"id": entry_id, "title": title} for entry_id, title in choices],
         },
         "active_control": {
-            "available": site.active_control_available,
-            "enabled": site.active_control_enabled,
-            "reason": site.active_control_reason,
-            "direction_hint": site.active_control_hint,
+            "available": available,
+            "enabled": enabled,
+            "reason": reason,
+            "direction_hint": hint,
             "writable": bool(active_control_writable),
         },
         "writable": bool(can_act),
@@ -2609,6 +2784,30 @@ def planning_facts(snapshot: AutoSnapshot) -> PlanningFacts:
     )
 
 
+def _catch_up_facts(snapshot: AutoSnapshot | None, soc: CapturedSoc | None) -> CatchUpFacts | None:
+    """The catch-up after a missed departure as the composer reads it: while it runs, the car's live level (a
+    target) or the energy delivered toward the missed departure's need; once it ended short, where it ended."""
+    record = None if snapshot is None else snapshot.catch_up
+    if record is None:
+        return None
+    if record.ended is not None:
+        level, kwh = record.level_percent, record.delivered_kwh
+    else:
+        live = None if soc is None else finite_number(soc.value)
+        level = record.level_percent if live is None else live
+        # The count since the departure (the next departure's), which the catch-up's energy is part of.
+        delivered = finite_number(snapshot.delivered_kwh) if snapshot.energy_basis == "register" else None
+        kwh = record.requested_kwh - record.short_kwh + (delivered or 0.0)
+    return CatchUpFacts(
+        until=_utc(record.end) or record.end,
+        target=record.target_percent,
+        level=level,
+        kwh=kwh,
+        requested_kwh=record.requested_kwh,
+        ended_short=record.ended is not None,
+    )
+
+
 def status_facts(capture: CapturedDashboard) -> StatusFacts:
     """The captured moment as the typed facts `status_compose.compose_status` reads; nothing live, and
     every decision is the composer's.
@@ -2701,6 +2900,7 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         prices_unpriced=None if snapshot is None else snapshot.unpriced,
         charging=capture.live.charging,
         held_by_charger=capture.live.held_by_charger,
+        circuit_limit_a=capture.live.circuit_limit_a,
         charger_disabled=capture.live.charger_disabled,
         charger_disabled_entity=None if disabled is None else disabled.entity_id,
         charger_disabled_entity_name=None if disabled is None else words.get(disabled.entity_id, _NO_WORDS).entity_name,
@@ -2720,6 +2920,10 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         ignores_person_stop=capture.live.ignores_person_stop,
         hold_until=None if capture.live.hold_until is None else _utc(capture.live.hold_until),
         hold_overridden=capture.live.hold_overridden,
+        car_start_state=None if capture.live.car_start is None else capture.live.car_start.get("state"),
+        car_start_soc_percent=None if capture.live.car_start is None else capture.live.car_start.get("soc_percent"),
+        car_start_target=None if capture.live.car_start is None else capture.live.car_start.get("target"),
+        car_start_since=None if capture.live.car_start is None else capture.live.car_start.get("since"),
         reports_plug_in=capture.live.reports_plug_in,
         stop_unplug_unseen=capture.live.stop_unplug_unseen,
         vehicle_limit_percent=(
@@ -2733,10 +2937,12 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         guest_done=capture.guest_done,
         sun_fill_limit_percent=finite_number(((None if site is None else site.solar_state) or {}).get("sun_fill_limit_percent")),
         **_car_ended_facts(capture.live.car_ended_wait, settings),
+        car_ended_done_until=_car_ended_done_until(capture.live.car_ended_done),
         balancing_paused=site is not None and site.balancing_paused,
         balancing_retry_at=None if site is None else _utc(site.balancing_retry_at),
         balancing_cause=None if site is None else site.balancing_cause,
         charge_started=capture.session is not None,
+        catch_up=_catch_up_facts(snapshot, capture.soc),
         soc_unreadable=capture.soc_unreadable,
         paused=capture.execution.paused is True,
         pause_until=None if pause is None else _utc(pause.expires_at),
@@ -2806,6 +3012,13 @@ def _import_target_facts(status: Any) -> ImportTargetFacts | None:
         release_until=None if release_until is None else _utc(release_until),
         release_peak_kw=status.release_peak_kw,
     )
+
+
+def _car_ended_done_until(done: dict[str, Any] | None) -> datetime | None:
+    """When the windows charge the car again at the latest after it ended the plan's charge with the plan done for
+    the plug-in (`ChargingController.car_ended_done`), else `None`."""
+    until = None if done is None else done.get("until")
+    return _utc(until) if isinstance(until, datetime) else None
 
 
 def _car_ended_facts(wait: dict[str, Any] | None, settings: Any) -> dict[str, Any]:

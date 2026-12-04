@@ -1,4 +1,4 @@
-"""One charger's notifier: what happened, sent to the chosen phones through `notify.<service>`.
+"""One charger's notifier: what happened, sent to the phones that follow it through `notify.<service>`.
 
 It watches what the charger's event entity watches (the controller and the Auto snapshot) with its own
 trackers, so a disabled event entity does not silence a phone:
@@ -8,6 +8,9 @@ trackers, so a disabled event entity does not silence a phone:
 * `UnexpectedStopDetector` (`unexpected_stop.py`) for `plan_stopped`, looked at again when its grace
   period runs out, and the controller's `ignores_person_stop` for `plan_stopped` as
   `charger_ignores_stop` (SpotNav gave up stopping a charger that keeps charging under a person's Stop);
+* the controller's `car_refuses_notice` for `plan_stopped` as `car_refuses` (the car takes no current the charger
+  offers below its target, and SpotNav could not start the charge in the car, `execution/car_start.py`): once per
+  plug-in, with the car's level and target; a `vehicle_not_requesting` is not told beside it;
 * the controller's `completion_record` for `charge_complete`, with the charge's energy and cost from
   its session.
 
@@ -62,13 +65,34 @@ The question of which car is plugged in (`vehicle_identify`) is asked by the cha
 gives, counted against `HOURLY_LIMIT` but not `REPEAT_S` (there is at most one per plug-in). Once answered it is
 replaced on every phone that got it (`retire_vehicle_question`) or cleared (`clear_vehicle_question`).
 
-The site's import target making a plan miss its departure (`import_target_risk`, from the site on each recompute) is
-told as `plan_at_risk` is, under its choice and in its place: the same tag, so it replaces one told before, and no
-`plan_at_risk` while it stands. It says how much is missing and carries one button, "Release the import target for this charge", which sets the
-target aside for that charge until its departure (`SiteCapacityController.async_release_import_target`). It is told
-once per departure, again only when the shortfall grows clearly (`TARGET_RISK_GROWTH_KWH`, and by half), and taken
-off the phones once the departure can be met again (or the target is set aside). Not kept across a restart: a restart
-may tell it once more.
+A planned charge that does not fit under the ceiling by its departure, where the plan asks (`does_not_fit`, the
+block of `site/does_not_fit.py` from the site on each recompute) is told as `plan_at_risk` is, under its choice and in
+its place: the same tag, so it replaces one told before, and no `plan_at_risk` while it is on the phones or waits for
+the morning. It says which ceiling and what is short ("The car will not be ready by 07:00 under the 6.0 kW import
+target – 4 kWh short.", or "under the month's peak of 7.5 kW (import target 6.0 kW)") and carries the person's choices for this departure as buttons: "Take what fits (≈ 12 kWh)"
+(`SiteCapacityController.async_take_what_fits`), "Later departure (14:00)" where a later whole hour fits under the
+same ceiling within the prices held (`SiteCapacityController.async_later_departure`: this departure alone moved to
+the time told; without one there is no button, the departure's editor is the way, which a tap on the notice opens
+with the dashboard) and "Allow the peak (≈ 12 kW, ≈ 105 kr)" (the one-period release,
+`SiteCapacityController.async_release_import_target`). A press is the person's choice; one for a departure that is no
+longer the plan's is refused.
+
+* **Once per departure**, never again for it (also not when it grows, comes back or Home Assistant restarts: the
+  departure told is kept with the told plan).
+* **Not at night** (`QUIET_FROM` to `QUIET_UNTIL`, 22:00–07:00 local): a person decides while awake. One that arises
+  in the night is told at 07:00 if it still stands and its departure is after 07:00; else never, and the person's
+  lasting `if_not_ready` decides as it would unanswered.
+* **Taken off the phones** once it no longer stands: the charge fits again, a choice was made (here, in the card or
+  in the app), another departure is planned, or the target is gone.
+
+The block is any flexible load's (plan step 3c's evening notice reuses it): `chosen` `None` and choices to offer.
+Where more than this car will not be ready in time (another car, a spa's bath, a sauna's session), the site's combined
+notice (`site_notice.py`) tells it instead: this charger's own notice is taken off, its departure counts as told
+(`mark_fit_told`) and its `plan_at_risk` is held back behind the site's as behind its own (`hold_for_site`).
+
+While Auto asks the car for its level after a plan's window it drew nothing in (`planning/no_draw_wake.py`: a car full
+by its own limit on a level read before the window), no `plan_stopped` and no `plan_at_risk` is told on the old level:
+both are judged again once the plan made with the answer is in, and told then if they still hold.
 
 No notice about the plan is told while a person's Stop holds (the core's person intent, `held_off_by_person`): no
 `plan_installed` (nor counted), no `plan_at_risk` (nor the import target's in its place) and no `plan_stopped`, but
@@ -78,8 +102,9 @@ it. The plan still shows in the
 card, under the paused line. Kept as they are: `charge_started`, `plugged_in`, `unplugged`, `charge_complete` and the
 question of which car is plugged in. Once the Stop ends (Start, Resume, or the unplug) the plan's notices come back.
 
-The paired app's instant notifications (`push.py`) hear about the same events, with their own choice
-of events and their own limits, whether or not any phone is chosen here.
+Who hears it is the phones' (`phone_store.py`): the phones that are on, want the event and follow this charger, each by
+one route. A phone whose SpotNav app can be woken and shows the event is woken (`push.py`, its own limits); the rest
+get it from their Companion service here. Never both.
 """
 
 from __future__ import annotations
@@ -87,7 +112,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any, Callable, Final
 
 from homeassistant.core import callback, CALLBACK_TYPE, HomeAssistant
@@ -108,37 +133,62 @@ from ..execution.charger_events import (
 from ..execution.controller import ChargingController
 from ..planning.auto_controller import AutoSnapshot
 from ..planning.auto_settings import AutoSettingsStore
+from ..planning.flexible_load import CHOICE_ACCEPT_PEAK, CHOICE_LATER, CHOICE_TAKES_WHAT_FITS
 from ..sessions.store import SessionStore
 from ..vehicles.guest import is_guest
 from ..const import DOMAIN
+from ..runtime import entry_task
 from ..texts import language_of
-from .messages import compose, EVENT_TEST, identify_text, import_target_release_text, import_target_text, Money
+from .messages import compose, does_not_fit_choice_text, does_not_fit_text, EVENT_TEST, identify_text, Money
+from .notice_log import NoticeLog, SENT
+from .phone_store import phone_store
+from .phones import ROUTE_COMPANION, route_of
 from .push import ChargerPush
 from .settings import EVENT_CHARGE_COMPLETE, EVENT_PLAN_STOPPED, EVENT_VEHICLE_IDENTIFY, NOTIFY_DOMAIN
-from .unexpected_stop import ExpectationFacts, REASON_NOT_STARTED, UnexpectedStopDetector
+from .unexpected_stop import (
+    ExpectationFacts,
+    REASON_NOT_STARTED,
+    REASON_VEHICLE_NOT_REQUESTING,
+    UnexpectedStopDetector,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 _STORE_VERSION: Final = 1
 #: 2: the record also keeps a plan's pending judgement, the `plan_at_risk` told and the open window's `plan_stopped`
-#: judgement; each optional, so a version 1 record reads as it is.
-_STORE_MINOR_VERSION: Final = 2
+#: judgement; 3: the "does not fit" notice's departure told and its phones. Each optional, so an older record reads as
+#: it is.
+_STORE_MINOR_VERSION: Final = 3
 _STORE_KEY_PREFIX: Final = f"{DOMAIN}.notified_plan"
 
 #: The same event for the same charger is not sent again within this long.
 REPEAT_S: Final = 15 * 60.0
-#: How much more (kWh, and at least half as much again) a told import-target shortfall must grow to be told again.
-TARGET_RISK_GROWTH_KWH: Final = 1.0
-#: The action id prefix of the import target's "Release the import target for this charge" button.
+#: The action id prefix of the "does not fit" notice's "Allow the peak" button (the import target set aside for this
+#: charge until its departure).
 TARGET_RELEASE_ACTION: Final = "SPOTNAV_IMPORT_TARGET_RELEASE_"
+#: The action id prefix of the "does not fit" notice's "Take what fits" button (for this departure only).
+TAKE_WHAT_FITS_ACTION: Final = "SPOTNAV_TAKE_WHAT_FITS_"
+#: The action id prefix of the "does not fit" notice's "Later departure (14:00)" button (this departure moved to the
+#: time told, for this departure only): `<prefix><charger>_<departure epoch>_<later epoch>`.
+LATER_DEPARTURE_ACTION: Final = "SPOTNAV_LATER_DEPARTURE_"
+#: No "does not fit" notice is sent from this local time ...
+QUIET_FROM: Final = time(22, 0)
+#: ... to this one: one that arises in the night is told at this time, if it still stands and its departure is later.
+QUIET_UNTIL: Final = time(7, 0)
 #: The event Home Assistant's companion app fires when a notification's button is pressed.
 NOTIFICATION_ACTION_EVENT: Final = "mobile_app_notification_action"
-#: At most this many notifications per charger in an hour, whatever they are.
+#: At most this many notifications per charger in an hour, whatever they are (a limit of its own, apart from the
+#: wake-ups' `push.HOURLY_LIMIT`, though both are 12).
 HOURLY_LIMIT: Final = 12
 #: What a tap opens when no dashboard path is set: Home Assistant's default dashboard.
 DEFAULT_URL: Final = "/"
 #: `plan_stopped`'s reason when SpotNav gave up stopping a charger under a person's Stop.
 REASON_CHARGER_IGNORES_STOP: Final = "charger_ignores_stop"
+#: `plan_stopped`'s reason when the car takes no current the charger offers, below its target, and SpotNav could not
+#: start the charge in the car (`execution/car_start.py`): told once per plug-in, with the level and the target.
+REASON_CAR_REFUSES: Final = "car_refuses"
+#: The reasons with a repeat limit of their own: a `plan_stopped` told a moment before does not silence them.
+_OWN_REPEAT_REASONS: Final = (REASON_CHARGER_IGNORES_STOP, REASON_CAR_REFUSES)
 #: A new plan calculated this soon after a settings write for the charger is not announced.
 QUIET_AFTER_WRITE_S: Final = 60.0
 #: Plans installed this close to one another are one burst: only the last is judged. Long enough for a
@@ -155,8 +205,8 @@ PLUG_IN_WAIT_S: Final = 45 * 60.0
 _EDGE_S: Final = 60.0
 #: A remainder may carry this much more energy than the told plan (rounding).
 _ENERGY_SLACK_KWH: Final = 0.05
-#: A completed charge's session is the open one, or one that closed this recently.
-_SESSION_RECENT_S: Final = 600.0
+#: A completed charge's session is the open one, or one that closed this recently (`event.py` uses the same rule).
+SESSION_RECENT_S: Final = 600.0
 
 #: The notices about the plan: none is told while a person's Stop holds (`plan_stopped`'s `charger_ignores_stop`
 #: excepted, which is about the Stop itself).
@@ -174,6 +224,23 @@ _TRACKED: Final = (
 
 def _local_time(moment: datetime | None) -> str | None:
     return None if moment is None else dt_util.as_local(moment).strftime("%H:%M")
+
+
+def is_quiet(moment: datetime) -> bool:
+    """Whether `moment` is in the night's quiet hours (`QUIET_FROM` to `QUIET_UNTIL`, local)."""
+    local = dt_util.as_local(moment).time()
+    return local >= QUIET_FROM or local < QUIET_UNTIL
+
+
+def quiet_end(moment: datetime) -> datetime:
+    """The first `QUIET_UNTIL` (local wall clock, also across a DST change) after `moment`."""
+    local = dt_util.as_local(moment)
+    end = local.replace(hour=QUIET_UNTIL.hour, minute=QUIET_UNTIL.minute, second=0, microsecond=0)
+    if end <= local:
+        end = (local + timedelta(days=1)).replace(
+            hour=QUIET_UNTIL.hour, minute=QUIET_UNTIL.minute, second=0, microsecond=0
+        )
+    return dt_util.as_utc(end)
 
 
 def plan_fingerprint(plan: Any) -> str | None:
@@ -267,7 +334,8 @@ def _epoch(moment: datetime | None) -> int:
 
 
 def _instant(raw: Any) -> datetime | None:
-    return dt_util.parse_datetime(raw) if isinstance(raw, str) else None
+    parsed = dt_util.parse_datetime(raw) if isinstance(raw, str) else None
+    return parsed if parsed is not None and parsed.tzinfo is not None else None
 
 
 class _NotifierStore(Store[dict[str, Any]]):
@@ -311,6 +379,8 @@ class ChargerNotifier:
         self._snapshot: AutoSnapshot | None = None
         self._completion_at: str | None = None
         self._ignores_stop = False
+        # The car-refuses notice last seen (`ChargingController.car_refuses_notice`'s `at`): a new one is told.
+        self._car_refuses_at: datetime | None = None
         self._baselined = False
         self._recheck: CALLBACK_TYPE | None = None
         self._recheck_at: datetime | None = None
@@ -353,12 +423,29 @@ class ChargerNotifier:
         self._at_risk_told: dict[str, Any] | None = None
         # The open window's `plan_stopped` judgement as last stored (`UnexpectedStopDetector.window_state`).
         self._stop_state: dict[str, Any] | None = None
-        # The import target's shortfall told (`import_target_risk`): its departure and kWh, and the phones it went to.
-        self._target_told: tuple[str, float] | None = None
-        self._target_phones: tuple[str, ...] = ()
-        # The app's wake-up for it (its own limits), once per told shortfall; and a `plan_at_risk` held back behind it.
-        self._target_pushed: tuple[str, float] | None = None
+        # The "does not fit" notice (`does_not_fit`): the departure last told (never told again; kept with the told
+        # plan), the phones it is on now (kept too, to take it off after a restart), the block that asks now, whether
+        # it waits for the morning, the timer that tells it then and who to ask for the block again at that time.
+        self._fit_told: str | None = None
+        self._fit_phones: tuple[str, ...] = ()
+        self._fit_asking: dict[str, Any] | None = None
+        self._fit_quiet = False
+        self._fit_timer: CALLBACK_TYPE | None = None
+        self._fit_timer_at: datetime | None = None
+        self._fit_recheck: Callable[[], None] | None = None
+        #: Shut down (`async_shutdown`): no timer is armed any more.
+        self._closed = False
+        # Auto's preview (`async_start`), and a `plan_at_risk` that arose while the car was asked for its level after
+        # a window it drew nothing in (`reading_awaited`): told once the answer is in, if it still holds.
+        self._preview: Any = None
+        self._at_risk_behind_reading: dict[str, Any] | None = None
+        # A `plan_at_risk` held back behind the "does not fit" notice.
         self._at_risk_behind_target: dict[str, Any] | None = None
+        # The site's combined "not ready in time" notice (`site_notice.py`) holds this car's departure on the phones,
+        # or waits for the morning with it: `plan_at_risk` is held back behind it as behind this charger's own.
+        self._site_holds = False
+        # What was told, or held back, over the last days (`notice_log.py`), for the debug report.
+        self.notices = NoticeLog()
 
     async def async_load(self) -> None:
         """Read the last told plan's fingerprint, before `async_start`."""
@@ -375,6 +462,7 @@ class ChargerNotifier:
         self._plan_day = day if isinstance(day, str) else None
         if isinstance(raw, dict):
             self._load_pending(raw)
+            self.notices.restore(raw.get("notices"))
 
     def _load_pending(self, raw: dict[str, Any]) -> None:
         """What was under way at a restart. A plan judgement still due is judged again no sooner than `SETTLE_S`
@@ -396,11 +484,22 @@ class ChargerNotifier:
             self._at_risk_told = dict(told)
         self._stops.restore(raw.get("stop"))
         self._stop_state = self._stops.window_state
+        fit = raw.get("does_not_fit")
+        if isinstance(fit, dict) and isinstance(fit.get("departure"), str):
+            self._fit_told = fit["departure"]
+            phones = fit.get("phones")
+            if isinstance(phones, list):
+                self._fit_phones = tuple(phone for phone in phones if isinstance(phone, str))
 
     @staticmethod
     async def async_remove_stored(hass: HomeAssistant, entry_id: str) -> None:
         """The charger is gone for good: forget the plan it last told about."""
         await Store(hass, _STORE_VERSION, f"{_STORE_KEY_PREFIX}.{entry_id}").async_remove()
+
+    @property
+    def outside_pauses(self) -> dict[str, Any]:
+        """The pauses of the plan's charge SpotNav did not command (`outside_pause.py`), for the diagnostics."""
+        return self._stops.pauses.as_dict(dt_util.utcnow())
 
     @property
     def plan_notice(self) -> dict[str, Any]:
@@ -435,6 +534,11 @@ class ChargerNotifier:
             record["at_risk_told"] = self._at_risk_told
         if self._stop_state is not None:
             record["stop"] = self._stop_state
+        if self._fit_told is not None:
+            record["does_not_fit"] = {"departure": self._fit_told, "phones": list(self._fit_phones)}
+        notices = self.notices.as_list()
+        if notices:
+            record["notices"] = notices
         self._hass.async_create_task(self._plan_store.async_save(record), eager_start=True)
 
     @callback
@@ -444,6 +548,7 @@ class ChargerNotifier:
         self._unsubscribe.append(self._controller.add_listener(self._observe))
         self._unsubscribe.append(self._controller.add_charge_state_listener(self._observe))
         self._unsubscribe.append(self._hass.bus.async_listen(NOTIFICATION_ACTION_EVENT, self._on_action))
+        self._preview = preview
         if preview is not None:
             self._unsubscribe.append(preview.add_listener(self._on_snapshot))
         # A plan judgement under way at a restart.
@@ -456,6 +561,9 @@ class ChargerNotifier:
         self._unsubscribe.clear()
         self._cancel_recheck()
         self._arm_plan_timer(None)
+        self._closed = True
+        self._fit_recheck = None
+        self._arm_fit_timer(None)
 
     @callback
     def _on_snapshot(self, snapshot: AutoSnapshot) -> None:
@@ -477,16 +585,22 @@ class ChargerNotifier:
         facts = charger_facts(self._hass, controller, self._snapshot, settings)
         at_risk_told = self._at_risk_told
         held = self._person_stop_holds()
+        awaited = self._reading_awaited()
         for kind, attributes in self._tracker.observe(facts):
             if kind == EVENT_PLAN_AT_RISK:
+                if awaited:
+                    # On a level read before a window the car drew nothing in: judged again with the level asked.
+                    _LOGGER.debug("SpotNav charger %s: plan_at_risk waits for the car's level", self._entry_id)
+                    self._at_risk_behind_reading = attributes
+                    continue
                 if held:
                     # A person's Stop holds: nothing is told about the plan; told once the person ends it, if it holds.
                     _LOGGER.debug("SpotNav charger %s: plan_at_risk not told under a person's Stop", self._entry_id)
                     self._at_risk_under_stop = attributes
                     continue
-                if self._target_told is not None:
-                    # The import target's own shortfall is told in its place (`import_target_risk`); kept, and told
-                    # once that notice is taken down while the plan still cannot be met.
+                if self._fit_holds_back():
+                    # The "does not fit" notice is told in its place (`does_not_fit`); kept, and told once that
+                    # notice is taken down while the plan still cannot be met.
                     _LOGGER.debug("SpotNav charger %s: plan_at_risk told as the import target's", self._entry_id)
                     self._at_risk_behind_target = attributes
                     continue
@@ -502,6 +616,19 @@ class ChargerNotifier:
                 self._mark_at_risk_told(attributes, now)
             if kind in _TRACKED:
                 events.append((kind, attributes))
+        if not awaited and self._at_risk_behind_reading is not None:
+            owed, self._at_risk_behind_reading = self._at_risk_behind_reading, None
+            if facts.at_risk:
+                # Still at risk with the car's level in: told as it would have been then.
+                if held:
+                    self._at_risk_under_stop = owed
+                elif self._fit_holds_back():
+                    self._at_risk_behind_target = owed
+                elif not self._at_risk_told_for(owed, now):
+                    self._at_risk_owed = owed if away else None
+                    if not away:
+                        self._mark_at_risk_told(owed, now)
+                        events.append((EVENT_PLAN_AT_RISK, owed))
         self._at_risk_now = facts.at_risk
         if not facts.at_risk and self._snapshot is not None:
             # Read from a snapshot (before the first one after a start, nothing is known either way).
@@ -518,19 +645,46 @@ class ChargerNotifier:
                 auto_back
                 and facts.at_risk
                 and not away
-                and self._target_told is None
+                and not self._fit_holds_back()
                 and not self._at_risk_told_for(owed, now)
             ):
                 self._mark_at_risk_told(owed, now)
                 events.append((EVENT_PLAN_AT_RISK, owed))
         self._held_before = held
         reason = self._stops.observe(self._expectation(now))
+        for pause in self._stops.take_pause_ends():
+            # Not told: an outside pause ends by itself and the plan is kept; the log and the diagnostics say it.
+            _LOGGER.log(
+                logging.INFO if pause.outcome in ("resumed", "plan_moved_on") else logging.DEBUG,
+                "SpotNav charger %s: the charge was paused by something outside SpotNav for %.1f min (%s, %s);"
+                " the plan is kept",
+                self._entry_id, pause.seconds / 60.0, pause.how, pause.outcome,
+            )
         stop_state = self._stops.window_state
         if stop_state != self._stop_state or self._at_risk_told != at_risk_told:
             self._stop_state = stop_state
             self._save_plan()
+        if reason == REASON_VEHICLE_NOT_REQUESTING and controller.car_start_status is not None:
+            # The car refusing the offered current is told by its own notice (`car_refuses`), once per plug-in, with
+            # what to do; while SpotNav starts the charge in the car there is nothing to tell yet.
+            _LOGGER.debug("SpotNav charger %s: vehicle_not_requesting told as the car refusing", self._entry_id)
+            reason = None
         if reason is not None and not (away and reason == REASON_NOT_STARTED) and not held:
             events.append((EVENT_PLAN_STOPPED, {"reason": reason}))
+        refuses = controller.car_refuses_notice
+        refuses_at = None if refuses is None else refuses["at"]
+        if self._baselined and refuses is not None and refuses_at != self._car_refuses_at:
+            events.append(
+                (
+                    EVENT_PLAN_STOPPED,
+                    {
+                        "reason": REASON_CAR_REFUSES,
+                        "level_percent": refuses["soc_percent"],
+                        "target_percent": refuses["target"],
+                    },
+                )
+            )
+        self._car_refuses_at = refuses_at
         ignores_stop = bool(controller.ignores_person_stop)
         if self._baselined and ignores_stop and not self._ignores_stop:
             events.append((EVENT_PLAN_STOPPED, {"reason": REASON_CHARGER_IGNORES_STOP}))
@@ -581,6 +735,12 @@ class ChargerNotifier:
             self._burst_quiet = False
         self._arm_plan_timer(self._plan_due())
         self._save_plan()
+        if reading and self._fit_asking is not None:
+            # A car plugged in whose departure does not fit: told now (by day), not first at the site's next pass.
+            if self._fit_recheck is not None:
+                self._fit_recheck()
+            else:
+                self.does_not_fit(self._fit_asking)
 
     def _expectation(self, now: datetime) -> ExpectationFacts:
         controller = self._controller
@@ -605,7 +765,13 @@ class ChargerNotifier:
             charger_disabled=controller.charger_disabled,
             vehicle_unknown=controller.adapter.reports_connection and controller.adapter.vehicle_connected() is None,
             at_vehicle_limit=self._at_vehicle_limit(),
+            reading_awaited=self._reading_awaited(),
         )
+
+    def _reading_awaited(self) -> bool:
+        """Whether Auto asked the car for its level after a window it drew nothing in and has not planned with the
+        answer yet (`AutoPlannerController.reading_awaited`)."""
+        return getattr(self._preview, "reading_awaited", False) is True
 
     def _at_vehicle_limit(self) -> bool:
         """Whether the car takes no current rightly: the plan charges to the car's own limit (the car ends
@@ -791,36 +957,33 @@ class ChargerNotifier:
             and self._person_stop_holds()
         ):
             _LOGGER.debug("SpotNav charger %s: %s not told under a person's Stop", self._entry_id, event)
+            self._note(now, event, attributes, "held_person_stop")
             return
         if self._push is not None:
             # The paired app's wake-up, with its own events and limits, whatever phones are chosen here.
             if self._push.async_event(event, now):
                 self._remember_plan(fingerprint)
-        notifications = self._store.settings(self._entry_id).notifications
-        if not notifications.wants(event):
+        targets = self._companion(event)
+        if not targets:
+            self._note(now, event, attributes, "no_phone")
             return
         # Giving up on a charger under a person's Stop is its own kind of trouble: a missed window told a
         # moment before does not silence it.
         repeat_key = (
-            REASON_CHARGER_IGNORES_STOP
-            if event == EVENT_PLAN_STOPPED and attributes.get("reason") == REASON_CHARGER_IGNORES_STOP
+            str(attributes.get("reason"))
+            if event == EVENT_PLAN_STOPPED and attributes.get("reason") in _OWN_REPEAT_REASONS
             else event
         )
         last = self._last_sent.get(repeat_key)
         if last is not None and (now - last).total_seconds() < REPEAT_S:
             _LOGGER.debug("SpotNav charger %s: %s not notified again so soon", self._entry_id, event)
+            self._note(now, event, attributes, "held_repeat")
             return
         while self._sent_times and (now - self._sent_times[0]).total_seconds() >= 3600:
             self._sent_times.popleft()
         if len(self._sent_times) >= HOURLY_LIMIT:
             _LOGGER.debug("SpotNav charger %s: hourly notification limit reached", self._entry_id)
-            return
-        targets = [
-            target
-            for target in notifications.targets
-            if self._hass.services.has_service(NOTIFY_DOMAIN, target)
-        ]
-        if not targets:
+            self._note(now, event, attributes, "held_hourly_limit")
             return
         self._last_sent[repeat_key] = now
         self._sent_times.append(now)
@@ -828,9 +991,35 @@ class ChargerNotifier:
         title, message = compose(
             event, self._name(), self._facts_for(event, attributes), language_of(self._hass.config.language)
         )
-        payload = self._payload(event, title, message, notifications.url)
+        payload = self._payload(event, title, message, self._url())
+        noted = self._note(now, event, attributes, SENT, len(targets))
         for target in targets:
-            self._hass.async_create_task(self._async_send(target, payload), eager_start=True)
+            entry_task(
+                self._hass, self._entry_id, self._async_send(target, payload, noted), "spotnav notification"
+            )
+
+    def _note(
+        self, now: datetime, event: str, attributes: dict[str, Any], outcome: str, phones: int = 0
+    ) -> int:
+        """Keep the attempt for the debug report (`notice_log.py`), and save it with the notifier's record."""
+        noted = self.notices.note(now, event, attributes, outcome, phones)
+        self._save_plan()
+        return noted
+
+    def _companion(self, event: str) -> tuple[str, ...]:
+        """The Companion services of the phones that hear `event` from this charger by that route (`phone_store.py`):
+        a phone whose SpotNav app can show it is woken instead, never both."""
+        phones = phone_store(self._hass)
+        return () if phones is None else phones.recipients(event, charger=self._entry_id)[0]
+
+    def _has_service(self, service: str) -> bool:
+        return self._hass.services.has_service(NOTIFY_DOMAIN, service)
+
+    def _url(self) -> str | None:
+        """What a tap opens: the dashboard the charger's notifications were saved from, else the page the phones were
+        last saved from (`PhoneStore.url`)."""
+        phones = phone_store(self._hass)
+        return self._store.settings(self._entry_id).notifications.url or (None if phones is None else phones.url)
 
     def _payload(self, event: str, title: str, message: str, url: str | None) -> dict[str, Any]:
         url = url or DEFAULT_URL
@@ -847,64 +1036,173 @@ class ChargerNotifier:
             },
         }
 
-    # ------------------------------------------------------------------ the import target's shortfall
+    # ------------------------------------------------------------------ a charge that does not fit
 
-    def import_target_risk(self, risk: Any | None) -> str | None:
-        """The site's word on this charger (`SiteCapacityController._hold_to_import_target`): the departure the
-        import target makes the plan miss and by how much (`TargetRisk`), or `None` (see the module). Answers what the
-        phones were told for the site's change log: `told`, `retold` (the shortfall grew), `cleared`, or `None`."""
+    def _fit_holds_back(self) -> bool:
+        """Whether `plan_at_risk` is held back: the "does not fit" notice (this charger's, or the site's combined one
+        with this car in it) is on the phones, or waits for the morning."""
+        return bool(self._fit_phones) or self._fit_quiet or self._site_holds
+
+    # -- what the site's combined notice (`site_notice.py`) asks of the charger
+
+    def fit_may_tell(self) -> bool:
+        """Whether a "does not fit" for this car may be told now: a car is (or may be) there and no person's Stop
+        holds."""
+        return self._connected is not False and not self._person_stop_holds()
+
+    def hold_for_site(self, holds: bool) -> None:
+        """The site's combined notice holds this car's departure (on the phones, or waiting for the morning), or no
+        longer does: a `plan_at_risk` held back behind it is told then, if the plan still cannot be met for reasons of
+        its own and this charger's own notice does not hold it."""
+        if holds == self._site_holds:
+            return
+        self._site_holds = holds
+        if holds or self._fit_phones or self._fit_quiet:
+            return
+        behind, self._at_risk_behind_target = self._at_risk_behind_target, None
+        if behind is not None and self._at_risk_now:
+            now = dt_util.utcnow()
+            self._mark_at_risk_told(behind, now)
+            self._maybe_send(EVENT_PLAN_AT_RISK, behind, now)
+
+    def mark_fit_told(self, departure: str) -> None:
+        """The site's combined notice told this departure: never told again on its own (kept with the told plan)."""
+        if self._fit_told != departure:
+            self._fit_told = departure
+            self._save_plan()
+
+    def fit_targets(self, now: datetime) -> tuple[str, ...]:
+        """The phones that hear this charger's `plan_at_risk`, as the "does not fit" notice reaches them (chosen, the
+        service there, within the hourly limit)."""
+        if not self._within_hourly_limit(now):
+            return ()
+        return self._companion(EVENT_PLAN_AT_RISK)
+
+    def fit_sent(self, now: datetime) -> None:
+        """The site's combined notice went to this charger's phones: counted as its own would be."""
+        self._sent_times.append(now)
+        self._last_sent[EVENT_PLAN_AT_RISK] = now
+
+    @property
+    def push(self) -> ChargerPush | None:
+        """The paired app's wake-up for this charger."""
+        return self._push
+
+    @property
+    def notifications_url(self) -> str:
+        """What a tap opens: the dashboard chosen for this charger, else the default one."""
+        return self._url() or DEFAULT_URL
+
+    @property
+    def name(self) -> str:
+        return self._name()
+
+    def does_not_fit(self, block: dict[str, Any] | None, recheck: Callable[[], None] | None = None) -> str | None:
+        """The charge's "does not fit" block (`site/does_not_fit.py`) where the plan asks the person, else `None` (it
+        fits, a choice was made, or the lasting `if_not_ready` answers). `recheck` gives the block again (at 07:00 for
+        one that arose in the night). Answers what the phones were told for the site's change log: `told`, `cleared`,
+        or `None` (see the module)."""
         now = dt_util.utcnow()
-        told = self._target_told
-        if risk is None:
-            self._target_pushed = None
-            if told is not None:
-                self._target_told = None
-                self.clear_vehicle_question(self._at_risk_tag(), self._target_phones)
-                self._target_phones = ()
-                behind = self._at_risk_behind_target
-                if behind is not None and self._at_risk_now:
-                    # The plan still cannot be met for reasons of its own: told now, as it was not before.
-                    self._mark_at_risk_told(behind, now)
-                    self._maybe_send(EVENT_PLAN_AT_RISK, behind, now)
+        asking = block if block is not None and block.get("chosen") is None and block.get("choices") else None
+        departure = None if asking is None else asking.get("departure")
+        self._fit_asking = asking
+        self._fit_recheck = recheck
+        outcome: str | None = None
+        if self._fit_phones and (asking is None or departure != self._fit_told):
+            # It no longer stands (or stands for another departure): taken off the phones.
+            self.clear_vehicle_question(self._at_risk_tag(), self._fit_phones)
+            self._fit_phones = ()
+            self._save_plan()
+            outcome = "cleared"
+        moment = _instant(departure)
+        if asking is None or moment is None or moment <= now:
+            self._arm_fit_timer(None)
+            was_quiet, self._fit_quiet = self._fit_quiet, False
+            behind = None if self._site_holds else self._at_risk_behind_target
+            if not self._site_holds:
+                # Kept while the site's combined notice holds this car: told once that one lets go.
                 self._at_risk_behind_target = None
-                return "cleared"
-            self._at_risk_behind_target = None
-            return None
-        if told is not None and told[0] == risk.departure:
-            grown = risk.missing_kwh - told[1]
-            if grown < max(TARGET_RISK_GROWTH_KWH, told[1] / 2):
-                return None
-        if self._connected is False:
-            return None  # nothing is charged with no car there
-        if self._person_stop_holds():
-            return None  # nothing about the plan is told under a person's Stop
-        if self._push is not None and self._target_pushed != (risk.departure, risk.missing_kwh):
-            self._target_pushed = (risk.departure, risk.missing_kwh)
-            self._push.async_event(EVENT_PLAN_AT_RISK, now)
-        notifications = self._store.settings(self._entry_id).notifications
-        if not notifications.wants(EVENT_PLAN_AT_RISK) or not self._within_hourly_limit(now):
-            return None
-        targets = tuple(
-            target for target in notifications.targets if self._hass.services.has_service(NOTIFY_DOMAIN, target)
-        )
+            if (outcome is not None or was_quiet) and behind is not None and self._at_risk_now:
+                # The plan still cannot be met for reasons of its own: told now, as it was not before.
+                self._mark_at_risk_told(behind, now)
+                self._maybe_send(EVENT_PLAN_AT_RISK, behind, now)
+            return outcome
+        if departure == self._fit_told:
+            return outcome  # once per departure
+        if self._connected is False or self._person_stop_holds():
+            # Nothing is charged with no car there; nothing about the plan is told under a person's Stop.
+            self._fit_quiet = False
+            self._arm_fit_timer(None)
+            return outcome
+        if is_quiet(now):
+            # Not in the night: at 07:00 if it still stands then and its departure is later; else never.
+            due = quiet_end(now)
+            self._fit_quiet = True
+            self._arm_fit_timer(due if moment > due else None)
+            return outcome
+        self._fit_quiet = False
+        self._arm_fit_timer(None)
+        return "told" if self._tell_fit(asking, moment, now) else outcome
+
+    def _tell_fit(self, block: dict[str, Any], departure: datetime, now: datetime) -> bool:
+        """Tell the "does not fit" notice to the paired app and the chosen phones; whether either heard it."""
+        pushed = self._push is not None and self._push.async_event(EVENT_PLAN_AT_RISK, now)
+        targets: tuple[str, ...] = self._companion(EVENT_PLAN_AT_RISK) if self._within_hourly_limit(now) else ()
+        if not targets and not pushed:
+            return False
+        # Told for this departure from here on, whatever else happens to it.
+        self._fit_told = block["departure"]
+        self._fit_phones = targets
+        self._save_plan()
         if not targets:
-            return None
-        retold = told is not None and told[0] == risk.departure
-        # Told from here on (not before: a notice the phones never got is no reason to keep `plan_at_risk` back).
-        self._target_told = (risk.departure, risk.missing_kwh)
+            return True
         self._sent_times.append(now)
         self._last_sent[EVENT_PLAN_AT_RISK] = now
         language = language_of(self._hass.config.language)
-        departure = dt_util.parse_datetime(risk.departure)
-        title, message = import_target_text(
+        currency = self._currency()
+        title, message = does_not_fit_text(
             self._name(),
             language,
             time=_local_time(departure),
-            target_kw=risk.target_kw,
-            kwh=risk.missing_kwh,
-            set_kw=risk.set_kw,
+            short_kwh=block.get("short_kwh"),
+            ceiling_kw=float(block["ceiling_kw"]),
+            set_kw=block.get("set_kw"),
         )
-        url = notifications.url or DEFAULT_URL
+        # The departure it was told for rides with the press: one for a departure no longer the plan's is refused.
+        stamp = _epoch(departure)
+        prefixes = {CHOICE_TAKES_WHAT_FITS: TAKE_WHAT_FITS_ACTION, CHOICE_ACCEPT_PEAK: TARGET_RELEASE_ACTION}
+        actions = []
+        for choice in block.get("choices") or []:
+            code = choice.get("code")
+            if code == CHOICE_LATER:
+                # Only with the time it moves to: without one the departure's editor is the way, which a tap opens.
+                later = _instant(choice.get("departure"))
+                if later is None:
+                    continue
+                actions.append(
+                    {
+                        "action": f"{LATER_DEPARTURE_ACTION}{self._entry_id}_{stamp}_{_epoch(later)}",
+                        "title": does_not_fit_choice_text(language, code, time=_local_time(later)),
+                    }
+                )
+                continue
+            if code not in prefixes:
+                continue
+            actions.append(
+                {
+                    "action": f"{prefixes[code]}{self._entry_id}_{stamp}",
+                    "title": does_not_fit_choice_text(
+                        language,
+                        code,
+                        kwh=choice.get("kwh"),
+                        peak_kw=choice.get("peak_kw"),
+                        cost=None
+                        if choice.get("cost") is None or currency is None
+                        else Money(int(round(choice["cost"])), currency),
+                    ),
+                }
+            )
+        url = self._url() or DEFAULT_URL
         payload = {
             "title": title,
             "message": message,
@@ -914,39 +1212,72 @@ class ChargerNotifier:
                 "tag": self._at_risk_tag(),
                 "group": "spotnav",
                 "channel": "SpotNav",
-                # The departure it was told for rides with the press: one for a departure no longer the plan's is
-                # refused (`SiteCapacityController.async_release_import_target`), a restart or a new plan whatever.
-                "actions": [
-                    {
-                        "action": f"{TARGET_RELEASE_ACTION}{self._entry_id}_{_epoch(departure)}",
-                        "title": import_target_release_text(language),
-                    }
-                ],
+                "actions": actions,
             },
         }
-        self._target_phones = targets
         for target in targets:
-            self._hass.async_create_task(self._async_send(target, payload), eager_start=True)
-        return "retold" if retold else "told"
+            entry_task(self._hass, self._entry_id, self._async_send(target, payload), "spotnav notification")
+        return True
+
+    def _arm_fit_timer(self, due: datetime | None) -> None:
+        if self._closed:
+            # Shut down: a late `does_not_fit` (the site's last recompute) arms nothing; one still armed is cancelled.
+            due = None
+        if due == self._fit_timer_at:
+            return
+        if self._fit_timer is not None:
+            self._fit_timer()
+        self._fit_timer = None
+        self._fit_timer_at = due
+        if due is None:
+            return
+
+        @callback
+        def _fire(_now: datetime) -> None:
+            self._fit_timer = None
+            self._fit_timer_at = None
+            if self._fit_recheck is not None:
+                # The block as it stands now (the site tells it, and logs what was told).
+                self._fit_recheck()
+            else:
+                self.does_not_fit(self._fit_asking)
+
+        self._fit_timer = async_track_point_in_utc_time(self._hass, _fire, due)
 
     def _at_risk_tag(self) -> str:
         return f"spotnav_{self._entry_id}_{EVENT_PLAN_AT_RISK}"
 
     @callback
     def _on_action(self, event: Any) -> None:
-        """A phone's "Release the import target for this charge": the target is set aside for this charger's charge until its departure."""
+        """A phone's button on the "does not fit" notice: "Allow the peak" sets the import target aside for this
+        charge until its departure, "Take what fits" holds that departure under it, "Later departure (14:00)" moves
+        it to the time told; each for the departure told."""
         action = event.data.get("action")
-        prefix = f"{TARGET_RELEASE_ACTION}{self._entry_id}_"
-        if not isinstance(action, str) or not action.startswith(prefix):
+        if not isinstance(action, str):
             return
-        stamp = action.removeprefix(prefix)
-        if not stamp.isdigit():
+        prefixes = {
+            f"{TARGET_RELEASE_ACTION}{self._entry_id}_": CHOICE_ACCEPT_PEAK,
+            f"{TAKE_WHAT_FITS_ACTION}{self._entry_id}_": CHOICE_TAKES_WHAT_FITS,
+            f"{LATER_DEPARTURE_ACTION}{self._entry_id}_": CHOICE_LATER,
+        }
+        prefix = next((prefix for prefix in prefixes if action.startswith(prefix)), None)
+        if prefix is None:
+            return
+        choice = prefixes[prefix]
+        stamps = action.removeprefix(prefix).split("_")
+        if len(stamps) != (2 if choice == CHOICE_LATER else 1) or not all(stamp.isdigit() for stamp in stamps):
             return
         from ..execution.solar_execution import site_controller_for_charger  # noqa: PLC0415 - it imports the site
 
         site = site_controller_for_charger(self._hass, self._entry_id)
-        if site is not None:
-            site.async_release_import_target(self._entry_id, for_departure=int(stamp), source="phone")
+        if site is None:
+            return
+        if choice == CHOICE_ACCEPT_PEAK:
+            site.async_release_import_target(self._entry_id, for_departure=int(stamps[0]), source="phone")
+        elif choice == CHOICE_LATER:
+            site.async_later_departure(self._entry_id, for_departure=int(stamps[0]), to=int(stamps[1]), source="phone")
+        else:
+            site.async_take_what_fits(self._entry_id, for_departure=int(stamps[0]), source="phone")
 
     # ------------------------------------------------------------------ which car is plugged in?
 
@@ -956,7 +1287,7 @@ class ChargerNotifier:
         return len(self._sent_times) < HOURLY_LIMIT
 
     def _identify_data(self, tag: str) -> dict[str, Any]:
-        url = self._store.settings(self._entry_id).notifications.url or DEFAULT_URL
+        url = self._url() or DEFAULT_URL
         return {"url": url, "clickAction": url, "tag": tag, "group": "spotnav", "channel": "SpotNav"}
 
     def ask_vehicle(self, tag: str, choices: list[tuple[str, str]], *, open_button: bool) -> tuple[str, ...]:
@@ -969,18 +1300,16 @@ class ChargerNotifier:
         if self._push is not None:
             # Every new question wakes the paired app, which asks on its own (`ChargerPush.async_question`).
             self._push.async_question(now)
-        notifications = self._store.settings(self._entry_id).notifications
-        if not notifications.wants(EVENT_VEHICLE_IDENTIFY):
+        targets = self._companion(EVENT_VEHICLE_IDENTIFY)
+        if not targets:
+            self._note(now, EVENT_VEHICLE_IDENTIFY, {}, "no_phone")
             return ()
         if not self._within_hourly_limit(now):
             _LOGGER.debug("SpotNav charger %s: hourly notification limit reached", self._entry_id)
-            return ()
-        targets = tuple(
-            target for target in notifications.targets if self._hass.services.has_service(NOTIFY_DOMAIN, target)
-        )
-        if not targets:
+            self._note(now, EVENT_VEHICLE_IDENTIFY, {}, "held_hourly_limit")
             return ()
         self._sent_times.append(now)
+        noted = self._note(now, EVENT_VEHICLE_IDENTIFY, {}, SENT, len(targets))
         language = language_of(self._hass.config.language)
         data = self._identify_data(tag)
         actions: list[dict[str, Any]] = [{"action": action, "title": title} for action, title in choices]
@@ -989,7 +1318,7 @@ class ChargerNotifier:
         title, message = compose(EVENT_VEHICLE_IDENTIFY, self._name(), {}, language)
         payload = {"title": title, "message": message, "data": {**data, "actions": actions}}
         for target in targets:
-            self._hass.async_create_task(self._async_send(target, payload), eager_start=True)
+            entry_task(self._hass, self._entry_id, self._async_send(target, payload, noted), "spotnav notification")
         return targets
 
     def vehicle_question_settled(self) -> None:
@@ -1011,38 +1340,49 @@ class ChargerNotifier:
             "data": {**self._identify_data(tag), "alert_once": True, "push": {"interruption-level": "passive"}},
         }
         for target in targets:
-            self._hass.async_create_task(self._async_send(target, payload), eager_start=True)
+            entry_task(self._hass, self._entry_id, self._async_send(target, payload), "spotnav notification")
 
     def clear_vehicle_question(self, tag: str, targets: tuple[str, ...]) -> None:
         """Take the question off every phone it went to (the car was unplugged, or nobody answered in time)."""
         payload = {"message": "clear_notification", "data": {"tag": tag}}
         for target in targets:
-            self._hass.async_create_task(self._async_send(target, payload), eager_start=True)
+            entry_task(self._hass, self._entry_id, self._async_send(target, payload), "spotnav notification")
 
     async def async_send_test(self) -> list[str]:
-        """A test message to the chosen phones that exist now (`spotnav.send_test_notification`), outside
-        the limits: the services it went to."""
-        notifications = self._store.settings(self._entry_id).notifications
-        targets = [
-            target
-            for target in notifications.targets
-            if self._hass.services.has_service(NOTIFY_DOMAIN, target)
-        ]
+        """A test message to this charger's phones that are on and reached through the Companion app now
+        (`spotnav.send_test_notification`), outside the limits: the services it went to. A phone whose SpotNav app can
+        be woken gets the app's test instead (`ChargerPush.async_send_test`)."""
+        phones = phone_store(self._hass)
+        targets = (
+            []
+            if phones is None
+            else [
+                phone.notify
+                for phone in phones.phones
+                if phone.on
+                and phone.follows(self._entry_id)
+                and route_of(phone, (), self._has_service) == ROUTE_COMPANION
+                and phone.notify is not None
+            ]
+        )
         if not targets:
             return []
         title, message = compose(EVENT_TEST, self._name(), {}, language_of(self._hass.config.language))
-        payload = self._payload(EVENT_TEST, title, message, notifications.url)
+        payload = self._payload(EVENT_TEST, title, message, self._url())
         sent = []
         for target in targets:
             if await self._async_send(target, payload):
                 sent.append(target)
         return sent
 
-    async def _async_send(self, target: str, payload: dict[str, Any]) -> bool:
+    async def _async_send(self, target: str, payload: dict[str, Any], noted: int | None = None) -> bool:
         try:
             await self._hass.services.async_call(NOTIFY_DOMAIN, target, payload, blocking=True)
         except Exception as err:  # noqa: BLE001 - a phone that cannot be reached must not stop the charger
             _LOGGER.warning("SpotNav could not notify %s: %s", target, type(err).__name__)
+            if noted is not None:
+                self.notices.failed(noted)
+                self._save_plan()
             return False
         return True
 
@@ -1051,6 +1391,12 @@ class ChargerNotifier:
         controller = self._controller
         plan = controller.plan
         if event == EVENT_PLAN_STOPPED:
+            if attributes.get("reason") == REASON_CAR_REFUSES:
+                return {
+                    "reason": REASON_CAR_REFUSES,
+                    "level_percent": attributes.get("level_percent"),
+                    "target_percent": attributes.get("target_percent"),
+                }
             return {"reason": attributes.get("reason")}
         if event == EVENT_PLAN_AT_RISK:
             return {"time": attributes.get("departure_time")}
@@ -1108,6 +1454,6 @@ class ChargerNotifier:
         if not closed:
             return None
         last = closed[-1]
-        if last.end is None or (dt_util.utcnow() - last.end).total_seconds() > _SESSION_RECENT_S:
+        if last.end is None or (dt_util.utcnow() - last.end).total_seconds() > SESSION_RECENT_S:
             return None
         return last

@@ -41,11 +41,9 @@ from ..const import (
     CONF_SITE_CURRENT_SIGNED,
     CONF_SITE_CURRENT_SOURCE,
     CONF_SOLAR_FORECAST_ENTRIES,
-    CONF_SOLAR_PRIORITY,
     CONF_YIELD_STEPPING_ENABLED,
     DEFAULT_MAX_AGE_S,
     DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
-    DEFAULT_SOLAR_PRIORITY,
     DEFAULT_YIELD_STEPPING_ENABLED,
     DOMAIN,
     LEGACY_SITE_KEYS,
@@ -55,8 +53,8 @@ from ..const import (
     MEASUREMENT_MODE_DIRECT,
     MODE_DETECTED,
     MODE_OCPP,
-    SOLAR_PRIORITY_CHOICES,
 )
+from ..core.electric import stored_safety_margin_a
 from ..execution.charger_profiles import profile_for
 from ..execution.controller import RESTORE_FAILED
 from ..planning.hybrid_forecast import async_forecast_capable_domains
@@ -69,6 +67,8 @@ from ..vehicles.discovery import async_discover_site_current_sources, DiscoveryC
 from ..vehicles.ocpp_identity import apply_target, discover_controls, resolve_target
 from ..execution.charger_entities import control_path_for_entity
 from .charger_wiring import ChargerWiringSteps
+from .switch_load_form import parse_switch_load, switch_load_schema
+from ..loads.switch_load import CONF_SWITCH_LOAD
 from .labels import (
     current_control_selector,
     MANUAL_ATTRIBUTES_CHOICE,
@@ -82,8 +82,10 @@ from .measured_source import (
     site_device_scope,
 )
 from .labels import PHASES
+from ..core.electric import site_phase_count
 from .site_form import (
     parse_site_details,
+    pending_single_phase,
     parse_site_flags,
     PendingSiteDetails,
     resolve_site_current_choice,
@@ -283,6 +285,8 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
 
 
 CHANGE_MEASUREMENT = "change_measurement"
+#: Ticked on the site's page: the switched load's page comes next (`async_step_site_switch_load`).
+CHANGE_SWITCH_LOAD = "change_switch_load"
 
 class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
     """Edit every structural choice a site was created with.
@@ -313,6 +317,8 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         # Config entries able to answer the Energy dashboard's solar-forecast platform, discovered
         # once per flow instance rather than on every render.
         self._forecast_entry_options: list[dict[str, str]] | None = None
+        # The switched load this run saves: `None` leaves the stored one, `{}` removes it (`async_step_site_switch_load`).
+        self._pending_switch_load: dict[str, Any] | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Home Assistant's fixed options-flow entry point; forwards to `async_step_site_init`.
@@ -329,7 +335,7 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         defaults = {
             "name": self._entry.title,
             CONF_MAIN_FUSE_A: self._entry.data[CONF_MAIN_FUSE_A],
-            CONF_SAFETY_MARGIN_A: self._entry.data.get(CONF_SAFETY_MARGIN_A, 0.0),
+            CONF_SAFETY_MARGIN_A: stored_safety_margin_a(self._entry.data),
             CONF_VOLTAGE_BETWEEN_PHASES_V: self._entry.data.get(
                 CONF_VOLTAGE_BETWEEN_PHASES_V, DEFAULT_VOLTAGE_BETWEEN_PHASES_V
             ),
@@ -345,10 +351,6 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
             # Yield-verified stepping: off unless opted in; its ceiling is fixed (`yield_ceiling_a`).
             CONF_YIELD_STEPPING_ENABLED: self._entry.data.get(
                 CONF_YIELD_STEPPING_ENABLED, DEFAULT_YIELD_STEPPING_ENABLED
-            ),
-            # Solar surplus: which claim on the sun wins, car or house battery; `car_first` unless stored.
-            CONF_SOLAR_PRIORITY: self._entry.data.get(
-                CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY
             ),
             # Hybrid's forecast sources: empty unless named, and hybrid is then exactly cheapest.
             CONF_SOLAR_FORECAST_ENTRIES: self._entry.data.get(CONF_SOLAR_FORECAST_ENTRIES, []),
@@ -400,10 +402,6 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
                     CONF_YIELD_STEPPING_ENABLED,
                     default=defaults[CONF_YIELD_STEPPING_ENABLED],
                 ): bool,
-                # Solar priority: a plain choice, valid beside every fuse or mode choice.
-                vol.Required(
-                    CONF_SOLAR_PRIORITY, default=defaults[CONF_SOLAR_PRIORITY]
-                ): vol.In(SOLAR_PRIORITY_CHOICES),
                 battery_entity_field: battery_selector,
                 # Hybrid's forecast sources: a multi-select of entries able to answer the Energy
                 # dashboard's solar-forecast platform (`_async_ensure_forecast_entry_options`).
@@ -421,6 +419,8 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
                         mode=selector.SelectSelectorMode.LIST,
                     )
                 ),
+                # The switched load's page next (a water heater run in the cheapest hours, in shadow).
+                vol.Optional(CHANGE_SWITCH_LOAD, default=False): bool,
                 # Last, right above the submit button: off saves this page and keeps the stored
                 # measurement and phase wiring; on goes on to the measurement steps.
                 vol.Optional(CHANGE_MEASUREMENT, default=False): bool,
@@ -468,15 +468,37 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
                     step_id="site_init", data_schema=self._site_init_schema(), errors=errors
                 )
             self._pending_basic = user_input
-            reason = self._measurement_change_reason(user_input)
-            if not user_input.get(CHANGE_MEASUREMENT) and reason is None:
-                return await self._save_basics_only()
-            self._details_reason = reason
-            if user_input[CONF_MEASUREMENT_MODE] == MEASUREMENT_MODE_DIRECT:
-                # As in the create flow: direct mode asks for the site's current source first.
-                return await self.async_step_site_current_suggestions()
-            return await self.async_step_site_details()
+            if user_input.get(CHANGE_SWITCH_LOAD):
+                return await self.async_step_site_switch_load()
+            return await self._after_basics()
         return self.async_show_form(step_id="site_init", data_schema=self._site_init_schema())
+
+    async def _after_basics(self) -> ConfigFlowResult:
+        """Save at once, or go on to the measurement steps when asked or when the basics need them."""
+        reason = self._measurement_change_reason(self._pending_basic)
+        if not self._pending_basic.get(CHANGE_MEASUREMENT) and reason is None:
+            return await self._save_basics_only()
+        self._details_reason = reason
+        if self._pending_basic[CONF_MEASUREMENT_MODE] == MEASUREMENT_MODE_DIRECT:
+            # As in the create flow: direct mode asks for the site's current source first.
+            return await self.async_step_site_current_suggestions()
+        return await self.async_step_site_details()
+
+    async def async_step_site_switch_load(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The switched load: a switch, its rated power, its runtime within any 28 hours and an optional comfort floor
+        (`flows/switch_load_form.py`). In shadow only: SpotNav shows when it would switch it and never does."""
+        schema = switch_load_schema(self._entry.data.get(CONF_SWITCH_LOAD))
+        if user_input is not None:
+            load, errors = parse_switch_load(user_input)
+            if load is None:
+                return self.async_show_form(
+                    step_id="site_switch_load",
+                    data_schema=self.add_suggested_values_to_schema(schema, user_input),
+                    errors=errors,
+                )
+            self._pending_switch_load = load
+            return await self._after_basics()
+        return self.async_show_form(step_id="site_switch_load", data_schema=schema)
 
     async def async_step_site_current_suggestions(
         self, user_input: dict[str, Any] | None = None
@@ -643,6 +665,7 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
             charger_candidates=pending.charger_candidates,
             manual_sources=manual_sources,
             charger_inputs=pending.charger_inputs,
+            single_phase_site=pending_single_phase(pending, self._site_current_source_after_save()),
         )
         updated_data = self._updated_site_data(
             mode=pending.mode,
@@ -686,16 +709,18 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
             charger not in wiring for charger in chargers
         ):
             return "chargers"
+        # A single-phase site is measured on L1 alone (`core.electric.site_phase_count`).
+        phases = PHASES if site_phase_count(data) == 3 else ("L1",)
         if mode == MEASUREMENT_MODE_DIRECT:
             direct = data.get(CONF_DIRECT_ENTITIES) or {}
-            if not (all(direct.get(phase) for phase in PHASES) or data.get(CONF_SITE_CURRENT_SOURCE)):
+            if not (all(direct.get(phase) for phase in phases) or data.get(CONF_SITE_CURRENT_SOURCE)):
                 return "measurement"
         else:
             derived = data.get(CONF_DERIVED_ENTITIES) or {}
             if not all(
                 (derived.get(phase) or {}).get("power")
                 and ((derived.get(phase) or {}).get("voltage") or (derived.get(phase) or {}).get("current"))
-                for phase in PHASES
+                for phase in phases
             ):
                 return "measurement"
         return None
@@ -725,7 +750,7 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
                 else {}
             ),
             CONF_MAIN_FUSE_A: self._pending_basic[CONF_MAIN_FUSE_A],
-            CONF_SAFETY_MARGIN_A: self._pending_basic.get(CONF_SAFETY_MARGIN_A, 0.0),
+            CONF_SAFETY_MARGIN_A: stored_safety_margin_a(self._pending_basic),
             CONF_MEASUREMENT_MODE: mode,
             CONF_CHARGER_ENTRY_IDS: charger_entry_ids,
             CONF_PHASE_WIRING: phase_wiring,
@@ -757,16 +782,8 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         # Former settings, now fixed: never carried forward (setup drops them too).
         for key in LEGACY_SITE_KEYS:
             updated_data.pop(key, None)
-        # Solar priority, persisted the same way: written when it differs from the default or a
-        # value was already stored.
-        submitted_solar_priority = self._pending_basic.get(
-            CONF_SOLAR_PRIORITY, DEFAULT_SOLAR_PRIORITY
-        )
-        if (
-            submitted_solar_priority != DEFAULT_SOLAR_PRIORITY
-            or CONF_SOLAR_PRIORITY in self._entry.data
-        ):
-            updated_data[CONF_SOLAR_PRIORITY] = submitted_solar_priority
+        # The solar priority is the battery's place in the site's priority list (`site/priority.py`), set in the
+        # card: a stored old value is carried by `**self._entry.data` as it is, and never written here.
         # Hybrid's forecast sources, persisted the same way: written when at least one entry is
         # named or a value was already stored.
         submitted_forecast_entries = list(self._pending_basic.get(CONF_SOLAR_FORECAST_ENTRIES, []))
@@ -777,6 +794,11 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         # source replaces the stored one and "skip" removes it. Anything else ("manual" guided
         # pickers write their own keys, or the suggestions step never ran) leaves the value
         # carried in by `**self._entry.data` untouched.
+        # The switched load, when this run went through its page: saved, or removed when its switch was left empty.
+        if self._pending_switch_load:
+            updated_data[CONF_SWITCH_LOAD] = dict(self._pending_switch_load)
+        elif self._pending_switch_load is not None:
+            updated_data.pop(CONF_SWITCH_LOAD, None)
         resolved_site_source = self._site_current_source_for_save()
         if resolved_site_source is not None:
             updated_data[CONF_SITE_CURRENT_SOURCE] = resolved_site_source
@@ -882,6 +904,20 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         if self._site_current_source_choice in ("candidate", MANUAL_ATTRIBUTES_CHOICE):
             return self._site_current_source
         return None
+
+    def _site_current_source_after_save(self) -> Any:
+        """The site's current source as a save of this run stores it (`_updated_site_data`): what the run
+        resolved, none after "skip", else the stored one."""
+        resolved = self._site_current_source_for_save()
+        if resolved is not None:
+            return resolved
+        if self._site_current_source_choice == SKIP_CHOICE:
+            return None
+        return self._entry.data.get(CONF_SITE_CURRENT_SOURCE)
+
+    def _pending_single_phase(self) -> bool:
+        pending = self._pending_site
+        return pending is not None and pending_single_phase(pending, self._site_current_source_after_save())
 
     def _skip_direct_fields(self, mode: str) -> bool:
         """Whether `site_details` should omit the guided per-phase pickers.

@@ -29,6 +29,7 @@ from custom_components.spotnav.notifications.settings import (
     NotificationSettingsError,
 )
 from custom_components.spotnav.notifications.targets import available_targets
+from custom_components.spotnav.notifications.outside_pause import MAX_S as OUTSIDE_PAUSE_MAX_S
 from custom_components.spotnav.notifications.unexpected_stop import (
     ExpectationFacts,
     GRACE_S,
@@ -154,13 +155,17 @@ def test_a_window_that_does_not_start_is_told_once_after_the_grace_period() -> N
 
 
 def test_a_charge_that_stops_inside_its_window_is_told_and_told_again_after_it_recovers() -> None:
+    # A stop after the charge ran is perhaps an aggregator's short pause: told only once it outlasts one.
     detector = UnexpectedStopDetector()
     detector.observe(at(0, charging=True))
     assert detector.observe(at(10)) is None
-    assert detector.observe(at(10 + GRACE_S)) == "stopped"
-    detector.observe(at(400, charging=True))
-    detector.observe(at(500))
-    assert detector.observe(at(500 + GRACE_S)) == "stopped"
+    assert detector.observe(at(10 + GRACE_S)) is None
+    assert detector.observe(at(10 + OUTSIDE_PAUSE_MAX_S)) == "stopped"
+    start = 10 + OUTSIDE_PAUSE_MAX_S + 100
+    detector.observe(at(start, charging=True))
+    detector.observe(at(start + 100))
+    assert detector.observe(at(start + 100 + OUTSIDE_PAUSE_MAX_S)) == "stopped"
+    assert detector.pauses.too_long == 2 and detector.pauses.total == 0
 
 
 @pytest.mark.parametrize(
@@ -245,9 +250,14 @@ def test_messages_are_short_and_carry_the_charger_energy_and_money() -> None:
 
 
 async def _choose(hass: HomeAssistant, entry_id: str, **notifications: Any) -> None:
+    """A charger's phones and events, chosen as a client before the per-phone settings chooses them: the charger keeps
+    the `url`, the phones take the rest (`PhoneStore.async_charger_write`)."""
     store = domain_data(hass).auto_store
     chosen = NotificationSettings(**notifications)
-    await store.async_update(entry_id, mutate=lambda settings: replace(settings, notifications=chosen))
+    await store.async_update(
+        entry_id, mutate=lambda settings: replace(settings, notifications=replace(settings.notifications, url=chosen.url))
+    )
+    await domain_data(hass).phones.async_charger_write(entry_id, chosen)
 
 
 async def _charger(hass: HomeAssistant, **notifications: Any) -> tuple[Any, list[Any]]:
@@ -367,7 +377,10 @@ async def test_a_charge_stopped_by_something_else_inside_the_window_is_told(hass
     await hass.async_block_till_done()
     hass.states.async_set("switch.charger_a", "off")
     await hass.async_block_till_done()
+    # Not told within an aggregator's short pause; told once it outlasts one.
     await _later(hass, freezer, GRACE_S + 5)
+    assert calls == []
+    await _later(hass, freezer, OUTSIDE_PAUSE_MAX_S)
     assert [call.data["message"] for call in calls] == ["Charging stopped during a planned window."]
 
 
@@ -439,7 +452,7 @@ async def test_the_app_keeps_notifications_it_does_not_read_and_edits_them_when_
     )
     assert status == 200 and answer["ok"] is True and "notifications" not in answer["settings"]
     stored = domain_data(hass).auto_store.settings(entry.entry_id)
-    assert stored.amps == 12 and stored.notifications.targets == ("mobile_app_pixel",)
+    assert stored.amps == 12 and domain_data(hass).phones.charger_view(entry.entry_id, None).targets == ("mobile_app_pixel",)
 
     # One that reads it may change it.
     status, answer = await _post(
@@ -447,14 +460,17 @@ async def test_the_app_keeps_notifications_it_does_not_read_and_edits_them_when_
         {
             "action": "settings",
             "reads": ["notifications"],
-            "expected_revision": stored.revision,
+            # The wire revision answered (the phones' changes of this charger's view are part of it).
+            "expected_revision": answer["settings"]["revision"],
             "settings": {**older, "amps": 12, "notifications": {"targets": [], "events": ["plugged_in"]}},
         },
     )
-    assert status == 200 and answer["settings"]["notifications"]["events"] == ["plugged_in"]
-    assert domain_data(hass).auto_store.settings(entry.entry_id).notifications == NotificationSettings(
-        events=("plugged_in",)
-    )
+    # The phone stops following the charger (and, following nothing else, is off); the events of no phone are none.
+    assert status == 200 and answer["settings"]["notifications"]["targets"] == []
+    (pixel,) = domain_data(hass).phones.phones
+    assert pixel.notify == "mobile_app_pixel" and pixel.on is False
+    # The charger's own record is not where the phones are kept: a write leaves its old choice as it was.
+    assert domain_data(hass).auto_store.settings(entry.entry_id).notifications.targets == ()
 
 
 # ------------------------------------------------------------------ a plan a person's own settings write caused
@@ -560,7 +576,10 @@ async def test_a_websocket_write_quiets_the_plan_too(hass: HomeAssistant, freeze
         for key, value in encode_settings(current).items()
         if key not in ("revision", "fiscal_included")
     }
-    frame = await ws_call(client, update_settings_message(entry.entry_id, current.revision, {**body, "amps": 12}))
+    from custom_components.spotnav.pricing.price_source import wire_revision  # noqa: PLC0415
+
+    revision = wire_revision(hass, entry.entry_id, current.revision)
+    frame = await ws_call(client, update_settings_message(entry.entry_id, revision, {**body, "amps": 12}))
     assert frame["result"]["ok"] is True, frame
     await _install(hass, freezer, controller, _window_now(amps=12))
     assert _installs(calls) == []

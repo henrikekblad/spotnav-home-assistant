@@ -161,12 +161,36 @@
       ],
       "tone": "normal"
     },
+    "car_ended_done": {
+      "params": [
+        "until"
+      ],
+      "tone": "normal"
+    },
     "car_ended_waiting": {
       "params": [
         "estimated",
         "soc_percent"
       ],
       "tone": "normal"
+    },
+    "car_refuses": {
+      "params": [
+        "since",
+        "soc_percent",
+        "target"
+      ],
+      "tone": "notice"
+    },
+    "car_start_made": {
+      "params": [],
+      "tone": "normal"
+    },
+    "charger_circuit_limited": {
+      "params": [
+        "limit_a"
+      ],
+      "tone": "notice"
     },
     "charger_disabled": {
       "params": [
@@ -197,6 +221,16 @@
         "problem"
       ],
       "tone": "blocking"
+    },
+    "charging_after_departure": {
+      "params": [
+        "kwh",
+        "level",
+        "requested_kwh",
+        "target",
+        "until"
+      ],
+      "tone": "normal"
     },
     "charging_now": {
       "params": [
@@ -374,6 +408,15 @@
     },
     "no_plan": {
       "params": [],
+      "tone": "normal"
+    },
+    "not_reached_after_departure": {
+      "params": [
+        "kwh",
+        "level",
+        "requested_kwh",
+        "target"
+      ],
       "tone": "normal"
     },
     "nothing_to_charge": {

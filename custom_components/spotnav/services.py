@@ -11,6 +11,20 @@ field test. A call with no user behind it (an automation fired by a trigger) is 
 SpotNav calls them: the Repairs flow, the config flow, the card's WebSocket commands and the phones'
 notification answers reach the decision store without a service call.
 
+`export_day` writes one site's day record to the configuration folder (`day_export.py`): an administrator's, as
+it writes a file; nothing runs unless it is called.
+
+`battery_control_test` and `battery_control_settings` are the owner's, for the on-site tests of the home battery
+control (`battery/control/`, plan `v3_battery_control_optin.md`), administrators only and in Developer tools only:
+the first runs one action through the battery's executor with every rule for some minutes (refused unless the
+site's battery control is turned on; while "shadow only" or before the battery check passed only with `force_test`),
+the second writes the site's `battery_control_*` options until the card
+has the switch. The card's own command is `spotnav/battery_control` (`api/battery_control.py`).
+
+`show_year_review` works a site's year review out now (`year_review/runtime.py`), offers it in the cards for a week
+and answers its figures (so a fresh install can see them in Developer tools); an administrator's, as it changes what
+every person's cards show.
+
 `get_prices` only reads (an electricity price entry's prices, which every user's dashboard can show
 anyway) and changes nothing, so it is open to every user. It answers and does nothing else
 (`SupportsResponse.ONLY`).
@@ -18,28 +32,36 @@ anyway) and changes nothing, so it is open to every user. It answers and does no
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from . import time_zones
+from .api.battery_control import async_setup_battery_control_api
+from .battery import gate
+from .battery.control import TRIAL_MAX_MIN, TrialRefused
+from .battery.plan_model import MODES
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_SITE
+from .day_export import archive_path, write_record
+from .day_record import day_record
 from .repairs import (
     async_clear_vehicle_soc,
     async_record_vehicle_soc,
     async_sync_resolution_repairs,
 )
 from .pricing.price_points import resolution_minutes, rounded
-from .runtime import charger_data, domain_data, price_data, PriceData
+from .runtime import charger_data, domain_data, price_data, PriceData, site_controller_for, site_data
 from .vehicles.discovery_decisions import (
     DECISION_DOMAIN_VEHICLE,
     DECISION_DOMAIN_VEHICLE_CHARGE_LIMIT,
@@ -130,7 +152,64 @@ def async_register_services(hass: HomeAssistant) -> None:
             supports_response=SupportsResponse.ONLY,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_EXPORT_DAY):
+
+        async def async_export_day(call: ServiceCall) -> ServiceResponse:
+            return await _async_export_day(hass, call)
+
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            SERVICE_EXPORT_DAY,
+            async_export_day,
+            schema=EXPORT_DAY_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_BATTERY_CONTROL_TEST):
+
+        async def async_battery_control_test(call: ServiceCall) -> ServiceResponse:
+            return await _async_battery_control_test(hass, call)
+
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            SERVICE_BATTERY_CONTROL_TEST,
+            async_battery_control_test,
+            schema=BATTERY_CONTROL_TEST_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_BATTERY_CONTROL_SETTINGS):
+
+        async def async_battery_control_settings(call: ServiceCall) -> ServiceResponse:
+            return await _async_battery_control_settings(hass, call)
+
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            SERVICE_BATTERY_CONTROL_SETTINGS,
+            async_battery_control_settings,
+            schema=BATTERY_CONTROL_SETTINGS_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SHOW_YEAR_REVIEW):
+
+        async def async_show_year_review(call: ServiceCall) -> ServiceResponse:
+            return await _async_show_year_review(hass, call)
+
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            SERVICE_SHOW_YEAR_REVIEW,
+            async_show_year_review,
+            schema=SHOW_YEAR_REVIEW_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
+
     websocket_api.async_register_command(hass, _async_ws_resolve_required)
+    async_setup_battery_control_api(hass)
 
 
 #: An electricity price entry's prices with fees, for an automation or a script to work with.
@@ -213,6 +292,178 @@ def _get_prices(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
             for point in points
         ],
     }
+
+
+#: One site's local day as SpotNav decided and measured it, written to `<config>/spotnav_archive` (`day_record.py`).
+SERVICE_EXPORT_DAY = "export_day"
+
+EXPORT_DAY_SCHEMA = vol.Schema(
+    {
+        vol.Optional("site"): cv.string,
+        vol.Optional("date"): cv.date,
+    }
+)
+
+
+def _export_refusal(key: str, message: str) -> ServiceValidationError:
+    return ServiceValidationError(message, translation_domain=DOMAIN, translation_key=key)
+
+
+def _export_site(hass: HomeAssistant, site: str | None) -> Any:
+    """The loaded site entry a call names by entry id or by its device id, or the only one there is."""
+    entries = [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SITE and site_controller_for(hass, entry.entry_id) is not None
+    ]
+    if site:
+        device = dr.async_get(hass).async_get(site)
+        ids = {site} if device is None else set(device.config_entries)
+        entries = [entry for entry in entries if entry.entry_id in ids]
+        if not entries:
+            raise _export_refusal("export_site_unknown", "No loaded SpotNav site by that id")
+    if not entries:
+        raise _export_refusal("export_no_site", "There is no loaded SpotNav site to export")
+    if len(entries) > 1:
+        raise _export_refusal("export_site_required", "Name the site: there is more than one")
+    return entries[0]
+
+
+async def _async_export_day(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Write one site's day record (default: yesterday in the site's zone) and answer where and how much."""
+    entry = _export_site(hass, call.data.get("site"))
+    controller = site_controller_for(hass, entry.entry_id)
+    now = dt_util.utcnow()
+    tz = controller.demand.tracker.tz
+    today = now.astimezone(time_zones.require_zone(tz)).date()
+    day = call.data.get("date") or today - timedelta(days=1)
+    if day > today:
+        raise _export_refusal("export_date_future", "The day has not begun yet")
+    integration = await async_get_integration(hass, DOMAIN)
+    version = None if integration.version is None else integration.version.string
+    record = day_record(hass, entry, controller, day, now, version=version)
+    path = archive_path(hass.config.config_dir, entry.entry_id, day.isoformat())
+    try:
+        size = await hass.async_add_executor_job(write_record, path, record)
+    except OSError as err:
+        _LOGGER.warning("SpotNav could not write the day record %s: %s", path, err)
+        raise HomeAssistantError(
+            f"The day record could not be written: {err}",
+            translation_domain=DOMAIN,
+            translation_key="export_write_failed",
+            translation_placeholders={"path": str(path)},
+        ) from err
+    _LOGGER.info("SpotNav wrote the day record %s (%d bytes)", path, size)
+    return {
+        "path": str(path),
+        "site_id": entry.entry_id,
+        "date": day.isoformat(),
+        "bytes": size,
+        "complete": record["complete"],
+        "counts": record["counts"],
+        "missing": record["missing"],
+    }
+
+
+#: The owner's on-site test of the home battery control: one action through the executor for some minutes.
+SERVICE_BATTERY_CONTROL_TEST = "battery_control_test"
+SERVICE_BATTERY_CONTROL_SETTINGS = "battery_control_settings"
+
+BATTERY_CONTROL_TEST_SCHEMA = vol.Schema(
+    {
+        vol.Optional("site"): cv.string,
+        vol.Required("action"): vol.In(
+            ["hold", "grid_charge", "discharge_house", "export_discharge", "curtail_export", "stop"]
+        ),
+        vol.Optional("power"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=100.0)),
+        vol.Optional("minutes", default=15): vol.All(vol.Coerce(float), vol.Range(min=1, max=TRIAL_MAX_MIN)),
+        vol.Optional("force_test", default=False): cv.boolean,
+    }
+)
+
+BATTERY_CONTROL_SETTINGS_SCHEMA = vol.Schema(
+    {vol.Optional("site"): cv.string} | {vol.Optional(key): cv.boolean for key in gate.DEFAULTS}
+    | {vol.Optional(gate.CONF_MODE): vol.In(MODES)}
+)
+
+
+def _battery_refusal(reason: str) -> ServiceValidationError:
+    return ServiceValidationError(
+        f"The battery control refused: {reason}",
+        translation_domain=DOMAIN,
+        translation_key="battery_control_refused",
+        translation_placeholders={"reason": reason},
+    )
+
+
+async def _async_battery_control_test(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Run (or `stop`) the owner's test action on a site's battery or export limit; answers what started."""
+    entry = _export_site(hass, call.data.get("site"))
+    controller = site_controller_for(hass, entry.entry_id)
+    try:
+        return await controller.battery_control.async_trial(
+            call.data["action"], call.data.get("power"), call.data["minutes"], force=call.data["force_test"]
+        )
+    except TrialRefused as refusal:
+        raise _battery_refusal(refusal.code) from None
+
+
+async def _async_battery_control_settings(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Write a site's battery control options (as the card's switch will) and answer its status."""
+    entry = _export_site(hass, call.data.get("site"))
+    controller = site_controller_for(hass, entry.entry_id)
+    changes = {key: value for key, value in call.data.items() if key in gate.WRITABLE}
+    if not changes:
+        raise _battery_refusal("no_change")
+    return await controller.battery_control.async_update_options(changes)
+
+
+#: The year's review now (`year_review/runtime.py`): worked out, offered in the cards for a week, its figures answered.
+SERVICE_SHOW_YEAR_REVIEW = "show_year_review"
+
+SHOW_YEAR_REVIEW_SCHEMA = vol.Schema(
+    {
+        vol.Optional("site"): cv.string,
+        vol.Optional("year"): vol.All(vol.Coerce(int), vol.Range(min=2000, max=2200)),
+        vol.Optional("reset", default=True): cv.boolean,
+    }
+)
+
+
+async def _async_show_year_review(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Work a site's year review out now (default: the year the cards would show), offer its banner and Support row
+    for a week whatever the date, forget who saw it (`reset`, on by default), and answer the review."""
+    from .year_review.runtime import YearReviewRefusal  # noqa: PLC0415 - it imports the API
+
+    entry = _export_site(hass, call.data.get("site"))
+    data = site_data(hass, entry.entry_id)
+    review = None if data is None else data.year_review
+    if review is None:
+        raise _export_refusal("year_review_not_loaded", "The SpotNav site's year review is not loaded")
+    year = call.data.get("year")
+    if year is None:
+        year = review.default_year()
+    try:
+        return await review.async_show(year, call.data["reset"])
+    except YearReviewRefusal as refusal:
+        if refusal.code == "not_loaded":
+            raise _export_refusal("year_review_not_loaded", f"No year review for {year}: {refusal}") from None
+        raise ServiceValidationError(
+            f"No year review for {year}: {refusal}",
+            translation_domain=DOMAIN,
+            translation_key="year_review_no_year",
+            translation_placeholders={"year": str(year)},
+        ) from None
+    except HomeAssistantError:
+        raise
+    except Exception as err:
+        _LOGGER.exception("SpotNav site %s: the year review of %s could not be worked out", entry.entry_id, year)
+        raise HomeAssistantError(
+            f"The year review of {year} could not be worked out: {err}",
+            translation_domain=DOMAIN,
+            translation_key="year_review_failed",
+            translation_placeholders={"year": str(year)},
+        ) from err
 
 
 #: A field test without unplugging the car: a test push to the paired app, a test message to the

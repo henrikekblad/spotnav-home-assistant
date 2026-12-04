@@ -1,0 +1,1811 @@
+{
+  "ahead": [
+    {
+      "action": "lower",
+      "hot_water": false,
+      "reason": "dear_hour",
+      "start": "2026-11-16T16:00:00+00:00",
+      "target_c": 20.5
+    },
+    {
+      "action": "lower",
+      "hot_water": false,
+      "reason": "dear_hour",
+      "start": "2026-11-16T17:00:00+00:00",
+      "target_c": 20.5
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "normal",
+      "start": "2026-11-16T18:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "lower",
+      "hot_water": false,
+      "reason": "tight_hour",
+      "start": "2026-11-16T19:00:00+00:00",
+      "target_c": 20.5
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "normal",
+      "start": "2026-11-16T20:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "normal",
+      "start": "2026-11-16T21:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-16T22:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-16T23:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-17T00:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-17T01:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": true,
+      "reason": "night",
+      "start": "2026-11-17T02:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-17T03:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "night",
+      "hot_water": false,
+      "reason": "night",
+      "start": "2026-11-17T04:00:00+00:00",
+      "target_c": 20.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T05:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T06:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T07:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T08:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T09:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T10:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T11:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T12:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T13:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T14:00:00+00:00",
+      "target_c": 21.0
+    },
+    {
+      "action": "normal",
+      "hot_water": false,
+      "reason": "no_prices",
+      "start": "2026-11-17T15:00:00+00:00",
+      "target_c": 21.0
+    }
+  ],
+  "api_version": 1,
+  "band": {
+    "date": "2026-11-16",
+    "hours": [
+      {
+        "action": "night",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 80.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-15T23:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "night",
+        "car": true,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 78.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T00:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "night",
+        "car": true,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 76.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T01:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "night",
+        "car": true,
+        "executed_min": 0,
+        "hot_water": true,
+        "past": true,
+        "price": 75.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T02:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "night",
+        "car": true,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 77.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T03:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "night",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": true,
+        "past": true,
+        "price": 85.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T04:00:00+00:00",
+        "target_c": 20.0
+      },
+      {
+        "action": "preheat",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 120.0,
+        "raised_min": null,
+        "reason": "cheap_before_dear",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T05:00:00+00:00",
+        "target_c": 21.5
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 60,
+        "hot_water": true,
+        "past": true,
+        "price": 190.0,
+        "raised_min": null,
+        "reason": "dear_hour",
+        "relay_expected": false,
+        "relay_min": 60,
+        "start": "2026-11-16T06:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 60,
+        "hot_water": false,
+        "past": true,
+        "price": 210.0,
+        "raised_min": null,
+        "reason": "dear_hour",
+        "relay_expected": false,
+        "relay_min": 60,
+        "start": "2026-11-16T07:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 160.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T08:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 120.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T09:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 110.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T10:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 105.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T11:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 100.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T12:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": true,
+        "past": true,
+        "price": 105.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T13:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 130.0,
+        "raised_min": null,
+        "reason": "tight_hour",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T14:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": true,
+        "price": 180.0,
+        "raised_min": null,
+        "reason": "dear_hour",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T15:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 20,
+        "hot_water": false,
+        "past": false,
+        "price": 240.0,
+        "raised_min": null,
+        "reason": "dear_hour",
+        "relay_expected": false,
+        "relay_min": 20,
+        "start": "2026-11-16T16:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 260.0,
+        "raised_min": null,
+        "reason": "dear_hour",
+        "relay_expected": true,
+        "relay_min": 60,
+        "start": "2026-11-16T17:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 220.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T18:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "lower",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 150.0,
+        "raised_min": null,
+        "reason": "tight_hour",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T19:00:00+00:00",
+        "target_c": 20.5
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 110.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T20:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "normal",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 95.0,
+        "raised_min": null,
+        "reason": "normal",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T21:00:00+00:00",
+        "target_c": 21.0
+      },
+      {
+        "action": "night",
+        "car": false,
+        "executed_min": 0,
+        "hot_water": false,
+        "past": false,
+        "price": 85.0,
+        "raised_min": null,
+        "reason": "night",
+        "relay_expected": false,
+        "relay_min": 0,
+        "start": "2026-11-16T22:00:00+00:00",
+        "target_c": 20.0
+      }
+    ]
+  },
+  "choices": {
+    "hot_water": [
+      {
+        "entity_id": "switch.larm_utgang_2",
+        "name": "Larm utgång 2",
+        "value": "off"
+      }
+    ],
+    "indoor": [
+      {
+        "entity_id": "sensor.inomhus_kok_temperatur",
+        "name": "Inomhus kök temperatur",
+        "value": "21.3 °C"
+      },
+      {
+        "entity_id": "sensor.ovanvaning_temperatur",
+        "name": "Ovanvåning temperatur",
+        "value": "20.5 °C"
+      },
+      {
+        "entity_id": "sensor.toalett_nv_temperatur",
+        "name": "Toalett NV temperatur",
+        "value": "20.6 °C"
+      },
+      {
+        "entity_id": "sensor.garage_temperatur",
+        "name": "Garage temperatur",
+        "value": "13.5 °C"
+      }
+    ],
+    "meter": [
+      {
+        "entity_id": "sensor.varme_effekt",
+        "name": "Elmätare värme (Nibe + panna) Effekt",
+        "value": "1128.84 W"
+      }
+    ],
+    "offset": [],
+    "outdoor": [
+      {
+        "entity_id": "sensor.utomhus_garage_temperatur",
+        "name": "Utomhus garage temperatur",
+        "value": "9.4 °C"
+      },
+      {
+        "entity_id": "weather.forecast_hem",
+        "name": "Forecast Hem",
+        "value": "cloudy"
+      }
+    ],
+    "phones": [
+      {
+        "name": "Pixel",
+        "service": "mobile_app_pixel"
+      }
+    ],
+    "pool": {
+      "circulation": [
+        {
+          "ask": true,
+          "entity_id": "switch.pool_cirkulation",
+          "name": "Pool cirkulation",
+          "score": 0.5,
+          "value": "off"
+        }
+      ],
+      "heat_pump": [
+        {
+          "ask": false,
+          "cloud": false,
+          "entity_id": "climate.poolpump",
+          "name": "Poolpump",
+          "number_id": null,
+          "score": 0.95,
+          "shape": "climate",
+          "switch_id": null,
+          "value": "heat"
+        }
+      ],
+      "suggested": {
+        "ask": true,
+        "circulation_id": "switch.pool_cirkulation",
+        "heat_pump": {
+          "entity_id": "climate.poolpump",
+          "number_id": null,
+          "shape": "climate",
+          "switch_id": null
+        },
+        "water_sensor": "sensor.pool_vatten"
+      },
+      "water_sensor": [
+        {
+          "ask": true,
+          "entity_id": "sensor.pool_vatten",
+          "name": "Pool vatten",
+          "score": 0.5,
+          "value": "14.5 °C"
+        }
+      ]
+    },
+    "relay": [
+      {
+        "entity_id": "switch.larm_utgang_1",
+        "name": "Larm utgång 1",
+        "value": "off"
+      },
+      {
+        "entity_id": "switch.larm_utgang_2",
+        "name": "Larm utgång 2",
+        "value": "off"
+      }
+    ],
+    "sauna": [
+      {
+        "ask": false,
+        "cloud": true,
+        "entity_id": "climate.harvia",
+        "family": "harvia_sauna",
+        "lock_id": "binary_sensor.harvia_door",
+        "name": "Bastu",
+        "score": 1.0,
+        "value": "off"
+      }
+    ],
+    "setpoint": [],
+    "spa": [
+      {
+        "ask": false,
+        "cloud": false,
+        "controllable": true,
+        "entity_id": "climate.spa",
+        "family": "balboa",
+        "name": "Spa",
+        "score": 1.0,
+        "value": "heat"
+      }
+    ],
+    "tank_sensor": [
+      {
+        "entity_id": "sensor.inomhus_kok_temperatur",
+        "name": "Inomhus kök temperatur",
+        "value": "21.3 °C"
+      }
+    ],
+    "water_heater": [
+      {
+        "entity_id": "switch.varmvattenberedare",
+        "name": "Varmvattenberedare",
+        "value": "on"
+      },
+      {
+        "entity_id": "switch.larm_utgang_2",
+        "name": "Larm utgång 2",
+        "value": "off"
+      }
+    ],
+    "zones": [
+      {
+        "entity_id": "climate.golvvarme_toalett_nere",
+        "kind": "floor",
+        "name": "Golvvärme toalett nedervåning",
+        "value": "off"
+      },
+      {
+        "entity_id": "climate.golvvarme_toalett_uppe",
+        "kind": "floor",
+        "name": "Golvvärme toalett ovanvåning",
+        "value": "heat"
+      },
+      {
+        "entity_id": "climate.golvvarme_tvattstuga",
+        "kind": "floor",
+        "name": "Golvvärme tvättstuga",
+        "value": "heat"
+      },
+      {
+        "entity_id": "climate.ovanvaning",
+        "kind": "air",
+        "name": "Värmepump ovanvåning",
+        "value": "off"
+      }
+    ]
+  },
+  "comfort": {
+    "aim_c": 20.5,
+    "away_until": null,
+    "high_c": 21.5,
+    "low_c": 20.5,
+    "mode": "home",
+    "target_c": 21.0
+  },
+  "config": {
+    "away_delta_c": 3.0,
+    "away_until": null,
+    "control_enabled": true,
+    "control_entity": "switch.larm_utgang_1",
+    "control_entity_b": null,
+    "control_path": "relay",
+    "heat_meter_entity": "sensor.varme_effekt",
+    "heat_notifications": {
+      "events": [
+        "plan_at_risk",
+        "pool_season"
+      ],
+      "targets": [
+        "mobile_app_pixel"
+      ]
+    },
+    "hot_water_entity": null,
+    "indoor_offsets": [
+      {
+        "entity_id": "sensor.ovanvaning_temperatur",
+        "offset_c": -1.0
+      }
+    ],
+    "indoor_sensors": [
+      "sensor.inomhus_kok_temperatur",
+      "sensor.ovanvaning_temperatur",
+      "sensor.toalett_nv_temperatur"
+    ],
+    "mode": "home",
+    "night": {
+      "delta_c": 1.0,
+      "end": "06:00",
+      "on": true,
+      "start": "23:00"
+    },
+    "outdoor_sensor": null,
+    "pool": {
+      "circulation_id": "switch.pool_cirkulation",
+      "circulation_kw": null,
+      "control_circulation": true,
+      "control_heat_pump": false,
+      "filter_hours": null,
+      "heat_pump": {
+        "entity_id": "climate.poolpump",
+        "number_id": null,
+        "shape": "climate",
+        "switch_id": null
+      },
+      "heat_pump_kw": 1.6,
+      "season_open": true,
+      "target_c": 27.0,
+      "water_sensor": "sensor.pool_vatten"
+    },
+    "sauna": {
+      "control": false,
+      "entity_id": "switch.bastu",
+      "family": "relay",
+      "heater_kw": 9.0,
+      "lock_id": null,
+      "safety_declared": false,
+      "session_once": null,
+      "sessions": [],
+      "target_c": 80.0
+    },
+    "spa": {
+      "bath_c": 38.0,
+      "bath_once": null,
+      "baths": [
+        {
+          "time": "19:00",
+          "weekdays": [
+            5,
+            6
+          ]
+        }
+      ],
+      "control": false,
+      "entity_id": "climate.spa",
+      "family": "balboa",
+      "heater_kw": 3.0,
+      "idle_c": 30.0
+    },
+    "target_c": 21.0,
+    "water_heater": {
+      "control": true,
+      "entity_id": "switch.varmvattenberedare",
+      "tank_sensor": null
+    },
+    "zones": [
+      {
+        "control": false,
+        "entity_id": "climate.golvvarme_toalett_nere",
+        "offset_c": 0.0
+      },
+      {
+        "control": true,
+        "entity_id": "climate.golvvarme_toalett_uppe",
+        "offset_c": 0.0
+      },
+      {
+        "control": false,
+        "entity_id": "climate.golvvarme_tvattstuga",
+        "offset_c": -1.0
+      },
+      {
+        "control": false,
+        "entity_id": "climate.ovanvaning",
+        "offset_c": -0.5
+      }
+    ]
+  },
+  "control": {
+    "automation": null,
+    "check": "passed",
+    "enable_entities": null,
+    "enabled": true,
+    "lowered": true,
+    "offset_home": null,
+    "path": "relay",
+    "paused_until": null,
+    "raise_until": null,
+    "raised": false,
+    "reason": "planned",
+    "since": "2026-11-16T16:00:00+00:00",
+    "state": "running",
+    "untested": false,
+    "until": "2026-11-16T18:00:00+00:00"
+  },
+  "hot_water": {
+    "blocking": {
+      "cuts": [
+        {
+          "end": "2026-11-16T16:00:00+00:00",
+          "live": false,
+          "peak": "17:00",
+          "reason": "peak",
+          "start": "2026-11-16T15:00:00+00:00"
+        },
+        {
+          "end": "2026-11-17T04:00:00+00:00",
+          "live": false,
+          "peak": "05:00",
+          "reason": "peak",
+          "start": "2026-11-17T03:00:00+00:00"
+        }
+      ],
+      "gate": {
+        "backed_off": null,
+        "days": 5,
+        "days_needed": 14,
+        "hit_needed": 0.7,
+        "hits": 8,
+        "level": "A",
+        "open": false,
+        "peaks": 10,
+        "peaks_needed": 10,
+        "saved": 0.0,
+        "weekdays": 5
+      },
+      "mode": "shadow",
+      "strict": false,
+      "tank": false
+    },
+    "boost": {
+      "ends": "2026-11-16T16:45:00+00:00",
+      "ends_estimated": true,
+      "source": "user",
+      "started": "2026-11-16T16:15:00+00:00",
+      "state": "running",
+      "stoppable": false
+    },
+    "gate": {
+      "backed_off": null,
+      "days": 5,
+      "days_needed": 7,
+      "hit_needed": 0.7,
+      "hits": 8,
+      "level": "B",
+      "open": false,
+      "peaks": 10,
+      "peaks_needed": 10,
+      "saved": 212.5,
+      "weekdays": 5
+    },
+    "level": "B",
+    "mode": "shadow",
+    "peaks": [
+      {
+        "kwh": 1.2,
+        "learned": true,
+        "ready_by": "05:00"
+      },
+      {
+        "kwh": 1.0,
+        "learned": false,
+        "ready_by": "17:00"
+      }
+    ],
+    "planned": [
+      {
+        "end": "2026-11-16T02:45:00+00:00",
+        "kwh": 1.2,
+        "live": false,
+        "peak": "05:00",
+        "price": 75.0,
+        "pump_run": "2026-11-16T04:10:00+00:00",
+        "reason": "cheap",
+        "start": "2026-11-16T02:15:00+00:00"
+      },
+      {
+        "end": "2026-11-16T13:30:00+00:00",
+        "kwh": 1.0,
+        "live": false,
+        "peak": "17:00",
+        "price": 100.0,
+        "pump_run": null,
+        "reason": "cheap",
+        "start": "2026-11-16T13:00:00+00:00"
+      },
+      {
+        "end": "2026-11-17T03:00:00+00:00",
+        "kwh": 1.2,
+        "live": false,
+        "peak": "05:00",
+        "price": 76.0,
+        "pump_run": null,
+        "reason": "cheap",
+        "start": "2026-11-17T02:30:00+00:00"
+      }
+    ],
+    "review": {
+      "a_mode": "shadow",
+      "actual_cost": 141.75,
+      "blocks_cut": 2,
+      "cold_risks": 1,
+      "date": "2026-11-15",
+      "hits": 1,
+      "misses": 0,
+      "mode": "shadow",
+      "moved_kwh": 1.05,
+      "peaks": 2,
+      "per_peak": [
+        {
+          "cold_risk": true,
+          "hit": true,
+          "miss": false,
+          "peak": "05:00",
+          "pick": "2026-11-15T02:15:00+00:00",
+          "pump_run": "2026-11-15T04:10:00+00:00"
+        },
+        {
+          "cold_risk": false,
+          "hit": false,
+          "miss": false,
+          "peak": "17:00",
+          "pick": null,
+          "pump_run": null
+        }
+      ],
+      "saved": 60.75,
+      "would_cost": 81.0
+    },
+    "runs_today": [
+      {
+        "end": "2026-11-16T04:30:00+00:00",
+        "kwh": 1.05,
+        "source": "pump",
+        "start": "2026-11-16T04:10:00+00:00"
+      },
+      {
+        "end": "2026-11-16T16:30:00+00:00",
+        "kwh": 0.4,
+        "source": "button",
+        "start": "2026-11-16T16:15:00+00:00"
+      }
+    ]
+  },
+  "indoor": {
+    "coldest": "sensor.toalett_nv_temperatur",
+    "coldest_name": "Toalett NV temperatur",
+    "relative_c": 20.6,
+    "sensors": [
+      {
+        "entity_id": "sensor.inomhus_kok_temperatur",
+        "name": "Inomhus kök temperatur",
+        "offset_c": 0.0,
+        "rise_c": 0.1,
+        "status": "ok",
+        "value_c": 21.3
+      },
+      {
+        "entity_id": "sensor.ovanvaning_temperatur",
+        "name": "Ovanvåning temperatur",
+        "offset_c": -1.0,
+        "rise_c": 0.0,
+        "status": "ok",
+        "value_c": 20.5
+      },
+      {
+        "entity_id": "sensor.toalett_nv_temperatur",
+        "name": "Toalett NV temperatur",
+        "offset_c": 0.0,
+        "rise_c": -0.1,
+        "status": "ok",
+        "value_c": 20.6
+      }
+    ],
+    "value_c": 20.6
+  },
+  "indoor_day": {
+    "end": "2026-11-16T23:00:00+00:00",
+    "high_c": 21.5,
+    "low_c": 20.5,
+    "points": [
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-15T23:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-15T23:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-15T23:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-15T23:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T00:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T00:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T00:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T00:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T01:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T01:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T01:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T01:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T02:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T02:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T02:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T02:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T03:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T03:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T03:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T03:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T04:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T04:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T04:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T04:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T05:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T05:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T05:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T05:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T06:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T06:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T06:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T06:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T07:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T07:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T07:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 20.92,
+        "start": "2026-11-16T07:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T08:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T08:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T08:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T08:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T09:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T09:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T09:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T09:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T10:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T10:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T10:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T10:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T11:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T11:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T11:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T11:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T12:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T12:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T12:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T12:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T13:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T13:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T13:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T13:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T14:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T14:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T14:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T14:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T15:00:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T15:15:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T15:30:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T15:45:00+00:00"
+      },
+      {
+        "coldest": "sensor.toalett_nv_temperatur",
+        "coldest_c": 20.7,
+        "mean_c": 21.17,
+        "start": "2026-11-16T16:00:00+00:00"
+      }
+    ],
+    "rooms": [
+      {
+        "entity_id": "sensor.inomhus_kok_temperatur",
+        "name": "Inomhus kök temperatur"
+      },
+      {
+        "entity_id": "sensor.ovanvaning_temperatur",
+        "name": "Ovanvåning temperatur"
+      },
+      {
+        "entity_id": "sensor.toalett_nv_temperatur",
+        "name": "Toalett NV temperatur"
+      }
+    ],
+    "setpoint": null,
+    "start": "2026-11-15T23:00:00+00:00",
+    "step_min": 15
+  },
+  "meter": {
+    "baseline_kw": 1.12,
+    "candidates": [],
+    "entity_id": "sensor.varme_effekt",
+    "kw_now": 1.13,
+    "name": "Elmätare värme (Nibe + panna) Effekt",
+    "setting_offered": true,
+    "source": "setting",
+    "state": "heating",
+    "status": "found"
+  },
+  "notes": [],
+  "now": "2026-11-16T16:20:00+00:00",
+  "outdoor": {
+    "entity_id": "sensor.utomhus_garage_temperatur",
+    "name": "Utomhus garage temperatur",
+    "source": "house_forecast",
+    "value_c": 6.2
+  },
+  "pool": {
+    "circulation": {
+      "failures": 1,
+      "kw": 0.42,
+      "kw_source": "learned",
+      "live": true,
+      "on": false,
+      "paused_until": null,
+      "reason": "waiting",
+      "state": "controlled"
+    },
+    "extra": null,
+    "heat_pump": {
+      "failures": 0,
+      "heating": false,
+      "kw": 1.6,
+      "kw_source": "entered",
+      "live": false,
+      "on": true,
+      "paused_until": null,
+      "reason": "waiting",
+      "state": "watched"
+    },
+    "notes": [],
+    "planned": [
+      {
+        "end": "2026-11-17T01:00:00+00:00",
+        "reason": "cheap",
+        "start": "2026-11-16T21:00:00+00:00",
+        "what": "filter"
+      },
+      {
+        "end": "2026-11-17T13:00:00+00:00",
+        "reason": "sun",
+        "start": "2026-11-17T11:00:00+00:00",
+        "what": "heat"
+      }
+    ],
+    "season_hint": false,
+    "season_open": true,
+    "target_c": 27.0,
+    "today": {
+      "done_h": 3.0,
+      "heat_h": 2.0,
+      "kwh": null,
+      "need_h": 8.25,
+      "need_source": "water",
+      "planned_h": 4.0
+    },
+    "water_at": "2026-11-16T06:40:00+00:00",
+    "water_c": 24.6,
+    "water_source": "heat_pump",
+    "would": {
+      "action": "off",
+      "reason": "waiting",
+      "until": "2026-11-16T21:00:00+00:00"
+    }
+  },
+  "pump": null,
+  "relay": {
+    "automation": null,
+    "closed": true,
+    "effect": {
+      "blocks": 7,
+      "lower_share": 0.46,
+      "rebound": 0.82
+    },
+    "entity_id": "switch.larm_utgang_1",
+    "name": "Larm utgång 1",
+    "since": "2026-11-16T16:00:00+00:00",
+    "source": "spotnav"
+  },
+  "review": {
+    "date": "2026-11-15",
+    "day": {
+      "coldest_min_c": 20.4,
+      "minutes_below": 20
+    },
+    "effect": {
+      "blocks": 7,
+      "lower_share": 0.46,
+      "rebound": 0.82
+    },
+    "low_c": 20.5,
+    "plan": {
+      "coldest_min_c": 20.4,
+      "hours": 5.0,
+      "minutes_below": 20,
+      "overlap_hours": 2.0,
+      "saved_kwh": 0.464,
+      "value": 318.58
+    },
+    "relay": {
+      "coldest_min_c": 20.4,
+      "hours": 3.0,
+      "measured": 1,
+      "minutes_below": 20,
+      "saved_kwh": 0.3,
+      "value": 158.0
+    }
+  },
+  "sauna": {
+    "control": {
+      "failures": 0,
+      "paused_until": null,
+      "reason": "no_safety",
+      "state": "watch_only"
+    },
+    "family": "relay",
+    "heating": false,
+    "kw": 9.0,
+    "kw_source": "entered",
+    "live": false,
+    "lock_id": null,
+    "locked": null,
+    "next_session": null,
+    "not_ready": {
+      "at": "2026-11-17T16:00:00+00:00",
+      "cause": "fuse",
+      "later": "2026-11-17T17:00:00+00:00",
+      "reach_c": 60.0,
+      "short_c": 20.0,
+      "short_kwh": 2.25
+    },
+    "notes": [],
+    "planned": [],
+    "rate_c_h": 80.0,
+    "rate_learned": false,
+    "ready_at": null,
+    "safety_declared": false,
+    "session_now": null,
+    "session_once": null,
+    "sessions": [],
+    "state": "idle",
+    "target_c": 80.0,
+    "temp_c": null,
+    "would": {
+      "action": "off",
+      "reason": "no_session",
+      "until": null
+    }
+  },
+  "shadow": false,
+  "site_id": "site_villa",
+  "spa": {
+    "bath_c": 38.0,
+    "bath_now": null,
+    "bath_once": null,
+    "baths": [
+      {
+        "time": "19:00",
+        "weekdays": [
+          5,
+          6
+        ]
+      }
+    ],
+    "control": {
+      "failures": 0,
+      "paused_until": null,
+      "reason": null,
+      "state": "watched"
+    },
+    "family": "balboa",
+    "floor_c": 10.0,
+    "heating": true,
+    "idle_c": 30.0,
+    "kw": 3.0,
+    "kw_source": "entered",
+    "live": false,
+    "next_bath": {
+      "at": "2026-11-16T18:00:00+00:00",
+      "source": "weekly"
+    },
+    "not_ready": null,
+    "notes": [],
+    "planned": [
+      {
+        "end": "2026-11-16T17:45:00+00:00",
+        "reason": "cheap",
+        "start": "2026-11-16T16:00:00+00:00",
+        "what": "heat"
+      },
+      {
+        "end": "2026-11-16T20:00:00+00:00",
+        "reason": "bath",
+        "start": "2026-11-16T17:45:00+00:00",
+        "what": "hold"
+      }
+    ],
+    "rate_c_h": 2.0,
+    "rate_learned": true,
+    "ready_at": "2026-11-16T17:40:00+00:00",
+    "state": "heating",
+    "water_c": 36.5,
+    "would": {
+      "action": "heat",
+      "reason": "cheap",
+      "until": "2026-11-16T17:45:00+00:00"
+    }
+  },
+  "status": {
+    "guard": null,
+    "kw": 1.13,
+    "pump_state": "heating",
+    "pump_state_source": "meter",
+    "would": {
+      "action": "lower",
+      "reason": "dear_hour",
+      "target_c": 20.5,
+      "until": "2026-11-16T18:00:00+00:00"
+    }
+  },
+  "time_zone": "Europe/Stockholm",
+  "today": {
+    "baseline_kw": 1.12,
+    "cost": 2199.3,
+    "date": "2026-11-16",
+    "heat_kwh": 17.546,
+    "hot_water_kwh": 1.671,
+    "money": {
+      "currency": "SEK",
+      "major_unit": "kr",
+      "minor_unit": "öre"
+    },
+    "runs": [
+      {
+        "end": "2026-11-16T04:35:00+00:00",
+        "kwh": 0.829,
+        "start": "2026-11-16T04:15:00+00:00"
+      },
+      {
+        "end": "2026-11-16T06:45:00+00:00",
+        "kwh": 0.842,
+        "start": "2026-11-16T06:25:00+00:00"
+      }
+    ],
+    "total_kwh": 19.217,
+    "zones_kwh": 3.6
+  },
+  "water_heater": {
+    "automation": null,
+    "check": "passed",
+    "entity_id": "switch.varmvattenberedare",
+    "kw": 3.0,
+    "last_full": "2026-11-16T03:00:00+00:00",
+    "live": true,
+    "meter_waiting": false,
+    "metered": true,
+    "mode": "metered",
+    "name": "Varmvattenberedare",
+    "on": false,
+    "paused_until": null,
+    "reason": "planned_off",
+    "state": "running",
+    "until": "2026-11-17T00:00:00+00:00",
+    "windows": [
+      {
+        "end": "2026-11-17T03:00:00+00:00",
+        "reason": "cheap",
+        "start": "2026-11-17T00:00:00+00:00"
+      },
+      {
+        "end": "2026-11-17T14:00:00+00:00",
+        "reason": "cheap",
+        "start": "2026-11-17T12:00:00+00:00"
+      }
+    ]
+  },
+  "writable": true,
+  "zones": [
+    {
+      "aim_c": 20.5,
+      "available": true,
+      "control": null,
+      "current_c": 19.5,
+      "entity_id": "climate.golvvarme_toalett_nere",
+      "heating": false,
+      "hvac_mode": "off",
+      "kind": "floor",
+      "name": "Golvvärme toalett nedervåning",
+      "offset_c": 0.0,
+      "power_w": 0.0,
+      "setpoint_c": 17.0
+    },
+    {
+      "aim_c": 20.5,
+      "available": true,
+      "control": {
+        "action": "lower",
+        "automation": null,
+        "check": "passed",
+        "enabled": true,
+        "held_c": 21.0,
+        "home_c": 22.0,
+        "paused_until": null,
+        "reason": "planned",
+        "state": "running",
+        "until": "2026-11-16T18:00:00+00:00"
+      },
+      "current_c": 21.5,
+      "entity_id": "climate.golvvarme_toalett_uppe",
+      "heating": false,
+      "hvac_mode": "heat",
+      "kind": "floor",
+      "name": "Golvvärme toalett ovanvåning",
+      "offset_c": 0.0,
+      "power_w": 0.0,
+      "setpoint_c": 17.0
+    },
+    {
+      "aim_c": 19.5,
+      "available": true,
+      "control": null,
+      "current_c": 20.4,
+      "entity_id": "climate.golvvarme_tvattstuga",
+      "heating": false,
+      "hvac_mode": "heat",
+      "kind": "floor",
+      "name": "Golvvärme tvättstuga",
+      "offset_c": -1.0,
+      "power_w": 0.0,
+      "setpoint_c": 17.0
+    },
+    {
+      "aim_c": 20.0,
+      "available": true,
+      "control": null,
+      "current_c": 21.5,
+      "entity_id": "climate.ovanvaning",
+      "heating": false,
+      "hvac_mode": "off",
+      "kind": "air",
+      "name": "Värmepump ovanvåning",
+      "offset_c": -0.5,
+      "power_w": null,
+      "setpoint_c": 21.0
+    }
+  ]
+}

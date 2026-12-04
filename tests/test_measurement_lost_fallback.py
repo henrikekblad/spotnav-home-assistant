@@ -257,3 +257,111 @@ async def test_a_measurement_back_lets_the_regulator_raise_again_by_its_own_rule
         await halo.tick()
     assert _amps(halo)[-1] > 6, "raised again once the measurement is back"
     assert halo.turn_off == []
+
+
+async def test_a_meter_silent_for_a_minute_and_a_half_never_raises_a_charger_and_steps_it_down_after_the_grace(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """The site's meter is the plant's own (a Sigenergy plant that does not answer Modbus for about 90 s at night):
+    nothing is raised on it, the charger is held for the grace and then at its minimum, never paused, and comes back
+    only by the regulator's own damped rules."""
+    halo = await _charging_at_16(hass, monkeypatch, "lost_silent_90")
+    for phase in ("l1", "l2", "l3"):
+        hass.states.async_set(f"sensor.{halo.site}_power_{phase}", "unavailable")
+    await hass.async_block_till_done()
+    await halo.tick()
+    await _lose_for(halo, MEASUREMENT_LOST_GRACE_S - 30.0)
+    assert halo.written() == [], "held within the grace"
+    await _lose_for(halo, 90.0 - (MEASUREMENT_LOST_GRACE_S - 30.0), step=10.0)
+    assert _amps(halo) == [6] and halo.turn_off == []
+    halo.reads(6.0)
+    _meter_reads(hass, halo, 7.0)
+    await hass.async_block_till_done()
+    await halo.tick()
+    assert _amps(halo) == [6], "no jump back on the meter's return"
+
+
+# -- one phase that flaps (a meter whose L1 entity goes unavailable and comes back), and what is said of it
+
+_LOGGER_NAME = "custom_components.spotnav.site.site_capacity_controller"
+
+
+def _said(caplog, level: str, text: str) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelname == level and text in r.getMessage()]
+
+
+async def test_l1_unavailable_then_back_ends_the_hold_at_once_and_says_so(
+    hass: HomeAssistant, monkeypatch, caplog
+) -> None:
+    caplog.set_level("DEBUG", logger=_LOGGER_NAME)
+    halo = await _charging_at_16(hass, monkeypatch, "lost_l1_flap")
+    cid = halo.charger.entry_id
+    hass.states.async_set(f"sensor.{halo.site}_power_l1", "unavailable")
+    await hass.async_block_till_done()
+    await halo.tick()
+    await _lose_for(halo, MEASUREMENT_LOST_GRACE_S)
+    assert _amps(halo) == [6]
+    assert halo.controller.load_balancing_limit(cid) == (6, LIMIT_CAUSE_MEASUREMENT_LOST)
+    assert len(_said(caplog, "WARNING", "measurement is lost (phase_value_missing on L1)")) == 1
+
+    # L1 reports again: the very next pass regulates as before.
+    halo.reads(6.0)
+    _site_a(hass, halo.site, 7.0, 7.0, 7.0)
+    await hass.async_block_till_done()
+    await halo.tick()
+    assert halo.controller.measurement_lost_snapshot()["lost_for_s"] == {}
+    assert halo.controller.load_balancing_limit(cid)[1] != LIMIT_CAUSE_MEASUREMENT_LOST
+    assert len(_said(caplog, "INFO", "the measurement is back")) == 1
+
+    # And it flaps again: a fresh grace, not the old spell's clock.
+    hass.states.async_set(f"sensor.{halo.site}_power_l1", "unavailable")
+    await hass.async_block_till_done()
+    await halo.tick()
+    assert cid in halo.controller.measurement_lost_snapshot()["lost_for_s"]
+    assert halo.controller.measurement_lost_snapshot()["lost_for_s"][cid] < MEASUREMENT_LOST_GRACE_S
+    assert halo.controller.load_balancing_limit(cid)[1] != LIMIT_CAUSE_MEASUREMENT_LOST
+
+
+async def test_a_hold_that_lasts_is_warned_of_again_at_most_hourly_and_stops_once_back(
+    hass: HomeAssistant, monkeypatch, caplog
+) -> None:
+    caplog.set_level("INFO", logger=_LOGGER_NAME)
+    halo = await _charging_at_16(hass, monkeypatch, "lost_l1_long")
+    hass.states.async_set(f"sensor.{halo.site}_power_l1", "unavailable")
+    await hass.async_block_till_done()
+    await halo.tick()
+    await _lose_for(halo, MEASUREMENT_LOST_GRACE_S)
+    assert _amps(halo) == [6]
+    await _lose_for(halo, 3500.0, step=100.0)
+    assert _said(caplog, "WARNING", "still lost") == [], "not within the hour"
+    await _lose_for(halo, 200.0, step=100.0)
+    assert len(_said(caplog, "WARNING", "still lost (phase_value_missing on L1)")) == 1
+    await _lose_for(halo, 3000.0, step=100.0)
+    assert len(_said(caplog, "WARNING", "still lost")) == 1, "at most hourly"
+    await _lose_for(halo, 700.0, step=100.0)
+    assert len(_said(caplog, "WARNING", "still lost")) == 2
+
+    halo.reads(6.0)
+    _site_a(hass, halo.site, 7.0, 7.0, 7.0)
+    await hass.async_block_till_done()
+    await halo.tick()
+    await _lose_for(halo, 7200.0, step=600.0)
+    assert len(_said(caplog, "WARNING", "still lost")) == 2, "self-clearing once back"
+    assert len(_said(caplog, "INFO", "the measurement is back")) == 1
+
+
+async def test_a_blip_shorter_than_the_grace_says_nothing_lost_and_nothing_back(
+    hass: HomeAssistant, monkeypatch, caplog
+) -> None:
+    caplog.set_level("INFO", logger=_LOGGER_NAME)
+    halo = await _charging_at_16(hass, monkeypatch, "lost_l1_blip")
+    hass.states.async_set(f"sensor.{halo.site}_power_l1", "unavailable")
+    await hass.async_block_till_done()
+    await halo.tick()
+    await _lose_for(halo, 20.0, step=10.0)
+    _site_a(hass, halo.site, 17.0, 17.0, 17.0)
+    await hass.async_block_till_done()
+    await halo.tick()
+    assert halo.written() == []
+    assert _said(caplog, "WARNING", "measurement is lost") == []
+    assert _said(caplog, "INFO", "the measurement is back") == [], "a spell never told is not told over either"

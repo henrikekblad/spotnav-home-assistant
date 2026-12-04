@@ -34,8 +34,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import DATA_INSTANCE, get_instance
 from homeassistant.util import dt as dt_util
 
-from ..execution.charger_entities import EntityMatcher
-from ..execution.charger_profiles import profile_for
+from ..const import VOLTAGE_BETWEEN_PHASES_IT_V
+from ..core.electric import TN_VOLTS_BETWEEN_PHASES
+from ..execution.charger_entities import control_scope, EntityMatcher
+from ..execution.charger_profiles import device_profile
 from ..site.measurement_source import PhaseMeasurementSource
 from ..site.site_capacity import normalized_ampere_unit, PhaseName, PHASES
 
@@ -181,7 +183,11 @@ async def async_discover_site_current_sources(
 
 
 def discover_charger_current_sources(
-    hass: HomeAssistant, *, charger_device_id: str | None, voltage_between_phases_v: float | None = None
+    hass: HomeAssistant,
+    *,
+    charger_device_id: str | None,
+    voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> list[DiscoveryCandidate]:
     """Rank candidates for one charger's own measured current, from live state only.
 
@@ -190,11 +196,13 @@ def discover_charger_current_sources(
     """
     if not charger_device_id:
         return []
+    if _power_controlled_device(hass, charger_device_id):
+        return _ranked(_profile_attribute_candidates(hass, charger_device_id, [], voltage_between_phases_v=voltage_between_phases_v))
     candidates = _discover_attribute_candidates(hass, "charger_current", only_device_id=charger_device_id)
     candidates += _discover_separate_entity_candidates(
         hass, "charger_current", only_device_id=charger_device_id
     )
-    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates)
+    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates, charge_control)
     candidates += _profile_attribute_candidates(
         hass, charger_device_id, candidates, voltage_between_phases_v=voltage_between_phases_v
     )
@@ -202,7 +210,11 @@ def discover_charger_current_sources(
 
 
 async def async_discover_charger_current_sources(
-    hass: HomeAssistant, *, charger_device_id: str | None, voltage_between_phases_v: float | None = None
+    hass: HomeAssistant,
+    *,
+    charger_device_id: str | None,
+    voltage_between_phases_v: float | None = None,
+    charge_control: str | None = None,
 ) -> list[DiscoveryCandidate]:
     """`discover_charger_current_sources` plus the Recorder-history fallback.
 
@@ -211,35 +223,56 @@ async def async_discover_charger_current_sources(
     """
     if not charger_device_id:
         return []
+    if _power_controlled_device(hass, charger_device_id):
+        return _ranked(_profile_attribute_candidates(hass, charger_device_id, [], voltage_between_phases_v=voltage_between_phases_v))
     candidates = await _async_discover_attribute_candidates(
         hass, "charger_current", only_device_id=charger_device_id
     )
     candidates += _discover_separate_entity_candidates(
         hass, "charger_current", only_device_id=charger_device_id
     )
-    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates)
+    candidates += _profile_phase_entity_candidates(hass, charger_device_id, candidates, charge_control)
     candidates += _profile_attribute_candidates(
         hass, charger_device_id, candidates, voltage_between_phases_v=voltage_between_phases_v
     )
     return _ranked(candidates)
 
 
+def _power_controlled_device(hass: HomeAssistant, device_id: str) -> bool:
+    """Whether the device is a charger given a power (a DC charger). Its own current sensors (Sigenergy's
+    `dc_charger_charging_current`) are on the car's battery side, never a phase current: only its output power, read
+    over three phases, is offered."""
+    registry = er.async_get(hass)
+    entries = er.async_entries_for_device(registry, device_id)
+    for platform in {entry.platform for entry in entries}:
+        profile = device_profile(platform, entries)
+        if profile is not None and profile.power_controlled:
+            return True
+    return False
+
+
 def _profile_phase_entity_candidates(
-    hass: HomeAssistant, device_id: str, found: list[DiscoveryCandidate]
+    hass: HomeAssistant, device_id: str, found: list[DiscoveryCandidate], charge_control: str | None = None
 ) -> list[DiscoveryCandidate]:
     """A separate-entities candidate from the per-phase current sensors the charger's platform profile
     names (`current_sensor_keys`, three of them, matched by translation key or unique id), for
     integrations such as Charge Amps whose entity ids carry the phase before the word "current" and
-    so escape the name-based scan. Skipped when `found` already holds the same entities.
+    so escape the name-based scan. Skipped when `found` already holds the same entities. On a charge point with several
+    connectors, those of `charge_control`'s own connector (`EntityMatcher.scope`).
     """
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(registry, device_id)
     results: list[DiscoveryCandidate] = []
     for platform in dict.fromkeys(entry.platform for entry in entries):
-        profile = profile_for(platform)
+        profile = device_profile(platform, entries)
         if profile is None or len(profile.current_sensor_keys) != len(PHASES):
             continue
-        matcher = EntityMatcher(hass, [e for e in entries if e.platform == platform], profile)
+        matcher = EntityMatcher(
+            hass,
+            [e for e in entries if e.platform == platform],
+            profile,
+            scope=control_scope(hass, charge_control, profile),
+        )
         phase_map: dict[PhaseName, str] = {}
         for phase, key in zip(PHASES, profile.current_sensor_keys):
             entry = matcher.first("sensor", (key,))
@@ -271,8 +304,6 @@ def _profile_phase_entity_candidates(
     return results
 
 
-#: The voltage between phases that means an IT network, where a platform may map its terminals differently.
-_IT_VOLTAGE_BETWEEN_PHASES_V = 230.0
 
 
 def profile_attribute_source(
@@ -295,10 +326,23 @@ def profile_attribute_source(
     registry = er.async_get(hass)
     entries = er.async_entries_for_device(registry, device_id)
     for platform in dict.fromkeys(entry.platform for entry in entries):
-        profile = profile_for(platform)
+        profile = device_profile(platform, entries)
+        if profile is not None and profile.power_controlled and profile.output_power_keys:
+            # A DC charger: its output power, read as the same current on all three phases.
+            matcher = EntityMatcher(hass, [e for e in entries if e.platform == platform], profile)
+            output = matcher.first("sensor", profile.output_power_keys)
+            if phases != 3 or output is None or output.disabled_by is not None:
+                continue
+            if require_state and hass.states.get(output.entity_id) is None:
+                continue
+            return PhaseMeasurementSource(
+                kind="power",
+                entity_id=output.entity_id,
+                voltage_between_phases_v=float(voltage_between_phases_v or TN_VOLTS_BETWEEN_PHASES),
+            )
         if profile is None or not profile.current_attribute_sensor_key:
             continue
-        is_it = voltage_between_phases_v == _IT_VOLTAGE_BETWEEN_PHASES_V
+        is_it = voltage_between_phases_v == VOLTAGE_BETWEEN_PHASES_IT_V
         names = (profile.current_attributes_it if is_it else profile.current_attributes) or profile.current_attributes
         if len(names) != len(PHASES):
             continue

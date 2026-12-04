@@ -15,7 +15,8 @@ into a wire refusal and a pass into a write.
   for a charger it can work on (`phase_switching_offered`); turning it on anywhere else is `not_writable`,
   turning it off is always allowed.
 * Site fields (`SITE_FIELDS`): main fuse (A), measurement mode (`direct|derived`), the per-phase
-  meters each mode needs (three `direct_L{n}`, or per phase in derived mode the required
+  meters each mode needs, on L1 alone for a single-phase supply or on all three phases (`direct_L{n}`, or per
+  phase in derived mode the required
   `derived_L{n}_{power,voltage}` (a phase with its own `_current` may leave the voltage empty: the site's
   nominal voltage stands in) and the optional `_power_export` (the export half of an import/export
   pair), `_reactive_power`, `_apparent_power` and `_current`; without the last three the fuse check
@@ -51,10 +52,10 @@ from ..const import (
     CONF_PHASE_WIRING,
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_BATTERY_DISCHARGE_POWER_ENTITY,
+    CONF_HEAT_METER_ENTITY,
     CONF_BATTERY_POWER_INVERTED,
     CHARGER_PRIORITIES,
     CONF_CHARGE_CONTROL,
-    CONF_CHARGER_ENTRY_IDS,
     CONF_CHARGER_PRIORITY,
     CONF_CHARGER_PLATFORM,
     CONF_CONTROL_PATH,
@@ -68,16 +69,15 @@ from ..const import (
     CONF_POWER_ENTITY,
     CONF_GRID_POWER_INVERTED,
     CONF_GRID_POWER_SOURCE,
-    CONF_IMPORT_TARGET_KW,
     CONF_MAIN_FUSE_A,
     CONF_MAX_AGE_S,
     CONF_MEASUREMENT_MODE,
-    CONF_SAFETY_MARGIN_A,
     CONF_SITE_CURRENT_SIGNED,
     CONF_SITE_CURRENT_SOURCE,
     CONF_MODE,
     CONF_PHASE_SWITCHING,
     CURRENT_CONTROL_NUMBER,
+    CURRENT_CONTROL_POWER,
     DEFAULT_CHARGER_PRIORITY,
     DEFAULT_MAX_AGE_S,
     DOMAIN,
@@ -87,19 +87,21 @@ from ..const import (
     MODE_DETECTED,
 )
 from ..planning.first_run import charger_phases_from_entry, site_for_charger
-from ..planning.phases import charger_wiring, DEFAULT_WIRING_PHASES
+from ..site.priority_store import charger_priority_value
+from ..planning.phases import charger_wiring, dc_charger, DEFAULT_WIRING_PHASES
+from ..core.electric import site_phase_count, stored_safety_margin_a
 from ..planning.grid_voltage import stored_voltage_between_phases_v
 from ..runtime import controller_for, site_controller_for
+from ..site.heat_meter import needs_setting
+from ..site.import_target import stored_import_target_kw
 from ..site.battery_limit import battery_import_limit, WARNING_CODE as BATTERY_LIMIT_WARNING
 from ..site.site_detection import (
     apply_meter_candidate,
     BatteryCandidate,
-    detect_site_from_hass,
-    Detection,
-    excluded_charger_devices,
     find_own_load_balancing_from_hass,
     freshness_warnings,
     MeterCandidate,
+    site_detection,
 )
 from ..site.charger_current_offer import (
     charger_own_current_sensors,
@@ -187,6 +189,9 @@ FIELD_MEASUREMENT_MODE: Final = "measurement_mode"
 FIELD_MAX_AGE_S: Final = "max_age_s"
 FIELD_BATTERY_AGGREGATE_POWER: Final = "battery_aggregate_power_entity"
 FIELD_BATTERY_DISCHARGE_POWER: Final = "battery_discharge_power_entity"
+#: The heat pump's electricity meter (`CONF_HEAT_METER_ENTITY`, a power or energy sensor; `""` is none): listed only
+#: while SpotNav finds none, or more than one, by itself (`site/heat_meter.py`), or once one is set.
+FIELD_HEAT_METER: Final = "heat_meter_entity"
 #: The meter's total grid power (`CONF_GRID_POWER_SOURCE`): one signed entity, or with the second field
 #: an import/export pair (import minus export). Solar and hybrid read it on a direct site.
 FIELD_GRID_POWER_SOURCE_POWER: Final = "grid_power_source_power"
@@ -229,6 +234,7 @@ def site_fixed_fields() -> tuple[str, ...]:
         FIELD_BATTERY_DISCHARGE_POWER,
         *GRID_POWER_SOURCE_FIELDS,
         *FLAG_FIELDS,
+        FIELD_HEAT_METER,
         FIELD_APPLY_DETECTION,
     )
 
@@ -259,6 +265,29 @@ def required_derived_fields() -> tuple[str, ...]:
 _OPTIONAL_PHASE_FIELDS: Final = frozenset(
     derived_field(phase, sub) for phase in PHASES for sub in DERIVED_SUBFIELDS if sub not in DERIVED_REQUIRED_SUBFIELDS
 )
+#: The phases a single-phase supply does not have: their meters may stay empty, both of them
+#: (`core.electric.site_phase_count`), and a site is measured on L1 alone or on all three.
+_OTHER_PHASES: Final = ("L2", "L3")
+#: The meter fields of L2 and L3 that are required on a three-phase site and empty on a single-phase one.
+_OTHER_PHASE_FIELDS: Final = frozenset(
+    [direct_field(phase) for phase in _OTHER_PHASES]
+    + [derived_field(phase, sub) for phase in _OTHER_PHASES for sub in DERIVED_REQUIRED_SUBFIELDS]
+)
+
+
+def _phase_measured(mode: str, phase: str, value_of: Callable[[str], Any]) -> bool:
+    """Whether a phase is given a meter: its current in direct mode, any of its sensors in derived mode."""
+    if mode == MEASUREMENT_MODE_DIRECT:
+        return bool(value_of(direct_field(phase)))
+    return any(value_of(derived_field(phase, sub)) for sub in DERIVED_SUBFIELDS)
+
+
+def _measured_phases(mode: str, value_of: Callable[[str], Any]) -> tuple[str, ...]:
+    """The phases a site's meter fields name: L1 alone (a single-phase supply) when neither L2 nor L3 is given its
+    meter, else all three (any one left empty is then missing)."""
+    if any(_phase_measured(mode, phase, value_of) for phase in _OTHER_PHASES):
+        return PHASES
+    return ("L1",)
 
 
 # Shared with the flow's `vol.Range` on these two fields so the numbers cannot drift.
@@ -281,9 +310,6 @@ ERR_NOT_WRITABLE: Final = "not_writable"
 ERR_CONTROL_PATH_UNKNOWN: Final = "control_path_unknown"
 ERR_UNKNOWN_FIELD: Final = "unknown_field"
 ERR_UNKNOWN_VEHICLE: Final = "unknown_vehicle"
-# Re-exported so a caller never has to import `entity_conflicts` just to compare a code.
-ERR_CHARGE_CONTROL_IN_USE: Final = "charge_control_in_use"
-ERR_CURRENT_LIMIT_IN_USE: Final = "current_limit_in_use"
 ERR_DUPLICATE_CHARGER: Final = DUPLICATE_CHARGER_ERROR
 #: `control.conflicts` kind for another entry that is the same physical charger.
 CONFLICT_DUPLICATE: Final = "duplicate_charger"
@@ -297,6 +323,7 @@ _ENTITY_DOMAIN: Final[dict[str, str]] = {
     FIELD_VEHICLE_SOC: "sensor",
     FIELD_BATTERY_AGGREGATE_POWER: "sensor",
     FIELD_BATTERY_DISCHARGE_POWER: "sensor",
+    FIELD_HEAT_METER: "sensor",
     FIELD_GRID_POWER_SOURCE_POWER: "sensor",
     FIELD_GRID_POWER_SOURCE_EXPORT: "sensor",
 }
@@ -315,6 +342,7 @@ _ENTITY_DEVICE_CLASSES: Final[dict[str, tuple[str, ...]]] = {
     FIELD_VEHICLE_SOC: ("battery",),
     FIELD_BATTERY_AGGREGATE_POWER: ("power",),
     FIELD_BATTERY_DISCHARGE_POWER: ("power",),
+    FIELD_HEAT_METER: ("power", "energy"),
     FIELD_GRID_POWER_SOURCE_POWER: ("power",),
     FIELD_GRID_POWER_SOURCE_EXPORT: ("power",),
 }
@@ -585,7 +613,7 @@ def current_limit_none_allowed(entry: ConfigEntry) -> bool:
     """Whether SpotNav can do without a current limit: not while the current is set through that
     number (`CURRENT_CONTROL_NUMBER`), which then is the actuator.
     """
-    return entry.data.get(CONF_CURRENT_CONTROL) != CURRENT_CONTROL_NUMBER
+    return entry.data.get(CONF_CURRENT_CONTROL) not in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER)
 
 
 def _voltage_text(entry: ConfigEntry) -> str:
@@ -629,11 +657,16 @@ def phase_switching_offered(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return solar_capability(site.data.get(CONF_MEASUREMENT_MODE), site.data.get(CONF_GRID_POWER_SOURCE)).capable
 
 
-def current_charger_values(entry: ConfigEntry) -> dict[str, Any]:
+def current_charger_values(entry: ConfigEntry, hass: HomeAssistant | None = None) -> dict[str, Any]:
     """The writable charger fields' stored values, `""` for "not configured" (as `entry.data`), except
     `current_limit` and `energy_register_entity`, which are `CURRENT_LIMIT_NONE` once the person chose "None",
-    and `phase_switching`, a boolean.
+    and `phase_switching`, a boolean. With `hass`, `charger_priority` is derived from the site's priority list once
+    one is stored (`priority_store.charger_priority_value`).
     """
+    priority = entry.data.get(CONF_CHARGER_PRIORITY) or DEFAULT_CHARGER_PRIORITY
+    site = None if hass is None else site_for_charger(hass, entry.entry_id)
+    if hass is not None and site is not None:
+        priority = charger_priority_value(hass, site, entry.entry_id)
     return {
         FIELD_CHARGE_CONTROL: entry.data.get(CONF_CHARGE_CONTROL) or "",
         FIELD_CURRENT_LIMIT: (
@@ -649,7 +682,7 @@ def current_charger_values(entry: ConfigEntry) -> dict[str, Any]:
         FIELD_POWER_ENTITY: entry.data.get(CONF_POWER_ENTITY) or "",
         FIELD_VOLTAGE_BETWEEN_PHASES: _voltage_text(entry),
         FIELD_CHARGER_PHASES: str(charger_phases_from_entry(entry.data) or 3),
-        FIELD_CHARGER_PRIORITY: entry.data.get(CONF_CHARGER_PRIORITY) or DEFAULT_CHARGER_PRIORITY,
+        FIELD_CHARGER_PRIORITY: priority,
         FIELD_PHASE_SWITCHING: entry.data.get(CONF_PHASE_SWITCHING) is True,
     }
 
@@ -727,6 +760,9 @@ def charger_field_errors(
             errors.append(FieldError(FIELD_CHARGER_PHASES, ERR_NOT_WRITABLE))
         elif isinstance(changes[FIELD_CHARGER_PHASES], bool) or str(changes[FIELD_CHARGER_PHASES]) not in CHARGER_PHASES_CHOICES:
             errors.append(FieldError(FIELD_CHARGER_PHASES, ERR_INVALID_VALUE))
+        elif str(changes[FIELD_CHARGER_PHASES]) == "1" and dc_charger(hass, entry.entry_id):
+            # A DC charger is driven only on three phases (`execution/chargers/sigenergy.py`).
+            errors.append(FieldError(FIELD_CHARGER_PHASES, ERR_INVALID_VALUE))
 
     if FIELD_CHARGER_PRIORITY in changes:
         if site_for_charger(hass, entry.entry_id) is None:
@@ -754,7 +790,7 @@ def charger_field_errors(
     if (FIELD_CHARGE_CONTROL in changes or FIELD_CURRENT_LIMIT in changes) and not (
         FIELD_CHARGE_CONTROL in failed_fields or FIELD_CURRENT_LIMIT in failed_fields
     ):
-        current = current_charger_values(entry)
+        current = current_charger_values(entry, hass)
         charge_control = resolved.get(FIELD_CHARGE_CONTROL, current[FIELD_CHARGE_CONTROL])
         current_limit = resolved.get(FIELD_CURRENT_LIMIT, current[FIELD_CURRENT_LIMIT])
         current_limit = None if current_limit in ("", CURRENT_LIMIT_NONE) else current_limit
@@ -772,7 +808,7 @@ def charger_field_descriptors(hass: HomeAssistant, entry: ConfigEntry) -> list[d
     """`get_entity_config`'s `fields` entries for one charger, all scoped `"charger"`: `charge_control`,
     `current_limit`, `energy_register_entity`, `vehicle_soc`, and `phase_switching` only where it is offered.
     """
-    values = current_charger_values(entry)
+    values = current_charger_values(entry, hass)
     effective = _charger_effective(hass, entry, values)
     return [
         _entity_field_descriptor(
@@ -919,7 +955,7 @@ def _measured_source_text(hass: HomeAssistant, charger_entry_id: str) -> str | N
     source = source_from_dict(wiring.get(CONF_MEASURED_CURRENT_SOURCE))
     if source is None:
         return None
-    if source.kind == "attributes":
+    if source.kind in ("attributes", "power"):
         return source.entity_id
     return ", ".join((source.entity_ids or {})[phase] for phase in PHASES if phase in (source.entity_ids or {}))
 
@@ -1050,14 +1086,15 @@ def current_site_values(entry: ConfigEntry) -> dict[str, Any]:
         FIELD_GRID_POWER_SOURCE_POWER: "" if grid_total is None else grid_total.power,
         FIELD_GRID_POWER_SOURCE_EXPORT: "" if grid_total is None else (grid_total.power_export or ""),
         FIELD_MAIN_FUSE_A: entry.data.get(CONF_MAIN_FUSE_A),
-        # Absent is zero, as the calculation reads it.
-        FIELD_SAFETY_MARGIN_A: entry.data.get(CONF_SAFETY_MARGIN_A, 0.0),
+        # Absent is the form's default, as the calculation reads it.
+        FIELD_SAFETY_MARGIN_A: stored_safety_margin_a(entry.data),
         FIELD_IMPORT_TARGET_KW: stored_import_target_kw(entry.data),
         FIELD_MEASUREMENT_MODE: entry.data.get(CONF_MEASUREMENT_MODE, MEASUREMENT_MODE_DIRECT),
         FIELD_VOLTAGE_BETWEEN_PHASES: _voltage_text(entry),
         FIELD_MAX_AGE_S: entry.data.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S),
         FIELD_BATTERY_AGGREGATE_POWER: entry.data.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY) or "",
         FIELD_BATTERY_DISCHARGE_POWER: entry.data.get(CONF_BATTERY_DISCHARGE_POWER_ENTITY) or "",
+        FIELD_HEAT_METER: entry.data.get(CONF_HEAT_METER_ENTITY) or "",
     }
     for field, key in FLAG_FIELDS.items():
         values[field] = bool(entry.data.get(key, False))
@@ -1068,14 +1105,6 @@ def current_site_values(entry: ConfigEntry) -> dict[str, Any]:
         for sub in DERIVED_SUBFIELDS:
             values[derived_field(phase, sub)] = subvalues.get(sub) or ""
     return values
-
-
-def stored_import_target_kw(data: Any) -> float | None:
-    """The site's import target as stored (kW), or `None` for none or one that cannot be read."""
-    value = data.get(CONF_IMPORT_TARGET_KW) if hasattr(data, "get") else None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-        return None
-    return float(value)
 
 
 def import_target_error(changes: dict[str, Any]) -> FieldError | None:
@@ -1170,7 +1199,7 @@ def site_field_errors(
     if (voltage_error := _voltage_error(changes)) is not None:
         errors.append(voltage_error)
 
-    for field in (FIELD_BATTERY_AGGREGATE_POWER, FIELD_BATTERY_DISCHARGE_POWER, *GRID_POWER_SOURCE_FIELDS):
+    for field in (FIELD_BATTERY_AGGREGATE_POWER, FIELD_BATTERY_DISCHARGE_POWER, FIELD_HEAT_METER, *GRID_POWER_SOURCE_FIELDS):
         if field in changes:
             value = changes[field]
             if value:
@@ -1192,7 +1221,9 @@ def site_field_errors(
             continue
         value = changes[field]
         if not value:
-            if field in _OPTIONAL_PHASE_FIELDS:
+            if field in _OPTIONAL_PHASE_FIELDS or field in _OTHER_PHASE_FIELDS:
+                # L2's and L3's meters may be cleared for a single-phase supply; whether the set that results is
+                # whole is checked below.
                 continue
             errors.append(FieldError(field, ERR_REQUIRED))
             continue
@@ -1214,25 +1245,37 @@ def site_field_errors(
     if FIELD_APPLY_DETECTION in changes:
         # The detected candidate supplies the whole set; nothing else is required of this write.
         return errors
-    required_fields = direct_fields() if mode == MEASUREMENT_MODE_DIRECT else required_derived_fields()
+    def resulting(name: str) -> Any:
+        return changes.get(name, current[name])
+
+    # L1 alone (a single-phase supply) or all three phases: once L2 or L3 is given its meter, every phase needs one.
+    measured = _measured_phases(mode, resulting)
+    if mode == MEASUREMENT_MODE_DIRECT and stored_site_current_source(entry) is not None and site_phase_count(entry.data) == 3:
+        # Entities named in place of a stored source that measures three phases replace it on all three: a site is
+        # never made single-phase by naming L1 alone.
+        measured = PHASES
+    required_fields = tuple(
+        field
+        for field in (direct_fields() if mode == MEASUREMENT_MODE_DIRECT else required_derived_fields())
+        if any(field.startswith(f"{prefix}_{phase}") for phase in measured for prefix in ("direct", "derived"))
+    )
     if (
         mode == MEASUREMENT_MODE_DIRECT
         and stored_site_current_source(entry) is not None
         and not any(field in changes for field in direct_fields())
     ):
-        # The stored current source measures every phase; naming one entity replaces it, and then all
-        # three are needed.
+        # The stored current source measures the site's phases; naming one entity replaces it, and then L1, or all
+        # three, are needed.
         required_fields = ()
     for field in required_fields:
         if field in failed_fields:
             continue
-        resulting = changes.get(field, current[field])
-        if not resulting and not _voltage_stands_in(field, lambda name: changes.get(name, current[name])):
+        if not resulting(field) and not _voltage_stands_in(field, resulting):
             errors.append(FieldError(field, ERR_REQUIRED))
     if mode != MEASUREMENT_MODE_DIRECT:
-        # An export half on some phases only is no pair: all three or none (a half-filled set reads the
-        # others as import and silently drops the sign of the meter).
-        export_fields = [derived_field(phase, "power_export") for phase in PHASES]
+        # An export half on some phases only is no pair: on every phase the site measures or none (a half-filled
+        # set reads the others as import and silently drops the sign of the meter).
+        export_fields = [derived_field(phase, "power_export") for phase in measured]
         filled = [bool(changes.get(field, current[field])) for field in export_fields]
         if any(filled) and not all(filled):
             errors.extend(
@@ -1284,6 +1327,13 @@ def _flag_descriptor(field: str, values: dict[str, Any]) -> dict[str, Any]:
         "writable": True,
         "value": bool(values[field]),
     }
+
+
+def heat_meter_setting_offered(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Whether the heat pump meter is offered as a setting: the site's house forecast found none, or more than one,
+    by itself at its last refresh (`site/heat_meter.needs_setting`); offered while the site is not running."""
+    controller = site_controller_for(hass, entry.entry_id)
+    return controller is None or needs_setting(controller.house_forecast.heat.detected)
 
 
 def site_field_descriptors(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
@@ -1340,7 +1390,10 @@ def site_field_descriptors(hass: HomeAssistant, entry: ConfigEntry) -> list[dict
                 hass,
                 field=field,
                 scope="site",
-                required=field not in _OPTIONAL_PHASE_FIELDS and not _voltage_stands_in(field, values.__getitem__),
+                # L2's and L3's meters may stay empty for a single-phase supply (`_measured_phases`).
+                required=field not in _OPTIONAL_PHASE_FIELDS
+                and field not in _OTHER_PHASE_FIELDS
+                and not _voltage_stands_in(field, values.__getitem__),
                 writable=True,
                 current_entity_id=values[field] or None,
             )
@@ -1374,6 +1427,17 @@ def site_field_descriptors(hass: HomeAssistant, entry: ConfigEntry) -> list[dict
             )
         )
     descriptors.append(_flag_descriptor(FIELD_BATTERY_POWER_INVERTED, values))
+    if values[FIELD_HEAT_METER] or heat_meter_setting_offered(hass, entry):
+        descriptors.append(
+            _entity_field_descriptor(
+                hass,
+                field=FIELD_HEAT_METER,
+                scope="site",
+                required=False,
+                writable=True,
+                current_entity_id=values[FIELD_HEAT_METER] or None,
+            )
+        )
     descriptors.append(
         {
             "field": FIELD_MAX_AGE_S,
@@ -1389,15 +1453,6 @@ def site_field_descriptors(hass: HomeAssistant, entry: ConfigEntry) -> list[dict
 
 
 # ---- Detection, warnings and measurement state for the card ------------------------------------
-
-
-def _site_excluded_devices(hass: HomeAssistant, entry: ConfigEntry) -> set[str]:
-    return excluded_charger_devices(hass, list(entry.data.get(CONF_CHARGER_ENTRY_IDS) or []))
-
-
-def site_detection(hass: HomeAssistant, entry: ConfigEntry) -> Detection:
-    """Meter and battery candidates for this site, charger devices excluded."""
-    return detect_site_from_hass(hass, excluded_device_ids=_site_excluded_devices(hass, entry))
 
 
 def resolve_detection_candidate(

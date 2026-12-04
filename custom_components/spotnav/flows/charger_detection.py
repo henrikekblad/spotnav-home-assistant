@@ -21,18 +21,22 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from ..const import CURRENT_CONTROL_EASEE, CURRENT_CONTROL_NUMBER
+from ..const import CURRENT_CONTROL_EASEE, CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER
 from ..execution.chargers.easee import EASEE_LIMIT_SENSOR_KEY
 from ..execution.chargers.registry import external_balancer
 from ..execution.chargers.zaptec import single_charger_installation
 from ..execution.charger_entities import (
+    control_scope,
     EntityMatcher,
+    is_current_sensor,
     option_for,
     own_mode_conflicts,
     OwnModeConflict,
+    unit_is_amps,
 )
 from ..execution.other_controllers import other_controllers, OtherController
 from ..execution.charger_profiles import (
+    entity_matches_keys,
     PlatformProfile,
     PATH_BUTTONS,
     PATH_BUTTONS_TOGGLE,
@@ -44,6 +48,7 @@ from ..execution.charger_profiles import (
     PATH_SWITCH,
     PATH_SWITCH_ASSUMED,
     PATH_SWITCH_BUDGET,
+    device_profile,
     profile_for,
     PROFILES,
     register_owner,
@@ -54,7 +59,7 @@ from ..execution.charger_profiles import (
 
 _LOGGER = logging.getLogger(__name__)
 
-_AMPERE_UNITS: Final = ("a", "amp", "amps", "ampere", "amperes", "ma")
+_POWER_UNITS: Final = ("kw", "w")
 _PHASE_LIMIT: Final = 3
 
 
@@ -123,26 +128,42 @@ def identifier_domains(device: dr.DeviceEntry) -> list[str]:
 
 
 def _device_platform(hass: HomeAssistant, device: dr.DeviceEntry, entries: list[er.RegistryEntry]) -> str | None:
-    """The integration the device is a charger of: the first of its identifiers' domains that has
-    a profile, else the first entity platform that has one.
+    """The profile the device is a charger of (its `profile_key`): of the first of its identifiers' domains that has
+    a profile, else of the first entity platform that has one, and of that platform's kind of charger the device is
+    (`device_profile`: Sigenergy's AC charger beside its DC one).
     """
     for domain in identifier_domains(device):
         if domain in PROFILES:
-            return domain
+            return _profile_key(domain, entries)
     for entry in entries:
         if entry.platform in PROFILES:
-            return entry.platform
+            return _profile_key(entry.platform, entries)
     return None
 
 
-def _unit_is_amps(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
-    """Whether a number or sensor measures amperes (A or mA). An entity with no state yet (disabled,
-    not loaded) is taken from its registry unit, and with neither is not assumed to.
-    """
+def _profile_key(platform: str, entries: list[er.RegistryEntry]) -> str:
+    profile = device_profile(platform, entries)
+    return platform if profile is None else profile.profile_key
+
+
+def _unit_is_power(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
+    """Whether a number takes a power (kW or W), by its state's unit or, before it has one, its registry unit."""
     state = hass.states.get(entry.entity_id)
     unit = state.attributes.get("unit_of_measurement") if state is not None else None
     unit = unit or entry.unit_of_measurement
-    return bool(unit) and str(unit).strip().lower() in _AMPERE_UNITS
+    return bool(unit) and str(unit).strip().lower() in _POWER_UNITS
+
+
+def is_charger_device(profile: PlatformProfile, entries: list[er.RegistryEntry]) -> bool:
+    """Whether a device of the profile's platform is a charger: any device, unless the profile names the keys only a
+    charger's device carries (`PlatformProfile.device_keys`: Sigenergy's plant and inverters share its platform)."""
+    if not profile.device_keys:
+        return True
+    return any(
+        entry.platform == profile.platform
+        and entity_matches_keys(translation_key=entry.translation_key, unique_id=entry.unique_id, keys=profile.device_keys)
+        for entry in entries
+    )
 
 
 def _detect_start_stop(
@@ -153,7 +174,7 @@ def _detect_start_stop(
         found.notes.append("no_start_stop")
         return
     if rule.kind in (PATH_SWITCH, PATH_SWITCH_BUDGET, PATH_SWITCH_ASSUMED):
-        entry = matcher.first("switch", rule.keys)
+        entry = matcher.first_connector("switch", rule.keys)
         if entry is None:
             found.notes.append("no_charge_switch")
             return
@@ -163,7 +184,7 @@ def _detect_start_stop(
             found.disabled_useful.append(entry.entity_id)
         return
     if rule.kind in (PATH_SELECT, PATH_SELECT_RESTORE, PATH_SELECT_APPROVE):
-        entry = matcher.first("select", rule.keys)
+        entry = matcher.first_connector("select", rule.keys)
         if entry is None:
             found.notes.append("no_charge_select")
             return
@@ -184,8 +205,8 @@ def _detect_start_stop(
         }
         return
     if rule.kind in (PATH_BUTTONS, PATH_BUTTONS_TOGGLE):
-        start_entry = matcher.first("button", rule.start_keys)
-        stop_entry = matcher.first("button", rule.stop_keys)
+        start_entry = matcher.first_connector("button", rule.start_keys)
+        stop_entry = matcher.first_connector("button", rule.stop_keys)
         if start_entry is None or stop_entry is None:
             found.notes.append("no_button_pair")
             return
@@ -199,8 +220,8 @@ def _detect_start_stop(
     if rule.kind == PATH_NUMBER_PAUSE:
         # A pause is 0 A written to the current number, so the number is part of the path; the start
         # button (pressed only while the charger waits for authorization) is the charge control.
-        number = matcher.first("number", rule.keys)
-        start_entry = matcher.first("button", rule.start_keys)
+        number = matcher.first_connector("number", rule.keys)
+        start_entry = matcher.first_connector("button", rule.start_keys)
         if number is None or start_entry is None:
             found.notes.append("no_number_pause_pair")
             return
@@ -213,7 +234,7 @@ def _detect_start_stop(
         return
     if rule.kind == PATH_EASEE:
         # No entity starts an Easee; the status sensor identifies the charger and is watched.
-        status = matcher.first("sensor", matcher.profile.status_keys)
+        status = matcher.first_connector("sensor", matcher.profile.status_keys)
         found.charge_control = status.entity_id if status is not None else None
         found.control_path = {"kind": PATH_EASEE, "device_id": found.device_id}
         if status is None:
@@ -225,6 +246,26 @@ def _detect_current(
     hass: HomeAssistant, found: DetectedCharger, matcher: EntityMatcher, device: dr.DeviceEntry
 ) -> None:
     profile = matcher.profile
+    if profile.power_keys:
+        # A power, not a current (a DC charger): the number in kW is the control, written as the power of three
+        # phases (`execution/chargers/sigenergy.py`).
+        power = matcher.first("number", profile.power_keys)
+        if power is None:
+            found.notes.append("no_current_number")
+            return
+        if not _unit_is_power(hass, power):
+            found.notes.append("current_unit_not_power")
+            return
+        found.current_limit = power.entity_id
+        found.current_control = CURRENT_CONTROL_POWER
+        if power.disabled_by is not None:
+            found.disabled_useful.append(power.entity_id)
+        # Its rating bounds every write and its output power is its draw: offered to be enabled when disabled.
+        for keys in (profile.rated_power_keys, profile.output_power_keys):
+            sensor = matcher.first("sensor", keys) if keys else None
+            if sensor is not None and sensor.disabled_by is not None:
+                found.disabled_useful.append(sensor.entity_id)
+        return
     if profile.easee_current:
         if found.control_path is not None:
             found.current_control = CURRENT_CONTROL_EASEE
@@ -250,7 +291,7 @@ def _detect_current(
     if entry is None:
         found.notes.append("no_current_number")
         return
-    if not _unit_is_amps(hass, entry):
+    if not unit_is_amps(hass, entry):
         found.notes.append("current_unit_not_amps")
         return
     balancer = external_balancer(hass) if profile.policy.installation_wide else None
@@ -399,27 +440,13 @@ def _detect_measured_current(hass: HomeAssistant, found: DetectedCharger, matche
         for entry in matcher.find("sensor", (key,))[:1]
     ]
     # Measurements of another quantity that happen to share a key are refused by unit.
-    usable = [entry for entry in entries if _is_current_sensor(hass, entry)]
+    usable = [entry for entry in entries if is_current_sensor(hass, entry)]
     for entry in usable[:_PHASE_LIMIT]:
         found.current_entities.append(entry.entity_id)
         if entry.disabled_by is not None:
             found.disabled_useful.append(entry.entity_id)
     if not usable:
         found.notes.append("no_measured_current")
-
-
-def _is_current_sensor(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
-    """A current sensor by unit, or by device class when it has not loaded (disabled by default), or,
-    for the few integrations that state neither (alfen_modbus, legacy go-e), by its key alone.
-    """
-    if _unit_is_amps(hass, entry):
-        return True
-    device_class = entry.device_class or entry.original_device_class
-    if device_class == "current":
-        return True
-    state = hass.states.get(entry.entity_id)
-    stated = state.attributes.get("unit_of_measurement") if state is not None else None
-    return not (stated or entry.unit_of_measurement or device_class)
 
 
 def lifetime_energy_register(hass: HomeAssistant, device_id: str | None) -> str | None:
@@ -473,6 +500,10 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
     if profile is None:
         found.notes.append("platform_not_known")
         return found
+    if not is_charger_device(profile, all_entries):
+        # Another device of a platform that also has chargers (a Sigenergy inverter or battery).
+        found.notes.append("not_a_charger_device")
+        return found
     found.role = profile.role
     if profile.role == ROLE_EXTERNAL_CONTROLLER:
         found.external_controller = True
@@ -483,6 +514,8 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
     entries = [entry for entry in all_entries if entry.platform == profile.platform]
     matcher = EntityMatcher(hass, entries, profile)
     _detect_start_stop(hass, found, matcher, device)
+    # The rest is the control's own connector's on a charge point with several (`EntityMatcher.scope`).
+    matcher.scope = control_scope(hass, found.charge_control, profile)
     if profile.start_stop_since and not found.found_control:
         # An older Home Assistant whose integration has no start/stop entity yet: read only, as before it had.
         return DetectedCharger(

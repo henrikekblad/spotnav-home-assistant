@@ -32,6 +32,8 @@ const BLOCK = {
 };
 
 const OFF = { policy: "off", explicit_value: null, effective_value: null };
+/** What a block from a backend before the supplier's two figures reads as. */
+const NO_SUPPLIER = { supplier_markup: null, sell_adjustment: null, sells: null, sell_fixed: null, fee_bands: null };
 /** Nothing stored: what a fresh electricity price carries. */
 const NOTHING = {
   ...BLOCK,
@@ -64,13 +66,13 @@ describe("the grid_tariff block", () => {
       expect(plain.ok, fixture).toBe(true);
       expect(plain.ok && plain.value.grid_tariff, fixture).toBeNull();
       // A block without `demand` (a backend before the demand charge) reads with none.
-      expect(withBlock.ok && withBlock.value.grid_tariff, fixture).toEqual({ ...BLOCK, demand: null });
+      expect(withBlock.ok && withBlock.value.grid_tariff, fixture).toEqual({ ...BLOCK, demand: null, ...NO_SUPPLIER });
       expect(withBlock.ok && { ...withBlock.value, grid_tariff: null }, fixture).toEqual(plain.ok && plain.value);
     }
-    expect(decodeGridTariff(NOTHING)).toEqual({ ...NOTHING, demand: null });
+    expect(decodeGridTariff(NOTHING)).toEqual({ ...NOTHING, demand: null, ...NO_SUPPLIER });
     const night = { ...BLOCK, high_load_window: { days: "mon_sat", from_month: 1, to_month: 12, from_hour: 22, to_hour: 6 } };
-    expect(decodeGridTariff(night)).toEqual({ ...night, demand: null });
-    expect(decodeGridTariff(INCLUDED)).toEqual({ ...INCLUDED, demand: null });
+    expect(decodeGridTariff(night)).toEqual({ ...night, demand: null, ...NO_SUPPLIER });
+    expect(decodeGridTariff(INCLUDED)).toEqual({ ...INCLUDED, demand: null, ...NO_SUPPLIER });
     expect(decodeGridTariff({ ...BLOCK, transfer_high: { ...BLOCK.transfer_high, unit: null } }).transfer_high.unit).toBeNull();
   });
 
@@ -466,5 +468,173 @@ describe("writing the tariff", () => {
     hass.rejectNext(apiFailure("invalid_fiscal"));
     await settle();
     expect(openDialog(element).textContent).toContain(translate("en", "settings.error.invalid"));
+  });
+});
+
+describe("the supplier's markup and what a sold kWh earns", () => {
+  const MARKUP = { policy: "manual", explicit_value: 4.5, effective_value: 4.5, unit: "öre/kWh" };
+  const SELL = { policy: "manual", explicit_value: -2, effective_value: -2, unit: "öre/kWh" };
+  const SUPPLIER = { ...NOTHING, supplier_markup: MARKUP, sell_adjustment: { ...OFF, unit: "öre/kWh" } };
+
+  it("are read together, and a block with only one of them is dropped", () => {
+    expect(decodeGridTariff(SUPPLIER)).toEqual({ ...SUPPLIER, demand: null, sells: null, sell_fixed: null, fee_bands: null });
+    for (const broken of [
+      { ...NOTHING, supplier_markup: MARKUP },
+      { ...NOTHING, sell_adjustment: SELL },
+      { ...SUPPLIER, sell_adjustment: { ...SELL, effective_value: null } },
+    ]) {
+      const decoded = decodeDashboard({ ...read("dashboard", "cheapest_no_site.json"), grid_tariff: broken });
+      expect(decoded.ok && decoded.value.grid_tariff, JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it("show below the fees in Swedish, never locked, and not at all from a backend before them", async () => {
+    const { element } = await open(dashboard({ ...INCLUDED, supplier_markup: MARKUP, sell_adjustment: SELL }), {
+      language: "sv",
+    });
+    const keys = rowKeys(element);
+    expect(keys.indexOf("supplier_markup")).toBeGreaterThan(keys.indexOf("transfer_high"));
+    expect(keys.indexOf("sell_adjustment")).toBe(keys.indexOf("supplier_markup") + 1);
+    const row = (key: string) => priceSection(element).querySelector(`[data-row='${key}']`)!;
+    expect(row("supplier_markup").textContent).toBe("Påslag från elhandlaren4,5 öre/kWh");
+    expect(row("sell_adjustment").textContent).toBe("Påslag för såld el−2 öre/kWh");
+    // The grid fee included in the price locks the grid tariff's rows, not the supplier's.
+    expect(row("supplier_markup").querySelector("button")).not.toBeNull();
+    const before = await open(dashboard(NOTHING));
+    expect(rowKeys(before.element)).not.toContain("supplier_markup");
+  });
+
+  describe("the sale figure's row", () => {
+    const SET_OFF = { policy: "off", explicit_value: 3, effective_value: null, unit: "öre/kWh" };
+    const rows = async (block: Record<string, unknown>) => rowKeys((await open(dashboard(block))).element);
+
+    it("is hidden where nothing is sold and the figure is off and unset, the markup stays", async () => {
+      const keys = await rows({ ...SUPPLIER, sells: false });
+      expect(keys).toContain("supplier_markup");
+      expect(keys).not.toContain("sell_adjustment");
+    });
+
+    it("shows where something is sold", async () => {
+      expect(await rows({ ...SUPPLIER, sells: true })).toContain("sell_adjustment");
+    });
+
+    it("shows from a backend that does not say, as before", async () => {
+      expect(await rows(SUPPLIER)).toContain("sell_adjustment");
+    });
+
+    it("never hides a figure that is on, or one that is set but off", async () => {
+      expect(await rows({ ...SUPPLIER, sells: false, sell_adjustment: SELL })).toContain("sell_adjustment");
+      expect(await rows({ ...SUPPLIER, sells: false, sell_adjustment: SET_OFF })).toContain("sell_adjustment");
+    });
+
+    it("is read strictly: a block with a non-boolean sells is dropped", () => {
+      expect(decodeGridTariff({ ...SUPPLIER, sells: true }).sells).toBe(true);
+      expect(decodeGridTariff({ ...SUPPLIER, sells: false }).sells).toBe(false);
+      const decoded = decodeDashboard({
+        ...read("dashboard", "cheapest_no_site.json"),
+        grid_tariff: { ...SUPPLIER, sells: "yes" },
+      });
+      expect(decoded.ok && decoded.value.grid_tariff).toBeNull();
+    });
+  });
+
+  it("are read-only where the price may not be changed", async () => {
+    const { element } = await open(dashboard({ ...SUPPLIER, writable: false }));
+    expect(priceSection(element).querySelector("[data-row='supplier_markup'] button")).toBeNull();
+    expect(priceSection(element).querySelector("[data-row='supplier_markup']")!.textContent).toContain("4.5");
+  });
+
+  it("set the markup with its line of help, keeping the rest as stored", async () => {
+    const { hass, element } = await open(dashboard(SUPPLIER), { language: "sv" });
+    await tap(element, "supplier_markup");
+    expect(openDialog(element).textContent).toContain("utan moms");
+    typeNumber(element, "-1");
+    await save(element);
+    expect(sent(hass, "spotnav/update_grid_tariff")).toEqual([]);
+    typeNumber(element, "3,25");
+    await save(element);
+    expect(sent(hass, "spotnav/update_grid_tariff").map((m) => m["grid_tariff"])).toEqual([
+      {
+        transfer_percent: { enabled: false, value: null },
+        transfer_high: { enabled: false, value: null },
+        high_load_window: null,
+        supplier_markup: { enabled: true, value: 3.25 },
+        sell_adjustment: { enabled: false, value: null },
+      },
+    ]);
+  });
+
+  it("take a deduction per sold kWh as a negative figure, in the reader's own minus sign", async () => {
+    const { hass, element } = await open(dashboard({ ...SUPPLIER, sell_adjustment: SELL }), { language: "sv" });
+    await tap(element, "sell_adjustment");
+    const dialog = openDialog(element);
+    expect(dialog.textContent).toContain("som det betalas ut, utan moms");
+    // The stored −2 fills the field as Swedish writes it; a change to −2,5 is read back as -2.5.
+    expect(dialog.querySelector<HTMLInputElement>("[data-value-field='number']")!.value).toBe("−2");
+    typeNumber(element, "−2,5");
+    await save(element);
+    expect(sent(hass, "spotnav/update_grid_tariff").map((m) => (m["grid_tariff"] as Record<string, unknown>)["sell_adjustment"])).toEqual([
+      { enabled: true, value: -2.5 },
+    ]);
+  });
+
+  it("turn off keeping the figure, so switching on again is one step", async () => {
+    const { hass, element } = await open(dashboard(SUPPLIER));
+    await tap(element, "supplier_markup");
+    const none = openDialog(element).querySelector<HTMLInputElement>("[data-value-none]")!;
+    none.checked = true;
+    none.dispatchEvent(new Event("change"));
+    await save(element);
+    expect(sent(hass, "spotnav/update_grid_tariff").map((m) => (m["grid_tariff"] as Record<string, unknown>)["supplier_markup"])).toEqual([
+      { enabled: false, value: 4.5 },
+    ]);
+  });
+});
+
+describe("the fixed sell price and the grid fee's time bands", () => {
+  const FIXED = { policy: "manual", explicit_value: 7.86, effective_value: 7.86, unit: "öre/kWh" };
+  const BAND = { name: "HT", days: "all", from_month: 10, to_month: 3, start: "17:00", end: "20:45", fee: 14 };
+  const NIGHT = { name: "", days: "weekends", from_month: 1, to_month: 12, start: "22:00", end: "06:00", fee: 2 };
+  const SUPPLIER = {
+    ...NOTHING,
+    supplier_markup: { ...OFF, unit: "öre/kWh" },
+    sell_adjustment: { ...OFF, unit: "öre/kWh" },
+    sells: true,
+  };
+  const WITH = { ...SUPPLIER, sell_fixed: FIXED, fee_bands: [BAND, NIGHT] };
+
+  it("are read together, and a block with only one of them or a malformed band is dropped", () => {
+    expect(decodeGridTariff(WITH)).toEqual({ ...WITH, demand: null });
+    expect(decodeGridTariff({ ...WITH, fee_bands: null }).fee_bands).toBeNull();
+    for (const broken of [
+      { ...SUPPLIER, sell_fixed: FIXED },
+      { ...SUPPLIER, fee_bands: [BAND] },
+      { ...WITH, fee_bands: [{ ...BAND, days: "fridays" }] },
+      { ...WITH, fee_bands: [{ ...BAND, start: "7:00" }] },
+      { ...WITH, fee_bands: [{ ...BAND, extra: 1 }] },
+    ]) {
+      const decoded = decodeDashboard({ ...read("dashboard", "cheapest_no_site.json"), grid_tariff: broken });
+      expect(decoded.ok && decoded.value.grid_tariff, JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it("shows the bands read-only after the grid fee and the fixed price among the supplier's figures", async () => {
+    const { element } = await open(dashboard(WITH));
+    const keys = rowKeys(element);
+    expect(keys).toContain("fee_band_0");
+    expect(keys.indexOf("fee_band_1")).toBe(keys.indexOf("fee_band_0") + 1);
+    expect(keys.indexOf("sell_fixed")).toBeGreaterThan(keys.indexOf("fee_band_1"));
+    const row = (key: string) => priceSection(element).querySelector(`[data-row='${key}']`)!;
+    expect(row("fee_band_0").textContent).toBe("Grid fee band HTEvery day 17:00–20:45, Oct–Mar: 14 öre/kWh");
+    expect(row("fee_band_1").textContent).toBe("Grid fee bandWeekends 22:00–06:00, all year: 2 öre/kWh");
+    expect(row("fee_band_0").querySelector("button")).toBeNull();
+    expect(row("sell_fixed").textContent).toBe("Fixed price for sold power7.86 öre/kWh");
+  });
+
+  it("are never shown where the price includes the grid fee, and the fixed price hides where nothing is sold", async () => {
+    const included = await open(dashboard({ ...WITH, ...INCLUDED, sell_fixed: { ...OFF, unit: "öre/kWh" }, sells: false }));
+    const keys = rowKeys(included.element);
+    expect(keys).not.toContain("fee_band_0");
+    expect(keys).not.toContain("sell_fixed");
   });
 });

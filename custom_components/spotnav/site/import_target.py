@@ -6,7 +6,9 @@ site's chargers may still draw, and the site controller (`SiteCapacityController
 smaller of that and what the fuse allows.
 
 * **The level.** The import target as set, lifted to the month's free level where a demand-charge part counts the
-  running hour (`effective_target`): an hour may reach a peak the month has already paid for.
+  running hour (`effective_target`): an hour may reach a peak the month has already paid for. In the hours of the
+  price's power level (`planning/auto_settings.py:PowerLevel`) never above that level, which nothing lifts: a hard cap
+  the customer chose. Without a target the power level alone is held, in its own hours only.
 * **The margin.** The hold keeps the hour under that level less a margin (`held_level_kw`: the larger of
   `TARGET_MARGIN_KW` and `TARGET_MARGIN_SHARE` of it, never below nothing), applied once to the final level, for a
   meter that reads differently from the operator's and the hour's last minutes. What a person is shown is the level
@@ -19,6 +21,11 @@ smaller of that and what the fuse allows.
 * **Import so far** is the tracker's energy over the time it measured, scaled up to the time the hour has run
   (`last_at - start`): a short gap counts at the hour's own mean, never as nothing. Under `battery_first` a home
   battery's discharge counts as import too (`extra_wh`, scaled the same way over its own measured time).
+* **A quarter-hour tariff** (`hour_budget(quarter=True)`: a demand-charge part or the power level that counts the
+  running hour bills quarter hours, `planning/auto_settings.py:DemandComponent.period_min`): the period held is the
+  running quarter hour (the tracker's `RunningHour.quarter_*`) instead of the hour, its budget the level x 15 min, its
+  gap limit `QUARTER_GAP_MAX_S`, and the hour-end lock a quarter of the hour's (`raise_lock_s`). Where the quarter
+  cannot be measured well enough (a gap above its limit: readings too far apart) the hour is held as before.
 * **Not applied** (`hour_budget` gives a reason, no budget) while the hour cannot be known well enough to hold a
   charger for it: no running hour, no live reading now, more than `GAP_MAX_S` without a reading this hour, or the
   house's load now unknown. Nothing is then held for the target; the fuse rules are untouched either way.
@@ -52,15 +59,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 import math
-from typing import Final
+from typing import Any, Final
 
-from ..const import REGULATOR_DWELL_S
-from .demand_tracker import GAP_MAX_S, HOUR_S, RunningHour
+from ..const import CONF_IMPORT_TARGET_KW, REGULATOR_DWELL_S
+from ..core.electric import PHASE_V
+from .demand_tracker import GAP_MAX_S, HOUR_S, QUARTER_GAP_MAX_S, QUARTER_S, RunningHour
 
-#: The nominal phase voltage a charger's amps are turned into power with (as the regulator's steps are).
-HOLD_VOLTAGE_V: Final = 230.0
 #: The least time left of the hour the budget is spread over: the division explodes in the last seconds.
 MIN_REMAINING_S: Final = 60.0
 #: In the hour's last ten minutes the target raises no charger above what it is given (`SiteCapacityController.
@@ -80,11 +86,11 @@ SLOW_TINY_WH: Final = 10.0
 PAUSE_SLOW_CHARGER: Final = "slow_charger"
 
 
-def raise_lock_s(write_interval_s: float) -> float:
-    """How long before the hour's end the target raises a charger it held no further (`RAISE_LOCK_S`): for a charger
-    whose current may be written only every `write_interval_s`, a whole interval and a dwell, so a raise is always
-    followed in the same hour by the lowering that may take it back."""
-    return max(RAISE_LOCK_S, max(0.0, write_interval_s) + REGULATOR_DWELL_S)
+def raise_lock_s(write_interval_s: float, period_s: float = HOUR_S) -> float:
+    """How long before the period's end the target raises a charger it held no further (`RAISE_LOCK_S`, scaled to a
+    `period_s` other than the hour): for a charger whose current may be written only every `write_interval_s`, a whole
+    interval and a dwell, so a raise is always followed in the same period by the lowering that may take it back."""
+    return max(RAISE_LOCK_S * period_s / HOUR_S, max(0.0, write_interval_s) + REGULATOR_DWELL_S)
 #: How much more (kWh) a plan must still need than the held power delivers by its departure to count as at risk, and
 #: how much it must then have to spare to count as safe again.
 RISK_ENTER_KWH: Final = 0.5
@@ -113,6 +119,8 @@ class EffectiveTarget:
     set_kw: float
     free_kw: float | None
     kw: float
+    #: The power level holding in the running hour (kW), `None` where none does: `kw` is never above it.
+    level_kw: float | None = None
 
     @property
     def hold_kw(self) -> float:
@@ -123,6 +131,11 @@ class EffectiveTarget:
     def lifted(self) -> bool:
         """Whether the month's free level lifts the target this hour."""
         return self.kw > self.set_kw
+
+    @property
+    def capped(self) -> bool:
+        """Whether the power level holds the hour below the target (or the month's free level)."""
+        return self.level_kw is not None and self.kw < self.set_kw
 
 
 #: How far below its level (the target as set, or the month's free level) the hold keeps the hour: a meter that reads
@@ -139,7 +152,9 @@ def held_level_kw(level_kw: float) -> float:
     return max(0.0, level_kw - max(TARGET_MARGIN_KW, TARGET_MARGIN_SHARE * level_kw))
 
 
-def effective_target(set_kw: float, free_levels: Iterable[float | None]) -> EffectiveTarget:
+def effective_target(
+    set_kw: float, free_levels: Iterable[float | None], level_kw: float | None = None
+) -> EffectiveTarget:
     """The import target lifted to the month's free level: a demand charge bills the month's peaks, so an hour may
     reach what is already paid for without costing more. The free level is the lowest `free_kw`
     (`planning/demand_charge.component_month`) of the parts that count the running hour (`None` for one that does not):
@@ -147,12 +162,14 @@ def effective_target(set_kw: float, free_levels: Iterable[float | None]) -> Effe
     and with fewer than N days today's own peak or nothing (0). An hour no part counts keeps the target. Only ever
     raises the target, to a level an hour has already reached this month (an incomplete hour never sets a peak). The
     margin is not taken here: `EffectiveTarget.hold_kw` takes it once from the level found. The caller gives the levels from each hour's floor (its import over the whole hour), never more
-    than the meter billed."""
+    than the meter billed. `level_kw` is the power level where it holds in the running hour: the result is never
+    above it, whatever the month has reached."""
     counted = [level for level in free_levels if level is not None]
     free = min(counted) if counted else None
-    if free is None:
-        return EffectiveTarget(set_kw=set_kw, free_kw=None, kw=set_kw)
-    return EffectiveTarget(set_kw=set_kw, free_kw=free, kw=max(set_kw, free))
+    kw = set_kw if free is None else max(set_kw, free)
+    if level_kw is not None:
+        kw = min(kw, level_kw)
+    return EffectiveTarget(set_kw=set_kw, free_kw=free, kw=kw, level_kw=level_kw)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +194,9 @@ class HourBudget:
     house_over: bool
     #: What the hour is held under (kW): the level less its margin (`held_level_kw`).
     hold_kw: float = 0.0
+    #: The period held (s): the hour, or the quarter hour under a quarter-hour tariff (`hour_start`/`hour_end` are then
+    #: the quarter's).
+    period_s: float = HOUR_S
 
 
 def hour_budget(
@@ -188,16 +208,22 @@ def hour_budget(
     ceiling_w: float,
     extra_wh: float = 0.0,
     extra_covered_s: float | None = None,
+    quarter: bool = False,
 ) -> tuple[HourBudget | None, str | None]:
     """The running hour's budget at `now`, or `(None, reason)` while it is not applied (see the module).
 
     `extra_wh` is energy counted as import beside the grid's (a discharging battery under `battery_first`), measured
     over `extra_covered_s` (`None`: no such energy is counted). `target_kw` is the level (the target as set, or the
-    month's free level that lifts it); the hour is held under it less its margin (`held_level_kw`), taken here once."""
+    month's free level that lifts it); the hour is held under it less its margin (`held_level_kw`), taken here once.
+    With `quarter` the running quarter hour is held where it can be measured (see the module)."""
     if running is None or not running.start <= now < running.start + timedelta(hours=1):
         return None, NOT_APPLIED_NO_HOUR
     if running.last_at is None or running.last_grid_w is None:
         return None, NOT_APPLIED_NO_READING
+    if quarter:
+        found = _quarter_budget(target_kw, running, now, house_w, ceiling_w, extra_wh, extra_covered_s)
+        if found is not None:
+            return found
     measured_span_s = max(running.covered_s, (running.last_at - running.start).total_seconds())
     if running.covered_s <= 0 and measured_span_s > 0:
         return None, NOT_APPLIED_NO_READING
@@ -276,17 +302,73 @@ class TargetShare:
     reason: str | None = None
 
 
+def _quarter_budget(
+    target_kw: float,
+    running: RunningHour,
+    now: datetime,
+    house_w: float | None,
+    ceiling_w: float,
+    extra_wh: float,
+    extra_covered_s: float | None,
+) -> tuple[HourBudget | None, str | None] | None:
+    """The running quarter hour's budget, `None` where the quarter cannot be measured well enough (the hour is then
+    held). A battery's discharge (`extra_wh`) is counted at the hour's own rate over the quarter's time so far."""
+    start = running.quarter_of(now)
+    if running.quarter_start == start:
+        quarter_wh, covered_s = running.quarter_wh, running.quarter_covered_s
+    else:
+        # The quarter has just begun and nothing of it is integrated yet.
+        quarter_wh, covered_s = 0.0, 0.0
+    measured_span_s = max(covered_s, (running.last_at - start).total_seconds()) if running.last_at else 0.0
+    if measured_span_s - covered_s > QUARTER_GAP_MAX_S or (covered_s <= 0 and measured_span_s > QUARTER_GAP_MAX_S):
+        return None
+    if house_w is None or not math.isfinite(house_w):
+        return None, NOT_APPLIED_HOUSE_UNKNOWN
+    so_far_wh = 0.0 if measured_span_s <= 0 or covered_s <= 0 else quarter_wh * measured_span_s / covered_s
+    if extra_covered_s is not None and extra_covered_s > 0 and measured_span_s > 0:
+        so_far_wh += extra_wh / extra_covered_s * measured_span_s
+    end = start + timedelta(seconds=QUARTER_S)
+    remaining_s = max(MIN_REMAINING_S, (end - now).total_seconds())
+    hold_kw = held_level_kw(target_kw)
+    target_wh = hold_kw * 1000.0 * QUARTER_S / HOUR_S
+    rate_w = (target_wh - so_far_wh) * HOUR_S / remaining_s
+    allowed_w = min(max(0.0, rate_w - house_w), max(0.0, ceiling_w))
+    house_over = so_far_wh + max(0.0, house_w) * remaining_s / HOUR_S > target_kw * 1000.0 * QUARTER_S / HOUR_S
+    return (
+        HourBudget(
+            target_kw=target_kw,
+            hour_start=start,
+            hour_end=end,
+            so_far_kwh=so_far_wh / 1000.0,
+            hour_kw=0.0 if measured_span_s <= 0 else so_far_wh / measured_span_s * 3.6,
+            remaining_s=remaining_s,
+            house_w=house_w,
+            rate_w=rate_w,
+            allowed_w=allowed_w,
+            house_over=house_over,
+            hold_kw=hold_kw,
+            period_s=QUARTER_S,
+        ),
+        None,
+    )
+
+
 def hour_end_lock_a(
-    member: TargetMember, *, held_cap_a: float | None, held_last_pass: bool, remaining_s: float
+    member: TargetMember,
+    *,
+    held_cap_a: float | None,
+    held_last_pass: bool,
+    remaining_s: float,
+    period_s: float = HOUR_S,
 ) -> float | None:
     """Where the hour's end keeps a charger the target held this hour (`held_cap_a`: the highest it held it to), or
     `None` while it may be raised (see the module). Within `raise_lock_s` of the hour's end: a charger held in the last
     pass is kept at its held cap; a slow one (`write_interval_s` above `RAISE_LOCK_S`) whenever it was held this
     hour, also when the budget freed it just before, and where it is set if that is lower (a raise would hold into
     the next hour), never below its minimum (a current set below it by hand is no reason to pause it)."""
-    if held_cap_a is None or remaining_s >= raise_lock_s(member.write_interval_s):
+    if held_cap_a is None or remaining_s >= raise_lock_s(member.write_interval_s, period_s):
         return None
-    slow = member.write_interval_s > RAISE_LOCK_S
+    slow = member.write_interval_s > RAISE_LOCK_S * period_s / HOUR_S
     if not (slow or held_last_pass):
         return None
     if slow and member.set_a is not None and member.set_a > 0:
@@ -294,7 +376,7 @@ def hour_end_lock_a(
     return held_cap_a
 
 
-def member_w(phases: int, amps: float, voltage_v: float = HOLD_VOLTAGE_V) -> float:
+def member_w(phases: int, amps: float, voltage_v: float = PHASE_V) -> float:
     return max(0.0, amps) * max(1, phases) * voltage_v
 
 
@@ -345,7 +427,7 @@ def _slow_wait(
 def share_budget(
     allowed_w: float,
     members: Sequence[TargetMember],
-    voltage_v: float = HOLD_VOLTAGE_V,
+    voltage_v: float = PHASE_V,
     remaining_s: float | None = None,
 ) -> dict[str, TargetShare]:
     """Share `allowed_w` among `members`, in the order given (the site's `allocation_order`; see the module).
@@ -410,16 +492,73 @@ def departure_shortfall_kwh(
     hour_end: datetime,
     held_kw: float,
     later_kw: float,
+    later_kw_by_hour: Mapping[datetime, float] | None = None,
 ) -> float | None:
     """How much (kWh) a held charge misses its departure by: `need_kwh` less what `held_kw` for the rest of this hour
     and `later_kw` for every hour after it deliver by `departure` (negative: to spare). `None` once the departure has
-    passed or nothing is needed (see the module)."""
+    passed or nothing is needed (see the module).
+
+    `later_kw_by_hour` (by the hour's start, UTC): a later hour it names is reckoned at its own figure (the target
+    less the house's expected load in that hour, `site/load_forecast.py`), every other one at `later_kw`."""
     if departure <= now or need_kwh <= 0:
         return None
     this_hour_s = max(0.0, (min(hour_end, departure) - now).total_seconds())
-    later_s = max(0.0, (departure - max(hour_end, now)).total_seconds())
-    deliverable = max(0.0, held_kw) * this_hour_s / HOUR_S + max(0.0, later_kw) * later_s / HOUR_S
+    if not later_kw_by_hour:
+        later_s = max(0.0, (departure - max(hour_end, now)).total_seconds())
+        deliverable = max(0.0, held_kw) * this_hour_s / HOUR_S + max(0.0, later_kw) * later_s / HOUR_S
+        return need_kwh - deliverable
+    deliverable = max(0.0, held_kw) * this_hour_s / HOUR_S
+    start = hour_end
+    while start < departure:
+        end = start + timedelta(hours=1)
+        seconds = (min(end, departure) - max(start, now)).total_seconds()
+        if seconds > 0:
+            deliverable += max(0.0, later_kw_by_hour.get(start, later_kw)) * seconds / HOUR_S
+        start = end
     return need_kwh - deliverable
+
+
+#: The most whole hours `later_departure` tries past the departure: two days of prices at most are ever held.
+LATER_DEPARTURE_MAX_HOURS: Final = 48
+
+
+def later_departure(
+    *,
+    need_kwh: float,
+    now: datetime,
+    departure: datetime,
+    hour_end: datetime,
+    held_kw: float,
+    later_kw: float,
+    later_kw_by_hour: Mapping[datetime, float] | None,
+    until: datetime | None,
+    tz: tzinfo,
+) -> datetime | None:
+    """The earliest whole hour (local, `tz`) after `departure` by which the held charge delivers `need_kwh` under the
+    same ceiling (`departure_shortfall_kwh` with the same figures, `RISK_LEAVE_KWH` to spare: a departure that is not
+    at risk once moved there), no later than `until` (the end of the prices held); `None` where none does, or no
+    prices are held. The first hour that fits ends the search: at most `LATER_DEPARTURE_MAX_HOURS` shortfalls of a few
+    dozen hours each, plain arithmetic, no planner."""
+    if until is None or need_kwh <= 0:
+        return None
+    start = departure.astimezone(tz).replace(minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    candidate = start + timedelta(hours=1)
+    for _ in range(LATER_DEPARTURE_MAX_HOURS):
+        if candidate > until:
+            return None
+        shortfall = departure_shortfall_kwh(
+            need_kwh=need_kwh,
+            now=now,
+            departure=candidate,
+            hour_end=hour_end,
+            held_kw=held_kw,
+            later_kw=later_kw,
+            later_kw_by_hour=later_kw_by_hour,
+        )
+        if shortfall is not None and shortfall <= RISK_LEAVE_KWH:
+            return candidate
+        candidate += timedelta(hours=1)
+    return None
 
 
 def departure_at_risk(shortfall_kwh: float | None, *, at_risk: bool) -> bool:
@@ -467,7 +606,7 @@ def lowering_floor_a(
     for phase in phases:
         measured = measured_a.get(phase)
         power = signed_power_w.get(phase)
-        voltage = voltage_v.get(phase) or HOLD_VOLTAGE_V
+        voltage = voltage_v.get(phase) or PHASE_V
         if measured is None or power is None or not math.isfinite(power) or voltage <= 0:
             return None
         drop = max(0.0, power / voltage)
@@ -483,7 +622,15 @@ def lowering_floor_a(
     if battery_discharge_w > 0 and math.isfinite(battery_discharge_w) and fuse_margin_a is not None:
         margins = [fuse_margin_a.get(phase) for phase in phases]
         if all(margin is not None and math.isfinite(margin) for margin in margins):
-            volts = sum(voltage_v.get(phase) or HOLD_VOLTAGE_V for phase in phases)
+            volts = sum(voltage_v.get(phase) or PHASE_V for phase in phases)
             covered_a = battery_discharge_w / volts if volts > 0 else 0.0
             covered_a = min(covered_a, min(max(0.0, margin) for margin in margins))  # type: ignore[type-var]
     return max(floors) - covered_a
+
+
+def stored_import_target_kw(data: Any) -> float | None:
+    """The site's import target as stored (kW), or `None` for none or one that cannot be read."""
+    value = data.get(CONF_IMPORT_TARGET_KW) if hasattr(data, "get") else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        return None
+    return float(value)

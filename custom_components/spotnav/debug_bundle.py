@@ -71,6 +71,11 @@ the session before each event (`pre`) on every record, its counts (`events`, `qu
 `last_failure`) and its tally per event kind (`coverage`, whose comparison counts stay zero); no disagreements or
 drift any more.
 
+Since 3.0 the bundle carries `beta` (additive, no new version): the beta tester mode's state (`beta.bundle_block`:
+whether it is on, its period, whether an e-mail address was given, never the address) and `hardware_test`: the
+installation's last finished hardware test (`hardware_test.py`: `result` `passed` or `failed`, the steps, each
+engine's own report), `null` before the first.
+
 Since 2.5 a site section also carries `detection` (additive, no new version): the grid-meter candidates the site editor
 would offer now, as the editor reads them from the in-memory registries (id, integration, mode, the entities with their
 `disabled` state, `signed_current`, `power_inverted`, `estimated`, `nominal_voltage`, the warnings and the total grid power),
@@ -78,7 +83,40 @@ and `matches_config`, the id of the one that equals what the site stores, if any
 
 Since 2.3 a site's `diagnostics` also carry `demand` (additive, no new version): the month's hourly means of net
 import (`[start, kW, house kW, incomplete, held, paused]`), what each demand-charge component bills so far with its peaks, the
-running hour with its gaps, and the import target (`site/demand_tracker.py`).
+running hour with its gaps, and the import target (`site/demand_tracker.py`). Since 3.0 `demand` also carries
+`outdoor_c` (each hour's outdoor temperature by its start), and the site's `diagnostics` carry `load_forecast`
+(additive, no new version): the house load forecast's sources (weather entity, holiday calendar or
+`weekday_weekend_only`), the last forecast for the next 48 hours (`[start, kW, source, forecast °C, temperature kW,
+raw kW, in-day factor]`, the temperature fit and the in-day adjustment), how much of its own eight-week history it
+keeps (`history`: hours, first, last, with a temperature, when the tracker's hours were taken over), and the forecast
+log: each hour's first forecast as used (`house_kw`) and before the in-day adjustment (`house_kw_raw`), the next day's
+as made at the day-ahead publication (`house_day_ahead`), with its outcome (`[start, forecast, made_at, actual]`, 14
+days), and each day's review (30 days) (`site/house_forecast.py`). On a site with a home battery's power reading
+`demand` also carries `ex_battery_kw` (each hour's `grid - car - battery` by its start) and `load_forecast` says what
+the house figure is (`basis`: `net`, or `gross`, the house's whole load), how the sun's production was read
+(`production`), the battery plan's median (`median`), the import target's net forecast (`import_forecast`), the
+whole load's hours in `history` (`gross_*`) and its log kind `import_kw`.
+
+Since 3.0 a site section also carries `day_records` (additive, no new version): the last three completed days as the
+`export_day` service writes them (`day_record.py`, schema 1, newest first, without the chargers' plug-ins, which are
+under `chargers` already): the forecast log's rows and reviews of each day, its prices, the battery plan's quarter
+hours and review, the house's hours, the settings and the shadow logs of the switched load and the export limit.
+
+Since 3.0 a site section also carries `decision_history` (additive, no new version): the decision history's ledger
+(`site/decision_ledger.py`, its stored columns) cut to the last three local days and today, with the running hour:
+per hour what each load's plan said at the hour's start, what ran and why.
+
+Since 3.0 a site's `diagnostics` also carry `flexible_loads` (additive, no new version): every load the plan can move
+(each member charger's car, the home battery, the heat pump, each floor-heating zone, the water heater) in one shape,
+its goal, handles, hard rules, give and choices (`site/flexible_loads.py`, `planning/flexible_load.py`), each with its
+`state` (running, paused, blocked or watched) and `state_reason` (`ceiling` while the shed order holds it); and
+`shed_order`: the steps the shed order under the ceiling has taken, the projection, what blocks a step and its log
+(`site/shed_order.py`).
+
+Since 3.0 a site's `diagnostics` also carry `sun_review` (additive, no new version): the nightly sun review of a site
+without a home battery (`site/sun_review.py`): its status and last run (the days reviewed, the days that failed and
+why), the days kept by basis and with their hours, the failures counted (`no_meters`, `no_short_term`,
+`no_short_term_data`, `no_prices`, `partial`, `error`), the days left to the hourly estimate and the last week's days.
 """
 
 from __future__ import annotations
@@ -87,6 +125,7 @@ import logging
 import re
 import sys
 from collections.abc import Iterable, Mapping
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry
@@ -96,6 +135,7 @@ from homeassistant.helpers.system_info import async_get_system_info
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
+from . import time_zones
 from .api.dashboard import capture_dashboard, serialize_dashboard
 from .card_asset import CARD_ASSET_PATH, read_bundle_digest
 from .const import (
@@ -116,8 +156,13 @@ from .const import (
     ENTRY_TYPE_PRICE,
     ENTRY_TYPE_SITE,
 )
+from .day_record import BUNDLE_DAYS, bundle_days
 from .debug_day import history_block
+from .beta import bundle_block
 from .diagnostics import _price_data, entry_diagnostics, TO_REDACT
+from .hardware_test import latest_record
+from .site.detected_hass import async_detected
+from .execution.charger_profiles import profile_for
 from .execution.other_controllers import CONTROLLERS
 from .planning.hybrid_forecast import async_forecast_capable_domains
 from .runtime import domain_data, entry_kind, site_controller_for
@@ -260,7 +305,10 @@ async def _related_integrations(
             roles.setdefault(domain, set()).add(role)
 
     for entry in entries:
-        note(entry.data.get(CONF_CHARGER_PLATFORM), "charger")
+        # The stored value is a profile key (`sigen_ac` for Sigenergy's AC charger): note its integration's domain.
+        stored = entry.data.get(CONF_CHARGER_PLATFORM)
+        profile = profile_for(stored)
+        note(profile.platform if profile is not None else stored, "charger")
     registry = er.async_get(hass)
     entity_ids = {*extra_entity_ids}
     for entry in entries:
@@ -288,13 +336,18 @@ async def _related_integrations(
             name = integration.name
             version = integration.version.string if integration.version is not None else None
         except Exception:  # noqa: BLE001 - not loadable: still worth naming
+            _LOGGER.debug("related_integrations: ignored failure (not loadable: still worth naming)", exc_info=True)
             pass
         result.append({"domain": domain, "name": name, "version": version, "roles": sorted(roles[domain])})
     return result
 
 
-async def _versions(hass: HomeAssistant) -> dict[str, Any]:
+async def _spotnav_version(hass: HomeAssistant) -> str | None:
     integration = await async_get_integration(hass, DOMAIN)
+    return integration.version.string if integration.version is not None else None
+
+
+async def _versions(hass: HomeAssistant) -> dict[str, Any]:
     digest = await hass.async_add_executor_job(read_bundle_digest)
     installation_type: str | None = None
     try:
@@ -302,7 +355,7 @@ async def _versions(hass: HomeAssistant) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         _LOGGER.debug("Could not read the installation type", exc_info=True)
     return {
-        "spotnav": integration.version.string if integration.version is not None else None,
+        "spotnav": await _spotnav_version(hass),
         "card_bundle_hash": digest,
         # The hash in the URL browsers load the card from: differs from the file's after an update
         # Home Assistant has not been restarted for.
@@ -321,7 +374,7 @@ def _source_roles(
     source = source_from_dict(source_data)
     if source is None:
         return
-    if source.kind == "attributes" and source.entity_id:
+    if source.kind in ("attributes", "power") and source.entity_id:
         item = found.setdefault(source.entity_id, {"roles": set(), "attributes": set()})
         item["roles"].add(role)
         item["attributes"].update((source.attributes or {}).values())
@@ -500,6 +553,14 @@ async def _charger_section(
     return section
 
 
+def bundle_history(controller: Any, now: datetime) -> dict[str, Any]:
+    """The decision history's stored columns from the local day `BUNDLE_DAYS` before today on, with the running hour."""
+    zone = time_zones.require_zone(controller.demand.tracker.tz)
+    first = now.astimezone(zone).date() - timedelta(days=BUNDLE_DAYS)
+    start = datetime(first.year, first.month, first.day, tzinfo=zone)
+    return controller.decision_history.ledger.since(start).as_store()
+
+
 def _charger_day(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """A charger's last plug-ins and, while it is in no site, its minute rows (`debug_day.ChargerDay`)."""
     from .runtime import charger_data
@@ -512,8 +573,9 @@ def _charger_day(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     return {"sessions": day.sessions(), "history_24h": history_block(CHARGER_ALONE_COLUMNS, day.rows)}
 
 
-async def async_build_debug_bundle(hass: HomeAssistant) -> dict[str, Any]:
-    """The whole installation as one redacted, JSON-safe document. Never raises for a bad entry."""
+async def async_build_debug_bundle(hass: HomeAssistant, *, extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The whole installation as one redacted, JSON-safe document. Never raises for a bad entry. `extra`: parts a
+    report adds (a battery tester's test log and history, `battery/tester.py`), redacted with the rest."""
     entries = list(hass.config_entries.async_entries(DOMAIN))
     forecast = await async_forecast_capable_domains(hass)
     chargers = [e for e in entries if entry_kind(e) == ENTRY_TYPE_CHARGER]
@@ -532,7 +594,28 @@ async def async_build_debug_bundle(hass: HomeAssistant) -> dict[str, Any]:
         except Exception as err:  # noqa: BLE001 - the registry scan must not cost the whole bundle
             _LOGGER.warning("The debug bundle could not read a site's detection: %s", type(err).__name__)
             detection = {"available": False, "reason": "read_failed"}
+        try:
+            detected: Any = await async_detected(hass, entry)
+        except Exception as err:  # noqa: BLE001 - what was detected must not cost the whole bundle
+            _LOGGER.warning("The debug bundle could not read what a site detected: %s", type(err).__name__)
+            detected = {"available": False, "reason": "read_failed"}
         controller = site_controller_for(hass, entry.entry_id)
+        day_records: Any = []
+        if controller is not None:
+            try:
+                day_records = bundle_days(
+                    hass, entry, controller, dt_util.utcnow(), version=await _spotnav_version(hass)
+                )
+            except Exception as err:  # noqa: BLE001 - the days kept must not cost the whole bundle
+                _LOGGER.warning("The debug bundle could not read a site's day records: %s", type(err).__name__)
+                day_records = {"available": False, "reason": "read_failed"}
+        decision_history: Any = None
+        if controller is not None:
+            try:
+                decision_history = bundle_history(controller, dt_util.utcnow())
+            except Exception as err:  # noqa: BLE001 - the history must not cost the whole bundle
+                _LOGGER.warning("The debug bundle could not read a site's decision history: %s", type(err).__name__)
+                decision_history = {"available": False, "reason": "read_failed"}
         site_sections.append(
             {
                 "entry_id": entry.entry_id,
@@ -540,7 +623,13 @@ async def async_build_debug_bundle(hass: HomeAssistant) -> dict[str, Any]:
                 "diagnostics": _site_diagnostics(hass, entry),
                 "measurement_entities": measurement_entities,
                 "detection": detection,
+                # What SpotNav detected, with the near-misses (`site/detected.py`).
+                "detected": detected,
                 "history_24h": None if controller is None else controller.history_samples,
+                # The last completed days as `export_day` writes them (`day_record.py`).
+                "day_records": day_records,
+                # Per hour what was planned at its start, what ran and why (`site/decision_ledger.py`).
+                "decision_history": decision_history,
             }
         )
     vehicle_entities = [
@@ -565,6 +654,10 @@ async def async_build_debug_bundle(hass: HomeAssistant) -> dict[str, Any]:
             {"entry_id": entry.entry_id, "title": entry.title, "diagnostics": _entry_diagnostics(hass, entry)}
             for entry in prices
         ],
+        # The beta tester mode (never the e-mail address) and the installation's last hardware test, whose
+        # `result` the relay reads (`failed` is flagged).
+        "beta": _beta_block(hass),
+        "hardware_test": latest_record(hass),
         "log": {
             "note": (
                 "The last SpotNav log records at INFO and above since the start; DEBUG ones only if DEBUG was "
@@ -575,11 +668,18 @@ async def async_build_debug_bundle(hass: HomeAssistant) -> dict[str, Any]:
             "warnings_24h": [] if buffer is None else buffer.warnings(),
         },
     }
+    if extra:
+        bundle.update({key: value for key, value in extra.items() if key not in bundle})
     scrubber = await _scrubber(hass, entries)
     # Some parts are read straight from live objects (a controller's diagnostics, a log buffer's records): their
     # containers are copied here, on the loop, so nothing the loop goes on changing is read by the executor. The
     # redaction (every string scrubbed, the larger part of the work) then runs there, on the bundle's own copy.
     return await hass.async_add_executor_job(redact_bundle, detached(bundle), scrubber)
+
+
+def _beta_block(hass: HomeAssistant) -> dict[str, Any] | None:
+    beta = domain_data(hass).beta
+    return None if beta is None else bundle_block(beta.state)
 
 
 def detached(value: Any) -> Any:

@@ -14,9 +14,10 @@ from homeassistant.helpers import event as event_helper
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.spotnav import time_zones
-from custom_components.spotnav.execution import auto_execution as auto_execution_module, controller as controller_module
+from custom_components.spotnav.execution import auto_execution as auto_execution_module
 from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
 
+from . import charger_golden, controller_patch
 from .relay import Clock, FakeScheduler, serve, StubProvider, StubRouter, StubTransport
 from .harness import FlakyStore, Harness, RecordedAppointments, Session
 
@@ -57,6 +58,28 @@ RESOLVED_ZONES = (
 
 
 @pytest.fixture(autouse=True)
+def fresh_clock_steps():
+    """Every test starts with no stamp seen ahead of the clock (`core/clock.py` keeps that in memory, by the stamp,
+    and tests share stamps such as their `T0`)."""
+    from custom_components.spotnav.core.clock import forget_step_backs
+
+    forget_step_backs()
+    yield
+    forget_step_backs()
+
+
+@pytest.fixture(autouse=True)
+def no_start_wait(request, monkeypatch):
+    """No start-up wait for the battery (`battery/runtime.START_GRACE`): a test's site writes from its first look.
+    `tests/test_battery_start_wait.py` opts back in with its marker."""
+    if request.node.get_closest_marker("start_wait") is not None:
+        return
+    from custom_components.spotnav.battery.runtime import BatteryShadow
+
+    monkeypatch.setattr(BatteryShadow, "start_wait", lambda self: False)
+
+
+@pytest.fixture(autouse=True)
 def no_first_run_defaults(request, monkeypatch):
     """Keep a charger's settings exactly as each test set them up.
 
@@ -83,6 +106,20 @@ def no_history_import(request, monkeypatch):
     import custom_components.spotnav as integration
 
     monkeypatch.setattr(integration, "_async_schedule_history_import", lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
+def no_open_meteo(monkeypatch):
+    """The own solar forecast in shadow never reaches Open-Meteo from a test: a site with solar statistics in the
+    Energy dashboard would fetch at its first refresh. Every request answers as if the network were down;
+    `tests/test_solar_shadow.py` answers through its own world."""
+    from custom_components.spotnav.site import solar_shadow
+    from custom_components.spotnav.site.open_meteo import ERROR_NETWORK, FetchResult
+
+    async def _offline(*_args: Any, **_kwargs: Any) -> FetchResult:
+        return FetchResult(error=ERROR_NETWORK)
+
+    monkeypatch.setattr(solar_shadow, "async_fetch_json", _offline)
 
 
 @pytest.fixture(autouse=True)
@@ -426,7 +463,7 @@ def install_spy(monkeypatch: pytest.MonkeyPatch) -> list[ChargingPlan]:
 def timers(monkeypatch: pytest.MonkeyPatch) -> FakeScheduler:
     """The charging controller's window timers, recorded instead of waited for."""
     scheduler = FakeScheduler()
-    monkeypatch.setattr(controller_module, "async_track_point_in_utc_time", scheduler)
+    controller_patch.patch(monkeypatch, "async_track_point_in_utc_time", scheduler)
     return scheduler
 
 
@@ -523,3 +560,27 @@ def both_restarts(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatc
     if request.param == "ha_stop":
         monkeypatch.setattr(World, "restart", World.ha_restart)
     return request.param
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Mark the charging controller's recorded scenarios (`tests/charger_golden.py`): `pytest -m charger_golden`."""
+    for item in items:
+        module = getattr(item, "module", None)
+        name = getattr(item, "originalname", item.name)
+        if module is not None and charger_golden.listed(module.__name__.rsplit(".", 1)[-1], name):
+            item.add_marker(pytest.mark.charger_golden)
+
+
+@pytest.fixture(autouse=True)
+def charger_golden_trace(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """In a recorded scenario: the charging controller's trace, compared with its fixture once the test has run."""
+    if request.node.get_closest_marker("charger_golden") is None:
+        yield
+        return
+    # The same clock on every run: a test that freezes none, or freezes the real time, starts at the trace's.
+    request.getfixturevalue("freezer").move_to(charger_golden.T0)
+    module = request.module.__name__.rsplit(".", 1)[-1]
+    recorder, stop = charger_golden.install(monkeypatch, steps=charger_golden.steps(module, request.node.originalname))
+    yield
+    stop()
+    charger_golden.finish(charger_golden.fixture_path(module, request.node.name), recorder.events)

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.spotnav.site import site_capacity_controller as scc
 from custom_components.spotnav.site.battery_probe import BatteryProbe
 
 from .test_battery_fuse import _connector_status, _paused_site, _ramp, _ramp_started
 from .world import set_charger_delivered_a
+from tests import site_patch
 
 
 class _Timers:
@@ -42,7 +42,7 @@ async def test_an_extended_probe_does_not_cancel_another_chargers_window_check(
         hass, monkeypatch, "rvtimer"
     )
     timers = _Timers(clock)
-    monkeypatch.setattr(scc, "async_call_later", timers)
+    site_patch.patch(monkeypatch, "async_call_later", timers)
     await controller._async_apply_active_control()  # A's probe starts at t=0
     hass.states.async_set(f"switch.{prefix}", "on")
     _connector_status(hass, prefix, "Charging")

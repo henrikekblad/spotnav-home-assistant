@@ -53,6 +53,7 @@ ENTSOE = {"entsoe_route": True}
 PVPC = {"pvpc_route": True}
 GB = {"octopus_route": True}
 ZONNEPLAN = {"zonneplan_route": True}
+TIBBER = {"supplier": ("Tibber", "tibber")}
 #: Area NL while the Zonneplan integration is loaded.
 NL_BESIDE_ZONNEPLAN = {**NP, "zonneplan_entry": "loaded", "zonneplan_elsewhere": True}
 
@@ -101,6 +102,11 @@ NL_BESIDE_ZONNEPLAN = {**NP, "zonneplan_entry": "loaded", "zonneplan_elsewhere":
         (SourceFacts(**ENTSOE), "add_entsoe_key"),
         # A Nord Pool entry is no source for an area Nord Pool does not trade.
         (SourceFacts(**ENTSOE, nordpool_entry="loaded"), "add_entsoe_key"),
+        (SourceFacts(**TIBBER), "add_supplier"),
+        (SourceFacts(**TIBBER, supplier_entry="not_loaded"), "supplier_not_ready"),
+        # Loaded without what SpotNav reads: Tibber's price sensor is off, or easyEnergy has no action.
+        (SourceFacts(**TIBBER, supplier_entry="loaded"), "supplier_not_ready"),
+        (SourceFacts(**TIBBER, supplier_entry="loaded", supplier_ready=True), None),
         (SourceFacts(), "source_missing"),
         (SourceFacts(nordpool_entry="loaded", entsoe_key="ok"), "source_missing"),
     ],
@@ -114,6 +120,10 @@ def test_the_notice_table(facts: SourceFacts, code: str | None) -> None:
 def test_the_region_mismatch_names_the_meters_region() -> None:
     notice = source_notice(SourceFacts(**GB, octopus_entry="loaded", octopus_meter=True, octopus_region="A"))
     assert notice is not None and notice.as_dict() == {"code": "octopus_region_mismatch", "params": {"region": "A"}}
+    notice = source_notice(SourceFacts(**TIBBER))
+    assert notice is not None and notice.as_dict() == {
+        "code": "add_supplier", "params": {"integration": "Tibber", "domain": "tibber"},
+    }
     assert ProviderNotice("add_nordpool").as_dict() == {"code": "add_nordpool", "params": {}}
 
 
@@ -431,3 +441,23 @@ async def test_removing_the_price_takes_its_repair_along(hass: HomeAssistant) ->
 def test_the_fixtures_day_is_today() -> None:
     # The held SE4 file is for TODAY; the frozen NOW falls on it.
     assert NOW.astimezone(ZoneInfo("Europe/Stockholm")).date() == TODAY
+
+
+@pytest.mark.parametrize(
+    ("area", "integration", "domain"), [("NL-EASYENERGY", "easyEnergy", "easyenergy"), ("DE-TIBBER", "Tibber", "tibber")]
+)
+async def test_a_suppliers_area_without_its_integration_names_it_in_the_card_and_in_repairs(
+    hass: HomeAssistant, offline_relay: Any, area: str, integration: str, domain: str
+) -> None:
+    await setup_charger(hass, entry_id="entry_s", webhook_id="webhook-s")
+    off = {"enabled": False, "value": None}
+    price = await add_price(hass, area=area, vat=off, tax=off, transfer=off)
+    await domain_data(hass).price_refresh.async_refresh_area(area)
+    await hass.async_block_till_done()
+
+    assert dashboard(hass, "entry_s")["prices"]["provider"]["notice"] == {
+        "code": "add_supplier", "params": {"integration": integration, "domain": domain},
+    }
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"price_source_missing_{price.entry_id}")
+    assert issue is not None and issue.translation_key == "price_supplier_missing"
+    assert issue.translation_placeholders["integration"] == integration

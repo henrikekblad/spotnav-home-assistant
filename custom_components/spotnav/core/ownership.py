@@ -26,13 +26,14 @@ The rules are today's, as the manual-pause specs and their three review rounds s
   (`car_ended`: when, the level read then, which car, what the plan waits for); what the rule reads besides it comes
   as the event's car facts (`CarFacts`), read right before the decision.
 * A window that opens (its timer, a re-arm) while the charger says no car is plugged in starts nothing: the plug-in
-  inside it does. A charger that cannot say is started as before.
+  inside it does. A charger that says nothing at that moment (offline, its status unavailable) counts as what it
+  last said (`car_away`): after an unplug, nothing starts either. A charger that cannot say is started as before.
 * A re-arm inside an open window (a restart, a follow, an install) while load balancing holds a charge back starts
   nothing and keeps that memory: the regulator gives the charge back when there is room, as without the re-arm.
 * The hold of a charge that began by itself outside a window, its override, the claim of one inside a window
   as the plan's, the stop of a plan charge that strays, the re-arm's stop outside the windows, the window ends,
   the top-off, the target and need-met stops, the sun's start, stop and take-over (I4), load balancing's pause,
-  resume and the charge it drops: as `execution/controller.py` and `execution/auto_execution.py` decide them today, including the
+  resume and the charge it drops: as `execution/controller/` and `execution/auto_execution.py` decide them today, including the
   places the research found questionable (left as they are in step 1, see docs/architecture-state.md).
 * A window's end stops only the plan's own charge (`window_end_spared`): a person's Start, a Charge-now start
   and the sun's charge go on, and so does one load balancing holds back for them; the last window's end then
@@ -61,6 +62,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import ClassVar, Final
 
+from .clock import stamp_after_step_back
 from .events import (
     BalancingDropped,
     BalancingPause,
@@ -68,6 +70,7 @@ from .events import (
     CAR_FACTS,
     CarEnded,
     CarLevelRead,
+    CarLimitRaised,
     ChargerReportedOff,
     ChargerReportedOn,
     ChargerReportedUnreadable,
@@ -140,8 +143,11 @@ GATE_STOP: Final = "stop"
 GATE_BALANCING_RESUME: Final = "balancing_resume"
 GATE_PERSON_RESUME: Final = "person_resume"
 
-#: The stops under a person's Stop (C7): the controller's own constants (`execution/controller.py`, which logs and times
-#: them; a test keeps the two equal).
+#: Under a person's Stop (C7), a charge the charger begins by itself is stopped at most once per
+#: `PERSON_HOLD_STOP_GAP_S` seconds, and at most `PERSON_HOLD_MAX_STOPS` times in any `PERSON_HOLD_WINDOW_S` of the
+#: plug-in (every stop sent counts, taken or not): then SpotNav gives up and says so
+#: (`ChargingController.ignores_person_stop`) rather than cycle the charger or send a stop per report. The controller
+#: (`execution/controller/`) imports these to time and log the same stops.
 PERSON_HOLD_STOP_GAP_S: Final = 30.0
 PERSON_HOLD_MAX_STOPS: Final = 3
 PERSON_HOLD_WINDOW_S: Final = 600.0
@@ -357,15 +363,36 @@ def car_ended_awaits_level(record: EndedRecord | None, facts: CarFacts) -> bool:
 
 def car_ended_reads_level(record: EndedRecord | None, facts: CarFacts) -> bool:
     """Whether the car-ended rule reads the car's level now (whether its need grew, or a level read since the end):
-    the shell reads the car only then, as today's rule did (a reading may move its estimate's anchor)."""
-    return car_ended_known_full(record, facts) or car_ended_waits(record, facts)
+    the shell reads the car only then, as today's rule did (a reading may move its estimate's anchor), and after the
+    car ended the plan's own charge (`car_ended_done_for_session`)."""
+    return (
+        car_ended_known_full(record, facts)
+        or car_ended_waits(record, facts)
+        or (record is not None and record.plan_done)
+    )
+
+
+def car_ended_done_for_session(record: EndedRecord | None, facts: CarFacts, *, at: datetime) -> bool:
+    """Whether the car that stopped taking the plan's own charge by itself is done for this plug-in at `at`
+    (`plan_done_until`: it had drawn, or the charger said it finished; not shown full, no wait for a level, and no
+    fresh level read then that showed room): before the record's bound (the local midnight after the end), while no
+    level read since the end shows room (`car_level_since` and not `car_level_full`). Every later window holds then,
+    until such a level is read, the bound passes, a plan for another need or departure is installed, the car is
+    plugged in again or a person starts it (the last three drop it): a car that ended the charge in one window ends it
+    in the next too (27 November: five windows in two hours, each ended by the car within minutes, on a plan with no
+    target and a car with no level to read)."""
+    if record is None or record.plan_done_until is None or at >= record.plan_done_until:
+        return False
+    return not (car_level_since(record, facts) and not facts.car_level_full)
 
 
 def car_ended_holds_window(
     session: ChargeSession, *, open_window_start: datetime | None, facts: CarFacts = NO_CAR_FACTS
 ) -> bool:
     """R3: after the car ended a charge (a person's, or the plan's), a car known full keeps every later window of the
-    plug-in from starting it unless its need grew; otherwise only the window already open then is skipped.
+    plug-in from starting it unless its need grew; after the plan's own charge, so does a car no level read since
+    shows room in (`car_ended_done_for_session`); otherwise (a person's charge) only the window already open then is
+    skipped.
 
     A plan that waits for the car's level (`car_ended_awaits_level`: the car ended the plan's charge short of the
     target, its level then an estimate or a reading older than the end, and no level read since says it is below the
@@ -377,6 +404,8 @@ def car_ended_holds_window(
     if car_ended_known_full(record, facts):
         return not car_ended_need_grew(record, facts)
     if car_ended_awaits_level(record, facts):
+        return True
+    if car_ended_done_for_session(record, facts, at=open_window_start):
         return True
     return open_window_start <= record.at
 
@@ -403,7 +432,7 @@ def owner_as_sent(session: ChargeSession, sent: str | None) -> str:
     """The owner while a start (`SENT_START`) or a stop (`SENT_STOP`) of ours has gone out and its result is not decided
     yet, as today's code writes `charge_origin` as the command goes out: a start's the owner the start awaiting its
     result is for (the session's own when none awaits one, or it names no owner), a stop's nobody. With nothing sent,
-    the session's owner. A save in that gap writes this owner, in the record and in today's keys alike, so a restart
+    the session's owner. A save in that gap writes this owner in the record, so a restart
     before the result is decided reads the charge as the command made it (the core end state plan, step 8)."""
     if sent == SENT_STOP:
         return OWNER_NONE
@@ -437,6 +466,26 @@ def safety_resume_gap_s(session: ChargeSession) -> float:
     return min(SAFETY_RESUME_GAP_S * 2**doublings, SAFETY_RESUME_GAP_MAX_S)
 
 
+def clock_rebased(session: ChargeSession, now: datetime) -> ChargeSession:
+    """The session with each stamp that starts a gap and lies further in the future than that gap taken as stamped
+    `now` once the step has settled (the clock stepped back: `core/clock.stamp_after_step_back`): the safety stop's,
+    and the person hold's last try and its stops. The gap then runs once from the settled step, never as long as the
+    step. Every decision reads its session
+    through it, and the runner keeps it when the controller reads the safety gap (`SessionRunner.observe_clock`)."""
+    safety = stamp_after_step_back(session.safety_stopped_at, now, safety_resume_gap_s(session))
+    tried = stamp_after_step_back(session.hold_tried_at, now, PERSON_HOLD_STOP_GAP_S)
+    stops = tuple(stamp_after_step_back(sent, now, PERSON_HOLD_WINDOW_S) or sent for sent in session.hold_stop_times)
+    if tried is not None and tried != session.hold_tried_at:
+        # The last try's twin among the stops goes with it: a settled stop is found by it and taken out of the count.
+        stops = tuple(
+            tried if sent == session.hold_tried_at else rebased
+            for sent, rebased in zip(session.hold_stop_times, stops, strict=True)
+        )
+    if (safety, tried, stops) == (session.safety_stopped_at, session.hold_tried_at, session.hold_stop_times):
+        return session
+    return session.with_changes(safety_stopped_at=safety, hold_tried_at=tried, hold_stop_times=stops)
+
+
 def window_end_spared(session: ChargeSession) -> bool:
     """Whether a plan window's end leaves the charge running: it is a person's, a Charge-now start's or the sun's, or
     nobody runs one and load balancing holds such a charge back (its regulator still gives it back). The controller
@@ -456,7 +505,7 @@ def decide(session: ChargeSession, event: Event, now: datetime) -> Decision:
     handler = _HANDLERS.get(type(event))
     if handler is None:
         raise TypeError(f"no rule for {type(event).__name__}")
-    new, commands = handler(session, event, now)
+    new, commands = handler(clock_rebased(session, now), event, now)
     return new, commands or (KEEP,)
 
 
@@ -560,6 +609,13 @@ def _connection_unknown(session: ChargeSession, event: ConnectionUnknown, now: d
     return session, ()
 
 
+def car_away(session: ChargeSession, connected: bool | None) -> bool:
+    """Whether no car is at the charger for an automatic start: the charger says so now, or it says nothing now (an
+    offline charger, its status unavailable) and the last thing it did say was an unplug. A charger that never
+    said (`plugged` `None`, as after a restart, or one that cannot say) is started as before."""
+    return connected is False or (connected is None and session.plugged is False)
+
+
 def _window_start(session: ChargeSession, event: WindowStart, now: datetime) -> Decision:
     blocked = hold_blocked(session, solar_holds=event.solar_holds, plan_auto_owned=event.plan_auto_owned)
     ended_holds = car_ended_holds_window(session, open_window_start=event.open_window_start, facts=CarFacts.of(event))
@@ -576,9 +632,13 @@ def _window_start(session: ChargeSession, event: WindowStart, now: datetime) -> 
         if event.trigger == TRIGGER_REARM and s.balancing_paused:
             # Load balancing holds a charge back: its regulator resumes it, with its own margin and dwell.
             return s, ()
-        if event.connected is False:
+        if car_away(s, event.connected):
             # No car at the charger: nothing to start (a charger takes a start without one and waits). The plug-in
-            # inside the window starts it.
+            # inside the window starts it. A charger that says nothing now (offline) counts as what it last said.
+            return s, ()
+        if event.finished:
+            # The car finished the charge itself and a start of this same plan was already tried since, with its level
+            # not dropped (the shell's `_finished_repeat`): another start does not change that.
             return s, ()
         if s.owner in WINDOW_START_SPARED:
             # A charge started by hand is not the plan's to take over (its end would stop it).
@@ -599,7 +659,7 @@ def _window_start(session: ChargeSession, event: WindowStart, now: datetime) -> 
         if s.owner in (OWNER_NONE, OWNER_CHARGER_SELF):
             return _claim(s)
         return s, ()
-    if event.connected is False or event.start_pending or s.balancing_paused or event.target_reached:
+    if car_away(s, event.connected) or event.start_pending or s.balancing_paused or event.target_reached:
         return s, ()
     if s.owner in WINDOW_START_SPARED:
         return s, ()
@@ -656,6 +716,10 @@ def _rearm(session: ChargeSession, event: Rearm, now: datetime) -> Decision:
         or event.handed_off
     )
     if spared:
+        return session, ()
+    if car_away(session, event.connected) and not event.charging:
+        # No car at the charger: nothing to stop (a new plan's install after a price update would pause an empty
+        # charger). The plug-in decides the car's charge. An offline charger counts as what it last said.
         return session, ()
     return _stop(session, REASON_REARM, was_on=event.charging)
 
@@ -748,7 +812,7 @@ def _solar_stop(session: ChargeSession, event: SolarStop, now: datetime) -> Deci
 
 
 def _min_soc_start(session: ChargeSession, event: MinSocStart, now: datetime) -> Decision:
-    if event.connected is False or not automatic_allowed(session, GATE_START):
+    if car_away(session, event.connected) or not automatic_allowed(session, GATE_START):
         # No car, or a person's pause or Stop (or their Start) holds Auto: the person decided.
         return session, ()
     if session.owner in (OWNER_MIN_SOC, OWNER_PERSON):
@@ -919,17 +983,33 @@ def _ended_record(event: CarEnded, now: datetime) -> EndedRecord:
         if event.wait_target is None
         else CarEndedWait(target=event.wait_target, level=event.wait_level, estimated=event.wait_estimated)
     )
-    return EndedRecord(at=now, soc=event.soc, vehicle=event.vehicle, wait=wait)
+    return EndedRecord(
+        at=now,
+        soc=event.soc,
+        vehicle=event.vehicle,
+        wait=wait,
+        plan_done_until=event.plan_done_until if event.plan else None,
+    )
+
+
+def _car_limit_raised(session: ChargeSession, event: CarLimitRaised, now: datetime) -> Decision:
+    record = session.car_ended
+    if record is None or (record.wait is None and not record.plan_done):
+        return session, ()
+    return session.with_changes(car_ended=replace(record, wait=None, plan_done_until=None)), ()
 
 
 def _car_level_read(session: ChargeSession, event: CarLevelRead, now: datetime) -> Decision:
     # A level read after the end that is not full for the plan ends the wait: the windows charge the car again (the one
     # open at the end stays skipped, `car_ended_holds_window`). A full one ends the plan by the target's own event.
+    # The same level ends a plan done for the plug-in (`car_ended_done_for_session`): the car has room.
     record = session.car_ended
     facts = CarFacts(car_level=event.car_level, car_level_at=event.car_level_at, car_level_full=event.car_level_full)
-    if record is None or record.wait is None or not car_level_since(record, facts) or event.car_level_full:
+    if record is None or (record.wait is None and not record.plan_done):
         return session, ()
-    return session.with_changes(car_ended=replace(record, wait=None)), ()
+    if not car_level_since(record, facts) or event.car_level_full:
+        return session, ()
+    return session.with_changes(car_ended=replace(record, wait=None, plan_done_until=None)), ()
 
 
 def _balancing_pause(session: ChargeSession, event: BalancingPause, now: datetime) -> Decision:
@@ -945,8 +1025,10 @@ def _balancing_resume(session: ChargeSession, event: BalancingResume, now: datet
         # The guest's amount is delivered: only a charge a person started is given back.
         return session, ()
     if session.held_for_safety and session.safety_stopped_at is not None:
+        # A stop stamped after now (the system clock stepped back) has not served its gap either; one stamped further
+        # ahead than the gap was taken as stamped now (`clock_rebased`).
         since = (now - session.safety_stopped_at).total_seconds()
-        if 0 <= since < safety_resume_gap_s(session):
+        if since < safety_resume_gap_s(session):
             return session, ()
     # The charge balancing paused goes on as what it was; nobody's stays nobody's (the charger's own once it is
     # seen charging), never a Charge-now start a window's end would spare.
@@ -1013,6 +1095,10 @@ def _top_off_end(session: ChargeSession, event: TopOffEnd, now: datetime) -> Dec
 
 def _plan_installed(session: ChargeSession, event: PlanInstalled, now: datetime) -> Decision:
     s = session.with_changes(owner=OWNER_PLAN) if session.owner == OWNER_TOP_OFF else session
+    record = s.car_ended
+    if event.need_changed and record is not None and record.plan_done:
+        # A plan for another need or departure: the car's end made the one before done, not this one.
+        s = s.with_changes(car_ended=replace(record, plan_done_until=None))
     if not event.window_open:
         # A new plan with no window open now ends the wish a balancing pause interrupted: nothing is held back, and
         # whose charge it was goes with it (`paused_origin` is set only while `balancing_paused`).
@@ -1273,6 +1359,7 @@ _HANDLERS: Final[dict[type[Event], Callable[[ChargeSession, Event, datetime], De
     ChargerReportedUnreadable: _reported_unreadable,  # type: ignore[dict-item]
     CarEnded: _car_ended,  # type: ignore[dict-item]
     CarLevelRead: _car_level_read,  # type: ignore[dict-item]
+    CarLimitRaised: _car_limit_raised,  # type: ignore[dict-item]
     BalancingPause: _balancing_pause,  # type: ignore[dict-item]
     BalancingResume: _balancing_resume,  # type: ignore[dict-item]
     BalancingDropped: _balancing_dropped,  # type: ignore[dict-item]

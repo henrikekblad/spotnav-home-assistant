@@ -25,9 +25,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -36,6 +37,7 @@ from ..const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_BATTERY_DISCHARGE_POWER_ENTITY,
     CONF_BATTERY_POWER_INVERTED,
+    CONF_CHARGER_ENTRY_IDS,
     CONF_CHARGE_CONTROL,
     CONF_DERIVED_ENTITIES,
     CONF_DIRECT_ENTITIES,
@@ -47,6 +49,7 @@ from ..const import (
     MEASUREMENT_MODE_DERIVED,
     MEASUREMENT_MODE_DIRECT,
 )
+from ..core.electric import site_phase_count
 from .measurement_source import (
     GridPowerSource,
     grid_power_source_to_dict,
@@ -169,7 +172,9 @@ class MeterRow:
     signed_current: bool = False
     invert_power: bool = False
     reject: re.Pattern[str] | None = None
-    device_manufacturer: str | None = None
+    # A lower-case part of the device's manufacturer, or several of which one must be found: for an
+    # integration whose plugins speak for several makers (`solax_modbus`).
+    device_manufacturer: str | tuple[str, ...] | None = None
     device_model: str | None = None
     # Sigen reports no grid-meter voltage: the inverter's phase voltage (another device of the same
     # config entry) completes the set, and the candidate says so.
@@ -186,6 +191,10 @@ class MeterRow:
     # The row's name in `docs/supported.md` where the platform names alone do not tell two rows apart
     # (the HACS and the core `solaredge_modbus`).
     label: str | None = None
+    # A stand-in for a meter: offered only for a config entry where no other row of the same platform
+    # makes a candidate (the Victron Multi's AC input, which is the grid connection only where the GX
+    # has no grid meter of its own).
+    fallback: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,7 +208,7 @@ class BatteryRow:
     # and `discharge_regex` the discharge power.
     discharge_regex: re.Pattern[str] | None = None
     # As `MeterRow.device_manufacturer`: for an integration whose plugins speak for several makers.
-    device_manufacturer: str | None = None
+    device_manufacturer: str | tuple[str, ...] | None = None
     device_model: str | None = None
     reject: re.Pattern[str] | None = None
     # As `MeterRow.label`.
@@ -490,13 +499,47 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
         warnings=(WARNING_SIGN_UNVERIFIED,),
     ),
     MeterRow(
-        platforms=("victron_gx", "victron_mqtt", "victron"),
+        platforms=("victron_gx", "victron_mqtt"),
         patterns=(
             _p("current", r"grid_current_(?:phase_)?l?(?P<n>[123])$"),
             _p("power", r"grid_power_(?:phase_)?l?(?P<n>[123])$"),
             _p("voltage", r"grid_voltage_(?:phase_)?l?(?P<n>[123])$"),
         ),
         signed_current=True,
+    ),
+    # The community Victron Modbus integration (sfstar/hass-victron `32fb345`). Unique ids are
+    # `<unit id>_<register key>`, the key in Victron's own case (`30_grid_L1_power`). The GX's grid meter
+    # (`com.victronenergy.grid`, an ET112/ET340/EM24 at its own unit id) reports per phase
+    # `grid_L<n>_power` (W, import positive, register 2600-2602), `grid_L<n>_voltage` and the signed
+    # `grid_L<n>_current` (2616-2621), the same `/Ac/L<n>/...` paths the GX row reads; a meter per unit id.
+    # The id is anchored on the unit id, since the system's `system_grid_L<n>_power` ends the same way.
+    MeterRow(
+        platforms=("victron",),
+        patterns=(
+            _p("current", r"^(?P<m>\d+)_grid_l(?P<n>[123])_current$"),
+            _p("power", r"^(?P<m>\d+)_grid_l(?P<n>[123])_power$"),
+            _p("voltage", r"^(?P<m>\d+)_grid_l(?P<n>[123])_voltage$"),
+        ),
+        signed_current=True,
+        label="Victron Modbus, grid meter",
+    ),
+    # The same integration on a GX with no grid meter: the GX takes the grid from the Multi's AC input,
+    # and its system grid power per phase (`100_system_grid_L<n>`, register 820-822, W, import positive)
+    # is that input's. The Multi's own AC-input current and voltage (`<unit>_vebus_activein_L<n>_current`
+    # and `_voltage`, registers 3-8) complete it. Where a grid meter exists the Multi's input is not the
+    # grid connection (loads ahead of the Multi, often the car's charger, pass it by), so this row is a
+    # fallback: never offered beside a grid meter of the same integration entry.
+    MeterRow(
+        platforms=("victron",),
+        patterns=(
+            _p("power", r"^\d+_system_grid_l(?P<n>[123])$"),
+            _p("current", r"^\d+_vebus_activein_l(?P<n>[123])_current$"),
+            _p("voltage", r"^\d+_vebus_activein_l(?P<n>[123])_voltage$"),
+        ),
+        signed_current=True,
+        warnings=(WARNING_MAY_MEASURE_SUBCIRCUIT,),
+        label="Victron Modbus, the Multi's AC input (no grid meter)",
+        fallback=True,
     ),
     MeterRow(
         platforms=("goodwe",),
@@ -564,7 +607,7 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
         ),
     ),
     # SolaX's own plugin of the `solax_modbus` integration (other plugins of it have their own
-    # conventions). `measured_power_l1..3` is the grid meter's power per phase; the integration's own
+    # conventions and their own rows below). `measured_power_l1..3` is the grid meter's power per phase; the integration's own
     # computed Grid Export reads it as export when positive, and its house load is the inverter's power
     # minus it, so the power is negated to import-positive. The sign is read from the code, not
     # confirmed on a device, which the candidate says. The meter 2 entities end the same way and are
@@ -580,6 +623,97 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
         reject=_re(r"meter_2"),
         warnings=(WARNING_SIGN_UNVERIFIED,),
     ),
+    # Three more plugins of `solax_modbus` (wills106 `4acd644`, read 2026-11-18), each told from the others by
+    # the manufacturer its plugin gives the device (`plugin_manufacturer`), with unique ids `<hub name>_<key>`.
+    # None is confirmed on a device, which each candidate says. The inverter's own phase current is never read
+    # as the grid's: Growatt's and Solinteg's `grid_current_l1..3` are the inverter's output.
+    #
+    # Sofar (`plugin_sofar.py`, "Sofar Solar": HYD hybrids and KTL-X PV inverters; the "Sofar Old" plugin has
+    # other keys and is not read). The PCC block is the grid connection point: `active_power_pcc_l1..3` and
+    # `active_power_pcc_total` (kW, signed), `current_pcc_l1..3` (A, unsigned: a magnitude) and `voltage_l1..3`.
+    # The plugin states no sign; evcc reads the same registers (0x0488, 0x0493...) times -10 into its
+    # import-positive grid power (`sofarsolar-g3.yaml`, evcc `1d62b73`), so the power is export-positive:
+    # negated. The off-grid (EPS) output's `offgrid_voltage_l1..3` end the same way and are left out, as are
+    # the split-phase `..._l1n` and `..._l2n` and the line voltages `voltage_line_l1..3`.
+    MeterRow(
+        platforms=("solax_modbus",),
+        device_manufacturer="sofar",
+        patterns=(
+            _p("power", r"(?:^|_)active_power_pcc_l(?P<n>[123])$"),
+            _p("voltage", r"(?:^|_)voltage_l(?P<n>[123])$"),
+            _p("current", r"(?:^|_)current_pcc_l(?P<n>[123])$"),
+        ),
+        totals=(_p("grid_power", r"(?:^|_)active_power_pcc_total$"),),
+        invert_power=True,
+        reject=_re(r"off_?grid"),
+        warnings=(WARNING_SIGN_UNVERIFIED,),
+        label="SolaX Modbus, Sofar plugin",
+    ),
+    # Growatt (`plugin_growatt.py`, "Growatt New Energy"). Only the three-phase storage family the plugin
+    # calls GEN3 (SPH TL3 BH-UP) has the meter per phase: `ac_power_to_user_l1..3` (from the grid: import) and
+    # `ac_power_to_grid_l1..3` (export), two entities that are both >= 0, with `ac_power_to_user_total` and
+    # `ac_power_to_grid_total` (evcc adds the first and subtracts the second for its import-positive grid
+    # power, `growatt-hybrid.yaml`). `grid_voltage_l1..3` is the inverter's AC voltage. The TL-XH, TL3-XH and
+    # WIT hybrids (GEN4) and the single-phase SPH report totals only (`total_forward_power`,
+    # `total_reverse_power`), which make no meter per phase: such a site keeps its own grid meter. The backup
+    # output's `backup_grid_voltage_l1..3` are left out.
+    MeterRow(
+        platforms=("solax_modbus",),
+        device_manufacturer="growatt",
+        patterns=(
+            _p("power", r"(?:^|_)ac_power_to_user_l(?P<n>[123])$"),
+            _p("power_export", r"(?:^|_)ac_power_to_grid_l(?P<n>[123])$"),
+            _p("voltage", r"(?:^|_)grid_voltage_l(?P<n>[123])$"),
+        ),
+        totals=(
+            _p("grid_power", r"(?:^|_)ac_power_to_user_total$"),
+            _p("grid_power_export", r"(?:^|_)ac_power_to_grid_total$"),
+        ),
+        reject=_re(r"backup_grid_voltage"),
+        warnings=(WARNING_SIGN_UNVERIFIED,),
+        label="SolaX Modbus, Growatt plugin",
+    ),
+    # Solinteg (`plugin_solinteg.py`: MHT and M2HT, also M-TEC Energy Butler and Wattsonic). The plugin gives
+    # the device its author's name as the manufacturer ("Gabriel C."); "solinteg" is matched too, should that
+    # be put right. `measured_power_l1..3` ("Meter Active Power L1", registers 10994-10998, disabled by
+    # default) and `measured_power` (11000) are the meter's: the plugin's house load is the inverter's AC
+    # power minus the meter's, and its Energy dashboard grid power is the meter's negated, so the power is
+    # export-positive (evcc reads it times -1, `solinteg-gen3.yaml`): negated. `grid_voltage_l1..3` is named
+    # "Inverter Voltage" and is the voltage at the inverter. The meter has no current per phase:
+    # `grid_current_l1..3` is named "Inverter Current" and is the inverter's own, so the current is estimated
+    # from the power. A single-phase unit has neither the voltages nor L2 and L3, and makes no meter. The
+    # M2HT-10K-30 is known as a three-phase hybrid only since the plugin's fix for its issue 2416 (`ca73b3a`,
+    # release 2026.10.02): before it there are no per-phase entities to find.
+    MeterRow(
+        platforms=("solax_modbus",),
+        device_manufacturer=("solinteg", "gabriel c."),
+        patterns=(
+            _p("power", r"(?:^|_)measured_power_l(?P<n>[123])$"),
+            _p("voltage", r"(?:^|_)grid_voltage_l(?P<n>[123])$"),
+        ),
+        totals=(_p("grid_power", r"(?:^|_)measured_power$"),),
+        invert_power=True,
+        warnings=(WARNING_SIGN_UNVERIFIED,),
+        label="SolaX Modbus, Solinteg plugin",
+    ),
+    # FoxESS Modbus (nathanmarlor/foxess_modbus `94252f0`, read 2026-11-20). Unique ids are
+    # `foxess_modbus_[<prefix>_]<key>`. The three-phase H3 family (H3, AC3, AIO-H3, H3-Pro, H3-Smart and the
+    # 1KOMMA5 `1K5-HI-<kW>-V1`, read as an H3-Smart) reports the grid CT per phase, `grid_ct_R/S/T` (kW), and the
+    # H3-Pro and H3-Smart also its total `grid_ct`. The integration states the sign: its `feed_in` is the CT's value
+    # while positive and its `grid_consumption` the value negated while negative ("negative = import"), so the power
+    # is export-positive: negated. `grid_voltage_R/S/T` is the grid's voltage (disabled by default, offered to be
+    # enabled). There is no grid current per phase: `inv_current_R/S/T` is the inverter's own, so the current is
+    # estimated from the power. The single-phase H1 and KH have only the total `grid_ct`, which makes no meter;
+    # the reactive, apparent and power-factor CT entities (`grid_ct_reactive_R`...) end otherwise and are not read.
+    MeterRow(
+        platforms=("foxess_modbus",),
+        patterns=(
+            _p("power", r"(?:^|_)grid_ct_(?P<a>[rst])$"),
+            _p("voltage", r"(?:^|_)grid_voltage_(?P<a>[rst])$"),
+        ),
+        totals=(_p("grid_power", r"(?:^|_)grid_ct$"),),
+        invert_power=True,
+    ),
 )
 
 # Integrations whose rows are device-filtered because the platform hosts unrelated devices.
@@ -592,7 +726,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # Charge-positive, matching SpotNav's convention.
     BatteryRow(("huawei_solar",), _re(r"storage_charge_discharge_power$")),
     BatteryRow(("sigen",), _re(r"plant_ess_power$")),
-    BatteryRow(("victron_gx", "victron_mqtt", "victron"), _re(r"system_dc_battery_power$")),
+    # The community Modbus integration (`victron`) names it `system_battery_power`.
+    BatteryRow(("victron_gx", "victron_mqtt", "victron"), _re(r"system_(?:dc_)?battery_power$")),
     BatteryRow(
         ("solaredge_modbus_multi", "solaredge_modbus"),
         _re(r"(?:^|_)b1_dc_power$"),
@@ -605,8 +740,8 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         ("solaredge_modbus",), _re(r"_battery_.+_dc_power$"), label="SolarEdge Modbus (Home Assistant core)"
     ),
     BatteryRow(("homewizard",), _re(r"_active_power_w$"), device_model="bat"),
-    # SolaX's own plugins of `solax_modbus` (devices made by "SolaX Power"; the Sofar and Growatt plugins
-    # use the same key with their own registers). `battery_power_charge` ("Battery Power Charge", "Total
+    # SolaX's own plugins of `solax_modbus` (devices made by "SolaX Power"; the "Sofar Old" plugin and
+    # Growatt's off-grid SPF use the same key with their own registers, and are not read). `battery_power_charge` ("Battery Power Charge", "Total
     # Battery Power Charge" on Gen5/Gen6) is charge-positive: the integration's own house load is PV power
     # minus it minus the grid meter's power, and a SolaX battery was seen at +1768 W charging and -1243 W
     # discharging. The parallel-mode entities (`pm_` and the per-inverter `pm_iN_`) are left out.
@@ -616,12 +751,44 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         device_manufacturer="solax",
         reject=_re(r"(?:^|_)pm_(?:i\d+_)?battery_power_charge$"),
     ),
+    # The Sofar plugin (wills106 `4acd644`): `battery_power_total` ("Battery Power Total", register 0x0667, kW
+    # in steps of 0.1) is all the battery inputs together; the per-input `battery_power_1..8` are left out.
+    # The plugin states no sign for it. Its passive mode's battery power limits are "positive values indicate
+    # charging" (`docs/sofar-energy-storage-modes.md`), and evcc reads the inputs' power times -10 into its
+    # discharge-positive battery power (`sofarsolar-g3.yaml`, evcc `1d62b73`), so it is charge-positive.
+    BatteryRow(
+        ("solax_modbus",),
+        _re(r"(?:^|_)battery_power_total$"),
+        device_manufacturer="sofar",
+        label="SolaX Modbus, Sofar plugin",
+    ),
+    # The Growatt plugin: `battery_combined_power` is the plugin's own charge power minus discharge power on
+    # the hybrids (GEN3 and GEN4), so charge-positive. An AC-coupled SPA has no combined entity and is read
+    # from the pair it is made of, `battery_charge_power` and `battery_discharge_power` (both >= 0). The
+    # per-module `bms_<n>_...` powers and the VPP block's `battery_combined_power_vpp` are left out, and so is
+    # the off-grid SPF, which has no charge power of this name.
+    BatteryRow(
+        ("solax_modbus",),
+        _re(r"(?:^|_)battery_combined_power$"),
+        device_manufacturer="growatt",
+        label="SolaX Modbus, Growatt plugin (hybrid)",
+    ),
+    BatteryRow(
+        ("solax_modbus",),
+        _re(r"(?:^|_)battery_charge_power$"),
+        discharge_regex=_re(r"(?:^|_)battery_discharge_power$"),
+        device_manufacturer="growatt",
+        label="SolaX Modbus, Growatt plugin (AC-coupled)",
+    ),
     # Discharge-positive: negate.
     BatteryRow(("powerwall",), _re(r"battery_instant_power$"), inverted=True),
     BatteryRow(("tesla_fleet", "teslemetry", "tesla_custom"), _re(r"battery_power$"), inverted=True),
     BatteryRow(("fronius",), _re(r"power_battery$"), inverted=True),
     BatteryRow(("goodwe",), _re(r"pbattery1$"), inverted=True),
     BatteryRow(("solarman",), _re(r"battery_power$"), inverted=True),
+    # FoxESS (`94252f0`): `invbatpower` is the whole battery's power on every family, discharge-positive (its
+    # `battery_discharge` is the value while positive); the H1-US register's opposite sign is negated by the
+    # integration itself. The H3-Pro's and H3-Smart's per-input `invbatpower_1` and `_2` are not read.
     BatteryRow(("foxess_modbus",), _re(r"invbatpower$"), inverted=True),
     BatteryRow(("enphase_envoy",), _re(r"battery_discharge$"), inverted=True),
     # Sungrow reports the battery in two conventions. Local Modbus (the `battery_power` register of
@@ -635,15 +802,46 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         inverted=True,
         reject=_re(r"total_field_energy_storage_active_power"),
     ),
-    BatteryRow(("modbus",), _re(r"^sg_battery_power$"), inverted=True),
+    BatteryRow(("modbus",), _re(r"^sg_battery_power(?:_inv_\d+)?$"), inverted=True),
     BatteryRow(("sungrow",), _re(r"total_field_energy_storage_active_power$")),
     BatteryRow(("sungrow",), _re(r"battery_charge_power$"), discharge_regex=_re(r"battery_discharge_power$")),
-    BatteryRow(("solis_modbus",), _re(r"battery_power_net$"), inverted=True),
-    # Charge and discharge as two non-negative entities.
-    # Core `sma`: `<entry>-<key>_<idx>` with the keys `battery_power_charge_total` / `_discharge_total` (the
-    # per-phase `_a`/`_b`/`_c` ones are not matched); older releases had no `_total` and no index.
+    # Omnibattery (`omnibattery`, ffunes `e60eb4f`): the system's `system_battery_cell_power` (unique id
+    # `marstek_venus_system_system_battery_cell_power`, a legacy prefix that never changes) is the signed sum over all
+    # its batteries, "+charge / -discharge" (`sensors/aggregate_sensors.py` `_calculate_battery_cell_power`: minus the
+    # AC power plus any DC PV, per battery), created on every install. The unsigned `system_charge_power` and
+    # `system_discharge_power` are AC only and are not read. Charge-positive: not inverted.
+    BatteryRow(("omnibattery",), _re(r"(?:^|_)system_battery_cell_power$"), label="Omnibattery, all batteries"),
+    # Solis Modbus (Pho3niX90 v4.6.0, `sensors/solis_derived_sensor.py` lines 191-205 and 233-243): with the second
+    # battery's option on, "Battery Combined Power" (unique key `battery_combined_power`) is both batteries' power,
+    # each one's magnitude signed by its direction register (33135 / 34291, 0 = charging): discharge-positive on every
+    # firmware, so it is read first. Else the derived "Battery Power Net" (unique key `battery_power_combined`, battery
+    # 1 alone), the battery power (33149) negated while 33135 reads 0: discharge-positive. Before 4.6.0 the net applies
+    # the sign twice on firmware that reports 33149/50 signed (S6-EH3P...-H: a discharge reads as a charge, #578); the
+    # checklist asks for 4.6.0 (`battery/integration_versions.py`).
     BatteryRow(
-        ("sma",),
+        ("solis_modbus",), _re(r"(?:^|_)battery_combined_power$"), inverted=True,
+        label="Solis Modbus, both batteries (second battery on)",
+    ),
+    BatteryRow(("solis_modbus",), _re(r"battery_power_(?:net|combined)$"), inverted=True),
+    # The Solinteg plugin of `solax_modbus` (wills106 `4acd644`): `battery_power` (register 30258, W). The
+    # plugin's own "Battery Charge Direction" reads "charge" while it is zero or negative and "discharge"
+    # while positive, and its Energy dashboard battery power (discharge-positive, SolaX's charge power negated)
+    # takes it as it is, as evcc does (`solinteg-gen3.yaml`). The Energy dashboard's own `battery_power`, on
+    # the integration's virtual device, has another manufacturer and is not read.
+    BatteryRow(
+        ("solax_modbus",),
+        _re(r"(?:^|_)battery_power$"),
+        inverted=True,
+        device_manufacturer=("solinteg", "gabriel c."),
+        label="SolaX Modbus, Solinteg plugin",
+    ),
+    # Charge and discharge as two non-negative entities.
+    # Core `sma` and HACS `pysmaplus` (ha-pysmaplus `5d74e78`, the same entity names): found by the sensors' names
+    # `battery_power_charge_total` / `_discharge_total` (the per-phase `_a`/`_b`/`_c` ones are not matched); older
+    # releases had no `_total` and no index. The unique id is `<serial>-<pysma code>_<idx>` (`6100_00496900`), so the
+    # name is read from the entity id and its original name, never from the id.
+    BatteryRow(
+        ("sma", "pysmaplus"),
         _re(r"battery_power_charge(?:_total)?(?:_\d+)?$"),
         discharge_regex=_re(r"battery_power_discharge(?:_total)?(?:_\d+)?$"),
     ),
@@ -679,6 +877,108 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
         reject=_re(r"(?:solarbank|pps)_battery_power_signed$"),
         label="Anker Solix, one device",
     ),
+    # Anker's own local integration (`anker_solix_official`, `a9930d7`): one register (10008, positive = discharging)
+    # split into two non-negative sensors, `<entry id>_battery_charging_power` (its negative values, shown positive) and
+    # `<entry id>_battery_discharging_power` (its positive values), per the YAML profile's `power_split_mode`. One
+    # entry per device: a site with several Solarbanks reads the first.
+    BatteryRow(
+        ("anker_solix_official",),
+        _re(r"_battery_charging_power$"),
+        discharge_regex=_re(r"_battery_discharging_power$"),
+        label="Anker Solix (local, official)",
+    ),
+    # sonnenBatterie (`sonnenbatterie`, weltmeyer `9441b4a`): `sensor.sonnenbatterie_<serial>_state_battery_inout`, the unit's
+    # `Pac_total_W`, "positive = discharging" on the AC side (the README's table, `sensor_list.py`). The positive-only
+    # `state_battery_input` and the energy counters end otherwise. Sign from the source, unverified on hardware.
+    BatteryRow(("sonnenbatterie",), _re(r"_state_battery_inout$"), inverted=True, label="sonnenBatterie"),
+    # Alpha ESS (`alphaess_modbus`, senalse `b256f55`): `<entry id>_power_battery`, register 0x0126. The vendor's register
+    # list says "-: Charge, +: Discharge", the integration's house-load formula `pv + battery + grid` needs the same, and
+    # evcc reads it as the battery's power as it is; the integration's own description string says the opposite. Read as
+    # discharge-positive: sign unverified on hardware.
+    BatteryRow(("alphaess_modbus",), _re(r"_power_battery$"), inverted=True, label="Alpha ESS (Modbus)"),
+    # E3/DC (`e3dc_rscp`, torbennehmer `3fd5ab0`): two unsigned sensors, `<serial>_battery-charge` and
+    # `<serial>_battery-discharge`, split from the signed `battery-netchange` (`coordinator.py` L572-L576, positive =
+    # charging). The day, month and year statistics (`<serial>_db-day-battery-charge`) have a hyphen before `battery`.
+    BatteryRow(
+        ("e3dc_rscp",),
+        _re(r"_battery-charge$"),
+        discharge_regex=_re(r"_battery-discharge$"),
+        label="E3/DC",
+    ),
+    # Emaldo through its cloud integration (`emaldo`, wertigpar/ha-emaldo `dfb7d88`): `<uid base>_battery_power`, the relay's
+    # `battery_w` passed on as it is, "positive means the battery is discharging" (`sensor.py` `_battery_power`), so
+    # negated. Sign from the source, unverified on hardware.
+    BatteryRow(("emaldo",), _re(r"(?:^|_)battery_power$"), inverted=True, label="Emaldo (cloud)"),
+    # Emaldo through the community driver emaldo-local over MQTT discovery (johanneswilm/emaldo-local `abfff0a`):
+    # `<prefix>:<device id>:battery_power` (the prefix `emaldo-local` or a variant of it), "+ = charging" (`telemetry.rs`),
+    # so as it is. `mqtt` is every device's: only a device whose maker names Emaldo ("Emaldo (community Rust driver)").
+    # Sign from the source, unverified on hardware.
+    BatteryRow(
+        ("mqtt",),
+        _re(r"^emaldo[^:]*:[^:]+:battery_power$"),
+        device_manufacturer="emaldo",
+        label="Emaldo (emaldo-local, MQTT)",
+    ),
+    # Pixii through `pixiihome_controller` (lemehavit/pixiihome-controller-hacs `655328c`): `<gateway serial>_battery_power`,
+    # the gateway's `batt_w`, "positive charging, negative discharging" (`docs/entities.md`), so as it is. Sign from the
+    # source, unverified on hardware.
+    BatteryRow(("pixiihome_controller",), _re(r"(?:^|_)battery_power$"), label="Pixii (Pixiihome Controller)"),
+    # Growatt through 0xAHA's `growatt_modbus` (`29d6b2b`):`<entry id>_battery_power`, the signed power, "positive = charging"
+    # (`sensor.py` L736), so as it is. The entry id is a ULID, which leaves out the other repository's
+    # `growatt_modbus_<serial>_<key>` of the same domain.
+    BatteryRow(("growatt_modbus",), _re(r"^[0-9a-z]{26,32}_battery_power$"), label="Growatt (Modbus)"),
+    # SENEC (`senec`, marq24 `32eed20`): `senec.<entry title>_battery_state_power`, the signed power of the local (V2.1, V3),
+    # OpenAPI and SENEC.Connect entries, "positive when battery is charging" (`senec_lala.py` L1158-L1166; evcc negates the
+    # same value to its discharge-positive). Its unit is the entity's own. The WebAPI entry has two unsigned kW sensors named
+    # by the integration "Battery Charge Power" (`accuexport_now`) and "Battery Discharge Power" (`accuimport_now`), the way
+    # round its totals "Battery charged" and "Battery discharged" agree with; not seen on hardware.
+    BatteryRow(("senec",), _re(r"_battery_state_power$"), label="SENEC"),
+    BatteryRow(
+        ("senec",), _re(r"_accuexport_now$"), discharge_regex=_re(r"_accuimport_now$"), label="SENEC (WebAPI)"
+    ),
+    # SAJ (`saj_h2_modbus`, stanus74 `3f5cd84`): `<entry name>_batteryPower`, the aggregate 0x40A6, whose `fast_` copy is
+    # disabled by default and left out. Sign DISPUTED: ha-saj-local documents positive = discharge and evcc's template reads
+    # the same register so (its log shows +441 W while the battery discharges); the integration's wiki says charging. Read
+    # as discharge-positive: sign unverified on hardware.
+    BatteryRow(
+        ("saj_h2_modbus",),
+        _re(r"_batterypower$"),
+        inverted=True,
+        reject=_re(r"_fast_batterypower$"),
+        label="SAJ (Modbus)",
+    ),
+    # GivEnergy through GivTCP's MQTT discovery (`<prefix>_<serial>_Battery_Power`, britkat1980 `788b53f`): positive = discharge,
+    # negative = charge (DATAPOINTS.md, `read.py`), so negated. `mqtt` is every device's: only a device made by GivEnergy, and
+    # an id with the inverter's serial shape (`SD2345G123`). `givenergy_local` (cdpuk `782ed42`): `<serial>_p_battery`, the
+    # library's derived discharge minus charge, the same sign.
+    BatteryRow(
+        ("mqtt",),
+        _re(r"^(?:[a-z0-9_]+_)?[a-z]{2}\d{4}[a-z]\d{3}_battery_power$"),
+        inverted=True,
+        device_manufacturer="givenergy",
+        label="GivEnergy (GivTCP, MQTT)",
+    ),
+    BatteryRow(
+        ("givenergy_local",), _re(r"^[a-z]{2}\d{4}[a-z]\d{3}_p_battery$"), inverted=True, label="GivEnergy (local Modbus)"
+    ),
+    # Sessy (`sessy`, PimDoos/ha-sessy `d9d908d`): `sessy-<serial>-sensor-power`, the API's `sessy.power` as it is, whose
+    # negative part the integration names "Charge Power" and its positive part "Discharge Power" (`util.py`): so
+    # discharge-positive and negated. The dongle's P1 and CT meter powers have other names. Sign unverified on hardware.
+    BatteryRow(("sessy",), _re(r"^sessy-.+-sensor-power$"), inverted=True, label="Sessy"),
+    # RCT Power (`rct_power`, weltenwort `da9724f`): `<entry id>-1074725211`, rctclient's `g_sync.p_acc_lp` "Battery power",
+    # which evcc returns unchanged as its discharge-positive battery power (`meter/rct.go`): negated. Sign unverified on
+    # hardware.
+    BatteryRow(("rct_power",), _re(r"^[0-9a-z]{26,32}-1074725211$"), inverted=True, label="RCT Power"),
+    # VARTA (`varta_storage`, Vip0r `acc0f7c`): `<serial>-powerActive`, register 1066, "Positive = Charge, Negative =
+    # Discharge" (vartastorage `modbus_client.py`): as it is. `powerApparent` (kW) is not it. Sign unverified on hardware.
+    BatteryRow(("varta_storage",), _re(r"-poweractive$"), label="VARTA"),
+    # LuxPower (`lxp_modbus`, ant0nkr `66d1315`): the calculated `<prefix>_10_11_battery_flow`, discharge power (input 11)
+    # less charge power (input 10) (`sensor_types.py`): negated. Sign unverified on hardware.
+    BatteryRow(("lxp_modbus",), _re(r"(?:^|_)10_11_battery_flow$"), inverted=True, label="LuxPower"),
+    # Zonneplan Nexus (core `zonneplan`, `4c39d6e`): `<contract uuid>_power`, the API's charge-positive `power_ac` negated
+    # by the integration into discharge-positive (`sensor.py`): negated again. Read from Zonneplan's cloud; sign
+    # unverified on hardware.
+    BatteryRow(("zonneplan",), _re(r"^[^_]+_power$"), inverted=True, label="Zonneplan Nexus"),
     # EcoFlow (`ecoflow_cloud`, `300d6d2`). PowerStream's "Battery Input Watts" (`20_1.batInputWatts`, in
     # tenths of a watt) is the battery's power into the micro-inverter, so discharge-positive: in the
     # integration's own PowerStream dump (`diag/powerstream.json`) both strings' 67.0 W go to the battery
@@ -688,12 +988,51 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # Ocean Pro's "Battery Power" (`ocean_batt_pwr`) is the inverter's own figure, "+ charge / - discharge"
     # (`devices/internal/ocean_pro.py` L469, L692).
     BatteryRow(("ecoflow_cloud",), _re(r"-ocean-batt-pwr$"), label="EcoFlow Ocean Pro"),
+    # PowerOcean over local Modbus (`ef_powerocean_tcpmodbus`, MaxGrmm `56331de`): `<entry id>_battery_power`
+    # (40525), charge-positive: the integration's own "charge battery" control has sign +1 on it
+    # (`powerocean/const.py` L170-L176), and evcc negates it into its discharge-positive power.
+    BatteryRow(("ef_powerocean_tcpmodbus",), _re(r"(?:^|_)battery_power$"), label="EcoFlow PowerOcean (Modbus)"),
+    # The same inverter through `ecoflow_energy` (shuette42 `771b646`): `<device sn>_batt_w`, the system battery power
+    # "the app shows (positive = charging)" (`stream_proto.py` L28; the Modbus register 0x020C is read as it is). The
+    # `unit_batt_w` of a STREAM unit and the per-inverter `inverter_<n>_batt_w` are not the system's: the serial has
+    # no underscore, so only the unique id with one is read.
+    BatteryRow(("ecoflow_energy",), _re(r"^[^_]+_batt_w$"), label="EcoFlow PowerOcean and STREAM (ecoflow_energy)"),
+    # Kostal Plenticore. Core `kostal_plenticore`: `<entry id>_devices:local:battery_P` (the REST process value
+    # `devices:local:battery`.`P`), read as discharge-positive: Predbat's Kostal template feeds `scb_battery_power` to
+    # its discharge-positive battery power without inverting it (`templates/kostal.yaml` L127). The Modbus integration
+    # (`kostal_modbus_control`, mbuhansen 4.3.0) reads register 582, "negative=charge" (`const.py` L124). Sign
+    # unverified on hardware: the research found no owner's reading.
+    BatteryRow(("kostal_plenticore",), _re(r"_devices:local:battery_p$"), inverted=True, label="Kostal Plenticore"),
+    BatteryRow(("kostal_modbus_control",), _re(r"_battery_power$"), inverted=True, label="Kostal Plenticore (Modbus)"),
+    # Homevolt (core `homevolt`, pyHomevolt 0.7.0): the EMS's `Power` (`<ecu id>_Power`, disabled by default), the
+    # battery's power, positive = discharge per the vendor's API document ("battery positive = discharge, grid
+    # positive = import", tibber/homevolt-local-api-doc `API_DOCUMENTATION.md`). The per-blade `<ecu id>_Homevolt battery
+    # <n> power` and the external CTs' `Power <type>` end otherwise. Sign unverified on hardware.
+    BatteryRow(("homevolt",), _re(r"^[0-9a-f]{12}_power$"), inverted=True, label="Homevolt"),
+    # kellerza's Sunsynk add-on over MQTT (`49efe3f`): `<inverter serial>_battery_power`, the signed register, "positive =
+    # discharging" (`micro_hybrid_ess.py` L31). The platform `mqtt` is every MQTT device's, so only a device that the
+    # add-on's option names Sunsynk (its default) or Deye is read.
+    BatteryRow(
+        ("mqtt",),
+        _re(r"^[^_]+_battery_power$"),
+        inverted=True,
+        device_manufacturer=("sunsynk", "deye"),
+        label="Sunsynk / Deye (kellerza add-on, MQTT)",
+    ),
     # Marstek over the local API (`marstek_local_api`, jaapp, `624881c`). The integration reads `bat_power`
     # as charging when positive and discharging when negative (`sensor.py` L146-L170), per device as
     # `<mac>_battery_power` and summed over the devices as `<macs>_system_total_power` ("Total battery
     # power", L411-L418, `coordinator.py` L114-L118), which comes first.
     BatteryRow(("marstek_local_api",), _re(r"(?:^|_)system_total_power$"), label="Marstek (local API), all batteries"),
     BatteryRow(("marstek_local_api",), _re(r"(?:^|_)battery_power$"), label="Marstek (local API), one battery"),
+    # Marstek over Modbus (`marstek_modbus`, ViperRNMC 2026.10.1 `cb5a241`), one entry per battery, unique ids
+    # `<entry id>_<key>` (`sensor.py` L62). `battery_power` (32102, or 30001 on E v3, A and D) states no sign, but the
+    # integration's own conversion efficiency takes a positive one as charging (DC below AC: `sensor.py` L502-L509),
+    # and ffunes/Marstek-Venus-Energy-Manager (`410926f`), which reads the same registers, counts a battery as
+    # charging when it is positive (`charge_delay.py` L354, `consumption_tracker.py` L1012) and its AC power, the
+    # other way round, as charging when negative (`aggregate_sensors.py` L355), as evcc reads that AC power as
+    # discharge-positive (`marstek-venus-e.yaml`). Read from the code, not yet seen on a battery.
+    BatteryRow(("marstek_modbus",), _re(r"(?:^|_)battery_power$"), label="Marstek (Modbus)"),
 )
 
 
@@ -829,12 +1168,23 @@ def _usable(entity: RegistryEntity, excluded_device_ids: frozenset[str]) -> bool
     return entity.device_id is None or entity.device_id not in excluded_device_ids
 
 
-def _device_ok(row_manufacturer: str | None, row_model: str | None, device: RegistryDevice | None) -> bool:
+def manufacturer_matches(wanted: str | tuple[str, ...] | None, manufacturer: str | None) -> bool:
+    """Whether a device's manufacturer is the one a row or an adapter is for: `wanted` (lower case, or
+    several of which one is enough) is a part of it. A row for any maker (`None`) matches all."""
+    if wanted is None:
+        return True
+    text = (manufacturer or "").lower()
+    return any(part in text for part in ((wanted,) if isinstance(wanted, str) else wanted))
+
+
+def _device_ok(
+    row_manufacturer: str | tuple[str, ...] | None, row_model: str | None, device: RegistryDevice | None
+) -> bool:
     if row_manufacturer is None and row_model is None:
         return True
     if device is None:
         return False
-    if row_manufacturer is not None and row_manufacturer not in (device.manufacturer or "").lower():
+    if not manufacturer_matches(row_manufacturer, device.manufacturer):
         return False
     if row_model is not None and row_model not in (device.model or "").lower():
         return False
@@ -865,6 +1215,9 @@ def _catalogue_candidates(
     for entity in entities:
         by_platform.setdefault(entity.platform, []).append(entity)
 
+    # A fallback row's candidates, kept until every row has run (see `MeterRow.fallback`).
+    fallbacks: list[tuple[tuple[str, str], list[MeterCandidate]]] = []
+    made: set[tuple[str, str]] = set()
     for row in METER_ROWS:
         for platform in row.platforms:
             groups: dict[tuple[str, str], dict[Role, dict[PhaseName, RegistryEntity]]] = {}
@@ -893,9 +1246,20 @@ def _catalogue_candidates(
                 built = _build_row_candidates(
                     row, platform, entry_key, meter, roles, devices, totals.get((entry_key, meter), {})
                 )
+                if row.fallback:
+                    fallbacks.append(((platform, entry_key), built))
+                    continue
+                if built:
+                    made.add((platform, entry_key))
                 candidates.extend(built)
                 for candidate in built:
                     claimed.update(item.entity_id for item in candidate.entities)
+    for source, built in fallbacks:
+        if source in made:
+            continue
+        candidates.extend(built)
+        for candidate in built:
+            claimed.update(item.entity_id for item in candidate.entities)
     return candidates, claimed
 
 
@@ -1347,6 +1711,10 @@ def _battery_candidates(
                 continue
             texts = _texts(entity)
             scope = entity.config_entry_id or entity.device_id or ""
+            if not scope:
+                # A YAML package has no entry and no device: a second inverter's set (`_inv_<n>`) is its own battery.
+                inverter = re.search(r"_(inv_\d+)$", entity.unique_id or "")
+                scope = inverter.group(1) if inverter else ""
             if row.reject is not None and any(row.reject.search(text) for text in texts):
                 continue
             if any(row.regex.search(text) for text in texts):
@@ -1465,9 +1833,136 @@ def excluded_charger_devices(hass: HomeAssistant, charger_entry_ids: list[str]) 
     return excluded
 
 
+#: A phase voltage below this (V) is no supply on that phase: a single-phase GX still makes L2 and L3 entities.
+DEAD_PHASE_BELOW_V: Final = 50.0
+#: What a phase with no supply may still read (W, A): a meter's noise around nothing.
+DEAD_PHASE_IDLE_W: Final = 50.0
+DEAD_PHASE_IDLE_A: Final = 0.5
+#: How long (s) a site set up with three phases must read no supply on L2 and L3 without a break before it runs on L1
+#: (`SiteCapacityController._dead_other_phases`): longer than a meter's restart, a failed poll or a default value lasts.
+DEAD_PHASE_HOLD_S: Final = 300.0
+#: A charger's current on a phase above this (A) is the car drawing there, not the sensor's noise.
+LIVE_PHASE_A: Final = 1.0
+#: How long (s) a charger of a site set up as single-phase must read a current on more than one phase without a break
+#: before the site stops regulating (`SiteCapacityController._single_phase_conflict`): longer than a sensor's
+#: glitch, short against a charge.
+PHASE_CONFLICT_HOLD_S: Final = 60.0
+_NO_READING: Final = frozenset({"unavailable", "unknown", ""})
+
+
+def _reading(state: Any) -> float | None:
+    """A state's finite number, or `None`."""
+    if state is None or state.state in _NO_READING:
+        return None
+    try:
+        value = float(state.state)
+    except (TypeError, ValueError):
+        return None
+    return value if value == value and value not in (float("inf"), float("-inf")) else None
+
+
+#: The integrations whose entities for a phase that is not there read nothing (unknown, unavailable) for good:
+#: hass-victron on a single-phase GX. Anywhere else a phase that reads nothing is a sensor that is down, never a
+#: phase the supply lacks.
+UNREAD_IS_ABSENT_PLATFORMS: Final = frozenset({"victron"})
+
+
+def _phase_absent(
+    hass: HomeAssistant,
+    entities: Mapping[str, str],
+    voltage: str | None,
+    disabled: frozenset[str],
+    *,
+    unread_counts: bool = False,
+) -> bool:
+    """Whether a meter's phase has no supply behind it: its voltage reads about 0 V, or (`unread_counts`, only for
+    `UNREAD_IS_ABSENT_PLATFORMS`) its entities exist to be read and have a state (none disabled, which has no state
+    until it is enabled, none not loaded yet), one at least reads nothing (unknown, unavailable) and none reads more
+    than about nothing. A current or power of 0 alone is not enough: a three-phase house can idle a phase."""
+    if voltage is not None:
+        volts = _reading(hass.states.get(voltage))
+        if volts is not None and abs(volts) < DEAD_PHASE_BELOW_V:
+            return True
+    if not unread_counts:
+        return False
+    ids = [entity_id for entity_id in entities.values() if entity_id]
+    if not ids or any(entity_id in disabled for entity_id in ids):
+        return False
+    states = [hass.states.get(entity_id) for entity_id in ids]
+    if any(state is None for state in states):
+        # Not loaded yet (or gone): says nothing about the phase.
+        return False
+    readings = [_reading(state) for state in states]
+    return any(value is None for value in readings) and all(
+        value is None or (entity_id != voltage and abs(value) <= DEAD_PHASE_IDLE_A)
+        for entity_id, value in zip(ids, readings, strict=True)
+    )
+
+
+def single_phase_candidate(hass: HomeAssistant, candidate: MeterCandidate) -> MeterCandidate:
+    """`candidate` measured on L1 alone when its meter has no supply on L2 and L3 (`_phase_absent`) while L1 reads:
+    a single-phase supply whose integration still makes entities for the other two phases (hass-victron on a
+    single-phase GX). Otherwise `candidate` as it is, so a three-phase meter with one phase unread stays three-phase
+    and its site reports that phase missing. L2 and L3 reading nothing (unknown, unavailable) is evidence only for
+    `UNREAD_IS_ABSENT_PLATFORMS`; a voltage of about 0 V is for every integration."""
+    disabled = frozenset(candidate.disabled_entity_ids)
+    if candidate.derived_entities is not None:
+        by_phase: Mapping[PhaseName, Mapping[str, str]] = candidate.derived_entities
+        primary = "power"
+    elif candidate.direct_entities is not None:
+        by_phase = {phase: {"current": entity_id} for phase, entity_id in candidate.direct_entities.items()}
+        primary = "current"
+    else:
+        return candidate
+    if set(by_phase) != set(PHASES):
+        return candidate
+    l1 = by_phase["L1"].get(primary)
+    if l1 is None or (l1 not in disabled and _reading(hass.states.get(l1)) is None):
+        return candidate
+    l1_voltage = by_phase["L1"].get("voltage")
+    if l1_voltage is not None:
+        # A meter whose own L1 reads no live voltage says nothing about the other phases' (all at 0: not read yet).
+        volts = _reading(hass.states.get(l1_voltage))
+        if volts is None or volts < DEAD_PHASE_BELOW_V:
+            return candidate
+    unread_counts = candidate.integration in UNREAD_IS_ABSENT_PLATFORMS
+    if not all(
+        _phase_absent(hass, by_phase[phase], by_phase[phase].get("voltage"), disabled, unread_counts=unread_counts)
+        for phase in ("L2", "L3")
+    ):
+        return candidate
+    kept = {entity_id for entity_id in by_phase["L1"].values()}
+    return replace(
+        candidate,
+        direct_entities=None if candidate.direct_entities is None else {"L1": candidate.direct_entities["L1"]},
+        derived_entities=None if candidate.derived_entities is None else {"L1": dict(candidate.derived_entities["L1"])},
+        entities=tuple(entity for entity in candidate.entities if entity.phase in (None, "L1") or entity.entity_id in kept),
+    )
+
+
 def detect_site_from_hass(hass: HomeAssistant, *, excluded_device_ids: Iterable[str] = ()) -> Detection:
     entities, devices = snapshot_registry(hass)
-    return detect_site(entities, devices, excluded_device_ids=excluded_device_ids)
+    detection = detect_site(entities, devices, excluded_device_ids=excluded_device_ids)
+    return replace(detection, meters=tuple(single_phase_candidate(hass, meter) for meter in detection.meters))
+
+
+def is_single_phase_candidate(candidate: MeterCandidate) -> bool:
+    """Whether applying `candidate` stores a site measured on L1 alone (`core.electric.site_phase_count`)."""
+    by_phase = candidate.derived_entities if candidate.derived_entities is not None else candidate.direct_entities
+    return by_phase is not None and set(by_phase) == {"L1"}
+
+
+def site_detection(hass: HomeAssistant, entry: ConfigEntry) -> Detection:
+    """Meter and battery candidates for this site, charger devices excluded.
+
+    A site stored with three phases is never offered a meter narrowed to L1 (`single_phase_candidate`): its
+    candidates keep all three phases, whatever L2 and L3 read now, so no detection turns a three-phase site
+    single-phase. Only a person does, by clearing L2 and L3 in the site's settings."""
+    excluded = excluded_charger_devices(hass, list(entry.data.get(CONF_CHARGER_ENTRY_IDS) or []))
+    if site_phase_count(entry.data) == 1:
+        return detect_site_from_hass(hass, excluded_device_ids=excluded)
+    entities, devices = snapshot_registry(hass)
+    return detect_site(entities, devices, excluded_device_ids=excluded)
 
 
 # ---- Devices with their own load balancing -----------------------------------------------------
@@ -1491,6 +1986,11 @@ _OWN_BALANCING: Final[tuple[tuple[str, str | None], ...]] = (
     # Perific/Enegic's reporter balances a Zaptec (or Easee) installation through the vendor cloud, on
     # any of its models.
     ("perific", None),
+    # Charge Amps' Amp Guard, as the community GuardRelay (AnderssonPeter/GuardRelay, `cbdd7f9`) announces
+    # it over MQTT discovery: a device named "Charge Amps Amp Guard" with no manufacturer or model, so the
+    # name is all there is to go by. GuardRelay only reads the Guard, which may balance the Charge Amps
+    # charger by itself. Neither Charge Amps cloud integration (`chargeamps`, `chargeamps_cloud`) has one.
+    ("mqtt", "amp guard"),
 )
 
 
@@ -1498,7 +1998,7 @@ def find_own_load_balancing(
     devices: list[RegistryDevice], platform_of_entry: Mapping[str, str]
 ) -> list[OwnBalancing]:
     """Devices of an integration known to balance load by itself (Easee Equalizer, Zaptec Sense,
-    Ferroamp ACE, ONEp1). `platform_of_entry` maps a config entry id to its domain."""
+    Ferroamp ACE, ONEp1, Perific, Charge Amps Amp Guard). `platform_of_entry` maps a config entry id to its domain."""
     found: list[OwnBalancing] = []
     for device in devices:
         domains = {platform_of_entry.get(entry_id) for entry_id in device.config_entry_ids}
@@ -1538,7 +2038,8 @@ UPDATE_BEHAVIOUR: Final[dict[str, UpdateBehaviour]] = {
     "fronius": UpdateBehaviour(60.0, None),
     "enphase_envoy": UpdateBehaviour(60.0, None),
     "ferroamp": UpdateBehaviour(30.0, None),
-    "solax_modbus": UpdateBehaviour(15.0, "Polling interval"),
+    # Every plugin of it: the default of its three intervals, which the per-phase meter entities follow.
+    "solax_modbus": UpdateBehaviour(15.0, "Default polling interval"),
     "solis_modbus": UpdateBehaviour(10.0, "Scan interval"),
     # `sungrow` is not listed: its local Modbus entries poll every 30 s but its iSolarCloud entries every
     # 300 s, and nothing in the registry tells the two apart.
@@ -1598,7 +2099,11 @@ def freshness_warnings(
 
 def apply_meter_candidate(data: Mapping[str, Any], candidate: MeterCandidate) -> dict[str, Any]:
     """`data` with the candidate's meter choices written: measurement mode, entities, source, total grid
-    power and sign flags. Only those keys change; the inactive mode's stored entities are kept."""
+    power and sign flags. Only those keys change; the inactive mode's stored entities are kept. `data` unchanged
+    where it is a three-phase site's and the candidate measures L1 alone (see `site_detection`)."""
+    if site_phase_count(data) == 3 and is_single_phase_candidate(candidate):
+        # Never from a detection: a site stored with three phases stays so until a person clears L2 and L3.
+        return dict(data)
     updated = dict(data)
     updated[CONF_MEASUREMENT_MODE] = candidate.mode
     updated[CONF_SITE_CURRENT_SIGNED] = candidate.signed_current

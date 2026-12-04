@@ -121,16 +121,16 @@ async def test_a_suggestion_the_area_lacks_cannot_be_chosen(hass: HomeAssistant,
     freezer.move_to(NOW)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"entry_type": "price"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"area_id": "DE-LU"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"area_id": "ES"})
     defaults = {str(key): key.default() for key in result["data_schema"].schema if hasattr(key, "default") and callable(key.default)}
-    # Germany publishes no suggestion: every fee starts at nothing.
-    assert defaults == {"vat_mode": "off", "tax_mode": "off", "transfer_mode": "off"}
+    # Spain suggests VAT but no tax (its electricity tax is a percentage, not a figure per kWh).
+    assert defaults == {"vat_mode": "suggested", "tax_mode": "off", "transfer_mode": "off"}
 
     refused = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"vat_mode": "suggested", "tax_mode": "off", "transfer_mode": "off"}
+        result["flow_id"], {"vat_mode": "suggested", "tax_mode": "suggested", "transfer_mode": "off"}
     )
 
-    assert refused["errors"] == {"vat_mode": "fee_no_suggestion"}
+    assert refused["errors"] == {"tax_mode": "fee_no_suggestion"}
 
 
 async def test_several_electricity_prices_live_side_by_side(hass: HomeAssistant, freezer) -> None:
@@ -193,8 +193,26 @@ async def test_price_now_is_this_quarters_price_with_fees_and_small_unrecorded_a
     assert state.attributes["spot_price"] == round(today_prices()[32] * FX, 4)
     assert dt_util.parse_datetime(state.attributes["next_change"]) == NOW + timedelta(minutes=15)
     sensor = hass.data["sensor"].get_entity(state.entity_id)
-    assert sensor._unrecorded_attributes >= {"spot_price", "next_change", "area", "tomorrow_published"}
-    assert not any(isinstance(value, (list, dict)) for value in state.attributes.values())
+    assert sensor._unrecorded_attributes >= {"spot_price", "next_change", "area", "tomorrow_published", "forecast"}
+    # The only list is the forecast, and it is out of the recorder.
+    assert [key for key, value in state.attributes.items() if isinstance(value, (list, dict))] == ["forecast"]
+
+
+async def test_price_now_carries_the_coming_prices_as_time_and_value(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = await add_price(hass)
+
+    state = hass.states.get(entity(hass, entry.entry_id, "price_now", "sensor"))
+    rows = state.attributes["forecast"]
+
+    # The running interval first, at the state's own price, then every later one in order, with a time zone.
+    assert set(rows[0]) == {"time", "value"}
+    assert dt_util.parse_datetime(rows[0]["time"]) == NOW
+    assert rows[0]["value"] == pytest.approx(float(state.state), abs=1e-3)
+    times = [dt_util.parse_datetime(row["time"]) for row in rows]
+    assert times == sorted(times) and all(t.tzinfo is not None for t in times)
+    assert times[1] - times[0] == timedelta(minutes=15)
+    assert len(rows) > 24
 
 
 async def test_price_now_moves_on_exactly_at_the_quarters_boundary(hass: HomeAssistant, freezer) -> None:

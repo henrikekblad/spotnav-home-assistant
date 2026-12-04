@@ -110,6 +110,10 @@ class WindowStart(Event):
     car_level_full: bool = False
     control_on: bool = False
     connected: bool | None = None
+    #: The charger says the car finished (`charger_connection.FINISHED`: an Easee's `completed`) with no stop of
+    #: SpotNav's behind it, and a window's start of this same plan was already tried since with the car's level not
+    #: dropped: another start would only repeat it.
+    finished: bool = False
     start_pending: bool = False
     top_off: bool = False
     solar_holds: bool = False
@@ -151,6 +155,8 @@ class Rearm(Event):
     handed_off: bool = False
     control_on: bool = False
     charging: bool = False
+    #: What the charger says about a car now (`False`: none; a stop then has nothing to stop).
+    connected: bool | None = None
     solar_holds: bool = False
     plan_auto_owned: bool = True
 
@@ -348,6 +354,19 @@ class CarEnded(Event):
     wait_target: float | None = None
     wait_level: float | None = None
     wait_estimated: bool = False
+    #: The plan's charge only: until when the plan is done for the plug-in (the local midnight after the end; `None`: not
+    #: done): the car had drawn (or the charger said it finished), is not shown full, the plan waits for no level, and
+    #: no level read fresh then showed room (`core.ownership.car_ended_done_for_session`).
+    plan_done_until: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CarLimitRaised(Event):
+    """A person raised the car's own charge limit through SpotNav after the car ended the plan's charge: it may take
+    more now, so neither a wait for its level nor a plan done for the plug-in holds the windows any more (the one open
+    at the end stays skipped). A start too many is told by the car refusing; a car left short is not told at all."""
+
+    kind: ClassVar[str] = "car_limit_raised"
 
 
 @dataclass(frozen=True)
@@ -451,10 +470,12 @@ class TopOffEnd(Event):
 @dataclass(frozen=True)
 class PlanInstalled(Event):
     """A new plan replaces the one in force: a top-off ends; with no window open now a balancing pause's wish
-    ends."""
+    ends. `need_changed`: the new plan is for another need or departure than the one in force, so a plan the car's own
+    end made done for the plug-in (`CarEnded.plan_done_until`) is done no more."""
 
     kind: ClassVar[str] = "plan_installed"
     window_open: bool = False
+    need_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -570,6 +591,7 @@ EVENT_TYPES: Final[dict[str, type[Event]]] = {
         ChargerReportedOff,
         ChargerReportedUnreadable,
         CarEnded,
+        CarLimitRaised,
         CarLevelRead,
         BalancingPause,
         BalancingResume,

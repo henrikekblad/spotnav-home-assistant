@@ -54,7 +54,7 @@ async def test_get_reports_charger_and_direct_site_fields(hass: HomeAssistant, h
         "main_fuse_a", "safety_margin_a", "import_target_kw", "measurement_mode", "voltage_between_phases_v", "direct_L1", "direct_L2", "direct_L3",
         "site_current_signed", "grid_power_source_power", "grid_power_source_power_export", "grid_power_inverted",
         "battery_aggregate_power_entity", "battery_discharge_power_entity",
-        "battery_power_inverted", "max_age_s",
+        "battery_power_inverted", "heat_meter_entity", "max_age_s",
     ]
     control = field(result, "charge_control")
     assert control["required"] is True and control["scope"] == "charger"
@@ -257,14 +257,65 @@ async def test_the_import_target_is_an_optional_site_number_written_without_a_re
     assert "import_target_kw" not in hass.config_entries.async_get_entry(site.entry_id).data
 
 
-async def test_switching_to_derived_needs_the_six_required_meters_and_keeps_direct(hass: HomeAssistant, hass_ws_client) -> None:
+async def test_the_heat_pump_meter_is_offered_while_not_found_and_written_without_a_reload(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    from custom_components.spotnav.site.heat_meter import KIND_POWER, SOURCE_ENERGY_DASHBOARD, STATUS_FOUND, HeatMeter  # noqa: PLC0415
+
+    charger, site = await setup_charger_and_site(hass)
+    client = await admin(hass, hass_ws_client)
+    got = (await ws_call(client, get_message(charger.entry_id)))["result"]
+    meter = field(got, "heat_meter_entity")
+    assert (meter["scope"], meter["kind"], meter["required"], meter["current"]) == ("site", "entity", False, None)
+    assert meter["allowed_domains"] == ["sensor"] and meter["allowed_device_classes"] == ["power", "energy"]
+    controller = site.runtime_data.controller
+    refreshes: list[bool] = []
+    controller.house_forecast.request_refresh = lambda: refreshes.append(True)
+
+    er.async_get(hass).async_get_or_create("sensor", "zwave_js", "hem", suggested_object_id="varme_effekt")
+    hass.states.async_set("sensor.varme_effekt", "1093", {"unit_of_measurement": "W", "device_class": "power"})
+    written = (
+        await ws_call(
+            client,
+            update_entity_config_message(charger.entry_id, scope="site", changes={"heat_meter_entity": "sensor.varme_effekt"}),
+        )
+    )["result"]
+    assert written["ok"] is True
+    assert field(written, "heat_meter_entity")["current"]["entity_id"] == "sensor.varme_effekt"
+    assert hass.config_entries.async_get_entry(site.entry_id).data["heat_meter_entity"] == "sensor.varme_effekt"
+    # The site kept running, and the house forecast reads the meter at the next reading.
+    assert site.runtime_data.controller is controller and refreshes == [True]
+
+    refused = (
+        await ws_call(
+            client, update_entity_config_message(charger.entry_id, scope="site", changes={"heat_meter_entity": "switch.x"})
+        )
+    )["result"]
+    assert refused["field_errors"] == [{"field": "heat_meter_entity", "code": "entity_not_found"}]
+
+    cleared = (
+        await ws_call(
+            client, update_entity_config_message(charger.entry_id, scope="site", changes={"heat_meter_entity": ""})
+        )
+    )["result"]
+    assert cleared["ok"] is True
+    # Found by itself (one heat pump on the Energy dashboard) and none set: not offered.
+    controller.house_forecast.heat.detected = HeatMeter(STATUS_FOUND, "sensor.hp", KIND_POWER, SOURCE_ENERGY_DASHBOARD)
+    names = [item["field"] for item in (await ws_call(client, get_message(charger.entry_id)))["result"]["config"]["fields"]]
+    assert "heat_meter_entity" not in names
+
+
+async def test_switching_to_derived_needs_the_required_meters_and_keeps_direct(hass: HomeAssistant, hass_ws_client) -> None:
     charger, site = await setup_charger_and_site(hass)
     client = await admin(hass, hass_ws_client)
     mode = {"measurement_mode": MEASUREMENT_MODE_DERIVED}
 
     refused = (await ws_call(client, update_entity_config_message(charger.entry_id, scope="site", changes=mode)))["result"]
     assert refused["error"] == "spotnav_invalid_value"
-    assert len(refused["field_errors"]) == 6
+    # L1's two at least: a single-phase supply has L1 alone, and naming L2 or L3 then needs all six.
+    assert sorted(item["field"] for item in refused["field_errors"]) == ["derived_L1_power", "derived_L1_voltage"]
     assert {item["code"] for item in refused["field_errors"]} == {"required"}
 
     changes = dict(mode)
@@ -529,12 +580,14 @@ async def test_a_site_charger_takes_a_priority_and_a_lone_charger_has_none(hass:
         charger.entry_id, scope="charger", expected={"charger_priority": "normal"}, changes={"charger_priority": "first"}
     )
     result = (await ws_call(client, set_first))["result"]
+    # The order lives in the site's priority list now; the charger keeps the old value derived from it (for a
+    # downgrade), and the value written reads back.
     assert result["ok"] is True and field(result, "charger_priority")["value"] == "first"
     assert hass.config_entries.async_get_entry(charger.entry_id).data[CONF_CHARGER_PRIORITY] == "first"
 
     back = update_entity_config_message(charger.entry_id, scope="charger", changes={"charger_priority": "normal"})
     assert (await ws_call(client, back))["result"]["ok"] is True
-    assert CONF_CHARGER_PRIORITY not in hass.config_entries.async_get_entry(charger.entry_id).data
+    assert hass.config_entries.async_get_entry(charger.entry_id).data[CONF_CHARGER_PRIORITY] == "normal"
 
     for entry_id, value, code in ((charger.entry_id, "urgent", "invalid_value"), (lone.entry_id, "first", "not_writable")):
         refused = (

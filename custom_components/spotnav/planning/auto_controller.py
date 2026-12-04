@@ -12,10 +12,11 @@ proposal is delegated to the injected `AutoExecutor`; without one this only calc
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Coroutine
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Callable, Final, Literal
 
 from homeassistant.core import callback, HomeAssistant
@@ -47,11 +48,11 @@ from ..execution.charge_progress import (
 )
 from ..execution.solar_execution import site_controller_for_charger, site_supports_solar
 from ..pricing.market_observation import MarketObservation
-from ..pricing.price_refresh import PriceAreaUnavailable, PriceRefreshManager
+from ..pricing.price_refresh import PriceRefreshManager
 from ..pricing.price_source import entry_source_for, PriceSource, SIGNAL_PRICE_SOURCES, with_source
 from ..pricing.relay_contract import AreaEntry
-from ..runtime import charger_data, domain_data
-from ..execution.controller import CONNECTION_PLUGGED_IN
+from ..runtime import charger_data, domain_data, holiday_dates
+from ..execution.controller import CONNECTION_PLUGGED_IN, CONNECTION_UNPLUGGED
 from ..sessions.model import STARTED_OTHER
 from ..sessions.recorder import RESET_TOLERANCE_KWH
 from ..vehicles.soc_estimate import (
@@ -66,12 +67,15 @@ from ..vehicles.guest import is_guest
 from ..vehicles.vehicle_discovery import resolve_target_vehicle
 from ..vehicles.vehicle_properties import resolved_vehicle_id, stored_properties
 from ..execution.min_soc_floor import effective_floor, known_soc
-from ..execution.target_stop import car_ended_full_percent
+from ..execution import catch_up as catch_up_rules
+from ..execution.catch_up import CatchUp
+from ..execution.target_stop import car_ended_full_percent, SOC_FRESH_MAX_AGE_S, target_stop_time
 from .auto_settings import (
     AutoSettings,
     AutoSettingsError,
     AutoSettingsStore,
     DEFAULT_CONSUMPTION_KWH_PER_10KM,
+    DRIVER_MANUAL_KWH,
     DRIVER_TARGET_SOC,
     GridTariff,
     EnergyBaseline,
@@ -81,6 +85,8 @@ from .auto_settings import (
     STRATEGY_HYBRID,
     STRATEGY_SOLAR,
 )
+from .calendar_departure import calendar_departure, CalendarDeparture
+from .calendar_reader import CalendarReader
 from .grid_voltage import voltage_between_phases_v
 from .learned_energy import (
     EnergySampler,
@@ -110,9 +116,12 @@ from .plan_watch import (
     START_GRACE_S,
     WindowFacts,
 )
+from .no_draw_wake import no_draw_occasion
 from .phases import effective_phases
+from .car_demand import CarCeiling, plan_under_ceiling, shadow_facts
 from .planner import (
     calculate_plan,
+    capped_power_kw,
     ending_at_need,
     FiscalChoice,
     local_instant,
@@ -133,6 +142,21 @@ _LOGGER = logging.getLogger(__name__)
 _FAILURE_CLOCK: Final = datetime(2000, 1, 1, tzinfo=timezone.utc)
 
 
+def _calendar_used(found: CalendarDeparture, applied: str | None) -> dict[str, Any]:
+    """`calendar_status`'s fields for a departure the calendar makes the plan's."""
+    event = found.event
+    target = found.target
+    return {
+        "state": "used",
+        "departure": found.instant.astimezone(timezone.utc).isoformat(),
+        "summary": None if event is None else (event.summary or None),
+        "all_day": bool(event is not None and event.all_day),
+        "target_percent": None if target is None else target.percent,
+        "target_kwh": None if target is None else target.kwh,
+        "target_used": applied,
+    }
+
+
 #: What a target is planned from while the car's level cannot be read (`AutoPlannerController._soc_basis`): the
 #: estimate from the last reading and the energy delivered since, the last reading held, or a full charge.
 SOC_BASIS_ESTIMATE: Final = "estimate"
@@ -144,6 +168,12 @@ LAST_KNOWN_MAX_AGE: Final = timedelta(hours=24)
 
 #: A guest car with no departure is charged within this long of the calculation (`vehicles/guest.py`).
 GUEST_WITHIN: Final = timedelta(hours=12)
+
+#: The car's plan under the demand ceiling (shadow, `_plan_demand_shadow`) is made again at most this often while the
+#: plan in force keeps its periods (its ceiling moves with the house forecast's in-day updates)...
+DEMAND_SHADOW_MIN_AGE: Final = timedelta(minutes=10)
+#: ...and kept at most this long while neither the plan in force nor its ceiling moved.
+DEMAND_SHADOW_MAX_AGE: Final = timedelta(hours=1)
 
 #: Owner id prefix for the refresh-manager subscription; never stored.
 OWNER_PREFIX: Final = "auto:"
@@ -522,6 +552,9 @@ class _EnergyResolution:
     #: it, and `uncapped_kwh` the need before that cap.
     room_kwh: float | None = None
     room_limited: bool = False
+    #: `room_limited` with no room left, on a level read (no estimate) at most `SOC_FRESH_MAX_AGE_S` ago: when it
+    #: was read. The car is full now, not only counted so.
+    room_full_read_at: datetime | None = None
     uncapped_kwh: float | None = None
     #: A manual need under "Fill" (`AutoSettings.fill_to_limit`): `battery` when the need is the room,
     #: `unknown_room` when no room is known and the stored amount stands; `None` otherwise.
@@ -542,6 +575,18 @@ class _EnergyResolution:
     soc_basis: str | None = None
     soc_basis_percent: float | None = None
     soc_basis_read_at: datetime | None = None
+
+
+def _departure_fields(settings: AutoSettings) -> tuple[Any, ...]:
+    """What makes a charger's departure, as a person sets it (a write changing any is another departure set)."""
+    return (
+        settings.departure_enabled,
+        settings.departure,
+        settings.departure_date,
+        settings.departure_weekdays,
+        settings.departure_calendar,
+        settings.departure_calendar_only,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -605,6 +650,8 @@ class AutoSnapshot:
     #: capped at it (the car ends that charge itself when it is full).
     room_kwh: float | None = None
     room_limited: bool = False
+    #: The room is none on a level read just now (`_EnergyResolution.room_full_read_at`).
+    room_full_read_at: datetime | None = None
     #: `manual_kwh` under "Fill" only: `battery` (the need is the room) or `unknown_room` (the stored amount
     #: stands, since no room is known); `None` otherwise.
     fill: str | None = None
@@ -628,6 +675,9 @@ class AutoSnapshot:
     #: `None` when the charger's own settings are its price source. A change of it is news, and it enters the
     #: application's identity, so a fee change on the price entry replans and reinstalls.
     price_revision: str | None = None
+    #: The catch-up after a missed departure (`execution/catch_up.py`) while it runs (the proposal is its plan) or
+    #: after it ended short of the need, until the unplug; `None` otherwise.
+    catch_up: CatchUp | None = None
 
     def meaningful_key(self) -> tuple[Any, ...]:
         """What a listener hears about, and is not told twice.
@@ -664,11 +714,13 @@ class AutoSnapshot:
             None if self.remaining_kwh is None else round(self.remaining_kwh, 1),
             None if self.room_kwh is None else round(self.room_kwh, 1),
             self.room_limited,
+            self.room_full_read_at is not None,
             self.fill,
             None if self.learned_capacity_kwh is None else round(self.learned_capacity_kwh),
             self.soc_basis,
             None if self.soc_basis_percent is None else round(self.soc_basis_percent),
             None if self.proposal is None else self._proposal_key(self.proposal),
+            None if self.catch_up is None else self.catch_up.as_dict(),
         )
 
     @staticmethod
@@ -731,6 +783,7 @@ class AutoPlannerController:
         observation: MarketObservation | None = None,
         now: Callable[[], datetime] | None = None,
         vehicle_update: Callable[[str, bool], None] | None = None,
+        reading_wake: Callable[[str, str], Coroutine[Any, Any, None]] | None = None,
         learned: LearnedPowerStore | None = None,
         learned_energy: LearnedEnergyStore | None = None,
     ) -> None:
@@ -750,6 +803,13 @@ class AutoPlannerController:
         self._vehicle_update = vehicle_update
         # The last charge the car was asked about, so it is asked once.
         self._update_asked_for: str | None = None
+        # Asks the car for its level, with a wake when it is turned on (`no_draw_wake.py`): the vehicle and the
+        # occasion. The occasion last asked for (once per plug-in), the one a look found due, and whether a reading
+        # so asked is awaited (the notifier tells no stop or risk on the stale level meanwhile).
+        self._reading_wake = reading_wake
+        self._no_draw_asked: str | None = None
+        self._no_draw_due: tuple[str, str] | None = None
+        self._reading_awaited = False
         self._now: Callable[[], datetime] = now if now is not None else dt_util.utcnow
         # The one appointment kept with the clock: the latest safe start of a plan waiting for prices,
         # made through the manager's scheduler so tests can drive time.
@@ -780,6 +840,12 @@ class AutoPlannerController:
         # The last unexpected preview failure, as (error, request without its clock): a repeat of it is
         # logged at DEBUG, so a failure that every site update hits does not flood the log.
         self._last_failure: tuple[str, str, PlanRequest] | None = None
+        # The plan under the site's soft demand ceiling, in shadow (`car_demand.py`): its facts for the diagnostics,
+        # and what was last written to the site's change log (written again only when it changes).
+        self._demand_shadow: dict[str, Any] | None = None
+        self._demand_logged: tuple[Any, ...] | None = None
+        # When the shadow was last made, from which plan in force and which ceiling (`_plan_demand_shadow`).
+        self._demand_made: tuple[datetime, tuple[Any, ...], tuple[Any, ...]] | None = None
 
         self._listeners: list[Callable[[AutoSnapshot], None]] = []
         self._unsubscribe: Callable[[], None] | None = None
@@ -817,6 +883,18 @@ class AutoPlannerController:
         self._energy_sampler = None if learned_energy is None else EnergySampler(learned_energy)
         self._watch_cancel: Callable[[], None] | None = None
         self._watch_due: datetime | None = None
+        # The departure calendar (`planning/calendar_departure.py`), read here; the appointment to read it again,
+        # and what the last calculation made of it (`calendar_status`).
+        self._calendar = CalendarReader(hass, self._now)
+        self._calendar_cancel: Callable[[], None] | None = None
+        #: The calendar reads in flight (`_start_calendar_read`), cancelled at the shutdown.
+        self._calendar_tasks: set[asyncio.Task[None]] = set()
+        self._calendar_status: dict[str, Any] | None = None
+        # A catch-up whose energy is delivered is being ended (`_on_energy_reading`): one task at a time.
+        self._catch_up_ending = False
+        # The departure the appointment is armed for until its catch-up is decided (`_arm_departure`): a calculation
+        # that runs after it passed but before the appointment fires decides it first (`_catch_up_departure_passed`).
+        self._departure_pending: datetime | None = None
 
     async def async_start(self) -> AutoSnapshot:
         """Bring the controller in line with the stored settings, once."""
@@ -836,8 +914,185 @@ class AutoPlannerController:
         return entry_source_for(self._hass, self._entry_id)
 
     def _effective(self, settings: AutoSettings) -> AutoSettings:
-        """[settings] with the price source's area and fees: what every price reading here plans with."""
-        return with_source(settings, self._source())
+        """[settings] with the price source's area and fees, and the departure calendar's departure: what every
+        price reading here plans with. Takes the stored record (applying the calendar twice is not the same)."""
+        return self._with_calendar(with_source(settings, self._source()))
+
+    def _with_calendar(self, settings: AutoSettings, *, record: bool = False) -> AutoSettings:
+        """[settings] with the departure the calendar makes the plan's, from the events last read
+        (`planning/calendar_departure.py`); unchanged when it makes none.
+
+        Precedence: the departure switch off or a guest car, nothing (the calendar is not read); a one-off date the
+        person chose that is still ahead wins, except when the calendar alone decides (`departure_calendar_only`:
+        then a date left over from before is ignored); else the calendar's departure (a day's first event replaces the daily
+        departure on its day) as a dated departure, with the event's target where it fits the charger's driver; a
+        calendar that cannot be read leaves the daily departure, also when the calendar alone decides (safer than
+        none). With `departure_calendar_only` and no event ahead there is no departure: the plan is made as with the
+        departure switched off (`no_event`). `record` keeps what was made of it for `calendar_status`.
+        """
+        entity_id = settings.departure_calendar
+        if entity_id is None:
+            if record:
+                self._calendar_status = None
+            return self._with_later_departure(settings)
+        status: dict[str, Any] = {"entity_id": entity_id, "state": "off"}
+        if settings.departure_calendar_only and settings.departure_date is not None:
+            # The calendar alone decides: a chosen date no longer goes first (writes clear it; this covers one stored
+            # before the switch was ticked).
+            settings = replace(settings, departure_date=None)
+        updated = settings
+        entry = None if not settings.area_id else self._manager.catalogue_snapshot().area(settings.area_id)
+        now = self._now()
+        if not settings.departure_enabled or is_guest(settings) or entry is None:
+            pass
+        elif settings.departure_date is not None and self._effective_departure_date(settings, entry, now) == (
+            settings.departure_date
+        ):
+            status["state"] = "date"
+        else:
+            events = self._calendar.events(entity_id)
+            if events is None:
+                status["state"] = "unavailable"
+            else:
+                only = settings.departure_calendar_only
+                found = calendar_departure(
+                    events,
+                    now=now,
+                    tz=entry.tz,
+                    daily=settings.departure,
+                    weekdays=settings.departure_weekdays,
+                    calendar_only=only,
+                )
+                if found is None and only:
+                    status["state"] = "no_event"
+                    updated = replace(settings, departure_enabled=False, departure_date=None)
+                elif found is None:
+                    status["state"] = "daily"
+                else:
+                    updated, applied = self._calendar_overlay(settings, found)
+                    status.update(_calendar_used(found, applied))
+        if record:
+            self._calendar_status = status
+        return self._with_later_departure(updated)
+
+    def _later_departure(self) -> tuple[datetime, datetime] | None:
+        """`(departure moved, departure it moves to)` where a person chose "Later departure" on the site, else
+        `None`."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        return None if site is None else site.later_departure_for(self._entry_id)
+
+    def _drop_later_departure(self) -> None:
+        """Another departure was set: the site's "Later departure" for the one before ends."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        if site is not None and site.later_departure_for(self._entry_id) is not None:
+            site.drop_later_departure(self._entry_id)
+
+    def _with_later_departure(self, settings: AutoSettings) -> AutoSettings:
+        """[settings] planning for the later departure a person chose for this one departure ("Later departure",
+        `SiteCapacityController.async_later_departure`), as a dated departure; unchanged without one, or where the
+        departure it moved is no longer the one ahead (another was set; the site then ends it). Never stored: the
+        departure's settings stay the person's."""
+        moved = self._later_departure()
+        if moved is None or not settings.departure_enabled or not settings.area_id:
+            return settings
+        entry = self._manager.catalogue_snapshot().area(settings.area_id)
+        zone = None if entry is None else time_zones.zone(entry.tz)
+        if entry is None or zone is None:
+            return settings
+        was, later = moved
+        now = self._now()
+        if later <= now:
+            return settings
+        ahead = self._departure_instant(settings, now, entry)
+        # The departure moved, or (once it has gone by) the next one the settings make: still this plug-in's.
+        if ahead is None or not (ahead == was or (was <= now and ahead > was)):
+            return settings
+        local = later.astimezone(zone)
+        return replace(settings, departure=local.time(), departure_date=local.date())
+
+    @staticmethod
+    def _calendar_overlay(settings: AutoSettings, found: CalendarDeparture) -> tuple[AutoSettings, str | None]:
+        """[settings] planning for `found`, and which of its target was used (`percent`, `kwh`, `None`)."""
+        updated = replace(settings, departure=found.at, departure_date=found.day)
+        target = found.target
+        if target is None:
+            return updated, None
+        if settings.driver == DRIVER_TARGET_SOC and target.percent is not None:
+            return replace(updated, target=replace(updated.target, target_percent=target.percent)), "percent"
+        if settings.driver == DRIVER_MANUAL_KWH and target.kwh is not None:
+            return replace(updated, requested_kwh=target.kwh, fill_to_limit=False), "kwh"
+        return updated, None
+
+    def calendar_status(self) -> dict[str, Any] | None:
+        """What the last calculation made of the departure calendar, for the dashboard (`api/dashboard.py`), or
+        `None` without one: `entity_id`, `state` (`used`, `daily`, `date`, `unavailable`, `no_event` or `off`) and,
+        when `used`,
+        `departure` (the instant), `summary`, `all_day`, `target_percent`, `target_kwh` and `target_used`."""
+        return None if self._calendar_status is None else dict(self._calendar_status)
+
+    async def _async_read_calendar(self, settings: AutoSettings, *, force: bool = False) -> bool:
+        """Read the chosen calendar when due; whether its events changed. Nothing without one, with the
+        departure off or for a guest car."""
+        entity_id = settings.departure_calendar
+        if entity_id is None or not settings.departure_enabled or is_guest(settings):
+            return False
+        return await self._calendar.async_refresh(entity_id, force=force)
+
+    def _read_calendar_soon(self, settings: AutoSettings) -> None:
+        """Read the chosen calendar in the background when due, and plan again when what it answers changed: a
+        calculation plans with the events last read and never waits for a calendar (a read may take up to
+        `READ_TIMEOUT_S`)."""
+        entity_id = settings.departure_calendar
+        if self._shutdown or entity_id is None or not settings.departure_enabled or is_guest(settings):
+            return
+        if self._calendar.due(entity_id):
+            self._start_calendar_read(self._async_calendar_read(entity_id))
+
+    async def _async_calendar_read(self, entity_id: str) -> None:
+        if await self._calendar.async_refresh(entity_id) and not self._shutdown:
+            await self._on_area_changed(self._generation)
+
+    def _start_calendar_read(self, read: Coroutine[Any, Any, None]) -> None:
+        """A calendar read as a background task (it never holds up Home Assistant's start), kept to be cancelled."""
+        task = self._hass.async_create_background_task(read, name=f"spotnav departure calendar {self._entry_id}")
+        self._calendar_tasks.add(task)
+        task.add_done_callback(self._calendar_tasks.discard)
+
+    def _arm_calendar(self, settings: AutoSettings) -> None:
+        """One appointment to read the calendar again (`calendar_reader.REFRESH_S`, sooner while the calendar does not
+        exist yet), and plan again when what it makes the departure changed."""
+        self._cancel_calendar()
+        entity_id = settings.departure_calendar
+        if self._shutdown or entity_id is None or not settings.departure_enabled:
+            return
+        generation = self._generation
+        target = self._now() + timedelta(seconds=self._calendar.next_read_s(entity_id))
+
+        @callback
+        def due(_now: datetime) -> None:
+            self._calendar_cancel = None
+            if self._shutdown or generation != self._generation:
+                return
+            self._start_calendar_read(self._async_calendar_due(generation))
+
+        self._calendar_cancel = self._manager.schedule_at(target, due)
+
+    async def _async_calendar_due(self, generation: int) -> None:
+        if self._shutdown or generation != self._generation:
+            return
+        stored = self._store.settings(self._entry_id)
+        before = self._calendar_status
+        await self._async_read_calendar(stored, force=True)
+        self._with_calendar(with_source(stored, self._source()), record=True)
+        if self._calendar_status != before:
+            await self._on_area_changed(generation)
+        else:
+            self._arm_calendar(stored)
+
+    def _cancel_calendar(self) -> None:
+        if self._calendar_cancel is not None:
+            self._calendar_cancel()
+            self._calendar_cancel = None
 
     @staticmethod
     def _key_of(source: PriceSource | None) -> tuple[str | None, str, str] | None:
@@ -874,6 +1129,9 @@ class AutoPlannerController:
         self._drop_subscription()
         self._cancel_wake()
         self._cancel_departure()
+        self._cancel_calendar()
+        for task in list(self._calendar_tasks):
+            task.cancel()
         self._cancel_connection()
         self._drop_energy_watch()
         self._cancel_unread_notice()
@@ -922,6 +1180,7 @@ class AutoPlannerController:
         """The one way a caller changes Auto settings: write them, then reconcile."""
         if mutate is not None:
             mutate = self._with_departure_date_guard(mutate)
+        before = self._store.settings(self._entry_id)
         try:
             if self._executor is not None:
                 # Through the executor: the attempt moves before the write so in-flight work cannot
@@ -952,6 +1211,9 @@ class AutoPlannerController:
         # The write returned, so `settings` is durable. Anything raised from here is post-commit
         # (including an `AutoSettingsError` from calculation code); no rollback, see the exception.
         committed = settings
+        if _departure_fields(before) != _departure_fields(committed):
+            # Another departure set: a "Later departure" for the one before no longer holds.
+            self._drop_later_departure()
         try:
             await self._reconcile(committed)
         except Exception as err:  # noqa: BLE001 - the boundary must classify every failure
@@ -979,6 +1241,7 @@ class AutoPlannerController:
         armed or applied, no listener hears of it and the charger and the car are asked nothing. So a person can
         see what a Save would plan before saving it (`api/plan_preview.py`).
         """
+        await self._async_read_calendar(settings)
         settings = self._effective(settings)
         if self._shutdown:
             return self._fresh_snapshot(settings, "planning_unavailable", "shutdown", self._now())
@@ -1003,12 +1266,17 @@ class AutoPlannerController:
         """Judge `departure_date` against today in the area's zone, at every write, whichever transport.
 
         * a date newly set must not be in the past and at most 7 days ahead (`invalid_departure`);
+        * with the calendar alone deciding, the date is cleared;
         * a stored date that has gone by and is carried through unchanged is cleared by this write: it
           was already ignored by planning, and the write is the first chance to forget it.
         """
 
         def guarded(current: AutoSettings) -> AutoSettings:
             updated = mutate(current)
+            if updated.departure_calendar_only and updated.departure_calendar is not None:
+                # The calendar alone decides: no one-off date is kept to steer the plan behind its back, whichever
+                # transport wrote it (the card, the settings API, the date entity, the app's full write).
+                updated = replace(updated, departure_date=None)
             chosen = updated.departure_date
             if chosen is None:
                 return updated
@@ -1079,6 +1347,8 @@ class AutoPlannerController:
         """
         if self._executor is not None:
             await self._executor.async_pause(choice)
+            # A person's pause ends a catch-up after a missed departure for good: a Resume does not start it again.
+            await self._async_end_catch_up(need_met=False)
         snapshot = await self._calculate(self._store.settings(self._entry_id))
         self._publish(snapshot, force=True)
         return self.snapshot()
@@ -1121,6 +1391,9 @@ class AutoPlannerController:
                 EXECUTION_ACTION_UNAVAILABLE, "this charger has no execution boundary"
             )
         decision = await self._executor.async_manual_action(action, choice)
+        if action != ACTION_RESUME:
+            # A person's Start, Stop or pause ends a catch-up after a missed departure for good.
+            await self._async_end_catch_up(need_met=False)
         try:
             if action == ACTION_STOP:
                 snapshot = await self._calculate(self._store.settings(self._entry_id))
@@ -1217,16 +1490,9 @@ class AutoPlannerController:
             # The manager calls listeners synchronously; the calculation is a coroutine, so make it a task.
             self._hass.async_create_task(self._on_prices_changed(subscription))
 
-        try:
-            self._unsubscribe = await self._manager.async_subscribe(
-                owner_id=owner, area_id=settings.area_id, listener=on_area_snapshot
-            )
-        except PriceAreaUnavailable:
-            # An area this release does not know (one a later release stored, say): no prices, as when they are
-            # missing, and the charger loads and is load balanced as ever. The stored choice is left as it is; the
-            # next settings or price-source change tries again.
-            _LOGGER.warning("Price area %s is not known to this release: charging without prices", settings.area_id)
-            return
+        self._unsubscribe = await self._manager.async_subscribe(
+            owner_id=owner, area_id=settings.area_id, listener=on_area_snapshot
+        )
         self._subscribed_area = settings.area_id
 
     def _drop_subscription(self) -> None:
@@ -1274,10 +1540,16 @@ class AutoPlannerController:
         attempt = self._attempt
         # The price source's area and fees, read once per calculation: everything below plans with them.
         source = self._source()
-        settings = with_source(settings, source)
+        self._read_calendar_soon(settings)
+        settings = self._with_calendar(with_source(settings, source), record=True)
         self._price_revision = None if source is None else source.plan_revision
         self._lapse_target_stop(settings)
+        await self._catch_up_departure_passed()
         snapshot = await self._compute(settings, attempt)
+        if (self._shutdown or attempt != self._attempt) and self._snapshot is not None:
+            # A newer calculation (or the shutdown) began while this one planned in the executor: its answer is the
+            # one that counts, and this one is dropped.
+            return self._snapshot
         await self._apply(settings, snapshot, attempt)
         self._arm_watch()
         return self._republish_execution(snapshot)
@@ -1307,6 +1579,7 @@ class AutoPlannerController:
         self._arm_energy_watch(settings)
         snapshot = await self._compute_plan(settings, attempt, energy)
         self._arm_departure(settings)
+        self._arm_calendar(settings)
         self._arm_charge_watch()
         return replace(snapshot, **energy) if energy else snapshot
 
@@ -1345,6 +1618,9 @@ class AutoPlannerController:
             solar_reason: AutoReason = (
                 "solar_running" if site_supports_solar(self._hass, self._entry_id) else "solar_execution_unavailable"
             )
+            if not preview and self._store.catch_up(self._entry_id) is not None:
+                # The sun's strategy has no departure to catch up with.
+                await self._store.async_update(self._entry_id, clear_catch_up=True)
             return self._fresh_snapshot(
                 settings,
                 "planning_unavailable",
@@ -1366,7 +1642,7 @@ class AutoPlannerController:
         departure_at = self._departure_instant(settings, calculated_at, entry)
         if departure_at is not None:
             energy["departure_at"] = departure_at
-        fiscal = self._fiscal_for(settings, entry)
+        fiscal = self._fiscal_for(settings, entry, holiday_dates(self._hass))
         if fiscal is None:
             return self._fresh_snapshot(
                 settings,
@@ -1378,6 +1654,12 @@ class AutoPlannerController:
             )
 
         resolved = await self._energy_for(settings, calculated_at, entry, area_snapshot, preview=preview)
+        if not preview and self._store.catch_up(self._entry_id) is not None:
+            caught = await self._catch_up_snapshot(
+                settings, resolved, calculated_at, entry, area_snapshot, fiscal, attempt, energy
+            )
+            if caught is not None:
+                return caught
         if isinstance(resolved, AutoSnapshot):
             return resolved
         energy_kwh = resolved.kwh
@@ -1390,6 +1672,7 @@ class AutoPlannerController:
                 delivered_kwh=resolved.delivered_kwh,
                 room_kwh=resolved.room_kwh,
                 room_limited=resolved.room_limited,
+                room_full_read_at=resolved.room_full_read_at,
                 fill=resolved.fill,
             )
         if resolved.learned_capacity_kwh is not None:
@@ -1476,6 +1759,7 @@ class AutoPlannerController:
             departure_date=self._effective_departure_date(settings, entry, calculated_at),
             voltage_between_phases_v=voltage_between_phases_v(self._hass, self._entry_id),
             power_cap_kw=self._plan_power_cap_kw(settings),
+            power_cap_kw_by_hour=self._plan_power_caps_by_hour(settings),
             # A guest car with no departure is charged within `GUEST_WITHIN`, not the whole horizon.
             window_end=(
                 calculated_at + GUEST_WITHIN if is_guest(settings) and not settings.departure_enabled else None
@@ -1483,7 +1767,7 @@ class AutoPlannerController:
         )
         wait_facts: dict[str, Any] = {}
         try:
-            result = calculate_plan(plan_request)
+            result = await self._plan_in_executor(plan_request)
             if result.reason == "insufficient_price_horizon":
                 waited = None
                 if plan_request.departure is not None:
@@ -1491,7 +1775,7 @@ class AutoPlannerController:
                         plan_request, result, entry, calculated_at, preview=preview
                     )
                 if waited is None:
-                    waited = self._plan_while_prices_are_missing(
+                    waited = await self._plan_while_prices_are_missing(
                         plan_request, result, entry, calculated_at, preview=preview
                     )
                 if waited is not None:
@@ -1548,7 +1832,251 @@ class AutoPlannerController:
             failed = replace(snapshot, last_error_code="proposal_not_saved")
             self._publish(failed, force=True)
             return failed
+        if not preview:
+            await self._plan_demand_shadow(plan_request, result)
         return snapshot
+
+    async def _catch_up_snapshot(
+        self,
+        settings: AutoSettings,
+        resolved: _EnergyResolution | AutoSnapshot,
+        calculated_at: datetime,
+        entry: AreaEntry,
+        area_snapshot: Any,
+        fiscal: FiscalChoice,
+        attempt: int,
+        energy: dict[str, Any],
+    ) -> AutoSnapshot | None:
+        """While a catch-up after a missed departure runs (`execution/catch_up.py`), its plan: one period from the
+        departure to its end at the charge's full current, whatever the price; `None` when none runs, and the plan for
+        the next departure is made as ever. Settled first (`_settle_catch_up`): its ends are seen here. One that ended
+        short of the need stays in `energy` for the status until the unplug."""
+        record = await self._settle_catch_up(settings, resolved, calculated_at)
+        if record is None:
+            return None
+        if not record.running(calculated_at):
+            energy["catch_up"] = record
+            return None
+        if settings.amps is None:
+            return None
+        documents = tuple(
+            day.document
+            for day in (area_snapshot.today_snapshot, area_snapshot.tomorrow_snapshot)
+            if day.document is not None
+        )
+        power = capped_power_kw(
+            settings.amps,
+            effective_phases(self._hass, self._entry_id),
+            voltage_between_phases_v(self._hass, self._entry_id),
+            self._plan_power_cap_kw(settings),
+        )
+        proposal = catch_up_rules.plan_result(
+            record,
+            now=calculated_at,
+            documents=documents,
+            area_id=entry.id,
+            tz=entry.tz,
+            currency=entry.currency,
+            major_unit=entry.major_unit,
+            minor_unit=entry.minor_unit,
+            fiscal=fiscal,
+            power_kw=power,
+            consumption_kwh_per_10km=self._consumption_for(settings),
+        )
+        snapshot = self._fresh_snapshot(
+            settings,
+            "proposal_unpriced" if proposal.unpriced else "proposal_ready",
+            "unpriced" if proposal.unpriced else "ready",
+            calculated_at,
+            entry=entry,
+            price_snapshot=area_snapshot,
+            proposal=proposal,
+            attempt=attempt,
+        )
+        # The plan's deadline is the catch-up's own end: a top-off after its period never runs past it.
+        energy["departure_at"] = record.until
+        energy["catch_up"] = record
+        if isinstance(resolved, _EnergyResolution) and resolved.basis is not None:
+            # The next departure's count, as ever: what it delivers counts toward the catch-up and the next departure
+            # alike. The battery's room stays out: it is not what the catch-up's plan is for.
+            energy.update(
+                energy_basis=resolved.basis,
+                remaining_kwh=resolved.kwh if resolved.uncapped_kwh is None else resolved.uncapped_kwh,
+                delivered_kwh=resolved.delivered_kwh,
+            )
+        # Its end, planned again: the plan for the next departure takes over then.
+        self._arm_wake(record.end)
+        if not await self._persist_proposal(settings, snapshot):
+            failed = replace(snapshot, last_error_code="proposal_not_saved")
+            self._publish(failed, force=True)
+            return failed
+        return snapshot
+
+    async def _settle_catch_up(
+        self, settings: AutoSettings, resolved: _EnergyResolution | AutoSnapshot, now: datetime
+    ) -> CatchUp | None:
+        """The saved catch-up as it stands now, ended where one of its ends has come: the car unplugged, a person's
+        pause or Stop (Auto paused), its need met (the target reached by the plan's rule, a target's stop since the
+        departure, or the energy delivered by the count), or its end. One that reaches its end short of the need is kept
+        as ended short (the status says so) until the unplug, the need reads met or another departure passes; every
+        other end drops it. Saved when it changed."""
+        record = self._store.catch_up(self._entry_id)
+        if record is None:
+            return None
+        controller = None if self._executor is None else self._executor.controller
+        drop = controller is None or controller.known_connected is False
+        met = False if drop else self._catch_up_met(record, settings, resolved)
+        updated: CatchUp | None = record
+        if drop or met:
+            updated = None
+        elif record.ended is None:
+            if self._store.settings(self._entry_id).pause.admitted:
+                updated = None
+            elif now >= record.end:
+                level, delivered = self._catch_up_reached(record, settings, resolved)
+                updated = (
+                    None if level is None and delivered is None
+                    else record.ended_short(level_percent=level, delivered_kwh=delivered)
+                )
+        if updated == record:
+            return record
+        if updated is None:
+            await self._store.async_update(self._entry_id, clear_catch_up=True)
+            _LOGGER.info("SpotNav charger %s: the charge after the missed departure is over", self._entry_id)
+        else:
+            await self._store.async_update(self._entry_id, catch_up=updated)
+            _LOGGER.info(
+                "SpotNav charger %s: the charge after the missed departure reached its end short of the need",
+                self._entry_id,
+            )
+        return updated
+
+    def _catch_up_met(
+        self, record: CatchUp, settings: AutoSettings, resolved: _EnergyResolution | AutoSnapshot
+    ) -> bool:
+        """Whether a catch-up's need is met now: a target read reached by the plan's rule, nothing left to charge, or a
+        target's stop since the departure; an energy need delivered by the count since the departure, or under "Fill"
+        the car read full at its own limit."""
+        if isinstance(resolved, AutoSnapshot) and resolved.state == "nothing_to_charge":
+            return resolved.reason != "waiting_for_vehicle_update"
+        if record.energy_need:
+            if settings.driver == DRIVER_MANUAL_KWH and settings.fill_to_limit and self._car_full_under_fill(settings):
+                return True
+            delivered = None if isinstance(resolved, AutoSnapshot) else resolved.delivered_kwh
+            if delivered is None or isinstance(resolved, AutoSnapshot) or resolved.basis != "register":
+                return False
+            return delivered >= record.short_kwh - catch_up_rules.EPSILON_KWH
+        controller = None if self._executor is None else self._executor.controller
+        stopped = None if controller is None else target_stop_time(controller.target_stop_record)
+        if stopped is not None and stopped >= record.departure:
+            return True
+        facts = None if self._vehicle_reader is None else self._vehicle_reader(settings.target.vehicle_id or "")
+        if facts is None or facts.soc_percent is None or record.target_percent is None:
+            return False
+        return car_ended_full_percent(
+            facts.soc_percent,
+            estimated=facts.soc_estimated,
+            target_soc_percent=record.target_percent,
+            vehicle_max_percent=facts.max_percent,
+        )
+
+    def _catch_up_reached(
+        self, record: CatchUp, settings: AutoSettings, resolved: _EnergyResolution | AutoSnapshot
+    ) -> tuple[float | None, float | None]:
+        """Where a catch-up that reached its end short of the need ended: the car's level for a target, the energy
+        delivered toward the missed departure for an energy need; `(None, None)` when nothing says."""
+        if record.energy_need:
+            if isinstance(resolved, AutoSnapshot) or resolved.delivered_kwh is None or resolved.basis != "register":
+                return None, None
+            return None, record.requested_kwh - record.short_kwh + resolved.delivered_kwh
+        facts = None if self._vehicle_reader is None else self._vehicle_reader(settings.target.vehicle_id or "")
+        return (None if facts is None else facts.soc_percent), None
+
+    async def _async_end_catch_up(self, *, need_met: bool) -> None:
+        """End a running catch-up from outside a calculation (an unplug, a person's pause or Stop, its energy delivered):
+        the record is dropped, and a delivered need ends the plan's charge as any met need does. The next calculation
+        plans for the next departure."""
+        record = self._store.catch_up(self._entry_id)
+        if record is None or self._shutdown:
+            return
+        try:
+            await self._store.async_update(self._entry_id, clear_catch_up=True)
+        except Exception as err:  # noqa: BLE001 - the next calculation settles it again
+            _LOGGER.warning("Ending the charge after a missed departure failed: %s", type(err).__name__)
+            return
+        _LOGGER.info("SpotNav charger %s: the charge after the missed departure is over", self._entry_id)
+        if need_met and self._executor is not None and self._executor.applied is not None:
+            try:
+                await self._executor.async_end_plan_need_met()
+            except Exception as err:  # noqa: BLE001 - reported; the next calculation ends it
+                _LOGGER.warning("Ending a plan whose energy is delivered failed: %s", type(err).__name__)
+
+    async def _async_catch_up_delivered(self) -> None:
+        try:
+            await self._async_end_catch_up(need_met=True)
+            await self.async_recalculate()
+        finally:
+            self._catch_up_ending = False
+
+    async def _plan_demand_shadow(self, request: PlanRequest, result: PlanResult) -> None:
+        """Plan the car once more under the site's soft demand ceiling, in shadow (`car_demand.py`, plan
+        v3_power_tariff step 6): kept for the diagnostics and written to the site's change log when it changes. The
+        plan in force is not touched; nothing here raises.
+
+        Its up to `2 + car_demand.RAISE_STEPS` planner runs are made again only when the plan in force or its ceiling
+        moved, and while only the ceiling moved at most once per `DEMAND_SHADOW_MIN_AGE`; unchanged, it is kept up to
+        `DEMAND_SHADOW_MAX_AGE`."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        ceiling = None if site is None else getattr(site, "demand_ceiling", None)
+        if ceiling is None:
+            self._demand_shadow = self._demand_made = None
+            return
+        plan_key = (result.periods, result.delivered_kwh, request.departure, request.departure_date)
+        made = self._demand_made
+        if made is not None and made[1] == plan_key and request.now - made[0] < DEMAND_SHADOW_MIN_AGE:
+            return
+        inputs = ceiling.car_inputs(self._entry_id, request.now)
+        if inputs is None:
+            self._demand_shadow = self._demand_made = None
+            return
+        inputs_key = _ceiling_key(inputs)
+        if made is not None and made[1:] == (plan_key, inputs_key) and request.now - made[0] < DEMAND_SHADOW_MAX_AGE:
+            return
+        self._demand_made = (request.now, plan_key, inputs_key)
+        try:
+            shadow = await self._hass.async_add_executor_job(
+                plan_under_ceiling, request, inputs, site.plan_minimum_kw(self._entry_id)
+            )
+            facts = None if shadow is None else shadow_facts(shadow, result, inputs)
+        except Exception:  # noqa: BLE001 - a shadow plan never disturbs the plan in force
+            _LOGGER.debug("SpotNav car plan under the demand ceiling failed", exc_info=True)
+            self._demand_shadow = {"reason": "failed"}
+            return
+        if facts is None:
+            self._demand_shadow = None
+            return
+        self._demand_shadow = {**facts, "made_at": request.now.isoformat()}
+        key = (
+            tuple(map(tuple, facts["periods"])),
+            facts["raise_kw"],
+            facts["demand_cost"],
+            facts["in_force"]["demand_cost"],
+        )
+        if key != self._demand_logged:
+            self._demand_logged = key
+            site._log_target(self._entry_id, "demand_car", **facts)  # noqa: SLF001 - the site's own debug log
+
+    def daily_departure(self) -> time | None:
+        """The daily departure set for this charger's car (area-local wall time), `None` without one or with a
+        dated one."""
+        settings = self._store.settings(self._entry_id)
+        if not settings.departure_enabled or settings.departure_date is not None:
+            return None
+        return settings.departure
+
+    async def _plan_in_executor(self, request: PlanRequest) -> PlanResult:
+        """`calculate_plan` in the executor: a search with per-hour caps can take a noticeable part of a second."""
+        return await self._hass.async_add_executor_job(calculate_plan, request)
 
     def _stops_at_need(
         self, settings: AutoSettings, resolved: _EnergyResolution, result: PlanResult, need_kwh: float
@@ -1569,7 +2097,7 @@ class AutoPlannerController:
             and abs(result.requested_kwh - need_kwh) <= price_wait.EPSILON_KWH
         )
 
-    def _plan_while_prices_are_missing(
+    async def _plan_while_prices_are_missing(
         self,
         request: PlanRequest,
         refusal: PlanResult,
@@ -1631,7 +2159,7 @@ class AutoPlannerController:
         if decision.action == "wait":
             return (refusal, facts, ("waiting_for_publication", "publication_pending"))
         if decision.action == "buy_now":
-            bought = calculate_plan(
+            bought = await self._plan_in_executor(
                 replace(request, requested_kwh=decision.must_buy_kwh, window_end=decision.window_end)
             )
             if bought.has_plan:
@@ -1672,13 +2200,13 @@ class AutoPlannerController:
         gap = price_gap(request)
         if gap is None:
             return None
-        known = calculate_plan(replace(request, window_end=gap.missing_from))
+        known = await self._plan_in_executor(replace(request, window_end=gap.missing_from))
         if not known.has_plan:
             return None
         profile = await self._manager.async_profile(request.area_id)
         decision = history_wait.evaluate(request, gap, known, profile)
         if request.departure_date is None:
-            return self._daily_by_history(request, refusal, entry, calculated_at, known, decision, preview=preview)
+            return await self._daily_by_history(request, refusal, entry, calculated_at, known, decision, preview=preview)
         facts: dict[str, Any] = {"history": decision, "wait_rule": "history"}
         if decision.outcome != "wait":
             return (known, facts, None)
@@ -1711,7 +2239,7 @@ class AutoPlannerController:
         )
         if waited.action == "wait":
             return (refusal, facts, ("waiting_for_publication", "waiting_for_history"))
-        bought = calculate_plan(
+        bought = await self._plan_in_executor(
             replace(request, requested_kwh=waited.must_buy_kwh, window_end=waited.window_end)
         )
         if bought.has_plan:
@@ -1719,7 +2247,7 @@ class AutoPlannerController:
         # The cheapest published slots could not hold even the part that cannot wait: install the whole plan.
         return (known, {"history": history_wait.unsafe(decision), "wait_rule": "history"}, None)
 
-    def _daily_by_history(
+    async def _daily_by_history(
         self,
         request: PlanRequest,
         refusal: PlanResult,
@@ -1741,7 +2269,7 @@ class AutoPlannerController:
             return (known, {"history": decision, "wait_rule": "history"}, None)
         if decision.outcome != "wait":
             return None
-        implicit = self._plan_while_prices_are_missing(request, refusal, entry, calculated_at, preview=preview)
+        implicit = await self._plan_while_prices_are_missing(request, refusal, entry, calculated_at, preview=preview)
         if implicit is None:
             return None
         result, facts, early = implicit
@@ -1842,6 +2370,18 @@ class AutoPlannerController:
             return learned
         return target if learned is None else min(learned, target)
 
+    def _plan_power_caps_by_hour(self, settings: AutoSettings) -> dict[datetime, float] | None:
+        """Per hour, what `_plan_power_cap_kw` is with the house's expected load in that hour
+        (`SiteCapacityController.import_target_plan_kw_by_hour`): the import target's per hour, and no more than what is
+        learned of the car. `None` without a forecast or a target that holds this charger's plan: the plan then counts
+        on `_plan_power_cap_kw` in every hour, as before."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        by_hour = None if site is None else site.import_target_plan_kw_by_hour(self._entry_id)
+        if not by_hour:
+            return None
+        learned = self._learned_power(settings).cap_kw
+        return {start: kw if learned is None else min(learned, kw) for start, kw in by_hour.items()}
+
     def plan_watch_facts(self) -> dict[str, Any]:
         """The diagnostics' view: the last behind-plan check and the learned power the plan counts on."""
         settings = self._effective(self._store.settings(self._entry_id))
@@ -1876,6 +2416,8 @@ class AutoPlannerController:
                     "soc_percent": anchor.soc_percent, "at": anchor.at.isoformat(), "kwh": round(anchor.kwh, 3),
                 },
             },
+            # The plan under the site's soft demand ceiling, in shadow (`car_demand.py`).
+            "demand_shadow": self._demand_shadow,
         }
 
     def _learned_energy_for(self, facts: LiveVehicleFacts | None, *, drop: bool = False) -> LearnedEnergy:
@@ -1945,10 +2487,32 @@ class AutoPlannerController:
         if self._shutdown:
             return
         decision = None
+        self._no_draw_due = None
         try:
             decision = self._check_plan()
         except Exception:  # noqa: BLE001 - a look at the plan is a convenience, never a failure
             _LOGGER.debug("Checking the plan's progress failed", exc_info=True)
+        due = self._take_no_draw_due()
+        if due is not None and decision != DECISION_CAR_LIMIT:
+            # The window drew nothing on a level read before it: the car is asked for its level first, and the plan
+            # is made again with what it reads (in place of a behind-plan replan of this look).
+            vehicle_id, occasion = due
+            self._no_draw_asked = occasion
+            self._reading_awaited = True
+            _LOGGER.info(
+                "SpotNav charger %s: the car drew nothing in the plan's window on a level read before it: asking it "
+                "for its level before planning again",
+                self._entry_id,
+            )
+            # In the background: a wake may take minutes, and nothing waits for it (Home Assistant's own unload
+            # cancels it).
+            entry = self._hass.config_entries.async_get_entry(self._entry_id)
+            target = self._async_read_then_replan(vehicle_id, occasion)
+            if entry is None:
+                self._hass.async_create_background_task(target, "no-draw reading")
+            else:
+                entry.async_create_background_task(self._hass, target, "no-draw reading")
+            decision = None
         if decision == DECISION_CAR_LIMIT:
             measure = self._limit_watch.last_measure
             _LOGGER.info(
@@ -1971,6 +2535,34 @@ class AutoPlannerController:
             )
             self._create_entry_task(self._async_replan_behind(), "behind-plan replan")
         self._arm_watch()
+
+    def _take_no_draw_due(self) -> tuple[str, str] | None:
+        """The car and occasion the last look found due for a reading (`_look_for_no_draw`), taken once."""
+        due, self._no_draw_due = self._no_draw_due, None
+        return due
+
+    @property
+    def reading_awaited(self) -> bool:
+        """Whether the car was asked for its level after a window it drew nothing in, and the plan made again with
+        it has not yet been calculated (`no_draw_wake.py`)."""
+        return self._reading_awaited
+
+    async def _async_read_then_replan(self, vehicle_id: str, occasion: str) -> None:
+        """Ask the car for its level (a wake when it may be, `vehicle_refresh.async_ask_vehicle_update`), then plan
+        again with what was read, and tell the listeners the wait is over."""
+        try:
+            # Never raises (`async_ask_vehicle_update`): a re-read or a wake that fails is only noted.
+            if self._reading_wake is not None:
+                await self._reading_wake(vehicle_id, occasion)
+        finally:
+            self._reading_awaited = False
+        if self._shutdown:
+            return
+        await self._async_replan_behind()
+        # The notifier held a stop or a risk on the stale level meanwhile: it looks again, whatever the plan became.
+        if self._snapshot is not None:
+            for listener in list(self._listeners):
+                self._deliver(listener, self._snapshot)
 
     async def _async_replan_behind(self, *, rebase: bool = False) -> None:
         """Plan the rest again for a charge behind its plan, and tell the watch whether that moved the windows (one
@@ -2020,7 +2612,8 @@ class AutoPlannerController:
         need_met_at = None
         proposal = None if self._snapshot is None else self._snapshot.proposal
         if proposal is not None and proposal.has_plan and proposal.power_kw > 0:
-            power = proposal.power_kw
+            # The window's own power when the plan counts on a power per hour (`PlanResult.window_power_kw`).
+            power = proposal.power_kw if window is None else proposal.window_power_kw(*window)
             need_met_at = proposal.need_met_at
         decision = self._watch.check(
             now,
@@ -2078,7 +2671,29 @@ class AutoPlannerController:
                 self._sample_energy(controller, facts, now, reading, reading_at)
             except Exception:  # noqa: BLE001 - learning is a convenience, never worth the behind-plan decision
                 _LOGGER.debug("Learning the energy per percent failed", exc_info=True)
+        self._look_for_no_draw(controller, settings, now, facts)
         return decision
+
+    def _look_for_no_draw(
+        self, controller: Any, settings: AutoSettings, now: datetime, facts: LiveVehicleFacts | None
+    ) -> None:
+        """Whether this look found a window the car drew nothing in on a level read before it (`no_draw_wake.py`),
+        once per plug-in: kept in `_no_draw_due` for the watch's caller."""
+        if self._reading_wake is None or self._reading_awaited or is_guest(settings):
+            return
+        if facts is None or not facts.vehicle_id:
+            return
+        read_at = None if facts.soc_age_s is None else now - timedelta(seconds=facts.soc_age_s)
+        occasion = no_draw_occasion(
+            self._watch.last_check,
+            now,
+            connected=controller.adapter.vehicle_connected(),
+            charging=bool(controller.charging),
+            plugged_in_at=controller.plugged_in_at,
+            level_read_at=None if facts.soc_percent is None else read_at,
+        )
+        if occasion is not None and occasion != self._no_draw_asked:
+            self._no_draw_due = (facts.vehicle_id, occasion)
 
     def _sample_energy(
         self,
@@ -2392,7 +3007,9 @@ class AutoPlannerController:
         return reason
 
     @staticmethod
-    def _fiscal_for(settings: AutoSettings, entry: AreaEntry) -> FiscalChoice | None:
+    def _fiscal_for(
+        settings: AutoSettings, entry: AreaEntry, holidays: frozenset[date] = frozenset()
+    ) -> FiscalChoice | None:
         """What the fiscal figures resolve to, or `None` when one cannot be resolved.
 
         Per component: an explicit override wins, else the area's catalogue suggestion, else the
@@ -2416,8 +3033,9 @@ class AutoPlannerController:
         transfer = resolve(overrides.transfer, entry.suggested_grid_fee, locked["transfer"])
         if sentinel in (vat, tax, transfer):
             return None
-        grid = AutoPlannerController._grid_tariff_for(overrides.grid_tariff, entry, locked["transfer"])
-        if grid is None:
+        grid = AutoPlannerController._grid_tariff_for(overrides.grid_tariff, entry, locked["transfer"], holidays)
+        supplier = AutoPlannerController._supplier_fees_for(overrides.grid_tariff)
+        if grid is None or supplier is None:
             return None
         return FiscalChoice(
             tax_enabled=overrides.tax.enabled and not locked["tax"],
@@ -2426,17 +3044,41 @@ class AutoPlannerController:
             transfer_minor_per_kwh=transfer,
             vat_enabled=overrides.vat.enabled and not locked["vat"],
             vat_percent=vat,
+            spot_price=not entry.included,
             **grid,
+            **supplier,
         ).validated()
 
     @staticmethod
-    def _grid_tariff_for(tariff: GridTariff | None, entry: AreaEntry, included: bool) -> dict[str, Any] | None:
+    def _supplier_fees_for(tariff: GridTariff | None) -> dict[str, Any] | None:
+        """The price entry's supplier markup and what a sold kWh earns beyond spot as `FiscalChoice` fields, or `None`
+        when one is on without its figure. Never locked: no area's published price holds either."""
+        if tariff is None:
+            return {}
+        fields: dict[str, Any] = {}
+        for fee in (tariff.supplier_markup, tariff.sell_adjustment):
+            if fee.enabled and fee.value is None:
+                return None
+        if tariff.supplier_markup.enabled:
+            fields.update(markup_enabled=True, markup_minor_per_kwh=tariff.supplier_markup.value)
+        if tariff.sell_adjustment.enabled:
+            fields.update(sell_adjustment_minor_per_kwh=tariff.sell_adjustment.value)
+        if tariff.sell_fixed.enabled:
+            if tariff.sell_fixed.value is None:
+                return None
+            fields.update(sell_fixed_minor_per_kwh=tariff.sell_fixed.value)
+        return fields
+
+    @staticmethod
+    def _grid_tariff_for(
+        tariff: GridTariff | None, entry: AreaEntry, included: bool, holidays: frozenset[date] = frozenset()
+    ) -> dict[str, Any] | None:
         """The price entry's grid tariff as `FiscalChoice` fields, or `None` when it cannot be resolved.
 
         Nothing without a tariff, and nothing while the area's published price already includes the grid fee
         (locked like the transfer fee). A fee that is on needs its own figure (no area suggests one); the
-        high-load fee also needs its window, which takes the area's zone. A window kept while its fee is off
-        prices nothing and is left out.
+        high-load fee also needs its window, which takes the area's zone and the installation's public holidays
+        (`site/holidays.py`), as do the fee bands. A window kept while its fee is off prices nothing and is left out.
         """
         if tariff is None or included:
             return {}
@@ -2452,8 +3094,12 @@ class AutoPlannerController:
             fields.update(
                 transfer_high_enabled=True,
                 transfer_high_minor_per_kwh=tariff.transfer_high.value,
-                high_load_window=replace(window, tz=entry.tz),
+                high_load_window=replace(window, tz=entry.tz, holidays=holidays),
             )
+        if tariff.fee_bands is not None:
+            if time_zones.zone(entry.tz) is None:
+                return None
+            fields.update(fee_bands=replace(tariff.fee_bands, tz=entry.tz, holidays=holidays))
         return fields
 
     def _consumption_for(self, settings: AutoSettings) -> float:
@@ -2731,13 +3377,24 @@ class AutoPlannerController:
             capacity_kwh=capacity if learned is None else learned,
             vehicle_max_percent=facts.max_percent,
         )
+        full_read_at = (
+            self._now() - timedelta(seconds=max(0.0, facts.soc_age_s))
+            if room is not None
+            and room <= price_wait.EPSILON_KWH
+            and not facts.soc_estimated
+            and not facts.soc_unreadable
+            and facts.soc_age_s is not None
+            and facts.soc_age_s <= SOC_FRESH_MAX_AGE_S
+            else None
+        )
         if settings.fill_to_limit:
             if room is None:
                 return replace(resolution, fill="unknown_room")
             # "Fill": the room is the need, whatever was counted against the stored amount; the live level
             # already reflects what was delivered.
             return replace(
-                resolution, kwh=room, room_kwh=room, room_limited=True, uncapped_kwh=None, fill="battery",
+                resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read_at=full_read_at, uncapped_kwh=None,
+                fill="battery",
                 delivered_energy_trustworthy=True, learned_capacity_kwh=learned,
             )
         if room is None:
@@ -2745,7 +3402,8 @@ class AutoPlannerController:
         if resolution.kwh <= 0 or resolution.kwh < room:
             return replace(resolution, room_kwh=room)
         return replace(
-            resolution, kwh=room, room_kwh=room, room_limited=True, uncapped_kwh=resolution.kwh,
+            resolution, kwh=room, room_kwh=room, room_limited=True, room_full_read_at=full_read_at,
+            uncapped_kwh=resolution.kwh,
             learned_capacity_kwh=learned,
         )
 
@@ -2823,9 +3481,11 @@ class AutoPlannerController:
         return self._executor.controller.plugged_in_at
 
     def _arm_departure(self, settings: AutoSettings) -> None:
-        """One appointment at the departure the plan is for: when it passes, the next occurrence is
-        planned (and its energy counted afresh) without waiting for the next price."""
+        """One appointment at the departure the plan is for: when it passes, a car still short of it is caught up
+        (`_async_start_catch_up`), and the next occurrence is planned (and its energy counted afresh) without waiting
+        for the next price."""
         self._cancel_departure()
+        self._departure_pending = None
         if self._shutdown or not settings.departure_enabled or not settings.area_id:
             return
         entry = self._manager.catalogue_snapshot().area(settings.area_id)
@@ -2840,6 +3500,7 @@ class AutoPlannerController:
             return
         target = instant.astimezone(timezone.utc) + timedelta(seconds=1)
         generation = self._generation
+        self._departure_pending = instant
 
         @callback
         def departed(_now: datetime) -> None:
@@ -2850,9 +3511,169 @@ class AutoPlannerController:
                 # Early (a scheduler that fired ahead of time): wait for the instant itself.
                 self._departure_cancel = self._manager.schedule_at(target, departed)
                 return
-            self._hass.async_create_task(self._on_area_changed(generation))
+            if self._departure_pending != instant:
+                # A calculation since the departure has decided its catch-up already (`_catch_up_departure_passed`).
+                self._hass.async_create_task(self._on_area_changed(generation))
+                return
+            self._departure_pending = None
+            self._hass.async_create_task(self._async_departure_passed(generation, instant))
 
         self._departure_cancel = self._manager.schedule_at(target, departed)
+
+    async def _async_departure_passed(self, generation: int, departure: datetime) -> None:
+        """The departure the plan was for has passed: decide its catch-up, then plan again."""
+        if self._shutdown or generation != self._generation:
+            return
+        try:
+            await self._async_start_catch_up(departure)
+        except Exception as err:  # noqa: BLE001 - the replan below still runs; a catch-up is never a failure
+            _LOGGER.warning("Deciding the charge after a missed departure failed: %s", type(err).__name__)
+        await self._on_area_changed(generation)
+
+    async def _catch_up_departure_passed(self) -> None:
+        """A calculation that runs after the armed departure passed but before its appointment fired (another event in
+        the same second, or timers that fire together) decides that departure's catch-up first: arming the next
+        departure would otherwise drop it."""
+        passed = self._departure_pending
+        if passed is None or self._now() < passed.astimezone(timezone.utc) + timedelta(seconds=1):
+            return
+        self._departure_pending = None
+        try:
+            await self._async_start_catch_up(passed)
+        except Exception as err:  # noqa: BLE001 - the calculation still runs; a catch-up is never a failure
+            _LOGGER.warning("Deciding the charge after a missed departure failed: %s", type(err).__name__)
+
+    async def _async_start_catch_up(self, departure: datetime) -> None:
+        """Start the catch-up after `departure` (`execution/catch_up.py`) when the plan in force was for it and had a
+        need for it that is not met, the car is still plugged in, Auto is not paused (a person's Stop or Start pauses
+        it) and no charge a person started runs. Only this appointment starts one: a restart never does.
+
+        The need is the plan's: its target, met by the rule that ends a plan as reached (a reading within 1 percentage
+        point, an estimate within 3), or its requested energy, met once the count has delivered it. Under "Fill" the
+        need is the car's room from its live level, met when the car reads full at its own limit (else 100 %) by that
+        same rule; only without a level does the count's room decide. A need nothing can judge (no level, no count)
+        starts nothing."""
+        executor = self._executor
+        snapshot = self._snapshot
+        if executor is None or snapshot is None or self._shutdown:
+            return
+        stored = self._store.settings(self._entry_id)
+        settings = self._effective(stored)
+        if settings.strategy == STRATEGY_SOLAR or settings.amps is None:
+            return
+        controller = executor.controller
+        planned = (
+            snapshot.departure_at is not None
+            and snapshot.departure_at == departure
+            and snapshot.state in ("proposal_ready", "proposal_unpriced")
+            and snapshot.proposal is not None
+        )
+        now = self._now()
+        until = departure.astimezone(timezone.utc) + catch_up_rules.LIMIT
+        met: bool | None = None
+        target: float | None = None
+        level: float | None = None
+        requested = short = 0.0
+        if planned and settings.driver == DRIVER_TARGET_SOC:
+            plan = controller.plan
+            target = (
+                plan.target_soc_percent
+                if plan is not None and plan.target_soc_percent is not None
+                else settings.target.target_percent
+            )
+            facts = None if self._vehicle_reader is None else self._vehicle_reader(settings.target.vehicle_id or "")
+            level = None if facts is None else facts.soc_percent
+            if target is not None and level is not None and facts is not None:
+                met = car_ended_full_percent(
+                    level, estimated=facts.soc_estimated, target_soc_percent=target, vehicle_max_percent=facts.max_percent
+                )
+            requested = short = max(0.0, snapshot.proposal.requested_kwh if snapshot.proposal is not None else 0.0)
+        elif planned:
+            counted = self._departure_count(departure, snapshot)
+            if counted is not None:
+                requested, delivered = counted
+                short = max(0.0, requested - delivered)
+                met = short <= catch_up_rules.EPSILON_KWH
+            if snapshot.fill == "battery":
+                full = self._car_full_under_fill(settings)
+                if full is not None:
+                    met = full
+        if not catch_up_rules.starts(
+            planned=planned,
+            met=met,
+            plugged_in=controller.known_connected,
+            paused=stored.pause.admitted,
+            person_charging=controller.charging and controller.charge_origin == "other",
+        ):
+            if self._store.catch_up(self._entry_id) is not None:
+                # Another departure passed: what an earlier one left is over.
+                await self._store.async_update(self._entry_id, clear_catch_up=True)
+            return
+        end = until
+        if target is None and not (self._energy_register_entity_id() is not None and controller.energy_count_reports()):
+            # Nothing counts the energy as it goes: the period holds what is missing at the planned power.
+            power = capped_power_kw(
+                settings.amps,
+                effective_phases(self._hass, self._entry_id),
+                voltage_between_phases_v(self._hass, self._entry_id),
+                self._plan_power_cap_kw(settings),
+            )
+            end = catch_up_rules.energy_end(departure.astimezone(timezone.utc), until, short, power)
+        record = CatchUp(
+            departure=departure.astimezone(timezone.utc),
+            until=until,
+            end=end,
+            requested_kwh=requested,
+            short_kwh=short,
+            target_percent=target,
+            level_percent=level,
+        )
+        if not record.running(now):
+            return
+        await self._store.async_update(self._entry_id, catch_up=record)
+        _LOGGER.info(
+            "SpotNav charger %s: the departure passed short of the need (%s); charging on until %s at the latest",
+            self._entry_id,
+            f"{level:.0f} % of {target:.0f} %" if target is not None and level is not None
+            else f"{short:.1f} of {requested:.1f} kWh missing",
+            end.isoformat(),
+        )
+
+    def _departure_count(self, departure: datetime, snapshot: AutoSnapshot) -> tuple[float, float] | None:
+        """An energy need's request for `departure` and what was delivered toward it, as the count for that departure
+        says (its energy register, else the charger's recorded sessions when it has no register); `None` when nothing
+        counts it. Under "Fill" the need is the car's room from its live level, whatever the count says of the stored
+        amount."""
+        baseline = self._baseline()
+        if baseline is None or baseline.departure_key != departure.isoformat():
+            return None
+        if snapshot.remaining_kwh is None:
+            return None
+        requested = snapshot.remaining_kwh + (snapshot.delivered_kwh or 0.0)
+        if snapshot.fill == "battery":
+            # "Fill": the need is the car's room, from its live level, whatever the count says of the stored amount
+            # (its `met_at` is set once that amount went in, with the car still short of its limit).
+            return requested, snapshot.delivered_kwh or 0.0
+        if baseline.met_at is not None:
+            return requested, requested
+        if baseline.register_kwh is not None and baseline.last_register_kwh is not None:
+            return requested, counted_kwh(baseline)
+        if self._energy_register_entity_id() is None and baseline.started_at is not None:
+            sessions = self._session_energy_since(baseline.started_at)
+            if sessions is not None:
+                return requested, sessions
+        return None
+
+    def _car_full_under_fill(self, settings: AutoSettings) -> bool | None:
+        """Under "Fill": whether the car reads full at its own limit (else 100 %), by the rule that ends a plan as
+        reached; `None` without a level."""
+        facts = None if self._vehicle_reader is None else self._vehicle_reader(settings.target.vehicle_id or "")
+        if facts is None or facts.soc_percent is None:
+            return None
+        return car_ended_full_percent(
+            facts.soc_percent, estimated=facts.soc_estimated, target_soc_percent=None,
+            vehicle_max_percent=facts.max_percent,
+        )
 
     def _cancel_departure(self) -> None:
         if self._departure_cancel is not None:
@@ -2871,6 +3692,9 @@ class AutoPlannerController:
         self._cancel_connection()
         if event == CONNECTION_PLUGGED_IN:
             self._plug_in_pending = True
+        elif event == CONNECTION_UNPLUGGED and self._store.catch_up(self._entry_id) is not None:
+            # The car left: a catch-up after its missed departure is over, at once.
+            self._hass.async_create_task(self._async_end_catch_up(need_met=False))
 
         @callback
         def settled(_now: datetime) -> None:
@@ -2969,7 +3793,8 @@ class AutoPlannerController:
         """
         if self._shutdown or self._executor is None:
             return
-        settings = self._store.settings(self._entry_id)
+        # The amount the plan is for: an event's own amount where the calendar gives one.
+        settings = self._effective(self._store.settings(self._entry_id))
         if settings.driver == DRIVER_TARGET_SOC:
             return
         stored = self._baseline()
@@ -2999,6 +3824,21 @@ class AutoPlannerController:
         if not step.accepted:
             return
         key = step.baseline.departure_key
+        catch_up = self._store.catch_up(self._entry_id)
+        if (
+            catch_up is not None
+            and catch_up.running(self._now())
+            and catch_up.energy_need
+            and key != catch_up.departure.isoformat()
+            and step.baseline.started_at is not None
+            and step.baseline.started_at >= catch_up.departure
+            and step.delivered_kwh >= catch_up.short_kwh - catch_up_rules.EPSILON_KWH
+            and not self._catch_up_ending
+        ):
+            # What the missed departure still needed is delivered (counted from the departure): the catch-up ends as
+            # any met need does, and the plan for the next departure takes over.
+            self._catch_up_ending = True
+            self._hass.async_create_task(self._async_catch_up_delivered())
         met = self._energy_met_done == key or step.baseline.met_at is not None
         if step.delivered_kwh < settings.requested_kwh:
             if not met:
@@ -3105,7 +3945,7 @@ class AutoPlannerController:
             met = replace(
                 baseline,
                 met_at=self._now(),
-                met_requested_kwh=self._store.settings(self._entry_id).requested_kwh,
+                met_requested_kwh=self._effective(self._store.settings(self._entry_id)).requested_kwh,
             )
             self._live_baseline = met
             await self._save_baseline(met)
@@ -3569,13 +4409,15 @@ def component_included(entry: AreaEntry | None, component: str) -> bool:
     return entry is not None and entry.includes(INCLUDED_NAME[component])
 
 
-def fiscal_choice_for(settings: AutoSettings, entry: AreaEntry) -> FiscalChoice | None:
+def fiscal_choice_for(
+    settings: AutoSettings, entry: AreaEntry, holidays: frozenset[date] = frozenset()
+) -> FiscalChoice | None:
     """What the fiscal figures resolve to for one area, or `None` when one cannot resolve.
 
     Exposes `AutoPlannerController._fiscal_for` so anything showing a price (the dashboard contract)
     prices it exactly as the plan did.
     """
-    return AutoPlannerController._fiscal_for(settings, entry)
+    return AutoPlannerController._fiscal_for(settings, entry, holidays)
 
 
 async def async_remove_auto_state(hass: HomeAssistant, entry_id: str) -> None:
@@ -3593,4 +4435,14 @@ def _structural(before: EnergyBaseline, after: EnergyBaseline) -> bool:
         getattr(before, name) != getattr(after, name)
         for name in before.__dataclass_fields__
         if name not in keep
+    )
+
+
+def _ceiling_key(inputs: CarCeiling) -> tuple[Any, ...]:
+    """What the car's plan under the demand ceiling is made from, comparable (kW to the watt)."""
+    return (
+        tuple(sorted((start, round(c.kw, 3), round(c.price, 3)) for start, c in inputs.ceilings.items())),
+        tuple(sorted((start, round(kw, 3)) for start, kw in inputs.house_kw.items())),
+        tuple(sorted((start, round(kw, 3)) for start, kw in inputs.others_kw.items())),
+        inputs.tz,
     )

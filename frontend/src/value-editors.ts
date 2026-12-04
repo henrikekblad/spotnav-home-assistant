@@ -7,6 +7,7 @@
 import { formatNumber } from "./format";
 import { translate, type Language } from "./i18n";
 import { VISUAL_CLASSES as C } from "./visual-styles";
+import { element } from "./dom";
 
 /** What an editor's Save does: `null` when the value was taken, else the sentence to show under it. */
 export type SaveValue<T> = (value: T) => Promise<string | null>;
@@ -15,17 +16,6 @@ export interface EditorHandlers {
   /** The editor's value was taken: the card closes the dialog. */
   onDone: () => void;
   onCancel: () => void;
-}
-
-function element(doc: Document, tag: string, className?: string, text?: string): HTMLElement {
-  const node = doc.createElement(tag);
-  if (className !== undefined) {
-    node.className = className;
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
 }
 
 // ------------------------------------------------------------------------------------------------ icons
@@ -38,6 +28,8 @@ const ICON_PATHS = {
       "M18.9 6C18.7 5.4 18.2 5 17.5 5h-11c-.7 0-1.2.4-1.4 1L3 12v8c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-8zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11z",
   },
   site: { stroke: "M3 11 12 4l9 7v9h-6v-6H9v6H3z" },
+  /* Get started: a flag, so it is not taken for the site. */
+  setup: { stroke: "M5 21V4M5 4h12l-2.5 4L17 12H5" },
   solar: {
     stroke:
       "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
@@ -48,6 +40,15 @@ const ICON_PATHS = {
   },
   support: { stroke: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5" },
   display: { stroke: "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4" },
+  battery: { stroke: "M8 5h8a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM10 2.5h4M9.5 13h5M12 10.5v5" },
+  heat: { stroke: "M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0zM12 9v7" },
+  /* The pool, the spa and the sauna: their heat card tabs' icons. */
+  pool: {
+    stroke:
+      "M3 9c2 0 2-1.5 4.5-1.5S10 9 12 9s2-1.5 4.5-1.5S19 9 21 9M3 14c2 0 2-1.5 4.5-1.5S10 14 12 14s2-1.5 4.5-1.5S19 14 21 14M3 19c2 0 2-1.5 4.5-1.5S10 19 12 19s2-1.5 4.5-1.5S19 19 21 19",
+  },
+  spa: { stroke: "M3 12h18v3a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM8 9c-1-1.5 1-2.5 0-4M12 9c-1-1.5 1-2.5 0-4M16 9c-1-1.5 1-2.5 0-4" },
+  sauna: { stroke: "M3 20.5h18M5 20.5v-4h14v4M7 16.5v-4h10v4M9 9c-1-1.5 1-2.5 0-4M15 9c-1-1.5 1-2.5 0-4" },
 } as const;
 
 export type SectionIcon = keyof typeof ICON_PATHS;
@@ -100,14 +101,15 @@ export interface SettingRowInput {
 }
 
 /**
- * One value row: the label on the left, the value right-aligned at the same size; in the accent colour and a
- * button when it can be changed, in the normal colour otherwise. Returns the row and its help line.
+ * One value row: the label on the left, the value right-aligned at the same size. When it can be changed the value
+ * is a button that covers the whole row (`data-tappable`), with a chevron. Returns the row and its help line.
  */
 export function settingRow(doc: Document, input: SettingRowInput): HTMLElement[] {
   const row = element(doc, "div", C.settingRow);
   row.dataset["row"] = input.key;
   row.append(element(doc, "span", C.settingRowLabel, input.label));
   if (input.onTap !== undefined) {
+    row.dataset["tappable"] = "true";
     const button = element(doc, "button", `${C.settingRowValue} ${C.settingRowEditable}`, input.value) as HTMLButtonElement;
     button.type = "button";
     button.dataset["edit"] = input.key;
@@ -323,7 +325,8 @@ export function numberEditor(
       // Already none: nothing to write.
       return input.current === null ? null : await save(null);
     }
-    const text = field.value.trim().replace(/\s/g, "").replace(",", ".");
+    // A minus sign as the reader's language writes it ("−2,5") is the same as a hyphen.
+    const text = field.value.trim().replace(/\s/g, "").replace(",", ".").replace(/\u2212/g, "-");
     const number = text === "" ? Number.NaN : Number(text);
     if (!Number.isFinite(number)) {
       return translate(language, "settings.error.number");
@@ -349,6 +352,40 @@ export interface ChoiceOption {
   group?: string;
 }
 
+/** The radio buttons of one of a few, the current one marked, each with its help line; [onChoose] hears a new choice. */
+export function choiceFieldset(
+  doc: Document,
+  input: { options: readonly ChoiceOption[]; selected: string | null; idPrefix: string },
+  onChoose: (value: string) => void,
+): HTMLFieldSetElement {
+  const group = element(doc, "fieldset", C.siteFieldset) as HTMLFieldSetElement;
+  for (const option of input.options) {
+    if (option.group !== undefined) {
+      const heading = element(doc, "p", C.settingsNote, option.group);
+      heading.dataset["valueGroup"] = "true";
+      group.append(heading);
+    }
+    const label = element(doc, "label", C.siteChoice);
+    const radio = doc.createElement("input");
+    radio.type = "radio";
+    radio.name = `${input.idPrefix}-value-single`;
+    radio.value = option.value;
+    radio.checked = option.value === input.selected;
+    radio.dataset["valueOption"] = option.value;
+    radio.addEventListener("change", () => {
+      if (radio.checked) {
+        onChoose(option.value);
+      }
+    });
+    label.append(radio, doc.createTextNode(option.label));
+    group.append(label);
+    if (option.help !== undefined) {
+      group.append(helpLine(doc, option.help));
+    }
+  }
+  return group;
+}
+
 /** One of a few, the current one marked, each with its help line when it has one. Choose saves a new choice. */
 export function singleEditor(
   doc: Document,
@@ -368,32 +405,11 @@ export function singleEditor(
     body.append(status);
   }
   let chosen = input.selected;
-  const group = element(doc, "fieldset", C.siteFieldset);
-  for (const option of input.options) {
-    if (option.group !== undefined) {
-      const heading = element(doc, "p", C.settingsNote, option.group);
-      heading.dataset["valueGroup"] = "true";
-      group.append(heading);
-    }
-    const label = element(doc, "label", C.siteChoice);
-    const radio = doc.createElement("input");
-    radio.type = "radio";
-    radio.name = `${input.idPrefix}-value-single`;
-    radio.value = option.value;
-    radio.checked = option.value === input.selected;
-    radio.dataset["valueOption"] = option.value;
-    radio.addEventListener("change", () => {
-      if (radio.checked) {
-        chosen = option.value;
-      }
-    });
-    label.append(radio, doc.createTextNode(option.label));
-    group.append(label);
-    if (option.help !== undefined) {
-      group.append(helpLine(doc, option.help));
-    }
-  }
-  body.append(group);
+  body.append(
+    choiceFieldset(doc, input, (value) => {
+      chosen = value;
+    }),
+  );
   editor.submit(async () => {
     if (chosen === null || chosen === input.selected) {
       return null;
