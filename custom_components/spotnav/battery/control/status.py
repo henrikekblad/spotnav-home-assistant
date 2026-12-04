@@ -20,7 +20,7 @@ from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
 from . import follow, safety
 from .by_hand import by_hand_rows
-from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
+from .const import NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -186,6 +186,9 @@ class Status:
                 due = NEED_TESTER_SIGNUP
             if due is not None:
                 needs.append(due)
+            elif unshown := self.unshown_modes():
+                # Control runs on; only the kinds of command a revision added wait for a person's hardware test.
+                needs.append(f"{NEED_HARDWARE_TEST_AGAIN}:{','.join(sorted(unshown))}")
         return needs
 
     def safety_cases(self, now: datetime) -> list[SafetyCase] | None:

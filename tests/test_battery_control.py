@@ -3831,22 +3831,44 @@ async def test_no_lasting_message_where_the_hand_back_is_done_or_a_start_follows
 # --- a recipe revision that adds a kind of command waits for a person's test of it ------------------------------------
 
 
-async def test_a_revision_that_adds_a_sale_step_waits_for_a_persons_test_before_the_routine_runs_it(
+async def test_a_revision_that_adds_a_sale_keeps_control_running_and_the_sale_closed_until_a_persons_test(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
-    """A recipe whose new revision adds its own sale (Sungrow's, Fronius's path) on a plant whose person's hardware
-    test passed the older revision: the unattended routine is never the first to run the new command. Control waits
-    for a person's test again, and runs once that test showed it."""
+    """A 3.0 Fronius-like plant: a person's test passed hold, the grid charge and the house, and control runs. A new
+    revision adds its own sale. Control never stops: hold, charge and house run on; the sale stays closed for the plan
+    and the routine never runs it, and the checklist asks for the hardware test; a person's test with the sale opens
+    it."""
     site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    recipe["control"] = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
     control.reports.clear()
-    _hardware_test_ends(control, **_LIMITS_ONLY_PASS)
-    assert control.hardware_test_due() is None and control.state() == "on"
-    assert control._data()["gate"]["hardware_modes"] == {"sigenergy": ["discharge_house", "hold"]}
+    _hardware_test_ends(control, hold="obeyed", charge="obeyed", discharge_house="obeyed", normal="restored")
+    assert control.state() == "on"
+    assert control._data()["gate"]["hardware_modes"] == {"sigenergy": ["charge", "discharge_house", "hold"]}
+    before = control.allowed()
+    assert {"hold", "grid_charge", "discharge_house"} <= before
     recipe["control"] = replace(recipe["control"], sale_step=True, recipe_rev=recipe["control"].recipe_rev + 1)
-    assert control.hardware_test_due() == control_module.NEED_HARDWARE_TEST_AGAIN
-    assert control.options().shadow_only and not control.options().writes  # the routine cannot run either
-    _hardware_test_ends(control, **_LIMITS_ONLY_PASS, sale="obeyed")
-    assert control.hardware_test_due() is None and control.state() == "on"
+    # Control runs on, the sale closed.
+    assert control.hardware_test_due() is None and control.state() == "on" and control.options().writes
+    allowed = control.allowed()
+    assert {"hold", "grid_charge", "discharge_house"} <= allowed and "export_discharge" not in allowed
+    assert control.unshown_modes() == {"sale"} and control.closed_actions() == {"export_discharge"}
+    # The routine never runs the sale, from a fresh key or a pending report.
+    assert "sale" not in (control._routine_modes() or ())
+    key = control.firmware_key()
+    control.reports[key] = {"brand": "sigenergy", "attempts": 1, "modes": {
+        "hold": {"outcome": "obeyed"}, "charge": {"outcome": "obeyed"}, "discharge_house": {"outcome": "obeyed"},
+        "normal": {"outcome": "restored"},
+    }}
+    assert not control._check_due(control.reports[key])
+    # The checklist says a hardware test opens the new kind.
+    assert f"{control_module.NEED_HARDWARE_TEST_AGAIN}:sale" in control._needs()
+    # A person's test with the sale passed opens it.
+    _hardware_test_ends(
+        control, hold="obeyed", charge="obeyed", discharge_house="obeyed", sale="obeyed", normal="restored",
+    )
+    assert control.unshown_modes() == frozenset() and control.closed_actions() == frozenset()
+    assert "export_discharge" in control.allowed()
+    assert not any(need.startswith(control_module.NEED_HARDWARE_TEST_AGAIN) for need in control._needs())
     await control.async_stop()
 
 
@@ -3857,11 +3879,12 @@ async def test_a_plant_passed_before_the_modes_were_recorded_reads_them_from_its
     control.reports.clear()
     _hardware_test_ends(control, **_LIMITS_ONLY_PASS)
     control.hardware_modes = {}  # a store from before the record
-    assert control.hardware_test_due() is None
-    # A grid charge added (its step was skipped before: the recipe had none) and a sale: both new.
-    with_charge = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
-    recipe["control"] = with_charge
-    assert control.hardware_test_due() == control_module.NEED_HARDWARE_TEST_AGAIN
+    assert control.unshown_modes() == frozenset()
+    # A grid charge added (its step was skipped before: the recipe had none): closed, the rest runs on.
+    recipe["control"] = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
+    assert control.unshown_modes() == {"charge"} and control.state() == "on"
+    assert "grid_charge" not in control.allowed() and "hold" in control.allowed()
+    assert control.plan_grid_charge_cap(dt_util.now()) == (0.0, control_module.RULE_NO_GRID_CHARGE)
     await control.async_stop()
 
 

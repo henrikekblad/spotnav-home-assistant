@@ -237,9 +237,13 @@ class Report:
 
     def _supported(self, actions: frozenset[str]) -> frozenset[str]:
         """The actions the plant's recipe has (a limits-only recipe has no grid charge or sale): a report never allows
-        what the executor would refuse."""
+        what the executor would refuse; nor a kind of command a revision added that no person's hardware test here
+        has shown yet (`GateRecord.closed_actions`)."""
         control = control_for(self.facts.control_brand)
-        return frozenset() if control is None else frozenset(action for action in actions if control.supports(action))
+        if control is None:
+            return frozenset()
+        closed = self.closed_actions()
+        return frozenset(action for action in actions if control.supports(action) and action not in closed)
 
     def _supported_modes(self) -> frozenset[str] | None:
         """The battery modes the plant's recipe has an action for (`verify.supported_modes`), `None` without one."""

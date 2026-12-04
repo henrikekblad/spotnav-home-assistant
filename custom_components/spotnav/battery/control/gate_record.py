@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from ...beta import beta_on
 from .. import codes, gate
 from ..commands import GATED_AFTER_RUNNING, BrandControl, control_for, blocked
+from ..plan_model import ACTION_DISCHARGE_HOUSE, ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from ..verify import MAX_REPORTS
 from . import safety
 from .const import NEED_CONTROL_CODE, NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST
@@ -24,6 +25,11 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 #: The kinds of command a person's hardware test runs and the unattended routine must never be the first to run on a
 #: plant (`hardware_test_due`): a recipe revision that adds one waits for a person's test of it.
 PERSON_TEST_MODES: frozenset[str] = frozenset({"hold", "charge", "discharge_house", gate.MODE_SALE})
+#: The plan action each of those runs.
+MODE_ACTIONS: dict[str, str] = {
+    "hold": ACTION_HOLD, "charge": ACTION_GRID_CHARGE, "discharge_house": ACTION_DISCHARGE_HOUSE,
+    gate.MODE_SALE: ACTION_EXPORT_DISCHARGE,
+}
 
 
 class GateRecord:
@@ -163,11 +169,10 @@ class GateRecord:
         `control_code` after that pass until the developer's control code for this installation and brand was
         entered (`battery/codes.py`: the developer's approval of the test's result, so control needs both; one
         code per plant and brand); after both, `hardware_test_again` once the routine's check on the key now failed
-        (or gave up), or a later hardware test failed on it, or the recipe now has a kind of command
-        (`PERSON_TEST_MODES`) no person's test on this plant ran (`_modes_unshown`: a revision that added a sale or a
-        grid charge, which the unattended routine must never be the first to run). A change of firmware, integration
-        version or recipe revision after the first pass is otherwise checked by the routine by itself, and control runs
-        on meanwhile on the brand's last passed report here (`control_report`): no new code is needed."""
+        (or gave up), or a later hardware test failed on it. A change of firmware, integration version or recipe
+        revision after the first pass is checked by the routine by itself, and control runs on meanwhile on the
+        brand's last passed report here (`control_report`): no new code is needed. A kind of command a revision added
+        stays closed on its own (`unshown_modes`), never the rest."""
         control = self._gated_control()
         if control is None:
             return None
@@ -178,9 +183,29 @@ class GateRecord:
         key = self.firmware_key()
         if key in self.hardware_failed or gate.report_status(self.reports.get(key)) == "failed":
             return NEED_HARDWARE_TEST_AGAIN
-        if self._modes_unshown(control) and not self.grandfathered():
-            return NEED_HARDWARE_TEST_AGAIN
         return None
+
+    def unshown_modes(self) -> frozenset[str]:
+        """The kinds of command a recipe revision added that no person's hardware test on this plant ran
+        (`_modes_unshown`), for a recipe that writes only after a person's test and passed one here; empty for
+        every other plant. They stay closed (the plan's actions, `closed_actions`, and the unattended routine's
+        steps), while every kind a person's test showed runs on: an update never stops control that ran."""
+        control = self._gated_control()
+        if control is None or control.brand not in self.hardware_brands:
+            return frozenset()
+        return self._modes_unshown(control)
+
+    def closed_actions(self) -> frozenset[str]:
+        """The plan actions `unshown_modes` keeps closed: a grid charge for `charge`, a sale for `sale` (and for
+        `discharge_house` where the house step opens the sale), the discharge to the house for `discharge_house`."""
+        unshown = self.unshown_modes()
+        if not unshown:
+            return frozenset()
+        control = self._gated_control()
+        closed = {MODE_ACTIONS[mode] for mode in unshown if mode in MODE_ACTIONS}
+        if "discharge_house" in unshown and control is not None and not control.sale_step:
+            closed.add(ACTION_EXPORT_DISCHARGE)
+        return frozenset(closed)
 
     def _test_modes(self) -> frozenset[str]:
         """The kinds of command the plant's recipe has now that a person's hardware test runs."""

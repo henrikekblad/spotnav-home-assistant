@@ -176,6 +176,9 @@ def test_the_controls_cap_is_the_one_charge_limits_gives() -> None:
         def _within_charge_power(self, cap: float | None) -> float | None:
             return cap  # the plant's charge power entity says nothing here
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
     assert BatteryControl.plan_grid_charge_cap(Fake(), NOW) == (4.5, "conservative")  # type: ignore[arg-type]
     assert seen == {"phased": True}
 
@@ -261,8 +264,12 @@ def _control(
         def _within_charge_power(self, cap: float | None) -> float | None:
             return cap  # the plant's charge power entity says nothing here
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
         def _tou_plan_cap(self, now: datetime) -> float | None:
             return None  # a Deye's time-of-use table whose hardware test steps never passed (`control/tou.py`)
+
 
     assert gate.MIN_RATE_KW == 0.5
     return Fake()

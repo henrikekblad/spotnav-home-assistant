@@ -37,6 +37,8 @@ class Caps:
         def _tou_plan_cap(self, now: datetime) -> float | None: ...
         # `verify_driver.VerifyDriver`'s, on the same `BatteryControl`.
         def _within_sale_power(self, cap: float) -> float: ...
+        # `gate_record.GateRecord`'s.
+        def closed_actions(self) -> frozenset[str]: ...
 
     def _main_fuse_a(self) -> float | None:
         fuse_a = self.site.config.get(CONF_MAIN_FUSE_A)
@@ -183,6 +185,8 @@ class Caps:
                 return tou_cap, rule
             if control is not None and not control.supports(ACTION_GRID_CHARGE):
                 return 0.0, RULE_NO_GRID_CHARGE  # a limits-only recipe: control never charges from the grid
+            if ACTION_GRID_CHARGE in self.closed_actions():
+                return 0.0, RULE_NO_GRID_CHARGE  # a grid charge a revision added, not yet shown by a person's test
             executor = self.executor
             phased = executor is not None and executor.control.phased
             cap, caps = self._charge_limits(now, options, phased=phased)

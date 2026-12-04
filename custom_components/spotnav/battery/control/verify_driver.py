@@ -38,6 +38,8 @@ class VerifyDriver:
         # `report.Report`'s, on the same `BatteryControl`.
         def options(self) -> gate.Options: ...
         def _supported_modes(self) -> frozenset[str] | None: ...
+        # `gate_record.GateRecord`'s.
+        def unshown_modes(self) -> frozenset[str]: ...
 
     # ---- the verification routine
 
@@ -61,8 +63,11 @@ class VerifyDriver:
         attempt = (previous or {}).get("attempts")
         self._verify_attempt = (attempt if isinstance(attempt, int) else 0) + 1
         self._verify_key = key
-        sells = self.options().allow_sell
-        first = (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step and sells else ()))
+        routine = self._routine_modes()
+        first = tuple(
+            mode for mode in (*gate.BATTERY_MODES, *((gate.MODE_SALE,) if executor.control.sale_step else ()))
+            if routine is None or mode in routine
+        )
         modes = first if previous is None else gate.modes_to_run(previous, self._routine_modes())
         if self._per_phase_due(previous):
             modes = (*modes, gate.MODE_PER_PHASE)
@@ -295,11 +300,14 @@ class VerifyDriver:
 
     def _routine_modes(self) -> frozenset[str] | None:
         """The modes the unattended routine may run: the recipe's (`_supported_modes`), the sale only in a mode that
-        sells (`Options.allow_sell`; the person's hardware test runs it whatever the mode)."""
+        sells (`Options.allow_sell`; the person's hardware test runs it whatever the mode), and none a revision added
+        that no person's test here has shown (`GateRecord.unshown_modes`)."""
         supported = self._supported_modes()
-        if supported is None or self.options().allow_sell:
+        if supported is None:
             return supported
-        return supported - {gate.MODE_SALE}
+        # Never a kind of command a revision added before a person's hardware test here showed it.
+        supported = supported - self.unshown_modes()
+        return supported if self.options().allow_sell else supported - {gate.MODE_SALE}
 
     def _check_due(self, report: dict[str, Any] | None) -> bool:
         """Whether the routine has anything left to try on the key's own report (`gate.needs_run`, the capability

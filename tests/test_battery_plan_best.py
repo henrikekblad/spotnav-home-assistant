@@ -190,6 +190,9 @@ def _control(
                 return cap
             return charge_entity_kw if cap is None else min(cap, charge_entity_kw)
 
+        def closed_actions(self) -> frozenset[str]:
+            return frozenset()  # every kind of command shown by a person's test
+
     return Fake()
 
 
