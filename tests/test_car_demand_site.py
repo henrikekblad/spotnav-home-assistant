@@ -138,3 +138,32 @@ async def test_where_dont_add_acts_the_plan_under_the_soft_level_is_in_force(
     controller.demand_ceiling.acting = False
     await preview.async_recalculate()
     assert not preview.planned_under_soft and preview.snapshot().proposal.periods == before.periods
+
+
+async def test_a_failure_after_the_plan_under_the_soft_level_falls_back_to_the_unpriced_plan(
+    hass: HomeAssistant, freezer, monkeypatch, caplog
+) -> None:
+    """The tail of the plan under the soft level (its facts, the site's change log) failing never fails the car's
+    plan run: the unpriced plan stands, and the failure is told once at WARNING, then only at DEBUG."""
+    site = await pilot_site(hass, freezer)
+    preview = preview_for(hass, "entry_a")
+    assert preview is not None
+    before = preview.snapshot().proposal
+    assert before is not None and before.has_plan
+
+    def broken(*_args: Any) -> Any:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(SiteDemandCeiling, "car_inputs", _ceiling(5.5))
+    monkeypatch.setattr(SiteDemandCeiling, "_judge", lambda self, _now: setattr(self, "acting", True))
+    monkeypatch.setattr(auto_controller, "shadow_facts", broken)
+    controller = site_controller_for(hass, site.entry_id)
+    controller.demand_ceiling.acting = True
+    for _ in range(2):
+        freezer.tick(DEMAND_SHADOW_MIN_AGE)
+        await preview.async_recalculate()
+        after = preview.snapshot().proposal
+        assert after is not None and after.has_plan and after.periods == before.periods
+        assert not preview.planned_under_soft
+    told = [r for r in caplog.records if r.levelname == "WARNING" and "soft level" in r.getMessage()]
+    assert len(told) == 1 and told[0].exc_info is not None

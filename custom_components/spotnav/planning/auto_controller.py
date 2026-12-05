@@ -849,6 +849,8 @@ class AutoPlannerController:
         # The plan in force was made under the site's soft level (`_plan_under_soft_level`): the site's live hold may
         # then hold this car for it (`ImportTargetHold._car_plan_counts_on_soft`).
         self.planned_under_soft = False
+        # A failure of that plan was told at WARNING once for this charger; later ones at DEBUG.
+        self._soft_level_warned = False
 
         self._listeners: list[Callable[[AutoSnapshot], None]] = []
         self._unsubscribe: Callable[[], None] | None = None
@@ -2037,6 +2039,26 @@ class AutoPlannerController:
             self.planned_under_soft = False
         if not result.has_plan or result.unpriced:
             return result, None
+        try:
+            planned, facts = await self._plan_under_soft_level_unguarded(request, result, preview=preview)
+        except Exception:  # noqa: BLE001 - the plan without the ceiling stands
+            if not self._soft_level_warned:
+                self._soft_level_warned = True
+                _LOGGER.warning(
+                    "SpotNav charger %s: the car's plan under the soft level failed; the plan without the demand"
+                    " charge stands", self._entry_id, exc_info=True,
+                )
+            else:
+                _LOGGER.debug("SpotNav car plan under the soft level failed", exc_info=True)
+            if not preview:
+                self.planned_under_soft = False
+            return result, None
+        return planned, facts
+
+    async def _plan_under_soft_level_unguarded(
+        self, request: PlanRequest, result: PlanResult, *, preview: bool
+    ) -> tuple[PlanResult, dict[str, Any] | None]:
+        """`_plan_under_soft_level` without its guard: may raise."""
         site = site_controller_for_charger(self._hass, self._entry_id)
         ceiling = None if site is None else getattr(site, "demand_ceiling", None)
         if site is None or ceiling is None or not getattr(ceiling, "acting", False):
@@ -2044,13 +2066,9 @@ class AutoPlannerController:
         inputs = ceiling.car_inputs(self._entry_id, request.now)
         if inputs is None:
             return result, None
-        try:
-            under = await self._hass.async_add_executor_job(
-                plan_under_ceiling, request, inputs, site.plan_minimum_kw(self._entry_id)
-            )
-        except Exception:  # noqa: BLE001 - the plan without the ceiling stands
-            _LOGGER.debug("SpotNav car plan under the soft level failed", exc_info=True)
-            return result, None
+        under = await self._hass.async_add_executor_job(
+            plan_under_ceiling, request, inputs, site.plan_minimum_kw(self._entry_id)
+        )
         if under is None or not under.result.has_plan or under.result.per_hour_caps_dropped:
             return result, None
         if under.result.short_of_deadline and not result.short_of_deadline:
@@ -2058,11 +2076,11 @@ class AutoPlannerController:
             return result, None
         facts = {**shadow_facts(under, result, inputs), "made_at": request.now.isoformat(), "acting": True}
         if not preview:
-            self.planned_under_soft = True
             key = (tuple(map(tuple, facts["periods"])), facts["raise_kw"], facts["demand_cost"], "acting")
             if key != self._demand_logged:
                 self._demand_logged = key
                 site._log_target(self._entry_id, "demand_car", **facts)  # noqa: SLF001 - the site's own debug log
+            self.planned_under_soft = True
         return under.result, facts
 
     async def _plan_demand_shadow(self, request: PlanRequest, result: PlanResult) -> None:
