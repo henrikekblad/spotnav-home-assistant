@@ -41,6 +41,11 @@ class Inputs:
 
         def _tou_facts(self, facts: BatteryFacts) -> BatteryFacts: ...
 
+        # `BatteryControl`'s site and its look failures (`look.py`).
+        site: Any
+
+        def _look_failed(self, kind: str) -> None: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     #: The frozen battery-reading rule (`battery/power_freeze.py`).
