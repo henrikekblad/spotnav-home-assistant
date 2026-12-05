@@ -120,3 +120,60 @@ async def test_nothing_is_held_while_auto_is_paused(session: Session) -> None:
     await _charger_reports(session, "on")
 
     assert session.off_calls == []
+
+
+
+async def _held(session: Session) -> None:
+    """Auto waits, the charger starts by itself, the hold stops it and the charger obeys."""
+    _publish(session)
+    await _wait_for_prices(session)
+    await _charger_reports(session, "on")
+    await _charger_reports(session, "off")
+    assert len(session.off_calls) == 1 and session.on_calls == []
+
+
+async def _fire_due(session: Session) -> None:
+    for timer in list(session.timers.pending):
+        if timer.when <= session.clock():
+            timer.fire()
+    await session.hass.async_block_till_done()
+
+
+async def test_a_wait_that_ends_with_no_plan_gives_the_held_charge_back(session: Session) -> None:
+    """Better charged at today's prices than not charged by the departure: an answer with no plan (here the settings
+    lost their current) ends the price wait's hold through the ordinary start."""
+    await _held(session)
+
+    snapshot = await session.set_auto(departure=time(8, 0), departure_date=SUNDAY, amps=None)
+    await session.hass.async_block_till_done()
+
+    assert snapshot.state != "waiting_for_publication" and session.controller.plan is None
+    assert len(session.on_calls) == 1, "the held charge is started again"
+    await _charger_reports(session, "on")
+    assert len(session.off_calls) == 1, "and nothing holds it again"
+
+
+async def test_a_wait_that_ends_with_a_plan_keeps_the_charge_held_until_its_window(session: Session) -> None:
+    await _held(session)
+
+    # Tomorrow morning, on the prices known: a plan whose window is tonight.
+    await session.set_auto(departure=time(8, 0), departure_date=None, requested_kwh=5.0)
+    plan = session.controller.plan
+    assert plan is not None and plan.windows[0][0] > session.clock()
+    await session.hass.async_block_till_done()
+    assert session.on_calls == [], "held until the plan's window"
+
+    session.clock.now = plan.windows[0][0]
+    await _fire_due(session)
+
+    assert len(session.on_calls) == 1, "the window starts it"
+
+
+async def test_a_persons_stop_is_not_released_by_a_wait_that_ends(session: Session) -> None:
+    await _held(session)
+    await session.executor.async_manual_stop()
+
+    await session.set_auto(departure=time(8, 0), departure_date=SUNDAY, amps=None)
+    await session.hass.async_block_till_done()
+
+    assert session.on_calls == [], "the person's Stop holds"
