@@ -61,6 +61,8 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "read_role_reads": ("control.exec_inputs", "control.look", "control.per_phase", "control.status", "control.stored"),
     "recipe_field_tested": ("control.report",),
     "service_call": ("control.io", "control.write_path"),
+    "solarman_device": ("control.tou",),
+    "SolarmanTransport": ("control.tou",),
 }
 
 

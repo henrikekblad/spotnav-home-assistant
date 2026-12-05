@@ -26,6 +26,7 @@ from custom_components.spotnav.battery.facts import BatteryFacts, Management
 from custom_components.spotnav.battery.plan_model import (
     ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME,
 )
+from tests import battery_patch
 from tests.test_battery_deye_tou import NOW, FakeInverter, Plant, _owner
 
 FW = "1100-1101-1102"
@@ -635,9 +636,9 @@ def test_a_removed_site_hands_the_table_back_and_keeps_its_copy_until_then(monke
     found = inverter.table()
     _look(host, inverter, NOW)
     data: dict[str, Any] = {"deye_tou": host._tou_data()}
-    monkeypatch.setattr(tou_module, "plant_entity_id", lambda *_a: "sensor.deye_soc")
-    monkeypatch.setattr(tou_module, "solarman_device", lambda _hass, _entity: ("device", None))
-    monkeypatch.setattr(tou_module, "SolarmanTransport", lambda _hass, _device: inverter)
+    battery_patch.patch(monkeypatch, "plant_entity_id", lambda *_a: "sensor.deye_soc")
+    battery_patch.patch(monkeypatch, "solarman_device", lambda _hass, _entity: ("device", None))
+    battery_patch.patch(monkeypatch, "SolarmanTransport", lambda _hass, _device: inverter)
     monkeypatch.setattr(owner_module, "WRITE_GAP_S", 0.0)
     inverter.fail_writes = True
     assert asyncio.run(tou_module.async_tou_hand_back_stored(None, {}, data)) is True  # type: ignore[arg-type]
