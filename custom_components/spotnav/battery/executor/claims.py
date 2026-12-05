@@ -273,7 +273,7 @@ class Claims:
         not in a look in which a near fuse hurries the hand-back while the battery's power shows that the command
         may still run (`HandBack._hurry`). Not for a command role SpotNav never wrote in this command (a hold or a
         cover of the house by the limits alone): nothing of SpotNav's stands in it, and an unread role never written
-        is never written back (`_satisfied`). Bounded by the expiry window of the action handed back
+        is never written back (`_satisfied`); unless a limit would then be written blind (`_command_never_written`). Bounded by the expiry window of the action handed back
         (`BrandControl.expiry_by_action`, else `expiry`): past it SpotNav's own command has ended by itself, and the
         command and its limits are left as they are (`left_alone`), nothing written blind. An action without such a
         window (a FoxESS grid charge in Back-up stays until written) waits until the role reads: giving up there
@@ -282,7 +282,7 @@ class Claims:
         name = self.control.command_role
         if (
             name is None or name in state.given_up or name not in state.target or state.reason in _FUSE_REASONS
-            or self._fuse_blind or name not in state.written
+            or self._fuse_blind or self._command_never_written()
         ):
             self.command_wait_since, self.command_wait_told = None, False
             return False
@@ -307,6 +307,21 @@ class Claims:
         self.state = replace(state, given_up=(*state.given_up, *left))
         self.command_wait_since, self.command_wait_told = None, False
         return False
+
+    def _command_never_written(self) -> bool:
+        """Whether a hand-back need not wait for the command role to read because SpotNav never wrote it in this
+        command (a FoxESS hold or cover of the house by the limits alone): only where it would write no limit blind
+        either. A limit handed back to the brand's normal state whatever it was found at (`Role.restored` off, Solis's
+        powers at 0) that SpotNav did not write in this command would be written over whatever runs now, maybe
+        another system's command: the hand-back then waits for the command role as before."""
+        state = self.state
+        name = self.control.command_role
+        if name is None or name in state.written:
+            return False
+        return all(
+            limit in state.written or limit in state.given_up or self.control.role(limit).restored
+            for limit in self.control.mode_limits
+        )
 
     def command_by_hand(self, now: datetime) -> tuple[str, ...]:
         """The command role a hand-back has waited on for `COMMAND_WAIT_TELL_S` or more (`_command_unread`): the
