@@ -19,7 +19,8 @@ from custom_components.spotnav.battery.control.report import Report
 from custom_components.spotnav.battery.executor import HEADROOM_MARGIN_A
 from custom_components.spotnav.core.electric import phase_volts
 from custom_components.spotnav.planning.grid_voltage import stored_voltage_between_phases_v
-from custom_components.spotnav.battery.control.tou import EMPTY_HAND_BACK_S, TouRun
+from custom_components.spotnav.battery.control.tou import EMPTY_HAND_BACK_S, RESTORE_RETRIES_A_DAY, TouRun
+from custom_components.spotnav.battery.deye_tou.owner import DAY_REGISTERS
 from custom_components.spotnav.battery.deye_tou.mask_test import MODE_MASK, MODE_PERSIST
 from custom_components.spotnav.battery.deye_tou.registers import LP1
 from custom_components.spotnav.battery.facts import BatteryFacts, Management
@@ -352,6 +353,57 @@ def test_a_failed_hand_back_is_tried_again_at_later_looks() -> None:
     _look(host, inverter, NOW + timedelta(minutes=4))
     assert not host.tou_owner.holds() and inverter.table() == found
     assert any(event["kind"] == "tou_handed_back" for event in host.logged)
+
+
+def test_a_hand_back_that_does_not_read_back_is_retried_with_growing_gaps_and_a_cap_a_day(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A word the inverter does not keep as written (a firmware that clamps it): the hand-back is tried again after
+    2 min, 10 min, then hourly, at most `RESTORE_RETRIES_A_DAY` times a day and inside the day's write budget, then
+    left for the day with the table to set by hand in the log: never every two minutes for ever on the same cells."""
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    inverter.drop.add(LP1.mask)
+    host.opts = replace(host.opts, enabled=False)
+    _look(host, inverter, NOW + timedelta(minutes=1))
+    owner = host.tou_owner
+    assert owner.phase == "restore_failed"
+    tries = [NOW + timedelta(minutes=1)]
+    count = len([w for w in inverter.writes if w[0] == LP1.mask])
+    minute = 1
+    while minute < 9 * 60 + 50:  # until just before midnight
+        minute += 2
+        _look(host, inverter, NOW + timedelta(minutes=minute))
+        now_count = len([w for w in inverter.writes if w[0] == LP1.mask])
+        if now_count != count:
+            tries.append(NOW + timedelta(minutes=minute))
+            count = now_count
+    gaps = [(later - earlier).total_seconds() for earlier, later in zip(tries, tries[1:])]
+    assert len(tries) == 1 + RESTORE_RETRIES_A_DAY
+    assert gaps[0] >= 120 and gaps[1] >= 600 and all(gap >= 3600 for gap in gaps[2:])
+    assert owner.phase == "restore_failed" and owner.budget.registers <= DAY_REGISTERS
+    assert "not tried again today" in caplog.text
+    # The next day it is tried again; once the word is kept it goes through.
+    inverter.drop.clear()
+    tomorrow = (NOW + timedelta(days=1)).replace(hour=1, minute=0)
+    _look(host, inverter, tomorrow)
+    assert not owner.holds()
+
+
+def test_a_hand_back_that_cannot_reach_the_inverter_keeps_the_short_interval() -> None:
+    """A read or write that does not reach the inverter writes no flash: tried again each `READ_EVERY_S`, no cap."""
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    inverter.fail_writes = True
+    host.opts = replace(host.opts, enabled=False)
+    _look(host, inverter, NOW + timedelta(minutes=1))
+    assert host.tou_owner.phase == "restore_failed"
+    attempts = 0
+    for step in range(1, 30):
+        before = len(host.logged)
+        _look(host, inverter, NOW + timedelta(minutes=1 + 2 * step))
+        attempts += any(event["kind"] == "tou_restore_failed" for event in host.logged[before:])
+    assert attempts == 29
 
 
 def test_looks_that_keep_failing_hand_the_table_back(monkeypatch: pytest.MonkeyPatch) -> None:

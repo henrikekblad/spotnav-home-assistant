@@ -58,6 +58,11 @@ FAILED_LOOKS_HAND_BACK: Final = 3
 #: How long a table given up to another writer (`external`) must read unchanged before SpotNav may take it again,
 #: as the owner's table then (s): past the two days SpotNav's own last mask runs, with no other writer seen since.
 EXTERNAL_QUIET_S: Final = 48 * 3600.0
+#: The gaps before each retry of a hand-back that did not read back (s): the last one repeats. A read or write that
+#: did not reach the inverter writes no flash and is tried again each `READ_EVERY_S` instead.
+RESTORE_RETRY_S: Final = (120.0, 600.0, 3600.0)
+#: Retries a day (by Home Assistant's date) of a hand-back that did not read back; then none until the next day.
+RESTORE_RETRIES_A_DAY: Final = 6
 #: The maps by family, for a hand-back while the header cannot be read (the family is stored with the snapshot).
 MAPS: Final = {tou_map.family: tou_map for tou_map in (LP1, LP3)}
 
@@ -136,6 +141,10 @@ class TouRun:
         self._tou_failed_looks = 0
         self._tou_retry_at: datetime | None = None
         self._tou_restore_told = False
+        #: Retries today of a hand-back that did not read back (`RESTORE_RETRIES_A_DAY`), and their day.
+        self._tou_retries = 0
+        self._tou_retries_day: str | None = None
+        self._tou_retries_told = False
         self._tou_mode_at: datetime | None = None
         #: A table given up to another writer, as last read, and since when it reads so (`EXTERNAL_QUIET_S`).
         self._tou_external_table: Table | None = None
@@ -305,7 +314,7 @@ class TouRun:
                 self._tou_failed_looks += 1
                 if self._tou_failed_looks >= FAILED_LOOKS_HAND_BACK and self._tou_holds():
                     try:
-                        await self._async_tou_hand_back_locked("look_failed")
+                        await self._async_tou_hand_back_locked("look_failed", now=now, paced=True)
                     except Exception:  # noqa: BLE001 - held and stored: tried again at the next look
                         self._look_failed("deye_tou_hand_back")
             else:
@@ -316,7 +325,7 @@ class TouRun:
         if (verification is not None and not verification.done) or self.trial is not None:
             # Never beside a routine or a test action, which judge the battery.
             if self._tou_holds():
-                await self._async_tou_hand_back_locked("verifying")
+                await self._async_tou_hand_back_locked("verifying", now=now, paced=True)
             return
         if self.tou_test is not None or self._tou_test_due:
             await self._async_tou_test_look(now)
@@ -341,11 +350,10 @@ class TouRun:
             await self._async_tou_external_look(now, owner, tou_map)
             return
         if owner.phase == "restore_failed":
-            # A hand-back that failed is tried again (each `READ_EVERY_S`) before anything else is written.
+            # A hand-back that failed is tried again (`_tou_retry_due`) before anything else is written.
             self.tou_reason = f"restore_failed:{owner.reason}"
-            if self._tou_retry_at is None or (now - self._tou_retry_at).total_seconds() >= READ_EVERY_S:
-                self._tou_retry_at = now
-                await self._async_tou_release(now, owner, tou_map, owner.reason or "restore_failed")
+            if self._tou_retry_due(now, owner):
+                await self._async_tou_retry(now, owner, tou_map)
             return
         allowed, why = gate.tou_actions(
             self.control_report(), options, tou_passed_here=gate.tou_passed(self.tou_passes, plant.firmware),
@@ -515,11 +523,48 @@ class TouRun:
         if owner.holds() and tou_map is not None and (now - self._tou_fail_since).total_seconds() >= STALE_S:
             await self._async_tou_release(now, owner, tou_map, "stale")
 
-    async def _async_tou_release(self, now: datetime, owner: TouOwner, tou_map: TouMap, reason: str) -> bool:
-        handed = await owner.async_hand_back(now, tou_map, reason)
+    def _tou_retry_due(self, now: datetime, owner: TouOwner) -> bool:
+        """Whether a hand-back that failed is tried again now. One that did not reach the inverter (`io`, no flash
+        written; or unknown after a restart): each `READ_EVERY_S`. One whose write did not read back (a firmware that
+        clamps a word) or was over the day's budget: after the gaps of `RESTORE_RETRY_S`, at most
+        `RESTORE_RETRIES_A_DAY` times a day; past that it is left for the day, said once in the log with the table
+        to set by hand."""
+        at = self._tou_retry_at
+        since = None if at is None else (now - at).total_seconds()
+        if owner.failure in (None, "io"):
+            return since is None or since >= READ_EVERY_S
+        day = now.date().isoformat()
+        if self._tou_retries_day != day:
+            self._tou_retries_day, self._tou_retries, self._tou_retries_told = day, 0, False
+        if self._tou_retries >= RESTORE_RETRIES_A_DAY:
+            if not self._tou_retries_told:
+                self._tou_retries_told = True
+                snapshot = owner.snapshot
+                _LOGGER.warning(
+                    "SpotNav battery control: the Deye's own time of use table could not be written back after %d"
+                    " tries today (%s); it is not tried again today. Set the table by hand: %s",
+                    self._tou_retries + 1, owner.failure, None if snapshot is None else snapshot.as_dict(),
+                )
+            return False
+        gap = RESTORE_RETRY_S[min(self._tou_retries, len(RESTORE_RETRY_S) - 1)]
+        return since is None or since >= gap
+
+    async def _async_tou_retry(self, now: datetime, owner: TouOwner, tou_map: TouMap) -> None:
+        """One retry of a hand-back that failed (`_tou_retry_due` said it is due)."""
+        flash = owner.failure not in (None, "io")
+        if flash:
+            self._tou_retries += 1
+        self._tou_retry_at = now
+        await self._async_tou_release(now, owner, tou_map, owner.reason or "restore_failed", retry=flash)
+
+    async def _async_tou_release(
+        self, now: datetime, owner: TouOwner, tou_map: TouMap, reason: str, *, retry: bool = False,
+    ) -> bool:
+        handed = await owner.async_hand_back(now, tou_map, reason, retry=retry)
         if handed:
             self._tou_applied = []
             self._tou_restore_told = False
+            self._tou_retries, self._tou_retries_told = 0, False
             self._log([{"at": now.isoformat(), "kind": "tou_handed_back", "reason": reason}])
             if owner.phase == "external":
                 # Changed by someone else meanwhile: theirs, nothing written over their words (SpotNav's own blocks
@@ -540,8 +585,9 @@ class TouRun:
                 self._tou_restore_told = True
                 snapshot = owner.snapshot
                 _LOGGER.warning(
-                    "SpotNav battery control: the Deye's own time of use table could not be written back (%s); it is"
-                    " tried again every few minutes. The table to set by hand if it never is: %s", reason,
+                    "SpotNav battery control: the Deye's own time of use table could not be written back (%s, %s); it"
+                    " is tried again, with growing gaps where a write did not read back (at most %d times a day). The"
+                    " table to set by hand if it never is: %s", reason, owner.failure, RESTORE_RETRIES_A_DAY,
                     None if snapshot is None else snapshot.as_dict(),
                 )
         await self._async_save()
@@ -630,9 +676,13 @@ class TouRun:
         async with self._tou_lock:
             await self._async_tou_hand_back_locked(reason)
 
-    async def _async_tou_hand_back_locked(self, reason: str) -> None:
+    async def _async_tou_hand_back_locked(
+        self, reason: str, *, now: datetime | None = None, paced: bool = False,
+    ) -> None:
+        """`paced`: a hand-back asked at every look (a routine running, looks failing) of a table whose hand-back
+        already failed is only the retry when one is due (`_tou_retry_due`); a stop tries once whatever."""
         owner = self.tou_owner if self.tou_owner is not None else (self._tou_owner() if self._tou_holds() else None)
-        now = dt_util.now()
+        now = now or dt_util.now()
         if self.tou_test is not None:
             await self._async_tou_test_end(now, reason)
         if owner is None or not owner.holds():
@@ -643,8 +693,13 @@ class TouRun:
         except TouIOError:
             # The header unread: the stored family's map (the hand-back reads the table back before it writes).
             tou_map = MAPS.get(owner.family or "")
-        if tou_map is not None:
-            await self._async_tou_release(now, owner, tou_map, reason)
+        if tou_map is None:
+            return
+        if paced and owner.phase == "restore_failed":
+            if self._tou_retry_due(now, owner):
+                await self._async_tou_retry(now, owner, tou_map)
+            return
+        await self._async_tou_release(now, owner, tou_map, reason)
 
     def _tou_plan_cap(self, now: datetime) -> float | None:
         """The grid charge cap the plan plans under where the table may charge from the grid now (the plant read,

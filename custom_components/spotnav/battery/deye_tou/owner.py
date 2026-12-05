@@ -145,6 +145,10 @@ class TouOwner:
         self.last_read: Reading | None = None
         #: The blocks the last hand-back to another writer wrote back (`async_hand_back_untouched`).
         self.untouched: list[str] = []
+        #: Why the last hand-back failed: `io` (a read or write that did not reach the inverter, no flash written),
+        #: `not_taken` (a write that did not read back), `write_budget` (a retry over the day's budget); `None`
+        #: before one failed (or after a restart).
+        self.failure: str | None = None
 
     # ---- state
 
@@ -312,10 +316,11 @@ class TouOwner:
                         blocks=[write.block for write in writes])
         return None
 
-    async def async_hand_back(self, now: datetime, tou_map: TouMap, reason: str) -> bool:
+    async def async_hand_back(self, now: datetime, tou_map: TouMap, reason: str, *, retry: bool = False) -> bool:
         """Write the snapshot back over what SpotNav wrote (never over another writer: `external` writes nothing),
-        read back; `True` once nothing is held. Counted, never refused. A hand-back that fails stays held
-        (`restore_failed`) and is tried again at the next look."""
+        read back; `True` once nothing is held. Counted, never refused, except a `retry` of one that did not read
+        back: that one is inside the day's budget (`DAY_REGISTERS`), and over it nothing is written. A hand-back
+        that fails stays held (`restore_failed`, why in `failure`) and is tried again by the shell."""
         if self.phase == "external":
             return True
         if not self.holds() or self.snapshot is None:
@@ -336,12 +341,18 @@ class TouOwner:
             # What reads now is SpotNav's own, word by word: the hand-back moves on from it.
             self.written = reading.table
             writes = diff(tou_map, reading.table, self.snapshot)
-            await self._async_writes(tou_map, reading.table, writes, day, budgeted=False, target=self.snapshot)
+            if retry and self.refusal(writes, day, plan=False) is not None:
+                self.phase, self.reason, self.failure = "restore_failed", reason, "write_budget"
+                self._event(now, "restore_failed", reason=reason, error="write_budget")
+                return False
+            await self._async_writes(tou_map, reading.table, writes, day, budgeted=retry, target=self.snapshot)
         except (TouIOError, TouWriteNotTaken) as err:
             self.phase = "restore_failed"
             self.reason = reason
+            self.failure = "io" if isinstance(err, TouIOError) else "not_taken"
             self._event(now, "restore_failed", reason=reason, error=str(err))
             return False
+        self.failure = None
         self._event(now, "handed_back", reason=reason, registers=registers(writes))
         self.phase, self.snapshot, self.written, self.pending, self.reason = "idle", None, None, None, reason
         return True

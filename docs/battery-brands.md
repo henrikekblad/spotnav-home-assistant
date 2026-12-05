@@ -420,7 +420,9 @@ passed are the whole gate, and then:
   weekdays, the grid charge current and max sell power, and writes them back exactly when it stops: control or the
   opt-in turned off, a test, readings lost for ten minutes, errors three looks in a row, the day's write budget spent,
   the inverter's clock more than five minutes off, or a day without anything to run. A write back that fails is tried
-  again every few minutes, and the log names the values to set by hand if it never goes through. Outside SpotNav's windows each slot keeps what
+  again: every few minutes while the inverter cannot be reached, but where the inverter does not keep a value as
+  written, after 2 minutes, 10 minutes and then hourly, at most six times a day. The log names the values to set by
+  hand if it never goes through. Outside SpotNav's windows each slot keeps what
   your own table did at that hour (if your table was on), or covers the house down to the battery's floor.
 * **It lapses by itself.** SpotNav keeps Time of Use on for today and tomorrow only (by the inverter's clock) and
   renews that each day. If Home Assistant stops, the last table runs at most until the end of tomorrow, then Time of
