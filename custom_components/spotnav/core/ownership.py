@@ -216,7 +216,11 @@ WINDOW_END_SPARED: Final = frozenset({OWNER_PERSON, OWNER_CHARGE_NOW, OWNER_SOLA
 WINDOW_START_SPARED: Final = frozenset({OWNER_PERSON, OWNER_CHARGE_NOW})
 
 #: Today's `charge_origin` values, as owners (`None`: nobody's).
+#: The start that releases the hold of a self-started charge when Auto's wait for prices ends with no plan: the charge
+#: is nobody's again, as it was before the hold (a plan installed later stops it outside its windows, as any).
+CAUSE_PRICE_WAIT_RELEASE: Final = "price_wait_release"
 ORIGIN_OWNER: Final = {
+    CAUSE_PRICE_WAIT_RELEASE: OWNER_NONE,
     "manual": OWNER_PERSON,
     "solar": OWNER_SOLAR,
     "plan_window": OWNER_PLAN,

@@ -740,6 +740,17 @@ class AutoExecutor:
             snapshot = None if self._live_snapshot is None else self._live_snapshot()
         return getattr(snapshot, "state", None) == "waiting_for_publication"
 
+    def _releases_price_wait_hold(self, snapshot: Any) -> bool:
+        """Whether this answer ends a wait for prices with no plan, so the charge held for the wait is started
+        (`ChargingController.release_price_wait_hold`): no plan on the charger, Auto not paused, not the sun's
+        strategy (the sun decides then), and not an answer that the need is already met."""
+        if self._shutdown or self._applied is not None or self._controller.plan is not None:
+            return False
+        settings = self._store.settings(self._entry_id)
+        if settings.strategy == STRATEGY_SOLAR or pause_blocks_execution(settings):
+            return False
+        return getattr(snapshot, "state", None) != "nothing_to_charge"
+
     def holds_charger_off(self) -> bool:
         """Whether a person's Stop pauses Auto: any charge the charger begins by itself is stopped at once,
         whatever the plan's windows say (`ChargingController._observe_person_hold`)."""
@@ -1000,10 +1011,14 @@ class AutoExecutor:
         """
         async with self._lock:
             applied = await self._reconcile_locked(settings, snapshot, attempt=attempt)
-            if applied is None and self.current(attempt) and self.waits_for_prices(snapshot):
-                # The answer is to wait for prices: a charge the charger began by itself before it was known (at
-                # plug-in, before Auto's first answer for the car) is held now, as the hold would have at its start.
-                self._controller.look_at_price_wait()
+            if applied is None and self.current(attempt):
+                if self.waits_for_prices(snapshot):
+                    # The answer is to wait for prices: a charge the charger began by itself before it was known (at
+                    # plug-in, before Auto's first answer for the car) is held now, as the hold would have at its start.
+                    self._controller.look_at_price_wait()
+                elif self._releases_price_wait_hold(snapshot):
+                    # The wait ended with no plan: the charge held for it is given back, so the car is charged.
+                    self._controller.release_price_wait_hold()
             return applied
 
     async def _reconcile_locked(
