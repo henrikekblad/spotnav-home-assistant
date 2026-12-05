@@ -1953,6 +1953,7 @@
   "battery.need.recipeBlocked": "SpotNav ha pausado el control de esta batería con su firmware actual por un problema conocido y solo muestra lo que haría. Una actualización de SpotNav que lo corrija reanuda el control.",
   "battery.need.integrationUpdate": "Actualiza la integración {integration} a {version} o posterior: las versiones anteriores tienen un problema conocido con el control de esta batería.",
   "battery.need.integrationTooOld": "El control de esta batería espera a la integración {integration} {version} o posterior: las versiones anteriores rompen los ajustes que SpotNav escribe. SpotNav sigue leyendo la batería y muestra lo que haría.",
+  "battery.need.emaldoFirmwareUpdate": "Actualiza el firmware de la caja, Local control for Emaldo, a {version} o posterior: SpotNav no controla versiones anteriores desde la 0.7. Sigue leyendo la batería y muestra lo que haría.",
   "battery.need.testerSignup": "El control de esta marca de batería aún se está probando junto con usuarios. Hazte probador (arriba) para ejecutar la prueba de hardware.",
   "battery.need.controlCode": "La prueba de hardware se superó. El control empieza cuando introduzcas el código de control que recibirás por correo electrónico cuando el desarrollador haya leído el resultado (Soporte → Prueba de hardware).",
   "battery.tester.label": "Probador",

@@ -1953,6 +1953,7 @@
   "battery.need.recipeBlocked": "SpotNav a mis en pause le pilotage de cette batterie avec son micrologiciel actuel en raison d'un problème connu et montre seulement ce qu'il ferait. Une mise à jour de SpotNav qui le corrige reprend le pilotage.",
   "battery.need.integrationUpdate": "Mettez à jour l'intégration {integration} vers {version} ou plus récent : les versions antérieures ont un problème connu avec le pilotage de cette batterie.",
   "battery.need.integrationTooOld": "Le pilotage de cette batterie attend l'intégration {integration} {version} ou plus récente : les versions antérieures cassent les réglages que SpotNav écrit. SpotNav lit toujours la batterie et montre ce qu'il ferait.",
+  "battery.need.emaldoFirmwareUpdate": "Mettez à jour le firmware du boîtier, Local control for Emaldo, en {version} ou plus récent : SpotNav ne pilote pas les versions antérieures à partir de la 0.7. Il lit toujours la batterie et montre ce qu'il ferait.",
   "battery.need.testerSignup": "Le pilotage de cette marque de batterie est encore testé avec des utilisateurs. Devenez testeur (ci-dessus) pour lancer le test matériel.",
   "battery.need.controlCode": "Le test matériel a réussi. Le pilotage démarre dès que vous saisissez le code de pilotage reçu par e-mail une fois que le développeur a lu le résultat (Assistance → Test matériel).",
   "battery.tester.label": "Testeur",

@@ -1953,6 +1953,7 @@
   "battery.need.recipeBlocked": "SpotNav on keskeyttänyt tämän akun ohjauksen sen nykyisellä laiteohjelmistolla tunnetun ongelman vuoksi ja vain näyttää, mitä se tekisi. Ongelman korjaava SpotNav-päivitys jatkaa ohjausta.",
   "battery.need.integrationUpdate": "Päivitä integraatio {integration} versioon {version} tai uudempaan: aiemmissa versioissa on tunnettu ongelma tämän akun ohjauksessa.",
   "battery.need.integrationTooOld": "Tämän akun ohjaus odottaa integraation {integration} versiota {version} tai uudempaa: aiemmat versiot rikkovat asetukset, joita SpotNav kirjoittaa. SpotNav lukee akkua edelleen ja näyttää, mitä se tekisi.",
+  "battery.need.emaldoFirmwareUpdate": "Päivitä laitteen laiteohjelmisto Local control for Emaldo versioon {version} tai uudempaan: SpotNav ei ohjaa aiempia versioita 0.7:stä alkaen. Se lukee akkua edelleen ja näyttää, mitä se tekisi.",
   "battery.need.testerSignup": "Tämän akkumerkin ohjausta testataan vielä yhdessä käyttäjien kanssa. Ryhdy testaajaksi (yllä), niin voit ajaa laitteistotestin.",
   "battery.need.controlCode": "Laitteistotesti meni läpi. Ohjaus alkaa, kun syötät ohjauskoodin, jonka saat sähköpostilla kehittäjän luettua tuloksen (Tuki → Laitteistotesti).",
   "battery.tester.label": "Testaaja",

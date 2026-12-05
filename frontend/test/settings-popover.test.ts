@@ -134,9 +134,11 @@ describe("the battery's words", () => {
       "Accept that SpotNav's commands override the strategy the battery runs in its own cloud.",
     );
     expect(batteryNeed("en", "planner_takeover_ack")).toBe("Accept that SpotNav's plan goes before the battery's own planner.");
-    expect(batteryNeed("en", "integration_too_old:Local control for Emaldo:0.9.0")).toContain(
-      "waits for the Local control for Emaldo integration 0.9.0 or newer",
+    expect(batteryNeed("en", "emaldo_firmware_update:0.9.0")).toBe(
+      "Update the box's firmware, Local control for Emaldo, to 0.9.0 or newer: SpotNav does not control earlier releases from 0.7 on. It still reads the battery and shows what it would do.",
     );
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).toContain("Local control for Emaldo, till 0.9.0 eller senare");
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).not.toContain("integration");
     expect(batteryNeed("en", "hardware_test_first")).toContain("until it has passed once on this battery");
     expect(batteryNeed("en", "hardware_test_again")).toContain("Run the hardware test again");
     expect(batteryNeed("sv", "hardware_test_again")).toContain("Kör hårdvarutestet igen");

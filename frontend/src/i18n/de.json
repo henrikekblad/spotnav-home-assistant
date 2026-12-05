@@ -1953,6 +1953,7 @@
   "battery.need.recipeBlocked": "SpotNav hat die Steuerung dieses Speichers mit seiner aktuellen Firmware wegen eines bekannten Problems pausiert und zeigt nur, was es tun würde. Ein SpotNav-Update, das es behebt, nimmt die Steuerung wieder auf.",
   "battery.need.integrationUpdate": "Aktualisiere die Integration {integration} auf {version} oder neuer: frühere Versionen haben ein bekanntes Problem mit der Steuerung dieses Speichers.",
   "battery.need.integrationTooOld": "Die Steuerung dieses Speichers wartet auf die Integration {integration} {version} oder neuer: frühere Versionen machen die Einstellungen unbrauchbar, die SpotNav schreibt. SpotNav liest den Speicher weiterhin und zeigt, was es tun würde.",
+  "battery.need.emaldoFirmwareUpdate": "Aktualisiere die Firmware der Box, Local control for Emaldo, auf {version} oder neuer: frühere Versionen ab 0.7 steuert SpotNav nicht. SpotNav liest den Speicher weiter und zeigt, was es tun würde.",
   "battery.need.testerSignup": "Die Steuerung dieser Speichermarke wird noch gemeinsam mit Nutzern getestet. Werde Tester (oben), um den Hardwaretest auszuführen.",
   "battery.need.controlCode": "Der Hardwaretest ist bestanden. Die Steuerung startet, sobald du den Steuercode eingibst, den du per E-Mail bekommst, wenn der Entwickler das Ergebnis gelesen hat (Support → Hardwaretest).",
   "battery.tester.label": "Tester",

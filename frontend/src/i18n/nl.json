@@ -1953,6 +1953,7 @@
   "battery.need.recipeBlocked": "SpotNav heeft de sturing van deze batterij met de huidige firmware gepauzeerd vanwege een bekend probleem en toont alleen wat het zou doen. Een SpotNav-update die het oplost, hervat de sturing.",
   "battery.need.integrationUpdate": "Werk de integratie {integration} bij naar {version} of nieuwer: eerdere versies hebben een bekend probleem met de aansturing van deze batterij.",
   "battery.need.integrationTooOld": "De aansturing van deze batterij wacht op de integratie {integration} {version} of nieuwer: eerdere versies breken de instellingen die SpotNav schrijft. SpotNav leest de batterij nog steeds en toont wat het zou doen.",
+  "battery.need.emaldoFirmwareUpdate": "Werk de firmware van de box, Local control for Emaldo, bij naar {version} of nieuwer: eerdere versies vanaf 0.7 stuurt SpotNav niet aan. SpotNav leest de batterij nog wel en toont wat het zou doen.",
   "battery.need.testerSignup": "De besturing van dit batterijmerk wordt nog samen met gebruikers getest. Word tester (hierboven) om de hardwaretest uit te voeren.",
   "battery.need.controlCode": "De hardwaretest is geslaagd. De besturing start zodra je de besturingscode invoert die je per e-mail krijgt nadat de ontwikkelaar het resultaat heeft gelezen (Ondersteuning → Hardwaretest).",
   "battery.tester.label": "Tester",

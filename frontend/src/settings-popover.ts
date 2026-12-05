@@ -639,6 +639,9 @@ export function batteryNeed(language: Language, need: string): string {
       const key = kind === "integration_update" ? "battery.need.integrationUpdate" : "battery.need.integrationTooOld";
       return translate(language, key, { integration: domain ?? "", version: version ?? "" });
     }
+    case "emaldo_firmware_update":
+      // `<release>` after the code: the box's own firmware, never "the integration".
+      return translate(language, "battery.need.emaldoFirmwareUpdate", { version: param ?? "" });
     case "tester_signup":
       return translate(language, "battery.need.testerSignup");
     case "control_code":
