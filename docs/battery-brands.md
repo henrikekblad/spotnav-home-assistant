@@ -255,33 +255,46 @@ integration's source and not yet tested on a battery: [tell us](supported.md) ho
   servers still answer. SpotNav reads the battery through ha-emaldo as above; not tried on a unit with SpotNav.
 - **Locally, through Local control for Emaldo** (formerly emaldo-local; johanneswilm/local-control-for-emaldo),
   community firmware on the unit's own module that publishes to Home Assistant over MQTT. SpotNav reads the level,
-  the battery power and the box's charge and discharge power of the driver's device; the rest is learnt. While the
-  driver's own policy runs (optimize, charge, discharge or idle) the battery is the driver's; in auto it is free.
+  the battery power and the box's charge and discharge power of the driver's device; the rest is learnt. In auto the
+  battery is free. In the box's own planner (Quick or Optimal; optimize before 0.9.0) it is the box's, and SpotNav
+  only watches until you accept the takeover (below). Charge, discharge or idle set on the box is someone else's
+  command: SpotNav shows the battery as run by someone else.
 
 **Control through Local control for Emaldo** (mapped, never run on a box: a hardware test and a control code first).
 SpotNav writes the box's override table with Home Assistant's `mqtt.publish`, to the command topic the box's own
 discovery names. It needs:
 
-- the driver role, version 0.5.5 to 0.6.x (the device's software version; a newer release is only watched until
-  SpotNav names it), with its writes on (not read-only), and no bridge role publishing on the same MQTT prefix;
-- the work mode (the Optimizer) at auto;
+- the driver role, version 0.5.5 to 0.6.x or 0.9.x (the device's software version; a newer release is only watched
+  until SpotNav names it), with its writes on (not read-only), and no bridge role publishing on the same MQTT prefix.
+  0.7.x and 0.8.x are not controlled: their two planners show as one mode and the box publishes no mode of its own,
+  so the card asks you to update to 0.9.0. From 0.9.0 the box's own mode topic must be there;
+- the work mode (the Optimizer) at auto, or, from 0.9.0, the box's own planner (Quick or Optimal) once you accepted
+  the takeover in the card. SpotNav never changes the mode: while it runs, its hold and grid charge go before the
+  planner for the quarter hours they run, and every other quarter hour, and everything after SpotNav hands back, is
+  the planner's again. In the planner SpotNav's table is all that is written: covering the house is the planner's
+  (the box gives the planner the cover-the-house slot), and nothing is written back but your empty table;
 - your own **daily table that covers the house**: 96 slots of 101, repeating. That is the box's normal under SpotNav
   (it covers the house and stores the sun) and what every hand-back writes back. Set it once in Home Assistant
   (Developer tools, Actions, `mqtt.publish`), with the topic `<your prefix>/cmd/set_override` (by default
   `emaldo/powercore/cmd/set_override`) and the payload `{"slots": [101, 101, ...], "repeat": true}` with 101 written
-  96 times. On a firmware that publishes the setting `override_default` (what an empty table runs), that setting at
-  101 with an empty table does the same, and the hand-back is then a clear of SpotNav's table. SpotNav starts nothing
-  over any other table: someone else's schedule is never written over;
+  96 times. From 0.9.0 the setting `override_default` (what an empty table runs in auto) at 101 with an empty table
+  does the same without the daily table (`{"value": 101}` to `<your prefix>/cmd/set_override_default`, or set it in
+  the box's own settings), and the hand-back is then a clear of SpotNav's table. SpotNav never changes that setting.
+  In the box's own planner an empty table is the normal (the planner runs it). SpotNav starts nothing over any other
+  table: someone else's schedule is never written over;
 - Max charge power set on the box: a grid charge runs at the box's charge power. SpotNav cannot set it, and refuses a
   grid charge whose power does not fit under the fuse cap (counted on one phase).
 
 SpotNav does not sell from an Emaldo box yet: a discharge slot runs at the box's own discharge power, which SpotNav
 cannot bound by an export cap. A hold (the idle slot) and a grid charge (a charge slot) are one-shot tables: the action
 runs from the quarter now to a quarter boundary at least three minutes before the table's deadline, 30 minutes after
-it was sent; the box then drives the battery at 0 W and clears the table at the deadline. SpotNav sends the table again
+it was sent; the box then drives the battery at 0 W (in its own planner: the planner's own power) and clears the
+table at the deadline. SpotNav sends the table again
 every five minutes while the action runs, so with Home Assistant down the action ends within 27 minutes. A write counts
-only when the box answered it ok and published the table back. The box's quarter must be Home Assistant's: a box
-whose clock or time zone differs is not controlled. The hardware test times the deadline on your box (about 30 minutes
+only when the box answered it ok and published the table back. From 0.9.0 every command carries an id and a reply counts only
+with SpotNav's own. The box's quarter must be Home Assistant's: a box whose clock or time zone differs is not
+controlled (in its own planner the box names no quarter, so SpotNav checks that the override it shows is the one due
+in Home Assistant's quarter). The hardware test times the deadline on your box (about 30 minutes
 of its 50).
 
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:

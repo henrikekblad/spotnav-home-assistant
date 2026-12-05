@@ -8,16 +8,19 @@ control for Emaldo. Here is what happens next.
 **Please write to me first.** Reply to this e-mail before you start anything below, and wait for my answer. This
 control has never run on a box, and I want to go through your setup with you before the first test.
 
-**Before the test.** SpotNav controls the box only through the firmware's driver role, version 0.5.5 to 0.6.x (a
-newer release is only watched until SpotNav names it), over MQTT (Home Assistant's MQTT integration with the box's
-discovery), and only while:
+**Before the test.** SpotNav controls the box only through the firmware's driver role, version 0.5.5 to 0.6.x or
+0.9.x (0.7.x and 0.8.x are not controlled: please update to 0.9.0; a newer release is only watched until SpotNav names
+it), over MQTT (Home Assistant's MQTT integration with the box's discovery), and only while:
 
-- the box's work mode (the Optimizer) reads auto, and the driver's writes are on (not read-only);
+- the box's work mode (the Optimizer) reads auto, and the driver's writes are on (not read-only). From 0.9.0 the box's
+  own planner (Quick or Optimal) works too, once you accept the takeover in the card: SpotNav's hold and grid charge
+  then go before the planner for the quarter hours they run, and the planner runs every other quarter hour. Please
+  run the hardware test in auto all the same, so that each step shows on its own;
 - the box's own role topic says driver, and no bridge role publishes on the same MQTT prefix;
 - the box's own table is a daily table that covers the house in every quarter (96 slots of 101, repeating). That
   table is the box's normal under SpotNav: it covers the house and stores the sun, and every hand-back writes it
-  back. SpotNav's documentation (home battery brands, Emaldo) shows the one MQTT message that sets it. On a firmware
-  that has the setting override_default, that setting at 101 with an empty table does the same;
+  back. SpotNav's documentation (home battery brands, Emaldo) shows the one MQTT message that sets it. From 0.9.0 the
+  setting override_default at 101 with an empty table does the same;
 - Max charge power is set on the box (SpotNav cannot set it; a grid charge runs at the charge power, and it must fit
   under the fuse cap, else it is refused).
 
@@ -36,12 +39,16 @@ published it back. Each of SpotNav's tables is one-shot and ends by itself: the 
 least three minutes before its deadline, 30 minutes after it was sent, then the box idles and clears the table.
 SpotNav sends it again every five minutes while it runs.
 
-1. Hold: a table with the idle slot; the battery must stop covering the house.
-2. A small grid charge: a table with a charge slot, at the box's own charge power.
-3. Cover the house: the box's daily table (nothing new is written).
-4. The deadline: SpotNav holds, sends the table once more, then stops sending it and times how long the box takes to
-   clear it by itself (about 30 minutes), and checks that the box drove the battery at 0 W before the clear.
-5. Hand back: the box's daily table.
+Step 1, hold: a table with the idle slot; the battery must stop covering the house.
+
+Step 2, a small grid charge: a table with a charge slot, at the box's own charge power.
+
+Step 3, cover the house: the box's daily table (nothing new is written).
+
+Step 4, the deadline: SpotNav holds, sends the table once more, then stops sending it and times how long the box
+takes to clear it by itself (about 30 minutes), and checks that the box drove the battery at 0 W before the clear.
+
+Step 5, hand back: the box's daily table.
 
 It stops at once and hands back if the box does not answer, if the battery does not do as told or if a phase comes
 near the main fuse. The result is sent to me by itself when the test ends, while Beta tester is on.
@@ -75,7 +82,9 @@ What control does on your box: a hold and a grid charge are one-shot tables (the
 box's charge power), sent again every five minutes; it does not sell from the box yet; covering the house
 and every hand-back are your daily table. If Home Assistant stops, the action ends by itself within 27 minutes, the
 box then idles and clears the table. A grid charge always stays under the cap for the fuse, counted as if all of it
-were on one phase. If someone else's table is standing, or the box runs its own mode, SpotNav does not start.
+were on one phase. If someone else's table is standing, or the box runs charge, discharge or idle, SpotNav does not
+start; in the box's own planner (Quick or Optimal, from 0.9.0) it starts only once you accepted the takeover in the
+card, and the planner runs again by itself whenever SpotNav hands back.
 
 After a firmware or integration update SpotNav checks the battery again by itself; no new code is needed. If that
 check fails, the card asks for the hardware test again.

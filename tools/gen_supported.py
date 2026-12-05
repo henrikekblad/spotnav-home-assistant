@@ -1121,12 +1121,14 @@ OVERVIEW: tuple[Overview, ...] = (
     Overview(
         "Emaldo (Local control for Emaldo)",
         "Local control for Emaldo (formerly emaldo-local), community firmware on the unit "
-        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 to 0.6.x (a newer release waits until SpotNav names it)",
+        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 to 0.6.x or 0.9.x "
+        "(0.7.x and 0.8.x not controlled; a newer release waits until SpotNav names it)",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
         note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "
-        "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs mode auto, the driver's writes "
-        "on and a box that covers the house by itself (your own daily table, or `override_default` 101 where the firmware has it). The grid charge runs at "
+        "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs the driver's writes on, and mode "
+        "auto with a box that covers the house by itself (your own daily table, or `override_default` 101 where the "
+        "firmware has it), or from 0.9.0 the box's own planner (Quick, Optimal) once you accept the takeover. The grid charge runs at "
         "the box's own charge power, refused when it does not fit under the fuse cap. No sale yet: a discharge "
         "slot runs at the box's own limit, which SpotNav cannot bound by an export cap.",
     ),
