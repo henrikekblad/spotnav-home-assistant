@@ -453,7 +453,8 @@ def test_a_word_of_another_writer_in_a_cut_short_sequence_is_still_theirs() -> N
     inverter.regs[LP1.socs + 4] = 77  # the vendor app, meanwhile
     count = len(inverter.writes)
     assert _run(owner.async_hand_back(NOW, LP1, "write_not_taken")) is True
-    assert owner.phase == "external" and len(inverter.writes) == count
+    assert owner.phase == "external"
+    _untouched_only(inverter, count, owner, {LP1.socs + 4: 77})
 
 
 def test_another_writer_is_given_up_and_never_written_over() -> None:
@@ -484,7 +485,23 @@ def test_a_hand_back_over_a_change_meanwhile_gives_up() -> None:
     inverter.regs[LP1.powers] = 1
     count = len(inverter.writes)
     assert _run(owner.async_hand_back(NOW, LP1, "stop")) is True
-    assert len(inverter.writes) == count and owner.phase == "external"
+    assert owner.phase == "external" and owner.untouched == ["sources", "grid_current", "mask"]
+    _untouched_only(inverter, count, owner, {LP1.powers: 1})
+
+
+def _untouched_only(inverter: FakeInverter, count: int, owner: TouOwner, theirs: dict[int, int]) -> None:
+    """Since write `count`, only SpotNav's own blocks the other writer left untouched were written, back to the
+    snapshot; the other writer's words stand."""
+    allowed = {LP1.sources + index for index in range(6)} | {LP1.grid_current, LP1.max_sell, LP1.mask}
+    for address, values in inverter.writes[count:]:
+        assert set(range(address, address + len(values))) <= allowed
+    snapshot = owner.snapshot
+    assert snapshot is not None
+    table = inverter.table()
+    for name in owner.untouched:
+        assert getattr(table, name) == getattr(snapshot, name)
+    for register, value in theirs.items():
+        assert inverter.regs[register] == value
 
 
 def test_a_hand_back_that_fails_stays_held_and_is_stored() -> None:

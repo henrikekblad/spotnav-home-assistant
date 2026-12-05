@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Any, Final, Literal, Protocol
 
 from .registers import HEADER_COUNT, TouMap, family_for, firmware_text
-from .table import Reading, Table, Write, apply, block_start, diff, plausible, read_table, registers
+from .table import Reading, Table, Write, apply, block_start, block_words, diff, plausible, read_table, registers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +30,11 @@ WRITE_TRIES: Final = 2
 #: The days kept in the register tally (diagnostics: the 7-day average).
 TALLY_DAYS: Final = 7
 EVENTS_MAX: Final = 40
+
+#: The blocks written back when another writer changed the table, each only where every word of it is still
+#: SpotNav's (`TouOwner.async_hand_back_untouched`): what makes the table charge from the grid, sell, or run on
+#: SpotNav's weekdays. The times, SoC targets and powers stay as the other writer left them.
+UNTOUCHED_BLOCKS: Final = ("sources", "grid_current", "max_sell", "mask")
 
 Phase = Literal["idle", "owning", "external", "restore_failed"]
 
@@ -138,6 +143,8 @@ class TouOwner:
         self.reason: str | None = None
         self.events: list[dict[str, Any]] = []
         self.last_read: Reading | None = None
+        #: The blocks the last hand-back to another writer wrote back (`async_hand_back_untouched`).
+        self.untouched: list[str] = []
 
     # ---- state
 
@@ -318,8 +325,13 @@ class TouOwner:
             reading = await self.async_read(tou_map)
             day = now.date()
             if not self.ours(reading.table, handing_back=True):
-                # Someone else changed it meanwhile: theirs now, nothing written back over them.
+                # Someone else changed it meanwhile: theirs now, nothing written back over their words; the blocks
+                # they left wholly SpotNav's are written back.
                 self.give_up(now, "table_changed")
+                try:
+                    await self.async_hand_back_untouched(now, tou_map, reading)
+                except (TouIOError, TouWriteNotTaken) as err:
+                    self._event(now, "untouched_not_handed_back", error=str(err))
                 return True
             # What reads now is SpotNav's own, word by word: the hand-back moves on from it.
             self.written = reading.table
@@ -334,9 +346,41 @@ class TouOwner:
         self.phase, self.snapshot, self.written, self.pending, self.reason = "idle", None, None, None, reason
         return True
 
+    async def async_hand_back_untouched(self, now: datetime, tou_map: TouMap, reading: Reading) -> list[str]:
+        """A table another writer changed (`external`): each of `UNTOUCHED_BLOCKS` whose every word still reads as
+        SpotNav's (as written, as wanted by a sequence cut short, or as found) is written back to the snapshot, so
+        SpotNav's grid charge, sale and weekday mask do not recur every week; a block the other writer touched is
+        left as it is. `written` and `pending` are kept as they were (the other writer's words never become
+        SpotNav's). Counted, never refused. Answers the blocks written back; raises `TouIOError` or
+        `TouWriteNotTaken`."""
+        self.untouched = []
+        snapshot = self.snapshot
+        if snapshot is None:
+            return []
+        known = [item for item in (self.written, self.pending, snapshot) if item is not None]
+        wanted = reading.table
+        blocks: list[str] = []
+        for name in UNTOUCHED_BLOCKS:
+            have = block_words(reading.table, name)
+            if have == block_words(snapshot, name):
+                continue
+            columns = zip(*(block_words(item, name) for item in known))
+            if all(word in column for word, column in zip(have, columns)):
+                wanted = replace(wanted, **{name: getattr(snapshot, name)})
+                blocks.append(name)
+        table = reading.table
+        for write in diff(tou_map, reading.table, wanted):
+            table = await self._async_write(tou_map, table, write, now.date(), budgeted=False)
+        self.last_read = replace(reading, table=table)
+        self.untouched = blocks
+        if blocks:
+            self._event(now, "untouched_handed_back", blocks=blocks)
+        return blocks
+
     def give_up(self, now: datetime, why: str) -> None:
-        """Another writer changed the table: it is theirs; nothing is written over their words again. What SpotNav
-        left lapses by the weekday mask (`windows.build`) within two days. A changed work mode alone is handed back
+        """Another writer changed the table: it is theirs; nothing is written over their words again. SpotNav's own
+        blocks they did not touch are written back (`async_hand_back_untouched`); what else SpotNav left lapses by the
+        weekday mask (`windows.build`) within two days. A changed work mode alone is handed back
         instead (the shell's `_async_tou_release`), since every word of the table is still SpotNav's."""
         self.phase, self.reason = "external", why
         self._event(now, "externally_controlled", reason=why)

@@ -382,8 +382,6 @@ class TouRun:
             await self._async_tou_release(now, owner, tou_map, foreign)
             if owner.phase == "external":
                 self._log([{"at": now.isoformat(), "kind": "tou_external", "reason": owner.reason}])
-                _LOGGER.warning("SpotNav battery control: someone else changed the Deye's time of use table (%s);"
-                                " SpotNav no longer writes it", owner.reason)
             elif foreign == "work_mode_changed":
                 _LOGGER.warning("SpotNav battery control: the Deye's work mode was changed outside SpotNav; its own"
                                 " time of use table was handed back and is read again before anything is written")
@@ -524,9 +522,17 @@ class TouRun:
             self._tou_restore_told = False
             self._log([{"at": now.isoformat(), "kind": "tou_handed_back", "reason": reason}])
             if owner.phase == "external":
-                # Changed by someone else meanwhile: theirs, nothing written over it.
+                # Changed by someone else meanwhile: theirs, nothing written over their words (SpotNav's own blocks
+                # they left untouched were written back). The owner's table as found, to set by hand.
                 read = owner.last_read
                 self._tou_external_table, self._tou_external_since = None if read is None else read.table, now
+                snapshot = owner.snapshot
+                _LOGGER.warning(
+                    "SpotNav battery control: someone else changed the Deye's time of use table (%s); SpotNav no"
+                    " longer writes it. Written back where untouched: %s. The owner's table as SpotNav found it, to"
+                    " set by hand if wanted: %s", owner.reason, ", ".join(owner.untouched) or "nothing",
+                    None if snapshot is None else snapshot.as_dict(),
+                )
         else:
             self._log([{"at": now.isoformat(), "kind": "tou_restore_failed", "reason": reason}])
             self._tou_retry_at = now

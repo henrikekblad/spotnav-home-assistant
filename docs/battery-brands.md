@@ -431,10 +431,15 @@ passed are the whole gate, and then:
   does not raise it here, since a slot repeats); it is lowered at once when that cap falls. A sale's power is at most
   what the export side's fuse allows now, and max sell power is lowered to the fuse while SpotNav sells (never
   raised).
-* **Someone else's change wins.** If the table or the work mode changes while SpotNav owns it (the app, Predbat,
-  evcc, Solar Assistant), SpotNav stops writing it, does not even write your old table back over theirs, and says the
-  battery is controlled from outside. What SpotNav left then lapses by the weekday rule above. Once the table has read
-  the same for two days, SpotNav may take it again, keeping it as it then reads as yours.
+* **Someone else's change wins.** If you change the work mode while SpotNav owns the table, SpotNav writes your
+  table back at once (nothing of anyone else's stands in it yet) and reads the table and the new work mode again before
+  it writes anything. If the table itself changes (the app, Predbat, evcc, Solar Assistant), SpotNav stops writing it
+  and says the battery is controlled from outside. It never writes over a part someone else touched, but it writes
+  your own charge sources, grid charge current, max sell power and Time of Use weekdays back wherever these are still
+  SpotNav's, so its grid charge and sale do not come back every week; the log names your whole table as it was, to set
+  by hand. What else SpotNav left lapses by the weekday rule above. Once the table has read the same for two days,
+  SpotNav may take it again, keeping it as it then reads as yours (if it then reads as SpotNav's own, your old table
+  is written back first).
 * **Writes:** by block and only what changed, each read back; at most 64 registers and 4 new plans a day (by the
   inverter's date), else it hands back for the day. Nobody states how often the inverter's memory may be written.
 * **Not on every model.** Single phase LV (`SG0*LP1`) and three phase LV (`SG04LP3`, `SG05LP3` LV); HV three phase

@@ -223,9 +223,9 @@ def test_another_writer_is_given_up_and_never_written_over() -> None:
     host, inverter = _setup()
     _look(host, inverter, NOW)
     inverter.regs[LP1.socs + 1] = 99
-    count = len(inverter.writes)
     _look(host, inverter, NOW + timedelta(minutes=3))
-    assert host.tou_owner.phase == "external" and len(inverter.writes) == count
+    assert host.tou_owner.phase == "external" and inverter.regs[LP1.socs + 1] == 99
+    count = len(inverter.writes)  # SpotNav's own untouched blocks were written back; nothing after
     asyncio.run(host._async_tou_hand_back("stop"))
     _look(host, inverter, NOW + timedelta(minutes=6))
     assert len(inverter.writes) == count and host.tou_reason == "external:table_changed"
@@ -270,6 +270,41 @@ def test_a_table_that_reads_as_spotnavs_again_is_handed_back_never_forgotten() -
     host.site.battery_shadow.plan.plan = []
     _look(host, inverter, NOW + timedelta(minutes=8))
     assert inverter.table() == found
+
+
+def test_another_writers_change_hands_back_spotnavs_untouched_blocks_and_logs_the_owners_table(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The owner changes one SoC in the app while SpotNav owns the table: the block they touched is theirs, but
+    SpotNav's grid bits, grid charge current, max sell and two-weekday mask, which they did not touch, are handed
+    back at once rather than left to recur every week and be adopted later as the owner's."""
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    assert inverter.table().mask != found.mask and inverter.table().grid_current != found.grid_current
+    inverter.regs[LP1.socs + 1] = 99  # the owner, in the Deye app
+    theirs_socs = inverter.table().socs
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    table = inverter.table()
+    assert host.tou_owner.phase == "external"
+    assert table.sources == found.sources and table.grid_current == found.grid_current
+    assert table.max_sell == found.max_sell and table.mask == found.mask
+    assert table.socs == theirs_socs  # the block they touched: nothing written over it
+    assert str(found.as_dict()) in caplog.text  # the owner's table as found, to set by hand
+
+
+def test_a_block_the_other_writer_touched_is_never_written_over() -> None:
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    inverter.regs[LP1.mask] = 0x01FF  # the owner turned the table on for every day
+    inverter.regs[LP1.socs + 1] = 99
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    assert host.tou_owner.phase == "external"
+    assert inverter.regs[LP1.mask] == 0x01FF and inverter.regs[LP1.socs + 1] == 99
+    count = len(inverter.writes)
+    _look(host, inverter, NOW + timedelta(minutes=6))
+    asyncio.run(host._async_tou_hand_back("stop"))
+    assert len(inverter.writes) == count
 
 
 def test_a_clock_off_hands_back() -> None:

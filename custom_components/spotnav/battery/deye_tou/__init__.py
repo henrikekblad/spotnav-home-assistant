@@ -9,9 +9,10 @@ inverter if Home Assistant stops. So this path is built around that:
 * **SpotNav owns the whole table while it runs it** (`owner.TouOwner`). The table, the weekday mask, the grid
   charge current and max sell power are read and kept (the snapshot, stored before the first write) and written
   back exactly on every way out: control turned off, shadow only, the plan without a grid charge or
-  sale in the next day, readings lost (`STALE_S`), an unload, an error, the day's write budget spent. A table or a
-  work mode someone else changed while SpotNav owns it is theirs: given up, nothing written over it, not even the
-  hand-back (`owner.TouOwner.give_up`), reported as controlled from outside.
+  sale in the next day, readings lost (`STALE_S`), an unload, an error, the day's write budget spent. A work mode
+  someone else changed while every word of the table is SpotNav's is handed back. A table someone else changed while
+  SpotNav owns it is theirs: given up, nothing written over their words (`owner.TouOwner.give_up`), only SpotNav's own
+  blocks they left untouched written back (`owner.UNTOUCHED_BLOCKS`), reported as controlled from outside.
 * **A day plan of at most six slots** (`windows.py`): the plan's grid charges and sales in the next 24 hours, rounded
   inward to five minutes; elsewhere the owner's own slot at that hour (where the owner's table was on) or the
   battery's floor. Written by block and only what differs from a fresh read (`table.diff`), each write read back
