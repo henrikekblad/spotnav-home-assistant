@@ -51,7 +51,9 @@ from custom_components.spotnav.battery.facts import BatteryFacts, Management
 from tests.battery_control_fakes import T0, FakeBattery, events, inputs, run, written
 
 STOCKHOLM = ZoneInfo("Europe/Stockholm")
-GUARDS_OK = {"box_role": "driver", "box_version": "ok", "box_writes": "on", "box_clock": "ok", "box_baseline": "ok"}
+GUARDS_OK = {
+    "box_role": "driver", "box_version": "ok", "box_writes": "on", "box_clock": "ok", "box_baseline": "ok", "box_mode": "ok",
+}
 STATES = {"override": COVER_DAILY, **GUARDS_OK}
 
 
@@ -720,8 +722,14 @@ class MirroredBox(Box):
     shown: dict[str, Any] = field(default_factory=lambda: {"slots": [COVER] * 96, "repeat": True, "until": 0})
     mirror: Any = None
 
+    #: The driver's version and the Optimizer's state as the mirror reads them (no Home Assistant here).
+    version: str = "0.6.0"
+    optimizer: str = "auto"
+
     def __post_init__(self) -> None:
-        self.mirror = emaldo_mqtt.Mirror(None)  # type: ignore[arg-type]
+        state = SimpleNamespace(get=lambda _entity: SimpleNamespace(state=self.optimizer, attributes={}))
+        self.mirror = emaldo_mqtt.Mirror(SimpleNamespace(states=state))  # type: ignore[arg-type]
+        self.mirror._sw_version = lambda _entity: self.version  # type: ignore[method-assign]
         self.mirror.boxes[ENTITY] = emaldo_mqtt.Box(device_id=DEVICE, base=BASE, role="driver", status="online")
         self.states["override"] = None  # type: ignore[assignment]
 
@@ -944,12 +952,17 @@ def test_a_driver_newer_than_the_recipe_names_is_unverified() -> None:
     from custom_components.spotnav.battery.emaldo_table import version_tested  # noqa: PLC0415
 
     assert version_tested("0.5.5") and version_tested("0.6.0") and version_tested("0.6.9")
-    for newer in ("0.7.0", "0.7.0-rc1", "1.0", "1.0.0"):
+    assert version_tested("0.9.0") and version_tested("0.9.3")
+    for newer in ("0.7.0", "0.7.0-rc1", "0.8.2", "0.9.0-rc1", "0.10.0", "0.10.0-rc1", "1.0", "1.0.0"):
         assert version_ok(newer) and not version_tested(newer), newer
     assert not version_tested(None) and not version_tested("x")
 
 
-@pytest.mark.parametrize("sw_version, reading", [("0.6.0", "ok"), ("0.7.0", "untested"), ("0.5.4", "too_old")])
+@pytest.mark.parametrize(
+    "sw_version, reading",
+    [("0.6.0", "ok"), ("0.7.0", "update"), ("0.8.2", "update"), ("0.9.0", "ok"), ("0.10.0", "untested"),
+     ("0.5.4", "too_old")],
+)
 async def test_the_version_guard_reads_old_known_and_newer_releases(
     hass: HomeAssistant, sw_version: str, reading: str
 ) -> None:
@@ -1117,3 +1130,211 @@ async def test_the_last_sites_unload_releases_the_mirror(hass: HomeAssistant) ->
     with patch("custom_components.spotnav.release_emaldo_mirror", released.append):
         assert await hass.config_entries.async_unload(site.entry_id)
     assert released == [hass]
+
+
+# --- firmware 0.9.0: its own planners, its retained mode, the id in every reply ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sw_version, reading",
+    [
+        ("0.5.4", "too_old"), (None, "too_old"), ("x", "too_old"),
+        ("0.5.5", "ok"), ("0.6.0", "ok"), ("0.6.9", "ok"),
+        # Planners under one `optimize`, no retained mode, the expiry's setpoint left standing: update.
+        ("0.7.0", "update"), ("0.7.2", "update"), ("0.8.2", "update"), ("0.9.0-rc1", "update"),
+        ("0.9.0", "ok"), ("v0.9.1", "ok"),
+        ("0.10.0-rc1", "untested"), ("0.10.0", "untested"), ("1.0.0", "untested"),
+    ],
+)
+def test_the_version_reading_allows_0_5_5_to_0_6_and_0_9_and_tells_0_7_and_0_8_to_update(
+    sw_version: str | None, reading: str
+) -> None:
+    assert emaldo_table.version_reading(sw_version) == reading
+
+
+def test_only_0_9_0_and_later_have_the_retained_mode_and_the_echoed_id() -> None:
+    assert emaldo_table.has_mode("0.9.0") and emaldo_table.has_mode("0.10.1")
+    for older in ("0.8.2", "0.9.0-rc1", "0.6.0", None, ""):
+        assert not emaldo_table.has_mode(older), older
+
+
+def test_a_driver_to_update_starts_nothing_and_says_so_in_the_cards_need() -> None:
+    executor, box = _plant()
+    box.states["box_version"] = "update"
+    _now, results = run(executor, box, T0, 4, "hold")
+    assert written(results) == []
+    reason = "integration_too_old:Local control for Emaldo:0.9.0"
+    assert {event["reason"] for event in events(results, "not_started")} == {reason}
+    # Told in the status, as the card's existing "waits for ... 0.9.0 or newer" line.
+    assert reason in executor.told_problems(box.reads())
+    executor, box = _plant()
+    now, _results = run(executor, box, T0, 4, "hold")
+    box.states["box_version"] = "update"
+    _now, results = run(executor, box, now, 4, "hold")
+    assert [event["reason"] for event in events(results, "hand_back")] == [reason]
+    assert box.states["override"] == COVER_DAILY
+
+
+def test_without_the_boxs_mode_on_0_9_nothing_starts_and_a_running_action_is_handed_back() -> None:
+    executor, box = _plant()
+    box.states["box_mode"] = None  # type: ignore[assignment]
+    _now, results = run(executor, box, T0, 4, "hold")
+    assert written(results) == []
+    assert {event["reason"] for event in events(results, "not_started")} == {"emaldo_mode_unread"}
+    executor, box = _plant()
+    now, _results = run(executor, box, T0, 4, "hold")
+    box.states["box_mode"] = None  # type: ignore[assignment]
+    _now, results = run(executor, box, now, 4, "hold")
+    assert [event["reason"] for event in events(results, "hand_back")] == ["emaldo_mode_unread"]
+
+
+def _planner_box(mode: str = "optimal") -> tuple[Executor, Box]:
+    """A 0.9.0 box in its own planner with its empty table (the planner runs every quarter)."""
+    return _plant(mode=mode)[0], replace(_plant(mode=mode)[1], states={**STATES, "override": CLEAR})
+
+
+@pytest.mark.parametrize("mode", ["quick", "optimal"])
+def test_the_boxs_own_planner_is_only_watched_until_the_person_acknowledges_the_takeover(mode: str) -> None:
+    executor, box = _planner_box(mode)
+    _now, results = run(executor, box, T0, 4, "hold")
+    assert written(results) == []
+    assert {event["reason"] for event in events(results, "not_started")} == {f"self_managed:driver policy:{mode}"}
+    executor, box = _planner_box(mode)
+    now, results = run(executor, box, T0, 4, "hold", takeover=True)
+    assert written(results) == [("override", HOLD)] and executor.state.phase == "active"
+    # The mode is never written; SpotNav's blocks end in the box's empty table: its planner again.
+    _now, results = run(executor, box, now, 6, "self_consume", takeover=True)
+    assert written(results) == [("override", CLEAR)] and executor.state.phase == "idle"
+    assert box.mode == mode and not executor.state.holds_snapshot
+
+
+def test_a_taken_over_planner_runs_a_grid_charge_and_writes_nothing_for_the_house() -> None:
+    executor, box = _planner_box()
+    now, results = run(executor, box, T0, 4, "grid_charge", 3.0, takeover=True)
+    assert written(results) == [("override", CHARGE)]
+    _now, results = run(executor, box, now, 4, "discharge_house", takeover=True)
+    # The quarters SpotNav leaves are the planner's (101 is the planner's quarter in `optimize`): the found empty table.
+    assert ("override", CLEAR) in written(results) and box.states["override"] == CLEAR
+
+
+def test_withdrawing_the_acknowledgement_hands_the_planner_back() -> None:
+    executor, box = _planner_box()
+    now, _results = run(executor, box, T0, 4, "hold", takeover=True)
+    _now, results = run(executor, box, now, 4, "hold", takeover=False)
+    assert ("override", CLEAR) in written(results) and executor.state.phase != "active"
+
+
+@pytest.mark.parametrize("mode", ["idle", "charge", "discharge", "optimize"])
+def test_a_manual_mode_or_the_old_optimize_is_never_taken_even_with_the_acknowledgement(mode: str) -> None:
+    executor, box = _plant(mode=mode)
+    _now, results = run(executor, box, T0, 4, "hold", takeover=True)
+    assert written(results) == []
+
+
+def test_a_manual_mode_is_someone_elses_command_and_the_planners_are_the_boxs_own() -> None:
+    assert EMALDO_LOCAL_CONTROL.foreign_states == {"driver policy": frozenset({"idle", "charge", "discharge"})}
+    assert EMALDO_LOCAL_CONTROL.takeover == {"driver policy": frozenset({"quick", "optimal"})}
+    assert EMALDO_LOCAL_CONTROL.takeover_keeps_mode and EMALDO_LOCAL_CONTROL.recipe_rev == 5
+    assert ("box_tail", frozenset({"zero", "covers", "planner"})) in EMALDO_LOCAL_CONTROL.expiry.fallback_confirm
+
+
+def test_the_planners_override_text_reads_as_the_slot_byte() -> None:
+    from custom_components.spotnav.battery.emaldo_table import override_byte  # noqa: PLC0415
+
+    assert override_byte("schedule override: idle") == 0x00
+    assert override_byte("schedule override: charge to 100% (soc 40%)") == 100
+    assert override_byte("schedule override: charge target 100% reached (soc 100%)") == 100
+    assert override_byte("schedule override: discharge to 1% (soc 40%)") == 0xFF
+    assert override_byte("absolute-min defence: soc=9.0% <= 10%, hold +60W (was: schedule override: idle)") == 0x00
+    for planner in ("Cost optimizer: resting", "mode=optimize; soc=24.0%", None, 3):
+        assert override_byte(planner) is None
+
+
+def test_a_planner_boxs_clock_is_judged_by_the_override_it_shows_at_has_quarter() -> None:
+    written_at = _ts("2026-12-04T10:04:00")
+    table = one_shot(HOLD, written_at, STOCKHOLM)  # 10:00 and 10:15 idle, until 10:34
+    now = written_at + 120
+    idle, planner = "schedule override: idle", "Cost optimizer: charging at 2 kW"
+    assert clock_agrees(idle, table, now, STOCKHOLM, planner=True)
+    assert not clock_agrees(planner, table, now, STOCKHOLM, planner=True), "SpotNav's quarter shows the planner's"
+    assert not clock_agrees("schedule override: charge to 100%", table, now, STOCKHOLM, planner=True)
+    assert clock_agrees("schedule override: charge to 100%", table, now, STOCKHOLM, planner=True, any_byte=True)
+    tail = _ts("2026-12-04T10:31:00")
+    assert clock_agrees(planner, table, tail, STOCKHOLM, planner=True), "the tail is the planner's"
+    assert not clock_agrees(idle, table, tail, STOCKHOLM, planner=True), "an override where the table has none"
+    # Within a minute of the boundary the quarter after counts too (the box's tick, not its clock).
+    assert clock_agrees(idle, table, _ts("2026-12-04T10:29:30"), STOCKHOLM, planner=True)
+    assert clock_agrees(planner, table, _ts("2026-12-04T10:29:30"), STOCKHOLM, planner=True)
+    # Past its deadline the box applies none of it.
+    assert clock_agrees(planner, table, table["until"] + 1, STOCKHOLM, planner=True)
+    assert clock_agrees(planner, {"slots": []}, now, STOCKHOLM, planner=True)
+    daily = {"slots": [COVER] * 96, "repeat": True}
+    assert clock_agrees(planner, daily, now, STOCKHOLM, planner=True), "101 is the planner's quarter"
+
+
+def test_a_planner_box_with_an_empty_table_is_a_baseline_only_in_its_planner() -> None:
+    from custom_components.spotnav.battery.emaldo_table import baseline  # noqa: PLC0415
+
+    now = _ts("2026-12-04T10:04:00")
+    assert baseline({"slots": []}, None, now, planner=True)
+    assert not baseline({"slots": []}, None, now)
+    assert baseline({"slots": [COVER] * 96, "repeat": True}, None, now, planner=True)
+    assert not baseline(one_shot(HOLD, now, STOCKHOLM), None, now, planner=True), "a schedule is never a baseline"
+
+
+async def test_on_0_9_the_mode_must_have_been_received_before_0_9_the_optimizer_alone_says_it(
+    hass: HomeAssistant,
+) -> None:
+    mirror, handlers = await _mirror(hass, sw_version="0.6.0")
+    assert mirror.read(ENTITY, "box_mode") == "ok", "before 0.9.0 the Optimizer's state alone"
+    emaldo_table.set_reader(None)
+    hass.data.pop("spotnav_emaldo_mqtt", None)
+    mirror, handlers = await _mirror(hass, sw_version="0.9.0")
+    assert f"{BASE}/policy/mode" in handlers
+    assert mirror.read(ENTITY, "box_mode") is None, "no retained mode yet: nothing is written"
+    handlers[f"{BASE}/policy/mode"](_Message(payload=b"optimal", retain=True))
+    assert mirror.read(ENTITY, "box_mode") == "ok", "the retained mode is the box's, taken"
+    _send(handlers, "policy/mode", "optimize")
+    assert mirror.read(ENTITY, "box_mode") is None, "a word 0.9.0 does not publish"
+    emaldo_table.set_reader(None)
+
+
+async def test_a_planner_box_on_0_9_reads_its_empty_table_as_its_baseline_its_tail_and_takes_the_clear(
+    hass: HomeAssistant,
+) -> None:
+    mirror, handlers = await _mirror(hass, sw_version="0.9.0")
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    hass.states.async_set(ENTITY, "optimal", {"reason": "Cost optimizer: resting"})
+    assert mirror.read(ENTITY, "box_baseline") == "ok"
+    assert mirror.read(ENTITY, "box_tail") == "planner"
+    assert mirror.read(ENTITY, "box_clock") == "ok"
+    data = mirror.publish_data(ENTITY, CLEAR)
+    _send(handlers, "resp/set_override", {"ok": True, "id": json.loads(data["payload"])["id"]})
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    assert mirror.read(ENTITY, "override") == CLEAR, "the hand-back clear gives the box back to its planner"
+    # In `auto` with the default idle the same empty table covers nothing: no baseline, the clear not taken.
+    hass.states.async_set(ENTITY, "auto", {"reason": "mode=auto; soc=50%"})
+    assert mirror.read(ENTITY, "box_baseline") == "none"
+    assert mirror.read(ENTITY, "override") is None
+    # A 0.6 box's `optimize` is no planner SpotNav takes over.
+    emaldo_table.set_reader(None)
+    hass.data.pop("spotnav_emaldo_mqtt", None)
+    mirror, handlers = await _mirror(hass, sw_version="0.6.0")
+    _send(handlers, "policy/override", {"slots": [], "repeat": False, "until": 0})
+    hass.states.async_set(ENTITY, "optimal", {"reason": "x"})
+    assert mirror.read(ENTITY, "box_baseline") == "none"
+    emaldo_table.set_reader(None)
+
+
+async def test_on_0_9_a_reply_counts_only_with_spotnavs_own_id_from_the_first_publish(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass, sw_version="0.9.0")
+    hass.states.async_set(ENTITY, "auto", {})
+    data = mirror.publish_data(ENTITY, HOLD)
+    sent = json.loads(data["payload"])
+    _send(handlers, "resp/set_override", {"ok": True})
+    _send(handlers, "policy/override", {key: value for key, value in sent.items() if key != "id"})
+    assert mirror.read(ENTITY, "override") is None, "a reply without the id is not SpotNav's on 0.9.0"
+    _send(handlers, "resp/set_override", {"ok": True, "id": sent["id"]})
+    _send(handlers, "policy/override", {key: value for key, value in sent.items() if key != "id"})
+    assert mirror.read(ENTITY, "override") == HOLD
+    emaldo_table.set_reader(None)

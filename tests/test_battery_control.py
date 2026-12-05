@@ -1079,6 +1079,41 @@ async def test_with_the_acknowledgement_ai_mode_is_taken_over_and_turning_off_le
     assert control.status()["notes"] == []
 
 
+def _keeps_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The plant's recipe as one whose optimiser stays set and runs again after a hand-back (an Emaldo box's planner,
+    `BrandControl.takeover_keeps_mode`), on the Sigenergy rig."""
+    from custom_components.spotnav.battery.control import look as look_module, status as status_module  # noqa: PLC0415
+
+    original = commands_module.control_for
+
+    def keeps(brand: Any, *args: Any) -> Any:
+        found = original(brand, *args)
+        return None if found is None else replace(found, takeover_keeps_mode=True)
+
+    monkeypatch.setattr(status_module, "control_for", keeps)
+    monkeypatch.setattr(look_module, "control_for", keeps)
+
+
+async def test_a_planner_that_stays_set_is_asked_as_the_planners_takeover_and_leaves_no_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    _keeps_mode(monkeypatch)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = await _looks(control, dt_util.now(), 4)
+    status = control.status()
+    assert "planner_takeover_ack" in status["needs"] and "ai_takeover_ack" not in status["needs"]
+    assert status["line"] == "watching:planner"
+    _options(hass, site, ai_takeover_ack=True)
+    now = await _looks(control, now, 6)
+    assert control.executor.state.phase == "active" and control.took_from_ai
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [], "nothing to set again: the planner was never turned off"
+    await _looks(control, now + timedelta(minutes=1), 2)
+    assert control.status()["notes"] == []
+
+
 async def test_a_takeover_from_ai_mode_that_lands_late_still_leaves_the_reminder(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:

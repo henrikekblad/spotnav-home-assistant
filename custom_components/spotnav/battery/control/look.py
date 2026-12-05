@@ -207,6 +207,11 @@ class Look:
         )
         control = control_for(self.facts.control_brand)
         in_ai_mode = control is not None and taken_over(self.facts, control)
+        if control is not None and control.takeover_keeps_mode:
+            # The optimiser was never turned off (an Emaldo box's planner): nothing to set again, no reminder owed.
+            self.ai_reminder_owed = False
+            self._running = running
+            return
         if self._running and not running and self.took_from_ai:
             if in_ai_mode:
                 # Still in AI mode (a takeover whose write never showed, only watched yet): nothing to set again
