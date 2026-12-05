@@ -1726,6 +1726,7 @@ export class SettingsPopover {
         onClose: () => {
           this.scrollTop = null;
           this.leaveEditor = null;
+          this.editorShown = false;
         },
         // In an editor, the cross, Escape or the backdrop go back to the page, as Cancel does.
         onDismiss: () => {
@@ -1820,9 +1821,16 @@ export class SettingsPopover {
     return this.dialog?.element.querySelector<HTMLElement>(`.${C.dialogScroll}`) ?? null;
   }
 
-  /** Draw the page again, keeping its scroll (or scrolling to the focus once). */
+  /**
+   * Draw the page again, keeping its scroll (or scrolling to the focus once). Not over an open editor: a read that
+   * comes back late must not take away a form being filled in or sent; the page is drawn when the editor goes back.
+   */
   paint(): void {
     const dialog = this.ensureDialog();
+    if (this.editorShown && dialog.isOpen()) {
+      return;
+    }
+    this.editorShown = false;
     const keep = dialog.isOpen() ? (this.panel()?.scrollTop ?? null) : this.scrollTop;
     dialog.show({ title: this.title(), body: this.body() });
     const panel = this.panel();
@@ -1859,6 +1867,7 @@ export class SettingsPopover {
     }
     const form = built.body as HTMLFormElement;
     dialog.show({ title: built.title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    this.editorShown = true;
   }
 
   /** A form of the heat card's own on its own (the spa's times, its idle temperature): Save or Cancel closes the dialog. */
@@ -1866,6 +1875,7 @@ export class SettingsPopover {
     const dialog = this.ensureDialog();
     const form = build({ onDone: () => dialog.hide(), onCancel: () => dialog.hide() });
     dialog.show({ title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    this.editorShown = true;
   }
 
   /** One value's editor in the same dialog; Save or Cancel returns to the page as it was, read again after a save. */
@@ -1874,6 +1884,7 @@ export class SettingsPopover {
     this.scrollTop = this.panel()?.scrollTop ?? null;
     const back = (): void => {
       this.leaveEditor = null;
+      this.editorShown = false;
       dialog.show({ title: this.title(), body: this.body() });
       const panel = this.panel();
       if (panel !== null && this.scrollTop !== null) {
@@ -1887,12 +1898,17 @@ export class SettingsPopover {
       },
       onCancel: back,
     });
-    dialog.show({ title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    // The report form swaps its whole content when sent, so its buttons stay in it (as in the charger card).
+    const actions = form.dataset["sendDebug"] === "form" ? null : takeActions(form, `${this.input.idPrefix}-popover-value`);
+    dialog.show({ title, body: form, actions });
     this.leaveEditor = back;
+    this.editorShown = true;
   }
 
   /** How the open editor goes back to the page (its Cancel), `null` while the page itself shows. */
   private leaveEditor: (() => void) | null = null;
+  /** An editor, not the page, fills the dialog: `paint()` leaves it be. */
+  private editorShown = false;
 
   private body(): HTMLElement {
     const doc = this.input.doc;
