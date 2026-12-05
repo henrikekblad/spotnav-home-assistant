@@ -172,6 +172,22 @@ class Holds(ChargerHost):
         # A new guard: its sun's part is told again (`set_solar_hold_probe`), or the core's facts read it whole.
         self._solar_hold_probe = None
 
+    def set_price_wait_probe(self, probe: Callable[[], bool] | None) -> None:
+        """Set (or clear) the probe that says Auto waits for prices still to be published and has no plan yet. A
+        charge the charger begins by itself then is held as one outside a plan's windows is (once per plug-in; a start
+        after it is a person's override), and so is one already running when the wait begins
+        (`look_at_price_wait`)."""
+        self._price_wait_probe = probe
+
+    def look_at_price_wait(self) -> None:
+        """Auto has begun to wait for prices with no plan: a charge the charger began by itself before the wait
+        was known (at plug-in, before Auto's first answer for the car) is held now, as the hold's own stop, decided
+        again under the locks (`_recheck`). Spawned, never awaited: the caller may hold the execution boundary's lock,
+        which the stop's gate takes."""
+        if self._shut_down or self.plan is not None or not self.charging or self._hold_state.owned:
+            return
+        self._async_spawn(self._async_hold_stop(), "the hold's stop for a price wait")
+
     @property
     def hold_until(self) -> datetime | None:
         """While a charge is held back for a window still ahead, that window's start: the plan has

@@ -105,6 +105,9 @@ class ChargingController(
         # The one hook that tells the hold of a charge that starts by itself outside a window (`self._hold`, below)
         # something else owns the charger.
         self._hold_guard: Callable[[], bool] | None = None
+        # Whether Auto waits for prices still to be published and has no plan yet (`set_price_wait_probe`): a charge
+        # the charger begins by itself then is held as one outside a plan's windows is. `None`: no Auto, no wait.
+        self._price_wait_probe: Callable[[], bool] | None = None
         # The execution boundary every automatic decision asks first (`set_automatic_gate`); `None`
         # (a controller without one) lets every decision act.
         self._automatic_gate: AutomaticGate | None = None

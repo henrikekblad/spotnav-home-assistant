@@ -140,6 +140,7 @@ false
 "_plug_in_seen": false,
 "_plugged_by_car": false,
 "_plugged_in_at": null,
+"_price_wait_probe": null,
 "_progress_listener_cancel": null,
 "_rate_limited_stop_at": null,
 "_reading_asker": null,
@@ -770,6 +771,7 @@ false
 "_last_connected": false,
 "_phase_timer_cancel": "<fn>",
 "_plan_watch_cancel": "<fn>",
+"_price_wait_probe": "<fn>",
 "_progress_listener_cancel": "<fn>",
 "_restored": true,
 "_runner._open": [
