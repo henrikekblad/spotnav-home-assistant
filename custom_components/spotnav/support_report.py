@@ -33,6 +33,7 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any, Final
 
 import aiohttp
@@ -63,6 +64,11 @@ MAX_BODY_BYTES: Final = 8 * 1024 * 1024
 #: The browser's user agent stays out of a sent report (the download keeps it).
 CLIENT_KEYS: Final = ("card_bundle_hash", "card_version", "card_outdated", "note")
 MAX_CLIENT_TEXT: Final = 512
+
+#: A person's report again, with the same message and address, within this long after the first was answered:
+#: the first one's reference, nothing sent again (a Send pressed again while the first seemed to do nothing).
+DUPLICATE_WINDOW_S: Final = 60.0
+_RECENT_REPORTS: Final = "spotnav_recent_support_reports"
 
 #: Stable refusal codes, as the card switches on them.
 ERROR_INVALID_MESSAGE: Final = "spotnav_report_invalid_message"
@@ -206,6 +212,38 @@ async def async_send_report(
         _LOGGER.info("Sent a debug report (%d bytes compressed), reference %s", len(body), result.ref)
     else:
         _LOGGER.info("The debug report was refused: HTTP %d (%s)", status, result.error)
+    return result
+
+
+async def async_send_support_report_once(
+    hass: HomeAssistant, message: str, email: str | None, client: dict[str, Any] | None = None
+) -> ReportResult:
+    """A person's report, sent once: the same message and address again while the first is on its way, or within
+    `DUPLICATE_WINDOW_S` of its reference, answers what the first got. A refused or failed report is never kept, so
+    trying again sends again."""
+    recent: dict[tuple[str, str | None], tuple[asyncio.Future[ReportResult], float | None]] = hass.data.setdefault(
+        _RECENT_REPORTS, {}
+    )
+    now = monotonic()
+    for key, (_future, answered_at) in list(recent.items()):
+        if answered_at is not None and now - answered_at > DUPLICATE_WINDOW_S:
+            del recent[key]
+    key = (message, email)
+    entry = recent.get(key)
+    if entry is not None:
+        _LOGGER.info("The same debug report was asked for again; answering the first one's")
+        return await asyncio.shield(entry[0])
+    future: asyncio.Future[ReportResult] = hass.loop.create_future()
+    recent[key] = (future, None)
+    result = ReportResult(error=ERROR_NETWORK)
+    try:
+        result = await async_send_report(hass, message, email, client)
+    finally:
+        if result.ref is None:
+            recent.pop(key, None)
+        else:
+            recent[key] = (future, monotonic())
+        future.set_result(result)
     return result
 
 
