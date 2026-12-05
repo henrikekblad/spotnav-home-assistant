@@ -35,6 +35,8 @@ class VerifyDriver:
     if TYPE_CHECKING:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_after_battery_steps(self, passed: bool) -> None: ...
+        def _tou_holds(self) -> bool: ...
+        def _tou_busy(self) -> bool: ...
         # `report.Report`'s, on the same `BatteryControl`.
         def options(self) -> gate.Options: ...
         def _supported_modes(self) -> frozenset[str] | None: ...
@@ -294,6 +296,12 @@ class VerifyDriver:
             self.waiting_for = "no_battery_control"
             return
         why = gate.suitable(self._moment(now, executor))
+        if why is None and (self._tou_holds() or self._tou_busy()):
+            # A Deye's time-of-use table still held (a table sale discharges the battery with the executor idle) or
+            # its look writing: the check would judge the battery with SpotNav's slot in the inverter, beside the
+            # table's paced writes. The table's look hands it back while a check waits for it (`tou.py`); the check
+            # starts at the first look after.
+            why = "time_of_use"
         self.waiting_for = why
         if why is None:
             self._begin_verification(now)

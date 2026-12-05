@@ -37,7 +37,7 @@ class Look:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_holds(self) -> bool: ...
         async def _async_tou_hand_back(self, reason: str) -> None: ...
-        async def _async_tou_look(self, now: datetime, options: gate.Options) -> None: ...
+        def _tou_kick(self, now: datetime, options: gate.Options) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -149,8 +149,9 @@ class Look:
                 await self._async_release(now, "shadow_only" if state == "shadow_only" else f"control_{state}")
             if options.writes and trial is None:
                 await self._async_maybe_verify(now, options)
-        # A Deye's time-of-use table (`tou.py`; never beside a routine or a test action, which judge the battery).
-        await self._async_tou_look(now, options)
+        # A Deye's time-of-use table (`tou.py`; never beside a routine or a test action, which judge the battery): its
+        # own task under its own lock, so its paced writes never hold this look's lock.
+        self._tou_kick(now, options)
         # The export limit: its own switch and gates (`export_shell.py`), whatever the battery's options say.
         if trial is not None and trial.export:
             await self._async_export_step(now, ACTION_CURTAIL_EXPORT, allowed=True)

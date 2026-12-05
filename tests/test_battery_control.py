@@ -802,6 +802,25 @@ async def test_a_battery_that_does_not_hold_fails_the_check_and_control_stays_of
     assert control.state() == "verifying"
 
 
+async def test_the_routine_check_waits_while_a_deyes_time_of_use_table_is_held(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A table sale discharges the battery with the executor idle: the check would judge the battery with the sale
+    slot still in the inverter, and the table's paced writes would overlap its own. It waits (`time_of_use`) while
+    the table is held, and starts at the first look after it is not."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    held = {"table": True}
+    monkeypatch.setattr(BatteryControl, "_tou_holds", lambda self: held["table"])
+    control = BatteryControl(hass, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=False)
+    now = await _looks(control, dt_util.now(), 3)
+    assert control.verification is None and control.waiting_for == "time_of_use"
+    held["table"] = False
+    await _looks(control, now, 1)
+    assert control.state() == "verifying"
+
+
 async def test_a_mode_that_cannot_be_judged_now_is_tried_again_later_not_failed(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -3310,6 +3329,33 @@ async def test_a_hold_that_follows_the_sun_is_given_the_ha_down_cap_and_the_ship
     monkeypatch.setattr(BatteryControl, "_charge_limits", lambda self, now, options, **_kw: (None, None))
     assert control.inputs(now, following, slot=("hold", 0.0, None)).hold_charge_cap_kw == math.inf
     assert control.inputs(now, following, slot=("grid_charge", 2.0, None)).hold_charge_cap_kw == 0.0
+
+
+async def test_a_grid_charge_is_held_under_the_soft_level_and_stops_below_the_least_rate(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = dt_util.now()
+    shipping = commands_module.SIGENERGY_CONTROL
+    monkeypatch.setattr(BatteryControl, "_charge_limits", lambda self, now, options, **_kw: (10.0, None))
+    # The site imports 4 kW of which the battery takes 3 kW: 1 kW without it.
+    monkeypatch.setattr(BatteryControl, "_grid_import_kw", lambda self: 4.0)
+    monkeypatch.setattr(BatteryControl, "_battery_power", lambda self: (3.0, 1.0))
+    # No soft level: the plan's rate under the fuse's cap.
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: None)
+    assert control.inputs(now, shipping, slot=("grid_charge", 6.0, None)).rate_kw == 6.0
+    # The period may average 5 kW: the charge takes the 4 kW the house leaves.
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: 5.0)
+    looked = control.inputs(now, shipping, slot=("grid_charge", 6.0, None))
+    assert (looked.action, looked.rate_kw) == ("grid_charge", pytest.approx(4.0))
+    # A rate below the plan's is left as it is.
+    assert control.inputs(now, shipping, slot=("grid_charge", 2.0, None)).rate_kw == 2.0
+    # The house alone takes the period's room: the charge stops (the plant's own way, as under the fuse's cap).
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: 1.0)
+    stopped = control.inputs(now, shipping, slot=("grid_charge", 6.0, None))
+    assert (stopped.action, stopped.rate_kw) == ("self_consume", 0.0)
+    await control.async_stop()
 
 
 async def test_a_routine_step_that_could_not_be_judged_is_tried_again_at_a_later_suitable_moment_without_a_prompt(

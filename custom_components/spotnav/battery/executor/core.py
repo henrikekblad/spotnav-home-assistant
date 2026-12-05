@@ -83,6 +83,8 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: Since when a hand-back has waited for a first reading of the command role (`BrandControl.command_role`):
         #: nothing is written blind (after a restart the integration may not have polled yet); `_command_unread`.
         self.command_wait_since: datetime | None = None
+        #: That wait was told (once in the log, `claims.COMMAND_WAIT_TELL_S`); not stored.
+        self.command_wait_told = False
         #: Since when the running hand-back has waited for a first reading of each role it would write back
         #: (`BrandControl.restore_own_only`, `_restore_unread`), every unread role from the look it was first seen
         #: unread: they wait together, not one after the other; not stored.

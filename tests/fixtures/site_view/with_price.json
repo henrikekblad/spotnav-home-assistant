@@ -125,7 +125,8 @@
         "import_target_kw": null,
         "effective_target_kw": null,
         "power_level": null,
-        "level_count": null
+        "level_count": null,
+        "plans": null
       },
       "supplier_markup": {
         "policy": "manual",

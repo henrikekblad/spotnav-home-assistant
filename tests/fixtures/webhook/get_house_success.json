@@ -302,7 +302,9 @@
       }
     ],
     "plan_cost": [],
+    "priced_since": "2026-09-22T06:00:00+00:00",
     "reason": null,
+    "shadow_reason": "top_one",
     "state": "shadow"
   },
   "energy_flow": null,

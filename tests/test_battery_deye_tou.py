@@ -11,9 +11,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from custom_components.spotnav.battery import gate
-from custom_components.spotnav.battery.deye_tou import sale_refusal
+from custom_components.spotnav.battery.deye_tou import grid_charge_refusal, sale_refusal
 from custom_components.spotnav.battery.deye_tou.mask_test import (
-    MASK_IGNORED, MODE_MASK, MODE_PERSIST, MODE_SALE, SALE_IGNORED, SALE_NOT_STOPPED, SALE_OVER, SLOT_IGNORED,
+    CHARGE_OVER, MASK_IGNORED, MODE_MASK, MODE_PERSIST, MODE_SALE, SALE_IGNORED, SALE_NOT_STOPPED, SALE_OVER, SLOT_IGNORED,
     TABLE_LOST, MaskTest,
 )
 from custom_components.spotnav.battery.deye_tou.owner import (
@@ -377,12 +377,84 @@ def test_a_write_that_does_not_read_back_is_sent_twice_then_given_up() -> None:
     with pytest.raises(TouWriteNotTaken):
         _take_and_apply(owner, [Window(ACTION_GRID_CHARGE, 60, 90, 60.0, 3.0, 1.0)])
     assert sum(1 for address, _ in inverter.writes if address == LP1.mask) == 2
-    # Not known what stands: nothing judged another writer's, the hand-back writes the snapshot.
-    assert owner.written is None
+    # What read back is kept, and what was wanted: every word left is SpotNav's, the hand-back writes the snapshot.
+    assert owner.written is not None and owner.pending is not None and owner.written.mask == owner.snapshot.mask
+    assert owner.ours(inverter.table(), handing_back=True)
     inverter.drop.clear()
     found = owner.snapshot
     assert _run(owner.async_hand_back(NOW, LP1, "write_not_taken")) is True
-    assert inverter.table() == found
+    assert inverter.table() == found and owner.phase == "idle"
+
+
+def test_a_sequence_cut_short_is_handed_back_not_abandoned() -> None:
+    """A write's read-back lost while the write itself landed (the logger answered late): the plant holds a word
+    SpotNav wanted but never saw. The owner still knows it as SpotNav's and the hand-back writes the owner's table
+    back, instead of leaving SpotNav's half-written schedule running as if someone else had made it."""
+    inverter = FakeInverter()
+    owner = _owner(inverter)
+    found = inverter.table()
+    assert _take_and_apply(owner, [Window(ACTION_GRID_CHARGE, 60, 90, 60.0, 3.0, 1.0)]) is None
+    first = owner.written
+    backs = {"n": 0}
+    real_read = inverter.read
+
+    async def flaky_read(address: int, count: int) -> dict[int, int]:
+        if address != LP1.settings_from:
+            # The second plan's read-backs: the first answers, the next ones are lost.
+            backs["n"] += 1
+            if backs["n"] > 1:
+                raise TouIOError("read")
+        return await real_read(address, count)
+
+    inverter.read = flaky_read  # type: ignore[method-assign]
+    with pytest.raises(TouIOError):
+        _take_and_apply(owner, [Window(ACTION_GRID_CHARGE, 600, 700, 90.0, 3.0, 1.0)])
+    standing = inverter.table()
+    assert standing not in (first, owner.pending, found)  # a mix: part of the new plan stands
+    assert owner.phase == "owning" and owner.foreign(_run(owner.async_read(LP1))) is None
+    inverter.read = real_read  # type: ignore[method-assign]
+    assert _run(owner.async_hand_back(NOW, LP1, "write_not_taken")) is True
+    assert owner.phase == "idle" and inverter.table() == found
+
+
+def test_a_hand_back_cut_short_is_tried_again_not_given_up() -> None:
+    """A hand-back whose writes fail half way leaves the owner's words and SpotNav's mixed: the next try writes the
+    rest back instead of judging the mix another writer's (and the snapshot survives a restart)."""
+    inverter = FakeInverter()
+    owner = _owner(inverter)
+    assert _take_and_apply(owner, [Window(ACTION_GRID_CHARGE, 60, 90, 60.0, 3.0, 1.0)]) is None
+    found = owner.snapshot
+    calls = {"n": 0}
+    real_write = inverter.write
+
+    async def write_once(address: int, values: tuple[int, ...]) -> None:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise TouIOError("write")
+        await real_write(address, values)
+
+    inverter.write = write_once  # type: ignore[method-assign]
+    assert _run(owner.async_hand_back(NOW, LP1, "stop")) is False
+    assert owner.phase == "restore_failed" and inverter.table() not in (found, owner.pending)
+    again = TouOwner(inverter, sleep=_no_sleep)
+    again.load(owner.as_dict())
+    inverter.write = real_write  # type: ignore[method-assign]
+    assert _run(again.async_hand_back(NOW, LP1, "restart")) is True
+    assert again.phase == "idle" and inverter.table() == found
+
+
+def test_a_word_of_another_writer_in_a_cut_short_sequence_is_still_theirs() -> None:
+    inverter = FakeInverter()
+    owner = _owner(inverter)
+    inverter.drop.add(LP1.mask)
+    with pytest.raises(TouWriteNotTaken):
+        _take_and_apply(owner, [Window(ACTION_GRID_CHARGE, 60, 90, 60.0, 3.0, 1.0)])
+    inverter.drop.clear()
+    inverter.regs[LP1.socs + 4] = 77  # the vendor app, meanwhile
+    count = len(inverter.writes)
+    assert _run(owner.async_hand_back(NOW, LP1, "write_not_taken")) is True
+    assert owner.phase == "external"
+    _untouched_only(inverter, count, owner, {LP1.socs + 4: 77})
 
 
 def test_another_writer_is_given_up_and_never_written_over() -> None:
@@ -413,7 +485,23 @@ def test_a_hand_back_over_a_change_meanwhile_gives_up() -> None:
     inverter.regs[LP1.powers] = 1
     count = len(inverter.writes)
     assert _run(owner.async_hand_back(NOW, LP1, "stop")) is True
-    assert len(inverter.writes) == count and owner.phase == "external"
+    assert owner.phase == "external" and owner.untouched == ["sources", "grid_current", "mask"]
+    _untouched_only(inverter, count, owner, {LP1.powers: 1})
+
+
+def _untouched_only(inverter: FakeInverter, count: int, owner: TouOwner, theirs: dict[int, int]) -> None:
+    """Since write `count`, only SpotNav's own blocks the other writer left untouched were written, back to the
+    snapshot; the other writer's words stand."""
+    allowed = {LP1.sources + index for index in range(6)} | {LP1.grid_current, LP1.max_sell, LP1.mask}
+    for address, values in inverter.writes[count:]:
+        assert set(range(address, address + len(values))) <= allowed
+    snapshot = owner.snapshot
+    assert snapshot is not None
+    table = inverter.table()
+    for name in owner.untouched:
+        assert getattr(table, name) == getattr(snapshot, name)
+    for register, value in theirs.items():
+        assert inverter.regs[register] == value
 
 
 def test_a_hand_back_that_fails_stays_held_and_is_stored() -> None:
@@ -449,8 +537,9 @@ class Plant:
     def __init__(
         self, inverter: FakeInverter, *, ignores_mask: bool = False, ignores_slot: bool = False,
         sells_only_flagged: bool = False, never_sells: bool = False, sells_kw: float | None = None,
-        soc: float = 50.0,
+        soc: float = 50.0, charge_kw: float = 1.4,
     ) -> None:
+        self.charge_kw = charge_kw
         self.inverter = inverter
         self.ignores_mask = ignores_mask
         self.ignores_slot = ignores_slot
@@ -466,7 +555,7 @@ class Plant:
         starts = [(t // 100) * 60 + t % 100 for t in table.times]
         index = max(i for i, start in enumerate(starts) if start <= minute)
         if on and not self.ignores_slot and table.sources[index] & 1:
-            return 1.4
+            return self.charge_kw
         selling_first = self.inverter.regs[LP1.work_mode] == 0
         flagged = bool(table.sources[index] & LP1.sell_bit) or not self.sells_only_flagged
         if (
@@ -522,6 +611,39 @@ def test_mask_step_fails_where_the_slot_is_not_obeyed() -> None:
     test, found = _mask_test(inverter, Plant(inverter, ignores_slot=True))
     assert test.outcomes[MODE_MASK] == SLOT_IGNORED
     assert inverter.table() == found
+
+
+def test_mask_step_fails_where_the_charge_ignores_the_grid_charge_current() -> None:
+    inverter = FakeInverter()
+    test, found = _mask_test(inverter, Plant(inverter, charge_kw=3.5))
+    assert test.outcomes[MODE_MASK] == CHARGE_OVER
+    assert gate.mode_verdict(CHARGE_OVER) == "fail"
+    assert inverter.table() == found
+    # Within the margin it passes.
+    inverter = FakeInverter()
+    test, _found = _mask_test(inverter, Plant(inverter, charge_kw=1.9))
+    assert test.outcomes[MODE_MASK] == "obeyed"
+
+
+def test_mask_steps_leave_only_yesterdays_bit_without_todays() -> None:
+    """The mask repeats every week: without today's bit the test sets yesterday's alone (as control's own mask reads
+    once it lapsed), never the week's other six days, so a test table left standing runs on one weekday at most."""
+    inverter = FakeInverter()
+    masks: list[int] = []
+    real_write = inverter.write
+
+    async def write(address: int, values: tuple[int, ...]) -> None:
+        if address == LP1.mask:
+            masks.append(values[0])
+        await real_write(address, values)
+
+    inverter.write = write  # type: ignore[method-assign]
+    test, _found = _mask_test(inverter, Plant(inverter))
+    assert test.outcomes[MODE_MASK] == "obeyed"
+    yesterday = day_bit(NOW.date() - timedelta(days=1))
+    today = day_bit(NOW.date())
+    days = [mask & 0xFE for mask in masks[:-1]]  # the last write is the hand-back's
+    assert days == [yesterday, today, yesterday]
 
 
 def test_persist_step_fails_where_a_word_is_lost() -> None:
@@ -604,6 +726,13 @@ def test_sale_refusals() -> None:
     assert sale_refusal(LP1, 1, True) == "sale_needs_selling_first"
     assert sale_refusal(LP1, 0, False) == "sale_needs_own_table"
     assert sale_refusal(LP1, 0, True) is None
+
+
+def test_grid_charge_refusals() -> None:
+    # Selling First sells every slot without the grid bit down to its target: what the plan bought would be sold.
+    assert grid_charge_refusal(0) == "grid_charge_in_selling_first"
+    assert grid_charge_refusal(None) == "work_mode_unread"
+    assert grid_charge_refusal(1) is None and grid_charge_refusal(2) is None
 
 
 # ---- the transport's answer

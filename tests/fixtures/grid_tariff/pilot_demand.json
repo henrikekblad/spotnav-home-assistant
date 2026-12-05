@@ -61,6 +61,15 @@
         "price_per_kw": 8.0
       }
     ],
+    "plans": {
+      "acts_from": "2026-10-06T06:00:00+00:00",
+      "keep_under_kw": [
+        6.975,
+        0.0
+      ],
+      "reason": "top_one",
+      "state": "shadow"
+    },
     "power_level": null,
     "price_unit": "kr/kW",
     "reason": null

@@ -926,6 +926,50 @@ def test_a_hand_back_after_a_restart_waits_for_a_reading_and_leaves_a_force_it_d
     assert not any(role in ("charge_power", "discharge_power", "rc_timeout") for role, _value in written(results))
 
 
+def test_a_restart_in_a_house_cover_with_the_force_unread_writes_no_power_blind() -> None:
+    """A cover of the house is the inverter's own self use: SpotNav wrote no force and no power for it, yet its
+    hand-back sets both powers to 0 (`restored` off). After a restart with 43135 unread those writes could land under
+    another system's force, so the hand-back waits for the force to read (as for a force of SpotNav's own; the FoxESS
+    skip of that wait for a command never written does not apply), hands back once it reads, and leaves everything
+    as it is if it never reads within the command's window."""
+
+    def restarted(plant: Hybrid) -> tuple[Executor, datetime]:
+        executor = Executor(SOLIS_CONTROL)
+        now, results = _run(executor, plant, T0, 8, "discharge_house", 1.8)
+        assert written(results) == [] and executor.state.phase == "active"
+        stored = executor.as_dict()
+        again = Executor(
+            SOLIS_CONTROL, Ledger.from_dict(stored["ledger"]), Monitor.from_dict(stored["monitor"]),
+            state=ExecState.from_dict(stored["state"]),
+        )
+        again.restart(now)
+        return again, now
+
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [] and again.state.phase == "restoring" and again.command_wait_since is not None
+    plant.unread = False
+    _now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [("charge_power", 0.0), ("discharge_power", 0.0)] and again.state.phase == "idle"
+    # Another system's force found once it reads: left as it is, nothing written.
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    now, _results = _run(again, plant, now, 3, None, stopping="restart")
+    plant.unread = False
+    plant.outside_force("discharge", 3000)
+    _now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [] and plant.reg[43135] == 2
+    # Never read within the command's window: nothing written blind.
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    _now, results = _run(again, plant, now, 40, None, stopping="restart")
+    assert written(results) == [] and again.state.phase in ("idle", "blocked")
+
+
 def test_a_power_set_from_outside_under_spotnavs_own_force_is_left_to_the_timeout_or_stopped_for_the_fuse() -> None:
     # Someone moves the charge power under SpotNav's hold: never fought, nothing written, the action runs on.
     executor, plant = _plant(bms_kw=10.0)

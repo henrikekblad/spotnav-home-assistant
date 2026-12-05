@@ -5,13 +5,17 @@ Run after the battery's own steps passed, on the hardware test's moment (the hou
 so the battery discharges): SpotNav takes the table, writes one small grid charge slot over now (SoC target 100 %,
 the grid charge current at the test's power under the HA-down cap) and then only changes the mask:
 
-1. `excluded`: the mask on for every weekday but today's. The battery must **not** charge from the grid
-   (`EXCLUDED_S`); if it does the inverter ignores the mask and the dead-man would never lapse: the step fails
-   `not_obeyed:tou_mask_ignored`.
-2. `included`: today's bit alone. The battery must charge within `ACT_S`; if not the slot itself is not obeyed
-   (`not_obeyed:tou_slot_not_obeyed`) and nothing about the mask can be said.
-3. `excluded_again`: today's bit off again while it charges, the dead-man's own case (a day without its bit). The
-   charge must stop within `ACT_S`, else `not_obeyed:tou_mask_ignored`.
+1. `excluded`: the mask on with yesterday's bit alone (`excluded_days`), as control's own mask reads once it
+   lapsed (its days are past). The battery must **not** charge from the grid (`EXCLUDED_S`); if it does the inverter
+   ignores the mask and the dead-man would never lapse: the step fails `not_obeyed:tou_mask_ignored`. One bit, never
+   the week's other six: the mask repeats every week, so a test table left by a hand-back that failed runs on one
+   weekday at most, not six.
+2. `included`: today's bit alone. The battery must charge within `ACT_S`, and never far over the test's power
+   (`not_obeyed:tou_charge_over`: the grid charge current ignored, which bounds every charge with Home Assistant
+   down); if it does not charge the slot itself is not obeyed (`not_obeyed:tou_slot_not_obeyed`) and nothing about
+   the mask can be said.
+3. `excluded_again`: yesterday's bit alone again while it charges, the dead-man's own case (a day without its bit).
+   The charge must stop within `ACT_S`, else `not_obeyed:tou_mask_ignored`.
 4. `tou_persist`: the table read again before each change of the mask and at least `PERSIST_S` after the first
    write must read as written (`not_obeyed:tou_table_lost`). Whether it survives a power cycle is asked of the tester (the mail), never tried.
 
@@ -38,6 +42,8 @@ PERSIST_S: Final = 300.0
 #: A charge this large (kW) counts as the battery charging; under `STOP_KW` as not.
 CHARGE_SEEN_KW: Final = 0.3
 STOP_KW: Final = 0.2
+#: A charge over the test's power by more than this (kW, or a quarter of it) ignores the grid charge current.
+CHARGE_OVER_KW: Final = 0.5
 #: Readings in a row a verdict needs.
 IN_A_ROW: Final = 2
 #: The highest SoC the test starts at (%): above it a charge may not show.
@@ -67,11 +73,13 @@ SALE_OVER: Final = "aborted:not_obeyed:tou_sale_over"
 SALE_NOT_STOPPED: Final = "aborted:not_obeyed:tou_sale_not_stopped"
 MASK_IGNORED: Final = "aborted:not_obeyed:tou_mask_ignored"
 SLOT_IGNORED: Final = "aborted:not_obeyed:tou_slot_not_obeyed"
+CHARGE_OVER: Final = "aborted:not_obeyed:tou_charge_over"
 TABLE_LOST: Final = "aborted:not_obeyed:tou_table_lost"
 
 
-def other_days(today: date) -> tuple[date, ...]:
-    return tuple(today + timedelta(days=offset) for offset in range(1, 7))
+def excluded_days(today: date) -> tuple[date, ...]:
+    """The days a mask without today's bit is on for in the test: yesterday alone (see the module)."""
+    return (today - timedelta(days=1),)
 
 
 @dataclass(slots=True)
@@ -96,6 +104,10 @@ class MaskTest:
     #: The battery's power covering the house just before the sale (kW, + charging), and the sale's power.
     baseline_kw: float | None = None
     sale_kw: float = 0.0
+    #: The test's grid charge (kW), set when its slot is written.
+    charge_kw: float = 0.0
+    #: Readings in a row over the test's charge (`CHARGE_OVER_KW`).
+    over: int = 0
     #: Whether the slot carried the sell flag (`TouMap.sell_bit`) in the try now; and what the step found: `needed`
     #: (only the try with it sold), `not_needed`, or `None` (not told).
     with_flag: bool = False
@@ -194,10 +206,16 @@ class MaskTest:
             elif elapsed >= EXCLUDED_S and await self._async_mask(now, today, (today,)):
                 self._to(now, "included")
         elif self.stage == "included":
-            wanted_kw = max(min(0.5 * self.test_kw, 1.0), CHARGE_SEEN_KW)
-            self.seen = self.seen + 1 if power_kw is not None and power_kw >= wanted_kw else 0
+            assert power_kw is not None  # judged above: no reading is never a verdict here
+            charge_kw = self.charge_kw or self.test_kw
+            self.over = self.over + 1 if power_kw > charge_kw + max(CHARGE_OVER_KW, 0.25 * charge_kw) else 0
+            if self.over >= IN_A_ROW:
+                await self.async_fail(now, CHARGE_OVER)
+                return
+            wanted_kw = max(min(0.5 * charge_kw, 1.0), CHARGE_SEEN_KW)
+            self.seen = self.seen + 1 if power_kw >= wanted_kw else 0
             if self.seen >= IN_A_ROW:
-                if await self._async_mask(now, today, other_days(today)):
+                if await self._async_mask(now, today, excluded_days(today)):
                     self._to(now, "excluded_again")
             elif elapsed >= ACT_S:
                 await self.async_fail(now, SLOT_IGNORED)
@@ -249,7 +267,8 @@ class MaskTest:
             self.owner.snapshot, self.tou_map, [window],
             Limits(charge_cap_kw=kw, sale_cap_kw=0.0, export_bound_w=0, floor_pct=self.floor_pct), local,
         )
-        self.expected = replace(table, mask=with_mask_days(table.mask, other_days(today)))
+        self.expected = replace(table, mask=with_mask_days(table.mask, excluded_days(today)))
+        self.charge_kw = kw
         self.first_write = now
         await self.owner.async_apply(now, today, self.tou_map, reading, self.expected, test=True)
         self._to(now, "excluded")
@@ -323,7 +342,7 @@ class MaskTest:
             self.seen = self.seen + 1 if extra >= SALE_SEEN_SHARE * self.sale_kw else 0
             if self.seen >= IN_A_ROW:
                 self.sell_flag = "needed" if self.with_flag else "not_needed"
-                if await self._async_mask(now, today, other_days(today)):
+                if await self._async_mask(now, today, excluded_days(today)):
                     self._to(now, "sale_stop")
             elif elapsed >= ACT_S:
                 if self.with_flag or not self.tou_map.sell_bit:

@@ -504,6 +504,20 @@ export interface DemandBlock {
   power_level?: PowerLevel | null;
   /** What the site counted of it, `null` without a level or where it cannot measure. */
   level_count?: LevelCount | null;
+  /** What the plans do with the demand charge; `undefined` from a backend before it, `null` where nothing is measured. */
+  plans?: DemandPlans | null;
+}
+
+/** The `grid_tariff.demand.plans` block: whether the plans keep the month's peaks low, and under what per part. */
+export interface DemandPlans {
+  /** `acting`, or `shadow`: the figures are shown only. */
+  state: "acting" | "shadow";
+  /** Why only shown: `no_ceiling`, `top_one`, `new_price`, `learning`; `null` while acting. */
+  reason: string | null;
+  /** When the plans start keeping the peaks low at the earliest, `null` without a priced part. */
+  acts_from: string | null;
+  /** Aligned with `components`: the level each part's counted hours are kept under this month. */
+  keep_under_kw: (number | null)[];
 }
 
 /** The dashboard's `grid_tariff` block. */
@@ -2340,6 +2354,11 @@ export function decodeDemand(raw: unknown): DemandBlock {
   if (level) {
     keys.push("power_level", "level_count");
   }
+  // What the plans do with it: absent from a backend before it.
+  const plans = "plans" in value;
+  if (plans) {
+    keys.push("plans");
+  }
   exactKeys(value, keys);
   const components = arrayValue(value, "components").map(decodeDemandComponent);
   if (components.length > MAX_DEMAND_COMPONENTS) {
@@ -2371,7 +2390,26 @@ export function decodeDemand(raw: unknown): DemandBlock {
           level_count: value.level_count === null ? null : levelCount(value.level_count),
         }
       : {}),
+    ...(plans ? { plans: value.plans === null ? null : decodeDemandPlans(value.plans) } : {}),
   };
+}
+
+function decodeDemandPlans(raw: unknown): DemandPlans {
+  const item = record(raw);
+  exactKeys(item, ["state", "reason", "acts_from", "keep_under_kw"]);
+  const state = text(item, "state");
+  if (state !== "acting" && state !== "shadow") {
+    return bad();
+  }
+  const keep = arrayValue(item, "keep_under_kw").map((entry) => {
+    if (entry === null) {
+      return null;
+    }
+    return typeof entry === "number" && Number.isFinite(entry) && entry >= 0 ? entry : bad();
+  });
+  // Aligned with the components as the backend read them; a write in between may have changed them, so a row
+  // without a figure shows none rather than the whole block refused.
+  return { state, reason: textOrNull(item, "reason"), acts_from: textOrNull(item, "acts_from"), keep_under_kw: keep };
 }
 
 /**

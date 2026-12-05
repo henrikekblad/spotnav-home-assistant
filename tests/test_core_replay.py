@@ -174,10 +174,11 @@ def test_an_event_decided_at_its_feeds_begin_is_replayed_in_that_place() -> None
     assert report.real == (), report.real
     assert [(item.index, item.field) for item in report.drift] == [(2, "owner")]
     assert report.mismatches == ()
-    # Without the decision clock, in the order kept: the report's stop would await a result that came before it.
+    # Without the decision clock, in the order kept: the hold's own stop comes before the report that decided it, so
+    # the report finds the plug-in held already and reads the charge as a person's override.
     for record in records:
         record.pop("order")
-    assert [item.field for item in replay(records, line_up=False).real] == ["pending"]
+    assert [item.field for item in replay(records, line_up=False).real] == ["held", "overridden"]
 
 
 def test_a_replay_says_where_the_core_or_todays_code_differs() -> None:

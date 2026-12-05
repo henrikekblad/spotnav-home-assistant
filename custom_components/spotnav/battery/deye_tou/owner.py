@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Any, Final, Literal, Protocol
 
 from .registers import HEADER_COUNT, TouMap, family_for, firmware_text
-from .table import Reading, Table, Write, apply, block_start, diff, plausible, read_table, registers
+from .table import Reading, Table, Write, apply, block_start, block_words, diff, plausible, read_table, registers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +30,11 @@ WRITE_TRIES: Final = 2
 #: The days kept in the register tally (diagnostics: the 7-day average).
 TALLY_DAYS: Final = 7
 EVENTS_MAX: Final = 40
+
+#: The blocks written back when another writer changed the table, each only where every word of it is still
+#: SpotNav's (`TouOwner.async_hand_back_untouched`): what makes the table charge from the grid, sell, or run on
+#: SpotNav's weekdays. The times, SoC targets and powers stay as the other writer left them.
+UNTOUCHED_BLOCKS: Final = ("sources", "grid_current", "max_sell", "mask")
 
 Phase = Literal["idle", "owning", "external", "restore_failed"]
 
@@ -126,12 +131,24 @@ class TouOwner:
         #: The owner's table as found before the first write, and the work mode then (never written).
         self.snapshot: Table | None = None
         self.found_work_mode: int | None = None
-        #: What SpotNav last wrote and read back: any other reading while it owns is another writer's.
+        #: What SpotNav last wrote and read back, write by write (a sequence cut short leaves what did read back):
+        #: any other reading while it owns is another writer's.
         self.written: Table | None = None
+        #: The table the sequence of writes under way aims at (a plan or a hand-back), stored before its first write
+        #: and cleared once it all read back: a sequence cut short (a write not taken, an error, a restart) may have
+        #: left any of its words, so a reading whose every word is SpotNav's own (`ours`) is still SpotNav's to hand
+        #: back, never taken for another writer's.
+        self.pending: Table | None = None
         self.budget = Budget()
         self.reason: str | None = None
         self.events: list[dict[str, Any]] = []
         self.last_read: Reading | None = None
+        #: The blocks the last hand-back to another writer wrote back (`async_hand_back_untouched`).
+        self.untouched: list[str] = []
+        #: Why the last hand-back failed: `io` (a read or write that did not reach the inverter, no flash written),
+        #: `not_taken` (a write that did not read back), `write_budget` (a retry over the day's budget); `None`
+        #: before one failed (or after a restart).
+        self.failure: str | None = None
 
     # ---- state
 
@@ -141,6 +158,7 @@ class TouOwner:
             "snapshot": None if self.snapshot is None else self.snapshot.as_dict(),
             "found_work_mode": self.found_work_mode,
             "written": None if self.written is None else self.written.as_dict(),
+            "pending": None if self.pending is None else self.pending.as_dict(),
             "budget": self.budget.as_dict(), "reason": self.reason, "events": list(self.events),
         }
 
@@ -151,6 +169,7 @@ class TouOwner:
         phase = data.get("phase")
         self.snapshot = Table.from_dict(data.get("snapshot"))
         self.written = Table.from_dict(data.get("written"))
+        self.pending = Table.from_dict(data.get("pending"))
         self.phase = phase if phase in ("owning", "external", "restore_failed") and self.snapshot else "idle"
         self.family = data.get("family") if isinstance(data.get("family"), str) else None
         self.firmware = data.get("firmware") if isinstance(data.get("firmware"), str) else None
@@ -188,12 +207,22 @@ class TouOwner:
         self.last_read = reading
         return reading
 
+    def ours(self, table: Table, *, handing_back: bool = False) -> bool:
+        """Whether every word of `table` is one SpotNav left there: as last read back (`written`), or as the
+        sequence under way or cut short wanted it (`pending`), and in a hand-back also as found (`snapshot`). A
+        sequence cut short leaves a mix of these, never another writer's word. `True` while nothing written is known
+        (a store from before `written` was kept)."""
+        if self.written is None:
+            return True
+        known = [item for item in (self.written, self.pending, self.snapshot if handing_back else None) if item]
+        return all(word in column for word, column in zip(_words(table), zip(*(_words(item) for item in known))))
+
     def foreign(self, reading: Reading) -> str | None:
-        """Why a reading while SpotNav owns the table is another writer's: the table not as last written, or the work
-        mode (never written) changed. `None` when it is SpotNav's own."""
+        """Why a reading while SpotNav owns the table is another writer's: a word that is none of SpotNav's (`ours`),
+        or the work mode (never written) changed. `None` when it is SpotNav's own."""
         if self.phase != "owning" or self.written is None:
             return None
-        if reading.table != self.written:
+        if not self.ours(reading.table):
             return "table_changed"
         if self.found_work_mode is not None and reading.work_mode != self.found_work_mode:
             return "work_mode_changed"
@@ -214,11 +243,21 @@ class TouOwner:
         raise TouWriteNotTaken(f"{write.block}@{write.address}")
 
     async def _async_writes(
-        self, tou_map: TouMap, current: Table, writes: list[Write], day: date, *, budgeted: bool
+        self, tou_map: TouMap, current: Table, writes: list[Write], day: date, *, budgeted: bool, target: Table
     ) -> Table:
+        """The writes in order, `written` moved on with each one that reads back. `target` (`pending`) is stored
+        before the first: were the sequence cut short here or by a restart, what it may have left is known. A write
+        not taken raises with `written` and `pending` kept for the hand-back."""
+        if not writes:
+            return current
+        self.pending = target
+        if self._save is not None:
+            await self._save()
         table = current
         for write in writes:
             table = await self._async_write(tou_map, table, write, day, budgeted=budgeted)
+            self.written = table
+        self.pending = None
         return table
 
     def refusal(self, writes: list[Write], day: date, *, plan: bool) -> str | None:
@@ -267,22 +306,21 @@ class TouOwner:
             return why
         if plan:
             self.budget.plans += 1
+        self.written = reading.table if self.ours(reading.table) else self.written
         try:
-            self.written = await self._async_writes(tou_map, reading.table, writes, day, budgeted=not brake)
-        except (TouIOError, TouWriteNotTaken):
-            # Part of it may stand: what the plant holds is not known, so no reading is judged another writer's
-            # until the hand-back the caller makes now.
-            self.written = None
-            raise
+            # Cut short, part of it may stand: `written` holds what read back and `pending` what was wanted, so the
+            # hand-back the caller makes now still knows every word as SpotNav's (`ours`).
+            await self._async_writes(tou_map, reading.table, writes, day, budgeted=not brake, target=wanted)
         finally:
             self._event(now, "brake" if brake else "written", registers=registers(writes),
                         blocks=[write.block for write in writes])
         return None
 
-    async def async_hand_back(self, now: datetime, tou_map: TouMap, reason: str) -> bool:
+    async def async_hand_back(self, now: datetime, tou_map: TouMap, reason: str, *, retry: bool = False) -> bool:
         """Write the snapshot back over what SpotNav wrote (never over another writer: `external` writes nothing),
-        read back; `True` once nothing is held. Counted, never refused. A hand-back that fails stays held
-        (`restore_failed`) and is tried again at the next look."""
+        read back; `True` once nothing is held. Counted, never refused, except a `retry` of one that did not read
+        back: that one is inside the day's budget (`DAY_REGISTERS`), and over it nothing is written. A hand-back
+        that fails stays held (`restore_failed`, why in `failure`) and is tried again by the shell."""
         if self.phase == "external":
             return True
         if not self.holds() or self.snapshot is None:
@@ -291,31 +329,88 @@ class TouOwner:
         try:
             reading = await self.async_read(tou_map)
             day = now.date()
-            if self.written is not None and reading.table != self.written and reading.table != self.snapshot:
-                # Someone else changed it meanwhile: theirs now, nothing written back over them.
+            if not self.ours(reading.table, handing_back=True):
+                # Someone else changed it meanwhile: theirs now, nothing written back over their words; the blocks
+                # they left wholly SpotNav's are written back.
                 self.give_up(now, "table_changed")
+                try:
+                    await self.async_hand_back_untouched(now, tou_map, reading)
+                except (TouIOError, TouWriteNotTaken) as err:
+                    self._event(now, "untouched_not_handed_back", error=str(err))
                 return True
+            # What reads now is SpotNav's own, word by word: the hand-back moves on from it.
+            self.written = reading.table
             writes = diff(tou_map, reading.table, self.snapshot)
-            await self._async_writes(tou_map, reading.table, writes, day, budgeted=False)
+            if retry and self.refusal(writes, day, plan=False) is not None:
+                self.phase, self.reason, self.failure = "restore_failed", reason, "write_budget"
+                self._event(now, "restore_failed", reason=reason, error="write_budget")
+                return False
+            await self._async_writes(tou_map, reading.table, writes, day, budgeted=retry, target=self.snapshot)
         except (TouIOError, TouWriteNotTaken) as err:
             self.phase = "restore_failed"
             self.reason = reason
+            self.failure = "io" if isinstance(err, TouIOError) else "not_taken"
             self._event(now, "restore_failed", reason=reason, error=str(err))
             return False
+        self.failure = None
         self._event(now, "handed_back", reason=reason, registers=registers(writes))
-        self.phase, self.snapshot, self.written, self.reason = "idle", None, None, reason
+        self.phase, self.snapshot, self.written, self.pending, self.reason = "idle", None, None, None, reason
         return True
 
+    async def async_hand_back_untouched(self, now: datetime, tou_map: TouMap, reading: Reading) -> list[str]:
+        """A table another writer changed (`external`): each of `UNTOUCHED_BLOCKS` whose every word still reads as
+        SpotNav's (as written, as wanted by a sequence cut short, or as found) is written back to the snapshot, so
+        SpotNav's grid charge, sale and weekday mask do not recur every week; a block the other writer touched is
+        left as it is. `written` and `pending` are kept as they were (the other writer's words never become
+        SpotNav's). Counted, never refused. Answers the blocks written back; raises `TouIOError` or
+        `TouWriteNotTaken`."""
+        self.untouched = []
+        snapshot = self.snapshot
+        if snapshot is None:
+            return []
+        known = [item for item in (self.written, self.pending, snapshot) if item is not None]
+        wanted = reading.table
+        blocks: list[str] = []
+        for name in UNTOUCHED_BLOCKS:
+            have = block_words(reading.table, name)
+            if have == block_words(snapshot, name):
+                continue
+            columns = zip(*(block_words(item, name) for item in known))
+            if all(word in column for word, column in zip(have, columns)):
+                wanted = replace(wanted, **{name: getattr(snapshot, name)})
+                blocks.append(name)
+        table = reading.table
+        for write in diff(tou_map, reading.table, wanted):
+            table = await self._async_write(tou_map, table, write, now.date(), budgeted=False)
+        self.last_read = replace(reading, table=table)
+        self.untouched = blocks
+        if blocks:
+            self._event(now, "untouched_handed_back", blocks=blocks)
+        return blocks
+
     def give_up(self, now: datetime, why: str) -> None:
-        """Another writer changed the table or the work mode: it is theirs; nothing is written to it again, not even
-        the hand-back. What SpotNav left lapses by the weekday mask (`windows.build`) within two days."""
+        """Another writer changed the table: it is theirs; nothing is written over their words again. SpotNav's own
+        blocks they did not touch are written back (`async_hand_back_untouched`); what else SpotNav left lapses by the
+        weekday mask (`windows.build`) within two days. A changed work mode alone is handed back
+        instead (the shell's `_async_tou_release`), since every word of the table is still SpotNav's."""
         self.phase, self.reason = "external", why
         self._event(now, "externally_controlled", reason=why)
+
+    def reclaim(self) -> None:
+        """A table given up to another writer that reads as SpotNav's own again (`ours`): held again, so the
+        hand-back writes the snapshot back rather than forgetting it."""
+        if self.phase == "external" and self.snapshot is not None:
+            self.phase = "owning"
 
     def release_external(self) -> None:
         """The person cleared the verdict (or the plant was set up again): idle, the old snapshot forgotten."""
         if self.phase == "external":
-            self.phase, self.snapshot, self.written = "idle", None, None
+            self.phase, self.snapshot, self.written, self.pending = "idle", None, None, None
+
+
+def _words(table: Table) -> tuple[int, ...]:
+    """Every word of a table, in one row (what `TouOwner.ours` compares word by word)."""
+    return (table.mask, *table.times, *table.powers, *table.socs, *table.sources, table.grid_current, table.max_sell)
 
 
 def with_current(table: Table, current_a: int) -> Table:

@@ -846,6 +846,11 @@ class AutoPlannerController:
         self._demand_logged: tuple[Any, ...] | None = None
         # When the shadow was last made, from which plan in force and which ceiling (`_plan_demand_shadow`).
         self._demand_made: tuple[datetime, tuple[Any, ...], tuple[Any, ...]] | None = None
+        # The plan in force was made under the site's soft level (`_plan_under_soft_level`): the site's live hold may
+        # then hold this car for it (`ImportTargetHold._car_plan_counts_on_soft`).
+        self.planned_under_soft = False
+        # A failure of that plan was told at WARNING once for this charger; later ones at DEBUG.
+        self._soft_level_warned = False
 
         self._listeners: list[Callable[[AutoSnapshot], None]] = []
         self._unsubscribe: Callable[[], None] | None = None
@@ -1803,6 +1808,7 @@ class AutoPlannerController:
             )
         if not preview:
             self._last_failure = None
+        result, under_facts = await self._plan_under_soft_level(plan_request, result, preview=preview)
 
         if not result.has_plan:
             return self._fresh_snapshot(
@@ -1833,7 +1839,10 @@ class AutoPlannerController:
             self._publish(failed, force=True)
             return failed
         if not preview:
-            await self._plan_demand_shadow(plan_request, result)
+            if under_facts is None:
+                await self._plan_demand_shadow(plan_request, result)
+            else:
+                self._demand_shadow = under_facts
         return snapshot
 
     async def _catch_up_snapshot(
@@ -2018,6 +2027,62 @@ class AutoPlannerController:
         finally:
             self._catch_up_ending = False
 
+    async def _plan_under_soft_level(
+        self, request: PlanRequest, result: PlanResult, *, preview: bool
+    ) -> tuple[PlanResult, dict[str, Any] | None]:
+        """Where the site's don't add acts (`SiteDemandCeiling.acting`), the plan in force is the car's plan under the
+        soft level (`car_demand.plan_under_ceiling`, plan power_tariff_3_1_design §5 item 4): per hour the room under
+        S_h less the house's expected load and the other cars' plans, the least raise of the ceiling where it would
+        miss its departure. The unpriced plan becomes the shadow (`_demand_shadow`, `in_force` its figures). `(result,
+        None)` as it was where don't add does not act, no hour is priced, or the plan fails; never raises."""
+        if not preview:
+            self.planned_under_soft = False
+        if not result.has_plan or result.unpriced:
+            return result, None
+        try:
+            planned, facts = await self._plan_under_soft_level_unguarded(request, result, preview=preview)
+        except Exception:  # noqa: BLE001 - the plan without the ceiling stands
+            if not self._soft_level_warned:
+                self._soft_level_warned = True
+                _LOGGER.warning(
+                    "SpotNav charger %s: the car's plan under the soft level failed; the plan without the demand"
+                    " charge stands", self._entry_id, exc_info=True,
+                )
+            else:
+                _LOGGER.debug("SpotNav car plan under the soft level failed", exc_info=True)
+            if not preview:
+                self.planned_under_soft = False
+            return result, None
+        return planned, facts
+
+    async def _plan_under_soft_level_unguarded(
+        self, request: PlanRequest, result: PlanResult, *, preview: bool
+    ) -> tuple[PlanResult, dict[str, Any] | None]:
+        """`_plan_under_soft_level` without its guard: may raise."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        ceiling = None if site is None else getattr(site, "demand_ceiling", None)
+        if site is None or ceiling is None or not getattr(ceiling, "acting", False):
+            return result, None
+        inputs = ceiling.car_inputs(self._entry_id, request.now)
+        if inputs is None:
+            return result, None
+        under = await self._hass.async_add_executor_job(
+            plan_under_ceiling, request, inputs, site.plan_minimum_kw(self._entry_id)
+        )
+        if under is None or not under.result.has_plan or under.result.per_hour_caps_dropped:
+            return result, None
+        if under.result.short_of_deadline and not result.short_of_deadline:
+            # Never a plan that misses a departure the plan without the ceiling meets.
+            return result, None
+        facts = {**shadow_facts(under, result, inputs), "made_at": request.now.isoformat(), "acting": True}
+        if not preview:
+            key = (tuple(map(tuple, facts["periods"])), facts["raise_kw"], facts["demand_cost"], "acting")
+            if key != self._demand_logged:
+                self._demand_logged = key
+                site._log_target(self._entry_id, "demand_car", **facts)  # noqa: SLF001 - the site's own debug log
+            self.planned_under_soft = True
+        return under.result, facts
+
     async def _plan_demand_shadow(self, request: PlanRequest, result: PlanResult) -> None:
         """Plan the car once more under the site's soft demand ceiling, in shadow (`car_demand.py`, plan
         v3_power_tariff step 6): kept for the diagnostics and written to the site's change log when it changes. The
@@ -2028,7 +2093,7 @@ class AutoPlannerController:
         `DEMAND_SHADOW_MAX_AGE`."""
         site = site_controller_for_charger(self._hass, self._entry_id)
         ceiling = None if site is None else getattr(site, "demand_ceiling", None)
-        if ceiling is None:
+        if site is None or ceiling is None:
             self._demand_shadow = self._demand_made = None
             return
         plan_key = (result.periods, result.delivered_kwh, request.departure, request.departure_date)

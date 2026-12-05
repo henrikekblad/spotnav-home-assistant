@@ -59,6 +59,34 @@ describe("the demand block", () => {
     }
   });
 
+  it("says what the plans do with the demand charge, only where a person can act on it or wait for it", () => {
+    const lines = (plans: Record<string, unknown> | null, demand: Record<string, unknown> = DEMAND): string[][] =>
+      demandRows(FORMAT, decodeDemand({ ...demand, plans })).filter((row) => typeof row.key === "number").map((row) => row.lines);
+    const acting = { state: "acting", reason: null, acts_from: "2026-10-06T06:00:00+00:00", keep_under_kw: [6.975, null] };
+    const [first, second] = lines(acting);
+    expect(first).toContain("Planerna håller toppen under 7,0 kW");
+    expect(second!.some((line) => line.startsWith("Planerna"))).toBe(false);
+    expect(lines({ ...acting, state: "shadow", reason: "new_price", acts_from: "2026-10-06T06:00:00+00:00" })[1]).toContain(
+      "Planerna håller toppen låg från tis 6 okt.",
+    );
+    expect(lines({ ...acting, state: "shadow", reason: "learning" })[1]).toContain(
+      "Planerna håller toppen låg när två veckor är mätta",
+    );
+    // No price per kW anywhere: the hint to add one; a season without a price: nothing.
+    const unpriced = {
+      ...DEMAND,
+      components: DEMAND["components"].map((c: Record<string, unknown>) => ({ ...c, price_per_kw: { winter: null, summer: null } })),
+    };
+    expect(lines({ ...acting, state: "shadow", reason: "no_ceiling", keep_under_kw: [null, null] }, unpriced)[1]).toContain(
+      "Lägg till priset per kW så håller planerna toppen låg",
+    );
+    expect(lines({ ...acting, state: "shadow", reason: "no_ceiling" })[1]!.some((line) => line.startsWith("Lägg till"))).toBe(false);
+    // Nothing measured: no line; a block whose plans are not their shape is refused.
+    expect(lines(null)[1]!.length).toBe(2);
+    const decoded = decodeDashboard(dashboard({ ...PILOT, demand: { ...DEMAND, plans: { ...acting, state: "on" } } }));
+    expect(decoded.ok && decoded.value.grid_tariff).toBeNull();
+  });
+
   it("words each component, its prices and this month's peak, in Swedish", () => {
     const rows = demandRows(FORMAT, decodeDemand(DEMAND));
     expect(rows.map((row) => [row.key, row.label, row.value])).toEqual([
@@ -68,14 +96,19 @@ describe("the demand block", () => {
       ["add_level", "Effektnivå", "Lägg till"],
     ]);
     expect(rows[0]!.lines).toEqual(["45 / 23 kr/kW (vinter / sommar)", "Den här månaden: 7,0 kW – tis 22 sep. 09:00 · 7,0 kW"]);
-    expect(rows[1]!.lines).toEqual(["12 / 8 kr/kW (vinter / sommar)", "Ingen topp än den här månaden"]);
+    // The pilot's parts bill one peak a month each: shown only, said once under the last part.
+    expect(rows[1]!.lines).toEqual([
+      "12 / 8 kr/kW (vinter / sommar)",
+      "Ingen topp än den här månaden",
+      "Visas bara: med en enda topp i månaden styr planerna inte efter den",
+    ]);
     // Nothing set: one row, "None".
     expect(demandRows(FORMAT, decodeDemand(NONE)).map((row) => [row.key, row.label, row.value])).toEqual([
       ["add", "Effektavgift", "Inget"],
       ["add_level", "Effektnivå", "Lägg till"],
     ]);
     // A site that cannot measure says why, once.
-    const blind = demandRows(FORMAT, decodeDemand({ ...DEMAND, available: false, reason: "needs_total_grid_power", per_component: [], hour: null }));
+    const blind = demandRows(FORMAT, decodeDemand({ ...DEMAND, available: false, reason: "needs_total_grid_power", per_component: [], hour: null, plans: null }));
     expect(blind[1]!.lines).toEqual(["12 / 8 kr/kW (vinter / sommar)", translate("sv", "demand.reason.needs_total_grid_power")]);
     expect(demandRows(FORMAT, null)).toEqual([]);
   });

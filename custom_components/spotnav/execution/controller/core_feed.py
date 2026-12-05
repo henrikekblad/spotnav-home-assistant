@@ -54,11 +54,17 @@ class CoreFeed(ChargerHost):
         plan = self.plan
         return {"solar_holds": bool(probe()), "plan_auto_owned": plan is not None and plan.auto_owned}
 
+    def _price_waits(self) -> bool:
+        """Whether Auto waits for prices still to be published, with no plan installed (`set_price_wait_probe`)."""
+        probe = self._price_wait_probe
+        return probe is not None and bool(probe())
+
     def _core_windows(self) -> tuple[datetime | None, bool]:
         """The start of the plan's window open now (`None`: none), and whether one is ahead outside every window."""
         plan = self.plan
         if plan is None:
-            return None, False
+            # Auto waits for prices still to be published: its windows are ahead, only not known yet.
+            return None, self._price_waits()
         try:
             windows = plan.windows
         except ValueError:

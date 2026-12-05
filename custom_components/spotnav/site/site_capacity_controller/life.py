@@ -64,6 +64,7 @@ class Life(_Host):
             )
         self._register_controller_listeners()
         await self.demand.async_load()
+        await self.demand_ceiling.async_load()
         await self.house_forecast.async_load()
         await self.sun_review.async_load()
         await self._async_load_released()

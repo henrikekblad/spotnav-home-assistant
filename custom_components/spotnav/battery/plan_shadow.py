@@ -177,8 +177,16 @@ VARIANT_DEFENSIVE: Final = "defensive"
 #: level as hard caps hour by hour. Planned and reviewed beside the modes while a part is priced, never in force: no
 #: executor runs a shave.
 VARIANT_DEMAND: Final = "demand"
+#: Don't add (plan power_tariff_3_1_design §3.3): the site's mode planned with each priced slot's soft ceiling raised
+#: to the site's own need there (`demand_plan.noadd_slots`), so only the battery's own grid charge above it is priced
+#: and nothing is shaved; the import target and the power level as hard caps hour by hour. Planned and reviewed while
+#: a part is priced; in force where the site's don't add acts (`site/demand_ceiling.SiteDemandCeiling.acting`).
+VARIANT_NOADD: Final = "noadd"
+#: The site's mode as planned without the demand charge, kept under its own name beside `VARIANT_NOADD` (the same
+#: cap as the plan in force, never the best rule's): what don't add is reviewed against whichever of the two is in force.
+VARIANT_UNPRICED: Final = "unpriced"
 #: Every plan kept per quarter hour and reviewed beside the plan in force: the modes and the variants.
-REVIEWED: Final = (*MODES, VARIANT_DEFENSIVE, VARIANT_DEMAND)
+REVIEWED: Final = (*MODES, VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD, VARIANT_UNPRICED)
 
 # Each slot's reasons: stable codes, params in fixed units (minor per kWh, kW, kWh, %).
 REASON_CHARGE_FOR_LATER: Final = "charge_for_later"
@@ -922,6 +930,9 @@ class PlanActuals:
     #: best grid charge rule its plant's brand can reach); a quarter hour opened before them, or with the plan in force
     #: standing in for a mode the CPU budget left out, is not among them.
     best: set[datetime] = field(default_factory=set)
+    #: Each quarter hour's action per planning mode as the night's review planned the day again closed loop
+    #: (`review_replay.py`), for the facit's runs of the modes; `{start: {mode: (action, kW)}}`.
+    replayed: dict[datetime, dict[str, tuple[str, float]]] = field(default_factory=dict)
 
     def note_first(self, slots: Sequence[PlannedSlot], soc_at_plan: float) -> None:
         """Keep each future quarter hour's first planned action and the SoC planned at its end (straight between
@@ -1038,6 +1049,7 @@ class PlanActuals:
         oldest = now - timedelta(days=BUCKET_DAYS)
         self.buckets = {start: b for start, b in self.buckets.items() if start >= oldest}
         self.best = {start for start in self.best if start >= oldest}
+        self.replayed = {start: chosen for start, chosen in self.replayed.items() if start >= oldest}
         current = bucket_start(now)
         self.firsts = {start: first for start, first in self.firsts.items() if start >= current}
         oldest_row = now - timedelta(days=ROWS_DAYS)
@@ -1057,6 +1069,10 @@ class PlanActuals:
             "firsts": [[start.isoformat(), action, round(soc, 2)] for start, (action, soc) in sorted(self.firsts.items())],
             "rows": [[start.isoformat(), round(kw, 4)] for start, kw in sorted(self.rows.items())],
             "best": [start.isoformat() for start in sorted(self.best) if start in self.buckets],
+            "replayed": [
+                [start.isoformat(), {name: [action, round(kw, 3)] for name, (action, kw) in sorted(chosen.items())}]
+                for start, chosen in sorted(self.replayed.items())
+            ],
         }
 
     @classmethod
@@ -1083,6 +1099,11 @@ class PlanActuals:
             start = parse_aware_datetime(row) if isinstance(row, str) else None
             if start is not None:
                 actuals.best.add(start.astimezone(timezone.utc))
+        # A record from before the closed-loop review has none.
+        for row in _list(raw.get("replayed")):
+            parsed = _replayed_row(row)
+            if parsed is not None:
+                actuals.replayed[parsed[0]] = parsed[1]
         actuals.prune(now)
         return actuals
 
@@ -1147,6 +1168,9 @@ class DayReview:
     #: grid charge rule the plant's brand can reach, `MODES_MIXED` some of them; `None` the cap the site had then (every
     #: review from before the best plans). The plan's own run (`plan`) is always the plan in force.
     modes_basis: str | None = None
+    #: Whether the modes' runs (and the plan's) were planned again closed loop, each from its own simulated battery
+    #: (`review_replay.py`: a battery that did not follow the plans); false: each quarter hour's recorded first action.
+    replanned: bool = False
 
     def net(self, run: Run) -> float:
         return run.cost - (run.end_soc_pct - self.start_soc_pct) / 100 * self.usable_kwh * self.end_value
@@ -1236,6 +1260,7 @@ class DayReview:
             "battery_ac": self.battery_ac,
             # Only where set, so a review from before it reads as before.
             **({"modes_basis": self.modes_basis} if self.modes_basis is not None else {}),
+            **({"replanned": True} if self.replanned else {}),
             **self._demand_dict(),
         }
 
@@ -1285,9 +1310,27 @@ class DayReview:
                 demand=_demand_from(raw.get("demand")),
                 battery_ac=raw.get("battery_ac") if raw.get("battery_ac") in BATTERY_AC else None,
                 modes_basis=raw.get("modes_basis") if raw.get("modes_basis") in MODES_BASES else None,
+                replanned=raw.get("replanned") is True,
             )
         except (AttributeError, KeyError, TypeError, ValueError):
             return None
+
+
+def _replayed_row(raw: Any) -> tuple[datetime, dict[str, tuple[str, float]]] | None:
+    """A stored row of `PlanActuals.replayed`; `None` where it is malformed."""
+    if not isinstance(raw, list) or len(raw) != 2 or not isinstance(raw[0], str) or not isinstance(raw[1], Mapping):
+        return None
+    start = parse_aware_datetime(raw[0])
+    if start is None:
+        return None
+    chosen: dict[str, tuple[str, float]] = {}
+    for name, pair in raw[1].items():
+        if name not in MODES or not isinstance(pair, list) or len(pair) != 2 or pair[0] not in ACTIONS:
+            return None
+        if not _finite(pair[1]):
+            return None
+        chosen[name] = (pair[0], float(pair[1]))
+    return start.astimezone(timezone.utc), chosen
 
 
 def _list(value: Any) -> list[Any]:
@@ -1430,12 +1473,18 @@ def review_day(
     mode: str | None = None,
     demand: DemandBasis | None = None,
     wear: float = 0.0,
+    replayed: Mapping[datetime, Mapping[str, tuple[str, float]]] | None = None,
+    recorded_plan: bool = False,
 ) -> DayReview | None:
     """The day's runs over its measured quarter hours (see the module); `None` when no quarter hour was measured
     with its prices or no SoC was read. [battery] is the battery at its own floor, which every run keeps; [modes] the
     planning modes to review beside the plan, and [mode] the site's. A mode is reviewed when it ran in every planned
     quarter hour. [demand] (`demand_plan.demand_basis`) adds each run's demand cost where a part is priced. [wear]
-    (minor per kWh, the site's true wear) is the charge's part of what a refill costs in the day's end value."""
+    (minor per kWh, the site's true wear) is the charge's part of what a refill costs in the day's end value.
+    [replayed] (`review_replay.py`: the day planned again closed loop, `{start: {mode: (action, kW)}}`) takes the place
+    of the recorded actions for the plan (the site's [mode]) and every planning mode in it; the variants keep theirs.
+    The review is then `replanned`. [recorded_plan] keeps the recorded actions for the plan also then: a day on which
+    don't add was the plan in force (`noadd_held`), whose plan is not the site's mode replayed."""
     zone = time_zones.require_zone(tz)
     buckets = list(buckets)
     rows = sorted(
@@ -1467,7 +1516,14 @@ def review_day(
     )
     start_kwh = min(battery.max_kwh, max(battery.min_kwh, battery.usable_kwh * start_soc / 100))
     planned = [b for b in usable if b.ran_action is not None]
-    reviewed = [name for name in modes if planned and all(name in b.ran_modes for b in planned)]
+    replanned = replayed is not None and all(b.start in replayed for b in usable)
+    chosen = replayed if replanned and replayed is not None else {}
+    again = {name for name in modes if any(name in item for item in chosen.values())}
+    reviewed = [
+        name for name in modes
+        if (name in again and all(name in chosen[b.start] for b in usable))
+        or (name not in again and planned and all(name in b.ran_modes for b in planned))
+    ]
 
     actual_cost = 0.0
     plan = _Sim(battery, start_kwh)
@@ -1487,9 +1543,14 @@ def review_day(
         slot = _actual_slot(bucket)
         if bucket.ran_action is None:
             unplanned += 1
-        plan.step(slot, bucket.ran_action or ACTION_SELF_CONSUME, bucket.ran_kw or 0.0)
+        if replanned and not recorded_plan:
+            action, kw = chosen[bucket.start].get(mode or "", (ACTION_SELF_CONSUME, 0.0))
+            plan.step(slot, action, kw)
+        else:
+            plan.step(slot, bucket.ran_action or ACTION_SELF_CONSUME, bucket.ran_kw or 0.0)
         for name, sim in sims.items():
-            action, kw = bucket.ran_modes.get(name, (ACTION_SELF_CONSUME, 0.0))
+            source = chosen[bucket.start] if name in again else bucket.ran_modes
+            action, kw = source.get(name, (ACTION_SELF_CONSUME, 0.0))
             sim.step(slot, action, kw)
         base.step(slot, ACTION_SELF_CONSUME, 0.0)
         if bucket.ran_soc is not None and bucket.soc_end is not None:
@@ -1522,7 +1583,27 @@ def review_day(
         no_battery_cost=no_battery_cost(usable),
         demand=demand_cost,
         battery_ac=BATTERY_AC_MEASURED,
+        replanned=replanned,
     )
+
+
+def noadd_held(buckets: Iterable[Bucket], day: date, tz: str) -> bool:
+    """Whether don't add was the plan in force on [day] (`VARIANT_NOADD`): in some quarter hour the action recorded
+    as run is don't add's and not the plan without the demand charge's (`VARIANT_UNPRICED`). Where the two agree
+    everywhere it made no difference, and the day reads as not held."""
+
+    def same(one: tuple[str, float], other: tuple[str, float]) -> bool:
+        return one[0] == other[0] and abs(one[1] - other[1]) <= 0.01
+
+    for bucket in usable_buckets(buckets, day, tz):
+        noadd = bucket.ran_modes.get(VARIANT_NOADD)
+        unpriced = bucket.ran_modes.get(VARIANT_UNPRICED)
+        if bucket.ran_action is None or noadd is None or unpriced is None:
+            continue
+        ran = (bucket.ran_action, bucket.ran_kw or 0.0)
+        if same(ran, noadd) and not same(ran, unpriced):
+            return True
+    return False
 
 
 def usable_buckets(buckets: Iterable[Bucket], day: date, tz: str) -> list[Bucket]:

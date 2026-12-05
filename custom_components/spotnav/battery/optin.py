@@ -95,7 +95,7 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
         ("button", "remotecontrol_trigger"),
     ),
     # FoxESS (`foxess_modbus`), enabled by default: the battery's current limits; with the force
-    # (`commands.FOXESS_FORCE_ENABLED`, held back to 3.1.0b2) also the work mode, the Force Discharge power and the
+    # (`commands.FOXESS_FORCE_ENABLED`, on since 3.1.0b2) also the work mode, the Force Discharge power and the
     # battery's voltage per input, read for the currents worked out from a power.
     "foxess": FOXESS_FORCE_KEYS if FOXESS_FORCE_ENABLED else FOXESS_LIMITS_KEYS,
     # Deye / Sunsynk: the battery's current limits, `solarman`'s numbers and kellerza's add-on's (published only once
