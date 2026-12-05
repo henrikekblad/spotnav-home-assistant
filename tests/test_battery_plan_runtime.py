@@ -116,7 +116,7 @@ async def _planned(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, **state
     _give_prices(monkeypatch, _prices(now))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return site, controller, now
 
 
@@ -248,7 +248,7 @@ async def test_without_prices_there_is_no_plan_and_it_says_why(hass: HomeAssista
     now = dt_util.now()
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.snapshot()["plan"]
     assert (plan["status"], plan["reason"], plan["plan"]) == ("no_plan", NO_PRICES, None)
 
@@ -258,7 +258,7 @@ async def test_without_a_house_forecast_there_is_no_plan(hass: HomeAssistant, mo
     now = dt_util.now()
     _give_prices(monkeypatch, _prices(now))
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert controller.battery_shadow.snapshot()["plan"]["reason"] == NO_HOUSE_FORECAST
 
 
@@ -268,7 +268,7 @@ async def test_without_the_batterys_size_there_is_no_plan(hass: HomeAssistant, m
     _give_prices(monkeypatch, _prices(now))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert controller.battery_shadow.snapshot()["plan"]["reason"] == NO_CAPACITY
 
 
@@ -281,17 +281,17 @@ async def test_it_plans_again_on_new_prices_and_a_forecast_refresh_and_not_in_be
 
     shadow.tick(now + timedelta(seconds=10))
     shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert plan.runs == 1
 
     _house_forecast(controller, now)
     shadow.tick(now + timedelta(seconds=2 * CHECK_S + 2))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert (plan.runs, plan.trigger) == (2, TRIGGER_FORECAST)
 
     _give_prices(monkeypatch, _prices(now, evening=500.0), key=2)
     shadow.tick(now + timedelta(seconds=3 * CHECK_S + 3))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert (plan.runs, plan.trigger) == (3, TRIGGER_PRICES)
 
 
@@ -314,7 +314,7 @@ async def test_the_days_before_say_what_a_refill_costs_at_the_plans_end(
     _house_forecast(controller, now)
     shadow, plan = controller.battery_shadow, controller.battery_shadow.plan
     shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     alone = plan.view["end_value"]
     round_trip = alone / 60.0
     assert 0.8 < round_trip < 1.0
@@ -322,7 +322,7 @@ async def test_the_days_before_say_what_a_refill_costs_at_the_plans_end(
     before.extend([*day(-2), *day(-1)])
     _give_prices(monkeypatch, day(0), key=2)
     shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert plan.runs == 2
     # Balanced counts twice the wear (SEK: 15 öre each way); the charge's share of the round trip's loss.
     assert plan.view["end_value"] == pytest.approx((10.0 + 30.0) / round_trip**0.5, rel=0.03)
@@ -359,14 +359,14 @@ async def test_a_plant_silent_a_minute_and_a_half_leaves_the_plan_in_force_and_p
     _plant_states(hass, True, saved)
     for seconds in range(10, silent_s + 1, 10):
         shadow.tick(now + timedelta(seconds=seconds))
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
     assert plan.plan == kept
     assert (plan.runs > 1) is plans_again
     assert (plan.snapshot()["status"] == "no_plan") is plans_again
     _plant_states(hass, False, saved)
     for seconds in range(silent_s + 10, silent_s + 2 * int(CHECK_S) + 10, 10):
         shadow.tick(now + timedelta(seconds=seconds))
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
     # Back: a silence ridden out leaves nothing to plan again for (its inputs never changed); a longer one does.
     assert (plan.trigger == TRIGGER_INPUTS) is plans_again
 
@@ -377,7 +377,7 @@ async def test_one_plan_at_a_time(hass: HomeAssistant, monkeypatch: pytest.Monke
     plan._running = True
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert (plan.runs, plan.skipped_busy) == (1, 1)
 
 
@@ -424,7 +424,7 @@ async def test_max_profit_as_the_site_mode_is_the_plan_in_force(
     _give_prices(monkeypatch, _prices(now))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.snapshot()["plan"]
     assert plan["mode"] == MODE_MAX_PROFIT and plan["plan"] == plan["modes"][MODE_MAX_PROFIT]
     assert plan["plan"]["min_soc_pct"] == 10.0
@@ -441,7 +441,7 @@ async def test_a_written_mode_re_plans_at_once_and_moves_the_plan_in_force(
     assert shadow.mode == MODE_BALANCED
     hass.config_entries.async_update_entry(site, data={**site.data, plan_runtime.MODE_KEY: MODE_SELF_CONSUMPTION})
     shadow.mode_changed(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert shadow.mode == MODE_SELF_CONSUMPTION
     assert controller.battery_shadow.snapshot()["plan"]["mode"] == MODE_SELF_CONSUMPTION
 
@@ -466,7 +466,7 @@ async def test_a_written_wear_is_the_plans_own_re_plans_at_once_and_balanced_dou
     hass.config_entries.async_update_entry(site, data={**site.data, gate.CONF_WEAR: 22.0})
     assert shadow._wear() == (22.0, False)
     shadow.mode_changed(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert controller.battery_shadow.snapshot()["plan"]["inputs"]["wear"] == 22.0
     assert weighed == {MODE_BALANCED: 44.0, MODE_MAX_PROFIT: 22.0}
 
@@ -492,7 +492,7 @@ async def test_the_quarter_hours_record_what_the_battery_did_and_the_day_is_revi
         moment += BUCKET
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     snapshot = controller.battery_shadow.snapshot()["plan"]
     [review] = snapshot["reviews"]
@@ -534,7 +534,7 @@ async def test_the_sun_is_read_for_the_review_a_little_after_it(
         moment += BUCKET
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert reads == [(start, start + timedelta(days=1))]
     [review] = plan.reviews
     # 0.5 kWh of sun that the house used: without it 0.5 kWh more is bought at 100.
@@ -544,7 +544,7 @@ async def test_the_sun_is_read_for_the_review_a_little_after_it(
     # Asked once: the next quarter hour does not read it again.
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=16))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(reads) == 1
 
 
@@ -566,15 +566,15 @@ async def test_two_reviewed_days_survive_a_reload(hass: HomeAssistant, monkeypat
         moment += BUCKET
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     [review] = plan.reviews
     # A second, earlier day: sorting the reviews by day reads each one's day (one alone is never keyed).
     plan.reviews = [review, replace(review, day=yesterday - timedelta(days=1))]
     plan._save()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert await hass.config_entries.async_reload(site.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     reloaded = site_controller_for(hass, site.entry_id)
     assert reloaded is not None
     assert [r.day for r in reloaded.battery_shadow.plan.reviews] == [yesterday - timedelta(days=1), yesterday]
@@ -591,7 +591,7 @@ async def test_the_record_and_the_running_slot_survive_a_reload(
     controller.battery_shadow.plan.stored = stored
 
     assert await hass.config_entries.async_reload(site.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     reloaded = site_controller_for(hass, site.entry_id)
     assert reloaded is not None and reloaded is not controller
     plan = reloaded.battery_shadow.plan
@@ -605,7 +605,7 @@ async def test_the_record_and_the_running_slot_survive_a_reload(
 
     _house_forecast(reloaded, now)
     reloaded.battery_shadow.tick(now + timedelta(seconds=5))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     snapshot = reloaded.battery_shadow.snapshot()["plan"]
     # The first plan after the reload weighed each mode's running slot against the one before.
     assert "kept" in snapshot["plan"] and "kept" in snapshot["modes"][MODE_MAX_PROFIT]
@@ -649,10 +649,10 @@ async def _own_rows_handed_over(
     _statistics(monkeypatch, now, production)
     _house_forecast(controller, now)  # a refresh: the plan runs again, and hands its rows over
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     await controller.house_forecast.async_refresh()
     controller.battery_shadow.tick(now + timedelta(seconds=2 * CHECK_S + 2))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return controller, controller.battery_shadow.snapshot()["plan"]
 
 
@@ -795,7 +795,7 @@ async def test_the_plan_counts_on_the_corrected_sun_and_says_so(
     state.days = {KIND_CLEAR: MIN_DAYS, KIND_CLOUDY: MIN_DAYS}
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     shown = controller.battery_shadow.snapshot()["plan"]
     assert shown["inputs"]["solar"] == plan_runtime.SOLAR_CORRECTED
     assert shown["plan"]["slots"][1]["solar_kw"] == pytest.approx(0.5)
@@ -852,7 +852,7 @@ async def test_a_learnt_band_is_shown_and_the_defensive_variant_is_planned_besid
     _with_sun(monkeypatch, controller, now)
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     shadow = controller.battery_shadow.plan
     plan = shadow.snapshot()
     house, sun = plan["band"]["house"], plan["band"]["sun"]
@@ -872,7 +872,7 @@ async def test_a_learnt_band_is_shown_and_the_defensive_variant_is_planned_besid
     # The next quarter hour records what the variant planned for it.
     later = bucket_start(now) + BUCKET + timedelta(seconds=1)
     controller.battery_shadow.tick(later)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert VARIANT_DEFENSIVE in shadow.actuals.buckets[bucket_start(later)].ran_modes
     assert [call for call in calls if call.data.get("domain") not in ("system_log", "logger")] == []
 
@@ -887,7 +887,7 @@ async def test_the_defensive_variant_is_skipped_when_the_modes_took_too_long(
     monkeypatch.setattr(plan_runtime, "budget_clock", lambda: next(ticks))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.snapshot()["plan"]
     assert plan["modes_skipped"] == [VARIANT_DEFENSIVE] and plan["defensive"]["status"] == "skipped"
     assert plan["defensive"]["inputs"] is not None and plan["defensive"]["plan"] is None
@@ -899,10 +899,10 @@ async def test_the_defensive_variant_survives_a_reload(hass: HomeAssistant, monk
     _misses(controller, now, KIND_HOUSE_MEDIAN, 1.5, (1.0, 2.5))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     kept = controller.battery_shadow.plan.mode_plans[VARIANT_DEFENSIVE]
     assert await hass.config_entries.async_reload(site.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     reloaded = site_controller_for(hass, site.entry_id)
     assert reloaded is not None
     assert [s.action for s in reloaded.battery_shadow.plan.mode_plans[VARIANT_DEFENSIVE]] == [s.action for s in kept]
@@ -916,7 +916,7 @@ async def test_a_battery_without_a_size_is_planned_once_its_size_is_learnt_and_i
     _give_prices(monkeypatch, _prices(now))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.plan
     assert plan.view is None and controller.battery_shadow.snapshot()["plan"]["reason"] == NO_CAPACITY
     # Three steady runs yesterday of a 10 kWh battery (round trip 0.9, 20 points in each hour-long run).
@@ -930,7 +930,7 @@ async def test_a_battery_without_a_size_is_planned_once_its_size_is_learnt_and_i
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 2))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert plan.learned.capacity_kwh == pytest.approx(10.0, abs=0.1)
     snapshot = controller.battery_shadow.snapshot()["plan"]
@@ -939,7 +939,7 @@ async def test_a_battery_without_a_size_is_planned_once_its_size_is_learnt_and_i
     assert snapshot["inputs"]["battery"]["usable_kwh"] == pytest.approx(10.0, abs=0.1)
 
     assert await hass.config_entries.async_reload(site.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     reloaded = site_controller_for(hass, site.entry_id)
     assert reloaded is not None and reloaded is not controller
     assert reloaded.battery_shadow.plan.learned.capacity_kwh == pytest.approx(10.0, abs=0.1)
@@ -977,13 +977,13 @@ async def test_the_day_is_held_against_its_perfect_plan_once_reviewed_and_again_
         moment += BUCKET
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     # A battery SpotNav does not control: the day's modes are planned again closed loop first, under the best rule.
     [review] = plan.reviews
     assert review.replanned and review.modes_basis == "best" and review.facit is None
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=16))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     [review] = plan.reviews
     assert review.facit is not None
@@ -1000,7 +1000,7 @@ async def test_the_day_is_held_against_its_perfect_plan_once_reviewed_and_again_
     ahead.extend(PriceSlot(end + timedelta(hours=h), end + timedelta(hours=h + 1), 400.0 + 200 * (h % 2), 440.0) for h in range(24))
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=32))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     [review] = plan.reviews
     assert review.facit is not None and review.facit.basis == "next_day"
     assert review.facit.end_value == pytest.approx(500.0 * 0.9)
@@ -1009,7 +1009,7 @@ async def test_the_day_is_held_against_its_perfect_plan_once_reviewed_and_again_
     assert plan.as_dict()["reviews"][0]["end_value"] == pytest.approx(450.0)
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=48))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(reads) == 2
 
 
@@ -1045,7 +1045,7 @@ async def test_a_day_that_cannot_be_planned_again_in_time_keeps_its_open_loop_re
     _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     [review] = plan.reviews
     assert not review.replanned and review.modes_basis == "best"
@@ -1056,7 +1056,7 @@ async def test_a_day_that_cannot_be_planned_again_in_time_keeps_its_open_loop_re
     # Tried once: the perfect plan follows on the open-loop runs, and the day is not planned again.
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=16))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     [review] = plan.reviews
     assert review.facit is not None and not review.replanned
 
@@ -1073,7 +1073,7 @@ async def test_a_day_spotnav_controlled_and_the_battery_followed_is_reviewed_on_
     _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     [review] = plan.reviews
     # No SoC error is known (no planned SoC recorded): the recorded actions are what the battery did with the plans.
@@ -1102,7 +1102,7 @@ async def test_a_shadow_day_is_planned_again_from_its_own_soc_and_kept_over_a_re
     yesterday = _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     [review] = plan.reviews
     assert review.day == yesterday and review.replanned
@@ -1117,7 +1117,7 @@ async def test_a_shadow_day_is_planned_again_from_its_own_soc_and_kept_over_a_re
     # The perfect plan runs the modes as planned again.
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(minutes=16))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     [review] = plan.reviews
     assert review.facit is not None and review.replanned
     stored = plan.as_dict()
@@ -1175,7 +1175,7 @@ async def test_a_priced_ceiling_plans_the_demand_variant_beside_the_plan_in_forc
     # The next quarter hour records what the variant planned for it, and nothing is written to the battery.
     later = bucket_start(now) + BUCKET + timedelta(seconds=1)
     controller.battery_shadow.tick(later)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert VARIANT_DEMAND in shadow.actuals.buckets[bucket_start(later)].ran_modes
     assert [call for call in calls if call.data.get("domain") not in ("system_log", "logger")] == []
 
@@ -1188,7 +1188,7 @@ async def test_the_power_level_caps_the_variants_hours(hass: HomeAssistant, monk
     )
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.snapshot()["plan"]
     assert plan["demand"]["status"] == "planned"
     # The house's 1.5 kW from the grid in the plan in force; held under the level's 1 kW by the battery in the variant.
@@ -1206,7 +1206,7 @@ async def test_the_demand_variant_is_skipped_when_the_modes_took_too_long(
     monkeypatch.setattr(plan_runtime, "budget_clock", lambda: next(ticks))
     _house_forecast(controller, now)
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     plan = controller.battery_shadow.snapshot()["plan"]
     assert VARIANT_DEMAND in plan["modes_skipped"] and plan["demand"] == {"status": "skipped", "plan": None}
 
@@ -1264,7 +1264,7 @@ async def test_cold_cells_leave_the_plan_in_force_as_it_was_and_the_derate_and_p
     logged: list[tuple[str, dict]] = []
     monkeypatch.setattr(controller, "_log_target", lambda charger, action, budget=None, **fields: logged.append((action, fields)))
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     shadow = controller.battery_shadow.plan
     # Planned again at the same moment, so both plans keep the running slot alike.
     await shadow.async_plan(now, TRIGGER_INPUTS)
@@ -1275,7 +1275,7 @@ async def test_cold_cells_leave_the_plan_in_force_as_it_was_and_the_derate_and_p
 
     hass.states.async_set(cells, "2.0", {"unit_of_measurement": "°C"})
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert shadow.memory.inputs_key == keys, "cold cells are no input of the plan in force: no plan again for them"
     await shadow.async_plan(now, TRIGGER_INPUTS)
     cold = shadow.snapshot()
@@ -1310,7 +1310,7 @@ async def test_each_quarter_hour_feeds_the_round_trip_and_the_plan_uses_it_once_
     plan = controller.battery_shadow.plan
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     round_trip = plan.learned.round_trip
     assert round_trip.anchor is not None and round_trip.anchor.soc == 44.6
@@ -1320,7 +1320,7 @@ async def test_each_quarter_hour_feeds_the_round_trip_and_the_plan_uses_it_once_
 
     round_trip.efficiency = 0.83
     controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 2))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     # Sigenergy's battery power is read at the battery (DC): the plan takes the round trip on the AC side, with the
     # assumed conversion loss until one is learnt.
@@ -1365,7 +1365,7 @@ async def test_a_plan_is_made_under_the_cap_and_a_changed_cap_changes_the_trigge
     answer: list[tuple[float | None, str]] = [(2.0, "learned")]
     monkeypatch.setattr(controller.battery_control, "plan_grid_charge_cap", lambda _now: answer[0])
     controller.battery_shadow.tick(now)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     seen: list[Any] = []
     real = plan_runtime._solve
 
@@ -1391,7 +1391,7 @@ async def test_the_get_plan_answer_has_the_battery_lane_and_what_the_cap_held_ba
 
     _entry, controller = await _site(hass)
     controller.battery_shadow.tick(dt_util.now())
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     lane = _battery(controller)
     assert lane is not None and lane.id == controller.battery_shadow.facts.battery_entity_id
     assert lane.grid_held_kwh is None
