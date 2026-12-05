@@ -113,6 +113,7 @@ class TouRun:
         def options(self) -> gate.Options: ...
         verification: Any
         trial: Any
+        waiting_for: str | None
         _loaded: bool
         _stored: dict[str, Any]
 
@@ -214,6 +215,11 @@ class TouRun:
             return owner.holds()
         stored = self._tou_stored
         return isinstance(stored, Mapping) and stored.get("phase") in ("owning", "restore_failed")
+
+    def _tou_busy(self) -> bool:
+        """Whether a look of the table is under way (its own task, `_tou_kick`)."""
+        task = self._tou_task
+        return task is not None and not task.done()
 
     def _tou_facts(self, facts: BatteryFacts) -> BatteryFacts:
         """While SpotNav owns the table, its own time of use on is not the owner's schedule: a management that only
@@ -322,8 +328,12 @@ class TouRun:
 
     async def _async_tou_look_locked(self, now: datetime, options: gate.Options) -> None:
         verification = self.verification
-        if (verification is not None and not verification.done) or self.trial is not None:
-            # Never beside a routine or a test action, which judge the battery.
+        if (
+            (verification is not None and not verification.done) or self.trial is not None
+            or self.waiting_for == "time_of_use"
+        ):
+            # Never beside a routine or a test action, which judge the battery; a routine that waits for the table
+            # (`_async_maybe_verify`) has it handed back and starts at the next look.
             if self._tou_holds():
                 await self._async_tou_hand_back_locked("verifying", now=now, paced=True)
             return

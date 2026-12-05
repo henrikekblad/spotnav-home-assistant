@@ -77,6 +77,7 @@ class Host(TouRun):
         self.saves = 0
         self.verification = None
         self.trial = None
+        self.waiting_for: str | None = None
         self._loaded = True
         self._stored: dict[str, Any] = {}
         self._tou_init()
@@ -423,6 +424,19 @@ def test_looks_that_keep_failing_hand_the_table_back(monkeypatch: pytest.MonkeyP
     _look(host, inverter, NOW + timedelta(minutes=9))
     assert not host.tou_owner.holds() and inverter.table() == found
     assert failures.count("deye_tou") == 3
+
+
+def test_a_routine_check_waiting_for_the_table_has_it_handed_back_and_not_taken_again() -> None:
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    assert host.tou_owner.holds()
+    host.waiting_for = "time_of_use"
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    assert not host.tou_owner.holds() and inverter.table() == found
+    count = len(inverter.writes)
+    _look(host, inverter, NOW + timedelta(minutes=6))
+    assert len(inverter.writes) == count
 
 
 def test_a_stop_hands_back() -> None:

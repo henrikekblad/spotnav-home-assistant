@@ -802,6 +802,25 @@ async def test_a_battery_that_does_not_hold_fails_the_check_and_control_stays_of
     assert control.state() == "verifying"
 
 
+async def test_the_routine_check_waits_while_a_deyes_time_of_use_table_is_held(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A table sale discharges the battery with the executor idle: the check would judge the battery with the sale
+    slot still in the inverter, and the table's paced writes would overlap its own. It waits (`time_of_use`) while
+    the table is held, and starts at the first look after it is not."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    held = {"table": True}
+    monkeypatch.setattr(BatteryControl, "_tou_holds", lambda self: held["table"])
+    control = BatteryControl(hass, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=False)
+    now = await _looks(control, dt_util.now(), 3)
+    assert control.verification is None and control.waiting_for == "time_of_use"
+    held["table"] = False
+    await _looks(control, now, 1)
+    assert control.state() == "verifying"
+
+
 async def test_a_mode_that_cannot_be_judged_now_is_tried_again_later_not_failed(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
