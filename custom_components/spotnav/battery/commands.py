@@ -3530,7 +3530,8 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     # unbounded by the export cap). 4: the version's upper bound and the lease tail's check (both 2026-12-04, before
     # any release). 5: firmware 0.9.0 (2026-12-05): its own planners taken over only on the person's
     # acknowledgement, its retained mode required, 0.7.x and 0.8.x refused, idle/charge/discharge someone else's.
-    recipe_rev=5,
+    # 6: 0.7.x and 0.8.x told in the box's own words (2026-12-05, before any release).
+    recipe_rev=6,
     roles=(_EM_OVERRIDE, *_EM_GUARDS),
     states={
         ACTION_HOLD: _em(EM_HOLD),

@@ -762,14 +762,15 @@ class MirroredBox(Box):
             if self.offline:
                 return True
             body = json.loads(data["payload"])
-            body.pop("id")
+            # 0.9.0 echoes the command's id in its reply.
+            echo = {"id": body.pop("id")} if emaldo_table.has_mode(self.version) else {}
             if self.refuse:
-                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": False, "error": "busy"})))
+                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": False, "error": "busy", **echo})))
                 return True
             self.shown = {"repeat": False, "until": 0, **body}
             self.tables.append(str(op.value))
             if not self.lose:
-                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": True})))
+                self.mirror.on_resp(self.record, _Message(payload=json.dumps({"ok": True, **echo})))
             self.mirror.on_table(self.record, _Message(payload=json.dumps(self.shown), retain=False))
         return True
 
@@ -1163,7 +1164,7 @@ def test_a_driver_to_update_starts_nothing_and_says_so_in_the_cards_need() -> No
     box.states["box_version"] = "update"
     _now, results = run(executor, box, T0, 4, "hold")
     assert written(results) == []
-    reason = "integration_too_old:Local control for Emaldo:0.9.0"
+    reason = "emaldo_firmware_update:0.9.0"
     assert {event["reason"] for event in events(results, "not_started")} == {reason}
     # Told in the status, as the card's existing "waits for ... 0.9.0 or newer" line.
     assert reason in executor.told_problems(box.reads())
@@ -1234,7 +1235,7 @@ def test_a_manual_mode_or_the_old_optimize_is_never_taken_even_with_the_acknowle
 def test_a_manual_mode_is_someone_elses_command_and_the_planners_are_the_boxs_own() -> None:
     assert EMALDO_LOCAL_CONTROL.foreign_states == {"driver policy": frozenset({"idle", "charge", "discharge"})}
     assert EMALDO_LOCAL_CONTROL.takeover == {"driver policy": frozenset({"quick", "optimal"})}
-    assert EMALDO_LOCAL_CONTROL.takeover_keeps_mode and EMALDO_LOCAL_CONTROL.recipe_rev == 5
+    assert EMALDO_LOCAL_CONTROL.takeover_keeps_mode and EMALDO_LOCAL_CONTROL.recipe_rev == 6
     assert ("box_tail", frozenset({"zero", "covers", "planner"})) in EMALDO_LOCAL_CONTROL.expiry.fallback_confirm
 
 
@@ -1337,4 +1338,44 @@ async def test_on_0_9_a_reply_counts_only_with_spotnavs_own_id_from_the_first_pu
     _send(handlers, "resp/set_override", {"ok": True, "id": sent["id"]})
     _send(handlers, "policy/override", {key: value for key, value in sent.items() if key != "id"})
     assert mirror.read(ENTITY, "override") == HOLD
+    emaldo_table.set_reader(None)
+
+
+def test_a_box_switched_from_its_planner_to_auto_while_spotnav_ran_is_handed_back_by_the_clear_without_retries() -> None:
+    executor = Executor(EMALDO_LOCAL_CONTROL)
+    box = MirroredBox(
+        EMALDO_LOCAL_CONTROL, dict(STATES), idle_kw=-2.0, mode="optimal", version="0.9.0", optimizer="optimal",
+        shown={"slots": [], "repeat": False, "until": 0},
+    )
+    now, results = run(executor, box, T0, 6, "hold", takeover=True)
+    assert ("override", HOLD) in written(results) and executor.state.phase == "active"
+    # The person sets the box to auto: free now, SpotNav runs on; its hand-back is the empty table found.
+    box.optimizer = box.mode = "auto"
+    now, _results = run(executor, box, now, 6, "hold", takeover=True)
+    _now, results = run(executor, box, now, 12, "self_consume", takeover=True)
+    assert written(results).count(("override", CLEAR)) == 1, "taken at once, no retry"
+    assert box.shown["slots"] == [] and executor.state.phase == "idle" and not executor.state.holds_snapshot
+    assert "override" not in executor.state.given_up and not events(results, "restore_failed")
+
+
+async def test_the_clear_after_a_planner_take_is_taken_in_auto_but_not_after_a_take_in_auto(hass: HomeAssistant) -> None:
+    mirror, handlers = await _mirror(hass, sw_version="0.9.0")
+    empty = {"slots": [], "repeat": False, "until": 0}
+
+    def send(value: str) -> None:
+        sent = json.loads(mirror.publish_data(ENTITY, value)["payload"])
+        _send(handlers, "resp/set_override", {"ok": True, "id": sent.pop("id")})
+        _send(handlers, "policy/override", empty if value == CLEAR else {"repeat": False, **sent})
+
+    hass.states.async_set(ENTITY, "optimal", {})
+    send(HOLD)
+    hass.states.async_set(ENTITY, "auto", {})
+    send(HOLD)  # a renewal in auto keeps the take from the planner
+    send(CLEAR)
+    assert mirror.read(ENTITY, "override") == CLEAR
+    assert mirror.read(ENTITY, "override") == CLEAR, "read again on the next look"
+    # A new take in auto (default idle): its clear is not the box as found.
+    send(HOLD)
+    send(CLEAR)
+    assert mirror.read(ENTITY, "override") is None
     emaldo_table.set_reader(None)

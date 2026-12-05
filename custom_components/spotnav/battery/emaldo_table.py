@@ -90,9 +90,9 @@ TESTED_LATEST: Final = (0, 9)
 TOO_OLD: Final = "too_old"
 UPDATE: Final = "update"
 UNTESTED: Final = "untested"
-#: Why a driver of 0.7.0 up to 0.9.0 is refused, as the card's existing need says it ("Control of this battery waits
-#: for ... 0.9.0 or newer", `integration_versions.NEED_TOO_OLD`), told in the status (`commands.TOLD_ACTION_REASONS`).
-UPDATE_REASON: Final = f"integration_too_old:Local control for Emaldo:{MODE_FROM}"
+#: Why a driver of 0.7.0 up to 0.9.0 is refused, told in the status (`commands.TOLD_ACTION_REASONS`) as the card's
+#: need "update the box's firmware to <release> or newer": `emaldo_firmware_update:<release>`.
+UPDATE_REASON: Final = f"emaldo_firmware_update:{MODE_FROM}"
 #: The policy modes 0.9.0 publishes (`policy/mode`), and the two in which the box plans for itself.
 MODES: Final = frozenset({"auto", "quick", "optimal", "idle", "charge", "discharge"})
 PLANNERS: Final = frozenset({"quick", "optimal"})

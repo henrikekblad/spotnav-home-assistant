@@ -20,7 +20,8 @@ any other one-shot table reads `other`. With nothing sent yet (after a restart) 
 Every publish carries an `id` (ignored by 0.5.5 to 0.6.0); a reply that echoes another `id` is not taken, and once the
 box has echoed one of SpotNav's, a reply without SpotNav's last `id` is not taken either. A publish whose service call
 raised is not waited for (`publish_failed`). A hand-back clear (a box whose `override_default` covers the house) is
-taken only while that default still reads 101. Retained messages on the table, reply and default topics are ignored
+taken only while that default still reads 101, or the box still plans for itself, or SpotNav took it from its planner
+and the person switched it to `auto` since (the empty table idles there; not retried). Retained messages on the table, reply and default topics are ignored
 (none of them is retained by the firmware: a retained one is someone else's, or stale).
 
 **Subscriptions.** Made once per box through Home Assistant's `mqtt.async_subscribe`. A reload of the MQTT
@@ -129,6 +130,9 @@ class Box:
     default_at: float | None = None
     #: The last mode on `<base>/policy/mode` (retained from 0.9.0); `None`: none received.
     mode: str | None = None
+    #: SpotNav wrote the box while it was in its own planner, and has not handed it back since: its hand-back clear is
+    #: taken even after the person switched the box to `auto` meanwhile (where the empty table idles).
+    from_planner: bool = False
     sent_at: float | None = None
     sent_value: str | None = None
     sent_until: int | None = None
@@ -279,11 +283,12 @@ class Mirror:
         value = table.decode(fresh, now)
         if (
             box.sent_value == table.CLEAR and value == table.CLEAR and fresh.get("slots") == []
-            and self._default(box, now) != table.COVER and not self._planner(entity_id)
+            and self._default(box, now) != table.COVER and not self._planner(entity_id) and not box.from_planner
         ):
             # SpotNav's hand-back clear on a box whose own default covers the house, or that plans for itself: taken
             # only while that default still reads 101 or the planner still runs (otherwise the empty table idles,
-            # which is not the box as found).
+            # which is not the box as found), or when SpotNav took the box from its planner and the person has
+            # switched it to `auto` since (the empty table idles there: the person's choice, not retried).
             return None
         if value in table.RUN_BYTES or value == table.OTHER:
             own = _own(box, fresh)
@@ -322,6 +327,12 @@ class Mirror:
         if entity_id is not None and table.has_mode(self._sw_version(entity_id)):
             # 0.9.0 echoes the `id`: a reply without SpotNav's own is never taken, from the first one on.
             box.echoes_id = True
+        if value in table.RUN_BYTES:
+            if entity_id is not None and self._planner(entity_id):
+                box.from_planner = True
+            elif box.sent_value not in table.RUN_BYTES:
+                # A new take (not a renewal) of a box in `auto`: not from its planner.
+                box.from_planner = False
         box.sent_count += 1
         request_id = f"spotnav-{int(now)}-{box.sent_count}"
         body = table.payload(value, now, dt_util.get_default_time_zone(), request_id)
