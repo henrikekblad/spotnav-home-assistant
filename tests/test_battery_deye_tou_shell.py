@@ -110,10 +110,9 @@ class Host(TouRun):
 @pytest.fixture(autouse=True)
 def _limits_passed(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     monkeypatch.setattr(gate, "allowed_actions", lambda report, options, **_kw: frozenset({ACTION_HOLD}))
-    # The table is held back in this release (`deye_tou.DEYE_TOU_ENABLED`); these tests run it turned on, except
-    # those that check it held back.
-    if "held_back" not in request.node.name:
-        monkeypatch.setattr(deye_tou, "DEYE_TOU_ENABLED", True)
+    # The table runs since 3.1.0b2 (`deye_tou.DEYE_TOU_ENABLED`); the tests that check it held back (as in 3.1.0b1)
+    # turn it off.
+    monkeypatch.setattr(deye_tou, "DEYE_TOU_ENABLED", "held_back" not in request.node.name)
 
 
 def _slot(hour: float, hours: float, action: str = ACTION_GRID_CHARGE, kw: float = 3.0, soc: float = 80.0) -> Slot:
@@ -245,15 +244,57 @@ def test_a_clock_off_hands_back() -> None:
 
 def test_readings_lost_hand_back_after_the_stale_time() -> None:
     host, inverter = _setup()
+    found = inverter.table()
     _look(host, inverter, NOW)
     inverter.fail_reads = True
     _look(host, inverter, NOW + timedelta(minutes=3))
-    assert host.tou_owner.holds()
+    assert host.tou_owner.holds() and host.tou_owner.phase == "owning"
     _look(host, inverter, NOW + timedelta(minutes=14))
-    assert host.tou_owner.holds()  # the hand-back's own read fails too: held, stored, tried again
+    # The header unread too: the hand-back tried on the stored family's map; its own read fails: held, stored.
+    assert host.tou_owner.phase == "restore_failed"
     inverter.fail_reads = False
     _look(host, inverter, NOW + timedelta(minutes=15))
-    assert host.tou_owner.holds()  # readings back: owned again as written
+    assert host.tou_owner.phase == "restore_failed"  # tried again each `READ_EVERY_S`, nothing else written
+    _look(host, inverter, NOW + timedelta(minutes=17))
+    # Readings back: the hand-back that failed is tried again before anything else is written.
+    assert not host.tou_owner.holds() and inverter.table() == found
+
+
+def test_a_failed_hand_back_is_tried_again_at_later_looks() -> None:
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    inverter.fail_writes = True
+    host.opts = replace(host.opts, enabled=False)
+    _look(host, inverter, NOW + timedelta(minutes=1))
+    assert host.tou_owner.phase == "restore_failed"
+    host.opts = replace(host.opts, enabled=True)
+    inverter.fail_writes = False
+    count = len(inverter.writes)
+    _look(host, inverter, NOW + timedelta(minutes=1, seconds=30))
+    assert len(inverter.writes) == count  # at most each `READ_EVERY_S`
+    _look(host, inverter, NOW + timedelta(minutes=4))
+    assert not host.tou_owner.holds() and inverter.table() == found
+    assert any(event["kind"] == "tou_handed_back" for event in host.logged)
+
+
+def test_looks_that_keep_failing_hand_the_table_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    failures: list[str] = []
+    host._look_failed = failures.append  # type: ignore[method-assign]
+
+    def broken(*_a: Any, **_kw: Any) -> Any:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(host, "_tou_steps", broken)
+    for minutes in (3, 6):
+        _look(host, inverter, NOW + timedelta(minutes=minutes))
+        assert host.tou_owner.holds()
+    _look(host, inverter, NOW + timedelta(minutes=9))
+    assert not host.tou_owner.holds() and inverter.table() == found
+    assert failures.count("deye_tou") == 3
 
 
 def test_a_stop_hands_back() -> None:
@@ -269,6 +310,107 @@ def test_no_grid_charge_while_the_owners_grid_switch_is_off() -> None:
     inverter.regs[LP1.grid_switch] = 0
     _look(host, inverter, NOW)
     assert inverter.writes == [] and host.tou_reason == "grid_charge_switch_off"
+
+
+def test_no_grid_charge_in_selling_first() -> None:
+    """Selling First sells every slot without the grid bit down to its target: the owner's slots (or the floor)
+    after SpotNav's charge would sell what the plan just bought. No take, and the plan plans no grid charge here."""
+    host, inverter = _setup()
+    inverter.regs[LP1.work_mode] = 0
+    inverter.regs[LP1.mask] = 0x01FF  # the owner's own table on, as a sale needs
+    _look(host, inverter, NOW)
+    assert inverter.writes == [] and not host.tou_owner.holds()
+    assert host.tou_reason == "grid_charge_in_selling_first"
+    host._tou_plant = asyncio.run(host.tou_owner.async_plant())
+    assert host._tou_plan_cap(NOW) is None
+    # A zero-export mode: the charge runs, and the plan may plan one.
+    inverter.regs[LP1.work_mode] = 1
+    _look(host, inverter, NOW + timedelta(hours=2))
+    assert host.tou_owner.holds()
+    assert host._tou_plan_cap(NOW) == 3.0
+
+
+def test_the_plan_learns_the_work_mode_before_it_plans_a_grid_charge() -> None:
+    host, inverter = _setup([])
+    _look(host, inverter, NOW)
+    assert host.tou_reason == "no_windows" and inverter.writes == []
+    host._tou_plant = asyncio.run(host.tou_owner.async_plant())
+    assert host._tou_plan_cap(NOW) == 3.0  # read without a window: a zero-export mode
+    inverter.regs[LP1.work_mode] = 0
+    _look(host, inverter, NOW + timedelta(minutes=10))
+    assert host._tou_plan_cap(NOW) == 3.0  # read again only each hour
+    _look(host, inverter, NOW + timedelta(hours=1, minutes=1))
+    assert host._tou_plan_cap(NOW) is None
+
+
+def test_a_table_given_up_to_another_writer_is_taken_again_after_two_quiet_days() -> None:
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    inverter.regs[LP1.socs + 1] = 99  # the vendor app
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    assert host.tou_owner.phase == "external"
+    theirs = inverter.table()
+    count = len(inverter.writes)
+    _look(host, inverter, NOW + timedelta(hours=30))
+    assert host.tou_owner.phase == "external"
+    inverter.regs[LP1.socs + 2] = 98  # changed again: the quiet starts over
+    later = NOW + timedelta(hours=40)
+    _look(host, inverter, later)
+    _look(host, inverter, later + timedelta(hours=47))
+    assert host.tou_owner.phase == "external" and len(inverter.writes) == count
+    _look(host, inverter, later + timedelta(hours=49))
+    assert host.tou_owner.phase == "idle"
+    assert any(event["kind"] == "tou_external_ended" for event in host.logged)
+    # Taken again with what reads now as the owner's table.
+    theirs = inverter.table()
+    again = later + timedelta(hours=50)
+    host.site.battery_shadow.plan.plan = [Slot(again + timedelta(hours=2), again + timedelta(hours=4),
+                                               ACTION_GRID_CHARGE, 3.0, 80.0)]
+    _look(host, inverter, again)
+    assert host.tou_owner.holds() and host.tou_owner.snapshot == theirs
+
+
+def test_a_person_may_end_the_other_writers_verdict() -> None:
+    host, inverter = _setup()
+    _look(host, inverter, NOW)
+    inverter.regs[LP1.socs + 1] = 99
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    assert host.tou_release_external(NOW + timedelta(minutes=4), "person") is True
+    assert host.tou_owner.phase == "idle" and host.tou_release_external(NOW, "person") is False
+
+
+def test_the_tables_look_holds_its_own_lock_not_the_batterys() -> None:
+    """The table's paced writes (`owner.WRITE_GAP_S` each) run under the table's lock in their own task: a stop
+    waits for a sequence under way, never interleaves with it, and the battery's own lock is free meanwhile."""
+    host, inverter = _setup()
+    order: list[str] = []
+    gate_open = asyncio.Event()
+
+    async def slow_sleep(_s: float) -> None:
+        order.append("gap")
+        await gate_open.wait()
+
+    host.tou_owner._sleep = slow_sleep  # type: ignore[attr-defined]
+    found = inverter.table()
+
+    async def go() -> None:
+        inverter.set_clock(NOW)
+        look = asyncio.ensure_future(host._async_tou_look(NOW, host.opts))
+        await asyncio.sleep(0)
+        while "gap" not in order:
+            await asyncio.sleep(0)
+        assert host._tou_lock.locked()
+        stop = asyncio.ensure_future(host._async_tou_hand_back("stop"))
+        await asyncio.sleep(0)
+        assert not stop.done()  # waits for the sequence under way
+        order.append("stop_waits")
+        gate_open.set()
+        await look
+        await stop
+
+    asyncio.run(go())
+    assert order[:2] == ["gap", "stop_waits"]
+    assert not host.tou_owner.holds() and inverter.table() == found
 
 
 def test_a_sale_needs_selling_first_and_the_owners_own_table() -> None:
@@ -440,7 +582,8 @@ def test_no_time_of_use_write_without_the_control_code() -> None:
     assert "deye" in GATED_BRANDS
     for plan in ([_slot(22, 2)], [_slot(18, 1, ACTION_EXPORT_DISCHARGE, 2.0, 30.0)]):
         inverter = FakeInverter()
-        inverter.regs[LP1.work_mode] = 0
+        # Selling First for the sale; a grid charge runs only outside it (`grid_charge_refusal`).
+        inverter.regs[LP1.work_mode] = 0 if plan[0].action == ACTION_EXPORT_DISCHARGE else 1
         inverter.regs[LP1.mask] = 0x01FF
         host = CodedHost(inverter, code=False)
         host.site.battery_shadow.plan.plan = plan
@@ -480,3 +623,47 @@ def test_held_back_a_stored_owner_writes_nothing_not_even_the_hand_back(caplog: 
     assert inverter.writes == [] and not host._tou_holds()
     assert host.tou_owner is None and host._tou_stored == {"phase": "owning"}
     assert sum("held back" in record.getMessage() for record in caplog.records) == 1
+
+
+def test_a_removed_site_hands_the_table_back_and_keeps_its_copy_until_then(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A site deleted while SpotNav still holds the table (its unload's hand-back failed): the copy of the owner's
+    table is the only one, so the store stays until the hand-back on removal has written it back."""
+    from custom_components.spotnav.battery.control import tou as tou_module
+    from custom_components.spotnav.battery.deye_tou import owner as owner_module
+
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    data: dict[str, Any] = {"deye_tou": host._tou_data()}
+    monkeypatch.setattr(tou_module, "plant_entity_id", lambda *_a: "sensor.deye_soc")
+    monkeypatch.setattr(tou_module, "solarman_device", lambda _hass, _entity: ("device", None))
+    monkeypatch.setattr(tou_module, "SolarmanTransport", lambda _hass, _device: inverter)
+    monkeypatch.setattr(owner_module, "WRITE_GAP_S", 0.0)
+    inverter.fail_writes = True
+    assert asyncio.run(tou_module.async_tou_hand_back_stored(None, {}, data)) is True  # type: ignore[arg-type]
+    assert data["deye_tou"]["owner"]["phase"] == "restore_failed" and data["deye_tou"]["owner"]["snapshot"]
+    inverter.fail_writes = False
+    assert asyncio.run(tou_module.async_tou_hand_back_stored(None, {}, data)) is False  # type: ignore[arg-type]
+    assert inverter.table() == found and data["deye_tou"]["owner"]["phase"] == "idle"
+    # Nothing held: nothing to keep.
+    assert asyncio.run(tou_module.async_tou_hand_back_stored(None, {}, {"deye_tou": None})) is False  # type: ignore[arg-type]
+
+
+def test_the_switch_is_on_and_a_plant_tested_before_the_table_writes_nothing_to_it_until_a_persons_test() -> None:
+    """A Deye whose person's hardware test passed before the table existed (hold and house): those run on, but the
+    table's grid charge and sale stay closed (no take, no plan cap) until a person's test runs its time-of-use steps on
+    this firmware. The unattended routine never runs them: they follow only a person's test's battery steps."""
+    from custom_components.spotnav.battery.commands import DEYE_CONTROL, RECIPE_EXTRAS  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    assert "deye" in RECIPE_EXTRAS and DEYE_CONTROL.recipe_rev == 3
+    # The table adds no kind of command to the recipe itself: its own steps are its gate (`gate.tou_actions`).
+    assert supported_modes(DEYE_CONTROL) & {"charge", "sale"} == frozenset()
+    host, inverter = _setup([_slot(22, 2), _slot(18, 1, ACTION_EXPORT_DISCHARGE, 2.0, 30.0)])
+    host.tou_passes = {}
+    for minutes in range(0, 30, 3):
+        _look(host, inverter, NOW + timedelta(minutes=minutes))
+    host._tou_plant = asyncio.run(host.tou_owner.async_plant())
+    assert inverter.writes == [] and host._tou_plan_cap(NOW) is None and host.tou_reason == "hardware_test_tou"
+    host._tou_after_battery_steps(False)
+    assert not host.tou_test_running()
