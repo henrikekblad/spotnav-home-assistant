@@ -286,6 +286,9 @@ class SiteDemandCeiling:
             self.priced_since = None if since is None else datetime.fromisoformat(since)
         except (TypeError, ValueError):
             self.priced_since = None
+        if self.priced_since is not None and self.priced_since.tzinfo is None:
+            # Never written so: a date without its zone would fail every refresh against an aware now.
+            self.priced_since = None
         parts = raw.get("parts")
         self.priced_parts = tuple(str(part) for part in parts) if isinstance(parts, list) else ()
 
@@ -297,13 +300,13 @@ class SiteDemandCeiling:
         await Store(hass, STORE_VERSION, f"{DOMAIN}.demand_priced.{entry_id}").async_remove()
 
     def _note_priced(self, components: Sequence[DemandComponent], now: datetime) -> None:
-        """Start `priced_since` again where a priced part is new (none before, or one added); clear it without one."""
+        """Start `priced_since` again where a priced part is new (none before, or one added). A moment without one (a
+        price entry not set up, or disabled for a moment) keeps the date and the parts: nothing acts meanwhile, and
+        the same parts back do not start the 14 days again."""
         keys = priced_keys(components)
-        if keys == self.priced_parts and (self.priced_since is not None or not keys):
+        if not keys or (keys == self.priced_parts and self.priced_since is not None):
             return
-        if not keys:
-            self.priced_since = None
-        elif self.priced_since is None or set(keys) - set(self.priced_parts):
+        if self.priced_since is None or set(keys) - set(self.priced_parts):
             self.priced_since = now
         self.priced_parts = keys
         if self._store is not None:

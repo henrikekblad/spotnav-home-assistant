@@ -433,13 +433,17 @@ def test_dont_add_acts_only_two_weeks_after_a_part_is_priced_or_added(patched) -
     site.components = (GBG_TID, night)
     ceiling.refresh(later + timedelta(hours=2))
     assert ceiling.priced_since == later + timedelta(hours=2) and not ceiling.acting
-    # A part removed keeps the date; no priced part clears it.
+    # A part removed keeps the date; so does a moment with no priced part (a price entry not set up for a moment):
+    # only a part new to the kept ones starts it again.
     site.components = (GBG_TID,)
     ceiling.refresh(later + timedelta(hours=3))
     assert ceiling.priced_since == later + timedelta(hours=2)
     site.components = ()
     ceiling.refresh(later + timedelta(hours=4))
-    assert ceiling.priced_since is None
+    assert ceiling.priced_since == later + timedelta(hours=2)
+    site.components = (GBG_TID,)
+    ceiling.refresh(later + timedelta(hours=5))
+    assert ceiling.priced_since == later + timedelta(hours=2)
 
 
 async def test_priced_since_survives_a_restart(hass, hass_storage) -> None:
@@ -452,6 +456,11 @@ async def test_priced_since_survives_a_restart(hass, hass_storage) -> None:
     ceiling = SiteDemandCeiling(site)
     await ceiling.async_load()
     assert ceiling.priced_since == local(10, 1, 0) and ceiling.priced_parts == ("x",)
+    # A date without its zone (never written so) reads as none, not as one that fails every refresh.
+    hass_storage["spotnav.demand_priced.site"]["data"] = {"since": "2026-10-01T00:00:00", "parts": ["x"]}
+    naive = SiteDemandCeiling(site)
+    await naive.async_load()
+    assert naive.priced_since is None
     hass_storage["spotnav.demand_priced.site"]["data"] = "garbage"
     fresh = SiteDemandCeiling(site)
     await fresh.async_load()
