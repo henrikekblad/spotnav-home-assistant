@@ -192,6 +192,7 @@ const LINE_KEYS: Record<string, TranslationKey> = {
   on: "battery.line.on",
   "watching:ai_mode": "battery.line.watchingAiMode",
   "watching:strategy": "battery.line.watchingStrategy",
+  "watching:planner": "battery.line.watchingPlanner",
 };
 
 const WAITING_KEYS: Record<string, TranslationKey> = {
@@ -623,6 +624,8 @@ export function batteryNeed(language: Language, need: string): string {
       return translate(language, "battery.need.aiTakeoverAck");
     case "strategy_ack":
       return translate(language, "battery.need.strategyAck");
+    case "planner_takeover_ack":
+      return translate(language, "battery.need.plannerTakeoverAck");
     case "hardware_test_first":
       return translate(language, "battery.need.hardwareTestFirst");
     case "hardware_test_again":
@@ -996,6 +999,21 @@ export class SiteSections {
     });
   }
 
+  /** For a battery whose own price planner stays set (an Emaldo box's): the explanation that SpotNav's blocks go before
+   * it and the planner runs every other quarter hour; its button writes the same acknowledgement as the AI-mode
+   * takeover (`battery_control_ai_takeover_ack`). */
+  openPlannerAck(): void {
+    const { doc, idPrefix } = this.input;
+    const language = this.language;
+    this.input.openEditor(translate(language, "battery.plannerAck.title"), (handlers) => {
+      const editor = shell(doc, language, "battery-planner-ack", handlers, translate(language, "battery.ack.confirm"));
+      editor.body.append(element(doc, "p", C.settingRowHelp, translate(language, "battery.plannerAck.text")));
+      editor.form.dataset["batteryAck"] = idPrefix;
+      editor.submit(async () => await this.writeBattery({ battery_control_ai_takeover_ack: true }));
+      return editor.form;
+    });
+  }
+
   /** For a battery whose own strategy SpotNav cannot read: the explanation that SpotNav's commands override it;
    * its button writes the same acknowledgement as the AI-mode takeover (`battery_control_ai_takeover_ack`). */
   openStrategyAck(): void {
@@ -1225,6 +1243,13 @@ export class SiteSections {
           button.type = "button";
           button.dataset["edit"] = "battery_control_ai_takeover_ack";
           button.addEventListener("click", () => this.openStrategyAck());
+          item.append(button);
+        }
+        if (need === "planner_takeover_ack" && admin) {
+          const button = element(doc, "button", `${C.button} ${C.batteryNeedAction}`, translate(language, "battery.ack.open")) as HTMLButtonElement;
+          button.type = "button";
+          button.dataset["edit"] = "battery_control_ai_takeover_ack";
+          button.addEventListener("click", () => this.openPlannerAck());
           item.append(button);
         }
       }
