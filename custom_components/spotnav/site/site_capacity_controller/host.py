@@ -172,6 +172,7 @@ class SiteHost(Protocol):
     _shutdown_task: asyncio.Task[None] | None
     _site_phases: tuple[PhaseName, ...] | None
     _skipped_while_busy: set[str]
+    _soft_released: dict[str, str]
     _solar_write_reservations: dict[str, tuple[float, tuple[PhaseName, ...], float]]
     _split_country: str | None
     _split_issue_raised: str | bool | None
@@ -188,8 +189,6 @@ class SiteHost(Protocol):
     _switched_seen_charging: dict[str, bool]
     _target_acknowledged: dict[str, str]
     _target_auto_released: dict[str, str]
-    _target_soft: bool
-    _soft_released: dict[str, str]
     _target_budget: HourBudget | None
     _target_effective: EffectiveTarget | None
     _target_effective_key: tuple[Any, ...] | None
@@ -211,6 +210,7 @@ class SiteHost(Protocol):
     _target_released: dict[str, str]
     _target_risk: dict[str, TargetRisk]
     _target_shares: dict[str, TargetShare]
+    _target_soft: bool
     _target_write_wait: dict[str, float]
     _timer_cancel: Callable[[], None] | None
     _unread_held: set[str]
@@ -1257,6 +1257,9 @@ class SiteHost(Protocol):
 
     @property
     def slow_meters(self) -> dict[str, float]:
+        ...
+
+    def soft_level_rate_kw(self, now: datetime) -> float | None:
         ...
 
     def solar_accepts(self, value: PhaseValue | None, entity_ids: list[str]) -> bool:
