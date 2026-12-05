@@ -15,7 +15,8 @@ from homeassistant.util import dt as dt_util
 
 from ..ownership_state import HoldState
 from ...core import events as core_events
-from ...core.ownership import automatic_allowed, SENT_START
+from ...core.ownership import automatic_allowed, CAUSE_PRICE_WAIT_RELEASE, SENT_START
+from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_START, AUTOMATIC_STOP, STOP_ACK_S
 from .results import AutomaticGate
 
@@ -154,7 +155,12 @@ class Holds(ChargerHost):
         decided again under the lock, since a window may have opened meanwhile.
         """
         async with self._automatic(AUTOMATIC_STOP):
-            await self._recheck(core_events.RECHECK_HOLD, lambda: self._automatic_stop_locked("the hold's stop"))
+            stopped = await self._recheck(
+                core_events.RECHECK_HOLD, lambda: self._automatic_stop_locked("the hold's stop")
+            )
+            if stopped and self.plan is None and not self._runner.session.guest_met:
+                # No plan, no guest delivered: the hold was for Auto's wait for prices (`release_price_wait_hold`).
+                self._price_wait_held = True
 
     async def _async_stray_stop(self) -> None:
         """The ordinary stop of a plan charge that runs outside every window, decided again under the
@@ -171,6 +177,69 @@ class Holds(ChargerHost):
         self._hold_guard = guard
         # A new guard: its sun's part is told again (`set_solar_hold_probe`), or the core's facts read it whole.
         self._solar_hold_probe = None
+
+    def set_price_wait_probe(self, probe: Callable[[], bool] | None) -> None:
+        """Set (or clear) the probe that says Auto waits for prices still to be published and has no plan yet. A
+        charge the charger begins by itself then is held as one outside a plan's windows is (once per plug-in; a start
+        after it is a person's override), and so is one already running when the wait begins
+        (`look_at_price_wait`)."""
+        self._price_wait_probe = probe
+
+    def look_at_price_wait(self) -> None:
+        """Auto has begun to wait for prices with no plan: a charge the charger began by itself before the wait
+        was known (at plug-in, before Auto's first answer for the car) is held now, as the hold's own stop, decided
+        again under the locks (`_recheck`). Spawned, never awaited: the caller may hold the execution boundary's lock,
+        which the stop's gate takes."""
+        if self._shut_down or self.plan is not None or not self.charging or self._hold_state.owned:
+            return
+        self._async_spawn(self._async_hold_stop(), "the hold's stop for a price wait")
+
+    def release_price_wait_hold(self) -> None:
+        """Auto's wait for prices ended with no plan (prices unavailable, settings incomplete, any answer with no
+        window): a charge the hold stopped for that wait is started again, through the ordinary start, so the car is
+        charged rather than left waiting for a plan that is not coming. Only that hold: a plan's hold, a delivered guest
+        car, a person's Stop and a charge started again after the hold keep their rules (the automatic gate and the
+        session decide again under the locks). Spawned, never awaited, as `look_at_price_wait`."""
+        if self._shut_down or not self._price_wait_held or self.plan is not None:
+            return
+        self._async_spawn(self._async_release_price_wait_hold(), "the release of the price wait's hold")
+
+    def _price_wait_release_due(self) -> bool:
+        session = self._runner.session
+        return (
+            self._price_wait_held
+            and self.plan is None
+            and session.held
+            and not session.overridden
+            and not session.guest_met
+            and not self.charging
+            and not self.start_pending
+            and self.adapter.vehicle_connected() is not False
+        )
+
+    async def _async_release_price_wait_hold(self) -> None:
+        async with self._automatic(AUTOMATIC_START) as allowed:
+            if not self._price_wait_release_due():
+                if not self._runner.session.held:
+                    # A new plug-in, or the hold ended otherwise: nothing of it is left to release.
+                    self._price_wait_held = False
+                return
+            if not allowed:
+                # A pause holds Auto (a person's Stop, say): their rules decide; the hold stays to release later.
+                return
+            self._price_wait_held = False
+            _LOGGER.info(
+                "SpotNav charger %s: Auto's wait for prices ended with no plan; the charge it held is started",
+                self.entry_id,
+            )
+            event = core_events.DirectStart(cause=CAUSE_PRICE_WAIT_RELEASE)
+            token = self._runner.begin(early=event)
+            outcome = CommandOutcome(False)
+            try:
+                executed = await self._start_locked(None, cause=CAUSE_PRICE_WAIT_RELEASE)
+                outcome = self._core_start_outcome(executed)
+            finally:
+                self._runner.end(token, event, outcome=outcome)
 
     @property
     def hold_until(self) -> datetime | None:

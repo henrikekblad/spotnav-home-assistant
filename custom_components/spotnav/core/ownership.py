@@ -216,7 +216,11 @@ WINDOW_END_SPARED: Final = frozenset({OWNER_PERSON, OWNER_CHARGE_NOW, OWNER_SOLA
 WINDOW_START_SPARED: Final = frozenset({OWNER_PERSON, OWNER_CHARGE_NOW})
 
 #: Today's `charge_origin` values, as owners (`None`: nobody's).
+#: The start that releases the hold of a self-started charge when Auto's wait for prices ends with no plan: the charge
+#: is nobody's again, as it was before the hold (a plan installed later stops it outside its windows, as any).
+CAUSE_PRICE_WAIT_RELEASE: Final = "price_wait_release"
 ORIGIN_OWNER: Final = {
+    CAUSE_PRICE_WAIT_RELEASE: OWNER_NONE,
     "manual": OWNER_PERSON,
     "solar": OWNER_SOLAR,
     "plan_window": OWNER_PLAN,
@@ -1148,15 +1152,19 @@ def _recheck(session: ChargeSession, event: Recheck, now: datetime) -> Decision:
         s = s.with_changes(hold_stop_pending=False)
     blocked = hold_blocked(s, solar_holds=event.solar_holds, plan_auto_owned=event.plan_auto_owned)
     if what == RECHECK_HOLD:
-        # A window opened, something else took the charger, SpotNav started the charge, or it is off by now.
+        # A window opened, something else took the charger, SpotNav started the charge, or it is off by now. A charge
+        # a person started again after the hold is theirs (`overridden`). The stop is the plug-in's one hold: also when
+        # it holds a charge that ran before Auto's wait for prices was known (`look_at_price_wait`), the report
+        # having found no window ahead then.
         owned = event.owned if event.owned is not None else spotnav_owned(s)
         if (
             automatic_allowed(s, GATE_STOP)
             and ((event.window_ahead_outside and not blocked) or s.guest_met)
             and not owned
+            and not s.overridden
             and event.control_on
         ):
-            return _stop(s, REASON_HOLD)
+            return _stop(s.with_changes(held=True), REASON_HOLD)
         return s, ()
     if what == RECHECK_STRAY:
         # A plan installed meanwhile with a window open now, a top-off, the sun's hand-off, or the charge ended.

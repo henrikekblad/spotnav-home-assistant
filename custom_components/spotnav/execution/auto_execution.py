@@ -633,6 +633,9 @@ class AutoExecutor:
         # Every automatic decision of the controller (its window timers, the hold, a stray charge, a
         # top-off, the regulator's resume) asks this boundary first, under its lock.
         controller.set_automatic_gate(self)
+        # A charge the charger begins by itself while Auto waits for prices, with no plan yet, is held as one outside a
+        # plan's windows is (`waits_for_prices`).
+        controller.set_price_wait_probe(self.waits_for_prices)
         # A manual pause ends with its plug-in session: the controller tells every plug-in and unplug.
         controller.set_connection_observer(self._on_connection)
         # A person's charge under a manual pause, watched for the car ending it (`_sync_manual_watch`).
@@ -720,6 +723,33 @@ class AutoExecutor:
             getattr(snapshot, "settings_revision", None) == settings.revision
             and drops_superseded(settings, snapshot, applied.plan)
         )
+
+    def waits_for_prices(self, snapshot: Any = None) -> bool:
+        """Whether Auto waits for prices still to be published (`waiting_for_publication`: the day's prices, or a
+        cheaper night the history shows) with no plan on the charger: Auto's windows are ahead, only not known yet, so a
+        charge the charger begins by itself is held as one outside a plan's windows is. Not while Auto is paused or a
+        person's Start or Stop stands (`pause_blocks_execution`; the person decides then), nor for the sun's strategy.
+        `snapshot`: the answer being reconciled; the live one otherwise. Read without the lock and without side
+        effects."""
+        if self._shutdown or self._applied is not None or self._controller.plan is not None:
+            return False
+        settings = self._store.settings(self._entry_id)
+        if settings.strategy == STRATEGY_SOLAR or pause_blocks_execution(settings):
+            return False
+        if snapshot is None:
+            snapshot = None if self._live_snapshot is None else self._live_snapshot()
+        return getattr(snapshot, "state", None) == "waiting_for_publication"
+
+    def _releases_price_wait_hold(self, snapshot: Any) -> bool:
+        """Whether this answer ends a wait for prices with no plan, so the charge held for the wait is started
+        (`ChargingController.release_price_wait_hold`): no plan on the charger, Auto not paused, not the sun's
+        strategy (the sun decides then), and not an answer that the need is already met."""
+        if self._shutdown or self._applied is not None or self._controller.plan is not None:
+            return False
+        settings = self._store.settings(self._entry_id)
+        if settings.strategy == STRATEGY_SOLAR or pause_blocks_execution(settings):
+            return False
+        return getattr(snapshot, "state", None) != "nothing_to_charge"
 
     def holds_charger_off(self) -> bool:
         """Whether a person's Stop pauses Auto: any charge the charger begins by itself is stopped at once,
@@ -980,7 +1010,16 @@ class AutoExecutor:
         plan of its own (solar) clears a plan Auto still owns, the same call `_pause_locked` uses.
         """
         async with self._lock:
-            return await self._reconcile_locked(settings, snapshot, attempt=attempt)
+            applied = await self._reconcile_locked(settings, snapshot, attempt=attempt)
+            if applied is None and self.current(attempt):
+                if self.waits_for_prices(snapshot):
+                    # The answer is to wait for prices: a charge the charger began by itself before it was known (at
+                    # plug-in, before Auto's first answer for the car) is held now, as the hold would have at its start.
+                    self._controller.look_at_price_wait()
+                elif self._releases_price_wait_hold(snapshot):
+                    # The wait ended with no plan: the charge held for it is given back, so the car is charged.
+                    self._controller.release_price_wait_hold()
+            return applied
 
     async def _reconcile_locked(
         self, settings: AutoSettings, snapshot: Any, *, attempt: int
