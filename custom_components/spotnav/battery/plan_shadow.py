@@ -1474,6 +1474,7 @@ def review_day(
     demand: DemandBasis | None = None,
     wear: float = 0.0,
     replayed: Mapping[datetime, Mapping[str, tuple[str, float]]] | None = None,
+    recorded_plan: bool = False,
 ) -> DayReview | None:
     """The day's runs over its measured quarter hours (see the module); `None` when no quarter hour was measured
     with its prices or no SoC was read. [battery] is the battery at its own floor, which every run keeps; [modes] the
@@ -1482,7 +1483,8 @@ def review_day(
     (minor per kWh, the site's true wear) is the charge's part of what a refill costs in the day's end value.
     [replayed] (`review_replay.py`: the day planned again closed loop, `{start: {mode: (action, kW)}}`) takes the place
     of the recorded actions for the plan (the site's [mode]) and every planning mode in it; the variants keep theirs.
-    The review is then `replanned`."""
+    The review is then `replanned`. [recorded_plan] keeps the recorded actions for the plan also then: a day on which
+    don't add was the plan in force (`noadd_held`), whose plan is not the site's mode replayed."""
     zone = time_zones.require_zone(tz)
     buckets = list(buckets)
     rows = sorted(
@@ -1541,7 +1543,7 @@ def review_day(
         slot = _actual_slot(bucket)
         if bucket.ran_action is None:
             unplanned += 1
-        if replanned:
+        if replanned and not recorded_plan:
             action, kw = chosen[bucket.start].get(mode or "", (ACTION_SELF_CONSUME, 0.0))
             plan.step(slot, action, kw)
         else:
@@ -1583,6 +1585,25 @@ def review_day(
         battery_ac=BATTERY_AC_MEASURED,
         replanned=replanned,
     )
+
+
+def noadd_held(buckets: Iterable[Bucket], day: date, tz: str) -> bool:
+    """Whether don't add was the plan in force on [day] (`VARIANT_NOADD`): in some quarter hour the action recorded
+    as run is don't add's and not the plan without the demand charge's (`VARIANT_UNPRICED`). Where the two agree
+    everywhere it made no difference, and the day reads as not held."""
+
+    def same(one: tuple[str, float], other: tuple[str, float]) -> bool:
+        return one[0] == other[0] and abs(one[1] - other[1]) <= 0.01
+
+    for bucket in usable_buckets(buckets, day, tz):
+        noadd = bucket.ran_modes.get(VARIANT_NOADD)
+        unpriced = bucket.ran_modes.get(VARIANT_UNPRICED)
+        if bucket.ran_action is None or noadd is None or unpriced is None:
+            continue
+        ran = (bucket.ran_action, bucket.ran_kw or 0.0)
+        if same(ran, noadd) and not same(ran, unpriced):
+            return True
+    return False
 
 
 def usable_buckets(buckets: Iterable[Bucket], day: date, tz: str) -> list[Bucket]:

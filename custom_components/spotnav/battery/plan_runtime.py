@@ -75,7 +75,7 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import Coroutine, Sequence
+from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from functools import partial
@@ -159,6 +159,7 @@ from .plan_shadow import (
     import_cap_kw,
     keep_min_gain,
     modes_basis,
+    noadd_held,
     plan_view,
     planned_slots,
     price_slots,
@@ -1006,6 +1007,15 @@ def house_deficit_kw(
     return battery_ac_kw - house_import
 
 
+def _reviewed_names() -> list[str]:
+    """The runs a day's review counts beside the plan, the same for the tick, a review again and a replay: every
+    planning mode, the defensive and demand variants, don't add and the plan without the demand charge."""
+    return [
+        *(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD,
+        VARIANT_UNPRICED,
+    ]
+
+
 class BatteryPlanShadow:
     """The site's battery plan in shadow (see the module)."""
 
@@ -1388,8 +1398,7 @@ class BatteryPlanShadow:
             wear, _unknown = self._wear()
             self._review_again(now, params, wear)
             reviewed = [review.day for review in self.reviews]
-            planning = [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD,
-                 VARIANT_UNPRICED]
+            planning = _reviewed_names()
             for day in days_to_review(self.actuals.buckets.values(), reviewed, now, tz):
                 review = review_day(
                     day, self.actuals.buckets.values(), params, tz, now, planning, self.mode, self._demand_basis(day),
@@ -1436,12 +1445,12 @@ class BatteryPlanShadow:
                 params,
                 tz,
                 now,
-                [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD,
-                 VARIANT_UNPRICED],
+                _reviewed_names(),
                 review.mode,
                 self._demand_basis(review.day),
                 wear,
                 replayed=self.actuals.replayed if review.replanned else None,
+                recorded_plan=noadd_held(self.actuals.buckets.values(), review.day, tz),
             )
             if made is None:
                 again.append(review)
@@ -1758,23 +1767,10 @@ class BatteryPlanShadow:
             current = next((item for item in self.reviews if item.day == day), None)
             if current is None:
                 return
-            wear, _unknown = self._wear()
-            planning = [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND]
-            again = review_day(
-                day, self.actuals.buckets.values(), params, self._tz, now, planning, current.mode,
-                self._demand_basis(day), wear, replayed=loop.actions,
-            )
-            if again is None or not again.replanned:
+            again = self._review_replayed(current, params, loop.actions, now, best)
+            if again is None:
                 return
             self.actuals.replayed.update(loop.actions)
-            again = replace(
-                again,
-                reviewed_at=current.reviewed_at,
-                sun_gave=current.sun_gave,
-                sun_quarters=current.sun_quarters,
-                cell_temperature=current.cell_temperature,
-                modes_basis=MODES_BEST if best else None,
-            )
             _LOGGER.debug(
                 "SpotNav battery plan: %s planned again closed loop in %.0f s, saving %.0f -> %.0f", day,
                 time.monotonic() - started, current.saving, again.saving,
@@ -1787,6 +1783,31 @@ class BatteryPlanShadow:
             _LOGGER.debug("SpotNav battery plan: %s could not be planned again", day, exc_info=True)
         finally:
             self._replay_day = None
+
+    def _review_replayed(
+        self, current: DayReview, params: BatteryParams, actions: Mapping[datetime, Mapping[str, tuple[str, float]]],
+        now: datetime, best: bool,
+    ) -> DayReview | None:
+        """[current]'s day reviewed again on its closed-loop [actions]: the same runs as the tick reviews (the
+        variants on their recorded actions), and on a day don't add held (`noadd_held`) the recorded plan as the
+        headline, since the replay plans the site's mode without the demand charge. `None` where it cannot be."""
+        day = current.day
+        wear, _unknown = self._wear()
+        again = review_day(
+            day, self.actuals.buckets.values(), params, self._tz, now, _reviewed_names(), current.mode,
+            self._demand_basis(day), wear, replayed=actions,
+            recorded_plan=noadd_held(self.actuals.buckets.values(), day, self._tz),
+        )
+        if again is None or not again.replanned:
+            return None
+        return replace(
+            again,
+            reviewed_at=current.reviewed_at,
+            sun_gave=current.sun_gave,
+            sun_quarters=current.sun_quarters,
+            cell_temperature=current.cell_temperature,
+            modes_basis=MODES_BEST if best else None,
+        )
 
     # ---- the perfect plan
 

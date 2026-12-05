@@ -8,13 +8,19 @@ from datetime import date, datetime, timezone
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from custom_components.spotnav.battery import plan as plan_module
-from custom_components.spotnav.battery.plan_model import ACTION_GRID_CHARGE, MODE_BALANCED, sell_margin_minor_per_kwh
-from custom_components.spotnav.battery.plan_shadow import DayReview, PlanActuals, PriceSlot, review_day
+from custom_components.spotnav.battery.plan_model import (
+    ACTION_GRID_CHARGE, ACTION_SELF_CONSUME, MODE_BALANCED, sell_margin_minor_per_kwh,
+)
+from custom_components.spotnav.battery.plan_runtime import BatteryPlanShadow
+from custom_components.spotnav.battery.plan_shadow import (
+    VARIANT_NOADD, VARIANT_UNPRICED, DayReview, PlanActuals, PriceSlot, review_day,
+)
 from custom_components.spotnav.battery.review_replay import (
     ReplayInputs,
     day_bounds,
@@ -187,3 +193,54 @@ def test_a_grid_charge_is_planned_under_the_cap_the_replay_is_given() -> None:
     assert capped is not None
     charges = [kw for chosen in capped.values() for action, kw in chosen.values() if action == ACTION_GRID_CHARGE]
     assert all(kw <= 0.5 + 1e-6 for kw in charges)
+
+
+def _shell(buckets: list[Any], tz: str) -> Any:
+    """What `BatteryPlanShadow._review_replayed` reads of the plan's shell."""
+    actuals = PlanActuals()
+    for bucket in buckets:
+        actuals.buckets[bucket.start] = bucket
+    return SimpleNamespace(actuals=actuals, _tz=tz, _wear=lambda: (0.0, False), _demand_basis=lambda _day: None)
+
+
+def _with_variants(buckets: list[Any], *, noadd_ran: bool) -> list[Any]:
+    """The day with don't add and the plan without the demand charge recorded beside the modes; with `noadd_ran`,
+    don't add was the plan in force (the action run is its own, not the unpriced plan's)."""
+    out = []
+    for bucket in buckets:
+        ran = (bucket.ran_action, bucket.ran_kw or 0.0) if bucket.ran_action is not None else (ACTION_SELF_CONSUME, 0.0)
+        unpriced = (ACTION_GRID_CHARGE, 2.5) if noadd_ran else ran
+        out.append(replace(bucket, ran_modes={**bucket.ran_modes, VARIANT_NOADD: ran, VARIANT_UNPRICED: unpriced}))
+    return out
+
+
+def test_a_replayed_review_keeps_the_dont_add_and_unpriced_rows() -> None:
+    """The review planned again closed loop counts the same runs as the tick's: don't add and the plan without the
+    demand charge stay beside it, on their recorded actions."""
+    inputs, buckets, review = _inputs(_record())
+    buckets = _with_variants(buckets, noadd_ran=False)
+    actions = replay(inputs)
+    assert actions is not None
+    again = BatteryPlanShadow._review_replayed(  # noqa: SLF001
+        _shell(buckets, inputs.tz), replace(review, mode=MODE_BALANCED), inputs.battery, actions, NOW, False,
+    )
+    assert again is not None and again.replanned
+    assert VARIANT_NOADD in again.modes and VARIANT_UNPRICED in again.modes
+    # Not held: the headline is the site's mode replayed.
+    replayed = review_day(
+        inputs.day, buckets, inputs.battery, inputs.tz, NOW, ["balanced"], MODE_BALANCED, replayed=actions,
+    )
+    assert replayed is not None and again.saving == pytest.approx(replayed.saving, abs=0.01)
+
+
+def test_on_a_day_dont_add_held_the_replayed_review_keeps_the_recorded_plan() -> None:
+    inputs, buckets, review = _inputs(_record())
+    buckets = _with_variants(buckets, noadd_ran=True)
+    actions = replay(inputs)
+    assert actions is not None
+    again = BatteryPlanShadow._review_replayed(  # noqa: SLF001
+        _shell(buckets, inputs.tz), replace(review, mode=MODE_BALANCED), inputs.battery, actions, NOW, False,
+    )
+    recorded = review_day(inputs.day, buckets, inputs.battery, inputs.tz, NOW, ["balanced"], MODE_BALANCED)
+    assert again is not None and again.replanned and recorded is not None
+    assert again.plan == recorded.plan
