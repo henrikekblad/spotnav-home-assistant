@@ -277,3 +277,18 @@ def test_a_replay_runs_as_a_background_task_kept_for_the_shutdown() -> None:
     shell._start = lambda work, name, **kw: BatteryPlanShadow._start(shell, work, name, **kw)  # noqa: SLF001
     BatteryPlanShadow._ask_replay(shell, NOW)  # noqa: SLF001
     assert made == ["background"] and len(shell._tasks) == 1  # noqa: SLF001
+
+
+def test_a_replay_that_raises_is_told_once_at_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """The open-loop review stands, but a bug in the replay is heard: one WARNING with the traceback, then DEBUG."""
+    import asyncio
+
+    class Broken:
+        def __iter__(self) -> Any:
+            raise RuntimeError("a bug")
+
+    shell = SimpleNamespace(reviews=Broken(), _replay_warned=False, _replay_day=date(2026, 9, 22))
+    for _ in range(3):
+        asyncio.run(BatteryPlanShadow._async_replay(shell, date(2026, 9, 22), NOW))  # noqa: SLF001
+    told = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(told) == 1 and told[0].exc_info is not None and shell._replay_day is None  # noqa: SLF001

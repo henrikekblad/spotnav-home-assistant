@@ -1114,6 +1114,8 @@ class BatteryPlanShadow:
         self._closed = False
         #: The plan's and the sun's tasks in flight, cancelled at the shutdown.
         self._tasks: set[asyncio.Task[None]] = set()
+        #: A replay that raised was told at WARNING once (`_async_replay`); later ones at DEBUG.
+        self._replay_warned = False
 
     # ---- life
 
@@ -1784,7 +1786,14 @@ class BatteryPlanShadow:
             self.reviews = [again if item.day == day else item for item in self.reviews]
             self._save()
         except Exception:  # noqa: BLE001 - the open-loop review stands
-            _LOGGER.debug("SpotNav battery plan: %s could not be planned again", day, exc_info=True)
+            if self._replay_warned:
+                _LOGGER.debug("SpotNav battery plan: %s could not be planned again", day, exc_info=True)
+            else:
+                self._replay_warned = True
+                _LOGGER.warning(
+                    "SpotNav battery plan: %s could not be planned again; its open-loop review stands", day,
+                    exc_info=True,
+                )
         finally:
             self._replay_day = None
 
@@ -2537,10 +2546,7 @@ class BatteryPlanShadow:
 
     def _noadd_acts(self) -> bool:
         """Whether the site's don't add acts (`SiteDemandCeiling.acting`): the plan in force is then don't add's."""
-        try:
-            return bool(getattr(getattr(self.site, "demand_ceiling", None), "acting", False))
-        except Exception:  # noqa: BLE001 - the plan in force stays the site's mode's
-            return False
+        return bool(getattr(getattr(self.site, "demand_ceiling", None), "acting", False))
 
     def _keep_demand(self, solved: Solved, wanted: bool) -> None:
         """Keep the demand variant's plan and view, and log its shaves when they changed."""

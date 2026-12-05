@@ -477,3 +477,28 @@ def replace_part(part: DemandComponent, **changes: Any) -> DemandComponent:
     from dataclasses import replace
 
     return replace(part, **changes)
+
+
+def test_a_failing_soft_level_or_refresh_is_told_once_at_warning(patched, monkeypatch, caplog) -> None:
+    """A bug in the acting path turns the demand charge off (the safe side), but never silently: one WARNING with
+    the traceback per kind of failure, then DEBUG."""
+    import custom_components.spotnav.battery.demand_plan as demand_plan
+
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(14, kw=4.0)]
+    ceiling = _priced_long_ago(patched(site))
+    ceiling.refresh(NOW)
+    assert ceiling.acting
+
+    def broken(*_args: Any, **_kw: Any) -> Any:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(demand_plan, "peak_so_far", broken)
+    for _ in range(3):
+        assert ceiling.soft_level_kw(local(11, 16, 9) + timedelta(minutes=10)) is None
+    monkeypatch.setattr(type(ceiling), "_refresh", broken)
+    for _ in range(3):
+        assert ceiling.refresh(NOW + timedelta(hours=1)) is None
+    told = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(told) == 2 and all(r.exc_info is not None for r in told)
+    assert not ceiling.acting

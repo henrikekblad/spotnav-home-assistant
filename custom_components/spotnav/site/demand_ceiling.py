@@ -259,6 +259,18 @@ class SiteDemandCeiling:
     priced_since: datetime | None = None
     priced_parts: tuple[str, ...] = ()
     _store: Any = None
+    #: The kinds of failure already told at WARNING (`_failed`): later ones of the same kind at DEBUG.
+    _warned: set[str] = field(default_factory=set)
+
+    def _failed(self, kind: str, text: str) -> None:
+        """A failure on a path that turns don't add off (the safe side): one WARNING with the traceback per kind,
+        then DEBUG, so a bug never leaves it off without a trace while the card says what it last said."""
+        if kind in self._warned:
+            _LOGGER.debug("SpotNav site demand ceiling: %s", text, exc_info=True)
+            return
+        self._warned.add(kind)
+        _LOGGER.warning("SpotNav site demand ceiling: %s; the demand charge's hold does nothing meanwhile", text,
+                        exc_info=True)
 
     async def async_load(self) -> None:
         """Read `priced_since` from the site's store. A site with nothing stored (priced before it was kept) counts
@@ -308,7 +320,7 @@ class SiteDemandCeiling:
         try:
             return self._refresh(now)
         except Exception:  # noqa: BLE001 - a shadow figure never disturbs the site
-            _LOGGER.debug("SpotNav site demand ceiling: could not be worked out", exc_info=True)
+            self._failed("refresh", "could not be worked out")
             self.state, self.reason, self._key = None, "failed", None
             self.acting, self.acting_reason, self.soft = False, SHADOW_NO_CEILING, {}
             return None
@@ -386,7 +398,7 @@ class SiteDemandCeiling:
             peak = peak_so_far(self.state.parts, now, tz)
             return kw if peak is None else max(kw, peak)
         except Exception:  # noqa: BLE001 - no soft level: nothing held for it
-            _LOGGER.debug("SpotNav site demand ceiling: no soft level", exc_info=True)
+            self._failed("soft_level", "no soft level")
             return None
 
     def _make(
@@ -432,7 +444,7 @@ class SiteDemandCeiling:
         try:
             return self._car_inputs(charger_entry_id, now)
         except Exception:  # noqa: BLE001 - a shadow figure never disturbs the plan
-            _LOGGER.debug("SpotNav site demand ceiling: no ceiling for the car's plan", exc_info=True)
+            self._failed("car_inputs", "no ceiling for the car's plan")
             return None
 
     def _car_inputs(self, charger_entry_id: str, now: datetime) -> CarCeiling | None:
