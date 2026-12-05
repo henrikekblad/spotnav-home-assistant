@@ -978,6 +978,12 @@ async def test_the_day_is_held_against_its_perfect_plan_once_reviewed_and_again_
     plan._quarter = None
     controller.battery_shadow.tick(now + timedelta(seconds=1))
     await hass.async_block_till_done()
+    # A battery SpotNav does not control: the day's modes are planned again closed loop first, under the best rule.
+    [review] = plan.reviews
+    assert review.replanned and review.modes_basis == "best" and review.facit is None
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(minutes=16))
+    await hass.async_block_till_done()
 
     [review] = plan.reviews
     assert review.facit is not None
@@ -993,15 +999,129 @@ async def test_the_day_is_held_against_its_perfect_plan_once_reviewed_and_again_
     # The next day's prices come: worked out again on their mean, once.
     ahead.extend(PriceSlot(end + timedelta(hours=h), end + timedelta(hours=h + 1), 400.0 + 200 * (h % 2), 440.0) for h in range(24))
     plan._quarter = None
-    controller.battery_shadow.tick(now + timedelta(minutes=16))
+    controller.battery_shadow.tick(now + timedelta(minutes=32))
     await hass.async_block_till_done()
     [review] = plan.reviews
     assert review.facit is not None and review.facit.basis == "next_day"
     assert review.facit.end_value == pytest.approx(500.0 * 0.9)
+    # The day's own figures are valued the same way from then on.
+    assert review.end_value == pytest.approx(review.facit.end_value)
+    assert plan.as_dict()["reviews"][0]["end_value"] == pytest.approx(450.0)
     plan._quarter = None
-    controller.battery_shadow.tick(now + timedelta(minutes=32))
+    controller.battery_shadow.tick(now + timedelta(minutes=48))
     await hass.async_block_till_done()
     assert len(reads) == 2
+
+
+def _shadow_yesterday(plan: Any, now: datetime, zone: Any) -> date:
+    """Yesterday measured on a battery another controller ran: idle at 44.6 %, 1 kW from the grid; cheap until 06:00,
+    expensive after. The plan in force asked for a 0.5 kW grid charge at night, the modes' best plans for 2 kW."""
+    yesterday = now.astimezone(zone).date() - timedelta(days=1)
+    start = datetime.combine(yesterday, datetime.min.time(), zone).astimezone(dt_util.UTC)
+    moment = start
+    while moment < start + timedelta(days=1):
+        night = (moment - start) < timedelta(hours=6)
+        price = 20.0 if night else 300.0
+        bucket = plan.actuals.open(moment, price=PriceSlot(moment, moment + BUCKET, price, price - 60), cap_kw=None, ran=None)
+        bucket.import_kwh, bucket.covered_s = 0.25, 900.0
+        bucket.soc_start = bucket.soc_end = 44.6
+        bucket.ran_action, bucket.ran_kw = ("grid_charge", 0.5) if night else ("hold", 0.0)
+        best = ("grid_charge", 2.0) if night else ("hold", 0.0)
+        bucket.ran_modes = {MODE_BALANCED: best, MODE_MAX_PROFIT: best}
+        plan.actuals.best.add(moment)
+        moment += BUCKET
+    return yesterday
+
+
+async def test_a_day_that_cannot_be_planned_again_in_time_keeps_its_open_loop_review_on_the_best_plans(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_entry, controller, now = await _planned(hass, monkeypatch)
+    plan = controller.battery_shadow.plan
+    from custom_components.spotnav import time_zones
+
+    monkeypatch.setattr(BatteryPlanShadow, "_prices_after", lambda self, day: [])
+    monkeypatch.setattr(plan_runtime, "REPLAY_BUDGET_S", -1.0)
+    _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(seconds=1))
+    await hass.async_block_till_done()
+
+    [review] = plan.reviews
+    assert not review.replanned and review.modes_basis == "best"
+    # SpotNav did not control the battery: the headline is the site's mode as its best plan ran, not the plan in force
+    # under the fail-safe cap.
+    assert review.plan == review.modes[MODE_BALANCED]
+    assert review.saving == pytest.approx(review.mode_savings[MODE_BALANCED])
+    # Tried once: the perfect plan follows on the open-loop runs, and the day is not planned again.
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(minutes=16))
+    await hass.async_block_till_done()
+    [review] = plan.reviews
+    assert review.facit is not None and not review.replanned
+
+
+async def test_a_day_spotnav_controlled_and_the_battery_followed_is_reviewed_on_its_recorded_actions(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _site_entry, controller, now = await _planned(hass, monkeypatch)
+    plan = controller.battery_shadow.plan
+    from custom_components.spotnav import time_zones
+
+    monkeypatch.setattr(BatteryPlanShadow, "_prices_after", lambda self, day: [])
+    monkeypatch.setattr(BatteryPlanShadow, "_day_controlled", lambda self, day: True)
+    _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(seconds=1))
+    await hass.async_block_till_done()
+
+    [review] = plan.reviews
+    # No SoC error is known (no planned SoC recorded): the recorded actions are what the battery did with the plans.
+    assert not review.replanned and review.facit is not None
+    # In control the headline is the plan in force, under the cap control obeys.
+    assert review.plan != review.modes[MODE_BALANCED]
+    assert not plan.actuals.replayed
+
+
+async def test_a_shadow_day_is_planned_again_from_its_own_soc_and_kept_over_a_reload(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site, controller, now = await _planned(hass, monkeypatch)
+    plan = controller.battery_shadow.plan
+    from custom_components.spotnav import time_zones
+
+    monkeypatch.setattr(BatteryPlanShadow, "_prices_after", lambda self, day: [])
+    calls: list[Any] = []
+    original = hass.async_add_executor_job
+
+    def counted(target: Any, *args: Any) -> Any:
+        calls.append(getattr(target, "__name__", target))
+        return original(target, *args)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", counted)
+    yesterday = _shadow_yesterday(plan, now, time_zones.require_zone(controller.demand.tracker.tz))
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(seconds=1))
+    await hass.async_block_till_done()
+
+    [review] = plan.reviews
+    assert review.day == yesterday and review.replanned
+    # In the executor, an hour of plans at a time.
+    assert calls.count("step") >= 23
+    # The headline is the site's mode planned again (under the best rule: SpotNav did not control the battery), from
+    # its own SoC: one full charge in the cheap night, not the recorded 2 kW asked for again every quarter hour.
+    assert review.plan == review.modes[MODE_BALANCED]
+    charges = [start for start, chosen in plan.actuals.replayed.items() if chosen[MODE_BALANCED][0] == "grid_charge"]
+    assert 0 < len(charges) < 24
+    assert len(plan.actuals.replayed) == 96
+    # The perfect plan runs the modes as planned again.
+    plan._quarter = None
+    controller.battery_shadow.tick(now + timedelta(minutes=16))
+    await hass.async_block_till_done()
+    [review] = plan.reviews
+    assert review.facit is not None and review.replanned
+    stored = plan.as_dict()
+    assert stored["reviews"][0]["replanned"] is True and len(stored["actuals"]["replayed"]) == 96
 
 
 # ------------------------------------------------------------------------------------------------ the demand variant

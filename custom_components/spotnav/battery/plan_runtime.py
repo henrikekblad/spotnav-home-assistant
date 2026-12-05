@@ -126,6 +126,7 @@ from .plan_shadow import (
     FAILED,
     KEEP_MIN_MINOR,
     KIND_BATTERY,
+    MODES_BEST,
     NO_FEES,
     NO_HOUSE_FORECAST,
     NO_PRICES,
@@ -161,6 +162,7 @@ from .plan_shadow import (
     usable_buckets,
 )
 from .review_baselines import no_battery_cost, sun_by_quarter
+from .review_replay import REPLAY_BUDGET_S, ClosedLoop, ReplayInputs, day_prices, house_with_measured, wants_replay
 from . import gate
 from .gate import BEST_ACCEPTED, BEST_LIVE, BEST_PHASE_HOLD
 from .conversion_loss import ac_kw
@@ -196,6 +198,8 @@ MODES_BUDGET_S: Final = 5.0
 budget_clock = time.monotonic
 #: The best rule's cap must let at least this much more (kW) than the site's for the modes to be planned twice.
 BEST_STEP_KW: Final = 0.1
+#: A day counts as one SpotNav controlled the battery through when it did in at least this share of its quarter hours.
+CONTROLLED_DAY_SHARE: Final = 0.9
 #: A grid charge the cap held back from the plan counts as held back from this many kWh.
 HELD_BACK_MIN_KWH: Final = 0.2
 #: The cap a plan is planned under changes the plan only in steps of this many kW (it follows the chargers' currents).
@@ -1016,6 +1020,10 @@ class BatteryPlanShadow:
         #: since the start (each once).
         self._rebuild_running = False
         self._rebuild_tried: set[date] = set()
+        #: The day whose review is being planned again closed loop (`review_replay.py`), and the days tried since the
+        #: start (each once: a day that could not be replayed keeps its open-loop review).
+        self._replay_day: date | None = None
+        self._replay_tried: set[date] = set()
         self._loaded = False
         self._closed = False
         #: The plan's and the sun's tasks in flight, cancelled at the shutdown.
@@ -1314,10 +1322,12 @@ class BatteryPlanShadow:
                     review = replace(
                         review, modes_basis=modes_basis(self.actuals.buckets.values(), self.actuals.best, day, tz)
                     )
+                    review = self._best_headline(review)
                     self.reviews.append(review)
                     _LOGGER.debug("SpotNav battery plan: %s reviewed, saving %.0f", day, review.saving)
             self.reviews = sorted(self.reviews, key=lambda r: r.day)[-REVIEW_DAYS:]
             self._ask_sun(now)
+            self._ask_replay(now)
             self._ask_facit(now)
             self._ask_rebuild(now)
         self.actuals.prune(now)
@@ -1353,12 +1363,19 @@ class BatteryPlanShadow:
                 review.mode,
                 self._demand_basis(review.day),
                 wear,
+                replayed=self.actuals.replayed if review.replanned else None,
             )
             if made is None:
                 again.append(review)
                 continue
             _LOGGER.debug("SpotNav battery plan: %s reviewed again on the AC side, saving %.0f", review.day, made.saving)
-            again.append(replace(made, cell_temperature=review.cell_temperature, modes_basis=review.modes_basis))
+            again.append(
+                self._best_headline(
+                    replace(made, cell_temperature=review.cell_temperature, modes_basis=review.modes_basis)
+                )
+                if not made.replanned
+                else replace(made, cell_temperature=review.cell_temperature, modes_basis=review.modes_basis)
+            )
         self.reviews = again
 
     def _ask_rebuild(self, now: datetime) -> None:
@@ -1542,6 +1559,157 @@ class BatteryPlanShadow:
         finally:
             self._sun_running = False
 
+    # ---- the closed-loop review
+
+    def _day_controlled(self, day: date) -> bool:
+        """Whether SpotNav controlled the battery through [day] (at least `CONTROLLED_DAY_SHARE` of its quarter hours
+        counted, `stored_value.DayMoney.controlled`); the control's state now where the day was not counted."""
+        money = self.stored.days.get(day)
+        if money is None or money.quarters <= 0:
+            return self._controlled()
+        return money.controlled >= CONTROLLED_DAY_SHARE * money.quarters
+
+    def _best_headline(self, review: DayReview) -> DayReview:
+        """On a day SpotNav did not control the battery, the headline (`DayReview.plan`) is the site's mode as the
+        comparison rows planned it under the best grid charge rule (`modes_basis` `MODES_BEST`), not the plan in force
+        under the site's fail-safe cap: the figure SpotNav would reach in control."""
+        mode = review.mode
+        if (
+            review.modes_basis != MODES_BEST or mode is None or mode not in review.modes
+            or self._day_controlled(review.day)
+        ):
+            return review
+        return replace(review, plan=review.modes[mode])
+
+    def _replay_due(self, review: DayReview) -> bool:
+        """Whether [review]'s day wants its modes planned again closed loop (`review_replay.wants_replay`) and has not
+        been tried since the start."""
+        if review.replanned or review.day in self._replay_tried or review.battery_ac is None:
+            return False
+        if not wants_replay(self._day_controlled(review.day), review.soc_mae):
+            return False
+        return bool(usable_buckets(self.actuals.buckets.values(), review.day, self._tz))
+
+    def _ask_replay(self, now: datetime) -> None:
+        """Plan the first review that wants it again closed loop (one at a time, each day once since the start)."""
+        if self._replay_day is not None or self._closed:
+            return
+        review = next((item for item in self.reviews if self._replay_due(item)), None)
+        if review is None:
+            return
+        self._replay_tried.add(review.day)
+        self._replay_day = review.day
+        self._start(self._async_replay(review.day, now), "spotnav_battery_review_replay")
+
+    def _replay_inputs(self, review: DayReview, now: datetime, params: BatteryParams) -> tuple[ReplayInputs, bool] | None:
+        """What [review]'s day is planned again from (`review_replay.ReplayInputs`), and whether its grid charge cap is
+        the best rule's (`best_binds`); `None` without the day's prices."""
+        day, tz = review.day, self._tz
+        start, end = self._day_bounds(day)
+        buckets = tuple(b for b in self.actuals.buckets.values() if start <= b.start < end)
+        prices = day_prices(sorted(buckets, key=lambda b: b.start), self._prices_after(day - timedelta(days=1)), start, end)
+        if not prices or prices[-1].end < end:
+            return None
+        following = self._prices_after(day)
+        before = [*self._prices_after(day - timedelta(days=3)), *self._prices_after(day - timedelta(days=2))]
+        log = self.site.house_forecast.log
+        house = house_with_measured(
+            {hour: logged.forecast for hour, logged in log.hours(KIND_HOUSE_MEDIAN).items()}, buckets, day, tz
+        )
+        solar: dict[datetime, float] | None = None
+        for kind in (KIND_SUN_CORRECTED, KIND_SUN):
+            # The sun as the plans counted on it: corrected where that was logged for the day, else raw (as
+            # `tools/replay_day.py` reads a day record).
+            hours = {hour: logged.forecast * 1000.0 for hour, logged in log.hours(kind).items()}
+            if any(start <= hour < end for hour in hours):
+                solar = hours
+                break
+        wear, _unknown = self._wear()
+        grid_cap, _rule = self._grid_cap(now)
+        best = False
+        if not self._day_controlled(day):
+            # The figure SpotNav would reach in control: the best grid charge rule its plant's brand can reach.
+            best_kw, _best_rule = self._best_cap(now, grid_cap)
+            best = best_binds(grid_cap, best_kw, params.max_charge_kw)
+            grid_cap = best_kw if best else grid_cap
+        inputs = ReplayInputs(
+            day=day,
+            tz=tz,
+            battery=params,
+            modes=tuple(name for name in MODES if MODE_DEFS[name].plans),
+            start_soc_pct=review.start_soc_pct,
+            wear=wear,
+            sell_margin=self._sell_margin(),
+            prices=(*prices, *(p for p in following if p.start >= end)),
+            house_by_hour=house,
+            solar_wh_by_hour=solar,
+            buckets=buckets,
+            before=tuple(before),
+            cap_kw=self._cap(),
+            grid_charge_cap_kw=grid_cap,
+            export_cap_kw=site_export_cap_kw(self.site),
+            charge_room=self._charge_room(now),
+            keep_min=keep_min_minor(self._currency()),
+        )
+        return inputs, best
+
+    async def _async_replay(self, day: date, now: datetime) -> None:
+        """[day]'s modes planned again closed loop in the executor, an hour of plans at a time, and the day reviewed
+        on them (`review_replay.py`). Never raises; a day that cannot be planned again keeps its open-loop review."""
+        try:
+            review = next((item for item in self.reviews if item.day == day), None)
+            params, _reason, _estimates = limited_params(*battery_params(self._facts), self._facts)
+            if review is None or params is None:
+                return
+            made = self._replay_inputs(review, now, params)
+            if made is None:
+                _LOGGER.debug("SpotNav battery plan: %s cannot be planned again (no prices)", day)
+                return
+            inputs, best = made
+            loop = ClosedLoop(inputs)
+            started = time.monotonic()
+            while await self.hass.async_add_executor_job(loop.step):
+                if self._closed:
+                    return
+                if time.monotonic() - started > REPLAY_BUDGET_S:
+                    _LOGGER.debug("SpotNav battery plan: %s planned again too slowly, kept open loop", day)
+                    return
+            if loop.failed or self._closed:
+                _LOGGER.debug("SpotNav battery plan: %s could not be planned again, kept open loop", day)
+                return
+            current = next((item for item in self.reviews if item.day == day), None)
+            if current is None:
+                return
+            wear, _unknown = self._wear()
+            planning = [*(name for name in MODES if MODE_DEFS[name].plans), VARIANT_DEFENSIVE, VARIANT_DEMAND]
+            again = review_day(
+                day, self.actuals.buckets.values(), params, self._tz, now, planning, current.mode,
+                self._demand_basis(day), wear, replayed=loop.actions,
+            )
+            if again is None or not again.replanned:
+                return
+            self.actuals.replayed.update(loop.actions)
+            again = replace(
+                again,
+                reviewed_at=current.reviewed_at,
+                sun_gave=current.sun_gave,
+                sun_quarters=current.sun_quarters,
+                cell_temperature=current.cell_temperature,
+                modes_basis=MODES_BEST if best else None,
+            )
+            _LOGGER.debug(
+                "SpotNav battery plan: %s planned again closed loop in %.0f s, saving %.0f -> %.0f", day,
+                time.monotonic() - started, current.saving, again.saving,
+            )
+            # Its facit is worked out again on the new runs.
+            self._facit_tried.pop(day, None)
+            self.reviews = [again if item.day == day else item for item in self.reviews]
+            self._save()
+        except Exception:  # noqa: BLE001 - the open-loop review stands
+            _LOGGER.debug("SpotNav battery plan: %s could not be planned again", day, exc_info=True)
+        finally:
+            self._replay_day = None
+
     # ---- the perfect plan
 
     def _facit_due(self, review: DayReview, now: datetime) -> bool:
@@ -1553,6 +1721,8 @@ class BatteryPlanShadow:
             return False
         if not usable_buckets(self.actuals.buckets.values(), review.day, self._tz):
             return False  # its quarter hours are gone (kept three days): as it is
+        if self._replay_due(review) or self._replay_day == review.day:
+            return False  # its modes' runs are planned again first (`_async_replay`)
         # A day worked out on its own end value waits for the next day's prices.
         return review.facit is None or self._prices_after_held(review.day)
 
@@ -1667,6 +1837,13 @@ class BatteryPlanShadow:
             _end, next_end = self._day_bounds(day + timedelta(days=1))
             prices = self._prices_around(day)
             wear, _unknown = self._wear()
+            replanned = review.replanned
+            if replanned:
+                # The modes' runs as the closed-loop review planned them (`review_replay.py`).
+                usable = [
+                    replace(bucket, ran_modes={**bucket.ran_modes, **self.actuals.replayed.get(bucket.start, {})})
+                    for bucket in usable
+                ]
             try:
                 temperature = await self._async_cell_temperature(day)
             except Exception:  # noqa: BLE001 - the temperature is a bonus
@@ -1688,9 +1865,16 @@ class BatteryPlanShadow:
                     "SpotNav battery plan: %s the battery's own way beat its perfect plan by %.0f", day,
                     own.saving - yardstick.saving,
                 )
+            current = next((item for item in self.reviews if item.day == day), None)
+            if current is None or current.replanned != replanned:
+                return  # planned again meanwhile: worked out again on the new runs
             self._facit_tried.pop(day, None)  # worked out: a later try waits only for the prices
+            # Every run of the review is valued as the facit values the energy left at midnight (the next day's price
+            # once held): the day's figures move with it, as the facit's do.
             self.reviews = [
-                replace(item, facit=made, cell_temperature=temperature or item.cell_temperature)
+                replace(
+                    item, facit=made, cell_temperature=temperature or item.cell_temperature, end_value=made.end_value
+                )
                 if item.day == day
                 else item
                 for item in self.reviews

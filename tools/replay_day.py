@@ -196,10 +196,12 @@ def _advance(soc: float, decisions: Any, buckets: dict[datetime, Any], battery: 
 
 def replan(
     slots: list[Any], buckets: dict[datetime, Any], battery: Any, start_soc: float, modes: list[str], wear: float,
-    shadow: Any, plan: Any, model: Any, zone: Any, *, once: bool, measured_soc: bool,
+    shadow: Any, plan: Any, model: Any, zone: Any, *, once: bool, measured_soc: bool, sell_margin: float | None = None,
 ) -> dict[datetime, dict[str, tuple[str, float]]]:
     """Each quarter hour's action and kW per mode: planned again each local hour (or once) from the replayed
-    battery's SoC (with `measured_soc`, the SoC the real battery read then, as the plans of the day did)."""
+    battery's SoC (with `measured_soc`, the SoC the real battery read then, as the plans of the day did). [sell_margin]
+    is the currency's spread gate margin (`plan_model.sell_margin_minor_per_kwh`); `None` the SEK figure."""
+    margin = model.DEFAULT_SELL_MARGIN if sell_margin is None else sell_margin
     actions: dict[datetime, dict[str, tuple[str, float]]] = {}
     for mode in modes:
         definition = model.MODE_DEFS[mode]
@@ -215,7 +217,9 @@ def replan(
             request = model.PlanRequest(slots=tuple(slots[index:]), battery=battery, soc_now_pct=min(100.0, max(0.0, soc)))
             baseline = plan.self_consumption(request)
             gain = shadow.keep_min_gain(baseline.cost, sum(slot.hours for slot in request.slots))
-            made = plan.plan_mode(request, definition, wear, keep=running, keep_min_gain=gain, baseline=baseline)
+            made = plan.plan_mode(
+                request, definition, wear, sell_margin=margin, keep=running, keep_min_gain=gain, baseline=baseline
+            )
             decisions = made.plan.decisions
             hour = _hour_of(first.start, zone)
             taken = len(decisions) if once else sum(1 for d in decisions if _hour_of(d.start, zone) == hour)
@@ -263,7 +267,8 @@ def replay(
     if not slots:
         raise ReplayError("the day's first quarter hour has no price")
     actions = replan(
-        slots, buckets, battery, start_soc, planning, wear, shadow, plan, model, zone, once=once, measured_soc=measured_soc
+        slots, buckets, battery, start_soc, planning, wear, shadow, plan, model, zone, once=once,
+        measured_soc=measured_soc, sell_margin=model.sell_margin_minor_per_kwh(currency),
     )
     replayed_buckets = []
     for start, bucket in buckets.items():
