@@ -244,3 +244,36 @@ def test_on_a_day_dont_add_held_the_replayed_review_keeps_the_recorded_plan() ->
     recorded = review_day(inputs.day, buckets, inputs.battery, inputs.tz, NOW, ["balanced"], MODE_BALANCED)
     assert again is not None and again.replanned and recorded is not None
     assert again.plan == recorded.plan
+
+
+def test_a_replay_runs_as_a_background_task_kept_for_the_shutdown() -> None:
+    """Up to three days are planned again right after a start: their executor rounds must not hold Home Assistant's
+    start-up, so the replay is a background task, still kept so the shutdown can cancel it."""
+    made: list[str] = []
+
+    class Task:
+        def add_done_callback(self, _callback: Any) -> None:
+            return None
+
+    class Hass:
+        def async_create_task(self, job: Any, name: str, eager_start: bool = True) -> Any:
+            made.append("tracked")
+            job.close()
+            return Task()
+
+        def async_create_background_task(self, job: Any, name: str, eager_start: bool = True) -> Any:
+            made.append("background")
+            job.close()
+            return Task()
+
+    async def job(*_args: Any) -> None:
+        return None
+
+    review = SimpleNamespace(day=date(2026, 9, 22))
+    shell = SimpleNamespace(
+        hass=Hass(), _tasks=set(), _replay_day=None, _closed=False, reviews=[review], _replay_tried=set(),
+        _replay_due=lambda _review: True, _async_replay=job,
+    )
+    shell._start = lambda work, name, **kw: BatteryPlanShadow._start(shell, work, name, **kw)  # noqa: SLF001
+    BatteryPlanShadow._ask_replay(shell, NOW)  # noqa: SLF001
+    assert made == ["background"] and len(shell._tasks) == 1  # noqa: SLF001

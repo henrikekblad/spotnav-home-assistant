@@ -1234,9 +1234,13 @@ class BatteryPlanShadow:
             return
         self._store.async_delay_save(self.as_dict, _SAVE_DELAY_S)
 
-    def _start(self, job: Coroutine[Any, Any, None], name: str) -> None:
-        """A task kept until it ends, so the shutdown can cancel it."""
-        task = self.hass.async_create_task(job, name, eager_start=False)
+    def _start(self, job: Coroutine[Any, Any, None], name: str, *, background: bool = False) -> None:
+        """A task kept until it ends, so the shutdown can cancel it. `background`: long executor work (a day planned
+        again, its perfect plan) that Home Assistant's start-up must not wait for."""
+        if background:
+            task = self.hass.async_create_background_task(job, name, eager_start=False)
+        else:
+            task = self.hass.async_create_task(job, name, eager_start=False)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -1686,7 +1690,7 @@ class BatteryPlanShadow:
             return
         self._replay_tried.add(review.day)
         self._replay_day = review.day
-        self._start(self._async_replay(review.day, now), "spotnav_battery_review_replay")
+        self._start(self._async_replay(review.day, now), "spotnav_battery_review_replay", background=True)
 
     def _replay_inputs(self, review: DayReview, now: datetime, params: BatteryParams) -> tuple[ReplayInputs, bool] | None:
         """What [review]'s day is planned again from (`review_replay.ReplayInputs`), and whether its grid charge cap is
@@ -1834,7 +1838,7 @@ class BatteryPlanShadow:
             return
         self._facit_tried[review.day] = now
         self._facit_running = True
-        self._start(self._async_facit(review.day, now), "spotnav_battery_facit")
+        self._start(self._async_facit(review.day, now), "spotnav_battery_facit", background=True)
 
     def _day_bounds(self, day: date) -> tuple[datetime, datetime]:
         zone = time_zones.require_zone(self._tz)
