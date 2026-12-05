@@ -177,8 +177,16 @@ VARIANT_DEFENSIVE: Final = "defensive"
 #: level as hard caps hour by hour. Planned and reviewed beside the modes while a part is priced, never in force: no
 #: executor runs a shave.
 VARIANT_DEMAND: Final = "demand"
+#: Don't add (plan power_tariff_3_1_design §3.3): the site's mode planned with each priced slot's soft ceiling raised
+#: to the site's own need there (`demand_plan.noadd_slots`), so only the battery's own grid charge above it is priced
+#: and nothing is shaved; the import target and the power level as hard caps hour by hour. Planned and reviewed while
+#: a part is priced; in force where the site's don't add acts (`site/demand_ceiling.SiteDemandCeiling.acting`).
+VARIANT_NOADD: Final = "noadd"
+#: The site's mode as planned without the demand charge, kept under its own name beside `VARIANT_NOADD` (the same
+#: cap as the plan in force, never the best rule's): what don't add is reviewed against whichever of the two is in force.
+VARIANT_UNPRICED: Final = "unpriced"
 #: Every plan kept per quarter hour and reviewed beside the plan in force: the modes and the variants.
-REVIEWED: Final = (*MODES, VARIANT_DEFENSIVE, VARIANT_DEMAND)
+REVIEWED: Final = (*MODES, VARIANT_DEFENSIVE, VARIANT_DEMAND, VARIANT_NOADD, VARIANT_UNPRICED)
 
 # Each slot's reasons: stable codes, params in fixed units (minor per kWh, kW, kWh, %).
 REASON_CHARGE_FOR_LATER: Final = "charge_for_later"

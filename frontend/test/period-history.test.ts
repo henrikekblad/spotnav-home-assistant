@@ -273,7 +273,7 @@ describe("the house history", () => {
     const ways = Array.from(part.querySelectorAll<HTMLElement>("table tbody")).map((group) => [group.dataset["way"], ...Array.from(group.querySelectorAll("th, td")).map((cell) => cell.textContent)]);
     expect(ways).toEqual([
       ["own", "Batteriets egen styrning", "Batteriets egen styrning", "72 kr", "3,69", "36", "81,0", "3,6"],
-      ["balanced", "SpotNav Balanserad", "SpotNav Balanserad", "69 kr", "3,80", "18", "112,5", "0,0"],
+      ["balanced", "SpotNav Balanserad vald", "SpotNav Balanserad vald", "69 kr", "3,80", "18", "112,5", "0,0"],
       ["max_profit", "SpotNav Max vinst", "SpotNav Max vinst", "64 kr", "4,91", "27", "135,0", "49,5"],
       ["self_consumption", "SpotNav Egenförbrukning", "SpotNav Egenförbrukning", "52 kr", "2,68", "9", "0,0", "0,0"],
       ["perfect", "Perfekt", "Perfekt", "94 kr", "4,02", "18", "126,0", "54,0"],
@@ -374,20 +374,24 @@ describe("the house history", () => {
     const part = body.querySelector<HTMLElement>("[data-part='perfect']")!;
     expect(part.querySelector("h3, h2, h4, [data-heading]")?.textContent ?? part.textContent).toContain("Andel av perfekt, den här dagen");
     const week = part.querySelector<HTMLElement>("[data-part='perfect-recent']")!;
-    expect(week.querySelector("[data-line='perfect-recent-heading']")?.textContent).toBe(`Andel av perfekt, de ${recent.days} senaste dygnen`);
-    expect(week.querySelector("[data-line='perfect-recent-note']")?.textContent).toBe(
+    expect(week.querySelector("[data-line='perfect-recent-heading']")?.textContent).toBe(`De ${recent.days} senaste dygnen`);
+    expect(part.querySelector("[data-line='perfect-recent-note']")?.textContent).toBe(
       "En enskild dag svänger med vad nästa dags priser gör av energin som finns kvar vid midnatt. Flera dygn tillsammans säger mer.",
     );
-    // The week's rows come before the day's own.
+    expect(Array.from(part.querySelectorAll("thead th")).map((cell) => cell.textContent).slice(0, 2)).toEqual(["", "Andel"]);
+    expect(part.querySelector("tbody[data-way='perfect'] td")?.textContent).toBe("100 %");
+    expect(part.querySelector("tbody[data-way='balanced'] .spotnav-house-chip")?.textContent).toBe("vald");
+    // The day's shares are the table's column; the week's bars come after the table.
     const rows = [...part.querySelectorAll("[data-row='own']")];
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(1);
     expect(week.contains(rows[0]!)).toBe(true);
-    // Without the week (a month, an older backend) the heading stays the period's.
+    expect(part.querySelector("table")!.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Without the week (a month, an older backend) the day's table stands alone.
     const old = { ...answer, review: { ...answer.review!, perfect_recent: null } };
     const plain = houseHistoryBody({ doc: document, language: "sv", state: { kind: "ready", answer: old }, ui: ui({ period: "day" }), handlers: handlers(), width: 330, idPrefix: "t", today: "2026-11-16" });
     expect(plain.querySelector("[data-part='perfect-recent']")).toBeNull();
-    expect(plain.querySelector("[data-part='perfect']")?.textContent).toContain("Andel av perfekt");
-    expect(plain.querySelector("[data-part='perfect']")?.textContent).not.toContain("den här dagen");
+    expect(plain.querySelector("[data-part='perfect']")?.textContent).toContain("Andel av perfekt, den här dagen");
+    expect(plain.querySelector("[data-part='perfect'] [data-row]")).toBeNull();
   });
 
   it("stands back for the modes against self-consumption while only incomplete days have a perfect plan", () => {

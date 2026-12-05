@@ -23,8 +23,12 @@ plans (`plans/v3_power_tariff.md` §1). Nothing reads it yet: a later step makes
   part's measured day peaks are its hours' highest quarter hours (`demand_charge.period_kw`); its predicted ones are
   still the forecast's hourly means (the forecast has no quarter hours: the cautious, lower side). T is never below
   the minimum billed (nothing under it costs more), and λ at T is the price above the step where T has reached it.
+* **Month start** (`month_start_floor`). In a month's first days T is never below a share of last month's N-th
+  highest house-only day peak, where the caller passes it.
 * **Soft ceiling** (`soft_ceiling`, S_h and λ_h). Per hour: the lowest T among the priced parts that count it, and
   the sum of their λ (stacked parts add). An hour no priced part counts has no ceiling.
+* **Don't add** (`noadd_ceiling`, S'_h). `max(S_h, house_h)`: what SpotNav's own loads plan under, so they only
+  move energy in time and never lift an hour above the house's own forecast or S_h.
 * **Power level** (`level_count`). Göteborg Energi's tidsindelad tariff sells a power level (6, 10, 14 … kW) in its
   hours that may be exceeded `ALLOWED_EXCEEDANCES` times in a rolling 12 months. An exceedance is a complete hour
   (measured, or imported and shown complete) in those hours whose floor is above the level; an hour with a gap
@@ -60,6 +64,10 @@ PREDICTED_QUANTILE: Final = 0.25
 BATTERY_QUANTILE: Final = 0.90
 #: The days of house-only peaks a day beyond the forecast's horizon is predicted from.
 HISTORY_DAYS: Final = 28
+#: The first days of a month whose T is never below `START_FLOOR_SHARE` of last month's N-th highest house-only day
+#: peak (`month_start_floor`): a cold snap of the old month is still likely, and T has only predictions to go on.
+START_FLOOR_DAYS: Final = 3
+START_FLOOR_SHARE: Final = 0.8
 #: How many times a power level may be exceeded in a rolling 12 months.
 ALLOWED_EXCEEDANCES: Final = 3
 
@@ -235,6 +243,30 @@ def predicted_day_peaks(
     return predicted
 
 
+def month_start_floor(
+    component: DemandComponent, history: Sequence[HourMean], now: datetime, tz: str
+) -> float | None:
+    """The floor under T in the first `START_FLOOR_DAYS` days of a month (plan power_tariff_3_1_design §3.5):
+    `START_FLOOR_SHARE` of last month's `top_n`-th highest house-only day peak (`HourMean.house_kw`, the hours counted
+    as `component` counts them in any month). `None` after those days, or without `top_n` such days last month (the
+    predictions alone then)."""
+    current = hour_start(now, tz)
+    year, month = month_of(current, tz)
+    if current.astimezone(time_zones.require_zone(tz)).day > START_FLOOR_DAYS:
+        return None
+    last = (year - 1, 12) if month == 1 else (year, month - 1)
+    part = _any_month(component)
+    peaks: dict[date, float] = {}
+    for hour in history:
+        if hour.incomplete or hour.house_kw is None or month_of(hour.start, tz) != last:
+            continue
+        day = counted_day(part, hour.start, tz)
+        if day is not None:
+            peaks[day] = max(hour.house_kw, peaks.get(day, hour.house_kw))
+    found = nth_highest(peaks.values(), component.top_n)
+    return None if found is None else START_FLOOR_SHARE * found
+
+
 @dataclass(frozen=True, slots=True)
 class PartCost:
     """One part of a demand charge, priced for the plans at one moment."""
@@ -257,9 +289,10 @@ def part_cost(
     now: datetime,
     tz: str,
     charges: Sequence[Charge] = (),
+    start_floor_kw: float | None = None,
 ) -> PartCost:
     """`component` priced at `now` from the month's `hours`, the house forecast, the house's `history` and the cars'
-    predicted `charges`."""
+    predicted `charges`; T never below `start_floor_kw` (`month_start_floor`) where given."""
     _year, month = month_of(hour_start(now, tz), tz)
     marginal = marginal_price(component, month)
     floored = free_level_hours(hours)
@@ -268,7 +301,7 @@ def part_cost(
         return PartCost(component, 0.0, None, free_kw, {}, {})
     measured = {day: peak.kw for day, peak in day_peaks(component, floored, tz).items()}
     predicted = predicted_day_peaks(component, house_by_hour, history, now, tz, charges)
-    found = max(threshold(measured, predicted, component.top_n, free_kw), component.min_kw)
+    found = max(threshold(measured, predicted, component.top_n, free_kw), component.min_kw, start_floor_kw or 0.0)
     return PartCost(
         component=component,
         marginal=marginal * component.price_factor_at(found),
@@ -307,6 +340,18 @@ def soft_ceiling(parts: Sequence[PartCost], starts: Iterable[datetime], tz: str)
             day=counted_day(lowest.component, start, tz),
         )
     return ceilings
+
+
+def noadd_ceiling(
+    ceilings: Mapping[datetime, HourCeiling], house_kw: Mapping[datetime, float]
+) -> dict[datetime, HourCeiling]:
+    """S'_h, the "don't add" ceiling (plan power_tariff_3_1_design §3.2): each hour's soft ceiling raised to the house's
+    own forecast there, `max(S_h, house_h)`, its price and day kept. SpotNav's own loads plan under it, so they never
+    lift an hour above what the house alone would import, nor above S_h; an hour without a forecast keeps S_h."""
+    return {
+        start: ceiling if start not in house_kw else replace(ceiling, kw=max(ceiling.kw, house_kw[start]))
+        for start, ceiling in ceilings.items()
+    }
 
 
 def raise_cost(ceiling: HourCeiling, kw: float) -> float:

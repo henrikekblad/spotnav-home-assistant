@@ -29,7 +29,7 @@ from custom_components.spotnav.api.house_loads import websocket_get_house_loads
 from custom_components.spotnav.api.house_now import websocket_get_house_now
 from custom_components.spotnav.api.plan import websocket_get_plan
 from custom_components.spotnav.api.sessions import websocket_get_sessions
-from custom_components.spotnav.api.grid_tariff import without_fee_bands, without_power_level
+from custom_components.spotnav.api.grid_tariff import without_demand_plans, without_fee_bands, without_power_level
 from custom_components.spotnav.api.site_view import websocket_get_site_settings_view
 from custom_components.spotnav.api.site_webhook import SITE_ACTIONS
 from custom_components.spotnav.battery import gate
@@ -147,14 +147,15 @@ async def test_the_site_settings_view_is_the_administrators_bar_load_balancing(
     reading = {**expected, "ok": True, "action": "get_site_settings_view"}
     prices = expected["price_settings"]
     expected["price_settings"] = {
-        **prices, "grid_tariff": without_fee_bands(without_power_level(prices["grid_tariff"]))
+        **prices, "grid_tariff": without_fee_bands(without_power_level(without_demand_plans(prices["grid_tariff"])))
     }
     assert body == {**expected, "ok": True, "action": "get_site_settings_view"}
     assert "power_level" not in body["price_settings"]["grid_tariff"]["demand"]
     assert "fee_bands" not in body["price_settings"]["grid_tariff"]
+    assert "plans" not in body["price_settings"]["grid_tariff"]["demand"]
     _pinned("get_site_settings_view_success.json", _pin(body))
     status, body = await post(
-        client, HOOK, {"action": "get_site_settings_view", "reads": ["power_level", "fee_bands"]}
+        client, HOOK, {"action": "get_site_settings_view", "reads": ["power_level", "fee_bands", "demand_plans"]}
     )
     assert status == 200 and body == reading
     assert body["price_settings"]["grid_tariff"]["demand"]["power_level"] is None

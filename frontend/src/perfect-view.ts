@@ -184,14 +184,14 @@ export function perfectNotes(doc: Document, language: Language, perfect: Perfect
   return notes;
 }
 
-/** The figures behind the shares, once each: a block per way (its name on a line of its own, so the table fits a
+/** (`withShare`: a day, whose bars the table's own share column replaces.) The figures behind the shares, once each: a block per way (its name on a line of its own, so the table fits a
  * phone) and the perfect plan last, with what it saved against no battery and the battery's work. `null` without a
  * whole day. */
-export function perfectTable(doc: Document, language: Language, perfect: PerfectFigures, money_: Money, ownName: string): HTMLElement | null {
+export function perfectTable(doc: Document, language: Language, perfect: PerfectFigures, money_: Money, ownName: string, inForce: string | null = null, withShare = false): HTMLElement | null {
   if (onlyPartial(perfect)) {
     return null;
   }
-  const columns = ["perfect.money.saved", "perfect.work.cycles", "perfect.work.switches", "perfect.work.fromGrid", "perfect.work.toGrid"] as const;
+  const columns = [...(withShare ? (["perfect.share.col"] as const) : []), "perfect.money.saved", "perfect.work.cycles", "perfect.work.switches", "perfect.work.fromGrid", "perfect.work.toGrid"] as const;
   const table = element(doc, "table", `${H.table} ${H.wayTable}`);
   const head = element(doc, "thead");
   const headRow = element(doc, "tr");
@@ -217,14 +217,22 @@ export function perfectTable(doc: Document, language: Language, perfect: Perfect
     group.dataset["way"] = way;
     const nameRow = element(doc, "tr", H.wayNameRow);
     const nameCell = element(doc, "th", undefined, name);
+    if (way === inForce) {
+      nameCell.append(" ", element(doc, "span", H.chip, translate(language, "house.compare.inForce")));
+    }
     nameCell.scope = "rowgroup";
     nameCell.colSpan = columns.length;
     nameRow.append(nameCell);
     const figures = element(doc, "tr");
     const inline = element(doc, "th", H.wayName, name);
+    if (way === inForce) {
+      inline.append(" ", element(doc, "span", H.chip, translate(language, "house.compare.inForce")));
+    }
     inline.scope = "row";
+    const share = way === "perfect" ? 100 : perfect.shares[way];
     figures.append(
       inline,
+      ...(withShare ? [element(doc, "td", share === null ? C.muted : undefined, share === null ? "–" : way === "perfect" ? percentWhole(language, 100) : shareText(language, perfect, way, share, money_))] : []),
       element(doc, "td", undefined, saving === null ? "–" : money(language, saving, money_)),
       element(doc, "td", undefined, work === null ? "–" : formatFixed(language, work.cycles, 2)),
       element(doc, "td", undefined, work === null ? "–" : formatNumber(language, work.switches, 0)),

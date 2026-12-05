@@ -109,8 +109,21 @@ class ImportTargetHold:
         self._site._target_inert = {}
         self._site._target_floor_limited = set()
         self._site._target_budget = None
+        now = dt_util.utcnow()
         target_kw = self._site._hold_set_kw()
-        if target_kw is None:
+        # Where no import target or power level holds the running hour, don't add's soft level may (`_soft_level_kw`).
+        holds = target_kw is not None and not (
+            self._site._import_target_kw() is None
+            and self._effective_import_target(target_kw, now).level_kw is None
+        )
+        soft_kw = None if holds else self._soft_level_kw(now)
+        self._site._target_soft = soft = soft_kw is not None
+        if not soft:
+            self._site._soft_released = {}
+        if target_kw is None and soft:
+            # No target: what a target set aside or told is over; the soft level holds the hour.
+            self._drop_target_state()
+        if target_kw is None and not soft:
             self._site._target_not_applied = None
             self._site._note_target_state(TARGET_STATE_OFF)
             self._site._target_effective = None
@@ -130,13 +143,24 @@ class ImportTargetHold:
                 self._site._target_released.clear()
                 self._site._save_released()
             self._site._target_last_cap.clear()
-            self._shed(dt_util.utcnow(), None, [], lasting=True)
+            self._shed(now, None, [], lasting=True)
             return decisions
-        now = dt_util.utcnow()
-        # The target lifted to the month's free level where a demand-charge part counts the running hour: only ever
-        # higher than the target, to a level already paid for, and only the budget's; the fuse is untouched.
-        self._site._target_effective = self._effective_import_target(target_kw, now)
-        if self._site._import_target_kw() is None and self._site._target_effective.level_kw is None:
+        if soft:
+            # Don't add's soft level (`SiteDemandCeiling.soft_level_kw`): S'_h, already above the month's free level.
+            assert soft_kw is not None
+            self._site._target_effective = EffectiveTarget(set_kw=soft_kw, free_kw=None, kw=soft_kw)
+            # Not the target's figure: the next pass works the target's out again (`_effective_import_target`).
+            self._site._target_effective_key = None
+            if target_kw is not None:
+                # The power level outside its hours: what it told is over for this hour (a set-aside stays).
+                self._site._target_risk = {}
+                self._site._tell_target_risk()
+        else:
+            # The target lifted to the month's free level where a demand-charge part counts the running hour: only
+            # ever higher than the target, to a level already paid for, and only the budget's; the fuse is untouched.
+            assert target_kw is not None
+            self._site._target_effective = self._effective_import_target(target_kw, now)
+        if not soft and self._site._import_target_kw() is None and self._site._target_effective.level_kw is None:
             # The power level alone, outside its hours: nothing holds this hour (a set-aside stays as it is).
             self._site._target_effective = None
             self._site._target_not_applied = TARGET_NOT_APPLIED_OUTSIDE_LEVEL
@@ -178,59 +202,85 @@ class ImportTargetHold:
             for request in ordered
         ]
         shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
-        # Above the car's minimum level the target holds a plan's charge even past its departure: whether it would miss
-        # it is said (`_target_risk`, decided again on every recompute, with a margin either way), and a person may set
-        # the target aside for it (`async_release_import_target`).
-        risks: dict[str, TargetRisk] = {}
-        # A charge the plan's own choice set aside stays so until its departure (or an unplug, or a new departure),
-        # as a person's does: no hold again mid-hour that would then pause it for the rest of the hour.
-        automatic: dict[str, str] = dict(self._site._target_auto_released)
-        for member in members:
-            if not member.holdable or member.charger_entry_id in automatic:
-                continue
-            found = self._target_shortfall(member, budget, now)
-            if found is None:
-                continue
-            departure, shortfall, need_kwh, later = found
-            was = self._site._target_risk.get(member.charger_entry_id)
-            if not departure_at_risk(shortfall, at_risk=was is not None and was.departure == departure):
-                continue
-            choice = self._site._if_not_ready(member.charger_entry_id, departure)
-            risks[member.charger_entry_id] = TargetRisk(
-                departure=departure,
-                missing_kwh=round(max(0.0, shortfall), 1),
-                target_kw=budget.target_kw,
-                choice=choice,
-                set_kw=budget.target_kw
-                if self._site._target_effective is None
-                else self._site._target_effective.set_kw,
-                need_kwh=round(need_kwh, 1),
-                later_departure=None if later is None else later.isoformat(),
-            )
-            if choice == IF_NOT_READY_RELEASE:
-                # The plan's own choice: the departure wins by itself, as long as holding would miss it.
-                automatic[member.charger_entry_id] = departure
-        for charger_entry_id, risk in risks.items():
-            if charger_entry_id not in self._site._target_risk:
-                self._site._note_target(charger_entry_id, "at_risk", budget, departure=risk.departure)
-        for charger_entry_id, departure in automatic.items():
-            if charger_entry_id not in self._site._target_auto_released:
-                self._site._log_target(
-                    charger_entry_id, "release", budget, source=RELEASE_SOURCE_PLAN, until=departure, automatic=True
+        held_cars: list[TargetMember] = []
+        if soft:
+            # The soft level never tells, asks or sets aside. A car is held only where its plan in force counts on
+            # the soft level (`_car_plan_counts_on_soft`); any other charge goes on as the fuse lets it, and the water
+            # heater and the battery's grid charge give way. A charge whose departure it would make miss is not held
+            # for it until that departure (`_soft_release`).
+            counting = [member for member in members if self._car_plan_counts_on_soft(member.charger_entry_id)]
+            released = {
+                **{member.charger_entry_id: "" for member in members if member not in counting},
+                **self._soft_release(counting, budget, now),
+            }
+            held_cars = [member for member in counting if member.charger_entry_id not in released]
+            if released:
+                members = [
+                    self._target_member(
+                        request, decisions.get(request.charger_entry_id), budget,
+                        {**self._site._target_released, **released},
+                    )
+                    for request in ordered
+                ]
+                shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
+        else:
+            # Above the car's minimum level the target holds a plan's charge even past its departure: whether it would miss
+            # it is said (`_target_risk`, decided again on every recompute, with a margin either way), and a person may set
+            # the target aside for it (`async_release_import_target`).
+            risks: dict[str, TargetRisk] = {}
+            # A charge the plan's own choice set aside stays so until its departure (or an unplug, or a new departure),
+            # as a person's does: no hold again mid-hour that would then pause it for the rest of the hour.
+            automatic: dict[str, str] = dict(self._site._target_auto_released)
+            for member in members:
+                if not member.holdable or member.charger_entry_id in automatic:
+                    continue
+                found = self._target_shortfall(member, budget, now)
+                if found is None:
+                    continue
+                departure, shortfall, need_kwh, later = found
+                was = self._site._target_risk.get(member.charger_entry_id)
+                if not departure_at_risk(shortfall, at_risk=was is not None and was.departure == departure):
+                    continue
+                choice = self._site._if_not_ready(member.charger_entry_id, departure)
+                risks[member.charger_entry_id] = TargetRisk(
+                    departure=departure,
+                    missing_kwh=round(max(0.0, shortfall), 1),
+                    target_kw=budget.target_kw,
+                    choice=choice,
+                    set_kw=budget.target_kw
+                    if self._site._target_effective is None
+                    else self._site._target_effective.set_kw,
+                    need_kwh=round(need_kwh, 1),
+                    later_departure=None if later is None else later.isoformat(),
                 )
-            risks.pop(charger_entry_id, None)
-        self._site._target_risk = risks
-        self._site._target_auto_released = automatic
-        self._site._tell_target_risk()
-        if automatic:
-            released = {**self._site._target_released, **automatic}
-            members = [
-                self._target_member(request, decisions.get(request.charger_entry_id), budget, released)
-                for request in ordered
-            ]
-            shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
+                if choice == IF_NOT_READY_RELEASE:
+                    # The plan's own choice: the departure wins by itself, as long as holding would miss it.
+                    automatic[member.charger_entry_id] = departure
+            for charger_entry_id, risk in risks.items():
+                if charger_entry_id not in self._site._target_risk:
+                    self._site._note_target(charger_entry_id, "at_risk", budget, departure=risk.departure)
+            for charger_entry_id, departure in automatic.items():
+                if charger_entry_id not in self._site._target_auto_released:
+                    self._site._log_target(
+                        charger_entry_id, "release", budget, source=RELEASE_SOURCE_PLAN, until=departure, automatic=True
+                    )
+                risks.pop(charger_entry_id, None)
+            self._site._target_risk = risks
+            self._site._target_auto_released = automatic
+            self._site._tell_target_risk()
+            if automatic:
+                released = {**self._site._target_released, **automatic}
+                members = [
+                    self._target_member(request, decisions.get(request.charger_entry_id), budget, released)
+                    for request in ordered
+                ]
+                shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
         # A car the shares pause for the rest of the period: the water heater goes first, now (`_car_pause_due`).
         offers = self._offers(now)
+        if soft:
+            # Under the soft level only the water heater gives way beside the car: heat and the watched loads keep
+            # their comfort (plan power_tariff_3_1_design §3.7).
+            offers = {LOAD_WATER_HEATER: offers.get(LOAD_WATER_HEATER)}
         car_pause_due, deferred = self._car_pause_due(now, budget, members, shares, offers.get(LOAD_WATER_HEATER))
         credit_w = self._shed(now, budget, members, car_pause_due=car_pause_due, offers=offers)
         if deferred and credit_w <= 0:
@@ -245,6 +295,8 @@ class ImportTargetHold:
             budget = replace(budget, allowed_w=min(max(0.0, budget.rate_w - budget.house_w + credit_w), ceiling_w))
             self._site._target_budget = budget
             shares = share_budget(budget.allowed_w, members, remaining_s=budget.remaining_s)
+        if held_cars:
+            shares = self._soft_floors(shares, held_cars, now)
         self._site._target_shares = shares
         self._site._target_write_wait = {member.charger_entry_id: member.write_wait_s for member in members}
         # The hour's last minutes raise nothing the target held this hour above what it held it to: what is left of
@@ -352,6 +404,99 @@ class ImportTargetHold:
                     # Lowered, but not as far as its share: the floor stopped it (`floor_limited`).
                     self._site._target_floor_limited.add(charger_entry_id)
         return held
+
+    def _soft_level_kw(self, now: datetime) -> float | None:
+        """Don't add's soft level for the running hour (`SiteDemandCeiling.soft_level_kw`), `None` without one."""
+        ceiling = getattr(self._site, "demand_ceiling", None)
+        return None if ceiling is None else ceiling.soft_level_kw(now)
+
+    def _car_plan_counts_on_soft(self, charger_entry_id: str) -> bool:
+        """Whether this car's plan in force was made under the soft level (`AutoController.planned_under_soft`, plan
+        power_tariff_3_1_design §5 item 4): only then does the soft level hold the car, trimming what the house's miss
+        leaves no room for; what it holds back is planned again under the same room at the window's end
+        (`planning/plan_watch.py`), never at full power onto the house's peak. Held without such a plan, the car's
+        energy moves to the hours before its departure and sets a peak there (plans/power_tariff_backtest_b2.md,
+        stage 2)."""
+        preview = preview_for(self._site.hass, charger_entry_id)
+        return bool(getattr(preview, "planned_under_soft", False))
+
+    def _soft_floors(
+        self, shares: dict[str, TargetShare], members: Sequence[TargetMember], now: datetime
+    ) -> dict[str, TargetShare]:
+        """The soft level never holds a car below the power its departure needs, spread evenly over its plan's windows
+        left (`_soft_need_a`): what it held back earlier is caught up within the plan's room, a little in every hour,
+        never at full power in the last ones (plans/power_tariff_backtest_b2.md, stage 2)."""
+        found = dict(shares)
+        for member in members:
+            share = found.get(member.charger_entry_id)
+            if share is None or share.cap_a is None:
+                continue
+            need_a = self._soft_need_a(member, now)
+            if need_a is not None and share.cap_a < need_a:
+                found[member.charger_entry_id] = TargetShare(ACTION_HELD, need_a, max(share.room_a or 0.0, need_a))
+        return found
+
+    def _soft_need_a(self, member: TargetMember, now: datetime) -> float | None:
+        """The whole amps (at least the charger's minimum, at most what it asks) that deliver what the car's plan still
+        needs before its departure evenly over its windows' time left; `None` without a plan, a departure or time."""
+        charger_controller = controller_for(self._site.hass, member.charger_entry_id)
+        plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
+        departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
+        if departure is None or departure.tzinfo is None:
+            return None
+        left_s = sum(
+            max(0.0, (min(end, departure) - max(start, now)).total_seconds()) for start, end in plan.windows
+        )
+        if left_s <= 0:
+            return None
+        need_kwh = plan_remaining_kwh(plan.windows, _plan_power_kw(plan), now, departure)
+        preview = preview_for(self._site.hass, member.charger_entry_id)
+        if preview is not None:
+            need_kwh += preview.import_target_shortfall_kwh()
+        watts = need_kwh * 1000.0 * 3600.0 / left_s
+        amps = float(math.ceil(watts / member_w(member.phases, 1.0) - 1e-9))
+        return min(max(amps, member.min_a), max(member.wants_a, member.min_a))
+
+    def _drop_target_state(self) -> None:
+        """No import target is set: what a target told, asked or set aside is over (as when it is removed)."""
+        self._site._target_risk = {}
+        for charger_entry_id, until in self._site._target_auto_released.items():
+            self._site._log_target(
+                charger_entry_id, "release_ended", reason=RELEASE_END_TARGET_REMOVED, until=until, automatic=True
+            )
+        self._site._target_auto_released = {}
+        self._site._tell_target_risk()
+        if self._site._target_released:
+            for charger_entry_id, until in self._site._target_released.items():
+                self._site._log_target(charger_entry_id, "release_ended", reason=RELEASE_END_TARGET_REMOVED, until=until)
+            self._site._target_released.clear()
+            self._site._save_released()
+
+    def _soft_release(self, members: Sequence[TargetMember], budget: HourBudget, now: datetime) -> dict[str, str]:
+        """The charges the soft level gives way to (`{charger: departure}`): one whose plan would miss its departure
+        held under the soft level this hour (`_target_shortfall`: a later hour the forecast knows at the car's own
+        power, or the power level's where it holds; one it does not know at the soft level), kept until that
+        departure passes or the plan's moves. Nothing is told, and it is no release a person sees (the change log
+        says it, `soft_gives_way`): the soft level is no target a person set."""
+        kept: dict[str, str] = {}
+        for charger_entry_id, departure in self._site._soft_released.items():
+            charger_controller = controller_for(self._site.hass, charger_entry_id)
+            plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
+            at = dt_util.parse_datetime(departure)
+            if plan is not None and plan.departure == departure and at is not None and at > now:
+                kept[charger_entry_id] = departure
+        for member in members:
+            if not member.holdable or member.charger_entry_id in kept:
+                continue
+            found = self._target_shortfall(member, budget, now)
+            if found is None:
+                continue
+            departure, shortfall, _need_kwh, _later = found
+            if departure_at_risk(shortfall, at_risk=False):
+                kept[member.charger_entry_id] = departure
+                self._site._log_target(member.charger_entry_id, "soft_gives_way", budget, until=departure)
+        self._site._soft_released = kept
+        return kept
 
     def _shed(
         self,

@@ -1167,6 +1167,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await SiteSunReview.async_remove_stored(hass, entry.entry_id)
         await SiteYearReview.async_remove_stored(hass, entry.entry_id)
         await SiteCapacityController.async_remove_released(hass, entry.entry_id)
+        from .site.demand_ceiling import SiteDemandCeiling  # noqa: PLC0415
+
+        await SiteDemandCeiling.async_remove_stored(hass, entry.entry_id)
         await BatteryShadow.async_remove_stored(hass, entry.entry_id)
         await BatteryControl.async_remove_stored(hass, entry.entry_id, dict(entry.data))
         await SwitchLoadShadow.async_remove_stored(hass, entry.entry_id)

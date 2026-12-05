@@ -45,6 +45,12 @@ def measured(day: int, hour: int, kw: float) -> HourMean:
     return HourMean(start=local(11, day, hour), kw=kw, floor_kw=kw, house_kw=kw)
 
 
+def replace_hour(hour: HourMean, **changes: Any) -> HourMean:
+    from dataclasses import replace
+
+    return replace(hour, **changes)
+
+
 NOW = local(11, 16, 6) + timedelta(minutes=30)
 #: Three working days with peaks measured this month: 5, 4 and 3 kW.
 MONTH = [measured(2, 18, 5.0), measured(3, 18, 4.0), measured(4, 18, 3.0), measured(5, 22, 9.0)]
@@ -188,7 +194,7 @@ def test_the_site_refreshes_as_its_inputs_move_and_logs_the_cost_once_a_day(patc
 def test_a_site_without_parts_has_none_and_says_why(patched) -> None:
     ceiling = patched(_site(()))
     assert ceiling.refresh(NOW) is None
-    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "plan_cost": []}
+    assert ceiling.as_dict() == {"state": "shadow", "reason": "no_parts", "shadow_reason": "no_ceiling", "priced_since": None, "plan_cost": []}
 
 
 async def test_a_measuring_site_shows_it_in_its_diagnostics_and_the_house_answer(hass, freezer, offline_relay) -> None:
@@ -316,3 +322,158 @@ def test_past_charges_run_from_the_plug_in_to_the_departure(monkeypatch) -> None
     assert charge.max_kw == pytest.approx(10.0) and charge.energy_kwh == 20.0
     # Without intervals: the mean over the charge.
     assert session_max_kw(old) == pytest.approx(10.0)
+
+
+# ------------------------------------------------------------------ don't add acts
+
+
+def _days(count: int, kw: float = 1.0) -> list[HourMean]:
+    """One measured hour (18:00) on each of `count` days up to 15 November."""
+    last = local(11, 15, 18)
+    return [HourMean(start=last - timedelta(days=offset), kw=kw, floor_kw=kw, house_kw=kw) for offset in range(count)]
+
+
+def _priced_long_ago(ceiling: SiteDemandCeiling) -> SiteDemandCeiling:
+    """The site's parts priced as they are since October."""
+    from custom_components.spotnav.site.demand_ceiling import priced_keys
+    from custom_components.spotnav.pricing.price_source import site_demand_components
+
+    ceiling.priced_parts = priced_keys(site_demand_components(None, "site"))
+    ceiling.priced_since = local(10, 1, 0)
+    return ceiling
+
+
+def test_dont_add_acts_after_two_weeks_of_the_sites_own_hours(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import ACT_AFTER_DAYS, SHADOW_LEARNING
+
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(ACT_AFTER_DAYS - 5)]
+    ceiling = _priced_long_ago(patched(site))
+    ceiling.refresh(NOW)
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_LEARNING
+    assert ceiling.soft_level_kw(local(11, 16, 9)) is None
+    # Hours read from Home Assistant's statistics do not count.
+    imported = [replace_hour(hour, imported=True) for hour in _days(ACT_AFTER_DAYS + 5)]
+    site.demand.tracker.previous = imported
+    ceiling.refresh(NOW + timedelta(hours=1))
+    assert not ceiling.acting
+    site.demand.tracker.hours = [*MONTH, *_days(ACT_AFTER_DAYS)]
+    ceiling.refresh(NOW + timedelta(hours=2))
+    assert ceiling.acting and ceiling.acting_reason is None
+    assert ceiling.as_dict()["state"] == "acting"
+
+
+def test_the_soft_level_is_the_ceiling_or_the_houses_own_forecast_lifted_to_the_days_peak(patched) -> None:
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(14, kw=4.0)]
+    ceiling = _priced_long_ago(patched(site))
+    ceiling.refresh(NOW)
+    # S_h is the usual working day's 4 kW (the history's median peak); the house's own forecast (with the heat
+    # relay's change) is 5 kW in the window's hours: S'_h = 5 kW.
+    assert ceiling.state.hours[local(11, 16, 9)].kw == pytest.approx(4.0)
+    assert ceiling.soft_level_kw(local(11, 16, 9) + timedelta(minutes=10)) == pytest.approx(5.0)
+    # An hour no priced part counts (06:00, before the window): nothing.
+    assert ceiling.soft_level_kw(NOW) is None
+    # A day that has already reached 6.5 kW may go on up to it.
+    site.demand.tracker.month_hours = lambda _now: [*MONTH, measured(16, 7, 6.5)]
+    site.demand.tracker.hours.append(measured(16, 7, 6.5))
+    ceiling.refresh(local(11, 16, 9))
+    assert ceiling.soft_level_kw(local(11, 16, 9) + timedelta(minutes=10)) == pytest.approx(6.5)
+
+
+def test_the_first_days_of_a_month_keep_most_of_last_months_house_peak() -> None:
+    # Last month's third highest working-day peak 5 kW: on 2 December T is at least 4 kW (0.8 of it), though the
+    # forecast alone predicts 2 kW.
+    november = [measured(day, 18, kw) for day, kw in ((2, 6.0), (3, 5.5), (4, 5.0), (5, 3.0))]
+    early = datetime(2026, 12, 2, 6, tzinfo=STOCKHOLM).astimezone(UTC)
+    house = {early + timedelta(hours=offset): 2.0 for offset in range(18)}
+    state = ceiling_state([GBG_TID], [], november, house, early, TZ)
+    assert state.parts[0].threshold_kw == pytest.approx(4.0)
+    # From the fourth day on, the predictions alone.
+    later = datetime(2026, 12, 7, 6, tzinfo=STOCKHOLM).astimezone(UTC)
+    assert ceiling_state([GBG_TID], [], [], house, later, TZ).parts[0].threshold_kw < 4.0
+
+
+def test_the_cars_room_has_a_house_figure_for_every_hour_beyond_the_forecast(patched, monkeypatch) -> None:
+    from custom_components.spotnav.site.demand_ceiling import house_for_every_hour
+
+    site = _site((GBG_TID,))
+    ceiling = patched(site)
+    inputs = ceiling.car_inputs("car", NOW)
+    assert inputs is not None
+    # The forecast ends with Monday; Tuesday's 18:00 is the house's usual working-day 18:00 (5, 4 and 3 kW: 4 kW).
+    tuesday = local(11, 17, 18)
+    assert tuesday in inputs.ceilings and inputs.house_kw[tuesday] == pytest.approx(4.0)
+    # An hour no history knows is left out; the forecast's own hours are kept.
+    assert local(11, 17, 9) not in inputs.house_kw
+    assert inputs.house_kw[local(11, 16, 9)] == 5.0
+    assert house_for_every_hour({}, [tuesday], [], NOW, TZ) == {}
+
+
+# ------------------------------------------------------------------ priced since, and parts with one peak a month
+
+
+def test_dont_add_acts_only_two_weeks_after_a_part_is_priced_or_added(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_NEW_PRICE
+
+    site = _site((GBG_TID,))
+    site.demand.tracker.hours = [*MONTH, *_days(14)]
+    ceiling = patched(site)
+    # Nothing kept (a new price, or a site priced before the date was kept): from the first time it is seen.
+    ceiling.refresh(NOW)
+    assert ceiling.priced_since == NOW and not ceiling.acting and ceiling.acting_reason == SHADOW_NEW_PRICE
+    later = NOW + timedelta(days=14)
+    ceiling.refresh(later)
+    assert ceiling.acting
+    # A new price on the same part keeps the date; an added part starts it again.
+    site.components = (replace_part(GBG_TID, price_winter=150.0),)
+    ceiling.refresh(later + timedelta(hours=1))
+    assert ceiling.priced_since == NOW and ceiling.acting
+    night = DemandComponent(top_n=3, price_winter=20.0, price_summer=0.0)
+    site.components = (GBG_TID, night)
+    ceiling.refresh(later + timedelta(hours=2))
+    assert ceiling.priced_since == later + timedelta(hours=2) and not ceiling.acting
+    # A part removed keeps the date; no priced part clears it.
+    site.components = (GBG_TID,)
+    ceiling.refresh(later + timedelta(hours=3))
+    assert ceiling.priced_since == later + timedelta(hours=2)
+    site.components = ()
+    ceiling.refresh(later + timedelta(hours=4))
+    assert ceiling.priced_since is None
+
+
+async def test_priced_since_survives_a_restart(hass, hass_storage) -> None:
+    site = _site((GBG_TID,))
+    site.hass, site.entry_id = hass, "site"
+    hass_storage["spotnav.demand_priced.site"] = {
+        "version": 1, "key": "spotnav.demand_priced.site",
+        "data": {"since": local(10, 1, 0).isoformat(), "parts": ["x"]},
+    }
+    ceiling = SiteDemandCeiling(site)
+    await ceiling.async_load()
+    assert ceiling.priced_since == local(10, 1, 0) and ceiling.priced_parts == ("x",)
+    hass_storage["spotnav.demand_priced.site"]["data"] = "garbage"
+    fresh = SiteDemandCeiling(site)
+    await fresh.async_load()
+    assert fresh.priced_since is None
+    await SiteDemandCeiling.async_remove_stored(hass, "site")
+
+
+def test_a_part_with_one_peak_a_month_never_acts(patched) -> None:
+    from custom_components.spotnav.site.demand_ceiling import SHADOW_TOP_ONE
+
+    single = DemandComponent(top_n=1, window=GBG_WINDOW, price_winter=135.0, price_summer=0.0)
+    site = _site((single,))
+    site.demand.tracker.hours = [*MONTH, *_days(14)]
+    ceiling = _priced_long_ago(patched(site))
+    ceiling.refresh(NOW)
+    assert not ceiling.acting and ceiling.acting_reason == SHADOW_TOP_ONE
+    assert ceiling.soft_level_kw(local(11, 16, 9)) is None
+    # Its ceiling is still made: the plans and reviews run in shadow.
+    assert ceiling.state is not None and ceiling.state.hours
+
+
+def replace_part(part: DemandComponent, **changes: Any) -> DemandComponent:
+    from dataclasses import replace
+
+    return replace(part, **changes)

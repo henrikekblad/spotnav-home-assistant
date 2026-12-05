@@ -9,6 +9,8 @@ the nightly review. Pure: no Home Assistant, the clock is passed in.
   highest median among them), the median elsewhere. Where every hour is counted (an all-hours part) the median
   throughout: the backtest (plan v3_power_tariff, 2026-11-21) found the high side there holds energy back around the
   clock and costs more than the peaks it saves. While no band is learnt, the median throughout.
+* **Don't add** (`noadd_slots`): each priced slot's ceiling raised to the site's own need there, so only the
+  battery's own grid charge above it is priced and nothing is shaved.
 * **Shaves** (`shave_rows`): the variant's slots that shave, as rows for the site's change log.
 * **The review's demand cost** (`DemandBasis`, `day_demand_cost`): per priced part, the month's measured day peaks
   before the reviewed day; a run's cost for the day is the change in the month's charge its own day peak causes
@@ -22,7 +24,7 @@ the nightly review. Pure: no Home Assistant, the clock is passed in.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any, Final, Protocol
 
@@ -108,6 +110,20 @@ def needed(ceilings: Mapping[datetime, Any], hour_caps: Mapping[datetime, float]
     if ceilings:
         return True
     return any(cap_kw is None or kw < cap_kw - 1e-9 for kw in (hour_caps or {}).values())
+
+
+def noadd_slots(slots: Sequence[PlanSlot]) -> tuple[PlanSlot, ...]:
+    """The slots for "don't add" (plan power_tariff_3_1_design §3.3): each priced slot's soft ceiling raised to what
+    the site needs there before the battery acts (`PlanSlot.net_kw`: the house and the cars' plans less the sun), so
+    the penalty falls only on the battery's own grid charge above `max(S_h, need)`. With the ceiling never below the
+    need, the plan has nothing to shave (`ACTION_SHAVE` is only tried above it) and never holds energy back for a
+    peak: energy only moves in time. Slots without a priced ceiling are kept as they are."""
+    return tuple(
+        replace(slot, soft_cap_kw=max(slot.soft_cap_kw, slot.net_kw))  # type: ignore[type-var]
+        if slot.priced_ceiling
+        else slot
+        for slot in slots
+    )
 
 
 def shave_rows(decisions: Sequence[SlotDecision], slots: Sequence[PlanSlot]) -> list[list[Any]]:

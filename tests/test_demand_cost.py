@@ -20,6 +20,8 @@ from custom_components.spotnav.planning.demand_cost import (
     HourCeiling,
     level_count,
     marginal_price,
+    month_start_floor,
+    noadd_ceiling,
     part_cost,
     predicted_day_peaks,
     raise_cost,
@@ -236,6 +238,45 @@ def test_on_the_last_day_of_the_month_only_its_own_peak_is_predicted() -> None:
     assert set(part.predicted) == {date(2026, 11, 30)}
     # The house forecast at 4.0 kW today enters the month's top three: T is the third highest, 2.8 kW.
     assert part.threshold_kw == pytest.approx(2.8)
+
+
+def test_the_month_start_floor_is_most_of_last_months_nth_house_peak_in_the_first_three_days() -> None:
+    """0.8 x last month's N-th highest house-only day peak, only on the 1st to the 3rd; nothing without N such days."""
+    october = [
+        HourMean(start=at(2026, 10, 5, 18), kw=0.0, house_kw=6.0),
+        HourMean(start=at(2026, 10, 5, 19), kw=0.0, house_kw=7.0),  # the 5th's peak
+        HourMean(start=at(2026, 10, 12, 18), kw=0.0, house_kw=5.0),
+        HourMean(start=at(2026, 10, 20, 18), kw=0.0, house_kw=4.0),
+        HourMean(start=at(2026, 10, 21, 18), kw=0.0, house_kw=9.0, incomplete=True),  # a gap: never
+        HourMean(start=at(2026, 11, 1, 18), kw=0.0, house_kw=12.0),  # this month's: not last month's
+    ]
+    assert month_start_floor(GBG_STD, october, at(2026, 11, 1, 0), TZ) == pytest.approx(0.8 * 4.0)
+    assert month_start_floor(SINGLE, october, at(2026, 11, 3, 22), TZ) == pytest.approx(0.8 * 7.0)
+    assert month_start_floor(SINGLE, october, at(2026, 11, 4, 0), TZ) is None
+    assert month_start_floor(GBG_STD, october[:2], at(2026, 11, 1, 0), TZ) is None
+    # Into T: never below the floor, where given.
+    plain = part_cost(SINGLE, [], {}, october, at(2026, 11, 1, 0), TZ)
+    floored = part_cost(SINGLE, [], {}, october, at(2026, 11, 1, 0), TZ, start_floor_kw=5.6)
+    assert floored.threshold_kw == pytest.approx(max(plain.threshold_kw or 0.0, 5.6))
+
+
+def test_the_noadd_ceiling_is_the_soft_ceiling_raised_to_the_house_alone() -> None:
+    """S'_h = max(S_h, house_h): the house above S_h lifts the hour's ceiling to it, its price and day kept; an hour
+    the house keeps under, or without a forecast, keeps S_h."""
+    day = date(2026, 11, 16)
+    ceilings = {
+        at(2026, 11, 16, 7): HourCeiling(kw=5.0, price=45.0, day=day),
+        at(2026, 11, 16, 8): HourCeiling(kw=5.0, price=45.0, day=day),
+        at(2026, 11, 16, 9): HourCeiling(kw=5.0, price=45.0, day=day),
+    }
+    house = {at(2026, 11, 16, 7): 6.5, at(2026, 11, 16, 8): 3.0}
+    found = noadd_ceiling(ceilings, house)
+    assert found[at(2026, 11, 16, 7)] == HourCeiling(kw=6.5, price=45.0, day=day)
+    assert found[at(2026, 11, 16, 7)].day == day
+    assert found[at(2026, 11, 16, 8)] == ceilings[at(2026, 11, 16, 8)]
+    assert found[at(2026, 11, 16, 9)] == ceilings[at(2026, 11, 16, 9)]
+    # No ceiling, no hour: the house alone never makes one.
+    assert noadd_ceiling({}, house) == {}
 
 
 # ------------------------------------------------------------------------------------------------ power level

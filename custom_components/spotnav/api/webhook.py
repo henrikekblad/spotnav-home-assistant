@@ -60,6 +60,8 @@ from .grid_tariff import (
     POWER_LEVEL_KEYS,
     READS_FEE_BANDS,
     READS_POWER_LEVEL,
+    READS_DEMAND_PLANS,
+    DEMAND_PLANS,
 )
 from .price_source import async_webhook_answer_price_duplicate, async_webhook_choose_price_source
 from .camera import WEBHOOK_ACTIONS as CAMERA_ACTIONS
@@ -251,6 +253,9 @@ APP_UNREAD_FEE_BAND_KEYS: Final = FEE_BAND_KEYS
 #: dashboard and in `update_grid_tariff`'s answer. Its write without `power_level` keeps the stored one.
 APP_READS_POWER_LEVEL: Final = READS_POWER_LEVEL
 APP_UNREAD_POWER_LEVEL_KEYS: Final = POWER_LEVEL_KEYS
+#: What the plans do with the demand charge (`grid_tariff.demand.plans`): left out for an app that does not read
+#: `APP_READS_DEMAND_PLANS` (its decoder refuses a demand block with an unknown key).
+APP_READS_DEMAND_PLANS: Final = READS_DEMAND_PLANS
 #: What SpotNav saved against charging at once on plug-in (`plug_in_saving` on the `sessions` answer's summaries and
 #: sessions, `api/sessions.py`): left out for an app that does not read `APP_READS_PLUG_IN_SAVING` (its decoder
 #: refuses a session with an unknown key).
@@ -394,6 +399,8 @@ def _grid_tariff_for_app(block: Any, opted_in: set[str]) -> Any:
         withheld.add("effective_target_kw")
     if APP_READS_POWER_LEVEL not in opted_in:
         withheld.update(APP_UNREAD_POWER_LEVEL_KEYS)
+    if APP_READS_DEMAND_PLANS not in opted_in:
+        withheld.add(DEMAND_PLANS)
     demand = block.get("demand")
     if not isinstance(demand, dict) or not withheld & set(demand):
         return block
