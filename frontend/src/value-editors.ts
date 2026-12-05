@@ -143,8 +143,18 @@ export interface EditorShell {
   submit: (attempt: () => Promise<string | null>) => void;
 }
 
-/** The frame every value editor shares: its parts, an error line, and Save (or `positive`) beside Cancel. */
-export function shell(doc: Document, language: Language, kind: string, handlers: EditorHandlers, positive?: string): EditorShell {
+/**
+ * The frame every value editor shares: its parts, an error line, and Save (or `positive`) beside Cancel. With
+ * `pendingLabel`, the disabled button says it while the attempt runs (a send that takes seconds).
+ */
+export function shell(
+  doc: Document,
+  language: Language,
+  kind: string,
+  handlers: EditorHandlers,
+  positive?: string,
+  pendingLabel?: string,
+): EditorShell {
   const form = element(doc, "form") as HTMLFormElement;
   form.noValidate = true;
   form.dataset["valueEditor"] = kind;
@@ -172,6 +182,10 @@ export function shell(doc: Document, language: Language, kind: string, handlers:
     const attempt = attemptNow;
     pending = true;
     save.disabled = true;
+    const idleLabel = save.textContent;
+    if (pendingLabel !== undefined) {
+      save.textContent = pendingLabel;
+    }
     setError(null);
     void attempt()
       .then((message) => {
@@ -184,6 +198,7 @@ export function shell(doc: Document, language: Language, kind: string, handlers:
       .finally(() => {
         pending = false;
         save.disabled = false;
+        save.textContent = idleLabel;
       });
   });
   const body = element(doc, "div");

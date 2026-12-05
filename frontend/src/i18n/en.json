@@ -833,6 +833,7 @@
   "sendDebug.emailKept": "Kept in Home Assistant for next time, the same address as under Beta tester.",
   "sendDebug.consent": "I agree that this information is sent to SpotNav's developer",
   "sendDebug.send": "Send",
+  "sendDebug.sending": "Sending…",
   "sendDebug.sent": "Sent. Your reference: {ref}. Mention it when you write in the forum or in the group.",
   "sendDebug.copy": "Copy",
   "sendDebug.copied": "Copied",

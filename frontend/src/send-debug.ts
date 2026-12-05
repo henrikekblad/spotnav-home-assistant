@@ -143,6 +143,7 @@ export function sendDebugEditor(
     "sendDebug",
     { onDone: () => showSent(), onCancel: handlers.onCancel },
     say("sendDebug.send"),
+    say("sendDebug.sending"),
   );
   const form = editor.form;
   form.dataset["sendDebug"] = "form";
@@ -196,6 +197,10 @@ export function sendDebugEditor(
   editor.body.append(intro, messageField, emailField, consentRow);
 
   editor.submit(async () => {
+    if (sentRef !== null) {
+      // Sent already: the same report is never sent twice from one dialog.
+      return null;
+    }
     const text = message.value.trim();
     if (text === "") {
       return say("sendDebug.error.message");
@@ -207,7 +212,19 @@ export function sendDebugEditor(
     if (!consent.checked) {
       return say("sendDebug.error.consent");
     }
-    const outcome = await send(text, address === "" ? null : address);
+    // While it is sent (the bundle is built first, which takes seconds) nothing in the form can be changed.
+    const fields = [message, email, consent];
+    for (const field of fields) {
+      field.disabled = true;
+    }
+    let outcome: SendOutcome;
+    try {
+      outcome = await send(text, address === "" ? null : address);
+    } finally {
+      for (const field of fields) {
+        field.disabled = false;
+      }
+    }
     if ("ref" in outcome) {
       sentRef = outcome.ref;
       return null;
