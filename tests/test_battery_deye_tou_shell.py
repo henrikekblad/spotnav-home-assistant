@@ -232,6 +232,46 @@ def test_another_writer_is_given_up_and_never_written_over() -> None:
     assert any(event["kind"] == "tou_external" for event in host.logged)
 
 
+def test_a_work_mode_changed_by_the_owner_hands_the_owners_table_back_intact() -> None:
+    """The owner switches the work mode in the Deye app while every word of the table is still SpotNav's: the table
+    is handed back at once (nothing of another writer's stands in it), never left with SpotNav's grid charge slot,
+    its two weekday bits and its current, to be adopted later as the owner's own table."""
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    assert host.tou_owner.holds() and inverter.table() != found
+    inverter.regs[LP1.work_mode] = 2  # the owner, in the Deye app
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    owner = host.tou_owner
+    assert owner.phase == "idle" and inverter.table() == found
+    assert inverter.table().mask == 0x0100 and inverter.table().grid_current == 40
+    # Taken again later with the real table and the new work mode as found.
+    _look(host, inverter, NOW + timedelta(minutes=6))
+    assert owner.holds() and owner.snapshot == found and owner.found_work_mode == 2
+    asyncio.run(host._async_tou_hand_back("stop"))
+    assert inverter.table() == found
+
+
+def test_a_table_that_reads_as_spotnavs_again_is_handed_back_never_forgotten() -> None:
+    """Given up to another writer, who then set their change back: the table reads as SpotNav's own again. Ending the
+    verdict (a person's "it was me", or two quiet days) hands the owner's table back rather than forgetting it, so
+    the next take never snapshots SpotNav's own leftover as the owner's table."""
+    host, inverter = _setup()
+    found = inverter.table()
+    _look(host, inverter, NOW)
+    ours = inverter.regs[LP1.socs + 1]
+    inverter.regs[LP1.socs + 1] = 99
+    _look(host, inverter, NOW + timedelta(minutes=3))
+    assert host.tou_owner.phase == "external"
+    inverter.regs[LP1.socs + 1] = ours  # set back by the other writer
+    assert host.tou_release_external(NOW + timedelta(minutes=4), "person") is True
+    _look(host, inverter, NOW + timedelta(minutes=5))
+    assert host.tou_owner.phase == "idle" and inverter.table() == found
+    host.site.battery_shadow.plan.plan = []
+    _look(host, inverter, NOW + timedelta(minutes=8))
+    assert inverter.table() == found
+
+
 def test_a_clock_off_hands_back() -> None:
     host, inverter = _setup()
     found = inverter.table()
@@ -377,6 +417,9 @@ def test_a_person_may_end_the_other_writers_verdict() -> None:
     inverter.regs[LP1.socs + 1] = 99
     _look(host, inverter, NOW + timedelta(minutes=3))
     assert host.tou_release_external(NOW + timedelta(minutes=4), "person") is True
+    assert host.tou_release_external(NOW, "person") is False  # one ending at a time
+    host.site.battery_shadow.plan.plan = []
+    _look(host, inverter, NOW + timedelta(minutes=5))  # ended at the table's next look
     assert host.tou_owner.phase == "idle" and host.tou_release_external(NOW, "person") is False
 
 

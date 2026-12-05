@@ -335,10 +335,17 @@ class TouOwner:
         return True
 
     def give_up(self, now: datetime, why: str) -> None:
-        """Another writer changed the table or the work mode: it is theirs; nothing is written to it again, not even
-        the hand-back. What SpotNav left lapses by the weekday mask (`windows.build`) within two days."""
+        """Another writer changed the table: it is theirs; nothing is written over their words again. What SpotNav
+        left lapses by the weekday mask (`windows.build`) within two days. A changed work mode alone is handed back
+        instead (the shell's `_async_tou_release`), since every word of the table is still SpotNav's."""
         self.phase, self.reason = "external", why
         self._event(now, "externally_controlled", reason=why)
+
+    def reclaim(self) -> None:
+        """A table given up to another writer that reads as SpotNav's own again (`ours`): held again, so the
+        hand-back writes the snapshot back rather than forgetting it."""
+        if self.phase == "external" and self.snapshot is not None:
+            self.phase = "owning"
 
     def release_external(self) -> None:
         """The person cleared the verdict (or the plant was set up again): idle, the old snapshot forgotten."""

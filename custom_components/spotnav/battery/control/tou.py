@@ -140,6 +140,8 @@ class TouRun:
         #: A table given up to another writer, as last read, and since when it reads so (`EXTERNAL_QUIET_S`).
         self._tou_external_table: Table | None = None
         self._tou_external_since: datetime | None = None
+        #: Why the verdict of another writer ended (`tou_release_external`), ended at the table's next look.
+        self._tou_release_due: str | None = None
 
     def _tou_enabled(self) -> bool:
         """Whether the time-of-use table runs in this release (`deye_tou.DEYE_TOU_ENABLED`). Held back, a stored owner
@@ -373,13 +375,18 @@ class TouRun:
         self._tou_read_at, self._tou_fail_since, self._tou_mode_at = now, None, now
         foreign = owner.foreign(reading)
         if foreign is not None:
-            owner.give_up(now, foreign)
-            self._tou_applied = []
-            self._tou_external_table, self._tou_external_since = reading.table, now
-            self._log([{"at": now.isoformat(), "kind": "tou_external", "reason": foreign}])
-            _LOGGER.warning("SpotNav battery control: someone else changed the Deye's time of use table (%s);"
-                            " SpotNav no longer writes it", foreign)
-            await self._async_save()
+            # Another writer's change. The hand-back reads the table again and writes the owner's table back only
+            # over SpotNav's own words (`TouOwner.ours`): a work mode changed while every word of the table is still
+            # SpotNav's hands it all back, and the next take reads the real table and the new work mode. A table
+            # someone else changed is theirs (`external`), nothing written over it.
+            await self._async_tou_release(now, owner, tou_map, foreign)
+            if owner.phase == "external":
+                self._log([{"at": now.isoformat(), "kind": "tou_external", "reason": owner.reason}])
+                _LOGGER.warning("SpotNav battery control: someone else changed the Deye's time of use table (%s);"
+                                " SpotNav no longer writes it", owner.reason)
+            elif foreign == "work_mode_changed":
+                _LOGGER.warning("SpotNav battery control: the Deye's work mode was changed outside SpotNav; its own"
+                                " time of use table was handed back and is read again before anything is written")
             return
         clock, clock_why = self._tou_clock(plant, tou_map, now)
         if clock is None or clock_why is not None:
@@ -539,6 +546,9 @@ class TouRun:
         `EXTERNAL_QUIET_S` (SpotNav's own last mask has run out, and no other writer changed anything since), it is
         the owner's table again and may be taken as such (`TouOwner.release_external`)."""
         self.tou_reason = f"external:{owner.reason}"
+        if self._tou_release_due is not None:
+            await self._async_tou_end_external(now, owner, tou_map, self._tou_release_due)
+            return
         at = self._tou_read_at
         if at is not None and (now - at).total_seconds() < HEADER_EVERY_S and self._tou_external_since is not None:
             return
@@ -552,19 +562,39 @@ class TouRun:
             return
         if (now - self._tou_external_since).total_seconds() >= EXTERNAL_QUIET_S:
             self.tou_release_external(now, "quiet")
+            await self._async_tou_end_external(now, owner, tou_map, "quiet")
 
     def tou_release_external(self, now: datetime, why: str) -> bool:
         """The table given up to another writer is the owner's again (it read unchanged for `EXTERNAL_QUIET_S`, or
-        an administrator said it was them): SpotNav may take it at a later look, with what reads then as the
-        snapshot. Whether one was released."""
+        an administrator said it was them): ended at the table's next look (`_async_tou_end_external`), after which
+        SpotNav may take it with what reads then as the snapshot. Whether one was released."""
         owner = self.tou_owner
-        if owner is None or owner.phase != "external":
+        if owner is None or owner.phase != "external" or self._tou_release_due is not None:
             return False
+        self._tou_release_due = why
+        return True
+
+    async def _async_tou_end_external(self, now: datetime, owner: TouOwner, tou_map: TouMap, why: str) -> None:
+        """The verdict ended (`tou_release_external`). A table that reads as SpotNav's own again, word by word
+        (`TouOwner.ours`), is handed back: the snapshot is never forgotten while SpotNav's words are what stands, so
+        a later take never adopts SpotNav's leftover as the owner's table. Otherwise the snapshot is forgotten. A
+        read or write that fails is tried again at the next look."""
+        try:
+            reading = await owner.async_read(tou_map)
+        except TouIOError:
+            return
+        if owner.ours(reading.table, handing_back=True):
+            owner.reclaim()
+            await self._async_tou_release(now, owner, tou_map, f"external_{why}")
+            if owner.phase == "restore_failed":
+                self._tou_release_due = None
+                return
         owner.release_external()
+        self._tou_release_due = None
         self._tou_external_table = self._tou_external_since = None
         self.tou_reason = None
         self._log([{"at": now.isoformat(), "kind": "tou_external_ended", "reason": why}])
-        return True
+        await self._async_save()
 
     async def _async_tou_mode_look(self, now: datetime, owner: TouOwner, tou_map: TouMap) -> None:
         """The plant's work mode read (with its table) at most each `HEADER_EVERY_S` while nothing is held: the plan
