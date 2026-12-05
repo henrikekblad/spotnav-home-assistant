@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
 from custom_components.spotnav.battery import optin
 from custom_components.spotnav.battery.commands import (
     AMPS_SHARE,
@@ -21,6 +23,7 @@ from custom_components.spotnav.battery.commands import (
     hardware_test_first,
     table,
 )
+from custom_components.spotnav.battery.control.by_hand import by_hand_rows
 from custom_components.spotnav.battery.executor import ExecState, Executor, preview
 from custom_components.spotnav.battery.facts import Management
 from custom_components.spotnav.battery.gate import (
@@ -257,6 +260,29 @@ def test_a_restart_mid_charge_waits_for_the_work_mode_however_long_it_stays_unre
     plant.states["work_mode"] = BACK_UP
     _now, results = run(again, plant, now, 10, None, stopping="restart")
     assert written(results) == [("work_mode", SELF_USE), ("charge_current", 25.0)] and _as_found(plant)
+
+
+def test_a_work_mode_unread_for_ten_minutes_is_told_once_with_the_value_to_set_by_hand(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The wait for the work mode goes on, but not silently: after about ten minutes one WARNING, and the card's
+    existing by-hand line names the work mode to set (Self Use, as found). It clears itself once the mode reads."""
+    executor, plant = _plant()
+    now, _results = run(executor, plant, T0, 6, ACTION_GRID_CHARGE, 3.0)
+    again = _restarted(executor)
+    again.restart(now)
+    plant.states["work_mode"] = "unavailable"
+    now, _results = run(again, plant, now, 30, None, stopping="restart")  # five minutes
+    assert again.command_by_hand(now) == ()
+    now, _results = run(again, plant, now, 60, None, stopping="restart")  # fifteen minutes in all
+    assert again.command_by_hand(now) == ("work_mode",)
+    rows = by_hand_rows(None, again, again.command_by_hand(now))  # type: ignore[arg-type]
+    assert rows == [f"{again.state.entities['work_mode']}={SELF_USE}"]
+    told = [record for record in caplog.records if "work mode" in record.getMessage() and record.levelname == "WARNING"]
+    assert len(told) == 1
+    plant.states["work_mode"] = BACK_UP
+    now, _results = run(again, plant, now, 10, None, stopping="restart")
+    assert again.command_by_hand(now) == () and _as_found(plant)
 
 
 def test_a_restart_mid_sale_waits_only_the_remote_controls_window() -> None:

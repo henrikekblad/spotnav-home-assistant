@@ -204,14 +204,20 @@ class Status:
         return safety.view(self)
 
     def _restore_by_hand(self) -> str | None:
-        """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and
+        """The checklist's line where a hand-back could not write some roles back (`restore_failed`), or has waited
+        long for its command role to read (`Executor.command_by_hand`): each entity and
         the value to set by hand, in the hand-back's order (`restore_by_hand:<entity_id>=<value>|...`). It clears by
         itself once they read so (the executor tries them again, `executor.BLOCKED_RESTORE_S`). The battery's first,
         then the export limit's: a limit not handed back holds every sale back (`_export_limit_held`)."""
         rows: list[str] = []
+        now = dt_util.now()
         for executor in (self.executor, self.export_executor):
             if executor is not None and executor.state.phase == "blocked" and executor.state.unrestored:
                 rows += by_hand_rows(self.hass, executor, executor.state.unrestored)
+            elif executor is not None and (waiting := executor.command_by_hand(now)):
+                # A hand-back that has waited long for its command role to read (a FoxESS work mode unavailable
+                # after a restart): the wait goes on, and the value to set by hand is said.
+                rows += by_hand_rows(self.hass, executor, waiting)
         return f"{NEED_RESTORE_BY_HAND}:{'|'.join(rows)}" if rows else None
 
     def _settings_device(self) -> str | None:

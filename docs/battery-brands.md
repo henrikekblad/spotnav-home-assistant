@@ -361,8 +361,9 @@ What SpotNav writes, read from the integration's source:
   step of the hardware test passed, and only in Balanced or Max profit.
 * **Hand back:** the work mode to *Self Use* first, and only once it reads back the limits to the values they had.
   After a restart in the middle of a charge or a sale SpotNav does the same as soon as the work mode reads, and never
-  writes it blind: after a charge it waits for as long as the mode stays unread (Back-up never ends by itself); after a
-  sale up to two minutes, by when the inverter has left Force Discharge by itself.
+  writes it blind: after a charge it waits for as long as the mode stays unread (Back-up never ends by itself), and after
+  ten minutes the card and the log say to set *Self Use* by hand; after a sale up to two minutes, by when the inverter
+  has left Force Discharge by itself.
 
 What to know before you turn it on:
 

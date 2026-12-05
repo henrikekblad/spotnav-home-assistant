@@ -4,6 +4,7 @@ that lapsed by itself, and the read before every write."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
@@ -15,6 +16,12 @@ from .const import LAPSES_A_DAY, RENEW_PRESS_TRIES, _FUSE_REASONS
 from .helpers import _event, _without
 from .state import ExecInputs, RoleRead
 from .values import _tolerance
+
+_LOGGER = logging.getLogger(__package__)
+
+#: How long a hand-back may wait for the command role to read before the person is told, once in the log and on the
+#: card's by-hand line (`command_by_hand`): the wait goes on (s).
+COMMAND_WAIT_TELL_S = 600.0
 
 
 class Claims:
@@ -277,21 +284,38 @@ class Claims:
             name is None or name in state.given_up or name not in state.target or state.reason in _FUSE_REASONS
             or self._fuse_blind or name not in state.written
         ):
-            self.command_wait_since = None
+            self.command_wait_since, self.command_wait_told = None, False
             return False
         read = inputs.reads.get(name)
         if reading(self.control.role(name), None if read is None else read.state) is not None:
-            self.command_wait_since = None
+            self.command_wait_since, self.command_wait_told = None, False
             return False
         since = self.command_wait_since or inputs.now
         self.command_wait_since = since
+        if not self.command_wait_told and (inputs.now - since).total_seconds() >= COMMAND_WAIT_TELL_S:
+            self.command_wait_told = True
+            _LOGGER.warning(
+                "SpotNav battery control: the %s of the home battery (%s) has not read for %d minutes; SpotNav waits"
+                " to hand it back and writes nothing blind meanwhile. Set it to %s by hand if it stays unreadable",
+                name.replace("_", " "), state.entities.get(name), int((inputs.now - since).total_seconds() // 60),
+                state.restore_values.get(name),
+            )
         window_s = self.control.expiry_by_action.get(state.leaving or state.action or "", self.control.expiry).window_s
         if not window_s or (inputs.now - since).total_seconds() < window_s:
             return True
         left = tuple(item for item in (name, *self.control.mode_limits) if item not in state.given_up)
         self.state = replace(state, given_up=(*state.given_up, *left))
-        self.command_wait_since = None
+        self.command_wait_since, self.command_wait_told = None, False
         return False
+
+    def command_by_hand(self, now: datetime) -> tuple[str, ...]:
+        """The command role a hand-back has waited on for `COMMAND_WAIT_TELL_S` or more (`_command_unread`): the
+        card's by-hand line names it with the value to set. Empty once it reads (or nothing waits)."""
+        since = self.command_wait_since
+        name = self.control.command_role
+        if since is None or name is None or (now - since).total_seconds() < COMMAND_WAIT_TELL_S:
+            return ()
+        return (name,)
 
     def _own_command_altered(self, name: str, now_read: str | None) -> bool:
         """Whether a foreign reading of the command role is SpotNav's own command with another value (its kind, the
