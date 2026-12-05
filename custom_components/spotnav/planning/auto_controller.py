@@ -2039,7 +2039,7 @@ class AutoPlannerController:
             return result, None
         site = site_controller_for_charger(self._hass, self._entry_id)
         ceiling = None if site is None else getattr(site, "demand_ceiling", None)
-        if ceiling is None or not getattr(ceiling, "acting", False):
+        if site is None or ceiling is None or not getattr(ceiling, "acting", False):
             return result, None
         inputs = ceiling.car_inputs(self._entry_id, request.now)
         if inputs is None:
@@ -2075,7 +2075,7 @@ class AutoPlannerController:
         `DEMAND_SHADOW_MAX_AGE`."""
         site = site_controller_for_charger(self._hass, self._entry_id)
         ceiling = None if site is None else getattr(site, "demand_ceiling", None)
-        if ceiling is None:
+        if site is None or ceiling is None:
             self._demand_shadow = self._demand_made = None
             return
         plan_key = (result.periods, result.delivered_kwh, request.departure, request.departure_date)

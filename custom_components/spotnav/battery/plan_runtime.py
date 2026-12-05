@@ -2371,7 +2371,7 @@ class BatteryPlanShadow:
         # Don't add in force where the site's acts and it planned; the site's mode as planned otherwise.
         self.noadd_in_force = acting and solved.noadd is not None
         unpriced = plans[mode]
-        result = solved.noadd if self.noadd_in_force else unpriced
+        result = solved.noadd if self.noadd_in_force and solved.noadd is not None else unpriced
         in_force_slots = solved.noadd_slots if self.noadd_in_force else slots
         decisions = result.plan.decisions
         self.mode = mode

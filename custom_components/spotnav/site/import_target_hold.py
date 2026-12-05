@@ -442,7 +442,7 @@ class ImportTargetHold:
         charger_controller = controller_for(self._site.hass, member.charger_entry_id)
         plan = None if charger_controller is None else getattr(charger_controller, "plan", None)
         departure = None if plan is None or not plan.departure else dt_util.parse_datetime(plan.departure)
-        if departure is None or departure.tzinfo is None:
+        if plan is None or departure is None or departure.tzinfo is None:
             return None
         left_s = sum(
             max(0.0, (min(end, departure) - max(start, now)).total_seconds()) for start, end in plan.windows

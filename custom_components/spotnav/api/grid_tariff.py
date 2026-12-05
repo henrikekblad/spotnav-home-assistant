@@ -371,8 +371,8 @@ def demand_plans(ceiling: Any, components: tuple[DemandComponent, ...]) -> dict[
     keep: list[float | None] = []
     for index in range(len(components)):
         part = parts[index] if parts else None
-        priced = part is not None and part.marginal > 0 and part.threshold_kw is not None
-        keep.append(_kw(part.threshold_kw) if priced else None)
+        threshold = None if part is None or part.marginal <= 0 else part.threshold_kw
+        keep.append(None if threshold is None else _kw(threshold))
     acts_from = ceiling.acts_from()
     return {
         "state": "acting" if ceiling.acting else "shadow",
