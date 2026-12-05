@@ -158,3 +158,19 @@ async def test_a_held_car_is_never_held_below_what_its_departure_needs_spread_ov
         await _charging(world)
         await world.run(5)
         assert world.car_a == 8.0
+
+
+async def test_the_soft_level_writes_no_import_target_state_to_the_change_log(hass: HomeAssistant, monkeypatch) -> None:
+    """No import target is set: the soft level coming and going by the hour is no "applied" and "off" of a target in
+    the site's change log."""
+    _soft(monkeypatch, 6.0)
+    _car_plan_counts(monkeypatch)
+    with freeze_time(_HOUR + timedelta(seconds=5)) as frozen:
+        world = await _world(hass, monkeypatch, frozen, "soft_log", target_kw=None)
+        await world.step()
+        await _charging(world)
+        await world.run(20)
+        controller = world.halo.controller
+        assert controller.import_target_snapshot()["soft"] is True
+        states = [entry["action"] for entry in controller._history.target_log if entry.get("charger") is None]
+        assert "applied" not in states and "not_applied" not in states

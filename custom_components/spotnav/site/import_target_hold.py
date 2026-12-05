@@ -177,7 +177,10 @@ class ImportTargetHold:
             # The hour cannot be measured because its feed fails (`_observe_demand`), not for want of a reading.
             reason = TARGET_NOT_APPLIED_TRACKER_STALLED
         self._site._target_not_applied = reason
-        self._site._note_target_state(TARGET_STATE_APPLIED if reason is None else reason)
+        if not soft:
+            # Don't add's soft level is no import target: it comes and goes by the hour on a site without one, and
+            # is never logged as the target applied or off.
+            self._site._note_target_state(TARGET_STATE_APPLIED if reason is None else reason)
         if budget is None:
             # Load balancing off holds for good; a reading missing, a gap or the house unknown is a passing loss.
             self._shed(now, None, [], lasting=reason == TARGET_NOT_APPLIED_LOAD_BALANCING_OFF)
