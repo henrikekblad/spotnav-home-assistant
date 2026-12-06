@@ -144,7 +144,9 @@ a vehicle integration, charge a fixed number of kWh instead.
   The status says *Charging until the car stops at its own limit (100 %)* while it runs. A car still
   drawing when the last planned period ends is let finish: the charge stays on until the car stops by
   itself, at most an hour past the period and never past the departure (*Charging until the car is full
-  (at most until 06:40)*). A target below the car's limit still ends with its last period.
+  (at most until 06:40)*). A target below the car's limit still ends with its last period. When the car
+  has stopped by itself at its limit, the charger is left on rather than stopped, so preconditioning and
+  cell balancing draw from the grid (see [A full car is left on](strategies.md)).
 - **After a missed departure.** A car still below its target (by the rule above: a reading more than 1
   percentage point short, an estimate more than 3) and plugged in when its departure passes is charged on
   at once, at most three hours, until the target's stop ends it as any plan's

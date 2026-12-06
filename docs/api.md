@@ -1539,6 +1539,14 @@ to; a fact line after `charging_to_vehicle_limit` under a solar or hybrid headli
 stays, and the execution state is `active`. A charge the car ended this way is notified as *Charging
 complete: the car is full*; one that reached the hour ends as the window's end would have.
 
+**Left on.** When such a charge ends with the car drawing nothing by itself (the top-off ended as full, the
+last window ended with the car not drawing, or the car ended the plan's charge inside a window with its level
+read full), the charger is not stopped: the plan ends and the charge stays on for what the car draws on its
+own (preconditioning, cell balancing), until the unplug, a person's Stop, the charger seen off or the next
+plan's window. Meanwhile the status headline is `left_on_full` (no params; a fact line under a solar or
+hybrid headline). A car still drawing at the top-off's deadline, a charger that cannot tell whether the car
+draws, and a plan below the car's limit end as before. It is not kept across a restart.
+
 **Charging after a missed departure.** When the departure passes with the plan's need not met, the car plugged in
 and Auto not paused, the plan charges on at once (`execution/catch_up.py`): one period from the departure to at most
 three hours after it, installed as any plan (`planning.departure_at` is then that end). Meanwhile the status headline
