@@ -327,6 +327,9 @@ class CapturedLive:
     #: While the car finishes a charge to its own limit past the plan's last window, that top-off's
     #: deadline (`ChargingController.top_off_until`).
     top_off_until: datetime | None = None
+    #: The charger is left on after a charge to the car's own limit that the car ended by itself
+    #: (`ChargingController.left_on`, `execution/left_on.py`).
+    left_on: bool = False
     #: The car's minimum charge level while its own charge runs (`min_soc_floor.py`), else `None`.
     min_soc_percent: float | None = None
     #: The car ended the plan's charge short of the target and the plan waits for its level
@@ -1359,6 +1362,7 @@ def _capture_dashboard(
             stop_unplug_unseen=bool(controller is not None and controller.stop_unplug_unseen),
             charging_to_vehicle_limit=bool(controller is not None and controller.charging_to_vehicle_limit),
             top_off_until=None if controller is None else controller.top_off_until,
+            left_on=bool(controller is not None and controller.left_on),
             min_soc_percent=_min_soc_percent(hass, entry_id),
             car_ended_wait=None if controller is None else controller.car_ended_wait,
             car_ended_done=None if controller is None else controller.car_ended_done,
@@ -2930,6 +2934,7 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
             _charge_ceiling(capture.soc) if capture.live.charging_to_vehicle_limit else None
         ),
         top_off_until=None if capture.live.top_off_until is None else _utc(capture.live.top_off_until),
+        left_on=capture.live.left_on,
         min_soc_percent=capture.live.min_soc_percent,
         guest_kwh=(
             settings.requested_kwh if settings is not None and capture.guest is not None and capture.guest["active"] else None

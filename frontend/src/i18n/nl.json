@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Laadt nu.",
   "status.toppingOff": "Laadt tot de auto vol is (uiterlijk tot {time}).",
   "status.toppingOffOpen": "Laadt tot de auto vol is.",
+  "status.leftOnFull": "De auto is vol. De laadpaal blijft aan, zodat voorverwarmen en balanceren stroom van het net gebruiken.",
   "status.chargingAfterDeparture": "Laadt na het vertrek: het doel is niet gehaald ({level} % van {target} %, uiterlijk tot {time}).",
   "status.chargingAfterDepartureNoTime": "Laadt na het vertrek: het doel is niet gehaald ({level} % van {target} %).",
   "status.chargingAfterDepartureKwh": "Laadt na het vertrek: het doel is niet gehaald ({kwh} van {requested} kWh, uiterlijk tot {time}).",

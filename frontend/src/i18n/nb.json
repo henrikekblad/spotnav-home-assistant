@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Lader nå.",
   "status.toppingOff": "Lader til bilen er full (senest til {time}).",
   "status.toppingOffOpen": "Lader til bilen er full.",
+  "status.leftOnFull": "Bilen er full. Laderen står på, så forvarming og balansering henter strøm fra strømnettet.",
   "status.chargingAfterDeparture": "Lader etter avreise: målet ble ikke nådd ({level} % av {target} %, senest til {time}).",
   "status.chargingAfterDepartureNoTime": "Lader etter avreise: målet ble ikke nådd ({level} % av {target} %).",
   "status.chargingAfterDepartureKwh": "Lader etter avreise: målet ble ikke nådd ({kwh} av {requested} kWh, senest til {time}).",

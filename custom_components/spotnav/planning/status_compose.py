@@ -49,7 +49,9 @@ Precedence (first match wins the headline; "add" rows append a fact line)
 4. Plan headline, the card's `statusSentence` chain:
      charging_without_prices (+plan_energy) > topping_off{until} (the plan's last window ended with the
      car still drawing on a charge to its own limit: it charges until the car is full, at most until
-     `until`) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
+     `until`) > left_on_full (the car ended a charge to its own limit by itself: the charger is left on for what
+     it draws on its own, preconditioning or cell balancing, until the unplug, a person's Stop or the next plan's
+     window) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
      the target, at `soc_percent` from delivered energy or an older reading, and takes nothing now: no window
      starts it again until its level is read) > car_ended_done{until} (the car stopped taking the plan's charge by
      itself after it drew, with no level read to show room: no window starts it again before `until`, the local
@@ -97,7 +99,7 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    battery size, so the stored `kwh` is planned instead; tone notice) says the fallback. battery_size_learned{kwh}
    (tone normal) follows whenever the need was worked out with the battery size learned from charging, since
    nobody states one (`kwh`, whole kWh). Under a solar or hybrid headline a
-   top-off is the fact line topping_off{until} after them. A catch-up after a missed departure that reached its end
+   top-off is the fact line topping_off{until} after them, and a charger left on after a full car left_on_full. A catch-up after a missed departure that reached its end
    short of the need is the fact line not_reached_after_departure{target, level, kwh, requested_kwh} (params as
    charging_after_departure's) until the car is unplugged, the need reads met or another departure passes.
    `settings_suggested{fields}` (tone normal) follows the notices while first-run defaults
@@ -242,6 +244,10 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # until the car stops by itself, at most until `until` (an hour past the window, never past the
     # departure).
     "topping_off": (TONE_NORMAL, ("until",)),
+    # The car ended a charge to its own limit by itself (it is full): the charger is left on rather than stopped, so
+    # the car draws from the grid for its own needs (preconditioning, cell balancing), until it is unplugged, a person
+    # stops it or the next plan's window takes it over (`execution/left_on.py`).
+    "left_on_full": (TONE_NORMAL, ()),
     # The departure passed short of the plan's need and the car charges on at once, whatever the price, at most until
     # `until` (`execution/catch_up.py`): a target's `target` and the car's `level` (percent), or for an energy need
     # the energy delivered toward it (`kwh`) and the need (`requested_kwh`), the others null.
@@ -707,6 +713,9 @@ class StatusFacts:
     #: While the car finishes a charge to its own limit past the plan's last window, the latest that
     #: top-off may run to, else `None`.
     top_off_until: datetime | None = None
+    #: The charger is left on after a charge to the car's own limit that the car ended by itself
+    #: (`execution/left_on.py`): until the unplug, a person's Stop or the next plan's window.
+    left_on: bool = False
     paused: bool = False
     pause_until: datetime | None = None
     pause_choice: str | None = None
@@ -1134,6 +1143,9 @@ def _plan_headline(facts: StatusFacts) -> list[dict[str, Any]]:
         return [_line("charging_without_prices"), *_plan_facts(proposal, energy=True, cost=False, distance=False)]
     if facts.top_off_until is not None:
         return [_line("topping_off", until=aware_iso(facts.top_off_until))]
+    if facts.left_on and not facts.paused:
+        # The car ended a charge to its own limit by itself: the charger stays on for what it draws on its own.
+        return [_line("left_on_full")]
     if facts.car_ended_waiting:
         # The charge control may still be on in the window open when the car ended the charge: the car takes
         # nothing, and no window starts it again until its level is read.
@@ -1417,6 +1429,8 @@ def _vehicle_limit_lines(facts: StatusFacts) -> list[dict[str, Any]]:
     if facts.top_off_until is not None and not facts.paused and (facts.solar is not None or facts.hybrid is not None):
         # The plan chain says it in its headline; a strategy headline keeps its place, so it is said here.
         lines.append(_line("topping_off", until=aware_iso(facts.top_off_until)))
+    if facts.left_on and not facts.paused and (facts.solar is not None or facts.hybrid is not None):
+        lines.append(_line("left_on_full"))
     if facts.catch_up is not None and facts.catch_up.ended_short:
         lines.append(_line("not_reached_after_departure", **_catch_up_params(facts.catch_up)))
     return lines

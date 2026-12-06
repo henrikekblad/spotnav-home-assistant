@@ -195,6 +195,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   stop_unplug_unseen: "status.stopUnplugUnseen",
   charging_now: "status.chargingNow",
   topping_off: "status.toppingOff",
+  left_on_full: "status.leftOnFull",
   charging_after_departure: "status.chargingAfterDeparture",
   not_reached_after_departure: "status.notReachedAfterDeparture",
   charging_without_prices: "issue.chargingWithoutPrices",

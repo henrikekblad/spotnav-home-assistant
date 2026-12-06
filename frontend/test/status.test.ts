@@ -227,6 +227,15 @@ describe("the status line renders the block and nothing else", () => {
     expect(issuesOf(topOff, "en")).toEqual([]);
   });
 
+  it("says why the charger is still on after the car ended a charge to its own limit", () => {
+    const leftOn = block(statusLine("left_on_full", {}));
+    expect(statusText(leftOn, format("en"), NOW)).toContain("The car is full. The charger is left on");
+    const sv = statusText(leftOn, format("sv"), NOW);
+    expect(sv).toContain("Bilen är full. Laddaren lämnas på");
+    expect(sv).not.toContain("avgång");
+    expect(issuesOf(leftOn, "en")).toEqual([]);
+  });
+
   it("says the car charges on after a missed departure, and where that charge ended short", () => {
     const target = block(
       statusLine("charging_after_departure", {

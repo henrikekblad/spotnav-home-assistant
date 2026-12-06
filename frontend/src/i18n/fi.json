@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Ladataan nyt.",
   "status.toppingOff": "Ladataan, kunnes auto on täynnä (enintään klo {time} asti).",
   "status.toppingOffOpen": "Ladataan, kunnes auto on täynnä.",
+  "status.leftOnFull": "Auto on täynnä. Laturi jätetään päälle, jotta esilämmitys ja kennojen tasaus käyttävät sähköverkkoa.",
   "status.chargingAfterDeparture": "Ladataan lähdön jälkeen: tavoitetta ei saavutettu ({level} % / {target} %, enintään klo {time} asti).",
   "status.chargingAfterDepartureNoTime": "Ladataan lähdön jälkeen: tavoitetta ei saavutettu ({level} % / {target} %).",
   "status.chargingAfterDepartureKwh": "Ladataan lähdön jälkeen: tavoitetta ei saavutettu ({kwh} / {requested} kWh, enintään klo {time} asti).",

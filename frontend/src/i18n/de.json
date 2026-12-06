@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Lädt gerade.",
   "status.toppingOff": "Lädt, bis das Auto voll ist (höchstens bis {time}).",
   "status.toppingOffOpen": "Lädt, bis das Auto voll ist.",
+  "status.leftOnFull": "Das Auto ist voll. Die Ladestation bleibt eingeschaltet, damit Vorklimatisierung und Zellausgleich Strom aus dem Netz beziehen.",
   "status.chargingAfterDeparture": "Lädt nach der Abfahrt: Das Ziel wurde nicht erreicht ({level} % von {target} %, höchstens bis {time}).",
   "status.chargingAfterDepartureNoTime": "Lädt nach der Abfahrt: Das Ziel wurde nicht erreicht ({level} % von {target} %).",
   "status.chargingAfterDepartureKwh": "Lädt nach der Abfahrt: Das Ziel wurde nicht erreicht ({kwh} von {requested} kWh, höchstens bis {time}).",

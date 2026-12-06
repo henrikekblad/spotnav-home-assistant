@@ -714,7 +714,8 @@ function needAlreadyMet(status: Dashboard["status"]): boolean {
       line.code === "hybrid_satisfied" ||
       line.code === "sun_past_target" ||
       line.code === "charging_to_vehicle_limit" ||
-      line.code === "topping_off",
+      line.code === "topping_off" ||
+      line.code === "left_on_full",
   );
 }
 
