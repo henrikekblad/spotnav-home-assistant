@@ -280,6 +280,9 @@ class Holds(ChargerHost):
             # start's owner is the session's only once its result is fed.
             and not self._start_in_flight
             and not self._hold_state.overridden
+            # A charge left on after the car ended a charge to its own limit: what it draws is the car's own
+            # (preconditioning, balancing), never a charge for the sun to take or stop (`left_on.py`).
+            and not self.left_on
         )
 
     def forget_answered_stop(self) -> None:

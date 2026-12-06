@@ -484,7 +484,16 @@ class CarEnded(ChargerHost):
                 # A level read from now on can show room in an open window (`_end_car_ended_wait_locked`).
                 self._async_arm_target_listener()
             if full:
-                if plan.target_soc_percent is not None:
+                if await self._leave_on_locked(
+                    core_events.LEAVE_ON_CAR_ENDED,
+                    completion="vehicle_full",
+                    target_soc_percent=plan.target_soc_percent,
+                    soc_percent=None if reading is None else reading.soc_percent,
+                ):
+                    # A charge to the car's own limit the car ended full: the plan ends, the charger is left on for
+                    # what the car draws on its own (`left_on.py`).
+                    pass
+                elif plan.target_soc_percent is not None:
                     self._target_stopping = True
                     try:
                         await self._target_stop_locked(reading, gated=True, car_ended=True)
