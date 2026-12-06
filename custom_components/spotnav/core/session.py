@@ -9,7 +9,10 @@ charger_state_machine_2026-10-04.md`, section 1); this record names each once:
 * `owner`: who owns the charge that runs (or would run): nobody, a plan window, the sun, a person (their
   Start under the boundary), the charger by itself, a top-off past the plan's last window, or a Charge-now
   start that came in through the controller with no boundary (a button with no Auto, a webhook start), or the
-  car's minimum charge level (`min_soc`: its known state of charge is below the floor set for it).
+  car's minimum charge level (`min_soc`: its known state of charge is below the floor set for it), or a charge to the
+  car's own limit that the car ended by itself, left on for the car's own use (`left_on`: preconditioning, cell
+  balancing) until the unplug, a person's Stop or the next plan's window. `left_on` is memory only: the stored record
+  keeps it as nobody's (`to_store`), so a restart reads the charge as one nobody here started.
 * `manual`: a person's Start or Stop pauses Auto for the plug-in session (`action`, and `scope`: the plug-in
   the car is in, or the next one for a Stop given with no car).
 * `span_pause`: a pause a person picked for a span (next period, until tomorrow, until resumed). One pause is
@@ -84,6 +87,9 @@ OWNER_TOP_OFF: Final = "top_off"
 OWNER_CHARGE_NOW: Final = "charge_now"
 #: The car's known state of charge is below its minimum charge level: SpotNav charges it at once, at full current.
 OWNER_MIN_SOC: Final = "min_soc"
+#: A charge to the car's own limit that the car ended by itself: the charger is left on, not stopped, so the car can
+#: draw for its own needs (preconditioning, cell balancing). Memory only (`ChargeSession.to_store`).
+OWNER_LEFT_ON: Final = "left_on"
 OWNERS: Final = (
     OWNER_NONE,
     OWNER_PLAN,
@@ -93,11 +99,14 @@ OWNERS: Final = (
     OWNER_TOP_OFF,
     OWNER_CHARGE_NOW,
     OWNER_MIN_SOC,
+    OWNER_LEFT_ON,
 )
 #: Owners whose charge SpotNav started (the hold leaves such a charge alone).
 SPOTNAV_OWNERS: Final = frozenset(
-    {OWNER_PLAN, OWNER_SOLAR, OWNER_PERSON, OWNER_TOP_OFF, OWNER_CHARGE_NOW, OWNER_MIN_SOC}
+    {OWNER_PLAN, OWNER_SOLAR, OWNER_PERSON, OWNER_TOP_OFF, OWNER_CHARGE_NOW, OWNER_MIN_SOC, OWNER_LEFT_ON}
 )
+#: Owners kept in memory only: the stored record names nobody's charge in their place (`to_store`).
+MEMORY_ONLY_OWNERS: Final = frozenset({OWNER_LEFT_ON})
 
 MANUAL_START: Final = "start"
 MANUAL_STOP: Final = "stop"
@@ -355,15 +364,27 @@ class ChargeSession:
             raise SessionError(str(err)) from err
 
     def stored(self) -> ChargeSession:
-        """This session as a restart reads it back: the transient fields at their defaults."""
-        return replace(self, **{name: _DEFAULTS[name] for name in TRANSIENT_FIELDS})
+        """This session as a restart reads it back: the transient fields at their defaults, and an owner kept in memory
+        only as nobody's (`to_store`)."""
+        return replace(self, **{name: _DEFAULTS[name] for name in TRANSIENT_FIELDS})._memory_dropped()
+
+    def _memory_dropped(self) -> ChargeSession:
+        """This session with an owner kept in memory only (`MEMORY_ONLY_OWNERS`) as nobody's, and a balancing pause of
+        such a charge as none."""
+        session = self
+        if session.owner in MEMORY_ONLY_OWNERS:
+            session = replace(session, owner=OWNER_NONE)
+        if session.paused_origin in MEMORY_ONLY_OWNERS:
+            session = replace(session, balancing_paused=False, paused_origin=None)
+        return session
 
     def to_store(self) -> dict[str, Any]:
         """The record a charger keeps across restarts: `to_dict` without the transient fields, with its own
-        version (`STORED_VERSION`)."""
+        version (`STORED_VERSION`). An owner kept in memory only (`MEMORY_ONLY_OWNERS`) is stored as nobody's, and a
+        balancing pause of such a charge as none: a restart forgets it, and an earlier build reads the record."""
         record = {
             key: value
-            for key, value in self.to_dict().items()
+            for key, value in self._memory_dropped().to_dict().items()
             if key not in TRANSIENT_FIELDS and not (key in STORED_WHEN_SET and value == _STORED_DEFAULTS[key])
         }
         record["version"] = STORED_VERSION

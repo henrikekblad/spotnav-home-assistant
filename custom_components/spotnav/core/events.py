@@ -467,6 +467,25 @@ class TopOffEnd(Event):
     valid: bool = True
 
 
+#: Where a charge to the car's own limit that the car ended by itself is left on (`LeaveOn.source`): the plan's last
+#: window ending with the car drawing nothing, a top-off the car ended, or the car ending the plan's charge inside a
+#: window with its level read full.
+LEAVE_ON_FINAL_WINDOW_END: Final = "final_window_end"
+LEAVE_ON_TOP_OFF_END: Final = "top_off_end"
+LEAVE_ON_CAR_ENDED: Final = "car_ended"
+
+
+@dataclass(frozen=True)
+class LeaveOn(Event):
+    """A plan that charges to the car's own limit ends with the car drawing nothing by itself
+    (`execution/left_on.py`): the charge is left on, not stopped, so the car can draw for its own needs
+    (preconditioning, cell balancing). Only the plan's own charge (or its top-off) is left on, and not under a pause;
+    else nothing changes and the shell ends the plan as before. `source` says where (`LEAVE_ON_*`)."""
+
+    kind: ClassVar[str] = "leave_on"
+    source: str = LEAVE_ON_FINAL_WINDOW_END
+
+
 @dataclass(frozen=True)
 class PlanInstalled(Event):
     """A new plan replaces the one in force: a top-off ends; with no window open now a balancing pause's wish
@@ -601,6 +620,7 @@ EVENT_TYPES: Final[dict[str, type[Event]]] = {
         PlanSuperseded,
         GuestMet,
         TopOffEnd,
+        LeaveOn,
         PlanInstalled,
         PlanDropped,
         Restart,
