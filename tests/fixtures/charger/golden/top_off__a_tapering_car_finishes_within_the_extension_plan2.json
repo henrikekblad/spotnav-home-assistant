@@ -332,6 +332,17 @@ false
 "_runner.coverage._kinds.guest_met.mirror_drift": 0,
 "_runner.coverage._kinds.guest_met.verdict_differs": 0,
 "_runner.coverage._kinds.guest_met.written_back": 0,
+"_runner.coverage._kinds.leave_on.compared": 0,
+"_runner.coverage._kinds.leave_on.disagreements": 0,
+"_runner.coverage._kinds.leave_on.drift": 0,
+"_runner.coverage._kinds.leave_on.errors": 0,
+"_runner.coverage._kinds.leave_on.events": 0,
+"_runner.coverage._kinds.leave_on.failures": 0,
+"_runner.coverage._kinds.leave_on.first_seen": null,
+"_runner.coverage._kinds.leave_on.last_seen": null,
+"_runner.coverage._kinds.leave_on.mirror_drift": 0,
+"_runner.coverage._kinds.leave_on.verdict_differs": 0,
+"_runner.coverage._kinds.leave_on.written_back": 0,
 "_runner.coverage._kinds.min_soc_end.compared": 0,
 "_runner.coverage._kinds.min_soc_end.disagreements": 0,
 "_runner.coverage._kinds.min_soc_end.drift": 0,
@@ -1051,94 +1062,38 @@ null
 },
 {
 "log": "INFO",
-"msg": "SpotNav charger entry_a: the top-off ends (full)"
+"msg": "SpotNav charger entry_a: the car stopped drawing by itself on a charge to its own limit (top_off_end); the charger is left on for the car's own use until it is unplugged, stopped or the next plan's window"
 },
 {
 "kept": "entry_a#0",
-"after": "before switch.turn_off",
+"after": "notify entry_a",
 "diff": {
-"_charge_clock_s": 1500.0,
-"_charge_clock_since": "2026-11-20T09:25:00+00:00",
+"_charge_clock_s": 1620.0,
+"_charge_clock_since": "2026-11-20T09:27:00+00:00",
+"_charge_progress._generation": 3,
+"_charge_progress._subject": "entry_a|switch.a|none|none",
 "_completion": "<gone>",
 "_completion.at": "2026-11-20T09:27:00+00:00",
 "_completion.reason": "vehicle_full",
 "_completion.target_soc_percent": 100.0,
-"_last_switch_command": [
-"off",
-"2026-11-20T09:27:00+00:00"
+"_owner_told": [
+null,
+false
 ],
 "_plan_watch._drawn": false,
+"_runner._open": {},
 "_runner._ticks": 15,
-"_runner.counts.events": 8,
+"_runner.counts.events": 9,
 "_runner.counts.quiet": 4,
 "_runner.coverage._kinds.charger_reported_on.events": 4,
 "_runner.coverage._kinds.charger_reported_on.last_seen": "2026-11-20T09:25:00+00:00",
 "_runner.coverage._kinds.final_window_end.events": 1,
 "_runner.coverage._kinds.final_window_end.first_seen": "2026-11-20T09:10:00+00:00",
 "_runner.coverage._kinds.final_window_end.last_seen": "2026-11-20T09:10:00+00:00",
-"_runner.session.pending": [
-{
-"__type": "PendingCommand",
-"clear_schedule": true,
-"code": null,
-"command": "stop",
-"earlier_plug_in": false,
-"owner_after": null,
-"owner_before": "top_off",
-"paused_origin": null,
-"reason": "top_off_end",
-"was_on": false
-}
-],
-"_stop_in_flight": true,
-"_stop_sent_at": "2026-11-20T09:27:00+00:00",
-"_top_off_idle_since": "2026-11-20T09:25:00+00:00",
-"adapter._started_at": null
-}
-},
-{
-"call": "switch.turn_off",
-"data": {
-"entity_id": "switch.a"
-}
-},
-{
-"kept": "entry_a#0",
-"after": "after switch.turn_off",
-"diff": {
-"_charge_clock_s": 1620.0,
-"_charge_clock_since": null,
-"_hold._on": false,
-"_runner._ticks": 17,
-"_runner.counts.events": 9,
-"_runner.coverage._kinds.charger_reported_off.events": 1,
-"_runner.coverage._kinds.charger_reported_off.first_seen": "2026-11-20T09:27:00+00:00",
-"_runner.coverage._kinds.charger_reported_off.last_seen": "2026-11-20T09:27:00+00:00",
-"_runner.session.owner": "none",
-"_seen_charging": false
-}
-},
-{
-"kept": "entry_a#0",
-"after": "notify entry_a",
-"diff": {
-"_charge_progress._current.reason": "charge_not_expected",
-"_charge_progress._current.state": "normal",
-"_charge_progress._generation": 3,
-"_charge_progress._subject": "entry_a|switch.a|none|none",
-"_command_unfed": "stop",
-"_own_stop": true,
-"_owner_told": [
-null,
-false
-],
-"_saved_handback": [
-true,
-[
-false,
-null
-]
-],
+"_runner.coverage._kinds.leave_on.events": 1,
+"_runner.coverage._kinds.leave_on.first_seen": "2026-11-20T09:27:00+00:00",
+"_runner.coverage._kinds.leave_on.last_seen": "2026-11-20T09:27:00+00:00",
+"_runner.session.owner": "left_on",
 "_saved_memory": [
 false,
 null,
@@ -1152,7 +1107,7 @@ null,
 null,
 null
 ],
-true,
+false,
 null,
 [
 false,
@@ -1165,16 +1120,10 @@ null,
 null
 ]
 ],
-"_session_saved.owner": "none",
-"_stop_in_flight": false,
-"_stop_settle_since": "2026-11-20T09:27:00+00:00",
+"_session_saved.owner": "left_on",
 "_timer_cancels": [],
 "_top_off_cancels": [],
-"_top_off_idle_since": null,
 "_top_off_until": null,
-"adapter._after_reads": [
-"<fn>"
-],
 "plan": null,
 "plan.__type": "<gone>",
 "plan.amps": "<gone>",
@@ -1202,20 +1151,10 @@ null
 "_charge_progress._generation": 4,
 "_charge_progress._shutdown": true,
 "_charge_progress._subject": null,
-"_command_unfed": null,
 "_phase_timer_cancel": null,
 "_plan_watch_cancel": null,
 "_progress_listener_cancel": null,
-"_runner._open": {},
-"_runner._ticks": 18,
-"_runner.counts.events": 10,
-"_runner.coverage._kinds.top_off_end.events": 1,
-"_runner.coverage._kinds.top_off_end.first_seen": "2026-11-20T09:27:00+00:00",
-"_runner.coverage._kinds.top_off_end.last_seen": "2026-11-20T09:27:00+00:00",
-"_runner.session.pending": [],
-"_shut_down": true,
-"_stop_check_what": "the top-off's stop",
-"adapter._after_reads": []
+"_shut_down": true
 }
 }
 ]
