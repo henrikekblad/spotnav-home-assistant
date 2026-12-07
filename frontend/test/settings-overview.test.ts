@@ -605,6 +605,33 @@ describe("Send debug info", () => {
     expect(section(element, "support")).not.toBeNull();
   });
 
+  it("says it is sending while the report is sent, with the fields locked, and sends it once", async () => {
+    const { hass, element } = await mounted();
+    await openSend(element);
+    fill(element, "It stopped", "", true);
+    await submit(element);
+    const button = form(element)?.querySelector<HTMLButtonElement>("button[type='submit']");
+    expect(button?.disabled).toBe(true);
+    expect(button?.textContent).toBe(translate("en", "sendDebug.sending"));
+    expect(field<HTMLTextAreaElement>(element, "message").disabled).toBe(true);
+    expect(field<HTMLInputElement>(element, "consent").disabled).toBe(true);
+    await submit(element);
+    expect(sends(hass)).toHaveLength(1);
+    hass.resolveNext({ api_version: 1, ok: false, error: "spotnav_report_server", ref: null, retry_after_s: null });
+    await settle();
+    // Refused: the form is back as it was, to send again or download.
+    expect(button?.disabled).toBe(false);
+    expect(button?.textContent).toBe(translate("en", "sendDebug.send"));
+    expect(field<HTMLTextAreaElement>(element, "message").disabled).toBe(false);
+    await submit(element);
+    hass.resolveNext({ api_version: 1, ok: true, error: null, ref: "SN-7KQ4", retry_after_s: null });
+    await settle();
+    expect(form(element)?.querySelector("[data-send-debug-ref]")?.textContent).toBe("SN-7KQ4");
+    form(element)?.requestSubmit();
+    await settle();
+    expect(sends(hass)).toHaveLength(2);
+  });
+
   it("leaves out an empty e-mail address", async () => {
     const { hass, element } = await mounted();
     await openSend(element);

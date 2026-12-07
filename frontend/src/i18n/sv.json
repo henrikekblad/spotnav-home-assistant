@@ -833,6 +833,7 @@
   "sendDebug.emailKept": "Sparas i Home Assistant till nästa gång, samma adress som under Betatestare.",
   "sendDebug.consent": "Jag godkänner att informationen skickas till SpotNavs utvecklare",
   "sendDebug.send": "Skicka",
+  "sendDebug.sending": "Skickar…",
   "sendDebug.sent": "Skickat. Din referens: {ref}. Ange den när du skriver i forumet eller i gruppen.",
   "sendDebug.copy": "Kopiera",
   "sendDebug.copied": "Kopierat",

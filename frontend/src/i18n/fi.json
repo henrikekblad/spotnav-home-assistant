@@ -833,6 +833,7 @@
   "sendDebug.emailKept": "Tallennetaan Home Assistantiin seuraavaa kertaa varten, sama osoite kuin kohdassa Beetatestaaja.",
   "sendDebug.consent": "Hyväksyn, että tiedot lähetetään SpotNavin kehittäjälle",
   "sendDebug.send": "Lähetä",
+  "sendDebug.sending": "Lähetetään…",
   "sendDebug.sent": "Lähetetty. Viitteesi: {ref}. Mainitse se, kun kirjoitat foorumille tai ryhmään.",
   "sendDebug.copy": "Kopioi",
   "sendDebug.copied": "Kopioitu",
