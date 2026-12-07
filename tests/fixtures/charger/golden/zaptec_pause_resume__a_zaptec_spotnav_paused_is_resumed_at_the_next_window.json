@@ -8,6 +8,7 @@
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
 "_car_ended_observer": null,
+"_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
 "_car_plug._awaits_plug_in": false,
 "_car_plug._changes.__type": "SourceChanges",
@@ -797,6 +798,7 @@ false
 "idle_unread_grid_w": null,
 "ocpp_target": null,
 "ocpp_target_source": "",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }
@@ -1180,6 +1182,7 @@ null
 "kept": "entry_zaptec#0",
 "after": "notify entry_zaptec",
 "diff": {
+"_car_idle_since": "2026-11-20T09:00:31+00:00",
 "_charge_progress._current.reason": "connector_charging",
 "_command_unfed": null,
 "_core_hold_verdict": [],
@@ -1206,6 +1209,7 @@ null
 "kept": "entry_zaptec#0",
 "after": "notify entry_zaptec",
 "diff": {
+"_car_idle_since": null,
 "_charge_progress._current.reason": "current_flowing",
 "_runner._ticks": 23,
 "_runner.counts.events": 12,
@@ -1538,6 +1542,7 @@ null
 "kept": "entry_zaptec#0",
 "after": "end",
 "diff": {
+"_car_idle_since": "2026-11-20T10:02:01+00:00",
 "_charge_progress._generation": 3,
 "_charge_progress._shutdown": true,
 "_charge_progress._subject": null,

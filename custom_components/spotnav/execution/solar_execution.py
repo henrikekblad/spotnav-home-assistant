@@ -695,7 +695,7 @@ def site_car_w(
     tracker, the Now tab and the house figures built on them). It is off by default, so a caller that steers
     chargers, like the import target's house figure, keeps a charger it cannot read unknown. A charger the site reads no
     current for is read by its own power sensor with `idle_unread_as_zero`, or with `own_power` alone (the import
-    target: a reading, never a guess that it is idle)."""
+    target: a reading, never a guess that it is idle, and none from before SpotNav's last stop of the charger)."""
     car_w = 0.0
     for charger_entry_id in site.config.get(CONF_CHARGER_ENTRY_IDS) or []:
         controller = controller_for(hass, charger_entry_id)
@@ -730,7 +730,9 @@ def charger_draw_w(
     )
     drawn = car_draw_w(observation)
     if drawn is None and (idle_unread_as_zero or own_power):
-        drawn = _own_power_draw_w(hass, site, controller)
+        # The import target steers chargers: a reading from before SpotNav's last stop of the charger (a zappi's CT
+        # until its cloud's next poll) is the charge that stop ended, not what it draws now. What only measures keeps it.
+        drawn = _own_power_draw_w(hass, site, controller, after_stop=own_power and not idle_unread_as_zero)
     if not idle_unread_as_zero:
         return drawn
     if drawn is None and _evidently_not_drawing(hass, site, charger_entry_id, controller):
@@ -744,17 +746,31 @@ def charger_draw_w(
     )
 
 
-def _own_power_draw_w(hass: HomeAssistant, site: SiteCapacityController, controller: Any) -> float | None:
+def _own_power_draw_w(
+    hass: HomeAssistant, site: SiteCapacityController, controller: Any, *, after_stop: bool = False
+) -> float | None:
     """What a charger's own power sensor reads it drawing now (W): its smart plug's, else its integration's (a zappi's
     CT power, `PlatformProfile.energy_power_keys`); `None` without one or without a fresh reading (a charger's own
     sensor stands for one poll of its cloud, `power_max_age_s`). Read only where the site reads no current for the
     charger, and only as a measurement (`idle_unread_as_zero`, `own_power`): the house figures and the import target's
-    house, never load balancing."""
+    house, never load balancing. `after_stop` (the import target): a reading reported no later than SpotNav's last
+    stop of the charger is none (unknown until the next one), so a charge that stop ended is not read as the car's
+    draw and the house as that much lower."""
     plug = getattr(controller, "power_entity_id", None)
     own = getattr(controller, "own_power_entity_id", None)
     entity_id = plug if isinstance(plug, str) and plug else own if isinstance(own, str) and own else None
     if entity_id is None:
         return None
+    if after_stop:
+        command = getattr(controller, "last_switch_command", None)
+        state = hass.states.get(entity_id)
+        if (
+            isinstance(command, tuple)
+            and command[0] == "off"
+            and state is not None
+            and state.last_reported <= command[1]
+        ):
+            return None
     max_age_s = float(site.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
     return fresh_power_w(hass, entity_id, dt_util.utcnow(), power_max_age_s(max_age_s, smart_plug=entity_id == plug))
 

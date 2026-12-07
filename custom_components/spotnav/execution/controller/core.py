@@ -375,6 +375,9 @@ class ChargingController(
         # drawn nothing (in memory: a restart looks afresh), and the top-off's own timers.
         self._top_off_until: datetime | None = None
         self._top_off_idle_since: datetime | None = None
+        # Since when the car has drawn nothing with the charge on, at every report and plan watch (`_observe_car_idle`):
+        # the last window's end leaves on only a car idle `top_off.IDLE_S` in a row. In memory only.
+        self._car_idle_since: datetime | None = None
         self._top_off_cancels: list[Callable[[], None]] = []
         # The one state-change subscription, alive while a plan with a target is (see
         # `_async_reschedule`).

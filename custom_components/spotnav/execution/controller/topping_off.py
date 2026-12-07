@@ -104,6 +104,7 @@ class TopOff(ChargerHost):
             spared=window_end_spared(self._runner.session),
             connected=self.adapter.vehicle_connected(),
             drawing=self._car_drawing(),
+            idle_long_enough=self._observe_car_idle(),
         )
         return decide.top_off_wanted(
             facts,
@@ -165,7 +166,8 @@ class TopOff(ChargerHost):
                     return
                 assert until is not None
                 self._top_off_until = until
-                self._top_off_idle_since = None
+                # A car already drawing nothing at the window's end counts from when it stopped (`_car_idle_since`).
+                self._top_off_idle_since = self._car_idle_since if self._car_drawing() is False else None
                 _LOGGER.info(
                     "SpotNav charger %s: the last window ended with the car still drawing; letting it finish "
                     "until it stops by itself, at most until %s",
@@ -313,8 +315,31 @@ class TopOff(ChargerHost):
         next plan's window."""
         return self._runner.session.owner == OWNER_LEFT_ON
 
-    def _leave_on_wanted(self) -> bool:
-        """Whether the plan's end, now, leaves the charger on (`left_on.leave_on`), by what the charger measures."""
+    def _observe_car_idle(self) -> bool:
+        """One look at whether the car draws nothing with the charge on (`_car_idle_since`, kept at every report and
+        every plan watch): the charge control on, the car known to draw nothing, load balancing not holding it back
+        and no start of ours on its way; anything else starts the clock again. Returns whether it has drawn nothing
+        for `top_off.IDLE_S` in a row now: at the last window's end, a car that idled that long is full, a shorter
+        pause is not (`left_on.py`, `_top_off_wanted`)."""
+        now = dt_util.utcnow()
+        idle = (
+            self._control_on
+            and self._car_drawing() is False
+            and not self._balancing.paused
+            and not self.start_pending
+        )
+        since = self._car_idle_since
+        if not idle:
+            self._car_idle_since = None
+            return False
+        if since is None or since > now:
+            # Newly idle, or a clock stepped back since: counted from now.
+            self._car_idle_since = since = now
+        return (now - since).total_seconds() >= top_off.IDLE_S
+
+    def _leave_on_wanted(self, *, idle_needed: bool = False) -> bool:
+        """Whether the plan's end, now, leaves the charger on (`left_on.leave_on`), by what the charger measures;
+        `idle_needed`: only once the car has drawn nothing for `top_off.IDLE_S` in a row (the last window's end)."""
         if self.plan is None:
             return False
         return left_on.leave_on(
@@ -325,6 +350,7 @@ class TopOff(ChargerHost):
                 connected=self.adapter.vehicle_connected(),
                 balancing_paused=self._balancing.paused,
                 hold_blocked=self._hold_blocked(),
+                idle_long_enough=not idle_needed or self._observe_car_idle(),
             )
         )
 
@@ -333,7 +359,7 @@ class TopOff(ChargerHost):
         the plan's own (`core_events.LeaveOn`): nothing is sent to the charger, the completion (if any) is told, and
         the plan, its top-off and its timers are cleared. With the operation lock held. Returns whether it did; when
         not, the caller ends the plan as before (its stop)."""
-        if not self._leave_on_wanted():
+        if not self._leave_on_wanted(idle_needed=source == core_events.LEAVE_ON_FINAL_WINDOW_END):
             return False
         self._runner.feed(core_events.LeaveOn(source=source))
         if not self.left_on:

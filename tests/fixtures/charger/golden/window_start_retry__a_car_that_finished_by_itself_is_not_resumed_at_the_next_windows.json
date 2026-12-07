@@ -8,6 +8,7 @@
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
 "_car_ended_observer": null,
+"_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
 "_car_plug._awaits_plug_in": false,
 "_car_plug._changes.__type": "SourceChanges",
@@ -845,6 +846,7 @@ false
 "idle_unread_grid_w": null,
 "ocpp_target": null,
 "ocpp_target_source": "",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }
@@ -1382,6 +1384,7 @@ null
 "kept": "entry_easee#0",
 "after": "notify entry_easee",
 "diff": {
+"_car_idle_since": "2026-11-20T09:10:31+00:00",
 "_car_refusal._since": "2026-11-20T09:11:31+00:00",
 "_charge_clock_s": 960.0,
 "_charge_clock_since": "2026-11-20T09:16:31+00:00",
@@ -1580,6 +1583,7 @@ null
 "kept": "entry_easee#0",
 "after": "before easee.action_command",
 "diff": {
+"_car_idle_since": null,
 "_car_refusal._since": null,
 "_command_unfed": null,
 "_last_switch_command": [

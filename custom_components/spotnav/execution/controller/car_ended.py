@@ -343,6 +343,8 @@ class CarEnded(ChargerHost):
     @callback
     def _look_at_plan_charge_timer(self, _now: datetime) -> None:
         self._car_plug_tick()
+        # A car at 0 A reports nothing new: whether it draws nothing is looked at here too (`_observe_car_idle`).
+        self._observe_car_idle()
         # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
         self._look_at_car_start()
         self._look_at_plan_charge()
