@@ -8,6 +8,7 @@
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
 "_car_ended_observer": null,
+"_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
 "_car_plug._awaits_plug_in": false,
 "_car_plug._changes.__type": "SourceChanges",
@@ -925,6 +926,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_car_idle_since": "2026-11-20T09:00:00+00:00",
 "_charge_clock_since": "2026-11-20T09:00:00+00:00",
 "_charge_progress._current.reason": "connector_status_unavailable",
 "_charge_progress._current.state": "unknown",
@@ -1037,6 +1039,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_car_idle_since": null,
 "_car_start.generation": 0,
 "_charge_clock_s": 600.0,
 "_charge_clock_since": "2026-11-20T09:10:00+00:00",
@@ -1069,6 +1072,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_car_idle_since": "2026-11-20T09:25:00+00:00",
 "_charge_clock_s": 1620.0,
 "_charge_clock_since": "2026-11-20T09:27:00+00:00",
 "_charge_progress._generation": 3,
