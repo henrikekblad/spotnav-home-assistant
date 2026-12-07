@@ -14,7 +14,8 @@ from homeassistant.util import dt as dt_util
 from ..car_plug_fallback import SOURCE_CAR_PLUG
 from ..target_stop import LAPSE_UNPLUGGED
 from ...core import events as core_events
-from .const import CAR_PLUG_REFRESH_TICKS, CONNECTION_PLUGGED_IN, CONNECTION_UNPLUGGED
+from ...core.ownership import REASON_LEFT_ON
+from .const import AUTOMATIC_STOP, CAR_PLUG_REFRESH_TICKS, CONNECTION_PLUGGED_IN, CONNECTION_UNPLUGGED
 
 if TYPE_CHECKING:
     from .host import ChargerHost
@@ -84,6 +85,22 @@ class Connection(ChargerHost):
             self._connection_changed(previous, connected, had_car_ended=had_car_ended)
         finally:
             self._runner.end(token, event)
+        if any(
+            command.kind == "stop" and getattr(command, "reason", None) == REASON_LEFT_ON
+            for command in token.early_commands
+        ):
+            # The car a charge was left on for left: the core asked for the charger's one stop.
+            self._async_spawn(self._async_left_on_stop(), "the stop of the charge left on, at the unplug")
+
+    async def _async_left_on_stop(self) -> None:
+        """The one stop of a charge left on for a car (`left_on.py`) whose car left, or may have during a gap in the
+        connection: the ordinary automatic stop, as the plan's end would have sent it, decided again under the locks
+        (`RECHECK_LEFT_ON`: nothing is sent once something else took the charger, or it is off). It keeps any plan,
+        holds nothing back and is no person's Stop: a plan's window starts the next car as after any plan's end."""
+        async with self._automatic(AUTOMATIC_STOP):
+            await self._recheck(
+                core_events.RECHECK_LEFT_ON, lambda: self._automatic_stop_locked("the stop of the charge left on")
+            )
 
     def _watch_car_plug(self) -> bool | None:
         """Arm the car's plug sensor in place of the charger's reading while a person's Stop holds and the charger,

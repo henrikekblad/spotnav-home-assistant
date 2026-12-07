@@ -168,8 +168,14 @@ class CoreFeed(ChargerHost):
             self._car_ended_holds_window()
         car_facts = self._core_take_car_facts()
         commanded = what in (core_events.RECHECK_HOLD, core_events.RECHECK_PERSON_HOLD)
+        if what == core_events.RECHECK_LEFT_ON:
+            # The stop of a charge left on whose car left: anything the stop may still have to do (a control not known
+            # off; one that cannot say, such as Easee's pause and resume once the car has gone).
+            control_on = self._stop_needed
+        else:
+            control_on = self._control_on if commanded else self._control_observation is True
         return {
-            "control_on": self._control_on if commanded else self._control_observation is True,
+            "control_on": control_on,
             "window_ahead_outside": ahead,
             "window_open": self.plan_window_active_now,
             "in_window": open_start is not None,

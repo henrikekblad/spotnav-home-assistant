@@ -149,11 +149,42 @@ def test_the_next_plans_window_takes_it_over() -> None:
     [
         ev.Unplug(previous=True),
         ev.PlugIn(previous=False),  # an unplug nobody saw
-        ev.ChargerReportedOff(connected=True),  # the charger seen off (its own button, its app)
     ],
 )
-def test_the_core_ends_it_at_the_unplug_or_the_charger_seen_off(event: ev.Event) -> None:
+def test_the_core_ends_it_at_the_unplug_and_stops_the_charger_once(event: ev.Event) -> None:
+    """Left on, the charger would charge the next car at any price: the hold sees only a charge it turns on."""
     session, commands = _run(LEFT_ON, event)
+    assert session.owner == OWNER_NONE and commands == [("stop", "left_on")]
+    # Its task decides it again under the lock: the plain stop of a plan's end, nobody's Stop.
+    recheck = ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True)
+    session, commands = _run(session, recheck)
+    assert commands == [("stop", "left_on")]
+    session, _ = _run(session, ev.CommandResult(command="stop", reason="left_on"))
+    assert session.owner == OWNER_NONE and session.pending == () and session.manual is None
+    assert not session.held and not session.held_off_by_person and not session.balancing_paused
+
+
+@pytest.mark.parametrize(
+    "session, recheck",
+    [
+        # Already off: nothing to stop.
+        (ChargeSession(plugged=False), ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=False)),
+        # A plan's window took the next car's charge meanwhile, or a person started it.
+        (ChargeSession(plugged=True, owner=OWNER_PLAN), ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True)),
+        (ChargeSession(plugged=True, owner="person"), ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True)),
+        # A start of ours on its way.
+        (ChargeSession(plugged=True), ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True, start_pending=True)),
+        # The sun's charge.
+        (ChargeSession(plugged=True, owner=OWNER_SOLAR), ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True)),
+    ],
+)
+def test_its_task_stops_nothing_something_else_took(session: ChargeSession, recheck: ev.Recheck) -> None:
+    assert _run(session, recheck)[1] == []
+
+
+def test_the_core_ends_it_when_the_charger_is_seen_off() -> None:
+    """Its own button, its app: nothing more to stop."""
+    session, commands = _run(LEFT_ON, ev.ChargerReportedOff(connected=True))
     assert session.owner == OWNER_NONE and commands == []
 
 
@@ -312,7 +343,7 @@ async def test_the_next_plans_window_owns_it_and_its_end_ends_it_as_usual(hass: 
     await controller.async_shutdown()
 
 
-async def test_the_unplug_ends_it(hass: HomeAssistant, freezer: Any) -> None:
+async def _unplugged(hass: HomeAssistant, freezer: Any) -> tuple[ChargingController, Charger, list[bool | None]]:
     controller, charger = await _left_on(hass, freezer)
     connected: list[bool | None] = [True]
     controller.adapter.vehicle_connected = lambda: connected[0]  # type: ignore[method-assign]
@@ -323,7 +354,37 @@ async def test_the_unplug_ends_it(hass: HomeAssistant, freezer: Any) -> None:
     connected[0] = False
     hass.states.async_set(SWITCH, "on", {"stamp": 2})
     await hass.async_block_till_done()
-    assert not controller.left_on and charger.stops == 0, "nothing sent: the car is gone"
+    return controller, charger, connected
+
+
+async def test_the_unplug_ends_it_and_stops_the_charger_once(hass: HomeAssistant, freezer: Any) -> None:
+    """Left on, the charger would charge the next car at any price; the plan's end would have stopped it."""
+    controller, charger, _ = await _unplugged(hass, freezer)
+    assert not controller.left_on and charger.stops == 1
+    assert hass.states.get(SWITCH).state == "off"
+    assert not controller.held_off_by_person and controller._runner.session.manual is None  # noqa: SLF001
+    assert controller._runner.session.pending == ()  # noqa: SLF001
+    await _later(hass, freezer, 600)
+    assert charger.stops == 1, "once"
+    await controller.async_shutdown()
+
+
+async def test_after_the_unplug_a_car_plugged_in_with_no_plan_does_not_charge(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Auto off, the need met or a guest with no plan: nothing decides a charge, so the car must not charge. A plan's
+    window then starts it as after any plan's end: the stop was no person's and holds nothing back."""
+    controller, charger, connected = await _unplugged(hass, freezer)
+    calls = len(charger.calls)
+    connected[0] = True
+    hass.states.async_set(SWITCH, "off", {"stamp": 3})
+    await hass.async_block_till_done()
+    await _later(hass, freezer, 3600)
+    assert charger.calls[calls:] == [] and hass.states.get(SWITCH).state == "off" and not controller.charging
+
+    await controller.async_install(_plan(dt_util.utcnow() + timedelta(hours=1)))
+    await hass.async_block_till_done()
+    assert charger.calls[calls:] == ["turn_on"], "the next plan's open window starts it"
     await controller.async_shutdown()
 
 

@@ -530,18 +530,22 @@ RECHECK_HOLD: Final = "hold"
 RECHECK_STRAY: Final = "stray"
 RECHECK_CLAIM: Final = "claim"
 RECHECK_PERSON_HOLD: Final = "person_hold"
-RECHECKS: Final = (RECHECK_HOLD, RECHECK_STRAY, RECHECK_CLAIM, RECHECK_PERSON_HOLD)
+#: The one stop of a charge left on (`LeaveOn`) whose car was unplugged, or may have been (a gap in the connection).
+RECHECK_LEFT_ON: Final = "left_on"
+RECHECKS: Final = (RECHECK_HOLD, RECHECK_STRAY, RECHECK_CLAIM, RECHECK_PERSON_HOLD, RECHECK_LEFT_ON)
 
 
 @dataclass(frozen=True)
 class Recheck(Event):
     """A background task a report or a timer spawned (the hold's stop, a stray charge's stop, the claim of a window
-    charge, the stop under a person's Stop) has the boundary's lock and decides again whether its command is still
-    due, on the session as it is now: a window may have opened, a plan been installed, a person acted meanwhile.
+    charge, the stop under a person's Stop, the stop of a charge left on whose car left) has the boundary's lock and
+    decides again whether its command is still due, on the session as it is now: a window may have opened, a plan
+    been installed, a person acted meanwhile.
 
     `what` is the command's reason. The facts are read again under the lock, as at a report: `control_on` is the
     one the task's own rule reads (the charge control on as commanded for the hold and the stop under a person's
-    Stop, the control reported on for a claim and a stray charge's stop)."""
+    Stop, the control reported on for a claim and a stray charge's stop, and for the stop of a charge left on whether
+    the stop has anything to do: the control not known off)."""
 
     kind: ClassVar[str] = "recheck"
     what: str = RECHECK_HOLD

@@ -43,8 +43,9 @@ _LOGGER = logging.getLogger(__name__)
 
 #: How many events are kept.
 EVENT_RING: Final = 200
-#: Events whose commands' results come back later, as events of their own (a report's or a timer's spawned stop).
-_RESULTS_LATER: Final = frozenset({"charger_reported_on", "charger_reported_off", "timer"})
+#: Events whose commands' results come back later, as events of their own (a report's or a timer's spawned stop, and
+#: the stop of a charge left on that a plug-in or an unplug spawns, `RECHECK_LEFT_ON`).
+_RESULTS_LATER: Final = frozenset({"charger_reported_on", "charger_reported_off", "timer", "plug_in", "unplug"})
 #: A charger's report of its control: recorded only when it decided something or something moved, so a charger
 #: that reports every few seconds does not push the plug-in and a person's actions out of the event ring.
 _REPORTS: Final = frozenset({"charger_reported_on", "charger_reported_off", "charger_reported_unreadable"})

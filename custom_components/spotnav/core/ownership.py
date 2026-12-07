@@ -59,7 +59,9 @@ The rules are today's, as the manual-pause specs and their three review rounds s
   charge or its top-off, never under a pause. Nothing stops it that spares a person's charge: a window's end, the
   re-arm, the hold (it is SpotNav's), the sun's stop or take-over. The next plan's window takes it over as the plan's,
   a person's Stop, the charger seen off or the unplug end it, load balancing pauses and resumes it as any, and a
-  restart forgets it (`session.MEMORY_ONLY_OWNERS`).
+  restart forgets it (`session.MEMORY_ONLY_OWNERS`). The unplug (also one seen only as a new plug-in) stops the charger
+  once (`REASON_LEFT_ON`, decided again by its task, `RECHECK_LEFT_ON`), as the plan's end would have: left on, the
+  next car would charge at any price, since nothing turns the charger on for the hold to see.
 """
 
 from __future__ import annotations
@@ -105,6 +107,7 @@ from .events import (
     Recheck,
     RECHECK_CLAIM,
     RECHECK_HOLD,
+    RECHECK_LEFT_ON,
     RECHECK_PERSON_HOLD,
     RECHECK_STRAY,
     Restart,
@@ -204,6 +207,9 @@ REASON_TOP_OFF_END: Final = "top_off_end"
 REASON_MIN_SOC: Final = "min_soc"
 #: A guest car's amount is delivered: its charge is stopped and the plan cleared (`GuestMet`).
 REASON_GUEST_MET: Final = "guest_met"
+#: A charge left on for a car (`LeaveOn`) whose car was unplugged, or may have been: the charger is stopped once, as the
+#: plan's end would have stopped it, so the next car's charge is decided afresh (`RECHECK_LEFT_ON`).
+REASON_LEFT_ON: Final = RECHECK_LEFT_ON
 
 #: Who owns a charge a start of this reason began, when no pending command says (a result that came back after
 #: a later command replaced the pending one).
@@ -570,6 +576,7 @@ def _stop(session: ChargeSession, reason: str, *, clear_schedule: bool = False, 
 def _plug_in(session: ChargeSession, event: PlugIn, now: datetime) -> Decision:
     previous = event.previous
     s = session.with_changes(plugged=True)
+    left_on = previous is False and s.owner == OWNER_LEFT_ON
     if previous is False:
         # A new plug-in session: what load balancing held, a safety stop and the hold belong to the one that ended.
         s = _plug_in_ended(
@@ -582,7 +589,7 @@ def _plug_in(session: ChargeSession, event: PlugIn, now: datetime) -> Decision:
                 guest_met=False,
             )
         )
-        if s.owner == OWNER_LEFT_ON:
+        if left_on:
             # A charge left on for the car that was unplugged meanwhile, unseen: it was for that car.
             s = s.with_changes(owner=OWNER_NONE)
     if previous is not None:
@@ -597,6 +604,8 @@ def _plug_in(session: ChargeSession, event: PlugIn, now: datetime) -> Decision:
         elif manual.scope == SCOPE_PLUG_IN and previous is False:
             # A plug-in after a known unplug: the session the pause was given in is over (an unplug unseen).
             s = s.with_changes(manual=None)
+    if left_on:
+        return _left_on_stop(s)
     return s, ()
 
 
@@ -617,12 +626,25 @@ def _unplug(session: ChargeSession, event: Unplug, now: datetime) -> Decision:
         # The plug-in session the pause was given in is over (also when the first connection known after a
         # restart says no car: it ended while nobody looked).
         s = s.with_changes(manual=None)
-    if s.owner in (OWNER_PERSON, OWNER_LEFT_ON):
+    if s.owner == OWNER_PERSON:
         # A person's Start holds until the car is unplugged, also when the unplug is the first connection known
         # after a restart: no charge ran then for a report of the charger off to end, so the next charge the
-        # charger begins by itself is its own, never the person's. A charge left on for the car ends with it too.
+        # charger begins by itself is its own, never the person's.
         s = s.with_changes(owner=OWNER_NONE)
+    elif s.owner == OWNER_LEFT_ON:
+        # A charge left on for the car ends with it, and the charger is stopped once.
+        return _left_on_stop(s.with_changes(owner=OWNER_NONE))
     return s, ()
+
+
+def _left_on_stop(session: ChargeSession) -> Decision:
+    """The car a charge was left on for (`LeaveOn`) left: the charger is stopped once, as the plan's end would have
+    stopped it, so the next car plugged in charges only as a plan, a person or the sun decide (left on, the charger
+    would charge it at any price: the hold sees only a charge the charger turns on). Its task decides it again under
+    the lock (`RECHECK_LEFT_ON`), through the gate of any automatic stop."""
+    if not automatic_allowed(session, GATE_STOP):
+        return session, ()
+    return _stop(session, REASON_LEFT_ON)
 
 
 def _connection_unknown(session: ChargeSession, event: ConnectionUnknown, now: datetime) -> Decision:
@@ -1244,6 +1266,20 @@ def _recheck(session: ChargeSession, event: Recheck, now: datetime) -> Decision:
                 ),
                 (Stop(REASON_PERSON_HOLD),),
             )
+        return s, ()
+    if what == RECHECK_LEFT_ON:
+        # The car a charge was left on for left: unplugged (the charge nobody's since), or the charger said nothing
+        # for a while and a car may have left and another come unseen (still left on). The charger is stopped once,
+        # with nothing taking it meanwhile: a plan's window that claimed or started it, a person's Start, the sun, a
+        # start of ours on its way, or the charge already off. Never a person's Stop: the plan-end stop of SpotNav's.
+        if (
+            automatic_allowed(s, GATE_STOP)
+            and s.owner in (OWNER_NONE, OWNER_LEFT_ON)
+            and event.control_on
+            and not event.start_pending
+            and not s.start_pending
+        ):
+            return _stop(s.with_changes(owner=OWNER_NONE), REASON_LEFT_ON)
         return s, ()
     # A task this core does not know sends nothing.
     return s, ()
