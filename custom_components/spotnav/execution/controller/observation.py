@@ -58,6 +58,7 @@ class Observation(ChargerHost):
         self._maybe_write_after_start(event)
         self._observe_connection()
         self._observe_finished()
+        self._observe_car_idle()
         self._top_off_tick()
         self._observe_own_stop()
         # The hold's memory before the report: the core decides the report at once.

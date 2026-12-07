@@ -71,6 +71,7 @@ def test_a_car_that_draws_nothing_on_a_charge_to_its_own_limit_is_left_on() -> N
         {"connected": False},  # the car is gone
         {"balancing_paused": True},  # load balancing holds it back
         {"hold_blocked": True},  # a pause or the sun owns the charger
+        {"idle_long_enough": False},  # a pause too short to call the car full, where the end asks for it
     ],
 )
 def test_anything_else_ends_as_before(changes: dict[str, Any]) -> None:
@@ -260,6 +261,64 @@ async def test_a_top_off_that_ends_full_is_left_on(hass: HomeAssistant, freezer:
     assert controller.plan is None and controller.top_off_until is None
     assert charger.stops == 0 and controller.left_on
     assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
+    await controller.async_shutdown()
+
+
+async def _idle_before_the_window_end(
+    hass: HomeAssistant, freezer: Any, idle_s: float, *, departure_at_end: bool = False
+) -> tuple[ChargingController, Charger]:
+    """A plan to the car's own limit charging at 10 A, the car then drawing nothing for the window's last `idle_s`."""
+    charger = Charger(hass)
+    controller = await _controller(hass)
+    end = dt_util.utcnow() + timedelta(minutes=10)
+    await controller.async_install(_plan(end, to_vehicle_limit=True, departure=end if departure_at_end else None))
+    await hass.async_block_till_done()
+    charger.amps(10.0)
+    await hass.async_block_till_done()
+    await _later(hass, freezer, 600 - idle_s)
+    charger.amps(0.0)
+    await hass.async_block_till_done()
+    await _later(hass, freezer, idle_s)
+    return controller, charger
+
+
+async def test_a_brief_pause_at_the_window_end_is_topped_off_not_left_on(hass: HomeAssistant, freezer: Any) -> None:
+    """Half a minute at 0 A when the last window ends is no full car: the top-off watches it, its deadline bounding it,
+    and leaves it on once it has drawn nothing for the idle time, counted from before the window's end."""
+    controller, charger = await _idle_before_the_window_end(hass, freezer, 30)
+    assert controller.top_off_until is not None and controller.plan is not None
+    assert not controller.left_on and charger.stops == 0
+    await _later(hass, freezer, 90)
+    assert controller.plan is None and controller.top_off_until is None
+    assert controller.left_on and charger.stops == 0
+    assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
+    await controller.async_shutdown()
+
+
+async def test_a_brief_pause_that_draws_again_is_topped_off_as_any(hass: HomeAssistant, freezer: Any) -> None:
+    controller, charger = await _idle_before_the_window_end(hass, freezer, 30)
+    assert controller.top_off_until is not None
+    charger.amps(8.0)
+    await _later(hass, freezer, 600)
+    assert controller.top_off_until is not None and not controller.left_on and charger.stops == 0
+    await _later(hass, freezer, 3600)
+    assert controller.plan is None and charger.stops == 1 and not controller.left_on, "the deadline stops it"
+    await controller.async_shutdown()
+
+
+async def test_a_car_idle_through_the_windows_last_minutes_is_left_on(hass: HomeAssistant, freezer: Any) -> None:
+    controller, charger = await _idle_before_the_window_end(hass, freezer, 150)
+    assert controller.plan is None and controller.top_off_until is None
+    assert controller.left_on and charger.stops == 0
+    assert controller.completion_record is not None and controller.completion_record["reason"] == "plan_done"
+    await controller.async_shutdown()
+
+
+async def test_a_brief_pause_at_the_departure_is_stopped(hass: HomeAssistant, freezer: Any) -> None:
+    """The window ends at the departure: no room for a top-off, and too short a pause to call the car full."""
+    controller, charger = await _idle_before_the_window_end(hass, freezer, 30, departure_at_end=True)
+    assert controller.plan is None and controller.top_off_until is None
+    assert charger.stops == 1 and not controller.left_on
     await controller.async_shutdown()
 
 
