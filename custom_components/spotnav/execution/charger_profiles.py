@@ -731,6 +731,13 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # The power of every CT named Internal Load added up (pymyenergi's `ct_groups`): what the zappi charges, all
         # phases of a three-phase one. CT1 alone would be one phase of those.
         energy_power_keys=("power-ct_internal_load",),
+        # The plug status is pymyenergi's `PLUG_STATES`, the pilot's IEC 61851 state in words: A `EV Disconnected`, B1
+        # `EV Connected`, B2 `Waiting for EV`, C1 `EV ready to charge`, C2 `Charging`, F `Fault`. Its `status` sensor
+        # (Paused, Charging, Boosting, Completed) says nothing of the plug, so it is not read.
+        status_keys=("plug_status",),
+        charging_values=("charging",),
+        vehicle_idle_values=("ev connected", "waiting for ev"),
+        disconnected_values=("ev disconnected",),
         # Stop selects the zappi's Stopped charge mode, which it keeps until another mode is chosen.
         stop_kept_without_ha=True,
         note="No current control: switched on and off whole, at the current SpotNav learns it draws.",
