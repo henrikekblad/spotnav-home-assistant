@@ -182,7 +182,7 @@ def test_its_task_stops_nothing_something_else_took(session: ChargeSession, rech
     assert _run(session, recheck)[1] == []
 
 
-def test_a_gap_in_the_connection_ends_it_with_the_stop() -> None:
+def test_the_core_stops_a_charge_left_on_after_a_gap() -> None:
     """A gap the car may have left in: the task finds it still left on, and stops it once as nobody's."""
     session, commands = _run(LEFT_ON, ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True))
     assert commands == [("stop", "left_on")] and session.owner == OWNER_NONE
