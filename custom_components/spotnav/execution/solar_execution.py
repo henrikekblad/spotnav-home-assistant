@@ -686,19 +686,24 @@ def site_car_w(
     *,
     unread_as_zero: bool = False,
     idle_unread_as_zero: bool = False,
+    own_power: bool = False,
 ) -> float | None:
     """What every member charger draws now (W), as solar reads it: an idle one nothing. A charger whose draw cannot
     be read counts as nothing with `unread_as_zero`, else makes the sum unknown (`None`), unless it is plainly not
     drawing (`_evidently_not_drawing`), or was last read not drawing before its entities dropped off
     (`_held_idle_draw`): that counts as nothing with `idle_unread_as_zero`, which is for what only measures (the hour
     tracker, the Now tab and the house figures built on them). It is off by default, so a caller that steers
-    chargers, like the import target's house figure, keeps a charger it cannot read unknown."""
+    chargers, like the import target's house figure, keeps a charger it cannot read unknown. A charger the site reads no
+    current for is read by its own power sensor with `idle_unread_as_zero`, or with `own_power` alone (the import
+    target: a reading, never a guess that it is idle)."""
     car_w = 0.0
     for charger_entry_id in site.config.get(CONF_CHARGER_ENTRY_IDS) or []:
         controller = controller_for(hass, charger_entry_id)
         if controller is None:
             continue
-        drawn = charger_draw_w(hass, site, charger_entry_id, controller, idle_unread_as_zero=idle_unread_as_zero)
+        drawn = charger_draw_w(
+            hass, site, charger_entry_id, controller, idle_unread_as_zero=idle_unread_as_zero, own_power=own_power
+        )
         if drawn is None and not unread_as_zero:
             return None
         car_w += drawn or 0.0
@@ -712,6 +717,7 @@ def charger_draw_w(
     controller: Any,
     *,
     idle_unread_as_zero: bool = False,
+    own_power: bool = False,
 ) -> float | None:
     """What one member charger draws now (W), as `site_car_w` reads it; `None` when it cannot be read."""
     observation = _build_observation(
@@ -723,10 +729,10 @@ def charger_draw_w(
         forced_one_phase=controller.switched_phases == 1,
     )
     drawn = car_draw_w(observation)
+    if drawn is None and (idle_unread_as_zero or own_power):
+        drawn = _own_power_draw_w(hass, site, controller)
     if not idle_unread_as_zero:
         return drawn
-    if drawn is None:
-        drawn = _own_power_draw_w(hass, site, controller)
     if drawn is None and _evidently_not_drawing(hass, site, charger_entry_id, controller):
         drawn = 0.0
     source_a = None if drawn is not None else _source_state_current_a(hass, site, charger_entry_id)
@@ -742,7 +748,8 @@ def _own_power_draw_w(hass: HomeAssistant, site: SiteCapacityController, control
     """What a charger's own power sensor reads it drawing now (W): its smart plug's, else its integration's (a zappi's
     CT power, `PlatformProfile.energy_power_keys`); `None` without one or without a fresh reading (a charger's own
     sensor stands for one poll of its cloud, `power_max_age_s`). Read only where the site reads no current for the
-    charger, and only for what measures (`idle_unread_as_zero`): the house figures, never load balancing."""
+    charger, and only as a measurement (`idle_unread_as_zero`, `own_power`): the house figures and the import target's
+    house, never load balancing."""
     plug = getattr(controller, "power_entity_id", None)
     own = getattr(controller, "own_power_entity_id", None)
     entity_id = plug if isinstance(plug, str) and plug else own if isinstance(own, str) and own else None
