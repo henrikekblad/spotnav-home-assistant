@@ -8,6 +8,9 @@ the hour tracker, the house figures and the import target's house; load balancin
 
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import Any
+
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service, MockConfigEntry
@@ -128,3 +131,22 @@ async def test_the_import_targets_house_is_known_with_a_charging_zappi(hass: Hom
     grid_w = site_net_grid_w(site)
     assert grid_w is not None
     assert houses == [grid_w - 10611.0, None]
+
+
+async def test_the_import_target_reads_no_power_from_before_spotnavs_stop(hass: HomeAssistant, freezer: Any) -> None:
+    """A zappi's CT power stays at the charge's until its cloud's next poll: after SpotNav stops it, that reading is
+    not the car's draw for the import target (the house would read that much lower and the hour give chargers too much
+    room), until a reading after the stop. What only measures keeps the 660 s rule."""
+    charger, site = await _world(hass, mode="Fast", power_w="10611")
+    assert site_car_w(hass, site, own_power=True) == 10611.0
+
+    freezer.tick(timedelta(seconds=5))
+    await charger.async_stop()
+    await hass.async_block_till_done()
+    assert charger.last_switch_command is not None and charger.last_switch_command[0] == "off"
+    assert site_car_w(hass, site, own_power=True) is None
+    assert site_car_w(hass, site, idle_unread_as_zero=True) == 10611.0
+
+    freezer.tick(timedelta(seconds=60))
+    hass.states.async_set(POWER, "0", POWER_W)
+    assert site_car_w(hass, site, own_power=True) == 0.0
