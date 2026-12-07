@@ -348,6 +348,8 @@ SHAPES: dict[str, Shape] = {
             _e("sensor", "ENTRY-ZAPPI1-energy_green", "energy_green", "2.1", ENERGY_KWH),
             _e("sensor", "ENTRY-ZAPPI1-ct_grid", "ct_grid", "15.2", ENERGY_KWH),
             _e("sensor", "ENTRY-ZAPPI1-charge_added", "charge_added", "6.3", ENERGY_KWH),
+            _e("sensor", "ENTRY-ZAPPI1-status", "status", "Paused"),
+            _e("sensor", "ENTRY-ZAPPI1-plug_status", "plug_status", "EV Connected"),
         ),
         {
             "charge_control": "select.myenergi_charge_mode",
@@ -357,7 +359,7 @@ SHAPES: dict[str, Shape] = {
             "energy_register": None,
             "session_energy_register": "sensor.myenergi_charge_added",
             "energy_power_entity": "sensor.myenergi_power_ct_internal_load",
-            "charging_state": None,
+            "charging_state": "sensor.myenergi_plug_status",
             "current_entities": [],
         },
     ),

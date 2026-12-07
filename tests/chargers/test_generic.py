@@ -136,6 +136,7 @@ async def test_a_select_reports_enabled_only_for_its_start_option(hass: HomeAssi
         ("zaptec", "sensor.zaptec_charger_operation_mode", "connected_charging", "connected_finished"),
         ("easee", "sensor.easee_status", "charging", "ready_to_charge"),
         ("lektrico", "sensor.lektrico_state", "charging", "available"),
+        ("myenergi", "sensor.myenergi_plug_status", "Charging", "EV Connected"),
     ],
 )
 async def test_each_integrations_status_values_say_charging(
@@ -162,6 +163,24 @@ async def test_a_vehicle_that_asks_for_no_current_is_suspended_ev_to_the_progres
     assert adapter.progress_status() == "Charging"
     hass.states.async_set("sensor.easee_status", "awaiting_start")
     assert adapter.progress_status() == "awaiting_start"
+
+
+async def test_the_zappis_plug_status_says_whether_a_car_is_plugged_in_and_charging(hass: HomeAssistant) -> None:
+    """Its plug status, not its charge mode, says whether it charges: Fast with a car that draws nothing is not
+    charging, and an unplugged zappi reads no vehicle."""
+    ids = register_shape(hass, SHAPES["myenergi"])
+    adapter = adapter_for(hass, detect_charger(hass, ids["device_id"]))
+    hass.states.async_set("select.myenergi_charge_mode", "Fast", {"options": ["Fast", "Eco", "Eco+", "Stopped"]})
+
+    hass.states.async_set("sensor.myenergi_plug_status", "Waiting for EV")
+    assert adapter.charging_state() is False
+    assert adapter.connection() == ("connected", "sensor.myenergi_plug_status")
+    assert adapter.progress_status() == "SuspendedEV"
+    hass.states.async_set("sensor.myenergi_plug_status", "EV Disconnected")
+    assert adapter.connection()[0] == "disconnected"
+    hass.states.async_set("sensor.myenergi_plug_status", "Charging")
+    assert adapter.charging_state() is True
+    assert adapter.connection()[0] == "charging"
 
 
 async def test_measured_current_is_the_highest_phase_in_amps_and_milliamps_are_converted(
