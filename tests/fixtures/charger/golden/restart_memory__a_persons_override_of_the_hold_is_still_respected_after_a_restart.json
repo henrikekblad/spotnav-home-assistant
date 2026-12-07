@@ -763,6 +763,7 @@ false
 "idle_unread_grid_w": null,
 "ocpp_target": null,
 "ocpp_target_source": "",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }
@@ -1877,6 +1878,7 @@ false
 "idle_unread_grid_w": null,
 "ocpp_target": null,
 "ocpp_target_source": "",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }

@@ -784,6 +784,7 @@ false
 "ocpp_target.charge_point_id": "charger",
 "ocpp_target.connector_id": 1,
 "ocpp_target_source": "stored",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }
@@ -1734,6 +1735,7 @@ false
 "ocpp_target.charge_point_id": "charger",
 "ocpp_target.connector_id": 1,
 "ocpp_target_source": "stored",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }

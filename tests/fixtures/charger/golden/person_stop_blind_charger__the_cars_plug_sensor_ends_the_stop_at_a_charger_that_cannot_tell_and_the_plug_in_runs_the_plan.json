@@ -853,6 +853,7 @@ null
 "idle_unread_grid_w": null,
 "ocpp_target": null,
 "ocpp_target_source": "",
+"own_power_entity_id": null,
 "plan.__type": "ChargingPlan",
 "plan.amps": 16,
 "plan.auto_identity": "<id2>",

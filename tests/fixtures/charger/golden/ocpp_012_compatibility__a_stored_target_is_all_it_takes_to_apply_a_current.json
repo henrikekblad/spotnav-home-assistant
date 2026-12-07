@@ -784,6 +784,7 @@ false
 "ocpp_target.charge_point_id": "picasso",
 "ocpp_target.connector_id": 1,
 "ocpp_target_source": "stored",
+"own_power_entity_id": null,
 "plan": null,
 "power_entity_id": null
 }
