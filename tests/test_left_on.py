@@ -182,6 +182,14 @@ def test_its_task_stops_nothing_something_else_took(session: ChargeSession, rech
     assert _run(session, recheck)[1] == []
 
 
+def test_a_gap_in_the_connection_ends_it_with_the_stop() -> None:
+    """A gap the car may have left in: the task finds it still left on, and stops it once as nobody's."""
+    session, commands = _run(LEFT_ON, ev.Recheck(what=ev.RECHECK_LEFT_ON, control_on=True))
+    assert commands == [("stop", "left_on")] and session.owner == OWNER_NONE
+    session, _ = _run(session, ev.CommandResult(command="stop", reason="left_on", executed=False))
+    assert session.owner == OWNER_NONE, "not left on for a car that may be another"
+
+
 def test_the_core_ends_it_when_the_charger_is_seen_off() -> None:
     """Its own button, its app: nothing more to stop."""
     session, commands = _run(LEFT_ON, ev.ChargerReportedOff(connected=True))
@@ -385,6 +393,28 @@ async def test_after_the_unplug_a_car_plugged_in_with_no_plan_does_not_charge(
     await controller.async_install(_plan(dt_util.utcnow() + timedelta(hours=1)))
     await hass.async_block_till_done()
     assert charger.calls[calls:] == ["turn_on"], "the next plan's open window starts it"
+    await controller.async_shutdown()
+
+
+async def test_a_gap_in_the_connection_ends_it_with_the_stop(hass: HomeAssistant, freezer: Any) -> None:
+    """The charger says nothing for a while (offline, a cloud outage) and then a car again: it may be another, or the
+    car may have left and come back. The charge is not left on for it: the charger is stopped once."""
+    controller, charger = await _left_on(hass, freezer)
+    connected: list[bool | None] = [True]
+    controller.adapter.vehicle_connected = lambda: connected[0]  # type: ignore[method-assign]
+    hass.states.async_set(SWITCH, "on", {"stamp": 1})
+    await hass.async_block_till_done()
+    connected[0] = None
+    hass.states.async_set(SWITCH, "on", {"stamp": 2})
+    await hass.async_block_till_done()
+    assert controller.left_on and charger.stops == 0, "a gap alone ends nothing"
+
+    connected[0] = True
+    hass.states.async_set(SWITCH, "on", {"stamp": 3})
+    await hass.async_block_till_done()
+    assert not controller.left_on and charger.stops == 1
+    await _later(hass, freezer, 600)
+    assert charger.stops == 1
     await controller.async_shutdown()
 
 

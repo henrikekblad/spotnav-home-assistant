@@ -58,6 +58,10 @@ class Connection(ChargerHost):
             self._connection_gap = False
             if connected and previous is True:
                 self._first_known_connected_at = dt_util.utcnow()
+                if self.left_on:
+                    # The car the charge was left on for may have left during the gap, and this one come unseen: the
+                    # charger is stopped once, as at the unplug (`_async_left_on_stop`).
+                    self._async_spawn(self._async_left_on_stop(), "the stop of the charge left on, after a gap")
         if previous == connected:
             return
         if source is None and by_car:
