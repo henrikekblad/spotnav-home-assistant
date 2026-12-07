@@ -639,7 +639,11 @@ from .emaldo_table import LEASE_S as EM_LEASE_S
 from .emaldo_table import OK as EM_OK
 from .emaldo_table import ON as EM_ON
 from .emaldo_table import RENEW_S as EM_RENEW_S
+from .emaldo_table import MODES as EM_MODES
+from .emaldo_table import PLANNERS as EM_PLANNERS
 from .emaldo_table import TAIL_COVERS as EM_TAIL_COVERS
+from .emaldo_table import TAIL_PLANNER as EM_TAIL_PLANNER
+from .emaldo_table import UPDATE_REASON as EM_VERSION_UPDATE
 from .emaldo_table import TAIL_ZERO as EM_TAIL_ZERO
 from .emaldo_table import mirrored
 from .plan_model import (
@@ -1170,6 +1174,10 @@ class BrandControl:
     #: once the person acknowledged it (`ExecInputs.takeover`, the site's `battery_control_ai_takeover_ack`):
     #: Sigenergy's AI mode. Its hand-back lands in the brand's plain mode, not back in the optimiser.
     takeover: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    #: The taken-over optimiser stays set while SpotNav acts and runs again by itself when SpotNav hands back (an
+    #: Emaldo box's own planner, whose quarters SpotNav's table overrides one by one): the person's acknowledgement
+    #: is asked as the planner's (`planner_takeover_ack`), and no reminder to set it again is ever owed.
+    takeover_keeps_mode: bool = False
     #: The plant's own strategy cannot be read (no mode rule shows an optimiser, peak shaving or a grid service), so
     #: it always reads free: nothing is written until the person acknowledged that SpotNav's commands override
     #: whatever strategy runs (the same acknowledgement as `takeover`, `ExecInputs.takeover`); the hand-back gives
@@ -1698,7 +1706,7 @@ def fixed_rate_kw(control: BrandControl, facts: Any) -> float | None:
 
 #: The `action_requires` reasons that are the person's own setting on the plant, told in the status (`needs`): only
 #: they can change it, and until they do the action never runs.
-TOLD_ACTION_REASONS: Final = frozenset({"inverter_power_zero"})
+TOLD_ACTION_REASONS: Final = frozenset({"inverter_power_zero", EM_VERSION_UPDATE})
 
 
 def forbidden_read(state: str | None, forbidden: frozenset[str]) -> bool:
@@ -3486,13 +3494,19 @@ _EM_GUARDS: Final = (
     Role("box_clock", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_clock"),
     Role("box_baseline", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_baseline"),
     Role("box_tail", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_tail"),
+    Role("box_mode", "sensor", _EMALDO_OPTIMIZER, restored=False, mirror="box_mode"),
 )
+
 #: Each guard's readings that let control start, those that stop a running action (every other one, and no reading
 #: at all: `forbidden_read`), and the reason. The version twice: too old, or newer than the recipe names.
 _EM_GUARD_RULES: Final = (
     ("box_role", frozenset({EM_DRIVER}), frozenset({"bridge", "offline"}), "emaldo_not_driver"),
-    ("box_version", frozenset({EM_OK, "untested"}), frozenset({"too_old"}), "emaldo_version_too_old"),
-    ("box_version", frozenset({EM_OK, "too_old"}), frozenset({"untested"}), "emaldo_version_untested"),
+    ("box_version", frozenset({EM_OK, "untested", "update"}), frozenset({"too_old"}), "emaldo_version_too_old"),
+    ("box_version", frozenset({EM_OK, "too_old", "update"}), frozenset({"untested"}), "emaldo_version_untested"),
+    # 0.7.x and 0.8.x: their planners under one `optimize`, no retained mode (`emaldo_table.version_reading`).
+    ("box_version", frozenset({EM_OK, "too_old", "untested"}), frozenset({"update"}), EM_VERSION_UPDATE),
+    # 0.9.0 on: its retained mode must have been received (no reading: nothing written, a running action handed back).
+    ("box_mode", frozenset({EM_OK}), frozenset(), "emaldo_mode_unread"),
     ("box_writes", frozenset({EM_ON}), frozenset({"off"}), "driver_writes_off"),
     ("box_clock", frozenset({EM_OK}), frozenset({"mismatch"}), "emaldo_clock_mismatch"),
 )
@@ -3514,8 +3528,10 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     # 2: a box whose `override_default` covers the house is taken from its empty table and handed back by a clear;
     # every command carries an `id` (2026-12-04, before any release). 3: no sale (its rate is the box's own,
     # unbounded by the export cap). 4: the version's upper bound and the lease tail's check (both 2026-12-04, before
-    # any release).
-    recipe_rev=4,
+    # any release). 5: firmware 0.9.0 (2026-12-05): its own planners taken over only on the person's
+    # acknowledgement, its retained mode required, 0.7.x and 0.8.x refused, idle/charge/discharge someone else's.
+    # 6: 0.7.x and 0.8.x told in the box's own words (2026-12-05, before any release).
+    recipe_rev=6,
     roles=(_EM_OVERRIDE, *_EM_GUARDS),
     states={
         ACTION_HOLD: _em(EM_HOLD),
@@ -3530,6 +3546,15 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     enter_order=("override",),
     restore_order=("override",),
     command_role="override",
+    # 0.9.0's own planners (`quick`, `optimal`; `adapters.EMALDO_LOCAL`'s mode rule reads `auto` free): only watched
+    # until the person acknowledged the takeover (`battery_control_ai_takeover_ack`). The mode is never written: while
+    # SpotNav acts its table wins over the planner quarter by quarter, and every quarter it leaves (its run's neutral
+    # tail, a hand-back, the lease's end) is the planner's again; a discharge for the house is the planner's too
+    # (101 is the planner's quarter in `optimize`, `emaldo_table`), so nothing is written for it.
+    takeover={"driver policy": EM_PLANNERS},
+    takeover_keeps_mode=True,
+    # A manual mode read while SpotNav acts on nothing is someone else's command: externally controlled at once.
+    foreign_states={"driver policy": EM_MODES - EM_PLANNERS - {"auto"}},
     # Before the first write: the guards, and a box that covers the house by itself as its normal: the person's daily
     # table of 96 x 101, or an empty table with its `override_default` at 101 (whose hand-back is then the clear). Any
     # other table is someone's schedule, never written over.
@@ -3551,7 +3576,7 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
         fallback_values=(("override", EM_CLEAR),),
         # The clear counts only once the box was seen running the neutral tail at 0 W and the battery is still (on a
         # box whose default covers the house, its tail is that cover).
-        fallback_confirm=(("box_tail", frozenset({EM_TAIL_ZERO, EM_TAIL_COVERS})),),
+        fallback_confirm=(("box_tail", frozenset({EM_TAIL_ZERO, EM_TAIL_COVERS, EM_TAIL_PLANNER})),),
         note="one-shot table, until = write + 1800 s; the action ends >= 180 s before it, then 0 W, then cleared",
     ),
     deadman_must_pass=True,
@@ -3568,9 +3593,11 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     # The test's usual ten minutes for its four steps; the lease's step adds its own span (`hardware_test`).
     # Every renewal is one `set_override` the box saves; changes of action are few.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
-    note="Never run on a box. Needs the driver role 0.5.5 to 0.6.x, mode auto, its writes on, and a box that covers the"
-    " house by itself as its normal: the person's daily table (96 x 101), or override_default 101 with an empty table. One-shot tables renewed every 5 min; HA down: at most 27 min of the"
-    " action, then 0 W, then the table clears.",
+    note="Never run on a box. Needs the driver role 0.5.5 to 0.6.x or 0.9.x (0.7.x and 0.8.x refused), its writes on,"
+    " and mode auto with a box that covers the house by itself as its normal (the person's daily table of 96 x 101, or"
+    " override_default 101 with an empty table), or on 0.9.x its own planner (quick, optimal) with an empty table,"
+    " taken over only on the person's acknowledgement. One-shot tables renewed every 5 min; HA down: at most 27 min of"
+    " the action, then 0 W (in auto) or the box's planner, then the table clears.",
 )
 
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint

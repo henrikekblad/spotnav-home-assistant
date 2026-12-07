@@ -78,6 +78,8 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "foreign_states"),
     # Which hardware-test step opens the sale: it gates the sale, the recipe's writes are its states.
     ("BrandControl", "sale_step"),
+    # How the takeover's acknowledgement is asked and whether a reminder is owed: it writes nothing.
+    ("BrandControl", "takeover_keeps_mode"),
     ("Expiry", "note"),
     ("Expiry", "evidence"),
     ("Expiry", "measured_on"),

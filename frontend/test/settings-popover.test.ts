@@ -133,6 +133,12 @@ describe("the battery's words", () => {
     expect(batteryNeed("en", "strategy_ack")).toBe(
       "Accept that SpotNav's commands override the strategy the battery runs in its own cloud.",
     );
+    expect(batteryNeed("en", "planner_takeover_ack")).toBe("Accept that SpotNav's plan goes before the battery's own planner.");
+    expect(batteryNeed("en", "emaldo_firmware_update:0.9.0")).toBe(
+      "Update the box's firmware, Local control for Emaldo, to 0.9.0 or newer: SpotNav does not control earlier releases from 0.7 on. It still reads the battery and shows what it would do.",
+    );
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).toContain("Local control for Emaldo, till 0.9.0 eller senare");
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).not.toContain("integration");
     expect(batteryNeed("en", "hardware_test_first")).toContain("until it has passed once on this battery");
     expect(batteryNeed("en", "hardware_test_again")).toContain("Run the hardware test again");
     expect(batteryNeed("sv", "hardware_test_again")).toContain("Kör hårdvarutestet igen");
@@ -1020,6 +1026,27 @@ describe("the popover from the house card", () => {
     battery.querySelector<HTMLButtonElement>("button[data-edit='battery_control_ai_takeover_ack']")!.click();
     const form = root.querySelector<HTMLFormElement>("form[data-battery-ack]")!;
     expect(form.textContent).toContain("SpotNav kan inte se vilken strategi batteriet kör i sitt eget moln");
+    expect(form.textContent).not.toContain("Sigenergy");
+    form.requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages.filter((message) => message["changes"] !== undefined).map((message) => message["changes"])).toEqual([
+      { battery_control_ai_takeover_ack: true },
+    ]);
+  });
+
+  it("explains that SpotNav's blocks go before a battery's own planner, which runs every other quarter, and writes the acknowledgement", async () => {
+    const { root, messages } = await mount({ battery: "needs_planner_ack.json" });
+    const popover = await open(root);
+    const battery = popover.querySelector<HTMLElement>("[data-section='battery']")!;
+    expect(battery.querySelector("[data-help='battery_control_enabled']")!.textContent).toBe(
+      "Styr inget än: batteriets egen planerare styr det tills du godkänner övertagandet.",
+    );
+    expect(battery.querySelector("[data-need='planner_takeover_ack']")!.textContent).toContain(
+      "Godkänn att SpotNavs plan går före batteriets egen planerare",
+    );
+    battery.querySelector<HTMLButtonElement>("button[data-edit='battery_control_ai_takeover_ack']")!.click();
+    const form = root.querySelector<HTMLFormElement>("form[data-battery-ack]")!;
+    expect(form.textContent).toContain("SpotNav ändrar aldrig batteriets läge");
     expect(form.textContent).not.toContain("Sigenergy");
     form.requestSubmit();
     await vi.advanceTimersByTimeAsync(0);

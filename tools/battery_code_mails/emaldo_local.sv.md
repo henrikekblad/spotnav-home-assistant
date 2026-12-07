@@ -8,16 +8,19 @@ Emaldo. Så här går det till.
 **Skriv till mig först.** Svara på det här mejlet innan du gör något av det som står nedan, och vänta på mitt svar.
 Styrningen har aldrig körts på en enhet, och jag vill gå igenom din uppsättning med dig före det första testet.
 
-**Före testet.** SpotNav styr enheten bara via programvarans drivrutinsroll (driver), version 0.5.5 till 0.6.x (en
-nyare version bevakas bara tills SpotNav tar upp den), över MQTT (Home Assistants MQTT-integration med enhetens
-discovery), och bara medan:
+**Före testet.** SpotNav styr enheten bara via programvarans drivrutinsroll (driver), version 0.5.5 till 0.6.x eller
+0.9.x (0.7.x och 0.8.x styrs inte: uppdatera till 0.9.0; en nyare version bevakas bara tills SpotNav tar upp den),
+över MQTT (Home Assistants MQTT-integration med enhetens discovery), och bara medan:
 
-- enhetens arbetsläge (Optimizer) visar auto, och drivrutinens skrivningar är på (inte skrivskyddad);
+- enhetens arbetsläge (Optimizer) visar auto, och drivrutinens skrivningar är på (inte skrivskyddad). Från 0.9.0 går
+  även enhetens egen planerare (Quick eller Optimal), när du har godkänt övertagandet i kortet: SpotNavs hållning och
+  nätladdning går då före planeraren under de kvartar de pågår, och planeraren styr alla andra kvartar. Kör ändå
+  hårdvarutestet i auto, så att varje steg syns för sig;
 - enhetens rollämne säger driver, och ingen bridge-roll publicerar på samma MQTT-prefix;
 - enhetens egen tabell är en daglig tabell som täcker huset varje kvart (96 platser med 101, som upprepas). Den
   tabellen är enhetens normalläge under SpotNav: den täcker huset och lagrar solen, och varje återlämning skriver
-  tillbaka den. SpotNavs dokumentation (hembatterier, Emaldo) visar det MQTT-meddelande som sätter den. På en
-  programvara som har inställningen override_default gör den inställningen på 101 med en tom tabell samma sak;
+  tillbaka den. SpotNavs dokumentation (hembatterier, Emaldo) visar det MQTT-meddelande som sätter den. Från 0.9.0
+  gör inställningen override_default på 101 med en tom tabell samma sak;
 - Max charge power är satt på enheten (SpotNav kan inte sätta den; en nätladdning går med laddeffekten, och den
   måste rymmas under taket för säkringen, annars görs den inte).
 
@@ -36,13 +39,17 @@ svarat ok och publicerat den tillbaka. Varje tabell från SpotNav gäller en gå
 slutar vid en kvartsgräns minst tre minuter före tidsgränsen, 30 minuter efter att den skickades, sedan står enheten
 still och tömmer tabellen. SpotNav skickar den igen var femte minut medan den körs.
 
-1. Hålla: en tabell med vilo-platsen; batteriet ska sluta täcka huset.
-2. En liten nätladdning: en tabell med en laddplats, med enhetens egen laddeffekt.
-3. Täcka huset: enhetens dagliga tabell (inget nytt skrivs).
-4. Tidsgränsen: SpotNav håller, skickar tabellen en gång till, slutar sedan skicka den och tar tid på hur länge det
-   dröjer innan enheten tömmer den själv (ungefär 30 minuter), och kontrollerar att enheten höll batteriet på 0 W
-   före tömningen.
-5. Lämna tillbaka: enhetens dagliga tabell.
+Steg 1, hålla: en tabell med vilo-platsen; batteriet ska sluta täcka huset.
+
+Steg 2, en liten nätladdning: en tabell med en laddplats, med enhetens egen laddeffekt.
+
+Steg 3, täcka huset: enhetens dagliga tabell (inget nytt skrivs).
+
+Steg 4, tidsgränsen: SpotNav håller, skickar tabellen en gång till, slutar sedan skicka den och tar tid på hur länge
+det dröjer innan enheten tömmer den själv (ungefär 30 minuter), och kontrollerar att enheten höll batteriet på 0 W före
+tömningen.
+
+Steg 5, lämna tillbaka: enhetens dagliga tabell.
 
 Testet avbryts direkt och lämnar tillbaka om enheten inte svarar, om batteriet inte gör som det blir tillsagt eller om
 en fas närmar sig huvudsäkringen. Resultatet skickas till mig av sig självt när testet är klart, så länge Betatestare
@@ -76,8 +83,9 @@ Sedan kan du slå på styrningen i avsnittet Hembatteri ("Batteristyrning").
 Vad styrningen gör på din enhet: en hållning och en nätladdning är tabeller som gäller en gång (vilo-platsen, en
 laddplats med enhetens laddeffekt) och skickas igen var femte minut; den säljer inte från enheten ännu; att täcka huset och varje återlämning är din dagliga tabell. Stannar Home Assistant tar åtgärden slut
 av sig själv inom 27 minuter, sedan står enheten still och tömmer tabellen. En nätladdning hålls alltid under taket
-för säkringen, räknad som om allt gick på en fas. Står någon annans tabell kvar, eller kör enheten sitt eget läge,
-startar SpotNav inte.
+för säkringen, räknad som om allt gick på en fas. Står någon annans tabell kvar, eller kör enheten charge, discharge
+eller idle, startar SpotNav inte; i enhetens egen planerare (Quick eller Optimal, från 0.9.0) startar den först när du
+har godkänt övertagandet i kortet, och planeraren tar över igen av sig själv varje gång SpotNav lämnar tillbaka.
 
 Efter en uppdatering av firmware eller integration kontrollerar SpotNav batteriet själv; ingen ny kod behövs. Går
 den kontrollen inte igenom ber kortet om hårdvarutestet igen.

@@ -20,7 +20,8 @@ any other one-shot table reads `other`. With nothing sent yet (after a restart) 
 Every publish carries an `id` (ignored by 0.5.5 to 0.6.0); a reply that echoes another `id` is not taken, and once the
 box has echoed one of SpotNav's, a reply without SpotNav's last `id` is not taken either. A publish whose service call
 raised is not waited for (`publish_failed`). A hand-back clear (a box whose `override_default` covers the house) is
-taken only while that default still reads 101. Retained messages on the table, reply and default topics are ignored
+taken only while that default still reads 101, or the box still plans for itself, or SpotNav took it from its planner
+and the person switched it to `auto` since (the empty table idles there; not retried). Retained messages on the table, reply and default topics are ignored
 (none of them is retained by the firmware: a retained one is someone else's, or stale).
 
 **Subscriptions.** Made once per box through Home Assistant's `mqtt.async_subscribe`. A reload of the MQTT
@@ -31,15 +32,24 @@ stays. `release` ends them all when SpotNav's last site unloads.
 **Guards.** `box_role`: `driver` only while `<base>/role` (retained) reads `driver`, `<base>/status` `online`, and no
 `bridge` was seen on the role topic since this mirror started (a bridge on the same prefix publishes a table of its
 own), unless the role has read `driver` and the status `online` for `BRIDGE_FORGET_S` since; `bridge`, `offline` or
-no reading otherwise. `box_version`: the device's `sw_version` at least `emaldo_table.MIN_VERSION` and of a release
-line the recipe names (`emaldo_table.TESTED_UP_TO`): `ok`; older or unreadable `too_old`; newer `untested`. `box_writes`: the Optimizer's attribute `writes_enabled` (`on`,
+no reading otherwise. `box_version`: the device's `sw_version` as `emaldo_table.version_reading` reads it: `ok` on a
+release line the recipe names (0.5.5 to 0.6.x, 0.9.x); older or unreadable `too_old`; 0.7.0 up to 0.9.0 `update`;
+newer `untested`. `box_mode`: on 0.9.0 or later, `ok` once the box's own `<base>/policy/mode` (retained) was received
+with one of the modes it names (`emaldo_table.MODES`); never received, or another word: no reading (nothing is
+written). Before 0.9.0 the Optimizer's state alone says the mode: `ok`. `box_writes`: the Optimizer's attribute `writes_enabled` (`on`,
 `off`). `box_baseline`: the box as found covers the house by itself (`emaldo_table.baseline`: its daily table of
-96 x 101, or an empty table with `<base>/policy/override_default` 101; `ok`, else `none`). `box_clock`: the box's quarter and byte in the Optimizer's `reason` against Home Assistant's clock and the
-published table (`ok`, `mismatch`); the byte may disagree for `CLOCK_BYTE_SLACK_S` after the table changed (the box
+96 x 101, or an empty table with `<base>/policy/override_default` 101; `ok`, else `none`), or, on 0.9.0 in its own
+planner (the Optimizer reads `quick` or `optimal`), an empty table: the planner is what a hand-back gives back to. `box_clock`: the box's quarter and byte in the Optimizer's `reason` against Home Assistant's clock and the
+published table (`ok`, `mismatch`; in its own planner the `reason` names no quarter, so the override it shows, or
+none, is compared with the table's slot at HA's quarter: `emaldo_table.clock_agrees`'s `planner`); the byte may disagree for `CLOCK_BYTE_SLACK_S` after the table changed (the box
 applies a new table on its next tick). `box_tail`: the tail of SpotNav's last one-shot table as the hardware test's
 dead-man step requires it (`Expiry.fallback_confirm`): `zero` once the Optimizer's `reason` showed one of its neutral
 quarters (`slot[i]=0x80`) with `setpoint_w` 0 while it stood, and the battery's power is within
-`emaldo_table.TAIL_IDLE_W` of 0 now; `covers` on a box whose `override_default` covers the house; `unseen` else.
+`emaldo_table.TAIL_IDLE_W` of 0 now; `covers` on a box whose `override_default` covers the house; `planner` on a box in its own planner (its quarters
+are the planner's setpoints, written every tick: nothing of SpotNav's stands after the clear); `unseen` else.
+
+**Replies on 0.9.0.** The box echoes a command's `id` (0.9.0's `CHANGES.md`), so from 0.9.0 on a reply counts only
+with SpotNav's last `id`, from the first publish (`echoes_id`); before it, today's rule.
 """
 
 from __future__ import annotations
@@ -79,6 +89,7 @@ CLOCK_BYTE_SLACK_S: Final = 15.0
 #: How long (s) the role must read `driver` and the status `online` before a bridge seen earlier is forgotten.
 BRIDGE_FORGET_S: Final = 600.0
 _SELECT_SUFFIX: Final = "/cmd/set_mode"
+#: The Optimizer sensor's state topic, also the retained mode of 0.9.0 (`box_mode`).
 _MODE_SUFFIX: Final = "/policy/mode"
 
 
@@ -117,6 +128,11 @@ class Box:
     #: The box's `override_default` (`emaldo_table.default_code`) and when it was read; `None`: never published.
     default: int | None = None
     default_at: float | None = None
+    #: The last mode on `<base>/policy/mode` (retained from 0.9.0); `None`: none received.
+    mode: str | None = None
+    #: SpotNav wrote the box while it was in its own planner, and has not handed it back since: its hand-back clear is
+    #: taken even after the person switched the box to `auto` meanwhile (where the empty table idles).
+    from_planner: bool = False
     sent_at: float | None = None
     sent_value: str | None = None
     sent_until: int | None = None
@@ -158,10 +174,7 @@ class Mirror:
             return None
         now = _clock()
         if key == "box_version":
-            version = self._sw_version(entity_id)
-            if not table.version_ok(version):
-                return "too_old"
-            return table.OK if table.version_tested(version) else "untested"
+            return table.version_reading(self._sw_version(entity_id))
         if key == "box_writes":
             state = self.hass.states.get(entity_id)
             if state is None:
@@ -169,6 +182,10 @@ class Mirror:
             return table.ON if state.attributes.get("writes_enabled") is True else "off"
         if box.base is None:
             return None
+        if key == "box_mode":
+            if not table.has_mode(self._sw_version(entity_id)):
+                return table.OK
+            return table.OK if box.mode in table.MODES else None
         if key == "box_role":
             if (
                 box.bridge_seen and box.role == table.DRIVER and box.driver_since is not None
@@ -185,23 +202,36 @@ class Mirror:
         if key == "box_baseline":
             if fresh is None:
                 return None
-            return table.OK if table.baseline(fresh, self._default(box, now), now) else "none"
+            planner = self._planner(entity_id)
+            return table.OK if table.baseline(fresh, self._default(box, now), now, planner=planner) else "none"
         if key == "box_clock":
             state = self.hass.states.get(entity_id)
             if state is None or fresh is None:
                 return None
             reason = state.attributes.get("reason")
             settling = box.table_changed_at is not None and now - box.table_changed_at <= CLOCK_BYTE_SLACK_S
-            agrees = table.clock_agrees(reason, fresh, now, dt_util.get_default_time_zone(), any_byte=settling)
+            agrees = table.clock_agrees(
+                reason, fresh, now, dt_util.get_default_time_zone(), any_byte=settling,
+                planner=self._planner(entity_id),
+            )
             return table.OK if agrees else "mismatch"
         if key == "override":
-            return self._override(box, fresh, now)
+            return self._override(box, entity_id, fresh, now)
         if key == "box_tail":
             return self._tail(box, entity_id, fresh, now)
         return None
 
+    def _planner(self, entity_id: str) -> bool:
+        """Whether the box plans for itself now: 0.9.0 or later, its Optimizer reading `quick` or `optimal`."""
+        state = self.hass.states.get(entity_id)
+        return (
+            state is not None and state.state in table.PLANNERS and table.has_mode(self._sw_version(entity_id))
+        )
+
     def _tail(self, box: Box, entity_id: str, fresh: dict[str, Any] | None, now: float) -> str:
         """`box_tail` (see the module); each read also looks for the tail of the table standing now."""
+        if self._planner(entity_id):
+            return table.TAIL_PLANNER
         if self._default(box, now) == table.COVER:
             return table.TAIL_COVERS
         state = self.hass.states.get(entity_id)
@@ -243,7 +273,7 @@ class Mirror:
             return None
         return box.default
 
-    def _override(self, box: Box, fresh: dict[str, Any] | None, now: float) -> str | None:
+    def _override(self, box: Box, entity_id: str, fresh: dict[str, Any] | None, now: float) -> str | None:
         if fresh is None:
             return None
         if box.sent_at is not None and not _answered(box) and now - box.sent_at < ANSWER_WAIT_S:
@@ -253,10 +283,12 @@ class Mirror:
         value = table.decode(fresh, now)
         if (
             box.sent_value == table.CLEAR and value == table.CLEAR and fresh.get("slots") == []
-            and self._default(box, now) != table.COVER
+            and self._default(box, now) != table.COVER and not self._planner(entity_id) and not box.from_planner
         ):
-            # SpotNav's hand-back clear on a box whose own default covers the house: taken only while that default
-            # still reads 101 (otherwise the empty table idles, which is not the box as found).
+            # SpotNav's hand-back clear on a box whose own default covers the house, or that plans for itself: taken
+            # only while that default still reads 101 or the planner still runs (otherwise the empty table idles,
+            # which is not the box as found), or when SpotNav took the box from its planner and the person has
+            # switched it to `auto` since (the empty table idles there: the person's choice, not retried).
             return None
         if value in table.RUN_BYTES or value == table.OTHER:
             own = _own(box, fresh)
@@ -292,6 +324,15 @@ class Mirror:
         if not isinstance(value, str):
             raise ValueError(f"no table for {value!r}")
         now = _clock()
+        if entity_id is not None and table.has_mode(self._sw_version(entity_id)):
+            # 0.9.0 echoes the `id`: a reply without SpotNav's own is never taken, from the first one on.
+            box.echoes_id = True
+        if value in table.RUN_BYTES:
+            if entity_id is not None and self._planner(entity_id):
+                box.from_planner = True
+            elif box.sent_value not in table.RUN_BYTES:
+                # A new take (not a renewal) of a box in `auto`: not from its planner.
+                box.from_planner = False
         box.sent_count += 1
         request_id = f"spotnav-{int(now)}-{box.sent_count}"
         body = table.payload(value, now, dt_util.get_default_time_zone(), request_id)
@@ -377,6 +418,7 @@ class Mirror:
         box.base, box.role, box.status, box.table, box.table_at = base, None, None, None, None
         box.resp_ok = box.resp_at = box.resp_id = None
         box.default = box.default_at = None
+        box.mode = None
         box.table_changed_at = box.other_since = box.driver_since = None
         if base is not None:
             self.hass.async_create_background_task(self._async_subscribe_base(box, base), "spotnav emaldo base")
@@ -395,6 +437,7 @@ class Mirror:
         for topic, on in (
             ("role", self.on_role), ("status", self.on_status), ("policy/override", self.on_table),
             ("resp/set_override", self.on_resp), ("policy/override_default", self.on_default),
+            ("policy/mode", self.on_mode),
         ):
             unsubs.append(await mqtt.async_subscribe(self.hass, f"{base}/{topic}", handler(on), 1))
         if box.base != base:
@@ -456,6 +499,10 @@ class Mirror:
         if box.default is None:
             box.default = table.default_code(_text(message.payload))
         box.default_at = _clock()
+
+    def on_mode(self, box: Box, message: Any) -> None:
+        # Retained on purpose from 0.9.0 (the box's mode as it stands), so a retained one is taken.
+        box.mode = _text(message.payload)
 
     # --- the MQTT entry's reloads ---------------------------------------------------------------------------------------
 

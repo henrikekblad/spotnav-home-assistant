@@ -2305,6 +2305,11 @@
      "settle_s": 0.0,
      "wait_s": null
     },
+    "box_mode": {
+     "kind": "register",
+     "settle_s": 0.0,
+     "wait_s": null
+    },
     "box_role": {
      "kind": "register",
      "settle_s": 0.0,
@@ -2337,6 +2342,10 @@
      "lease": null
     },
     "box_clock": {
+     "answer": false,
+     "lease": null
+    },
+    "box_mode": {
      "answer": false,
      "lease": null
     },

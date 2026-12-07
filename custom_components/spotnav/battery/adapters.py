@@ -413,7 +413,9 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   limits (`charge_limit`, `discharge_limit`, numbers in W, read from 0.5.5) are the box's own rate each way, read
   as the inverter's limits. The mode is the "Optimizer" sensor (`optimizer`, the policy engine's mode: `auto` leaves
   the hardware to the override table, `idle`, `charge`, `discharge` and `optimize`, its own price planner, are
-  setpoints the driver writes), free only in `auto`. It is published only once the engine has run, so without it the
+  setpoints the driver writes; from 0.9.0 the planner reads `quick` or `optimal`, read at `bfb192f9` 2026-12-05),
+  free only in `auto`; the planner's two are taken over only on the person's acknowledgement
+  (`commands.EMALDO_LOCAL_CONTROL`'s `takeover`). It is published only once the engine has run, so without it the
   mode is unknown. Control (driver 0.5.5 or later) is `commands.EMALDO_LOCAL_CONTROL`, by the override table
   (`emaldo_table.py`, `emaldo_mqtt.py`).
 
@@ -1745,7 +1747,8 @@ EMALDO_LOCAL: Final = Adapter(
     charge_limits=(_emaldo_local("charge_limit", "number"),),
     discharge_limits=(_emaldo_local("discharge_limit", "number"),),
     modes=(
-        # `auto` leaves the hardware alone; every other policy mode is a setpoint the driver writes.
+        # `auto` leaves the hardware alone; every other policy mode is a setpoint the driver writes (0.9.0's
+        # planners `quick` and `optimal` are taken over only on the person's acknowledgement, the recipe's `takeover`).
         ModeRule(_emaldo_local("optimizer"), frozenset({"auto"}), "driver policy"),
     ),
 )
