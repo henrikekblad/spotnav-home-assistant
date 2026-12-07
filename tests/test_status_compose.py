@@ -1491,6 +1491,24 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "a charger left on after the car ended a charge to its own limit says why it is still on",
+        base(left_on=True),
+        "normal",
+        [{"code": "left_on_full", "params": {}}],
+    ),
+    (
+        "preconditioning on a charger left on is still the car's own, not a charge of the plan's",
+        base(charging=True, left_on=True),
+        "normal",
+        [{"code": "left_on_full", "params": {}}],
+    ),
+    (
+        "a charger left on beside a strategy headline is a fact line",
+        base(left_on=True, hybrid=HybridFacts(reason="satisfied_need_met")),
+        "normal",
+        [{"code": "hybrid_satisfied", "params": {}}, {"code": "left_on_full", "params": {}}],
+    ),
+    (
         "a charge after a missed departure says the target, the level and its latest end",
         base(
             charging=True,

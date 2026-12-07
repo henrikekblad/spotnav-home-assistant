@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Charging now.",
   "status.toppingOff": "Charging until the car is full (at most until {time}).",
   "status.toppingOffOpen": "Charging until the car is full.",
+  "status.leftOnFull": "The car is full. The charger is left on, so preconditioning and balancing draw from the grid.",
   "status.chargingAfterDeparture": "Charging after the departure: the target was not reached ({level} % of {target} %, at most until {time}).",
   "status.chargingAfterDepartureNoTime": "Charging after the departure: the target was not reached ({level} % of {target} %).",
   "status.chargingAfterDepartureKwh": "Charging after the departure: the target was not reached ({kwh} of {requested} kWh, at most until {time}).",

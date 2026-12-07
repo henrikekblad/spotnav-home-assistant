@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Cargando ahora.",
   "status.toppingOff": "Cargando hasta que el coche esté lleno (como mucho hasta las {time}).",
   "status.toppingOffOpen": "Cargando hasta que el coche esté lleno.",
+  "status.leftOnFull": "El coche está lleno. El cargador sigue encendido para que la preclimatización y el equilibrado tomen energía de la red.",
   "status.chargingAfterDeparture": "Cargando después de la salida: no se alcanzó el objetivo ({level} % de {target} %, como mucho hasta las {time}).",
   "status.chargingAfterDepartureNoTime": "Cargando después de la salida: no se alcanzó el objetivo ({level} % de {target} %).",
   "status.chargingAfterDepartureKwh": "Cargando después de la salida: no se alcanzó el objetivo ({kwh} de {requested} kWh, como mucho hasta las {time}).",

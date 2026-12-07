@@ -1705,6 +1705,7 @@ export const STATUS_CODE_TABLE = {
   stop_unplug_unseen: ["normal", {}],
   charging_now: ["normal", { until: "instantOrNull" }],
   topping_off: ["normal", { until: "instant" }],
+  left_on_full: ["normal", {}],
   charging_after_departure: [
     "normal",
     { target: "numberOrNull", level: "numberOrNull", until: "instant", kwh: "numberOrNull", requested_kwh: "numberOrNull" },

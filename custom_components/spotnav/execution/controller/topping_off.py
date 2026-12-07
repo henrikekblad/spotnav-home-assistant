@@ -1,5 +1,6 @@
 """The top-off (`execution/top_off.py`): the car finishing a charge to its own limit past the plan's last window, until
-it stops drawing or the deadline."""
+it stops drawing or the deadline; and the charge left on once the car ended such a charge by itself
+(`execution/left_on.py`)."""
 
 from __future__ import annotations
 
@@ -11,11 +12,12 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval, async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
-from .. import top_off
+from .. import left_on, top_off
 from ...core import events as core_events
 from ...core.ownership import window_end_spared
+from ...core.session import OWNER_LEFT_ON
 from ..session_runner import CommandOutcome
-from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE
+from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE, TOP_OFF_FULL
 from .decide import topping_off as decide
 from .plan_record import ChargingPlan, _parse_datetime
 
@@ -63,6 +65,20 @@ class TopOff(ChargerHost):
             power_mode=facts.power_mode,
             power_w=facts.power_w,
             idle_power_w=facts.idle_power_w,
+        )
+
+    def _top_off_end_holds(self, reason: str, until: datetime) -> bool:
+        """Whether a top-off's end still holds now, for its `reason` (`decide.top_off_end_holds`)."""
+        return decide.top_off_end_holds(
+            reason,
+            now=dt_util.utcnow(),
+            until=until,
+            connected=self.adapter.vehicle_connected(),
+            control_observation=self._control_observation,
+            balancing_paused=self._balancing.paused,
+            idle_since=self._top_off_idle_since,
+            drawing=self._car_drawing(),
+            idle_s=top_off.IDLE_S,
         )
 
     def _top_off_wanted(self) -> datetime | None:
@@ -114,6 +130,9 @@ class TopOff(ChargerHost):
                 return
             if dt_util.utcnow() < window_end:
                 # Replaced meanwhile by a plan with a window still ahead: its own timers decide.
+                return
+            if self._top_off_wanted() is None and await self._leave_on_locked(core_events.LEAVE_ON_FINAL_WINDOW_END):
+                # The car stopped drawing meanwhile: it is full, and the charger is left on for it.
                 return
             token = self._runner.begin()
             until: datetime | None = None
@@ -249,6 +268,16 @@ class TopOff(ChargerHost):
             plan = self.plan
             if until is None or plan is None:
                 return
+            if (
+                reason == TOP_OFF_FULL
+                and self._top_off_end_holds(reason, until)
+                and await self._leave_on_locked(
+                    core_events.LEAVE_ON_TOP_OFF_END,
+                    completion="vehicle_full",
+                    target_soc_percent=plan.target_soc_percent,
+                )
+            ):
+                return
             token = self._runner.begin()
             note: dict[str, Any] = {"outcome": None, "valid": False, "token": token}
             try:
@@ -262,17 +291,7 @@ class TopOff(ChargerHost):
         self, reason: str, until: datetime, plan: ChargingPlan, note: dict[str, Any]
     ) -> None:
         """`_async_end_top_off` itself, with the boundary's lock and the operation lock held."""
-        valid = decide.top_off_end_holds(
-            reason,
-            now=dt_util.utcnow(),
-            until=until,
-            connected=self.adapter.vehicle_connected(),
-            control_observation=self._control_observation,
-            balancing_paused=self._balancing.paused,
-            idle_since=self._top_off_idle_since,
-            drawing=self._car_drawing(),
-            idle_s=top_off.IDLE_S,
-        )
+        valid = self._top_off_end_holds(reason, until)
         note["valid"] = valid
         verdict = self._runner.verdict(core_events.TopOffEnd(reason=reason, valid=valid), note["token"])
         if verdict is None or ("stop", "top_off_end") not in verdict:
@@ -284,3 +303,48 @@ class TopOff(ChargerHost):
         note["outcome"] = CommandOutcome(False)
         stopped = await self._automatic_stop_locked("the top-off's stop", clear_schedule=True)
         note["outcome"] = self._core_stop_outcome(stopped)
+
+    # ------------------------------------------------------------------ the charge left on (`left_on.py`)
+
+    @property
+    def left_on(self) -> bool:
+        """Whether the charger is left on after a charge to the car's own limit that the car ended by itself
+        (`left_on.py`): the core's owner is `left_on`, until the unplug, a person's Stop, the charger seen off or the
+        next plan's window."""
+        return self._runner.session.owner == OWNER_LEFT_ON
+
+    def _leave_on_wanted(self) -> bool:
+        """Whether the plan's end, now, leaves the charger on (`left_on.leave_on`), by what the charger measures."""
+        if self.plan is None:
+            return False
+        return left_on.leave_on(
+            left_on.LeaveOnFacts(
+                to_vehicle_limit=self.charges_to_vehicle_limit(),
+                control_on=self._control_on,
+                drawing=self._car_drawing(),
+                connected=self.adapter.vehicle_connected(),
+                balancing_paused=self._balancing.paused,
+                hold_blocked=self._hold_blocked(),
+            )
+        )
+
+    async def _leave_on_locked(self, source: str, *, completion: str | None = None, **facts: Any) -> bool:
+        """End the plan with its charge left on, when the rule wants it (`_leave_on_wanted`) and the core takes it as
+        the plan's own (`core_events.LeaveOn`): nothing is sent to the charger, the completion (if any) is told, and
+        the plan, its top-off and its timers are cleared. With the operation lock held. Returns whether it did; when
+        not, the caller ends the plan as before (its stop)."""
+        if not self._leave_on_wanted():
+            return False
+        self._runner.feed(core_events.LeaveOn(source=source))
+        if not self.left_on:
+            return False
+        _LOGGER.info(
+            "SpotNav charger %s: the car stopped drawing by itself on a charge to its own limit (%s); the charger is "
+            "left on for the car's own use until it is unplugged, stopped or the next plan's window",
+            self.entry_id,
+            source,
+        )
+        if completion is not None:
+            self._record_completion(completion, **facts)
+        await self._end_plan_locked()
+        return True

@@ -65,6 +65,7 @@
   "status.chargingNowOpen": "Charge en cours.",
   "status.toppingOff": "Charge jusqu'à ce que la voiture soit pleine (au plus tard jusqu'à {time}).",
   "status.toppingOffOpen": "Charge jusqu'à ce que la voiture soit pleine.",
+  "status.leftOnFull": "La voiture est pleine. La borne reste allumée pour que le préconditionnement et l'équilibrage puisent sur le réseau.",
   "status.chargingAfterDeparture": "Charge après le départ : l'objectif n'a pas été atteint ({level} % sur {target} %, au plus tard jusqu'à {time}).",
   "status.chargingAfterDepartureNoTime": "Charge après le départ : l'objectif n'a pas été atteint ({level} % sur {target} %).",
   "status.chargingAfterDepartureKwh": "Charge après le départ : l'objectif n'a pas été atteint ({kwh} sur {requested} kWh, au plus tard jusqu'à {time}).",

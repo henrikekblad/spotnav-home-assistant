@@ -488,7 +488,7 @@ class Windows(ChargerHost):
         charger (see `plan_window_active_now`, `False` once every window is past). A plan that charges
         to the car's own limit with the car still drawing is not stopped either: the car finishes it in
         a top-off (`top_off.py`, `_async_begin_top_off`), nor one the next plan takes over at this instant
-        (`_successor_continues`).
+        (`_successor_continues`). One whose car already draws nothing is left on (`left_on.py`).
         """
         self._cancel_start_retry()
         self._cancel_unheld_check()
@@ -535,6 +535,13 @@ class Windows(ChargerHost):
     async def _async_window_end_stop(self, *, clear_schedule: bool) -> None:
         """A window's end stops the plan's charge, as an automatic decision (`_automatic`)."""
         async with self._automatic(AUTOMATIC_STOP) as allowed:
+            if (
+                clear_schedule
+                and allowed
+                and await self._leave_on_locked(core_events.LEAVE_ON_FINAL_WINDOW_END)
+            ):
+                # A charge to the car's own limit the car ended by itself: the plan ends, the charger is left on.
+                return
             event = core_events.FinalWindowEnd() if clear_schedule else core_events.WindowEnd()
             token = self._runner.begin()
             outcome: CommandOutcome | None = None
