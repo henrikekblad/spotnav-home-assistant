@@ -17,9 +17,11 @@ blind charger), not when the car still draws at a top-off's deadline, and not wh
 back or something else owns the charger (a pause, the sun). Those end as they always did.
 
 The charge left on is the core's `left_on` owner (`core/ownership.py`, `LeaveOn`): it ends at the unplug, a person's
-Stop, the charger seen off, or the next plan's window, which takes it over as the plan's. Load balancing still caps and
-pauses it. It is memory only: a restart forgets it, and the charge is then nobody's, as one the charger began by itself.
-Nothing is written to the charger: the "on" is the stop not sent.
+Stop, the charger seen off, or the next plan's window, which takes it over as the plan's. The unplug, and a gap in the
+connection a car may have left in, stop the charger once (`ownership.REASON_LEFT_ON`), as the plan's end would have, so
+the next car is not charged at any price. Load balancing still caps and pauses it. It is memory only: a restart forgets
+it, and the charge is then nobody's, as one the charger began by itself. Nothing is written to the charger: the "on" is
+the stop not sent.
 
 The controller owns the facts and the plan's end; this module owns only the rule, so it can be read, and tested, on
 its own.

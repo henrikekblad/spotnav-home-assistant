@@ -259,13 +259,16 @@ the period ends is not kept on. A target below the car's limit, or an amount the
 still ends with its last period.
 
 **A full car is left on.** When such a charge ends with the car having stopped drawing by itself (it
-finished in the top-off, it had already stopped when the last period ended, or it stopped inside a period
-with its state of charge read full), SpotNav does not stop the charger: it stays on, so what the car draws
+finished in the top-off, it had already drawn nothing for two minutes when the last period ended, or it
+stopped inside a period with its state of charge read full), SpotNav does not stop the charger: it stays on, so what the car draws
 on its own afterwards, such as cabin preconditioning before the departure or the cell balancing some cars
 do at 98–99 %, comes from the grid and not the car's battery. The status says *The car is full. The
 charger is left on, so preconditioning and balancing draw from the grid.* It stays on until the car is
 unplugged, you press Stop, the charger is turned off, or the next plan's period takes the charge over;
-load balancing still limits and pauses it. A car still drawing when the hour after the last period runs
+load balancing still limits and pauses it. When the car is unplugged, or the charger has said nothing about
+the car for a while and then reports one again, SpotNav stops the charger once, as the end of the plan
+would have, so the next car charges only when a plan or you start it. A car that only paused when the last
+period ended is given the top-off's hour instead. A car still drawing when the hour after the last period runs
 out is stopped as before, and so is a charge on a charger that cannot tell whether the car draws (no
 current, power or status), a target below the car's limit and an amount the battery has room for. A
 restart of Home Assistant forgets that the charger was left on: the charge is then treated as one the
