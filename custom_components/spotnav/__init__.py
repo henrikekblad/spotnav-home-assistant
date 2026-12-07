@@ -87,7 +87,12 @@ from .const import (
     SITE_PLATFORMS,
 )
 from .execution.connector_currents import async_move_to_own_connector
-from .energy_register import async_store_detected_register, async_watch_for_register, charger_power_counted
+from .energy_register import (
+    async_store_detected_register,
+    async_watch_for_register,
+    charger_own_power,
+    charger_power_counted,
+)
 from .entity_renames import async_setup_entity_renames
 from .day_export import remove_archive
 from .debug_day import ChargerDay
@@ -486,6 +491,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         soc_reader=soc_reader.read,
         vehicle_limit_reader=soc_reader.vehicle_max_percent,
         charger_power_entity_id=charger_power,
+        own_power_entity_id=charger_own_power(hass, dict(entry.data)),
     )
     data = entry.runtime_data = ChargerData(controller=controller, soc_reader=soc_reader)
     entry.async_on_unload(controller.async_shutdown)

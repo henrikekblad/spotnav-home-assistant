@@ -98,6 +98,7 @@ from homeassistant.core import callback, HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .min_soc_floor import ORIGIN_MIN_SOC
+from .power_energy import fresh_power_w, power_max_age_s
 from .target_stop import sun_fill_limit_percent
 
 from ..const import (
@@ -108,7 +109,9 @@ from ..const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_ENTRY_TYPE,
     CONF_GRID_POWER_SOURCE,
+    CONF_MAX_AGE_S,
     CONF_PHASE_WIRING,
+    DEFAULT_MAX_AGE_S,
     DOMAIN,
     ENTRY_TYPE_SITE,
     MEASUREMENT_MODE_DIRECT,
@@ -722,6 +725,8 @@ def charger_draw_w(
     drawn = car_draw_w(observation)
     if not idle_unread_as_zero:
         return drawn
+    if drawn is None:
+        drawn = _own_power_draw_w(hass, site, controller)
     if drawn is None and _evidently_not_drawing(hass, site, charger_entry_id, controller):
         drawn = 0.0
     source_a = None if drawn is not None else _source_state_current_a(hass, site, charger_entry_id)
@@ -731,6 +736,20 @@ def charger_draw_w(
         reads_current=source_a is not None and source_a >= ZERO_CURRENT_A,
         grid_w=None if drawn is not None else site_net_grid_w(site),
     )
+
+
+def _own_power_draw_w(hass: HomeAssistant, site: SiteCapacityController, controller: Any) -> float | None:
+    """What a charger's own power sensor reads it drawing now (W): its smart plug's, else its integration's (a zappi's
+    CT power, `PlatformProfile.energy_power_keys`); `None` without one or without a fresh reading (a charger's own
+    sensor stands for one poll of its cloud, `power_max_age_s`). Read only where the site reads no current for the
+    charger, and only for what measures (`idle_unread_as_zero`): the house figures, never load balancing."""
+    plug = getattr(controller, "power_entity_id", None)
+    own = getattr(controller, "own_power_entity_id", None)
+    entity_id = plug if isinstance(plug, str) and plug else own if isinstance(own, str) and own else None
+    if entity_id is None:
+        return None
+    max_age_s = float(site.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
+    return fresh_power_w(hass, entity_id, dt_util.utcnow(), power_max_age_s(max_age_s, smart_plug=entity_id == plug))
 
 
 #: A charger last seen not drawing that then cannot be read at all (its entities unavailable) counts as nothing for

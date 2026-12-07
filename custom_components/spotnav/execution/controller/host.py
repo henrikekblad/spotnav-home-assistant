@@ -220,6 +220,7 @@ class ChargerHost(Protocol):
     idle_seen_at: float | None
     idle_unread_grid_w: float | None
     ocpp_target: OcppConnectorTarget | None
+    own_power_entity_id: str | None
     ocpp_target_source: Any
     plan: ChargingPlan | None
     power_entity_id: str | None

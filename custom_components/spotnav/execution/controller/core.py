@@ -96,6 +96,7 @@ class ChargingController(
         end_window_guard: Callable[[], bool] | None = None,
         vehicle_limit_reader: Callable[[str | None], float | None] | None = None,
         charger_power_entity_id: str | None = None,
+        own_power_entity_id: str | None = None,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
@@ -330,6 +331,9 @@ class ChargingController(
             None if self.energy_register_entity_id is not None else self.power_entity_id or charger_power_entity_id
         )
         self.energy_from_power: bool = self.energy_power_entity_id is not None
+        # The charger's own power sensor, whatever its energy is counted from: what it is read drawing where the site
+        # reads no current for it (`solar_execution.charger_draw_w`), a measurement only.
+        self.own_power_entity_id: str | None = own_power_entity_id or charger_power_entity_id
         if self.energy_from_power:
             self.energy_register_entity_id = er.async_get(hass).async_get_entity_id(
                 "sensor", DOMAIN, integrated_energy_unique_id(entry_id)
