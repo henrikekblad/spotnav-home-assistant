@@ -275,6 +275,14 @@
       ],
       "tone": "normal"
     },
+    "fuse_exceeded_lb_off": {
+      "params": [
+        "fuse_a",
+        "peak_a",
+        "phase"
+      ],
+      "tone": "notice"
+    },
     "guest_done": {
       "params": [],
       "tone": "normal"
