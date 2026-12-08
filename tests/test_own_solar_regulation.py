@@ -226,6 +226,27 @@ def test_a_charger_that_does_not_take_its_own_mode_is_asked_less_and_less_often_
     assert (again.action, soon.reason) == ("start", "own_regulation"), "taken once, the count starts afresh"
 
 
+def test_a_new_plug_in_and_an_empty_charger_start_the_wait_for_the_chargers_own_mode_afresh() -> None:
+    """Yesterday's refusals are not held against today's car: the first selection has its two minutes again."""
+    for forget in ("new_plug_in", "car_absent"):
+        solar = _solar()
+        for now in range(0, 7000, 10):
+            solar.observe(_obs(float(now), active=False))
+        assert solar.observe(_obs(7000.0, active=False)).reason == "own_regulation_refused"
+
+        if forget == "new_plug_in":
+            solar.new_plug_in()
+        else:
+            solar.car_absent(_obs(7010.0, active=False))
+        first = solar.observe(_obs(7020.0, active=False))
+        soon = solar.observe(_obs(7050.0, active=False))
+        again = solar.observe(_obs(7020.0 + 120.0, active=False))
+
+        assert (first.action, first.reason) == ("start", "own_regulation_start"), forget
+        assert (soon.action, soon.reason) == ("hold", "own_regulation"), forget
+        assert again.action == "start", forget
+
+
 def test_an_unreadable_mode_is_not_taken_for_a_charger_off_its_own_regulation() -> None:
     solar = _solar()
     solar.observe(_obs(0.0))

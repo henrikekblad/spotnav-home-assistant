@@ -664,13 +664,19 @@ class SolarController:
         self._ramp_since = None
         # The switch budget is the plug-in's (`new_plug_in`): a passing reading of no car does not refill it.
         self._up_since = None
+        # A charger that did not take its own solar mode is asked afresh for the next car.
+        self._own_start_at = None
+        self._own_tries = 0
         return self._verdict("hold", None, "no_car")
 
     def new_plug_in(self) -> None:
-        """A new plug-in: the whole phase-switch budget again (module docstring)."""
+        """A new plug-in: the whole phase-switch budget again (module docstring), and a charger that did not take
+        its own solar mode is asked afresh (`SolarConfig.own_regulation_retry_s`)."""
         self._phase_switches = 0
         self._last_switch_at = None
         self._up_since = None
+        self._own_start_at = None
+        self._own_tries = 0
 
     def seed_phase_switches(self, now: float, switches: int, since_last_s: float | None) -> None:
         """Restore the plug-in's phase-switch budget the caller kept (a restart, a rebuilt controller): the switches
