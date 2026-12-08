@@ -992,7 +992,12 @@ def charger_control_descriptor(hass: HomeAssistant, entry: ConfigEntry) -> dict[
         conflicts = [
             {"kind": kind, "entity_id": found.entity_id, "label": found.label, "state": found.state}
             for kind, found in (
-                *((CONFLICT_OWN_MODE, item) for item in own_mode_conflicts(hass, entries, profile)),
+                *(
+                    (CONFLICT_OWN_MODE, item)
+                    for item in own_mode_conflicts(
+                        hass, entries, profile, own_solar=controller.own_solar_regulation
+                    )
+                ),
                 *((CONFLICT_DISABLED, item) for item in disabled_switches(hass, entries, profile)),
             )
         ]

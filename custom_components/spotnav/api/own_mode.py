@@ -72,7 +72,12 @@ async def async_fix_own_mode(
         else next(
             (
                 found
-                for found in charger_conflicts(hass, controller.charge_control, controller.adapter.platform)
+                for found in charger_conflicts(
+                    hass,
+                    controller.charge_control,
+                    controller.adapter.platform,
+                    own_solar=controller.own_solar_regulation,
+                )
                 if found.entity_id == entity_id and found.value == value
             ),
             None,

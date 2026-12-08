@@ -154,6 +154,26 @@ describe("a charger's own mode that works against SpotNav", () => {
     card.destroy();
   });
 
+  it("names a mode read from a sensor by its label, with no button and no setting to point at", () => {
+    // A zappi's boost on its own solar regulation: read from its status sensor, which is not the mode itself.
+    const boost = statusLine("charger_own_mode", {
+      entity: "sensor.zappi_status",
+      label: "boost",
+      state: "boosting",
+      value: null,
+      entity_name: "Zappi Status",
+      state_name: "Boosting",
+      value_name: null,
+    });
+    const { card, rows } = dialog([boost]);
+    const [row] = rows("charger_own_mode");
+    expect(row?.textContent).toContain("The charger's own boost is on");
+    expect(row?.textContent).not.toContain("Zappi Status");
+    expect(row?.textContent).not.toContain("device page");
+    expect(row?.querySelector("button")).toBeNull();
+    card.destroy();
+  });
+
   it("turns a switch mode off rather than setting it to off", () => {
     const fup = statusLine("charger_own_mode", {
       entity: "switch.goe_fup",

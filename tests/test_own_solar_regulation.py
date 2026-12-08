@@ -412,6 +412,49 @@ async def test_the_zappis_phase_setting_is_found_by_its_unique_id_and_says_when_
     await controller.async_shutdown()
 
 
+# --- the zappi's own boost (`execution/charger_entities.py`)
+
+
+async def test_the_zappis_boost_on_its_own_regulation_is_one_of_its_own_modes_working_against_spotnav(
+    hass: HomeAssistant,
+) -> None:
+    """A boost timer charges from the grid in Eco+: the status reads Boosting, where the surplus reads Charging."""
+    controller, _selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+    hass.states.async_set(PLUG, "Charging")
+
+    hass.states.async_set(STATUS, "Charging")
+    assert controller.charger_conflicts == []
+
+    hass.states.async_set(STATUS, "Boosting")
+    conflicts = controller.charger_conflicts
+    assert [(found.entity_id, found.label, found.state, found.value) for found in conflicts] == [
+        (STATUS, "boost", "boosting", None)
+    ], "named, with no write that ends it: the timer is set at the zappi or in its app"
+    await controller.async_shutdown()
+
+
+async def test_boosting_in_fast_is_the_zappis_ordinary_work(hass: HomeAssistant) -> None:
+    controller, _selected = await _zappi(hass)
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+    hass.states.async_set(STATUS, "Boosting")
+
+    assert controller.charger_conflicts == []
+    await controller.async_shutdown()
+
+
+async def test_a_boost_in_eco_plus_is_not_spotnavs_to_name_where_the_sun_is_not_handed_to_the_zappi(
+    hass: HomeAssistant,
+) -> None:
+    controller, _selected = await _zappi(hass, **NO_STATUS)
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(STATUS, "Boosting")
+
+    assert controller.charger_conflicts == []
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 

@@ -128,7 +128,8 @@ _CLOUD = WritePolicy(min_interval_s=60.0, call_timeout_s=45.0)
 @dataclass(frozen=True, slots=True)
 class OwnModeRule:
     """One of the charger's own controllers: active while the entity reads anything but one of
-    `inactive_values` (compared lower-case; an unreadable state never counts as active).
+    `inactive_values`, or, where `active_values` is given, while it reads one of those (compared lower-case; an
+    unreadable state never counts as active).
     """
 
     domain: str
@@ -139,6 +140,13 @@ class OwnModeRule:
     #: Entities whose `unique_id` contains any of these are other entities that end in the same key
     #: (Hypervolt's per-schedule-session charge modes) and are not this rule's.
     exclude: tuple[str, ...] = ()
+    #: Given, the rule is active only while the entity reads one of these and `inactive_values` is then ignored:
+    #: for an entity whose other states are not all known (a status sensor).
+    active_values: tuple[str, ...] = ()
+    #: The rule counts only while the sun is handed to the charger's own solar regulation and its control reads that
+    #: mode: what is the charger's ordinary work in any other mode (a zappi's status reads
+    #: Boosting in Fast) works against SpotNav in this one (its boost timer charges from the grid in Eco+).
+    only_on_own_solar: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,8 +333,11 @@ def _rule(
     inactive: tuple[str, ...],
     label: str,
     exclude: tuple[str, ...] = (),
+    *,
+    active: tuple[str, ...] = (),
+    only_on_own_solar: bool = False,
 ) -> OwnModeRule:
-    return OwnModeRule(domain, keys, inactive, label, exclude)
+    return OwnModeRule(domain, keys, inactive, label, exclude, active, only_on_own_solar)
 
 
 _PROFILES: Final[tuple[PlatformProfile, ...]] = (
@@ -777,6 +788,12 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         disconnected_values=("ev disconnected",),
         # In Eco+ without surplus the zappi does not offer a charge: the pilot stays at B1.
         own_solar_waiting_values=("ev connected",),
+        # The zappi's boost timers and its manual boost run in Eco+ too, at full power from the grid. The integration
+        # has no entity for them; its status reads Boosting then, and Charging on the surplus.
+        # The plug status ends in the same key as the status.
+        own_modes=(
+            _rule("sensor", ("status",), (), "boost", ("plug_status",), active=("boosting",), only_on_own_solar=True),
+        ),
         # Stop selects the zappi's Stopped charge mode, which it keeps until another mode is chosen.
         stop_kept_without_ha=True,
         note="No current control: switched on and off whole, at the current SpotNav learns it draws.",

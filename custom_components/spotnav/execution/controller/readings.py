@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_CHANGE_CONFIGURATION, DEFAULT_MIN_CURRENT_A
 from ...vehicles.ocpp_identity import connector_sensor_entity_id, CURRENT_IMPORT_KEY, STATUS_CONNECTOR_KEY
-from ..charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
+from ..charger_entities import boosts_on_own_solar, charger_conflicts, charger_is_disabled, FixableConflict
 from ..power_energy import read_power_w
 from ..charge_progress import (
     ChargeProgress,
@@ -194,7 +194,17 @@ class Readings(ChargerHost):
         """The charger's own modes that work against SpotNav now, and its own enable switch when it is off,
         each with the one write that would end it (`charger_entities.charger_conflicts`). Read, never written.
         """
-        return charger_conflicts(self.hass, self.charge_control, self.adapter.platform)
+        return charger_conflicts(
+            self.hass, self.charge_control, self.adapter.platform, own_solar=self.own_solar_regulation
+        )
+
+    @property
+    def boosts_on_own_solar(self) -> bool:
+        """Whether the charger, handed the sun, runs a mode of its own that takes the grid now (a zappi's boost timer
+        in Eco+, `charger_entities.boosts_on_own_solar`): a charge that begins then is not the sun's."""
+        return self.own_solar_regulation and boosts_on_own_solar(
+            self.hass, self.charge_control, self.adapter.platform
+        )
 
     @property
     def charge_progress_subject(self) -> str:
