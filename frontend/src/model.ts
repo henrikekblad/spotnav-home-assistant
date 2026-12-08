@@ -560,7 +560,8 @@ export const STRATEGY_REASON_KEYS: Record<string, TranslationKey> = {
 
 /**
  * The notice above the status line, built from the control block alone. A reason wins over a recorded
- * execution failure, being the backend's current explanation.
+ * execution failure, being the backend's current explanation. A pending Start is worded by
+ * `controlFactsFor`, which knows from the command sent or the charger's state which way it is going.
  */
 function controlNotice(
   language: Language,
@@ -638,7 +639,12 @@ function controlFactsFor(
       ? shownAutomatic
       : null;
   const reason = control.immediate_action_reason ?? control.automatic_action_reason;
-  const notice = controlNotice(language, reason, control.execution_error);
+  // A Start the charger has not reported yet is no failure: a charger behind a cloud that reports once a
+  // minute shows it late. The failure sentence comes only once the backend's bound has passed.
+  const notice =
+    reason === "action_pending" && pendingAction === "starting"
+      ? { text: translate(language, "control.startNotReportedYet"), code: null }
+      : controlNotice(language, reason, control.execution_error);
   return {
     immediate: axisFactsFor(
       language,

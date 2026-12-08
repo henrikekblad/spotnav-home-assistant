@@ -702,6 +702,7 @@
   "control.reconcileFailed": "De laatste wijziging is opgeslagen, maar het plan kon niet worden bijgewerkt.",
   "control.executionError": "De integratie meldde een probleem bij de laatste uitvoering.",
   "control.actionPending": "Een start- of stopcommando wacht op bevestiging door de laadpaal.",
+  "control.startNotReportedYet": "De laadpaal heeft nog niet gemeld dat hij laadt.",
   "control.pausedUntil": "Schema gepauzeerd tot {time}.",
   "control.pausedIndefinitely": "Schema gepauzeerd tot je hervat.",
   "control.pausedManualStop": "Handmatig gestopt – tot de auto wordt losgekoppeld.",

@@ -702,6 +702,7 @@
   "control.reconcileFailed": "El último cambio se ha guardado, pero no se ha podido actualizar el plan.",
   "control.executionError": "La integración ha informado de un problema con la última ejecución.",
   "control.actionPending": "Una orden de inicio o parada está esperando a que el cargador la confirme.",
+  "control.startNotReportedYet": "El cargador aún no ha indicado que esté cargando.",
   "control.pausedUntil": "Programación en pausa hasta las {time}.",
   "control.pausedIndefinitely": "Programación en pausa hasta que la reanudes.",
   "control.pausedManualStop": "Detenida manualmente – hasta que se desenchufe el coche.",

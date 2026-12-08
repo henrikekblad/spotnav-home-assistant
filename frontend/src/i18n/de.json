@@ -702,6 +702,7 @@
   "control.reconcileFailed": "Die letzte Änderung wurde gespeichert, aber der Ladeplan konnte nicht aktualisiert werden.",
   "control.executionError": "Die Integration hat ein Problem bei der letzten Ausführung gemeldet.",
   "control.actionPending": "Ein Start- oder Stoppbefehl wartet auf die Bestätigung der Ladestation.",
+  "control.startNotReportedYet": "Die Ladestation hat noch nicht gemeldet, dass sie lädt.",
   "control.pausedUntil": "Zeitplan pausiert bis {time}.",
   "control.pausedIndefinitely": "Zeitplan pausiert, bis du fortsetzt.",
   "control.pausedManualStop": "Manuell gestoppt – bis das Auto abgesteckt wird.",

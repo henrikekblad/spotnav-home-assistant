@@ -702,6 +702,7 @@
   "control.reconcileFailed": "La dernière modification a été enregistrée, mais le plan n'a pas pu être mis à jour.",
   "control.executionError": "L'intégration a signalé un problème lors de la dernière exécution.",
   "control.actionPending": "Un ordre de démarrage ou d'arrêt attend la confirmation de la borne.",
+  "control.startNotReportedYet": "La borne n'a pas encore signalé qu'elle charge.",
   "control.pausedUntil": "Programmation en pause jusqu'à {time}.",
   "control.pausedIndefinitely": "Programmation en pause jusqu'à ce que vous la repreniez.",
   "control.pausedManualStop": "Arrêtée manuellement – jusqu'au débranchement de la voiture.",
