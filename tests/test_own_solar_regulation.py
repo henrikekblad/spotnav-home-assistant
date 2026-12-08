@@ -653,6 +653,25 @@ async def test_a_plan_windows_end_rests_a_zappi_that_has_learnt_to(hass: HomeAss
     await controller.async_shutdown()
 
 
+@pytest.mark.parametrize(("must_lower", "selected_mode"), [(True, "Stopped"), (False, "Eco+")])
+async def test_load_balancing_stops_a_zappi_that_rests_only_for_an_overload(
+    hass: HomeAssistant, must_lower: bool, selected_mode: str
+) -> None:
+    """The fuse comes before the session: in Eco+ a zappi may still import (a Minimum Green Level below 100 %). Any
+    other pause of load balancing's (the import target's) rests it."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+
+    await controller.async_apply_regulated_current(0, must_lower=must_lower)
+
+    assert selected == ["Fast", selected_mode]
+    assert controller.resting is (not must_lower)
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
