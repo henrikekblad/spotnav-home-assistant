@@ -326,6 +326,21 @@ describe("the status line renders the block and nothing else", () => {
     expect(issues.map((issue) => issueText("en", issue))[0]).toContain("Garage Easee and this charger");
   });
 
+  it("says the main fuse was exceeded with load balancing off, in amperes, with what to do", () => {
+    const line = statusLine("fuse_exceeded_lb_off", { phase: "L1", peak_a: 25.4, fuse_a: 16 });
+    const status = block(statusLine("waiting_for_tomorrow"), line);
+    expect(statusText(status, format("en"), NOW)).toContain(
+      "The grid went above your main fuse (25.4 A on L1, fuse 16 A) while load balancing is off. Turn on load balancing",
+    );
+    expect(statusText(status, format("sv"), NOW)).toContain("huvudsäkring (25,4 A på L1, säkring 16 A)");
+    for (const language of ["nb", "da", "fi", "de", "es", "fr", "nl"] as const) {
+      expect(statusText(block(line), format(language), NOW)).toContain("L1");
+    }
+    const issues = issuesOf({ tone: "notice", lines: [line] } as unknown as Status, "en");
+    expect(issues).toHaveLength(1);
+    expect(issueText("en", issues[0]!)).toContain("check the main fuse size in the site settings");
+  });
+
   it("names the charge control that is gone or disabled, and keeps the general wording otherwise", () => {
     const gone = block(statusLine("charger_unavailable", { problem: "control_missing", entity: "switch.garage" }));
     for (const language of ["en", "sv", "da", "fi", "nb"] as const) {

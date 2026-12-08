@@ -13,6 +13,7 @@ from custom_components.spotnav.planning.status_compose import (
     STATUS_CODES,
     CatchUpFacts,
     HybridFacts,
+    FuseExceededFacts,
     LoadBalancingFacts,
     OwnModeFacts,
     PlanningFacts,
@@ -887,6 +888,19 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         base(load_balancing_capable=True, waiting_for_tomorrow=True),
         "notice",
         [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "load_balancing_unavailable", "params": {}}],
+    ),
+    (
+        "the main fuse exceeded while load balancing is off: what to do, with the phase, its peak and the fuse",
+        base(
+            waiting_for_tomorrow=True,
+            load_balancing=LoadBalancingFacts(state="observing", active_control_enabled=False),
+            fuse_exceeded=FuseExceededFacts(phase="L1", peak_a=25.4, fuse_a=16.0),
+        ),
+        "notice",
+        [
+            {"code": "waiting_for_tomorrow", "params": {}},
+            {"code": "fuse_exceeded_lb_off", "params": {"phase": "L1", "peak_a": 25.4, "fuse_a": 16.0}},
+        ],
     ),
     (
         "a charger whose own scheduler holds the charge says so, and only while it is not charging",

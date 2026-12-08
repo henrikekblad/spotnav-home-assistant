@@ -253,6 +253,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   import_target_at_risk: "status.importTargetAtRisk",
   load_balancing_limited: "status.loadBalancingLimitedTo",
   load_balancing_unavailable: "issue.loadBalancing",
+  fuse_exceeded_lb_off: "issue.fuseExceededLbOff",
   held_by_charger: "issue.heldByCharger",
   car_start_made: "status.carStartMade",
   car_refuses: "issue.carRefuses",
@@ -645,6 +646,17 @@ function loadBalancingLimitKey(cause: StatusParam | undefined): TranslationKey {
 }
 
 /** A current a status line names, as the card shows the charger's current: amperes, or kW for a DC charger. */
+/** The main fuse notice's figures, always in amperes (a fuse is rated in amperes, whatever the card shows a
+ * charger's current in). */
+function fuseExceededParams(language: Language, p: Readonly<Record<string, StatusParam>>): Record<string, string> {
+  const amps = (value: StatusParam | undefined): string => `${formatNumber(language, num(value) ?? 0, 1)} A`;
+  return {
+    phase: typeof p["phase"] === "string" ? p["phase"] : "",
+    peak: amps(p["peak_a"]),
+    fuse: amps(p["fuse_a"]),
+  };
+}
+
 function limitText(language: Language, amps: number, format?: FormatContext): string {
   return currentText(language, amps, format?.kwPerA);
 }
@@ -1015,6 +1027,8 @@ export function lineText(
     }
     case "charger_circuit_limited":
       return say("issue.circuitLimited", { limit: limitText(language, num(p["limit_a"]) ?? 0, format) });
+    case "fuse_exceeded_lb_off":
+      return say("issue.fuseExceededLbOff", fuseExceededParams(language, p));
     case "load_balancing_limited": {
       const limit = num(p["limit_a"]);
       return limit === null
@@ -1337,6 +1351,16 @@ export function issuesOf(
     if (line.code === "charger_circuit_limited") {
       const limit = limitText(language, num(line.params["limit_a"]) ?? 0, format);
       issues.push({ code: line.code, severity, textKey: "issue.circuitLimited", params: { limit }, technical: null });
+      continue;
+    }
+    if (line.code === "fuse_exceeded_lb_off") {
+      issues.push({
+        code: line.code,
+        severity,
+        textKey: STATUS_WORDING[line.code],
+        params: fuseExceededParams(language, line.params),
+        technical: null,
+      });
       continue;
     }
     if (line.code === "duplicate_charger") {

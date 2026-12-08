@@ -119,6 +119,7 @@ from ..planning.status_compose import (
     compose_status,
     HybridFacts,
     ImportTargetFacts,
+    FuseExceededFacts,
     LoadBalancingFacts,
     OwnModeFacts,
     PlanningFacts,
@@ -429,6 +430,8 @@ class CapturedSite:
     #: The charge does not fit under the ceiling by its departure, with the person's choices (`site/does_not_fit.py`),
     #: else `None`.
     does_not_fit: dict[str, Any] | None = None
+    #: The main fuse exceeded for a while with load balancing off (`site/fuse_exceeded.py`), else `None`.
+    fuse_exceeded: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1194,6 +1197,7 @@ def capture_site(
         current_settable=bool(getattr(controller_for(hass, charger_entry_id), "is_commandable", True)),
         import_target=controller.import_target_status(charger_entry_id),
         does_not_fit=_does_not_fit(controller, charger_entry_id),
+        fuse_exceeded=controller.fuse_exceeded.snapshot(),
     )
 
 
@@ -2990,7 +2994,18 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
             current_settable=site.current_settable,
         ),
         import_target=None if site is None else _import_target_facts(site.import_target),
+        fuse_exceeded=None if site is None else _fuse_exceeded_facts(site.fuse_exceeded),
     )
+
+
+def _fuse_exceeded_facts(notice: Mapping[str, Any] | None) -> FuseExceededFacts | None:
+    """The site's main fuse notice for the status (`site/fuse_exceeded.py`)."""
+    if notice is None:
+        return None
+    peak_a, fuse_a = finite_number(notice.get("peak_a")), finite_number(notice.get("fuse_a"))
+    if peak_a is None or fuse_a is None:
+        return None
+    return FuseExceededFacts(phase=str(notice.get("phase")), peak_a=peak_a, fuse_a=fuse_a)
 
 
 def _import_target_facts(status: Any) -> ImportTargetFacts | None:

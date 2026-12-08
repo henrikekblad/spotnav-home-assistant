@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from ...const import (
     DOMAIN,
     CONF_CHARGER_ENTRY_IDS,
+    CONF_MAIN_FUSE_A,
 )
 from ..phase_peaks import SitePhasePeaks
 from ..decision_recorder import DecisionRecorder
@@ -26,6 +27,7 @@ from ..demand_tracker import SiteDemand
 from ..house_forecast import SiteHouseForecast
 from ..sun_review import SiteSunReview
 from ..overload_episodes import OverloadEpisodes
+from ..fuse_exceeded import FuseExceededWatch
 from ...pricing.period_prices import period_price_slots
 from ..demand_ceiling import SiteDemandCeiling
 from ..shed_order import ShedOrder
@@ -308,6 +310,10 @@ class SiteCapacityController(
         # The fuse's overload episodes for the year's review (`site/overload_episodes.py`): counted only, never read
         # by a decision; the year review sets its listener (`year_review/runtime.py`).
         self.overload_episodes = OverloadEpisodes()
+        # The main fuse exceeded for a while with load balancing off: one notice on the card's status
+        # (`site/fuse_exceeded.py`), kept in its own small store so a restart neither repeats nor forgets it.
+        self.fuse_exceeded = FuseExceededWatch()
+        self._fuse_exceeded_store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.fuse_exceeded.{entry_id}")
         self._demand_zone: tuple[float, str] | None = None
         # Each part of `_observe_demand` failing now (the hour's feed, the house forecast, the sun review, the demand
         # ceiling) -> how many recomputes in a row it failed: told once at WARNING, again once it works.
@@ -541,6 +547,30 @@ class SiteCapacityController(
         except Exception:  # noqa: BLE001 - a count must never disturb the regulator
             _LOGGER.debug("SpotNav site %s: an overload episode could not be counted", self.entry_id, exc_info=True)
 
+    def _observe_fuse_exceeded(self) -> None:
+        """This recompute's phase currents to the main fuse's watch (`site/fuse_exceeded.py`), on a site with a
+        charger. A notice only: it never decides anything."""
+        if not self.config.get(CONF_CHARGER_ENTRY_IDS):
+            return
+        result = self.result
+        currents = dict(result.measured_phase_current_a) if result.state == "observing" else None
+        raw = self.config.get(CONF_MAIN_FUSE_A)
+        try:
+            fuse_a = None if raw is None else float(raw)
+        except (TypeError, ValueError):
+            fuse_a = None
+        if self.fuse_exceeded.observe(dt_util.utcnow(), currents, fuse_a, self.active_control_enabled):
+            self._fuse_exceeded_store.async_delay_save(self.fuse_exceeded.as_dict, 5.0)
+
+    async def _async_load_fuse_exceeded(self) -> None:
+        try:
+            self.fuse_exceeded.load(await self._fuse_exceeded_store.async_load())
+        except Exception:  # noqa: BLE001 - a notice's memory: a site never fails to start on it
+            _LOGGER.debug("SpotNav site %s: the main fuse notice could not be read", self.entry_id, exc_info=True)
+
+    async def _async_save_fuse_exceeded(self) -> None:
+        await self._fuse_exceeded_store.async_save(self.fuse_exceeded.as_dict())
+
     def _import_overload_now(self) -> bool:
         """Whether the last recompute found an import overload: a decision that must lower (`_must_lower`)."""
         return any(_must_lower(decision) for decision in self.regulator_decisions.values())
@@ -604,6 +634,7 @@ class SiteCapacityController(
             self.entry_id, previous_decisions, self.regulator_decisions
         )
         self._count_overload_episode()
+        self._recompute_part("watching the main fuse", self._observe_fuse_exceeded)
         self._last_logged_conflicts = current_conflicts
         self.evaluation = self._build_evaluation()
         # The only path from a regulator decision to a charger command: queued, never awaited

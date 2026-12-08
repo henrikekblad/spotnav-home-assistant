@@ -126,7 +126,8 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    when the meter reports export as a negative current on a site not set to read it signed; the capture
    gives these facts only once the measurement has been lost for a minute, so a meter that drops out for
    seconds shows nothing, except a negative current, at once), duplicate_charger (another entry is the same physical
-   charger), load_balancing_limited (import_target_held{limit_a, target_kw, hour_kw} in its place, tone normal,
+   charger), fuse_exceeded_lb_off{phase, peak_a, fuse_a} (after the load balancing lines: load balancing is off and the
+   meter read above the main fuse for two minutes or more; `site/fuse_exceeded.py`), load_balancing_limited (import_target_held{limit_a, target_kw, hour_kw} in its place, tone normal,
    when the site's import target holds the car, not the fuse), load_balancing_unavailable, then
    import_target_at_risk{departure, missing_kwh, target_kw} (notice: under the target the plan misses its
    departure, and the target may be set aside for it), import_target_released{target_kw, departure} (a charge a
@@ -374,6 +375,9 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
         ("departure", "missing_kwh", "target_kw", "releasable", "set_kw", "release_until", "release_peak_kw"),
     ),
     "load_balancing_unavailable": (TONE_NOTICE, ()),
+    # Load balancing is off and the site's meter read `peak_a` on `phase`, above the main fuse as set (`fuse_a`), for
+    # two minutes or more (`site/fuse_exceeded.py`): turn load balancing on, or check the fuse's setting. Clears itself.
+    "fuse_exceeded_lb_off": (TONE_NOTICE, ("phase", "peak_a", "fuse_a")),
     # The charger's own scheduler, smart start or load balancer holds the charge (Easee): nothing is
     # wrong, and nothing SpotNav sends releases it.
     "held_by_charger": (TONE_NOTICE, ()),
@@ -604,6 +608,15 @@ class LoadBalancingFacts:
 
 
 @dataclass(frozen=True, slots=True)
+class FuseExceededFacts:
+    """The main fuse exceeded with load balancing off (`site/fuse_exceeded.py`): the phase, its peak and the fuse."""
+
+    phase: str
+    peak_a: float
+    fuse_a: float
+
+
+@dataclass(frozen=True, slots=True)
 class ImportTargetFacts:
     """What the site's import target does to this charger now (`SiteCapacityController.import_target_status`)."""
 
@@ -734,6 +747,8 @@ class StatusFacts:
     load_balancing: LoadBalancingFacts | None = None
     #: The site's import target, while it is set and measured this hour.
     import_target: ImportTargetFacts | None = None
+    #: The site's main fuse exceeded for a while with load balancing off, else `None`.
+    fuse_exceeded: FuseExceededFacts | None = None
     target: TargetFacts | None = None
     #: The site's measurement problem, `None` while it is healthy or there is no site.
     site_measurement: SiteMeasurementFacts | None = None
@@ -794,6 +809,15 @@ def status_tone(lines: list[Any]) -> str:
         if _RANK[found] > _RANK[tone]:
             tone = found
     return tone
+
+
+def _fuse_exceeded_lines(facts: StatusFacts) -> list[dict[str, Any]]:
+    """The main fuse exceeded with load balancing off (`site/fuse_exceeded.py`): a safety notice, said whatever
+    else the status says (also beside a blocking line, such as settings not yet filled in)."""
+    fuse, site = facts.fuse_exceeded, facts.load_balancing
+    if fuse is None or site is None or site.active_control_enabled:
+        return []
+    return [_line("fuse_exceeded_lb_off", phase=fuse.phase, peak_a=fuse.peak_a, fuse_a=fuse.fuse_a)]
 
 
 def _blocking_lines(facts: StatusFacts) -> list[dict[str, Any]]:
@@ -1352,6 +1376,7 @@ def _notices(facts: StatusFacts) -> list[dict[str, Any]]:
                 )
     elif facts.load_balancing_capable:
         lines.append(_line("load_balancing_unavailable"))
+    lines.extend(_fuse_exceeded_lines(facts))
     target = facts.import_target
     if target is not None and target.at_risk_departure is not None and target.missing_kwh is not None:
         lines.append(
@@ -1551,6 +1576,7 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
                 (span for span in facts.installed_periods if span[0] <= facts.now < span[1]), None
             )
             blocking.append(_line("charging_now", until=None if active is None else aware_iso(active[1])))
+        blocking.extend(_fuse_exceeded_lines(facts))
         # The block's tone is its strongest line: missing settings alone read as setup, not as a fault.
         tone = TONE_NOTICE
         for line in blocking:

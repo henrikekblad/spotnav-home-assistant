@@ -149,6 +149,7 @@
   "issue.carRefuses": "Das Auto nimmt bei {soc} % keinen Strom an, obwohl das Ziel {target} % ist. Starte das Laden in der App des Autos.",
   "issue.carRefusesNoLevel": "Das Auto nimmt keinen Strom an, obwohl das Ziel nicht erreicht ist. Starte das Laden in der App des Autos.",
   "issue.circuitLimited": "Das eigene dynamische Limit des Easee-Stromkreises hält diese Ladestation auf {limit}, unter dem, was SpotNav eingestellt hat. Es wird in Easee gesetzt (App, Equalizer oder eine Automation); SpotNav ändert es nicht.",
+  "issue.fuseExceededLbOff": "Der Netzstrom lag über deiner Hauptsicherung ({peak} auf {phase}, Sicherung {fuse}), während das Lastmanagement aus ist. Schalte das Lastmanagement ein oder prüfe die Größe der Hauptsicherung in den Standorteinstellungen.",
   "issue.chargerDisabled": "Der eigene Freigabeschalter der Ladestation ist aus, daher kann sie nicht starten. Schalte ihn in den Einstellungen der Ladestation ein.",
   "issue.chargerDisabled.turnOn": "Einschalten",
   "issue.ownMode": "Die eigene Funktion „{label}“ der Ladestation ist an ({state}). Sie arbeitet gegen SpotNav.",

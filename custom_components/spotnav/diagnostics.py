@@ -415,6 +415,9 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # Whether the grid reading's sign looks set the wrong way (`site/grid_sign.py`): per tested reading its
         # setting, the last counted charger steps and the warning, and the last step counted.
         "grid_sign": {} if controller is None else controller.grid_sign_snapshot(),
+        # The main fuse exceeded for a while with load balancing off (`site/fuse_exceeded.py`): the notice standing, if
+        # any, and when the last one began.
+        "fuse_exceeded": None if controller is None else controller.fuse_exceeded.as_dict(),
         # The site's home battery (`battery/runtime.py`): its facts, who runs it, what could be written, and each
         # shadow part's decisions (what it would have written, or why not) and the kWh the battery gave the car.
         # Nothing is written to the battery.

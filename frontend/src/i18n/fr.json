@@ -149,6 +149,7 @@
   "issue.carRefuses": "La voiture n'accepte pas de courant à {soc} % alors que l'objectif est {target} %. Lancez la charge dans l'application de la voiture.",
   "issue.carRefusesNoLevel": "La voiture n'accepte pas de courant alors que l'objectif n'est pas atteint. Lancez la charge dans l'application de la voiture.",
   "issue.circuitLimited": "La limite dynamique propre au circuit Easee maintient cette borne à {limit}, en dessous de ce que SpotNav a réglé. Elle se règle dans Easee (l'application, un Equalizer ou une automatisation) ; SpotNav ne la modifie pas.",
+  "issue.fuseExceededLbOff": "Le réseau a dépassé votre fusible principal ({peak} sur {phase}, fusible {fuse}) alors que l'équilibrage de charge est désactivé. Activez l'équilibrage de charge, ou vérifiez la taille du fusible principal dans les paramètres du site.",
   "issue.chargerDisabled": "L'interrupteur d'activation propre à la borne est éteint, elle ne peut donc pas démarrer. Activez-le dans les paramètres de la carte de la borne.",
   "issue.chargerDisabled.turnOn": "Activer",
   "issue.ownMode": "La fonction propre « {label} » de la borne est active ({state}). Elle va à l'encontre de SpotNav.",

@@ -1821,6 +1821,7 @@ export const STATUS_CODE_TABLE = {
   ],
   load_balancing_limited: ["notice", { limit_a: "numberOrNull", phase: "textOrNull", cause: "textOrNull" }],
   load_balancing_unavailable: ["notice", {}],
+  fuse_exceeded_lb_off: ["notice", { phase: "text", peak_a: "number", fuse_a: "number" }],
   held_by_charger: ["notice", {}],
   car_start_made: ["normal", {}],
   car_refuses: ["notice", { soc_percent: "numberOrNull", target: "numberOrNull", since: "instantOrNull" }],

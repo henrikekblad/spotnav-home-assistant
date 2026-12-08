@@ -69,6 +69,7 @@ class Life(_Host):
         await self.sun_review.async_load()
         await self._async_load_released()
         await self._async_load_grid_sign()
+        await self._async_load_fuse_exceeded()
         await self.battery_shadow.async_start()
         # Never awaited here: a restore after a restart may wait up to two minutes for the battery's integration.
         self.battery_control.async_launch(self.hass.config_entries.async_get_entry(self.entry_id))
@@ -171,6 +172,7 @@ class Life(_Host):
             ("heat shadow", self.heat_shadow.async_shutdown),
             ("pool and spa", self.pool_spa.async_shutdown),
             ("grid sign", self._async_save_grid_sign),
+            ("main fuse notice", self._async_save_fuse_exceeded),
             ("charger test hold", self.charger_test_hold.async_close),
             ("safety notices", self.safety_notice.async_close),
         )
