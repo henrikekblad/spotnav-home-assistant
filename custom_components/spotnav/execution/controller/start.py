@@ -100,10 +100,14 @@ class Start(ChargerHost):
         if sent_at is None:
             return
         mode = self.adapter.path.mode()
+        if mode not in (None, MODE_STOP):
+            self._stop_exit_left = True
         stop_sent_at = self._stop_sent_at
+        now = dt_util.utcnow()
         verdict = stop_exit.judge(
-            elapsed_s=(dt_util.utcnow() - sent_at).total_seconds(),
+            elapsed_s=(now - sent_at).total_seconds(),
             at_stop=None if mode is None else mode == MODE_STOP,
+            left_stop=self._stop_exit_left,
             charging=bool(self.charging),
             stopped_since=stop_sent_at is not None and stop_sent_at >= sent_at,
             connected=self.adapter.vehicle_connected(),
@@ -113,10 +117,16 @@ class Start(ChargerHost):
         self._stop_exit_sent_at = None
         if verdict == stop_exit.TAKEN:
             self._stop_exit_refusals = 0
+            self._stop_exit_refused_at = None
         elif verdict == stop_exit.REFUSED:
-            self._stop_exit_refusals += 1
+            last = self._stop_exit_refused_at
+            self._stop_exit_refusals = stop_exit.refusals_in_a_row(
+                self._stop_exit_refusals, None if last is None else (now - last).total_seconds()
+            )
+            self._stop_exit_refused_at = now
             if self._stop_exit_refusals >= stop_exit.STOP_EXIT_REFUSALS:
                 self._stop_exit_refusals = 0
+                self._stop_exit_refused_at = None
                 self.adapter.path.learn_rest()
                 _LOGGER.info(
                     "SpotNav charger %s: the charger did not leave its stop for a command, twice in a row (one "
@@ -585,7 +595,9 @@ class Start(ChargerHost):
                     self._set_own_stop(False)
                     if leaves_stop and self.adapter.path.offers_own_solar and not self.adapter.rests:
                         # A charger that may learn to rest: watched for whether it leaves its stop for a command.
+                        # The mode asked for may show already (the select's own echo, set while the command ran).
                         self._stop_exit_sent_at = sent_at
+                        self._stop_exit_left = self.adapter.path.mode() not in (None, MODE_STOP)
             except BaseException:
                 # The command failed outright: whatever it was to begin is not ours, nor anybody's.
                 if reserved:

@@ -21,6 +21,9 @@ STOP_EXIT_WATCH_S: Final = 600.0
 #: Refusals in a row before the charger has learnt to rest. One alone may be a command the cloud dropped, or a person
 #: choosing the stop in the charger's own app within that minute; the retries that exist bring the second.
 STOP_EXIT_REFUSALS: Final = 2
+#: Two refusals count as in a row only this close together: the retries of one failed start come within minutes, and
+#: a stop somebody chose at the charger on another day is no part of it.
+STOP_EXIT_ROW_S: Final = 1800.0
 
 REFUSED: Final = "refused"
 TAKEN: Final = "taken"
@@ -28,15 +31,23 @@ VOID: Final = "void"
 
 
 def judge(
-    *, elapsed_s: float, at_stop: bool | None, charging: bool, stopped_since: bool, connected: bool | None
+    *,
+    elapsed_s: float,
+    at_stop: bool | None,
+    left_stop: bool,
+    charging: bool,
+    stopped_since: bool,
+    connected: bool | None,
 ) -> str | None:
     """What became of a start sent `elapsed_s` ago to a charger that read its stop option, or `None` while nothing
     says yet.
 
     `VOID` (nothing is learnt from it): a stop of SpotNav's went out since (`stopped_since`), the car is unplugged, or
     the watch has run its time. `TAKEN`: the charger charges, or still reads off its stop option after
-    `STOP_EXIT_TAKEN_S`. `REFUSED`: it reads its stop option again (`at_stop`; `None` while the control cannot be
-    read, which says nothing), no sooner than `STOP_EXIT_SETTLE_S` after the command.
+    `STOP_EXIT_TAKEN_S`. `REFUSED`: the control showed the mode that was asked for and then reads its stop option
+    again (`left_stop`, then `at_stop`; `None` while the control cannot be read, which says nothing), no sooner than
+    `STOP_EXIT_SETTLE_S` after the command. A control that never left its stop option says nothing either way: an
+    integration that shows a new mode only at its next poll reads so for a start the charger took as well.
     """
     if stopped_since or connected is False or elapsed_s > STOP_EXIT_WATCH_S:
         return VOID
@@ -45,5 +56,13 @@ def judge(
     if at_stop is None:
         return None
     if at_stop:
-        return REFUSED if elapsed_s >= STOP_EXIT_SETTLE_S else None
+        return REFUSED if left_stop and elapsed_s >= STOP_EXIT_SETTLE_S else None
     return TAKEN if elapsed_s >= STOP_EXIT_TAKEN_S else None
+
+
+def refusals_in_a_row(count: int, since_last_s: float | None) -> int:
+    """The count a new refusal brings: one more than before when the one before it is at most `STOP_EXIT_ROW_S` old,
+    else the first of a new row (`since_last_s` is `None` when there was none)."""
+    if count <= 0 or since_last_s is None or since_last_s > STOP_EXIT_ROW_S:
+        return 1
+    return count + 1

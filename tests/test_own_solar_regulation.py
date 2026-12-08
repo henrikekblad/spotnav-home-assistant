@@ -785,6 +785,45 @@ async def test_a_control_that_cannot_be_read_is_no_refusal(hass: HomeAssistant, 
     await controller.async_shutdown()
 
 
+async def test_two_refusals_far_apart_are_no_row(hass: HomeAssistant, freezer: Any) -> None:
+    """A stop somebody chose in the zappi's own app right after a start, on two different days, teaches nothing."""
+    controller, _selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+    await _refused_start(hass, controller, freezer)
+    freezer.tick(timedelta(hours=20))
+    await _refused_start(hass, controller, freezer)
+    assert controller.adapter.rests is False
+
+    await _refused_start(hass, controller, freezer)
+    assert controller.adapter.rests is True, "the retry right after it is the second of a row"
+    await controller.async_shutdown()
+
+
+async def test_a_select_that_shows_a_mode_only_at_its_poll_teaches_nothing(hass: HomeAssistant, freezer: Any) -> None:
+    """Such a select reads Stopped after a start the zappi took as well, until the poll: no refusal is read from it."""
+    controller, _selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+    sent: list[str] = []
+
+    async def select_option(call: ServiceCall) -> None:
+        sent.append(call.data["option"])
+
+    hass.services.async_register("select", "select_option", select_option)
+
+    for _attempt in range(3):
+        await controller.async_start()
+        freezer.tick(timedelta(seconds=60))
+        hass.states.async_set(SELECT, "Stopped", OPTIONS, force_update=True)
+        await hass.async_block_till_done()
+
+    assert sent == ["Fast"] * 3
+    assert controller.adapter.rests is False
+    await controller.async_shutdown()
+
+
 async def test_a_pause_that_rests_the_zappi_still_holds_the_charge_back_while_it_charges_on_the_surplus(
     hass: HomeAssistant,
 ) -> None:

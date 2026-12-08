@@ -9,7 +9,8 @@ import pytest
 from custom_components.spotnav.execution.controller.decide.stop_exit import (
     judge,
     REFUSED,
-    STOP_EXIT_REFUSALS,
+    refusals_in_a_row,
+    STOP_EXIT_ROW_S,
     STOP_EXIT_SETTLE_S,
     STOP_EXIT_TAKEN_S,
     STOP_EXIT_WATCH_S,
@@ -22,6 +23,7 @@ def _judge(**changes: Any) -> str | None:
     facts: dict[str, Any] = {
         "elapsed_s": 60.0,
         "at_stop": True,
+        "left_stop": True,
         "charging": False,
         "stopped_since": False,
         "connected": True,
@@ -33,7 +35,9 @@ def _judge(**changes: Any) -> str | None:
 @pytest.mark.parametrize(
     ("facts", "verdict"),
     [
-        ({}, REFUSED),  # the stop option again at the charger's next report
+        ({}, REFUSED),  # the mode asked for showed, and the stop option reads again at the charger's next report
+        ({"left_stop": False}, None),  # the control never left its stop: an integration that shows a mode at its poll
+        ({"left_stop": False, "elapsed_s": STOP_EXIT_WATCH_S - 1.0}, None),
         ({"connected": None}, REFUSED),  # a charger that cannot say whether a car is plugged in
         ({"elapsed_s": STOP_EXIT_SETTLE_S}, REFUSED),
         ({"elapsed_s": STOP_EXIT_SETTLE_S - 1.0}, None),  # may be the state from before the command
@@ -53,5 +57,15 @@ def test_what_became_of_a_start_out_of_the_stop_option(facts: dict[str, Any], ve
     assert _judge(**facts) == verdict
 
 
-def test_one_refusal_alone_teaches_nothing() -> None:
-    assert STOP_EXIT_REFUSALS == 2
+@pytest.mark.parametrize(
+    ("count", "since_last_s", "row"),
+    [
+        (0, None, 1),
+        (1, 150.0, 2),  # the retry of the same failed start
+        (1, STOP_EXIT_ROW_S, 2),
+        (1, STOP_EXIT_ROW_S + 1.0, 1),  # a stop somebody chose on another day is no part of it
+        (1, None, 1),
+    ],
+)
+def test_refusals_count_as_in_a_row_only_close_together(count: int, since_last_s: float | None, row: int) -> None:
+    assert refusals_in_a_row(count, since_last_s) == row
