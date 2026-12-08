@@ -16,7 +16,7 @@ from .. import gate
 from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, control_for, fixed_rate_kw
 from ..executor import Executor, StepResult, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
-from ..plan_shadow import slot_at
+from ..plan_shadow import PlannedSlot, slot_or_tail
 from ..runtime import read_role_reads
 from . import by_hand
 from .const import (
@@ -45,6 +45,8 @@ class Look:
     ai_reminder_owed: bool
     executor: Executor | None
     export_executor: Executor | None
+    #: The plan's slot the last look ran on (`plan_shadow.slot_or_tail`).
+    _running_slot: PlannedSlot | None = None
 
     # ---- one look
 
@@ -398,7 +400,9 @@ class Look:
         if self._plan_source is not None:
             wanted = self._plan_source(now)
         else:
-            slot = slot_at(plan.plan, now)
+            # A plan made in a quarter hour's last minute starts at the next one: the slot running until then goes on.
+            slot = slot_or_tail(plan.plan, now, self._running_slot)
+            self._running_slot = slot
             wanted = None if slot is None else (slot.action, abs(slot.battery_kw), slot.end)
         if wanted is not None and wanted[0] == ACTION_EXPORT_DISCHARGE and not plan.may_sell(now):
             # What a sold kWh earns is not known (an all-in price): the battery never sells, whatever the plan says.
