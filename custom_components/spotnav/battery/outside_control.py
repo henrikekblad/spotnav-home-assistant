@@ -43,7 +43,9 @@ person set up is not. Both are kept in the diagnostics and shown in what SpotNav
 on the battery (`spotnav_acting`, the write path's executor active or handing back) the settings and behaviour
 signals are not judged.
 
-State survives a restart (`as_dict`, `from_dict`), so a restart neither logs an occurrence again nor forgets it.
+State survives a restart (`as_dict`, `from_dict`), so a restart neither logs an occurrence again nor forgets it. It
+also keeps when a battery planner's states were last seen (`planner_seen`, `planner_known`): only a site that has one
+waits the whole start-up wait (`runtime.START_GRACE`).
 Pure: no Home Assistant import; times are aware datetimes from the caller.
 """
 
@@ -164,6 +166,9 @@ class OutsideControlWatch:
         self.counts: dict[str, int] = {}
         #: A verdict that would have ended was held through the start-up wait (its end is then logged as such).
         self._held_at_start = False
+        #: When a battery planner's states (`runtime.planner_present`) were last seen here, controlling or only
+        #: watched: a site that has one waits the whole start-up wait after a restart (`runtime.START_GRACE`).
+        self.planner_seen: datetime | None = None
 
     # ---- one look
 
@@ -212,6 +217,20 @@ class OutsideControlWatch:
             return events
         events.append({"at": now.isoformat(), "kind": "started"} | self.verdict.as_dict())
         return events
+
+    def note_planner(self, now: datetime) -> None:
+        """A battery planner's states are there now (`runtime.planner_present`)."""
+        self.planner_seen = now
+
+    @property
+    def planner_known(self) -> bool:
+        """Whether a battery planner was ever seen here: its states, a verdict or an occurrence of one's. Such a
+        planner may show its states again only minutes after a restart."""
+        return (
+            self.planner_seen is not None
+            or (self.verdict.reason or "").startswith("planner:")
+            or any(str(row.get("reason") or "").startswith("planner:") for row in self.history)
+        )
 
     @property
     def clearable(self) -> bool:
@@ -315,6 +334,7 @@ class OutsideControlWatch:
             "changes": [moment.isoformat() for moment in self._changes],
             "history": list(self.history),
             "counts": dict(self.counts),
+            "planner_seen": None if self.planner_seen is None else self.planner_seen.isoformat(),
         }
 
     @classmethod
@@ -332,6 +352,7 @@ class OutsideControlWatch:
                     True, reason, since, source if isinstance(source, str) else None, verdict.get("told") is True
                 )
         watch._last_signal = parse_aware_datetime(data.get("last_signal"))
+        watch.planner_seen = parse_aware_datetime(data.get("planner_seen"))
         changes = data.get("changes")
         for raw in changes if isinstance(changes, list) else []:
             moment = parse_aware_datetime(raw)

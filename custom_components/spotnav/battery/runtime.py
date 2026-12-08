@@ -84,6 +84,12 @@ _LOGGER = logging.getLogger(__name__)
 #: counts from the run's first start (`_RUN_START_KEY`): a reload of SpotNav's site neither starts it again nor
 #: lengthens it, since a planner's states do not vanish when SpotNav reloads; one late in a run is past it.
 START_GRACE: Final = timedelta(minutes=10)
+#: The start-up wait on a site where no battery planner was ever seen (`OutsideControlWatch.planner_known`) and no
+#: outside-control verdict stands: nothing there may come back late, so the wait only lets the plant's integration and
+#: the site's readings come up after Home Assistant's start (each write still needs its controls found and the site's
+#: readings fresh, `executor.rules`). Ten minutes there left a battery planned to charge in plain self-consumption for
+#: ten minutes after every restart. A planner seen or a verdict found during it lengthens it to `START_GRACE`.
+START_GRACE_NO_PLANNER: Final = timedelta(minutes=2)
 #: `hass.data` key: the loop-clock time the first battery wait of this Home Assistant run began (gone at a restart).
 _RUN_START_KEY: Final = f"{DOMAIN}_battery_run_start"
 
@@ -209,6 +215,12 @@ def watched_planner(hass: HomeAssistant) -> dict[str, Any] | None:
         "read_only_s": round(since),
         "state": "watched_not_controlling" if watched else "read_only_pending",
     }
+
+
+def planner_present(hass: HomeAssistant) -> bool:
+    """Whether a battery planner's states are there now, controlling or only watched (`external_planner`,
+    `watched_planner`): Predbat's `predbat.*` or EMHASS's battery forecast."""
+    return bool(hass.states.async_entity_ids("predbat")) or hass.states.get("sensor.p_batt_forecast") is not None
 
 
 def external_planner(hass: HomeAssistant) -> str | None:
@@ -554,9 +566,17 @@ class BatteryShadow:
         return requested_action(self._hold) == ACTION_HOLD
 
     def start_wait(self) -> bool:
-        """Whether the start-up wait (`START_GRACE`) still runs: before Home Assistant has fully started and SpotNav's
-        site has started, and for `START_GRACE` after the later of the two (on the loop clock)."""
-        return self._wait_from is None or _monotonic(self.hass) - self._wait_from < START_GRACE.total_seconds()
+        """Whether the start-up wait still runs: before Home Assistant has fully started and SpotNav's site has
+        started, and for the wait's length (`_start_grace_s`) after the later of the two (on the loop clock)."""
+        return self._wait_from is None or _monotonic(self.hass) - self._wait_from < self._start_grace_s()
+
+    def _start_grace_s(self) -> float:
+        """`START_GRACE` where a battery planner was ever seen or an outside-control verdict stands (also one found
+        during the wait), or before the stored outside-control watch is read; `START_GRACE_NO_PLANNER` otherwise."""
+        outside: OutsideControlWatch | None = getattr(self, "outside", None) if getattr(self, "_loaded", False) else None
+        if outside is None or outside.verdict.active or outside.planner_known:
+            return START_GRACE.total_seconds()
+        return START_GRACE_NO_PLANNER.total_seconds()
 
     def _begin_wait(self) -> None:
         """The wait counts from the run's first start (now, at the first): a reload goes on with the wait that runs,
@@ -727,6 +747,8 @@ class BatteryShadow:
             for control in (facts.hold, facts.grid_charge)
             if control is not None and control.entity_id is not None
         }
+        if planner_present(self.hass):
+            self.outside.note_planner(inputs.now)
         planner = watched_planner(self.hass)
         watched = planner is not None and planner["state"] == "watched_not_controlling"
         if watched != self._planner_watched:

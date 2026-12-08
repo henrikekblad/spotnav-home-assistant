@@ -17,7 +17,13 @@ from homeassistant.util import dt as dt_util
 from custom_components.spotnav.battery import runtime
 from custom_components.spotnav.battery.control import BatteryControl, TrialRefused
 from custom_components.spotnav.battery.outside_control import Observation, OutsideControlWatch
-from custom_components.spotnav.battery.runtime import SECTION_OUTSIDE, START_GRACE, BatteryShadow, store_key
+from custom_components.spotnav.battery.runtime import (
+    SECTION_OUTSIDE,
+    START_GRACE,
+    START_GRACE_NO_PLANNER,
+    BatteryShadow,
+    store_key,
+)
 from custom_components.spotnav.runtime import site_controller_for
 from tests.test_battery_control import _hold, _looks, _options, _site, _started
 
@@ -25,6 +31,7 @@ pytestmark = [pytest.mark.usefixtures("offline_relay"), pytest.mark.start_wait]
 
 T0 = datetime(2026, 11, 22, 16, 19, tzinfo=UTC)
 GRACE_S = START_GRACE.total_seconds()
+SHORT_S = START_GRACE_NO_PLANNER.total_seconds()
 
 
 class Clock:
@@ -157,9 +164,10 @@ async def test_a_planner_that_never_comes_back_ends_the_verdict_once_after_the_w
 async def test_a_fresh_install_writes_nothing_in_the_wait_and_checks_the_battery_after_it(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], clock: Clock
 ) -> None:
-    """No verdict, no planner, no report yet: the write path's own wait (`BatteryControl._start_wait`) is all that
-    keeps the verification from writing at its first look."""
+    """No verdict, no report yet, a planner seen before the restart: the write path's own wait
+    (`BatteryControl._start_wait`) is all that keeps the verification from writing at its first look."""
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    controller.battery_shadow.outside.note_planner(T0 - timedelta(hours=1))
     await _restart(hass, controller.battery_shadow, clock)
     control = BatteryControl(hass, controller, plan_source=_hold)
     await control.async_start()
@@ -186,6 +194,7 @@ async def test_a_written_hold_waits_for_the_wait_too(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], clock: Clock
 ) -> None:
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    controller.battery_shadow.outside.note_planner(T0 - timedelta(hours=1))
     await _restart(hass, controller.battery_shadow, clock)
     control = await _started(hass, site, controller, plan_source=_hold)
     now = dt_util.now()
@@ -252,20 +261,99 @@ async def test_a_reload_unsubscribes_from_the_start_and_skips_the_wait_late_in_a
     assert first._wait_from is None and second._wait_from == clock.t
     assert second.start_wait()
 
-    # A reload within the first ten minutes of the run goes on with the run's wait: it neither starts it again nor
-    # lengthens it (a planner's states do not vanish when SpotNav reloads).
+    # A reload within the run's wait goes on with it: it neither starts it again nor lengthens it (a planner's
+    # states do not vanish when SpotNav reloads). No planner was seen here: the short wait.
     run_start = clock.t
-    clock.t += 300
+    clock.t += 60
     assert await hass.config_entries.async_reload(site.entry_id)
     await hass.async_block_till_done()
     third = site_controller_for(hass, site.entry_id).battery_shadow
     assert third.start_wait() and third._wait_from == run_start
-    clock.t = run_start + GRACE_S - 1
+    clock.t = run_start + SHORT_S - 1
     assert third.start_wait()
     clock.t += 2
-    assert not third.start_wait(), "the wait ends at the run's ten minutes, not ten minutes after the reload"
+    assert not third.start_wait(), "the wait ends with the run's, not a whole wait after the reload"
     # A reload later in the run has none.
     clock.t += GRACE_S
     assert await hass.config_entries.async_reload(site.entry_id)
     await hass.async_block_till_done()
     assert not site_controller_for(hass, site.entry_id).battery_shadow.start_wait()
+
+
+async def test_a_site_that_never_saw_a_planner_takes_the_battery_back_two_minutes_after_the_start(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], clock: Clock
+) -> None:
+    """A restart in a planned grid charge on a plant no planner ever ran (a Solis in Self-Use): nothing there can come
+    back late, so the plan's command is written again once the short wait has passed, not ten minutes later."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    shadow = controller.battery_shadow
+    assert not shadow.outside.planner_known and not shadow.outside.verdict.active
+    await _restart(hass, shadow, clock)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = dt_util.now()
+    for second in range(0, int(SHORT_S) - 30, 30):
+        clock.t += 30
+        await control.async_look(now + timedelta(seconds=second))
+    assert plant.calls == [], "nothing is written in the short wait"
+    assert control.status()["waiting_for"] == "start_wait"
+    clock.t += 60
+    await control.async_look(now + START_GRACE_NO_PLANNER + timedelta(seconds=1))
+    assert plant.calls, "the hold is written once the short wait has passed"
+
+
+async def test_a_planner_seen_in_the_short_wait_lengthens_it_to_the_whole_wait(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], clock: Clock
+) -> None:
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    shadow = controller.battery_shadow
+    await _restart(hass, shadow, clock)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = dt_util.now()
+    clock.t += 60
+    hass.states.async_set("predbat.status", "Idle")
+    shadow.tick(now + timedelta(seconds=60))
+    assert shadow.outside.planner_known
+    clock.t += SHORT_S
+    assert shadow.start_wait(), "Predbat may still write: the whole wait runs"
+    await control.async_look(now + timedelta(seconds=60) + START_GRACE_NO_PLANNER)
+    assert plant.calls == []
+    clock.t += GRACE_S - SHORT_S
+    assert not shadow.start_wait()
+
+
+@pytest.mark.parametrize("kept", ["seen", "verdict", "history"])
+async def test_a_planner_kept_from_before_the_restart_keeps_the_whole_wait(
+    hass: HomeAssistant, clock: Clock, kept: str
+) -> None:
+    watch = OutsideControlWatch()
+    if kept == "seen":
+        watch.note_planner(T0 - timedelta(days=3))
+    else:
+        watch = _predbat_verdict()
+        if kept == "history":
+            watch._end(T0)
+    stored = OutsideControlWatch.from_dict(watch.as_dict())
+    assert stored.planner_known and (kept != "seen" or stored.planner_seen == T0 - timedelta(days=3))
+    shadow = BatteryShadow.__new__(BatteryShadow)
+    shadow.hass = hass
+    shadow.outside = stored
+    shadow._loaded = True
+    shadow._wait_from = None
+    hass.data.pop(runtime._RUN_START_KEY, None)
+    shadow._begin_wait()
+    clock.t += SHORT_S + 1
+    assert shadow.start_wait()
+    clock.t = shadow._wait_from + GRACE_S
+    assert not shadow.start_wait()
+
+
+async def test_the_whole_wait_runs_before_the_stored_watch_is_read(hass: HomeAssistant, clock: Clock) -> None:
+    shadow = BatteryShadow.__new__(BatteryShadow)
+    shadow.hass = hass
+    shadow.outside = OutsideControlWatch()
+    shadow._loaded = False
+    shadow._wait_from = clock.t
+    clock.t += SHORT_S + 1
+    assert shadow.start_wait()
+    shadow._loaded = True
+    assert not shadow.start_wait()
