@@ -23,6 +23,13 @@ else:
 class Switched(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
+    @staticmethod
+    def _on_own_solar(charger_controller: Any, *, edge: bool = False) -> bool:
+        """Whether the charger is on its own solar regulation, where what it draws is the surplus and never its
+        switched current; with `edge`, whether its last start or stop selected or left that mode
+        (`ChargingController.last_switch_own_solar`). Nothing is learnt from either."""
+        return bool(charger_controller.last_switch_own_solar if edge else charger_controller.on_own_solar)
+
     def _switched_own_reading(self, charger_controller: Any, phases: int) -> tuple[float, float] | None:
         """`(amps, age_s)` of a switch-only charger's own draw: its current sensors' highest phase, else its smart
         plug's power over its phases at the nominal voltage; `None` with neither. The age is the oldest report of
@@ -131,7 +138,7 @@ class Switched(_Host):
             charging = bool(charger_controller.charging)
             own = self._switched_draw_a(charger_controller, phase_wiring.get(charger_entry_id) or {}, phases)
             if own is not None:
-                if charging:
+                if charging and not self._on_own_solar(charger_controller):
                     learner.observe_draw(own)
                 charger_controller.switched_current_observed()
                 continue
@@ -145,7 +152,8 @@ class Switched(_Host):
             if was is not None and was != charging and before is not None and wired and command is not None:
                 kind = "on" if charging else "off"
                 sent_s = (utc_now - command[1]).total_seconds()
-                if command[0] == kind and 0.0 <= sent_s <= SWITCH_EDGE_COMMAND_S:
+                own_solar = self._on_own_solar(charger_controller, edge=True)
+                if command[0] == kind and 0.0 <= sent_s <= SWITCH_EDGE_COMMAND_S and not own_solar:
                     learner.begin_edge(
                         kind,
                         now=now,

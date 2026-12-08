@@ -15,28 +15,51 @@ The pure rules are `site/solar_surplus.py`'s; the charger's words for the three 
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.spotnav.const import (
+    CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_CHARGING_STATE,
     CONF_ENTRY_TYPE,
+    CONF_GRID_POWER_SOURCE,
+    CONF_MEASUREMENT_MODE,
     CONF_MODE,
     DOMAIN,
     ENTRY_TYPE_CHARGER,
+    MEASUREMENT_MODE_DIRECT,
     MODE_DETECTED,
 )
 from custom_components.spotnav.execution.charger_profiles import _PROFILES
-from custom_components.spotnav.execution.chargers.base import MODE_OTHER
-from custom_components.spotnav.execution.controller import ChargingController
+from custom_components.spotnav.execution.chargers.base import MODE_OTHER, MODE_OWN_SOLAR, MODE_START
+from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
+from custom_components.spotnav.execution.hybrid_execution import charge_power_limits
+from custom_components.spotnav.execution.solar_execution import sun_runs_charger
 from custom_components.spotnav.flows.charger_detection import detect_charger
+from custom_components.spotnav.planning.auto_settings import STRATEGY_HYBRID, STRATEGY_SOLAR
+from custom_components.spotnav.runtime import controller_for, domain_data
+from custom_components.spotnav.sessions.inputs import pause_facts, solar_share_of
 from custom_components.spotnav.site.solar_surplus import SolarConfig, SolarController, SolarObservation
 
 from .charger_helpers import detected_config
 from .charger_shapes import register_shape, SHAPES
+from .messages import get_message
+from .world import (
+    admin,
+    controller_of,
+    PHASES as SITE_PHASES,
+    set_charger_delivered_a,
+    set_site_power_w,
+    solar_setup,
+    tick_site,
+    ws_call,
+)
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
@@ -95,6 +118,37 @@ async def _zappi(hass: HomeAssistant, **config: Any) -> tuple[ChargingController
     controller = ChargingController(hass, "entry_zappi", detected_config(found) | config)
     await controller.async_initialize()
     return controller, selected
+
+
+async def _stack(
+    hass: HomeAssistant, strategy: str, *, status: bool = True, **setup: Any
+) -> tuple[Any, Any, Any, Any, list[str]]:
+    """A zappi on a site that imports 2 kW on each phase: `(controller, site, coordinator, clock, selected)`."""
+    ids = register_shape(hass, SHAPES["myenergi"])
+    found = detect_charger(hass, ids["device_id"])
+    hass.states.async_set(PLUG, "EV Connected")
+    config = detected_config(found) | ({} if status else NO_STATUS)
+    _charger, site_entry, controller, coordinator, clock, _on, _off = await solar_setup(
+        hass, strategy=strategy, charger_config=config, **setup
+    )
+    # The site's own setup evaluated once already, before the select below could answer: the start it sent then
+    # changed nothing, so the sun sends it again once its retry has passed (as after any command the charger lost).
+    selected = _obedient_select(hass, OPTIONS)
+    set_site_power_w(hass, "solar_site", 2000.0)
+    clock.value = 130.0
+    return controller, controller_of(hass, site_entry.entry_id), coordinator, clock, selected
+
+
+def _window(minutes_left: float) -> ChargingPlan:
+    """An Auto-shaped plan whose one window opened a minute ago."""
+    now = dt_util.utcnow()
+    return ChargingPlan(
+        start=(now - timedelta(minutes=1)).isoformat(),
+        end=(now + timedelta(minutes=minutes_left)).isoformat(),
+        amps=16,
+        phases=3,
+        auto_identity="own-solar-test",
+    )
 
 
 # --- the pure rules (`site/solar_surplus.py`)
@@ -208,6 +262,155 @@ def test_a_charge_the_charger_began_by_itself_is_kept_on_its_own_regulation_what
     assert (verdict.action, verdict.reason, verdict.state) == ("start", "own_regulation_start", "on")
 
 
+# --- the charger (`execution/controller/start.py`, `execution/chargers/`)
+
+
+async def test_the_suns_start_selects_the_zappis_own_regulation(hass: HomeAssistant) -> None:
+    controller, selected = await _zappi(hass)
+    assert controller.own_solar_regulation is True
+
+    assert await controller.async_start(cause="solar") is True
+
+    assert selected == ["Eco+"]
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR and controller.on_own_solar is True
+    # A start is in effect while the zappi waits for surplus: nothing reads this as a charger that went off.
+    assert controller.charge_control_on is True and controller.charging is False
+    await controller.async_shutdown()
+
+
+async def test_a_start_that_is_not_the_suns_selects_fast_also_while_the_zappi_charges_on_its_own_regulation(
+    hass: HomeAssistant,
+) -> None:
+    """A plan window's start must change the mode: the charge runs already, but on the surplus alone."""
+    controller, selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+    hass.states.async_set(PLUG, "Charging")
+    assert controller.charging is True
+    # What a window's start reads as a start in effect is one in the plan's own mode.
+    assert controller._plan_start_in_effect is False  # noqa: SLF001
+
+    assert await controller.async_start() is True
+
+    assert selected == ["Eco+", "Fast"]
+    assert controller.adapter.path.mode() == MODE_START and controller._plan_start_in_effect is True  # noqa: SLF001
+    await controller.async_shutdown()
+
+
+async def test_the_suns_start_puts_a_zappi_left_on_fast_back_on_its_own_regulation(hass: HomeAssistant) -> None:
+    controller, selected = await _zappi(hass)
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+
+    assert await controller.async_start(cause="solar") is True
+
+    assert selected == ["Fast", "Eco+"]
+    await controller.async_shutdown()
+
+
+async def test_a_start_already_in_effect_in_the_mode_asked_for_is_not_sent_again(hass: HomeAssistant) -> None:
+    controller, selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+
+    assert await controller.async_start(cause="solar") is True
+
+    assert selected == ["Eco+"]
+    await controller.async_shutdown()
+
+
+async def test_nothing_is_sent_to_a_charging_zappi_whose_mode_cannot_be_read(hass: HomeAssistant) -> None:
+    """Unreadable is not the other mode: a start in effect is left as it is."""
+    controller, selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+    hass.states.async_set(PLUG, "Charging")
+    hass.states.async_set(SELECT, "unavailable")
+
+    assert await controller.async_start() is True
+
+    assert selected == ["Eco+"]
+    await controller.async_shutdown()
+
+
+async def test_waiting_for_surplus_on_its_own_regulation_the_zappi_holds_the_car_back_itself(
+    hass: HomeAssistant,
+) -> None:
+    """`EV Connected` in Eco+ is the zappi not offering a charge yet, not a car that stopped drawing. It is not the
+    charger's own schedule or load balancing either, which the card would name."""
+    controller, _selected = await _zappi(hass)
+    assert controller.waits_in_own_solar is False  # Stopped: nothing is held back, nothing was asked for
+
+    await controller.async_start(cause="solar")
+    assert controller.waits_in_own_solar is True
+    assert controller.held_by_charger is False
+
+    hass.states.async_set(PLUG, "Waiting for EV")  # offered, and the car takes nothing: the car's own doing
+    assert controller.waits_in_own_solar is False
+    await controller.async_shutdown()
+
+
+async def test_a_charge_that_begins_long_after_the_suns_start_is_still_the_suns(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The zappi begins it when the surplus comes, hours after Eco+ was selected: the session's start is the sun's."""
+    controller, _selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+
+    freezer.tick(timedelta(hours=3))
+    hass.states.async_set(PLUG, "Charging")
+
+    assert controller.on_own_solar is True and controller.charge_origin == "solar"
+    assert controller.consume_start_cause() == "solar"
+    await controller.async_shutdown()
+
+
+async def test_the_switched_current_is_not_learnt_from_the_edges_of_the_zappis_own_regulation(
+    hass: HomeAssistant,
+) -> None:
+    """The site's step at such a start or stop is the surplus the zappi took, never what it draws on Fast."""
+    controller, _selected = await _zappi(hass)
+
+    await controller.async_start(cause="solar")
+    assert controller.last_switch_command[0] == "on" and controller.last_switch_own_solar is True
+    await controller.async_stop()
+    assert controller.last_switch_command[0] == "off" and controller.last_switch_own_solar is True
+
+    await controller.async_start()
+    assert controller.last_switch_own_solar is False
+    await controller.async_shutdown()
+
+
+async def test_a_zappi_whose_status_is_not_read_is_switched_whole_as_before(hass: HomeAssistant) -> None:
+    """On its own regulation it would read as charging for as long as it waits for surplus."""
+    controller, selected = await _zappi(hass, **NO_STATUS)
+    assert controller.own_solar_regulation is False
+
+    assert await controller.async_start(cause="solar") is True
+    assert selected == ["Fast"]
+
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    assert controller.adapter.enabled_state() is None  # a person's Eco+: not ours to call on or off
+    assert controller.waits_in_own_solar is False and controller.own_solar_start_phases() is None
+    await controller.async_shutdown()
+
+
+async def test_the_zappis_phase_setting_is_found_by_its_unique_id_and_says_when_a_charge_starts_on_one_phase(
+    hass: HomeAssistant,
+) -> None:
+    """ha-myenergi gives the charge mode select the phase setting's translation key (`tests/charger_shapes.py` has
+    it so): each is still found as itself."""
+    controller, _selected = await _zappi(hass)
+    path = controller.adapter.path
+
+    assert path.entity_id == SELECT and path.own_solar_phase_entity_id == PHASE_SETTING
+    assert controller.own_solar_start_phases() == 1  # auto: one phase first, three by itself when the sun carries it
+    hass.states.async_set(PHASE_SETTING, "1", PHASE_OPTIONS)
+    assert controller.own_solar_start_phases() == 1
+    hass.states.async_set(PHASE_SETTING, "3", PHASE_OPTIONS)
+    assert controller.own_solar_start_phases() is None
+    hass.states.async_set(PHASE_SETTING, "unavailable")
+    assert controller.own_solar_start_phases() is None, "unreadable: the charger's phases, the higher start power"
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
@@ -230,6 +433,202 @@ def test_every_profile_that_names_an_own_solar_mode_says_what_waiting_for_surplu
         assert profile.own_solar_waiting_values and profile.status_keys, profile.platform
 
 
+# --- the whole stack: the charger, its site, the sun's coordinator and the ownership core (`tests/world.py`)
+
+
+async def test_under_solar_the_zappi_is_put_on_its_own_regulation_with_no_surplus_and_left_there(
+    hass: HomeAssistant,
+) -> None:
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+    assert coordinator.state is not None and coordinator.state.state == "on"
+    assert controller.charge_origin == "solar"
+
+    # No surplus for an hour, the zappi waiting: nothing is stopped, nothing is sent again, no car "ended" anything.
+    for now in range(190, 3730, 60):
+        clock.value = float(now)
+        await tick_site(hass, site)
+    assert selected == ["Eco+"]
+    assert coordinator.state.state == "on" and coordinator.state.reason == "own_regulation"
+    # The zappi's own pause for want of surplus is the sun waiting: the session it interrupts stays open.
+    settings = domain_data(hass).auto_store.settings(CHARGER)
+    assert pause_facts(controller, settings, coordinator.state).solar_waiting is True
+
+    # The surplus comes and the zappi charges by itself: still nothing of SpotNav's.
+    hass.states.async_set(PLUG, "Charging")
+    clock.value = 3790.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+    assert controller.charging is True and controller.charge_origin == "solar"
+
+
+async def test_under_hybrid_a_plan_window_has_fast_and_its_end_hands_the_zappi_back_to_its_own_regulation(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_HYBRID)
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+
+    plan = _window(1)
+    await controller.async_install(plan)
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Fast"], "the window's start changes the mode of a start already in effect"
+    hass.states.async_set(PLUG, "Charging")
+
+    clock.value = 160.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+", "Fast"], "the sun sends nothing while the plan has the charger"
+    assert coordinator.state is not None and coordinator.state.held_by_plan is True
+    assert sun_runs_charger(coordinator.state) is False, "held by the plan it is the plan's charger, not the sun's"
+
+    after_window = plan.end_time + timedelta(seconds=1)
+    async_fire_time_changed(hass, after_window)
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Fast"], "the window's end stops nothing: the sun carries the charge on"
+    # The timer fired without moving Home Assistant's clock (as in `test_hybrid_wiring.py`): the window is past.
+    monkeypatch.setattr(dt_util, "utcnow", lambda: after_window)
+    clock.value = 330.0
+    await tick_site(hass, site)
+
+    assert selected == ["Eco+", "Fast", "Eco+"], "no stop at the window's end: straight back to the zappi's own"
+    assert controller.charge_origin == "solar"
+
+
+async def test_a_car_plugged_in_inside_a_plan_window_gets_fast_though_the_zappi_chose_its_own_mode(
+    hass: HomeAssistant,
+) -> None:
+    """A zappi sets a mode of its own at each plug-in (its PIN's preset): Eco+ reads as a start in effect, and the
+    window's start is still to be sent."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_HYBRID)
+    hass.states.async_set(PLUG, "EV Disconnected")
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await tick_site(hass, site)
+    await controller.async_install(_window(30))
+    await hass.async_block_till_done()
+    selected.clear()
+
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert await controller.async_start_on_plug_in() is True
+    clock.value = 200.0
+    await tick_site(hass, site)
+
+    assert selected == ["Fast"]
+    assert controller.adapter.path.mode() == MODE_START and controller.charge_origin == "plan_window"
+
+
+async def test_a_mode_chosen_at_the_zappi_is_put_back_on_its_own_regulation(hass: HomeAssistant) -> None:
+    """Fast or Eco chosen at the charger while the sun has it: the sun selects Eco+ again."""
+    controller, site, _coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    hass.states.async_set(PLUG, "Charging")
+    assert selected == ["Eco+"]
+    clock.value += 20.0
+    await tick_site(hass, site)  # the mode reads Eco+: the selection was taken
+
+    for chosen in ("Fast", "Eco"):
+        hass.states.async_set(SELECT, chosen, OPTIONS)
+        clock.value += 200.0
+        await tick_site(hass, site)
+        assert selected[-1] == "Eco+" and controller.adapter.path.mode() == MODE_OWN_SOLAR, chosen
+        assert controller.charge_origin == "solar"
+        clock.value += 20.0
+        await tick_site(hass, site)  # the mode reads Eco+ again: nothing is owed, and the next wait starts short
+    assert selected == ["Eco+", "Eco+", "Eco+"], "one select each, and no stop between"
+
+
+async def test_a_zappi_found_stopped_while_the_sun_has_it_is_put_back_and_no_car_ended_anything(
+    hass: HomeAssistant,
+) -> None:
+    """The mode reads `Stopped` again after the sun's Eco+ was seen (a command the zappi dropped, a stop at the
+    charger), the car waiting as before: the sun selects Eco+ again at its retry, with no stop of its own and no
+    wait for a car that stopped."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    clock.value += 20.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+"] and coordinator.state is not None and coordinator.state.reason == "own_regulation"
+
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    clock.value += 40.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+"], "inside the retry nothing is sent"
+    assert coordinator.state is not None and coordinator.state.state == "on"
+
+    clock.value += 140.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+", "Eco+"]
+    assert coordinator.state.reason in ("own_regulation_start", "own_regulation")
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR and controller.charge_origin == "solar"
+
+
+async def test_what_the_zappi_draws_on_its_own_regulation_does_not_teach_its_switched_current(
+    hass: HomeAssistant,
+) -> None:
+    """The site reads the charger's own current: 7 A on the surplus is not what it draws switched on whole."""
+    controller, site, _coordinator, clock, _selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    hass.states.async_set(PLUG, "Charging")
+    before = controller.switched_current().amps
+
+    set_charger_delivered_a(hass, CHARGER, 7.0)
+    for now in range(200, 2000, 60):
+        clock.value = float(now)
+        await tick_site(hass, site)
+
+    assert controller.on_own_solar is True
+    assert controller.switched_current().amps == before
+
+
+async def test_the_solar_share_of_a_zappi_on_its_own_regulation_is_reckoned_from_its_own_power(
+    hass: HomeAssistant,
+) -> None:
+    """The site reads no current for a zappi: its CT power is what the car draws, as the house figures read it."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    controller.own_power_entity_id = POWER
+    for phase in SITE_PHASES:
+        hass.states.async_set(f"sensor.{CHARGER}_{phase.lower()}", "unavailable")
+    hass.states.async_set(POWER, "0", WATTS)
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+    assert solar_share_of(hass, CHARGER, STRATEGY_SOLAR) is None, "waiting for surplus: no car power, no share"
+
+    # The zappi charges at 1.4 kW with the site still exporting 600 W on each phase: all of it is the sun's.
+    hass.states.async_set(PLUG, "Charging")
+    hass.states.async_set(POWER, "1400", WATTS)
+    set_site_power_w(hass, "solar_site", -600.0)
+    clock.value = 200.0
+    await tick_site(hass, site)
+    assert coordinator.state.car_w == 1400.0
+    assert solar_share_of(hass, CHARGER, STRATEGY_SOLAR) == 1.0
+
+    # At 1.4 kW with the site importing 700 W over its three phases (the zappi's boost timer, say): half is the sun's.
+    set_site_power_w(hass, "solar_site", 700.0 / 3)
+    clock.value = 260.0
+    await tick_site(hass, site)
+    assert round(solar_share_of(hass, CHARGER, STRATEGY_SOLAR), 3) == 0.5
+    assert selected == ["Eco+"], "and nothing is sent for it"
+
+
+async def test_hybrid_counts_on_sun_from_one_phases_minimum_for_a_zappi_that_starts_on_one_phase(
+    hass: HomeAssistant,
+) -> None:
+    """1.4 kW in place of 4.1 kW: a forecast hour of 3 kW surplus is sun the zappi takes, and the plan buys less."""
+    await _stack(hass, STRATEGY_HYBRID)
+    settings = domain_data(hass).auto_store.settings(CHARGER)
+
+    _kw, one_phase_w = charge_power_limits(hass, CHARGER, settings, sun=True)
+    _kw, bounds_w = charge_power_limits(hass, CHARGER, settings)
+    assert one_phase_w == 6 * 230.0
+    assert round(bounds_w) == 4157, "what bounds a learned power or a car's limit stays the charger's three phases"
+
+    hass.states.async_set(PHASE_SETTING, "3", PHASE_OPTIONS)
+    assert charge_power_limits(hass, CHARGER, settings, sun=True)[1] == bounds_w
+
+
 # --- no setting: who is handed the sun (`ChargingController.own_solar_regulation`), and the app's status line
 
 
@@ -250,6 +649,12 @@ async def _added(hass: HomeAssistant, shape: str, **changed: Any) -> dict[str, A
     return dict(result["data"])
 
 
+async def _control(hass: HomeAssistant, hass_ws_client: Any, charger_id: str = CHARGER) -> dict[str, Any]:
+    """`get_entity_config`'s answer for the charger."""
+    client = await admin(hass, hass_ws_client)
+    return (await ws_call(client, get_message(charger_id)))["result"]["config"]
+
+
 async def test_a_zappi_is_added_with_its_own_solar_mode_in_its_path_and_no_setting(hass: HomeAssistant) -> None:
     data = await _added(hass, "myenergi")
 
@@ -262,3 +667,55 @@ async def test_an_sma_ev_charger_is_added_without_one(hass: HomeAssistant) -> No
     data = await _added(hass, "smaev")
 
     assert "own_solar_option" not in data["control_path"]
+
+
+async def test_there_is_no_field_for_it_among_the_chargers_settings(hass: HomeAssistant, hass_ws_client) -> None:
+    controller, *_ = await _stack(hass, STRATEGY_SOLAR)
+    assert controller.own_solar_regulation is True
+
+    config = await _control(hass, hass_ws_client)
+
+    assert "own_solar_regulation" not in [item["field"] for item in config["fields"]]
+
+
+async def test_a_charger_without_a_solar_regulation_of_its_own_is_not_handed_the_sun(hass: HomeAssistant) -> None:
+    _charger, _site, controller, *_ = await solar_setup(hass)
+
+    assert controller.own_solar_regulation is False
+
+
+async def test_a_zappi_whose_status_is_not_read_is_not_handed_the_sun_on_its_site(hass: HomeAssistant) -> None:
+    """A zappi added before its plug status was read has no status sensor: it is handed the sun once it is added
+    again."""
+    controller, site, _coordinator, _clock, selected = await _stack(hass, STRATEGY_SOLAR, status=False)
+
+    await tick_site(hass, site)
+
+    assert controller.own_solar_regulation is False
+    assert "Eco+" not in selected
+
+
+async def test_beside_a_home_battery_the_sun_is_spotnavs_again(hass: HomeAssistant) -> None:
+    """A battery added later: the charger and the battery would take the same surplus, each by its own reckoning."""
+    controller, _site, _coordinator, _clock, _selected = await _stack(hass, STRATEGY_SOLAR)
+    assert controller.own_solar_regulation is True
+
+    site_entry = hass.config_entries.async_get_entry("solar_site")
+    hass.states.async_set("sensor.home_battery_power", "0", WATTS)
+    hass.config_entries.async_update_entry(
+        site_entry, data={**site_entry.data, CONF_BATTERY_AGGREGATE_POWER_ENTITY: "sensor.home_battery_power"}
+    )
+    await hass.async_block_till_done()
+
+    assert controller_for(hass, CHARGER).own_solar_regulation is False
+
+
+async def test_on_a_site_that_cannot_run_solar_the_zappi_is_not_handed_the_sun(hass: HomeAssistant) -> None:
+    """A site that measures its total directly and has no grid power: Solar and Hybrid cannot run there."""
+    controller, _site, coordinator, _clock, _selected = await _stack(hass, STRATEGY_SOLAR)
+    site_entry = hass.config_entries.async_get_entry("solar_site")
+    data = {key: value for key, value in site_entry.data.items() if key != CONF_GRID_POWER_SOURCE}
+
+    hass.config_entries.async_update_entry(site_entry, data={**data, CONF_MEASUREMENT_MODE: MEASUREMENT_MODE_DIRECT})
+
+    assert coordinator.own_solar_allowed() is False and controller.own_solar_regulation is False

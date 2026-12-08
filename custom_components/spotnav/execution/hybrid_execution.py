@@ -133,12 +133,16 @@ class HybridPlanOutcome:
     replanned: bool
 
 
-def charge_power_limits(hass: HomeAssistant, charger_entry_id: str, settings: AutoSettings) -> tuple[float, float]:
+def charge_power_limits(
+    hass: HomeAssistant, charger_entry_id: str, settings: AutoSettings, *, sun: bool = False
+) -> tuple[float, float]:
     """The charger's planned power (kW) and the least power a charge can start at (W), as hybrid reckons the sun.
 
     The start power is the site's minimum current for the charger (a DC charger's is its lowest power), raised to the
     charger's own start minimum (a profile may set it above 6 A, a DC charger's is its floor); without a site, the
-    default minimum, raised the same way.
+    default minimum, raised the same way. With `sun` (the sun a plan counts on, never what bounds a learned power or
+    a car's limit) a charger on its own solar regulation that starts on one phase by itself (a zappi set to one phase
+    or to automatic) is reckoned at one phase's minimum: 1.4 kW in place of 4.1 kW.
     """
     site = site_controller_for_charger(hass, charger_entry_id)
     amps = settings.amps if settings.amps is not None else 0
@@ -153,9 +157,12 @@ def charge_power_limits(hass: HomeAssistant, charger_entry_id: str, settings: Au
         # `solar_start_w` to build a valid `HybridConfig`.
         min_current_a = DEFAULT_MIN_CURRENT_A
     data = charger_data(hass, charger_entry_id)
+    start_phases = phases
     if data is not None:
         min_current_a = max(min_current_a, data.controller.adapter.min_start_current_a)
-    return max_charge_kw, power_kw(min_current_a, phases, voltage_ll) * 1000.0
+        if sun:
+            start_phases = min(phases, data.controller.own_solar_start_phases() or phases)
+    return max_charge_kw, power_kw(min_current_a, start_phases, voltage_ll) * 1000.0
 
 
 async def async_plan_hybrid(
@@ -191,7 +198,7 @@ async def async_plan_hybrid(
         )
         forecast_read = await async_read_forecast_wh(hass, entries)
 
-    max_charge_kw, solar_start_w = charge_power_limits(hass, charger_entry_id, settings)
+    max_charge_kw, solar_start_w = charge_power_limits(hass, charger_entry_id, settings, sun=True)
 
     if documents:
         if settings.departure_enabled:

@@ -73,9 +73,14 @@ class Start(ChargerHost):
         """
         hint = self._start_cause
         self._start_cause = None
-        if hint is None or (dt_util.utcnow() - hint[1]).total_seconds() > START_CAUSE_TTL_S:
-            return None
-        return hint[0]
+        cause: str | None = None
+        if hint is not None and (dt_util.utcnow() - hint[1]).total_seconds() <= START_CAUSE_TTL_S:
+            cause = hint[0]
+        elif self.on_own_solar and self.charge_origin == "solar":
+            # On its own solar regulation the charger begins the charge when the surplus comes, which may be hours
+            # after the sun's start selected that mode.
+            cause = "solar"
+        return cause
 
     def set_start_cap(
         self,
@@ -397,6 +402,8 @@ class Start(ChargerHost):
         reserved = False
         # A DC charger (`CURRENT_CONTROL_POWER`) is started only with its power limit in effect (`_power_start_limit_ok`).
         start_limit_ok = True
+        # The sun's start on a charger with a solar regulation of its own selects that mode (`own_solar_regulation`).
+        own_solar = cause == "solar" and not manual and self.own_solar_regulation
         if self.is_switch_only:
             # A charger whose current cannot be set draws its whole switched current from the moment it starts: with
             # active control on it starts only where the site has room for all of it, and the request is recorded
@@ -404,7 +411,8 @@ class Start(ChargerHost):
             if explicit_amps is not None:
                 self._validate_amps(explicit_amps)
                 self._requested_current_a = explicit_amps
-            needed = self.switched_current().amps
+            # On its own solar regulation the charger takes the surplus alone, from its minimum up.
+            needed = self.min_current_a if own_solar else self.switched_current().amps
             switch_too_low: float | None = None
             try:
                 async with self._assign_lock:
@@ -508,17 +516,22 @@ class Start(ChargerHost):
         # stays outside the stop of a charge that strays from a replaced plan), until its result is fed at the feed's
         # end.
         self._command_unfed = SENT_START
-        if not self._control_on:
+        # A start in effect in the other mode (a plan window finds the charger on its own solar regulation, or the sun
+        # finds it on the start option at a window's end) is still to be sent: it changes what the charger does.
+        if not self._control_on or self.adapter.in_other_start_mode(own_solar=own_solar):
             # Recorded before the first await: an accepted Start the charger has not answered is not
             # a failure, and the observation must not blame the car (see `charge_progress.py`).
             sent_at = self._start_sent_at = dt_util.utcnow()
             self._last_switch_command = ("on", sent_at)
+            self._last_switch_own_solar = own_solar
             # Recorded before the command: a charger that reports charging before the command returns
             # opens its session record at once, and the record must know who started it.
             was_cause = self._start_cause
             self._start_cause = (("manual" if manual else cause or "other"), sent_at)
             try:
-                executed = await self.adapter.async_start(explicit_amps)
+                executed = await (
+                    self.adapter.async_own_solar() if own_solar else self.adapter.async_start(explicit_amps)
+                )
                 if executed:
                     # A start went out after any stop before it: a stop from now on is a new decision.
                     self._stop_settle_since = None

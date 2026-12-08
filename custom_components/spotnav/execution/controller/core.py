@@ -346,6 +346,7 @@ class ChargingController(
             config,
             ocpp_target=lambda: self.ocpp_target,
             energy_entity_id=self.energy_register_entity_id,
+            delegates_solar=lambda: self.own_solar_regulation,
         )
         # While a person's Stop holds and the charger's own reading says nothing, the car's plug sensor stands in for
         # it (`car_plug_fallback.py`): the controller arms it (`_watch_car_plug`), the adapter reads it.
@@ -392,6 +393,9 @@ class ChargingController(
         # The last start or stop command sent to the charge control, and when: a site step is learned only from an
         # edge SpotNav made (`SwitchedCurrent.begin_edge`).
         self._last_switch_command: tuple[str, datetime] | None = None
+        # Whether that command was the sun's start on, or a stop out of, the charger's own solar regulation: the site's
+        # step at such an edge is the surplus the charger took, never its switched current.
+        self._last_switch_own_solar = False
         # Whether the last start (`_start_locked`) was held back by load balancing for want of room below the floor:
         # what that start's result says (`balancing_held`), read where the start returns. Not ownership: an
         # observation of the start itself, so it reads the same whether or not the core keeps load balancing's memory.
@@ -459,6 +463,8 @@ class ChargingController(
         # entry data says true), what the switching of this plug-in has come to (persisted with the record), the timer
         # that gives up a switch the read-back never confirmed, and whether that was said in this plug-in.
         self._phase_switching_config: bool = config.get(CONF_PHASE_SWITCHING) is True
+        # The site's say on the sun handed to the charger's own solar regulation (`set_own_solar_gate`).
+        self._own_solar_gate: Callable[[], bool] | None = None
         self._phases = PhaseSwitchState()
         # The debug bundle's keeper of this charger's plug-ins (`set_debug_day`), `None` until setup gives it.
         self._debug_day: ChargerDay | None = None

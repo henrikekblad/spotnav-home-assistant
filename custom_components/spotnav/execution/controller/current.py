@@ -264,6 +264,11 @@ class Current(ChargerHost):
         """The last start (`on`) or stop (`off`) sent to the charge control, and when."""
         return self._last_switch_command
 
+    @property
+    def last_switch_own_solar(self) -> bool:
+        """Whether `last_switch_command` selected, or stopped a charger on, its own solar regulation."""
+        return self._last_switch_own_solar
+
     def configured_charging_current_a(self) -> float | None:
         """The charging current the person set for this charger: the current Auto plans with ("Laddström"), else
         the plan's, else the last one asked for; `None` when none is set. The setting is read as every start reads

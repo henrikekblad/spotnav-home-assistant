@@ -145,8 +145,10 @@ class Readings(ChargerHost):
         return (dt_util.utcnow() - sent_at).total_seconds() < START_ACK_TIMEOUT_S
 
     def _start_answered(self) -> bool:
-        """Whether the charger answers a start: it charges, or it says its own scheduler holds the charge."""
-        return self.charging or self.adapter.held_by_charger()
+        """Whether the charger answers a start: it charges, it says its own scheduler holds the charge, or, on its
+        own solar regulation, it holds the car back for want of surplus (the sun's start there is answered by the mode
+        it selected, long before a charge)."""
+        return self.charging or self.adapter.held_by_charger() or self.adapter.waits_in_own_solar()
 
     def _observe_start_answered(self) -> None:
         """At an observation of the charger's state (`_async_progress_state_changed`, `_notify`): a start of ours the
@@ -304,6 +306,13 @@ class Readings(ChargerHost):
         if self.charging or self.adapter.enabled_state() is True:
             return True
         return self._finished_with_control_on()
+
+    @property
+    def _plan_start_in_effect(self) -> bool:
+        """`_control_on` as a plan window's start reads it: a charger on its own solar regulation, which the sun is
+        handed, has a start in effect that is not the window's (`ChargerAdapter.in_other_start_mode`), so the
+        window's start, at a plug-in or as a retry, is still to be sent."""
+        return self._control_on and not self.adapter.in_other_start_mode(own_solar=False)
 
     def _finished_with_control_on(self) -> bool:
         """`_control_on`'s case of a charger without an enabled state whose car has finished the charge itself: on

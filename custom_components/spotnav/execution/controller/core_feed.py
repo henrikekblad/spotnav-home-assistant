@@ -77,7 +77,7 @@ class CoreFeed(ChargerHost):
         open_start, _ahead = self._core_windows()
         return {
             "open_window_start": open_start,
-            "control_on": self._control_on,
+            "control_on": self._plan_start_in_effect,
             "connected": self.adapter.vehicle_connected(),
             # A charger that says the car finished, with no stop of SpotNav's behind it: the car ended the charge.
             "finished": self._finished_repeat(),

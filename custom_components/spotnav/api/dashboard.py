@@ -1454,7 +1454,7 @@ def _capture_dashboard(
                 solar_forecast_wh,
                 now=now,
                 tz=None if area_entry is None else area_entry.tz,
-                limits=charge_power_limits(hass, entry_id, settings),
+                limits=charge_power_limits(hass, entry_id, settings, sun=True),
             )
         ),
     )

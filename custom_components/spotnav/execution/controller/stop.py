@@ -137,6 +137,8 @@ class Stop(ChargerHost):
             was_sent_at = self._stop_sent_at
             self._stop_sent_at = dt_util.utcnow()
             self._last_switch_command = ("off", self._stop_sent_at)
+            # A stop out of the charger's own solar regulation: no edge to learn a switched current from.
+            self._last_switch_own_solar = self.on_own_solar
             self._stop_in_flight = True
             failure: Exception | None = None
             try:
