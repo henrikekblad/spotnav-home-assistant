@@ -219,8 +219,10 @@ class OutsideControlWatch:
         return events
 
     def note_planner(self, now: datetime) -> None:
-        """A battery planner's states are there now (`runtime.planner_present`)."""
-        self.planner_seen = now
+        """A battery planner's states are there now (`runtime.planner_present`). Kept once, the first time: only
+        whether one was ever seen is read (`planner_known`), and a time changed on every look would rewrite the store."""
+        if self.planner_seen is None:
+            self.planner_seen = now
 
     @property
     def planner_known(self) -> bool:

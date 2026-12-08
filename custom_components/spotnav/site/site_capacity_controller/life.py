@@ -116,9 +116,8 @@ class Life(_Host):
                 task = self.hass.async_create_background_task(self._async_shutdown(deadline), name)
             else:
                 # Home Assistant's stop: its shutdown job (`__init__._async_stop_hand_back`) starts this before Home
-                # Assistant cancels the background tasks, and a background task would be cancelled with them. Nor is
-                # it one of Home Assistant's own tasks, which its stop stage would wait for past SpotNav's bounds.
-                # Kept by `_shutdown_task` and `_shutdowns`.
+                # Assistant cancels the background tasks, and a background task would be cancelled with them. A plain
+                # loop task, kept by `_shutdown_task` and `_shutdowns`, bounded by SpotNav's own deadlines.
                 self.battery_control.at_stop = True
                 task = asyncio.get_running_loop().create_task(self._async_shutdown(deadline), name=name)
             self._shutdown_task = task
