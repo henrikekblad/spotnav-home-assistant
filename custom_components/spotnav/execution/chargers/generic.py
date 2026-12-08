@@ -40,6 +40,10 @@ from .base import (
     CurrentPath,
     path_description,
     StartStopPath,
+    MODE_OTHER,
+    MODE_OWN_SOLAR,
+    MODE_START,
+    MODE_STOP,
     MODULATION_WRITES,
     WRITE_LOWER_AGAIN,
     LoweringDoubt,
@@ -98,11 +102,28 @@ class SelectPath(StartStopPath):
 
     kind = PATH_SELECT
 
-    def __init__(self, hass: HomeAssistant, entity_id: str, *, start_option: str, stop_option: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entity_id: str,
+        *,
+        start_option: str,
+        stop_option: str,
+        own_solar_option: str | None = None,
+        own_solar_phase_entity_id: str | None = None,
+        own_solar_one_phase_values: tuple[str, ...] = (),
+        delegates_solar: Callable[[], bool] | None = None,
+    ) -> None:
         super().__init__(hass)
         self.entity_id = entity_id
         self.start_option = start_option
         self.stop_option = stop_option
+        #: The option of the charger's own solar regulation (a zappi's Eco+), `None` where it has none.
+        self.own_solar_option = own_solar_option
+        #: The charger's own phase setting and its options that start that regulation on one phase.
+        self.own_solar_phase_entity_id = own_solar_phase_entity_id
+        self.own_solar_one_phase_values = tuple(value.lower() for value in own_solar_one_phase_values)
+        self._delegates_solar = delegates_solar
 
     async def _select(self, option: str) -> bool:
         if _entity_unavailable(self.hass, self.entity_id):
@@ -119,15 +140,48 @@ class SelectPath(StartStopPath):
     async def async_stop(self) -> bool:
         return await self._select(self.stop_option)
 
-    def enabled_state(self) -> bool | None:
-        state = self.hass.states.get(self.entity_id)
-        text = _lower(state)
+    @property
+    def offers_own_solar(self) -> bool:
+        return self.own_solar_option is not None
+
+    @property
+    def delegates_solar(self) -> bool:
+        return self.own_solar_option is not None and self._delegates_solar is not None and self._delegates_solar()
+
+    async def async_own_solar(self) -> bool:
+        if self.own_solar_option is None:
+            return False
+        return await self._select(self.own_solar_option)
+
+    def own_solar_start_phases(self) -> int | None:
+        if self.own_solar_option is None or self.own_solar_phase_entity_id is None:
+            return None
+        text = _lower(self.hass.states.get(self.own_solar_phase_entity_id))
+        return 1 if text is not None and text in self.own_solar_one_phase_values else None
+
+    def mode(self) -> str | None:
+        """Which of SpotNav's three the select reads: `MODE_START`, `MODE_OWN_SOLAR` or `MODE_STOP`; `MODE_OTHER`
+        for any other option (a zappi's Eco), and `None` while it cannot be read."""
+        text = _lower(self.hass.states.get(self.entity_id))
         if text is None:
             return None
         if text == self.start_option.lower():
-            return True
+            return MODE_START
         if text == self.stop_option.lower():
+            return MODE_STOP
+        if self.own_solar_option is not None and text == self.own_solar_option.lower():
+            return MODE_OWN_SOLAR
+        return MODE_OTHER
+
+    def enabled_state(self) -> bool | None:
+        mode = self.mode()
+        if mode == MODE_START:
+            return True
+        if mode == MODE_STOP:
             return False
+        if mode == MODE_OWN_SOLAR and self.delegates_solar:
+            # The sun is handed to the charger: its own regulation is a start in effect, charging or waiting.
+            return True
         return None
 
     def entity_ids(self) -> tuple[str, ...]:
@@ -406,11 +460,18 @@ def _select_path(context: ChargerContext) -> StartStopPath | None:
     raw = context.raw_path
     if not (raw.get("entity_id") and raw.get("start_option") and raw.get("stop_option")):
         return None
+    own_solar = raw.get("own_solar_option")
+    phase_entity = raw.get("own_solar_phase_entity")
+    rule = context.profile.start_stop if context.profile is not None else None
     return SelectPath(
         context.hass,
         str(raw["entity_id"]),
         start_option=str(raw["start_option"]),
         stop_option=str(raw["stop_option"]),
+        own_solar_option=str(own_solar) if own_solar else None,
+        own_solar_phase_entity_id=str(phase_entity) if phase_entity else None,
+        own_solar_one_phase_values=rule.own_solar_one_phase_values if rule is not None else (),
+        delegates_solar=context.delegates_solar,
     )
 
 

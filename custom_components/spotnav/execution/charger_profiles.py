@@ -153,6 +153,15 @@ class StartStop:
     #: `options`.
     start_options: tuple[str, ...] = ()
     stop_options: tuple[str, ...] = ()
+    #: select: option names of the charger's own solar regulation (a zappi's Eco+), in which the charger follows the
+    #: surplus by itself. A charger added with one is handed the sun under Solar and Hybrid, with no setting for it:
+    #: switched whole it would start on the sun only at a surplus a house seldom has (a three-phase zappi's 11 kW).
+    #: Empty where the select has none SpotNav hands the sun to, or the regulation is untried.
+    own_solar_options: tuple[str, ...] = ()
+    #: select: the charger's own phase setting, and its options on which that regulation starts a charge on one
+    #: phase (a zappi set to one phase or to automatic). The sun a plan counts on then starts at one phase's minimum.
+    own_solar_phase_keys: tuple[str, ...] = ()
+    own_solar_one_phase_values: tuple[str, ...] = ()
     #: buttons: the entity keys of the start and the stop button.
     start_keys: tuple[str, ...] = ()
     stop_keys: tuple[str, ...] = ()
@@ -222,6 +231,9 @@ class PlatformProfile:
     #: Statuses in which the charger's own scheduler or load balancer holds the charge: a Start was
     #: taken, and nothing SpotNav sends will release it.
     held_values: tuple[str, ...] = ()
+    #: Statuses in which a charger on its own solar regulation holds the car back for want of surplus: the car is
+    #: plugged in and neither it nor a fault ended the charge. Read only while the sun is handed to the charger.
+    own_solar_waiting_values: tuple[str, ...] = ()
     #: The integration puts the entity key first in the `unique_id` (`<key>-<serial>`).
     key_first: bool = False
     #: The Home Assistant version whose integration added the start/stop entity, for a platform whose older
@@ -284,8 +296,23 @@ def _switch(*keys: str, inverted: bool = False) -> StartStop:
     return StartStop(PATH_SWITCH, keys=keys, inverted=inverted)
 
 
-def _select(keys: tuple[str, ...], start: tuple[str, ...], stop: tuple[str, ...]) -> StartStop:
-    return StartStop(PATH_SELECT, keys=keys, start_options=start, stop_options=stop)
+def _select(
+    keys: tuple[str, ...],
+    start: tuple[str, ...],
+    stop: tuple[str, ...],
+    own_solar: tuple[str, ...] = (),
+    own_solar_phase_keys: tuple[str, ...] = (),
+    own_solar_one_phase_values: tuple[str, ...] = (),
+) -> StartStop:
+    return StartStop(
+        PATH_SELECT,
+        keys=keys,
+        start_options=start,
+        stop_options=stop,
+        own_solar_options=own_solar,
+        own_solar_phase_keys=own_solar_phase_keys,
+        own_solar_one_phase_values=own_solar_one_phase_values,
+    )
 
 
 def _buttons(start: tuple[str, ...], stop: tuple[str, ...]) -> StartStop:
@@ -724,7 +751,17 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
     PlatformProfile(
         platform="myenergi",
         name="myenergi zappi",
-        start_stop=_select(("charge_mode",), ("fast",), ("stopped",)),
+        # Eco+ is the zappi's own regulation on the surplus alone; Eco also takes from the grid to hold its minimum.
+        # Its phase setting is matched by the unique id's tail: ha-myenergi gives the charge mode select the
+        # translation key `phase_setting` too. On `auto` the zappi starts on one phase and goes to three by itself.
+        start_stop=_select(
+            ("charge_mode",),
+            ("fast",),
+            ("stopped",),
+            own_solar=("eco+",),
+            own_solar_phase_keys=("phase_setting_select",),
+            own_solar_one_phase_values=("1", "auto"),
+        ),
         # No lifetime register: `charge_added` counts the session, the others (and every CT's energy) the day.
         session_energy_keys=("charge_added",),
         excluded_energy_keys=("energy_total", "energy_green"),
@@ -738,6 +775,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         charging_values=("charging",),
         vehicle_idle_values=("ev connected", "waiting for ev"),
         disconnected_values=("ev disconnected",),
+        # In Eco+ without surplus the zappi does not offer a charge: the pilot stays at B1.
+        own_solar_waiting_values=("ev connected",),
         # Stop selects the zappi's Stopped charge mode, which it keeps until another mode is chosen.
         stop_kept_without_ha=True,
         note="No current control: switched on and off whole, at the current SpotNav learns it draws.",

@@ -82,6 +82,14 @@ _CALL_TAP: ContextVar[list[dict[str, Any]] | None] = ContextVar("spotnav_charger
 DEFAULT_CALL_TIMEOUT_S: Final = 30.0
 _CALL_TIMEOUT: ContextVar[float] = ContextVar("spotnav_charger_call_timeout", default=DEFAULT_CALL_TIMEOUT_S)
 
+#: What a select with the charger's own solar regulation among its options reads (`SelectPath.mode`): SpotNav's start
+#: option, the charger's own solar regulation, or SpotNav's stop option.
+MODE_START: Final = "start"
+MODE_OWN_SOLAR: Final = "own_solar"
+MODE_STOP: Final = "stop"
+#: Another of the select's options (a zappi's Eco): readable, and none of SpotNav's three.
+MODE_OTHER: Final = "other"
+
 
 def start_call_tap(timeout_s: float = DEFAULT_CALL_TIMEOUT_S) -> tuple[list[dict[str, Any]], Any]:
     """Begin collecting the service calls of one command, each given up on after `timeout_s`;
@@ -298,6 +306,32 @@ class StartStopPath(ABC):
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+
+    @property
+    def delegates_solar(self) -> bool:
+        """Whether the sun is handed to the charger's own solar regulation (`own_solar_regulation`, read through the
+        controller each time): that mode then reads as a start in effect, and a start of the sun's selects it.
+        Never for a path that offers none."""
+        return False
+
+    @property
+    def offers_own_solar(self) -> bool:
+        """Whether the charger has a solar regulation of its own that this path can select."""
+        return False
+
+    async def async_own_solar(self) -> bool:
+        """Select the charger's own solar regulation; `False` when it has none or it was not executed."""
+        return False
+
+    def mode(self) -> str | None:
+        """`MODE_START`, `MODE_OWN_SOLAR`, `MODE_STOP` or `MODE_OTHER` where the path can tell them apart, else
+        `None` (it cannot, or the control is unreadable now)."""
+        return None
+
+    def own_solar_start_phases(self) -> int | None:
+        """The phases the charger's own solar regulation starts a charge on, where its own phase setting says: `1`,
+        or `None` (the charger's phases: the setting says three, is unreadable, or there is none)."""
+        return None
 
     @abstractmethod
     async def async_start(self, amps: int | None = None) -> bool:

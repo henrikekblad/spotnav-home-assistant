@@ -69,6 +69,8 @@ from .base import (
     end_call_tap,
     entities_offline,
     IN_EFFECT_OUTCOMES,
+    MODE_OWN_SOLAR,
+    MODE_START,
     phase_switch_facts,
     PhaseSwitch,
     PhaseSwitchResult,
@@ -171,6 +173,7 @@ class ChargerAdapter:
         vehicle_idle_values: tuple[str, ...] = (),
         car_refuses_values: tuple[str, ...] = (),
         held_values: tuple[str, ...] = (),
+        own_solar_waiting_values: tuple[str, ...] = (),
         disconnected_values: tuple[str, ...] = (),
         connector_status_entity: Callable[[], str | None] | None = None,
         min_start_current_a: float | None = None,
@@ -196,6 +199,7 @@ class ChargerAdapter:
         self._idle_values = tuple(value.lower() for value in vehicle_idle_values)
         self._car_refuses_values = tuple(value.lower() for value in car_refuses_values)
         self._held_values = tuple(value.lower() for value in held_values)
+        self._own_solar_waiting_values = tuple(value.lower() for value in own_solar_waiting_values)
         #: The status values that say no vehicle is plugged in: the profile's, and those the platform's
         #: connection table (what the dashboard shows) words as disconnected, so both read one table.
         self._disconnected_values = tuple(
@@ -295,11 +299,19 @@ class ChargerAdapter:
 
     async def async_start(self, amps: int | None = None) -> bool:
         """Start the charge; `False` when the command was not executed (its entity is unavailable)."""
+        return await self._async_start(lambda: self.path.async_start(amps))
+
+    async def async_own_solar(self) -> bool:
+        """The sun's start on a charger it is handed to (`delegates_solar`): select the charger's own solar
+        regulation, with no current of ours; `False` when the command was not executed."""
+        return await self._async_start(self.path.async_own_solar)
+
+    async def _async_start(self, command: Callable[[], Awaitable[bool]]) -> bool:
         wanted, before = await self._pre_current_reading(self.path.writes_current)
         self._started_at = self._now()
         executed: bool = False
         try:
-            executed = await self._logged(COMMAND_START, lambda: self.path.async_start(amps))
+            executed = await self._logged(COMMAND_START, command)
         except BaseException:
             executed = True  # it may have reached the charger
             raise
@@ -493,6 +505,34 @@ class ChargerAdapter:
 
     def enabled_state(self) -> bool | None:
         return self.path.enabled_state()
+
+    @property
+    def delegates_solar(self) -> bool:
+        """Whether the sun is handed to the charger's own solar regulation, where the path offers it."""
+        return self.path.delegates_solar
+
+    def on_own_solar(self) -> bool:
+        """Whether the sun is handed to the charger and its control reads its own solar regulation now: what it
+        draws is then the surplus, not its switched current."""
+        return self.delegates_solar and self.path.mode() == MODE_OWN_SOLAR
+
+    def in_other_start_mode(self, *, own_solar: bool) -> bool:
+        """Whether a start in effect is in the other of the two modes a start can ask for (a plan window's start
+        finds the charger on its own solar regulation, or the sun's start finds it on the start option), so the
+        start must still be sent. Never for a path whose sun is not handed to the charger (`delegates_solar`), and
+        never while the control cannot be read (nothing is sent on silence)."""
+        if not self.delegates_solar:
+            return False
+        mode = self.path.mode()
+        return mode is not None and mode != (MODE_OWN_SOLAR if own_solar else MODE_START)
+
+    def waits_in_own_solar(self) -> bool:
+        """Whether the charger is on its own solar regulation and holds the car back (no surplus yet): the status
+        reads one of the profile's `own_solar_waiting_values`."""
+        if not self.on_own_solar():
+            return False
+        status = self._status()
+        return status is not None and status in self._own_solar_waiting_values
 
     def enabled_for_writes(self) -> bool | None:
         """`enabled_state`, except that a charger just started counts as enabled for
@@ -778,6 +818,7 @@ def build_adapter(
     ocpp_target: Callable[[], OcppConnectorTarget | None],
     energy_entity_id: str | None,
     now: Callable[[], datetime] = dt_util.utcnow,
+    delegates_solar: Callable[[], bool] | None = None,
 ) -> ChargerAdapter:
     """The adapter a charger's stored configuration describes.
 
@@ -832,6 +873,7 @@ def build_adapter(
     idle_values = tuple(profile.vehicle_idle_values) if profile is not None else ()
     car_refuses_values = tuple(profile.car_refuses_values) if profile is not None else ()
     held_values = tuple(profile.held_values) if profile is not None else ()
+    own_solar_waiting_values = tuple(profile.own_solar_waiting_values) if profile is not None else ()
     min_start_a = profile.min_start_current_a if profile is not None else None
 
     holder: dict[str, ChargerAdapter] = {}
@@ -850,6 +892,7 @@ def build_adapter(
         read_back=lambda: holder["adapter"].current.read_back_a(),
         enabled_for_writes=lambda: holder["adapter"].enabled_for_writes(),
         ocpp_target=ocpp_target,
+        delegates_solar=delegates_solar,
     )
     path = build_start_stop(context)
 
@@ -886,6 +929,7 @@ def build_adapter(
         vehicle_idle_values=idle_values,
         car_refuses_values=car_refuses_values,
         held_values=held_values,
+        own_solar_waiting_values=own_solar_waiting_values,
         min_start_current_a=min_start_a,
         current_entity_ids=tuple(current_entities) if isinstance(current_entities, (list, tuple)) else (),
         energy_entity_id=energy_entity_id,
