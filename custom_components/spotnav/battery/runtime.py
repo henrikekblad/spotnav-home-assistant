@@ -80,9 +80,9 @@ _LOGGER = logging.getLogger(__name__)
 #: written). A battery planner outside Home Assistant's own start publishes its states only once it runs again:
 #: Predbat (AppDaemon or its add-on) was seen five minutes after a restart, and its cycle is five minutes. Ten minutes
 #: is twice what was seen; until then two controllers could otherwise write the same battery. Measured on Home
-#: Assistant's loop clock (`_monotonic`), so a step of the wall clock (NTP) neither ends it early nor stretches it. A
-#: reload of SpotNav's site in a Home Assistant run that has been up longer than this skips it: a planner's states do
-#: not vanish when SpotNav reloads (`_RUN_START_KEY`).
+#: Assistant's loop clock (`_monotonic`), so a step of the wall clock (NTP) neither ends it early nor stretches it. It
+#: counts from the run's first start (`_RUN_START_KEY`): a reload of SpotNav's site neither starts it again nor
+#: lengthens it, since a planner's states do not vanish when SpotNav reloads; one late in a run is past it.
 START_GRACE: Final = timedelta(minutes=10)
 #: `hass.data` key: the loop-clock time the first battery wait of this Home Assistant run began (gone at a restart).
 _RUN_START_KEY: Final = f"{DOMAIN}_battery_run_start"
@@ -538,7 +538,7 @@ class BatteryShadow:
         self.curtail_sell: float | None = None
         self.curtail_brand: str | None = None
         #: When the start-up wait began counting (`START_GRACE`), on the loop clock (`_monotonic`): the later of
-        #: SpotNav's start and Home Assistant's fully started; `None` before both.
+        #: SpotNav's first start in this Home Assistant run and Home Assistant's fully started; `None` before both.
         self._wait_from: float | None = None
         self._unsub_started: Callable[[], None] | None = None
         #: Whether a planner was last seen watched, not controlling (`watched_planner`), for its log line on a change.
@@ -559,11 +559,9 @@ class BatteryShadow:
         return self._wait_from is None or _monotonic(self.hass) - self._wait_from < START_GRACE.total_seconds()
 
     def _begin_wait(self) -> None:
-        """The wait counts from now; on a reload in a Home Assistant run up longer than `START_GRACE` it is skipped."""
-        now = _monotonic(self.hass)
-        grace = START_GRACE.total_seconds()
-        run_start = self.hass.data.setdefault(_RUN_START_KEY, now)
-        self._wait_from = now - grace if now - run_start >= grace else now
+        """The wait counts from the run's first start (now, at the first): a reload goes on with the wait that runs,
+        and one in a run up longer than `START_GRACE` has none."""
+        self._wait_from = self.hass.data.setdefault(_RUN_START_KEY, _monotonic(self.hass))
 
     @callback
     def _ha_started(self, _hass: HomeAssistant | None = None) -> None:

@@ -252,13 +252,19 @@ async def test_a_reload_unsubscribes_from_the_start_and_skips_the_wait_late_in_a
     assert first._wait_from is None and second._wait_from == clock.t
     assert second.start_wait()
 
-    # A reload within the first ten minutes of the run waits again from its own start.
-    clock.t += 60
+    # A reload within the first ten minutes of the run goes on with the run's wait: it neither starts it again nor
+    # lengthens it (a planner's states do not vanish when SpotNav reloads).
+    run_start = clock.t
+    clock.t += 300
     assert await hass.config_entries.async_reload(site.entry_id)
     await hass.async_block_till_done()
     third = site_controller_for(hass, site.entry_id).battery_shadow
-    assert third.start_wait() and third._wait_from == clock.t
-    # A reload later in the run skips it: a planner's states do not vanish when SpotNav reloads.
+    assert third.start_wait() and third._wait_from == run_start
+    clock.t = run_start + GRACE_S - 1
+    assert third.start_wait()
+    clock.t += 2
+    assert not third.start_wait(), "the wait ends at the run's ten minutes, not ten minutes after the reload"
+    # A reload later in the run has none.
     clock.t += GRACE_S
     assert await hass.config_entries.async_reload(site.entry_id)
     await hass.async_block_till_done()
