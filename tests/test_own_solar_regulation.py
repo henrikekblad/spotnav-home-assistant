@@ -964,6 +964,34 @@ async def test_a_car_that_takes_nothing_ends_the_suns_charge_and_a_zappi_that_ha
     await controller.async_shutdown()
 
 
+@pytest.mark.parametrize(("learnt", "selected_after"), [(False, ["Eco+", "Stopped"]), (True, ["Eco+"])])
+async def test_a_zappi_that_says_completed_has_a_full_car_though_its_plug_status_reads_as_waiting(
+    hass: HomeAssistant, learnt: bool, selected_after: list[str]
+) -> None:
+    """`EV Connected` in Eco+ reads as the zappi waiting for surplus. With its status `Completed` it is a full car:
+    the sun's charge has ended, said as a full car, and a zappi that has learnt to rest stays in Eco+."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    if learnt:
+        controller.adapter.path.learn_rest()
+    await tick_site(hass, site)
+    hass.states.async_set(STATUS, "Paused")
+    for _step in range(12):
+        clock.value += 60.0
+        await tick_site(hass, site)
+    assert selected == ["Eco+"] and coordinator.state is not None
+    assert (coordinator.state.state, coordinator.state.reason) == ("on", "own_regulation"), "waiting for surplus"
+
+    hass.states.async_set(STATUS, "Completed")
+    for _step in range(12):
+        clock.value += 60.0
+        await tick_site(hass, site)
+
+    assert selected == selected_after
+    assert (coordinator.state.state, coordinator.state.reason) == ("off", "vehicle_full")
+    assert controller.resting is learnt
+    await controller.async_shutdown()
+
+
 async def test_a_zappi_found_stopped_while_the_sun_has_it_is_put_back_and_no_car_ended_anything(
     hass: HomeAssistant,
 ) -> None:

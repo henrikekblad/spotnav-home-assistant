@@ -1479,7 +1479,8 @@ class SolarExecutionCoordinator:
             self._seen_control_on = True
             self._unseen_since = None
             drawing = controller.car_drawing()
-            held = controller.held_by_charger or controller.waits_in_own_solar
+            # A charger that says the car is full holds it back for no want of surplus: the car ended the charge.
+            held = (controller.held_by_charger or controller.waits_in_own_solar) and not controller.car_full_on_own_solar
             if held or controller.charge_progress_facts().connector_status == SUSPENDED_EVSE:
                 # The charger holds the car back, not the car itself.
                 drawing = None
@@ -1588,6 +1589,8 @@ class SolarExecutionCoordinator:
     def _car_cause(self) -> SolarEndCause:
         """`vehicle_full` for a car at or above its own limit (100 % when it states none), else
         `car_stopped`."""
+        if self._controller.car_full_on_own_solar:
+            return "vehicle_full"
         _plugged, soc, limit, _target = self._vehicle_context()
         if soc is not None and soc >= (100.0 if limit is None else limit):
             return "vehicle_full"

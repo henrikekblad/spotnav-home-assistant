@@ -247,6 +247,10 @@ class PlatformProfile:
     #: which a site's import target counts: said in the charger's settings then (`own_solar_grid_share`).
     own_solar_share_keys: tuple[str, ...] = ()
     own_solar_share_label: str = ""
+    #: What says the car is full while the charger is on its own solar regulation, where the status SpotNav reads
+    #: for it says no more than a car that waits (a zappi's status reads Completed while its plug status reads EV
+    #: Connected, as it does waiting for surplus): an entity and its values that say so.
+    own_solar_full: OwnModeRule | None = None
     #: The integration puts the entity key first in the `unique_id` (`<key>-<serial>`).
     key_first: bool = False
     #: The Home Assistant version whose integration added the start/stop entity, for a platform whose older
@@ -796,6 +800,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # Below 100 % the zappi starts in Eco+ on less surplus than its minimum power and takes the rest from the grid.
         own_solar_share_keys=("minimum_green_level",),
         own_solar_share_label="Minimum Green Level",
+        # A full car reads EV Connected on the plug status, as a car waiting for surplus does: the status says it.
+        own_solar_full=_rule("sensor", ("status",), (), "full", ("plug_status",), active=("completed",)),
         # The zappi's boost timers and its manual boost run in Eco+ too, at full power from the grid. The integration
         # has no entity for them; its status reads Boosting then, and Charging on the surplus.
         # The plug status ends in the same key as the status.

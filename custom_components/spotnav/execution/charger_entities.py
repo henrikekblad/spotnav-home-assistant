@@ -305,6 +305,17 @@ def boosts_on_own_solar(hass: HomeAssistant, charge_control: str, platform: str 
     return any(rule.only_on_own_solar for rule, _found in _active_rules(hass, matcher, profile, own_solar=True))
 
 
+def full_on_own_solar(hass: HomeAssistant, charge_control: str, platform: str | None) -> bool:
+    """Whether the charger says the car is full, by what its profile names for it on its own solar regulation
+    (`PlatformProfile.own_solar_full`: a zappi's status Completed). Nothing is claimed from a status that cannot be
+    read, nor for a charger whose profile names none."""
+    profile = profile_for(platform)
+    if profile is None or profile.own_solar_full is None:
+        return False
+    matcher = EntityMatcher(hass, charger_entries(hass, charge_control, profile), profile)
+    return _rule_match(hass, matcher, profile.own_solar_full) is not None
+
+
 def disabled_switches(
     hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile
 ) -> list[OwnModeConflict]:

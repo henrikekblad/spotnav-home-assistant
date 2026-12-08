@@ -12,7 +12,13 @@ from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_CHANGE_CONFIGURATION, DEFAULT_MIN_CURRENT_A
 from ...vehicles.ocpp_identity import connector_sensor_entity_id, CURRENT_IMPORT_KEY, STATUS_CONNECTOR_KEY
-from ..charger_entities import boosts_on_own_solar, charger_conflicts, charger_is_disabled, FixableConflict
+from ..charger_entities import (
+    boosts_on_own_solar,
+    charger_conflicts,
+    charger_is_disabled,
+    FixableConflict,
+    full_on_own_solar,
+)
 from ..power_energy import read_power_w
 from ..charge_progress import (
     ChargeProgress,
@@ -206,6 +212,13 @@ class Readings(ChargerHost):
         return self.own_solar_regulation and boosts_on_own_solar(
             self.hass, self.charge_control, self.adapter.platform
         )
+
+    @property
+    def car_full_on_own_solar(self) -> bool:
+        """Whether the charger, on its own solar regulation, says the car is full (a zappi's status Completed,
+        `charger_entities.full_on_own_solar`): it holds the car back for no want of surplus then, and the charge has
+        ended as a full car ends any."""
+        return self.on_own_solar and full_on_own_solar(self.hass, self.charge_control, self.adapter.platform)
 
     @property
     def charge_progress_subject(self) -> str:
