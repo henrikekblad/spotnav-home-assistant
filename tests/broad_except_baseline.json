@@ -149,6 +149,7 @@
   "custom_components/spotnav/vehicles/discovery.py": 1,
   "custom_components/spotnav/vehicles/identification.py": 5,
   "custom_components/spotnav/vehicles/vehicle_charge_start.py": 5,
+  "custom_components/spotnav/vehicles/vehicle_limit_raise.py": 1,
   "custom_components/spotnav/vehicles/vehicle_refresh.py": 3,
   "custom_components/spotnav/vehicles/vehicle_target.py": 1,
   "custom_components/spotnav/vehicles/vehicle_wake.py": 3,
