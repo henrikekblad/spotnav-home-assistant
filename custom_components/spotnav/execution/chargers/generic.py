@@ -174,6 +174,14 @@ class SelectPath(StartStopPath):
     def restore_memory(self, memory: dict[str, Any]) -> None:
         self._rests = self.own_solar_option is not None and memory.get("rests") is True
 
+    def describe_state(self) -> dict[str, Any]:
+        """Which of SpotNav's modes the select reads, and whether the charger has learnt to rest (`rests`): what
+        decides whether a stop selects the stop option or the charger's own solar mode. Only for a select with such
+        a mode."""
+        if self.own_solar_option is None:
+            return {}
+        return {"mode": self.mode(), "rests": self.rests}
+
     def own_solar_start_phases(self) -> int | None:
         if self.own_solar_option is None or self.own_solar_phase_entity_id is None:
             return None
