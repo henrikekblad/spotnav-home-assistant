@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from ..demand_ceiling import SiteDemandCeiling
     from ..demand_tracker import SiteDemand
     from ..demand_tracker import TargetMark
+    from ..fuse_exceeded import FuseExceededWatch
     from ..grid_sign import Change as GridSignChange
     from ..grid_sign import GridSignCheck
     from ..grid_sign import Reading as GridSignReading
@@ -124,6 +125,7 @@ class SiteHost(Protocol):
     _direction_history: dict[PhaseName, deque[DirectionClass | None]]
     _drawn_above: dict[str, DrawnAbove]
     _failed_switched_pauses: list[tuple[str, frozenset[PhaseName]]]
+    _fuse_exceeded_store: Store[dict[str, Any]]
     _grid_sign: GridSignCheck
     _grid_sign_store: Store[dict[str, Any]]
     _grid_sign_unsaved: bool
@@ -234,6 +236,7 @@ class SiteHost(Protocol):
     demand_ceiling: SiteDemandCeiling
     entry_id: str
     evaluation: SiteEvaluation
+    fuse_exceeded: FuseExceededWatch
     hardware_test: HardwareTest
     hass: HomeAssistant
     heat_control: HeatControl
@@ -316,6 +319,9 @@ class SiteHost(Protocol):
     async def _async_keep_after_cut(self) -> None:
         ...
 
+    async def _async_load_fuse_exceeded(self) -> None:
+        ...
+
     async def _async_load_grid_sign(self) -> None:
         ...
 
@@ -344,6 +350,9 @@ class SiteHost(Protocol):
         ...
 
     def _async_sample_phase_peaks(self, _now: datetime) -> None:
+        ...
+
+    async def _async_save_fuse_exceeded(self) -> None:
         ...
 
     async def _async_save_grid_sign(self) -> None:
@@ -723,6 +732,9 @@ class SiteHost(Protocol):
         ...
 
     def _observe_demand(self) -> None:
+        ...
+
+    def _observe_fuse_exceeded(self) -> None:
         ...
 
     def _observe_grid_sign(self) -> None:
