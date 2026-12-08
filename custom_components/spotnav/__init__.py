@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import CoreState, Event, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_call_later
@@ -218,6 +218,10 @@ SITE_STOP_TOTAL_S = 60.0
 #: The longest a site's setup waits for the copy before it (a reload, a retried setup) to finish its hand-back (s);
 #: longer than any hand-back's own bounds. Past it the setup is retried later.
 SITE_SHUTDOWN_WAIT_S = 180.0
+#: The longest SpotNav's shutdown job waits for the sites' hand-back (s): inside the 20 s Home Assistant gives all
+#: shutdown jobs together, before it cancels the background tasks. A hand-back still running then goes on (its task is
+#: not a background task) and the stop listener waits for the rest (`SITE_STOP_TOTAL_S`).
+SHUTDOWN_JOB_WAIT_S = 17.0
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -245,6 +249,11 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     # the manager polls nothing until an area has a subscriber and stops with Home Assistant.
     repository = await async_setup_price_repository(hass)
     await async_setup_price_refresh(hass, repository)
+    # The sites hand back what they hold in a shutdown job, before Home Assistant cancels the background tasks: a
+    # plant integration that writes through a queue of its own (a background task) still sends the hand-back then.
+    # The stop listener below stays as the backstop (a site's shutdown runs once; it waits for the same run).
+    if hasattr(hass, "async_add_shutdown_job"):
+        hass.async_add_shutdown_job(HassJob(partial(_async_stop_hand_back, hass), "spotnav hand-back at stop"))
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, partial(_async_stop, hass))
     # The beta tester mode (off by default): its state and, while on, the nightly report's timer.
     data.beta = Beta(hass)
@@ -326,6 +335,41 @@ def _async_first_price_entry(hass: HomeAssistant) -> None:
     hass.async_create_task(async_ensure_first_price_entry(hass), "spotnav first price entry")
 
 
+def _loaded_sites(hass: HomeAssistant) -> list[Any]:
+    return [
+        site for entry in hass.config_entries.async_entries(DOMAIN) if (site := site_data(hass, entry.entry_id)) is not None
+    ]
+
+
+async def _async_stop_hand_back(hass: HomeAssistant) -> None:
+    """Home Assistant's shutdown job (its first stop stage, before the background tasks are cancelled): every site
+    shuts down at once, handing back its hardware test, home battery, export limit and heat path by
+    `SITE_STOP_HAND_BACK_S` from now, as the stop listener would.
+
+    Waited for at most `SHUTDOWN_JOB_WAIT_S`; a site's shutdown is never cancelled with this wait and the stop
+    listener (`_async_stop`) waits for what is left. The chargers have no hand-back of their own at a stop (stopping
+    Home Assistant does not stop a charge); their sessions are saved by the stop listener."""
+    sites = _loaded_sites(hass)
+    if not sites:
+        return
+    deadline = asyncio.get_running_loop().time() + SITE_STOP_HAND_BACK_S
+    try:
+        async with asyncio.timeout(SHUTDOWN_JOB_WAIT_S):
+            results = await asyncio.gather(
+                *(site.controller.async_shutdown(deadline) for site in sites), return_exceptions=True
+            )
+    except TimeoutError:
+        _LOGGER.info(
+            "SpotNav: the sites' hand-back runs on past Home Assistant's shutdown jobs (%ss); the stop waits for it",
+            SHUTDOWN_JOB_WAIT_S,
+        )
+        return
+    for site, result in zip(sites, results, strict=True):
+        if isinstance(result, BaseException):
+            # Logged in full by the stop listener, which awaits the same shutdown.
+            _LOGGER.debug("SpotNav site %s: the hand-back at stop failed", site.controller.entry_id, exc_info=result)
+
+
 async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
     """Home Assistant is stopping: silence the sites' load balancing, the boundaries and previews, then the
     price manager.
@@ -355,9 +399,8 @@ async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
             await sessions.async_flush()
         except Exception:  # noqa: BLE001 - flushed again at the end
             _LOGGER.warning("SpotNav: saving the sessions at stop failed", exc_info=True)
-    sites = [
-        site for entry in hass.config_entries.async_entries(DOMAIN) if (site := site_data(hass, entry.entry_id)) is not None
-    ]
+    sites = _loaded_sites(hass)
+    # Already started by the shutdown job (`_async_stop_hand_back`) where Home Assistant ran it: this waits for it.
     deadline = asyncio.get_running_loop().time() + SITE_STOP_HAND_BACK_S
     try:
         async with asyncio.timeout(SITE_STOP_TOTAL_S):
