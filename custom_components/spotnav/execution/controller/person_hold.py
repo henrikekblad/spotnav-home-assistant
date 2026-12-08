@@ -150,7 +150,8 @@ class PersonHold:
         token = self._controller._runner.begin()
         facts = self._controller._core_facts(
             lambda: {
-                "control_on": self._controller._control_observation is True,
+                # A charger at rest in its own solar mode has nothing for a person's Stop to stop.
+                "control_on": self._controller._control_observation is True and not self._controller.in_rest_mode,
                 "start_pending": self._controller.start_pending,
                 "hold_stop_overdue": self.hold_stop_overdue(),
             },

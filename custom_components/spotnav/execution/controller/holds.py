@@ -190,7 +190,8 @@ class Holds(ChargerHost):
         was known (at plug-in, before Auto's first answer for the car) is held now, as the hold's own stop, decided
         again under the locks (`_recheck`). Spawned, never awaited: the caller may hold the execution boundary's lock,
         which the stop's gate takes."""
-        if self._shut_down or self.plan is not None or not self.charging or self._hold_state.owned:
+        if self._shut_down or self.plan is not None or not self.charging or self._hold_state.owned or self.resting:
+            # At rest in its own solar mode there is nothing to hold: what it charges is the surplus.
             return
         self._async_spawn(self._async_hold_stop(), "the hold's stop for a price wait")
 
@@ -283,6 +284,8 @@ class Holds(ChargerHost):
             # A charge left on after the car ended a charge to its own limit: what it draws is the car's own
             # (preconditioning, balancing), never a charge for the sun to take or stop (`left_on.py`).
             and not self.left_on
+            # Nor what a charger at rest in its own solar mode charges: the surplus, by its own regulation.
+            and not self.resting
         )
 
     def forget_answered_stop(self) -> None:

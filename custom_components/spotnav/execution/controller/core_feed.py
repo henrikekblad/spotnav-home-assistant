@@ -123,10 +123,13 @@ class CoreFeed(ChargerHost):
 
     def _core_stop_outcome(self, executed: bool) -> CommandOutcome:
         """What became of a stop: it went out (or the charger was known stopped), or not; one that sent nothing
-        because the charge control said nothing is `unobserved`, and one a stop of ours still on its way answered
-        for is `settled`."""
+        because the charge control said nothing is `unobserved`, one a stop of ours still on its way answered
+        for is `settled`, and one carried out as a rest in the charger's own solar mode is `rested`."""
         return CommandOutcome(
-            executed, unobserved=executed and self._core_unobserved, settled=executed and self._stop_settled
+            executed,
+            unobserved=executed and self._core_unobserved,
+            settled=executed and self._stop_settled,
+            rested=executed and self._stop_rested,
         )
 
     def _core_start_outcome(self, executed: bool) -> CommandOutcome:
@@ -174,6 +177,9 @@ class CoreFeed(ChargerHost):
             control_on = self._stop_needed
         else:
             control_on = self._control_on if commanded else self._control_observation is True
+            if commanded and self.in_rest_mode:
+                # The hold's and a person's Stop's stops find nothing to stop on a charger at rest in its own mode.
+                control_on = False
         return {
             "control_on": control_on,
             "window_ahead_outside": ahead,
@@ -229,6 +235,7 @@ class CoreFeed(ChargerHost):
                     stop_recent=self._core_stop_recent(),
                     owned=self._hold_state.owned,
                     hold_stop_overdue=self._hold_stop_overdue(),
+                    rest_mode=self.in_rest_mode,
                     **self._core_hold_facts(),
                     **self._core_car_facts.facts(),
                 )

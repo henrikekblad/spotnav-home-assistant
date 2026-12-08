@@ -107,7 +107,8 @@ class Readings(ChargerHost):
         itself on (an accepted manual or scheduled Start), or the installed plan covers this
         instant. A plan whose stored instants cannot be read answers `False` rather than raising.
         """
-        if self._control_on or self.top_off_until is not None:
+        if (self._control_on and not self.resting) or self.top_off_until is not None:
+            # A charger at rest in its own solar mode reads on, and nothing is expected of it.
             return True
         plan = self.plan
         if plan is None:

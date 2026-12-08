@@ -27,7 +27,13 @@ class Stop(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_stop(
-        self, *, clear_schedule: bool = False, balancing: bool = False, urgent: bool = True, by_person: bool = False
+        self,
+        *,
+        clear_schedule: bool = False,
+        balancing: bool = False,
+        urgent: bool = True,
+        by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """Stop charging, optionally removing the saved schedule. Takes the operation lock and
         delegates to `_stop_locked`. A person's Stop is the execution boundary's: it pauses Auto for the
@@ -37,10 +43,13 @@ class Stop(ChargerHost):
         Any stop but load balancing's pause (`balancing`) ends a top-off, and with it the plan whose
         windows are all past: a person's Stop, a pause, solar standing it down. A stop through here goes out
         even while another settles (`urgent`, a person's): an automatic decision passes `urgent=False`.
+
+        On a charger that has learnt to rest, the stop is carried out as a rest in its own solar mode (`_stop_locked`),
+        unless it must end the draw whatever it costs (`hard`: load balancing's stop for an overload).
         """
         async with self._lock:
             request = self._stop_request_locked(
-                clear_schedule=clear_schedule, balancing=balancing, urgent=urgent, by_person=by_person
+                clear_schedule=clear_schedule, balancing=balancing, urgent=urgent, by_person=by_person, hard=hard
             )
             if self._runner.depth:
                 await request
@@ -55,6 +64,7 @@ class Stop(ChargerHost):
         urgent: bool = False,
         defer_unready: bool = False,
         by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """`async_stop` itself, with the operation lock held."""
         if decide.ends_top_off(top_off_running=self._top_off_until is not None, balancing=balancing):
@@ -66,6 +76,7 @@ class Stop(ChargerHost):
             urgent=urgent,
             defer_unready=defer_unready,
             by_person=by_person,
+            hard=hard,
         )
 
     async def _stop_locked(
@@ -75,6 +86,7 @@ class Stop(ChargerHost):
         urgent: bool = False,
         defer_unready: bool = False,
         by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """The stop itself, with the operation lock held: stop charging, optionally removing the saved
         schedule.
@@ -95,10 +107,19 @@ class Stop(ChargerHost):
 
         A stop the charger answers by holding the charge at its floor (`STOP_HELD_AT_FLOOR`) did not end the charge:
         like one not executed it forgets nothing and raises, as `EXECUTION_STOP_HELD_AT_FLOOR`.
+
+        A charger that has learnt to rest (`StartStopPath.rests`: its stop ends a session of its own that no command
+        begins again) is put in its own solar mode instead, where it draws the surplus only and keeps that session:
+        the same stop for everything here, carried out as a rest and told as one (`_stop_rested`, for the core). One
+        already resting has nothing more to be sent. Only a `hard` stop (load balancing's, for an overload) selects
+        the charger's stop there: the fuse comes before the session.
         """
         if by_person:
             self._set_own_stop(False)
-        stop_needed = self._stop_needed
+        rest = self.adapter.rests and not hard
+        resting = rest and self.in_rest_mode
+        self._stop_rested = False
+        stop_needed = self._stop_needed and not resting
         if decide.stop_deferred(
             defer_unready=defer_unready, stop_needed=stop_needed, control_observation=self._control_observation
         ):
@@ -137,8 +158,8 @@ class Stop(ChargerHost):
             was_sent_at = self._stop_sent_at
             self._stop_sent_at = dt_util.utcnow()
             self._last_switch_command = ("off", self._stop_sent_at)
-            # A stop out of the charger's own solar regulation: no edge to learn a switched current from.
-            self._last_switch_own_solar = self.on_own_solar
+            # A rest leaves the charger on its own solar regulation: no edge to learn a switched current from.
+            self._last_switch_own_solar = rest or self.on_own_solar
             self._stop_in_flight = True
             failure: Exception | None = None
             try:
@@ -146,7 +167,7 @@ class Stop(ChargerHost):
                 # cannot lift the stop after it (Easee pauses by its limit). The stop waits for that one write
                 # at most: every regulator write behind it sees `_stop_in_flight` and sends nothing.
                 async with self._assign_lock:
-                    executed = await self.adapter.async_stop()
+                    executed = await (self.adapter.async_rest() if rest else self.adapter.async_stop())
             except Exception as err:  # noqa: BLE001 - a command that failed outright did not execute either
                 failure = err
                 executed = False
@@ -177,7 +198,9 @@ class Stop(ChargerHost):
                     EXECUTION_STOP_NOT_EXECUTED, "the stop command was not executed"
                 ) from failure
             self._cancel_stop_retry()
-            self._stop_settle_since = self._stop_sent_at
+            # A rest is answered by the mode it selected, not by a control that reads off: nothing settles.
+            self._stop_settle_since = None if rest else self._stop_sent_at
+            self._stop_rested = rest
             self._seen_charging = self.charging
             self._command_unfed = SENT_STOP
             session = self._runner.session
@@ -186,7 +209,7 @@ class Stop(ChargerHost):
                 held_off_by_person=session.held_off_by_person,
                 span_pause=session.span_pause is not None,
             )
-            if own is not None:
+            if own is not None and not rest:
                 # A stop of SpotNav's own decision, unless it holds the charger off for a person's Stop or pause.
                 self._set_own_stop(own)
             if start_on_its_way:
@@ -199,6 +222,9 @@ class Stop(ChargerHost):
                 self._seen_charging = None
         elif plan.send == "unfed":
             self._command_unfed = SENT_STOP
+        if resting:
+            # Nothing was sent and nothing was owed: the charger rests already, and the stop's result says so.
+            self._stop_rested = True
         # Whatever start was on its way is over: its share of the site's margin is free for another.
         self._reserve_start(None)
         if self._core_owner != was_owner and not clear_schedule:
@@ -272,6 +298,7 @@ class Stop(ChargerHost):
                 )
             return False
         sent_at = self._stop_sent_at
-        if sent_at is not None and sent_at != sent_before:
+        if sent_at is not None and sent_at != sent_before and not self._stop_rested:
+            # A rest is not checked as a stop is: the charger may go on charging, on the surplus.
             self._arm_stop_check(sent_at, what)
         return True

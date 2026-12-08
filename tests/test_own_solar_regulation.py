@@ -584,6 +584,75 @@ async def test_a_charger_with_no_solar_mode_of_its_own_has_nowhere_to_rest_and_l
     await controller.async_shutdown()
 
 
+async def test_a_stop_of_a_zappi_that_has_learnt_to_rest_selects_eco_plus_and_the_charger_rests(
+    hass: HomeAssistant,
+) -> None:
+    """Stopped would end the zappi's own session. A window's or a person's start leaves the rest for Fast, and the
+    stop for an overload still selects Stopped: the fuse comes before the session."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+    assert selected == ["Fast"] and controller.resting is False
+
+    await controller.async_stop(urgent=False)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Fast", "Eco+"], "never Stopped"
+    assert controller.resting is True and controller.in_rest_mode is True
+    assert controller.charge_control_on is True and controller.charge_origin is None
+
+    await controller.async_stop(urgent=False)
+    assert selected == ["Fast", "Eco+"], "resting already: nothing more is sent"
+    assert controller.resting is True
+
+    hass.states.async_set(PLUG, "Charging")  # the surplus came: the zappi charges by itself, at rest
+    await hass.async_block_till_done()
+    assert controller.resting is True and controller.self_started_charge() is False
+    assert controller.charge_expected_now is False
+
+    await controller.async_start()
+    assert selected == ["Fast", "Eco+", "Fast"] and controller.resting is False
+
+    await controller.async_stop(hard=True)
+    assert selected[-1] == "Stopped" and controller.resting is False
+    await controller.async_shutdown()
+
+
+async def test_a_zappi_that_has_not_learnt_to_rest_is_stopped_as_ever(hass: HomeAssistant) -> None:
+    controller, selected = await _zappi(hass)
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+
+    await controller.async_stop(urgent=False)
+
+    assert selected == ["Fast", "Stopped"] and controller.resting is False
+    await controller.async_shutdown()
+
+
+async def test_a_plan_windows_end_rests_a_zappi_that_has_learnt_to(hass: HomeAssistant) -> None:
+    """Where the sun is not handed to the zappi too (no status sensor here): Fast for the window, Eco+ after it."""
+    controller, selected = await _zappi(hass, **NO_STATUS)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    await hass.async_block_till_done()
+    assert controller.resting is True
+
+    plan = _window(1)
+    await controller.async_install(plan)
+    await hass.async_block_till_done()
+    assert selected == ["Fast"], "the window's start leaves the rest"
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+
+    async_fire_time_changed(hass, plan.end_time + timedelta(seconds=1))
+    await hass.async_block_till_done()
+
+    assert selected == ["Fast", "Eco+"], "never Stopped"
+    assert controller.resting is True
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
@@ -669,6 +738,55 @@ async def test_under_hybrid_a_plan_window_has_fast_and_its_end_hands_the_zappi_b
     assert controller.charge_origin == "solar"
 
 
+@pytest.mark.parametrize(("learnt", "after_the_window"), [(False, "Stopped"), (True, "Eco+")])
+async def test_under_hybrid_the_last_windows_end_stops_the_zappi_once_the_need_is_met(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, learnt: bool, after_the_window: str
+) -> None:
+    """The sun's state is `on` whatever the surplus, so it carries the charge past a window only while hybrid still
+    wants the sun. With the need met the window's end stops the charge, and a zappi that has learnt to rest takes that
+    stop as a rest in Eco+. The need is said met here by the coordinator's own reading of it, set by hand."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_HYBRID)
+    if learnt:
+        controller.adapter.path.learn_rest()
+    await tick_site(hass, site)
+    plan = _window(1)
+    await controller.async_install(plan)
+    await hass.async_block_till_done()
+    hass.states.async_set(PLUG, "Charging")
+    clock.value = 160.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+", "Fast"] and coordinator.carries_past_window() is True
+
+    monkeypatch.setattr(coordinator, "_hybrid_satisfied", lambda: True)
+    assert coordinator.carries_past_window() is False
+    async_fire_time_changed(hass, plan.end_time + timedelta(seconds=1))
+    await hass.async_block_till_done()
+
+    assert selected == ["Eco+", "Fast", after_the_window], "not left charging on Fast past the plan"
+    assert controller.resting is learnt
+
+
+@pytest.mark.parametrize(("learnt", "selected_after"), [(False, ["Eco+", "Stopped"]), (True, ["Eco+"])])
+async def test_under_hybrid_with_the_need_met_the_sun_stands_down_and_a_zappi_that_has_learnt_to_rests(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, learnt: bool, selected_after: list[str]
+) -> None:
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_HYBRID)
+    if learnt:
+        controller.adapter.path.learn_rest()
+    await tick_site(hass, site)
+    clock.value += 20.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+
+    monkeypatch.setattr(coordinator, "_hybrid_satisfied", lambda: True)
+    for _step in range(6):
+        clock.value += 60.0
+        await tick_site(hass, site)
+
+    assert selected == selected_after
+    assert controller.resting is learnt
+
+
 async def test_a_car_plugged_in_inside_a_plan_window_gets_fast_though_the_zappi_chose_its_own_mode(
     hass: HomeAssistant,
 ) -> None:
@@ -711,6 +829,28 @@ async def test_a_mode_chosen_at_the_zappi_is_put_back_on_its_own_regulation(hass
         clock.value += 20.0
         await tick_site(hass, site)  # the mode reads Eco+ again: nothing is owed, and the next wait starts short
     assert selected == ["Eco+", "Eco+", "Eco+"], "one select each, and no stop between"
+
+
+@pytest.mark.parametrize(("learnt", "selected_after"), [(False, ["Eco+", "Stopped"]), (True, ["Eco+"])])
+async def test_a_car_that_takes_nothing_ends_the_suns_charge_and_a_zappi_that_has_learnt_to_rests(
+    hass: HomeAssistant, learnt: bool, selected_after: list[str]
+) -> None:
+    """`Waiting for EV` in Eco+: the car ended the charge, and the sun's stop follows as on any charger. A zappi that
+    has learnt to rest takes it as a rest: Eco+ stays, and with it the zappi's own session."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    if learnt:
+        controller.adapter.path.learn_rest()
+    await tick_site(hass, site)
+    hass.states.async_set(PLUG, "Waiting for EV")
+    for _step in range(12):
+        clock.value += 60.0
+        await tick_site(hass, site)
+
+    assert selected == selected_after
+    assert coordinator.state is not None
+    assert (coordinator.state.state, coordinator.state.reason) == ("off", "car_stopped")
+    assert controller.resting is learnt
+    await controller.async_shutdown()
 
 
 async def test_a_zappi_found_stopped_while_the_sun_has_it_is_put_back_and_no_car_ended_anything(

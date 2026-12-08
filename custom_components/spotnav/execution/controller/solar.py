@@ -92,6 +92,12 @@ class Solar(ChargerHost):
         return self.adapter.on_own_solar()
 
     @property
+    def in_rest_mode(self) -> bool:
+        """Whether the charger has learnt to rest in its own solar mode (`StartStopPath.rests`) and its control reads
+        that mode now: on, with nothing running that anybody asked for, whether or not the sun is handed to it."""
+        return self.adapter.rests and self.adapter.on_own_solar()
+
+    @property
     def waits_in_own_solar(self) -> bool:
         """Whether the charger, on its own solar regulation, holds the car back for want of surplus."""
         return self.adapter.waits_in_own_solar()
