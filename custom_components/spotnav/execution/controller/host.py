@@ -189,7 +189,9 @@ class ChargerHost(Protocol):
     _stop_check_sent_at: datetime | None
     _stop_check_tries: int
     _stop_check_what: str
+    _stop_exit_left: bool
     _stop_exit_refusals: int
+    _stop_exit_refused_at: datetime | None
     _stop_exit_sent_at: datetime | None
     _stop_in_flight: bool
     _stop_rested: bool
@@ -660,6 +662,8 @@ class ChargerHost(Protocol):
     def on_own_solar(self) -> bool: ...
     @property
     def owed_wait(self) -> dict[str, Any]: ...
+    @property
+    def own_solar_in_effect(self) -> bool: ...
     @property
     def own_solar_regulation(self) -> bool: ...
     def own_solar_start_phases(self) -> int | None: ...
