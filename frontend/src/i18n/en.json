@@ -149,6 +149,7 @@
   "issue.carRefuses": "The car is not taking current at {soc} % though the target is {target} %. Start the charge in the car's app.",
   "issue.carRefusesNoLevel": "The car is not taking current though the target is not reached. Start the charge in the car's app.",
   "issue.circuitLimited": "The Easee circuit's own dynamic limit holds this charger to {limit}, below what SpotNav set. It is set in Easee (its app, an Equalizer or an automation); SpotNav does not change it.",
+  "issue.fuseExceededLbOff": "The grid went above your main fuse ({peak} on {phase}, fuse {fuse}) while load balancing is off. Turn on load balancing, or check the main fuse size in the site settings.",
   "issue.chargerDisabled": "The charger's own enable switch is off, so it cannot start. Turn it on in the charger's settings.",
   "issue.chargerDisabled.turnOn": "Turn on",
   "issue.ownMode": "The charger's own {label} is on ({state}). It works against SpotNav.",

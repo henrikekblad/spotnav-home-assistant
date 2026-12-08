@@ -149,6 +149,7 @@
   "issue.carRefuses": "El coche no acepta corriente al {soc} % aunque el objetivo es {target} %. Inicia la carga en la app del coche.",
   "issue.carRefusesNoLevel": "El coche no acepta corriente aunque no ha llegado al objetivo. Inicia la carga en la app del coche.",
   "issue.circuitLimited": "El límite dinámico propio del circuito Easee mantiene este cargador en {limit}, por debajo de lo que SpotNav ha fijado. Se ajusta en Easee (su app, un Equalizer o una automatización); SpotNav no lo cambia.",
+  "issue.fuseExceededLbOff": "La red superó tu fusible general ({peak} en {phase}, fusible {fuse}) con el equilibrado de carga desactivado. Activa el equilibrado de carga o comprueba el tamaño del fusible general en los ajustes de la instalación.",
   "issue.chargerDisabled": "El interruptor de activación propio del cargador está apagado, así que no puede empezar. Actívalo en los ajustes del cargador.",
   "issue.chargerDisabled.turnOn": "Activar",
   "issue.ownMode": "La función propia «{label}» del cargador está activada ({state}). Va en contra de SpotNav.",
