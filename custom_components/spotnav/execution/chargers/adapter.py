@@ -342,6 +342,13 @@ class ChargerAdapter:
             self._started_at = started_at
         return result
 
+    async def async_rest(self) -> bool:
+        """Put the charger at rest in its own solar mode, in place of a stop (`StartStopPath.async_rest`): what was
+        started is over, as after a stop, and the charger's own session stays open. `False` when the command was not
+        executed (its entity is unavailable, or the path has no such mode)."""
+        self._started_at = None
+        return bool(await self._logged(COMMAND_STOP, lambda: self.path.async_rest()))
+
     async def async_set_current(self, amps: int, *, reason: str, verify: bool = False) -> str:
         outcome: str | None = None
         wanted, before = await self._pre_current_reading(True)
@@ -511,17 +518,29 @@ class ChargerAdapter:
         """Whether the sun is handed to the charger's own solar regulation, where the path offers it."""
         return self.path.delegates_solar
 
+    @property
+    def rests(self) -> bool:
+        """Whether the charger has learnt to rest in its own solar mode in place of a stop (`StartStopPath.rests`)."""
+        return self.path.rests
+
+    @property
+    def own_solar_in_effect(self) -> bool:
+        """Whether the charger's own solar mode is one of SpotNav's two starts in effect: the sun is handed to the
+        charger, or the charger rests in that mode."""
+        return self.delegates_solar or self.rests
+
     def on_own_solar(self) -> bool:
-        """Whether the sun is handed to the charger and its control reads its own solar regulation now: what it
-        draws is then the surplus, not its switched current."""
-        return self.delegates_solar and self.path.mode() == MODE_OWN_SOLAR
+        """Whether the charger's control reads its own solar regulation now, where that mode is in effect
+        (`own_solar_in_effect`): what it draws is then the surplus, not its switched current."""
+        return self.own_solar_in_effect and self.path.mode() == MODE_OWN_SOLAR
 
     def in_other_start_mode(self, *, own_solar: bool) -> bool:
         """Whether a start in effect is in the other of the two modes a start can ask for (a plan window's start
         finds the charger on its own solar regulation, or the sun's start finds it on the start option), so the
-        start must still be sent. Never for a path whose sun is not handed to the charger (`delegates_solar`), and
-        never while the control cannot be read (nothing is sent on silence)."""
-        if not self.delegates_solar:
+        start must still be sent. So a plan window's or a person's start leaves the rest of a charger that rests
+        in its own solar mode. Never for a path where that mode is not in effect (`own_solar_in_effect`), and never
+        while the control cannot be read (nothing is sent on silence)."""
+        if not self.own_solar_in_effect:
             return False
         mode = self.path.mode()
         return mode is not None and mode != (MODE_OWN_SOLAR if own_solar else MODE_START)

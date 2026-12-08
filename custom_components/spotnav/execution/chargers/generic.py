@@ -124,6 +124,8 @@ class SelectPath(StartStopPath):
         self.own_solar_phase_entity_id = own_solar_phase_entity_id
         self.own_solar_one_phase_values = tuple(value.lower() for value in own_solar_one_phase_values)
         self._delegates_solar = delegates_solar
+        # The charger refused a start out of its stop option (`learn_rest`): it rests in its own solar mode.
+        self._rests = False
 
     async def _select(self, option: str) -> bool:
         if _entity_unavailable(self.hass, self.entity_id):
@@ -153,6 +155,25 @@ class SelectPath(StartStopPath):
             return False
         return await self._select(self.own_solar_option)
 
+    @property
+    def rests(self) -> bool:
+        return self.own_solar_option is not None and self._rests
+
+    def learn_rest(self) -> None:
+        if self.own_solar_option is not None:
+            self._rests = True
+
+    async def async_rest(self) -> bool:
+        if self.own_solar_option is None:
+            return False
+        return await self._select(self.own_solar_option)
+
+    def memory(self) -> dict[str, Any]:
+        return {"rests": True} if self.rests else {}
+
+    def restore_memory(self, memory: dict[str, Any]) -> None:
+        self._rests = self.own_solar_option is not None and memory.get("rests") is True
+
     def own_solar_start_phases(self) -> int | None:
         if self.own_solar_option is None or self.own_solar_phase_entity_id is None:
             return None
@@ -179,8 +200,9 @@ class SelectPath(StartStopPath):
             return True
         if mode == MODE_STOP:
             return False
-        if mode == MODE_OWN_SOLAR and self.delegates_solar:
-            # The sun is handed to the charger: its own regulation is a start in effect, charging or waiting.
+        if mode == MODE_OWN_SOLAR and (self.delegates_solar or self.rests):
+            # The sun is handed to the charger, or the charger rests there in place of a stop: its own regulation is
+            # a start in effect, charging or waiting.
             return True
         return None
 

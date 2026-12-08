@@ -323,6 +323,25 @@ class StartStopPath(ABC):
         """Select the charger's own solar regulation; `False` when it has none or it was not executed."""
         return False
 
+    @property
+    def rests(self) -> bool:
+        """Whether the charger has learnt to rest (`learn_rest`): its stop ends a session of its own that no command
+        begins again (a zappi whose operator authorises each session, by a PIN or a charge card at the charger), so
+        where SpotNav would stop it, it is put in its own solar mode instead (`async_rest`), which draws the surplus
+        only and keeps that session. That mode then reads as a start in effect, whether or not the sun is handed to
+        the charger. Never for a path that offers no such mode."""
+        return False
+
+    def learn_rest(self) -> None:
+        """Remember that the charger refused a start out of its stop: from now on it rests (`rests`). Kept over a
+        restart (`memory`), and forgotten with the charger's entry. Nothing for a path with no mode to rest in."""
+        return None  # a path with no mode to rest in learns nothing
+
+    async def async_rest(self) -> bool:
+        """Put the charger at rest in its own solar mode, in place of a stop; `False` when it has none or the
+        command was not executed."""
+        return False
+
     def mode(self) -> str | None:
         """`MODE_START`, `MODE_OWN_SOLAR`, `MODE_STOP` or `MODE_OTHER` where the path can tell them apart, else
         `None` (it cannot, or the control is unreadable now)."""

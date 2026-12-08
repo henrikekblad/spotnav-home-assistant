@@ -521,6 +521,69 @@ async def test_a_boost_in_eco_plus_is_not_spotnavs_to_name_where_the_sun_is_not_
     await controller.async_shutdown()
 
 
+# --- a charger that has learnt to rest (`chargers/base.py` `StartStopPath.rests`)
+
+
+async def test_a_zappi_that_has_learnt_to_rest_reads_eco_plus_as_a_start_in_effect_and_rests_there(
+    hass: HomeAssistant,
+) -> None:
+    """Also where the sun is not handed to it (here: no status sensor): there is nowhere else to rest."""
+    controller, selected = await _zappi(hass, **NO_STATUS)
+    adapter = controller.adapter
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    assert (adapter.rests, adapter.own_solar_in_effect, adapter.enabled_state(), adapter.on_own_solar()) == (
+        False,
+        False,
+        None,
+        False,
+    )
+
+    adapter.path.learn_rest()
+
+    assert (adapter.rests, adapter.own_solar_in_effect, adapter.enabled_state(), adapter.on_own_solar()) == (
+        True,
+        True,
+        True,
+        True,
+    )
+    assert adapter.in_other_start_mode(own_solar=False) is True, "a window's start selects Fast out of the rest"
+    hass.states.async_set(SELECT, "Fast", OPTIONS)
+    assert await adapter.async_rest() is True
+    assert selected == ["Eco+"] and adapter.path.mode() == MODE_OWN_SOLAR
+    await controller.async_shutdown()
+
+
+async def test_what_a_zappi_learnt_is_kept_over_a_restart_and_never_made_up(hass: HomeAssistant) -> None:
+    controller, _selected = await _zappi(hass)
+    path = controller.adapter.path
+    assert controller.adapter.memory() == {}
+
+    path.learn_rest()
+    kept = controller.adapter.memory()
+    assert kept == {"rests": True}
+
+    for stored, expected in ((kept, True), ({}, False), ({"rests": "yes"}, False), ({"rests": 1}, False)):
+        path.restore_memory(stored)
+        assert path.rests is expected, stored
+    await controller.async_shutdown()
+
+
+async def test_a_charger_with_no_solar_mode_of_its_own_has_nowhere_to_rest_and_learns_nothing(
+    hass: HomeAssistant,
+) -> None:
+    ids = register_shape(hass, SHAPES["smaev"])
+    found = detect_charger(hass, ids["device_id"])
+    controller = ChargingController(hass, "entry_sma", detected_config(found))
+    await controller.async_initialize()
+    adapter = controller.adapter
+
+    adapter.path.learn_rest()
+
+    assert adapter.rests is False and adapter.memory() == {}
+    assert await adapter.async_rest() is False
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
