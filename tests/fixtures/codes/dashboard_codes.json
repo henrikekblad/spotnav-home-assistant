@@ -116,6 +116,9 @@
     "off_no_surplus",
     "on_modulate",
     "on_steady",
+    "own_regulation",
+    "own_regulation_refused",
+    "own_regulation_start",
     "phase_down",
     "phase_up",
     "start_after_delay",
@@ -645,6 +648,14 @@
       "params": [],
       "tone": "normal"
     },
+    "solar_own_regulation": {
+      "params": [],
+      "tone": "normal"
+    },
+    "solar_own_regulation_refused": {
+      "params": [],
+      "tone": "notice"
+    },
     "solar_site_incomplete": {
       "params": [
         "phases"
@@ -668,6 +679,10 @@
       "tone": "normal"
     },
     "starting_up": {
+      "params": [],
+      "tone": "normal"
+    },
+    "stop_rests": {
       "params": [],
       "tone": "normal"
     },
