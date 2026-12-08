@@ -19,6 +19,7 @@ from ..chargers.base import (
     ASSIGN_UNCHANGED,
     ASSIGN_WRITE_FAILED,
     IN_EFFECT_OUTCOMES,
+    MODE_STOP,
     WRITE_SESSION_START,
 )
 from ..target_stop import LAPSE_CHARGE_STARTED
@@ -26,6 +27,7 @@ from ...core import events as core_events
 from ...core.ownership import SENT_START
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_BALANCING_RESUME, START_CAUSE_TTL_S, START_WRITE_NOT_TAKEN
+from .decide import stop_exit
 from .values import power_start_retry_sleep
 
 if TYPE_CHECKING:
@@ -87,6 +89,42 @@ class Start(ChargerHost):
             # record keeps it apart from the sun's charge (`sessions.recorder.HINT_CHARGER_OWN`).
             return "charger_own"
         return cause
+
+    def _look_at_stop_exit(self) -> None:
+        """What became of the start last sent to a charger that read its stop option (`decide.stop_exit`). Refused
+        twice in a row, the charger has learnt to rest: its stop ends a session of its own that no command begins
+        again, so from now on SpotNav's stops put it in its own solar mode (`_stop_locked`). Kept over a restart
+        with the charger's own memory, and forgotten with its entry. Looked at when the charger reports and before
+        the next start goes out."""
+        sent_at = self._stop_exit_sent_at
+        if sent_at is None:
+            return
+        mode = self.adapter.path.mode()
+        stop_sent_at = self._stop_sent_at
+        verdict = stop_exit.judge(
+            elapsed_s=(dt_util.utcnow() - sent_at).total_seconds(),
+            at_stop=None if mode is None else mode == MODE_STOP,
+            charging=bool(self.charging),
+            stopped_since=stop_sent_at is not None and stop_sent_at >= sent_at,
+            connected=self.adapter.vehicle_connected(),
+        )
+        if verdict is None:
+            return
+        self._stop_exit_sent_at = None
+        if verdict == stop_exit.TAKEN:
+            self._stop_exit_refusals = 0
+        elif verdict == stop_exit.REFUSED:
+            self._stop_exit_refusals += 1
+            if self._stop_exit_refusals >= stop_exit.STOP_EXIT_REFUSALS:
+                self._stop_exit_refusals = 0
+                self.adapter.path.learn_rest()
+                _LOGGER.info(
+                    "SpotNav charger %s: the charger did not leave its stop for a command, twice in a row (one "
+                    "whose sessions are authorised at the charger does not); from now on it rests in its own solar "
+                    "mode where SpotNav would stop it",
+                    self.entry_id,
+                )
+                self._save_memory_soon()
 
     def set_start_cap(
         self,
@@ -527,6 +565,9 @@ class Start(ChargerHost):
         if not self._control_on or self.adapter.in_other_start_mode(own_solar=own_solar):
             # Recorded before the first await: an accepted Start the charger has not answered is not
             # a failure, and the observation must not blame the car (see `charge_progress.py`).
+            # What became of the start before this one, where it is watched, and whether this one leaves the stop.
+            self._look_at_stop_exit()
+            leaves_stop = self.adapter.path.mode() == MODE_STOP
             sent_at = self._start_sent_at = dt_util.utcnow()
             self._last_switch_command = ("on", sent_at)
             self._last_switch_own_solar = own_solar
@@ -542,6 +583,9 @@ class Start(ChargerHost):
                     # A start went out after any stop before it: a stop from now on is a new decision.
                     self._stop_settle_since = None
                     self._set_own_stop(False)
+                    if leaves_stop and self.adapter.path.offers_own_solar and not self.adapter.rests:
+                        # A charger that may learn to rest: watched for whether it leaves its stop for a command.
+                        self._stop_exit_sent_at = sent_at
             except BaseException:
                 # The command failed outright: whatever it was to begin is not ours, nor anybody's.
                 if reserved:

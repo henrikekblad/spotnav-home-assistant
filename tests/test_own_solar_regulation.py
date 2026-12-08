@@ -672,6 +672,98 @@ async def test_load_balancing_stops_a_zappi_that_rests_only_for_an_overload(
     await controller.async_shutdown()
 
 
+# --- learning to rest (`execution/controller/decide/stop_exit.py`)
+
+
+async def _refused_start(hass: HomeAssistant, controller: ChargingController, freezer: Any, **start: Any) -> None:
+    """A start the zappi does not take: the select shows what was asked, and Stopped again at the next poll."""
+    await controller.async_start(**start)
+    freezer.tick(timedelta(seconds=60))
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+
+async def test_a_zappi_that_refuses_two_starts_out_of_stopped_in_a_row_has_learnt_to_rest(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """One whose operator authorises each session leaves Stopped for no command. From then on SpotNav's stops rest
+    it in Eco+, and the lesson is kept with the charger's own memory."""
+    controller, selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+    await _refused_start(hass, controller, freezer, cause="solar")
+    assert controller.adapter.rests is False, "one refusal may be a command that was lost"
+
+    await _refused_start(hass, controller, freezer)
+    assert selected == ["Eco+", "Fast"], "whichever start it was: the sun's Eco+ or a window's Fast"
+    assert controller.adapter.rests is True
+    assert controller.adapter.memory() == {"rests": True}
+    assert controller.adapter.diagnostics(None)["start_stop_state"] == {"mode": "stop", "rests": True}, (
+        "and told in the debug information"
+    )
+
+    # A person enters the PIN: the zappi goes to Eco+ by itself, and rests there.
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    await hass.async_block_till_done()
+    assert controller.resting is True
+    await controller.async_shutdown()
+
+
+async def test_a_start_the_zappi_takes_between_two_refusals_starts_the_count_afresh(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    controller, _selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+    await _refused_start(hass, controller, freezer)
+
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")  # taken: it charges
+    await hass.async_block_till_done()
+    hass.states.async_set(PLUG, "EV Connected")
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)  # stopped at the charger later
+    await hass.async_block_till_done()
+    await _refused_start(hass, controller, freezer)
+
+    assert controller.adapter.rests is False
+    await controller.async_shutdown()
+
+
+async def test_spotnavs_own_stop_after_a_start_is_no_refusal(hass: HomeAssistant, freezer: Any) -> None:
+    controller, selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+    for _attempt in range(3):
+        await controller.async_start()
+        freezer.tick(timedelta(seconds=30))
+        await controller.async_stop()
+        await hass.async_block_till_done()
+
+    assert selected == ["Fast", "Stopped"] * 3
+    assert controller.adapter.rests is False
+    await controller.async_shutdown()
+
+
+async def test_a_control_that_cannot_be_read_is_no_refusal(hass: HomeAssistant, freezer: Any) -> None:
+    controller, _selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+    for _attempt in range(3):
+        await controller.async_start()
+        freezer.tick(timedelta(seconds=60))
+        hass.states.async_set(SELECT, "unavailable")
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=15))
+        hass.states.async_set(SELECT, "Stopped", OPTIONS)  # back long after: somebody else's doing by now
+        await hass.async_block_till_done()
+
+    assert controller.adapter.rests is False
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 

@@ -218,6 +218,10 @@ class ChargingController(
         # the window it opened, how many retries went out, the appointment of the next, and a generation that a new
         # start or a cancel moves on (a retry decided under an older one sends nothing more). In memory only.
         self._start_retry_since: datetime | None = None
+        # A start sent to a charger that read its stop option, watched for what becomes of it
+        # (`_look_at_stop_exit`), and the refusals seen in a row: a charger that may learn to rest.
+        self._stop_exit_sent_at: datetime | None = None
+        self._stop_exit_refusals = 0
         self._start_retry_window_end: datetime | None = None
         self._start_retry_count = 0
         self._start_retry_generation = 0

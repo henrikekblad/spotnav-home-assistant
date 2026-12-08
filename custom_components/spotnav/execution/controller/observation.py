@@ -50,6 +50,7 @@ class Observation(ChargerHost):
         """
         self._tick_charge_clock()
         self._observe_start_answered()
+        self._look_at_stop_exit()
         self._observe_charging_again()
         if self._start_retry_since is not None and self.charging:
             # The window's start took: nothing is sent again.
