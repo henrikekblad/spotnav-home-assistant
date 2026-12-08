@@ -1002,6 +1002,8 @@
   "settings.soc.factLimit": "Charge limit {value}",
   "settings.soc.noNeed": "No charging needed now",
   "settings.soc.toLimit": "Charging to the vehicle's limit, {value}",
+  "settings.soc.raiseLimit": "Above the vehicle's limit of {limit}: SpotNav raises it to {value} for this charge and puts it back when the car is unplugged",
+  "settings.soc.limitCaps": "The vehicle's own limit of {limit} caps this target",
   "settings.energy.fullMark": "full",
   "settings.energy.fill": "Fill",
   "settings.energy.roomHelp": "{kwh} kWh fills the battery{limit}.",

@@ -754,6 +754,10 @@ export interface Soc {
   vehicle_id: string | null;
   vehicles: Array<{ id: string; name: string }>;
   vehicle_max_percent: number | null;
+  /** The limit the stored target is planned to: the car's own, or the target SpotNav raises it to. */
+  target_max_percent: number | null;
+  /** The highest SpotNav raises the car's own limit to for a target above it; `null` when it raises nothing. */
+  raise_max_percent: number | null;
   /** The wall energy the battery still has room for (to the car's own limit, else 100 %), when known. */
   room_kwh: number | null;
   efficiency: number;
@@ -2833,7 +2837,7 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
     return null;
   }
   const source = record(root.soc);
-  exactKeys(source, [
+  const required = [
     "value",
     "age_s",
     "source",
@@ -2848,7 +2852,13 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
     "room_kwh",
     "efficiency",
     "missing",
-  ]);
+  ];
+  // The limit raised for a target above it (`target_max_percent`, `raise_max_percent`) may be absent: the car's own
+  // limit, and no raise.
+  presentKeys(source, required);
+  if (hasUnknownKeys(source, [...required, "target_max_percent", "raise_max_percent"])) {
+    bad();
+  }
   const missing = arrayValue(source, "missing").map((entry) =>
     (SOC_MISSING as readonly unknown[]).includes(entry) ? (entry as "soc" | "capacity" | "vehicle") : bad(),
   );
@@ -2871,6 +2881,12 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
       return { id: text(item, "id"), name: text(item, "name") };
     }),
     vehicle_max_percent: boundedOrNull(source, "vehicle_max_percent", 0, 100),
+    target_max_percent:
+      source["target_max_percent"] === undefined
+        ? boundedOrNull(source, "vehicle_max_percent", 0, 100)
+        : boundedOrNull(source, "target_max_percent", 0, 100),
+    raise_max_percent:
+      source["raise_max_percent"] === undefined ? null : boundedOrNull(source, "raise_max_percent", 0, 100),
     room_kwh: boundedOrNull(source, "room_kwh", 0, Number.POSITIVE_INFINITY),
     efficiency: boundedOrNull(source, "efficiency", 0, 1, true) ?? bad(),
     missing,

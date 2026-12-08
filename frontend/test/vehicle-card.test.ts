@@ -163,26 +163,48 @@ describe("the Plan popover's target editor", () => {
     expect(needText(element)).toContain("0.9 kWh");
   });
 
-  it("says the charge stops at the vehicle's limit when the target is at or above it, and counts only up to it", async () => {
+  it("says the charge stops at the vehicle's limit at it, that the limit caps a target above it, and counts only up to it", async () => {
     const { element } = await openPlan(twoVehicles());
     drag(element, 79);
     expect(verdict(element).hidden).toBe(true);
     drag(element, 80);
     expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    // A limit SpotNav cannot write: a warning only, and the need stops at the limit.
     drag(element, 81);
-    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    expect(verdict(element).textContent).toBe("The vehicle's own limit of 80 % caps this target");
+    expect(verdict(element).dataset["verdict"]).toBe("capped");
     expect(needText(element)).toContain("34.2 kWh");
     drag(element, 100);
-    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    expect(verdict(element).textContent).toBe("The vehicle's own limit of 80 % caps this target");
     expect(needText(element)).toContain("34.2 kWh");
     // Said once: no note under the slider that the car ends the charge at its limit as well.
     expect(q(element, "[data-soc='car-ends']")).toBeNull();
   });
 
+  it("says a target above a limit SpotNav writes is raised to for this charge, and counts up to the target", async () => {
+    const payload = twoVehicles();
+    Object.assign(payload["soc"], { raise_max_percent: 95 });
+    const { element } = await openPlan(payload);
+    drag(element, 80);
+    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    drag(element, 90);
+    expect(verdict(element).textContent).toBe(
+      "Above the vehicle's limit of 80 %: SpotNav raises it to 90 % for this charge and puts it back when the car is unplugged",
+    );
+    expect(verdict(element).dataset["verdict"]).toBe("raise");
+    expect(needText(element)).toContain("42.8 kWh");
+    // Never above what the limit can be written to.
+    drag(element, 100);
+    expect(verdict(element).textContent).toContain("raises it to 95 %");
+    expect(needText(element)).toContain("47.1 kWh");
+  });
+
   it("says it in Swedish, with a decimal comma", async () => {
     const { element } = await openPlan(twoVehicles(), aRecord(), "sv");
-    drag(element, 100);
+    drag(element, 80);
     expect(verdict(element).textContent).toBe("Laddar till bilens gräns, 80 %");
+    drag(element, 100);
+    expect(verdict(element).textContent).toBe("Bilens egen gräns på 80 % begränsar det här målet");
     drag(element, 30);
     expect(verdict(element).textContent).toBe("Ingen laddning behövs nu");
     drag(element, 60);

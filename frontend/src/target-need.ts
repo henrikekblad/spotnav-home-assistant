@@ -33,7 +33,27 @@ export interface NeedFacts {
   capacityKwh: number | null;
   targetPercent: number;
   maxPercent: number | null;
+  /** The highest SpotNav raises the car's limit to for a target above it (`soc.raise_max_percent`). */
+  raiseMaxPercent?: number | null;
   efficiency: number;
+}
+
+/** Whether `targetPercent` is above the car's own limit (`maxPercent`), which then caps it or is raised to it. */
+export function aboveLimit(targetPercent: number, maxPercent: number | null): boolean {
+  return maxPercent !== null && Number.isFinite(maxPercent) && pythonRound(targetPercent) > chargeCeiling(maxPercent);
+}
+
+/** The limit `targetPercent` is planned to, as the backend works it out (`vehicle_limit_raise.ceiling_for`): the
+ * car's own, or, for a target above it SpotNav raises it to, the target up to `raiseMaxPercent`. */
+export function targetCeiling(
+  targetPercent: number,
+  maxPercent: number | null,
+  raiseMaxPercent: number | null | undefined,
+): number | null {
+  if (raiseMaxPercent === null || raiseMaxPercent === undefined || !aboveLimit(targetPercent, maxPercent)) {
+    return maxPercent;
+  }
+  return Math.max(maxPercent as number, Math.min(pythonRound(targetPercent), raiseMaxPercent));
 }
 
 export function effectiveTarget(targetPercent: number, maxPercent: number | null): number {
@@ -46,7 +66,8 @@ export function targetNeedKwh(facts: NeedFacts): number | null {
   if (soc === null || capacityKwh === null || !(capacityKwh > 0) || !Number.isFinite(facts.targetPercent)) {
     return null;
   }
-  const needed = Math.max(0, ((effectiveTarget(facts.targetPercent, facts.maxPercent) - soc) / 100) * capacityKwh);
+  const ceiling = targetCeiling(facts.targetPercent, facts.maxPercent, facts.raiseMaxPercent);
+  const needed = Math.max(0, ((effectiveTarget(facts.targetPercent, ceiling) - soc) / 100) * capacityKwh);
   return needed === 0 ? 0 : needed / facts.efficiency;
 }
 
