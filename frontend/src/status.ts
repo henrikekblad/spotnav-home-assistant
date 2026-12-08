@@ -193,6 +193,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   planning_error: "issue.error",
   paused: "control.pausedUntil",
   stop_unplug_unseen: "status.stopUnplugUnseen",
+  stop_rests: "status.stopRests",
   charging_now: "status.chargingNow",
   topping_off: "status.toppingOff",
   left_on_full: "status.leftOnFull",

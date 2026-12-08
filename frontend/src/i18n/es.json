@@ -1328,6 +1328,7 @@
   "status.guestPlannedNoTime": "Coche de invitado · {kwh} kWh",
   "status.guestDone": "Coche de invitado · listo, esperando a que se desenchufe",
   "status.stopUnplugUnseen": "Detenida a mano. Pulsa Iniciar o Reanudar para volver a cargar.",
+  "status.stopRests": "El cargador permanece en su modo solar, para que su propia sesión de carga siga abierta. Aún puede cargar con el excedente solar.",
   "settings.guest.amount": "Cantidad para coche de invitado",
   "settings.guest.amountHelp": "Lo que se carga a un coche de invitado. Un cambio en el plan de un coche de invitado se guarda para el siguiente.",
   "house.title": "Casa",

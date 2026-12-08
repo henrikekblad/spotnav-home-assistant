@@ -1328,6 +1328,7 @@
   "status.guestPlannedNoTime": "Gästbil · {kwh} kWh",
   "status.guestDone": "Gästbil · klar, väntar på urkoppling",
   "status.stopUnplugUnseen": "Stoppad för hand. Tryck Starta eller Återuppta för att ladda igen.",
+  "status.stopRests": "Laddaren stannar i sitt solläge, så att dess egen laddsession förblir öppen. Den kan fortfarande ladda på solöverskott.",
   "settings.guest.amount": "Mängd för gästbil",
   "settings.guest.amountHelp": "Det en gästbil laddas med. En ändring i en gästbils plan sparas till nästa gäst.",
   "house.title": "Huset",

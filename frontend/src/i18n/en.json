@@ -1328,6 +1328,7 @@
   "status.guestPlannedNoTime": "Guest car · {kwh} kWh",
   "status.guestDone": "Guest car · done, waiting to be unplugged",
   "status.stopUnplugUnseen": "Stopped by hand. Press Start or Resume to charge again.",
+  "status.stopRests": "The charger stays in its solar mode, so its own charging session stays open. It may still charge on surplus sun.",
   "settings.guest.amount": "Guest amount",
   "settings.guest.amountHelp": "What a guest car is charged with. A change in a guest car's plan is kept for the next guest.",
   "house.title": "House",

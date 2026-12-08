@@ -323,6 +323,8 @@ class CapturedLive:
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
     stop_unplug_unseen: bool = False
+    #: The charger rests in its own solar mode in place of a stop (`ChargingController.resting`).
+    resting: bool = False
     #: A Start is in effect for a plan that charges to the car's own limit: the car ends it.
     charging_to_vehicle_limit: bool = False
     #: While the car finishes a charge to its own limit past the plan's last window, that top-off's
@@ -1364,6 +1366,7 @@ def _capture_dashboard(
             hold_overridden=bool(controller is not None and controller.hold_overridden),
             reports_plug_in=bool(controller is not None and controller.reports_plug_in),
             stop_unplug_unseen=bool(controller is not None and controller.stop_unplug_unseen),
+            resting=bool(controller is not None and controller.resting),
             charging_to_vehicle_limit=bool(controller is not None and controller.charging_to_vehicle_limit),
             top_off_until=None if controller is None else controller.top_off_until,
             left_on=bool(controller is not None and controller.left_on),
@@ -2934,6 +2937,7 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         car_start_since=None if capture.live.car_start is None else capture.live.car_start.get("since"),
         reports_plug_in=capture.live.reports_plug_in,
         stop_unplug_unseen=capture.live.stop_unplug_unseen,
+        resting=capture.live.resting,
         vehicle_limit_percent=(
             _charge_ceiling(capture.soc) if capture.live.charging_to_vehicle_limit else None
         ),

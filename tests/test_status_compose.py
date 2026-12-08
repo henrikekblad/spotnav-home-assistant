@@ -620,6 +620,15 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "under a person's Stop a charger that rests in its own solar mode says its session stays open",
+        base(paused=True, pause_choice="manual", pause_action="stop", pause_scope="plug_in", resting=True),
+        "normal",
+        [
+            {"code": "paused", "params": {"until": None, "choice": "manual", "action": "stop", "ends": "unplug"}},
+            {"code": "stop_rests", "params": {}},
+        ],
+    ),
+    (
         "a person's Start says nothing of an unplug nobody sees: the car being full ends it too",
         base(paused=True, pause_choice="manual", pause_action="start", pause_scope="plug_in", stop_unplug_unseen=True),
         "normal",

@@ -1328,6 +1328,7 @@
   "status.guestPlannedNoTime": "Gastauto · {kwh} kWh",
   "status.guestDone": "Gastauto · klaar, wacht op loskoppelen",
   "status.stopUnplugUnseen": "Handmatig gestopt. Tik op Starten of Hervatten om weer te laden.",
+  "status.stopRests": "De laadpaal blijft in zijn zonnemodus, zodat zijn eigen laadsessie open blijft. Hij kan nog op zonne-overschot laden.",
   "settings.guest.amount": "Hoeveelheid voor gastauto",
   "settings.guest.amountHelp": "Zoveel wordt een gastauto geladen. Een wijziging in het plan van een gastauto blijft voor de volgende gast.",
   "house.title": "Huis",

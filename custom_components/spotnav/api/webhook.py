@@ -193,6 +193,10 @@ APP_UNREAD_GUEST_CODES: Final = ("guest_planned", "guest_done")
 #: block's tone stays as it was.
 APP_UNREAD_STOP_UNPLUG_UNSEEN_CODES: Final = ("stop_unplug_unseen",)
 APP_READS_STOP_UNPLUG_UNSEEN: Final = "stop_unplug_unseen"
+#: Under a person's Stop the charger rests in its own solar mode (`stop_rests`): left out for an app that does not
+#: read `APP_READS_STOP_RESTS`, as the line above is.
+APP_UNREAD_STOP_RESTS_CODES: Final = ("stop_rests",)
+APP_READS_STOP_RESTS: Final = "stop_rests"
 #: A limit outside SpotNav's reach caps the charge (`charger_circuit_limited`, Easee's circuit dynamic limit): left out
 #: for an app that does not read `APP_READS_CIRCUIT_LIMITED`. It is a notice, so the block's tone is worked out again.
 APP_UNREAD_CIRCUIT_LIMITED_CODES: Final = ("charger_circuit_limited",)
@@ -306,6 +310,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
     if code in APP_UNREAD_GUEST_CODES and APP_READS_GUEST not in opted_in:
         return None
     if code in APP_UNREAD_STOP_UNPLUG_UNSEEN_CODES and APP_READS_STOP_UNPLUG_UNSEEN not in opted_in:
+        return None
+    if code in APP_UNREAD_STOP_RESTS_CODES and APP_READS_STOP_RESTS not in opted_in:
         return None
     if code in APP_UNREAD_CIRCUIT_LIMITED_CODES and APP_READS_CIRCUIT_LIMITED not in opted_in:
         return None
@@ -440,7 +446,8 @@ def _for_app(body: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     `grid_tariff.supplier_markup`, `.sell_adjustment` and `.sells`; `fee_bands` for `grid_tariff.sell_fixed` and
     `.fee_bands`; `guest` for the guest
     car: the `guest` block, its status lines, a one-car charger's question and the guest standing as the vehicle;
-    `stop_unplug_unseen` for the status line of a person's Stop nothing can see end; `car_start` for the status lines
+    `stop_unplug_unseen` for the status line of a person's Stop nothing can see end; `stop_rests` for the one of a
+    person's Stop that rests the charger in its own solar mode; `car_start` for the status lines
     of the car refusing the offered current (`car_start_made`, `car_refuses`); `departure_calendar` for the
     dashboard's `departure_calendar` block and the settings field; `power_charger` for `current_range.kw_per_a`);
     anything else in it, or a `reads` that is not a list, is ignored.

@@ -1328,6 +1328,7 @@
   "status.guestPlannedNoTime": "Gjestebil · {kwh} kWh",
   "status.guestDone": "Gjestebil · ferdig, venter på å bli koblet fra",
   "status.stopUnplugUnseen": "Stoppet manuelt. Trykk på Start eller Gjenoppta for å lade igjen.",
+  "status.stopRests": "Laderen blir i solmodusen sin, slik at dens egen ladeøkt forblir åpen. Den kan fortsatt lade på soloverskudd.",
   "settings.guest.amount": "Mengde for gjestebil",
   "settings.guest.amountHelp": "Det en gjestebil lades med. En endring i en gjestebils plan lagres til neste gjest.",
   "house.title": "Huset",

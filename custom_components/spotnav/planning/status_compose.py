@@ -222,6 +222,9 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "paused": (TONE_NORMAL, ("until", "choice", "action", "ends")),
     # Under a person's Stop nothing can see the unplug that would end it: only Start or Resume does.
     "stop_unplug_unseen": (TONE_NORMAL, ()),
+    # Under a person's Stop the charger rests in its own solar mode in place of a stop (a zappi that has learnt to
+    # rest, `ChargingController.resting`): its own charging session stays open, and it may still charge on surplus.
+    "stop_rests": (TONE_NORMAL, ()),
     # The car's known state of charge is below its minimum charge level (`percent`): SpotNav charges at once.
     "min_soc_charging": (TONE_NORMAL, ("percent",)),
     "charging_now": (TONE_NORMAL, ("until",)),
@@ -726,6 +729,8 @@ class StatusFacts:
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
     stop_unplug_unseen: bool = False
+    #: The charger rests in its own solar mode in place of a stop (`ChargingController.resting`).
+    resting: bool = False
     #: A Start is in effect for a plan that charges to the car's own limit: that limit (100 when the car
     #: states none), else `None`.
     vehicle_limit_percent: float | None = None
@@ -1611,6 +1616,9 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
             and facts.reports_plug_in
         ):
             lines.append(_line("stop_unplug_unseen"))
+        if facts.resting and facts.pause_choice == "manual" and facts.pause_action == "stop":
+            # The Stop did not end the charger's own session: said, since the charger may still take the sun.
+            lines.append(_line("stop_rests"))
         if facts.charging:
             lines.append(_line("charging_now", until=None))
         elif facts.pause_choice == "manual" and facts.pause_action == "start":

@@ -1703,6 +1703,7 @@ export const STATUS_CODE_TABLE = {
   planning_error: ["blocking", { reason: "textOrNull" }],
   paused: ["normal", { until: "instantOrNull", choice: "choiceOrNull", action: "textOrNull", ends: "textOrNull" }],
   stop_unplug_unseen: ["normal", {}],
+  stop_rests: ["normal", {}],
   charging_now: ["normal", { until: "instantOrNull" }],
   topping_off: ["normal", { until: "instant" }],
   left_on_full: ["normal", {}],
