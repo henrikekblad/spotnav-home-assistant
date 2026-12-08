@@ -810,7 +810,14 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         ),
         # Stop selects the zappi's Stopped charge mode, which it keeps until another mode is chosen.
         stop_kept_without_ha=True,
-        note="No current control: switched on and off whole, at the current SpotNav learns it draws.",
+        note="No current control: a planned period switches it on and off whole (Fast and Stopped), at the current "
+        "SpotNav learns it draws. Under Solar and Hybrid the sun's charge runs on the zappi's own Eco+, from its "
+        "lowest power up, on a site without a home battery. A zappi that needs a PIN or a charge card for each "
+        "session (on OCPP, say) leaves Stopped for no command: SpotNav learns that from two refused starts and then "
+        "rests it in Eco+ in place of Stopped. "
+        "Turn off the zappi's boost timers: in Eco+ they charge from the grid. A zappi already added gets this "
+        "when it is added again. What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
+        "PIN); charging on the surplus in Eco+ is untested on real hardware.",
     ),
     PlatformProfile(
         platform="ohme",

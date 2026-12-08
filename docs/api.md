@@ -1631,6 +1631,25 @@ Assistant", so the webhook says `solar_waiting_for_sun` in place of either line 
 (`"reads": ["solar_no_car_status"]`). The `solar_surplus` rows in the site's diagnostics carry the additive
 `start_a`.
 
+**A charger on its own solar regulation.** A charger handed the sun (a myenergi zappi's Eco+; there is no setting
+for it) says `solar_own_regulation` (no parameters, tone `normal`, no notification) in place of `solar_charging`:
+the charger charges on the surplus or waits for it by itself, so there is no current to show. The webhook says
+`solar_waiting_for_sun` in its place unless the request asks for it (`"reads": ["own_solar_regulation"]`). A
+charger that still reads another mode after that mode was selected more than once says
+`solar_own_regulation_refused` (no parameters, tone `notice`, no notification): it does not take the mode, as one
+that wants a PIN or a charge card at the charger before each session, and it is asked again at a wait that doubles
+from two minutes to half an hour. The webhook says `solar_waiting_for_sun` in that line's place too, under the same
+`reads`. Such a charger learns to rest: after it refused two starts out of its stop in a row, every stop of
+SpotNav's but load balancing's for an overload puts it in its own solar mode instead (the owner `resting` in the
+core, kept in memory only; the lesson itself is in the charger's `adapter_memory` as `rests`). Under a person's
+Stop the line `stop_rests` (no parameters, tone `normal`) then follows `paused`: the charger's own session stays
+open, and it may still charge on surplus. The webhook leaves it out unless the request asks for it
+(`"reads": ["stop_rests"]`). On a
+site with an import target, `get_entity_config`'s `control.conflicts` has an entry of kind `own_solar_grid_share`
+while the charger's own setting lets that charge take part of its power from the grid (a zappi's Minimum Green
+Level below 100 %): the setting's entity in `entity_id`, the charger's word for it in `label`, and the share that
+is surplus, in percent, in `state`. It is a line in the charger's settings only, never a status line.
+
 **The site's sensors.** The site state sensor (*Capacity state*) keeps its states; the healthy one, `observing`,
 is named **Measuring**. Its additive attribute `site_activity` says what the site is doing in a word: `measuring`
 (healthy, load balancing off), `balancing` (healthy, load balancing on) or `not_measuring` (any other
