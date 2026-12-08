@@ -50,6 +50,7 @@ from .values import ocpp_target_of
 from .balancing import Balancing
 from .car_ended import CarEnded
 from .car_refusal import CarRefusal
+from .limit_raise import LimitRaise
 from .connection import Connection
 from .core_feed import CoreFeed
 from .current import Current
@@ -76,7 +77,7 @@ if TYPE_CHECKING:
 
 
 class ChargingController(
-    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, Install, Windows, Holds, Start, Stop,
+    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, LimitRaise, Install, Windows, Holds, Start, Stop,
     Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
 ):
     """Control one Home Assistant charger from SpotNav commands.

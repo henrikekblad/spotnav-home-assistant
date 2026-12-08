@@ -1515,7 +1515,7 @@ class SolarExecutionCoordinator:
         data = charger_data(self._hass, self._charger_entry_id)
         reading = None if data is None else data.soc_reader.peek(vehicle_id)
         soc = None if reading is None else reading.soc_percent
-        limit = self._controller.vehicle_limit_percent(vehicle_id)
+        limit = self._controller.vehicle_own_limit_percent(vehicle_id)
         return self._controller.plugged_in_at, soc, limit, settings.target.target_percent
 
     def _car_cause(self) -> SolarEndCause:
@@ -2129,7 +2129,8 @@ class SolarExecutionCoordinator:
         return sun_fill_limit_percent(
             target_soc_percent=settings.target.target_percent,
             reading=None if data is None else data.soc_reader.peek(vehicle_id),
-            vehicle_max_percent=self._controller.vehicle_limit_percent(vehicle_id),
+            # The car's own limit as it reads: the sun fills to it, never raises it.
+            vehicle_max_percent=self._controller.vehicle_own_limit_percent(vehicle_id),
         )
 
     def _log_hybrid_satisfied(self, satisfied: bool) -> None:

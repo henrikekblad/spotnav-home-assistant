@@ -1,0 +1,518 @@
+"""Raising the car's own charge limit to a target above it, once per plug-in, and putting it back at the unplug
+(`vehicles/vehicle_limit_raise.py`, `execution/controller/limit_raise.py`)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, UTC
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.spotnav.execution.controller import ChargingController
+from custom_components.spotnav.runtime import domain_data
+from custom_components.spotnav.vehicles import vehicle_charge_limit, vehicle_charge_start, vehicle_limit_raise as lr
+from custom_components.spotnav.vehicles.discovery_decisions import DiscoveryDecisionStore
+
+from .test_car_start import CONFIG, STATUS, Car, Halo, _later, _plan
+from .world import vehicle_device, vehicle_entity
+
+T0 = datetime(2026, 12, 8, 6, 0, tzinfo=UTC)
+PLUG_IN = "2026-12-08T05:00:00+00:00"
+NEXT_PLUG_IN = "2026-12-09T05:00:00+00:00"
+
+
+async def _store(hass: HomeAssistant) -> DiscoveryDecisionStore:
+    store = DiscoveryDecisionStore(hass)
+    await store.async_load()
+    domain_data(hass).decision_store = store
+    return store
+
+
+def _writes(hass: HomeAssistant, *, fail: bool = False) -> list[float]:
+    """`number.set_value` as the car's integration answers it: the limit reads the value written."""
+    written: list[float] = []
+
+    async def handle(call: ServiceCall) -> None:
+        if fail:
+            raise HomeAssistantError("car not reachable")
+        entity_id = call.data["entity_id"]
+        written.append(float(call.data["value"]))
+        state = hass.states.get(entity_id)
+        assert state is not None
+        hass.states.async_set(entity_id, str(call.data["value"]), state.attributes)
+
+    hass.services.async_register("number", "set_value", handle)
+    return written
+
+
+def _car(hass: HomeAssistant, limit: str = "80", unique_id: str = "car_a") -> tuple[str, str]:
+    car = vehicle_device(hass, unique_id=unique_id, name="Car", limits=(("charge_limit", limit),))
+    return car["device_id"], car["limits"][0]
+
+
+def _forget_interval(hass: HomeAssistant) -> None:
+    vehicle_charge_limit.limiter_for(hass).last_write_s.clear()
+
+
+def _limit_state(hass: HomeAssistant, entity_id: str) -> str:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return state.state
+
+
+def _set_limit(hass: HomeAssistant, entity_id: str, value: str) -> None:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    hass.states.async_set(entity_id, value, state.attributes)
+
+
+# ---------------------------------------------------------------------------------------------- the rules
+
+
+def test_the_raise_is_wanted_only_for_a_target_above_the_limit_with_the_level_near_it() -> None:
+    assert lr.raise_wanted(75.0, 80.0, 90.0)
+    assert lr.raise_wanted(80.0, 80.0, 90.0)  # a car that already stopped at its limit
+    assert not lr.raise_wanted(74.9, 80.0, 90.0)  # not near the limit yet: nothing written
+    assert not lr.raise_wanted(79.0, 80.0, 80.0)  # the target is the limit
+    assert not lr.raise_wanted(79.0, 80.4, 80.0)
+    assert not lr.raise_wanted(None, 80.0, 90.0)
+    assert not lr.raise_wanted(79.0, None, 90.0)
+
+
+def test_a_target_is_planned_past_the_limit_only_while_a_raise_can_come() -> None:
+    assert lr.ceiling_for(80.0, 90.0, 100.0) == 90.0
+    assert lr.ceiling_for(80.0, 100.0, 95.0) == 95.0
+    assert lr.ceiling_for(80.0, 90.0, None) == 80.0  # no raise can come: the limit caps it
+    assert lr.ceiling_for(80.0, 80.0, 100.0) == 80.0  # at the limit: the car's own limit, as before
+    assert lr.ceiling_for(80.0, 70.0, 100.0) == 80.0
+    assert lr.ceiling_for(80.0, None, 100.0) == 80.0
+    assert lr.ceiling_for(None, 90.0, 100.0) is None
+    assert lr.ceiling_for(80.6, 81.0, 100.0) == 81.0
+
+
+async def test_the_limit_written_is_the_target_rounded_up_to_the_steps_or_the_option_at_or_above_it(
+    hass: HomeAssistant,
+) -> None:
+    car, _limit = _car(hass)
+    assert lr.raise_to_percent(hass, car, {"min": 50.0, "max": 100.0, "step": 5.0}, 90) == 90.0
+    assert lr.raise_to_percent(hass, car, {"min": 50.0, "max": 100.0, "step": 5.0}, 92) == 95.0
+    assert lr.raise_to_percent(hass, car, {"min": 50.0, "max": 95.0, "step": 1.0}, 100) == 95.0
+    picker = vehicle_device(hass, unique_id="picker", name="Picker", limits=())["device_id"]
+    vehicle_entity(
+        hass,
+        device_id=picker,
+        domain="select",
+        object_id="charge_limit",
+        state="80%",
+        attributes={"options": ["50%", "80%", "90%", "100%"]},
+    )
+    span = vehicle_charge_limit.charge_limit_range(hass, picker)
+    assert span is not None
+    # Uneven options: never one below the target (which may be the limit as it stands).
+    assert lr.raise_to_percent(hass, picker, span, 85) == 90.0
+    assert lr.raise_to_percent(hass, picker, span, 90) == 90.0
+    assert lr.raise_to_percent(hass, picker, span, 95) == 100.0
+
+
+async def test_a_raise_can_come_once_per_plug_in_for_a_car_whose_limit_is_writable(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _store(hass)
+    car, _limit = _car(hass)
+    _writes(hass)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) == 100.0
+    assert lr.raise_possible_max(hass, car, None) is None
+    assert lr.limit_writable(hass, car)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None  # made: the car's own limit reads it now
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert lr.raise_possible_max(hass, car, NEXT_PLUG_IN) == 100.0
+    monkeypatch.setattr(vehicle_charge_limit, "charge_limit_range", lambda *_: None)
+    assert lr.raise_possible_max(hass, car, NEXT_PLUG_IN) is None
+    assert not lr.limit_writable(hass, car)
+
+
+# ---------------------------------------------------------------------------------------------- raising
+
+
+async def test_raised_once_per_plug_in_recorded_before_the_call(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    seen_before: list[Any] = []
+
+    async def handle(call: ServiceCall) -> None:
+        seen_before.append(lr.limit_raise_record(hass, car))
+        _set_limit(hass, limit, str(call.data["value"]))
+
+    hass.services.async_register("number", "set_value", handle)
+
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.RESULT_OK
+    assert seen_before[0]["result"] == lr.RESULT_ASKED and seen_before[0]["replaced"] == 80.0
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None
+    assert (record["replaced"], record["written"], record["result"], record["active"]) == (80.0, 90.0, "ok", True)
+    assert _limit_state(hass, limit) == "90.0"
+
+    _forget_interval(hass)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 95.0, 90.0) == lr.SKIP_SAME_PLUG_IN
+    assert len(seen_before) == 1
+
+
+async def test_the_limit_put_back_is_the_one_the_charger_read_not_a_passing_reading(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    _set_limit(hass, limit, "50")  # a glitch in the car's cloud at that moment; the charger held 80
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [90.0, 80.0]
+
+
+async def test_nothing_is_written_for_a_target_not_above_the_limit_or_within_the_interval(
+    hass: HomeAssistant,
+) -> None:
+    await _store(hass)
+    car, _limit = _car(hass)
+    written = _writes(hass)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 80.0, 80.0) == lr.SKIP_NOT_ABOVE
+    vehicle_charge_limit.limiter_for(hass).note_write(car)  # a person wrote it a moment ago
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.SKIP_TOO_SOON
+    assert await lr.async_raise_limit(hass, car, "charger", None, 90.0, 80.0) == lr.SKIP_NO_PLUG_IN
+    assert written == []
+    assert lr.limit_raise_record(hass, car) is None
+
+
+async def test_a_raise_that_failed_caps_the_target_at_the_limit_for_the_rest_of_the_plug_in(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, _limit = _car(hass)
+    _writes(hass, fail=True)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.RESULT_FAILED
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"]
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None
+    assert lr.raise_possible_max(hass, car, NEXT_PLUG_IN) == 100.0  # the next plug-in may raise it again
+
+
+async def test_at_most_three_raises_in_a_day_whatever_the_plug_ins(hass: HomeAssistant, freezer: Any) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, _limit = _car(hass)
+    written = _writes(hass)
+    for hour in range(3):
+        plug_in = (T0 + timedelta(hours=hour)).isoformat()
+        assert await lr.async_raise_limit(hass, car, "charger", plug_in, 90.0, 80.0) == lr.RESULT_OK
+        _forget_interval(hass)
+        await lr.async_put_back_at_unplug(hass, "charger", plug_in, seen=True)
+        _forget_interval(hass)
+    flap = (T0 + timedelta(hours=4)).isoformat()
+    assert lr.raise_possible_max(hass, car, flap) is None
+    assert await lr.async_raise_limit(hass, car, "charger", flap, 90.0, 80.0) == lr.SKIP_DAILY_CAP
+    assert len(written) == 6
+    freezer.move_to(T0 + timedelta(days=1, hours=1))
+    assert lr.raise_possible_max(hass, car, (T0 + timedelta(days=1, hours=1)).isoformat()) == 100.0
+
+
+async def test_without_a_store_nothing_is_written(hass: HomeAssistant) -> None:
+    car, _limit = _car(hass)
+    domain_data(hass).decision_store = None
+    written = _writes(hass)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.RESULT_FAILED
+    assert written == []
+
+
+# ---------------------------------------------------------------------------------------------- putting back
+
+
+async def test_put_back_at_the_unplug_of_that_plug_in_only(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _forget_interval(hass)
+
+    await lr.async_put_back_at_unplug(hass, "other charger", PLUG_IN, seen=True)
+    await lr.async_put_back_at_unplug(hass, "charger", NEXT_PLUG_IN, seen=True)
+    assert written == [90.0]  # another charger's, or another plug-in's: not this car's to put back
+
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [90.0, 80.0]
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == "ok" and not record["active"]
+    assert _limit_state(hass, limit) == "80.0"
+
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [90.0, 80.0]
+
+
+async def test_another_cars_unplug_never_writes_to_a_car_that_left(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car_a, limit_a = _car(hass)
+    car_b, _limit_b = _car(hass, unique_id="car_b")
+    _writes(hass)
+    await lr.async_raise_limit(hass, car_a, "charger", PLUG_IN, 90.0, 80.0)
+    _forget_interval(hass)
+    failing = _writes(hass, fail=True)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)  # car A's put-back fails; A drives off
+    written = _writes(hass)
+    # Car B's plug-in at the same charger ends.
+    await lr.async_put_back_at_unplug(hass, "charger", NEXT_PLUG_IN, seen=True)
+    assert written == [] and failing == []
+    assert _limit_state(hass, limit_a) == "90.0"
+    assert lr.put_back_due(hass, car_a, NEXT_PLUG_IN)  # still owed to A, at its own next plug-in
+    assert not lr.put_back_due(hass, car_b, NEXT_PLUG_IN)
+
+
+async def test_an_unplug_right_after_the_raise_waits_the_interval_out(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+        _forget_interval(hass)
+
+    monkeypatch.setattr(lr.asyncio, "sleep", sleep)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert waited and 0 < waited[0] <= vehicle_charge_limit.CHARGE_LIMIT_MIN_INTERVAL_S
+    assert written == [90.0, 80.0]
+    assert _limit_state(hass, limit) == "80.0"
+
+
+async def test_a_limit_someone_changed_is_let_go_and_never_put_back(hass: HomeAssistant, freezer: Any) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "85")  # moved in the car's app
+
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)  # too soon to tell from a late read
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)  # one reading is not enough
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1 + lr.CHANGED_FOR_S))
+    assert await lr.async_look_for_change(hass, car, PLUG_IN)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None  # the car's own limit caps again
+
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [90.0]
+    assert _limit_state(hass, limit) == "85"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"]
+
+
+async def test_one_passing_reading_is_not_a_person_changing_the_limit(hass: HomeAssistant, freezer: Any) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1))
+    _set_limit(hass, limit, "50")
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    _set_limit(hass, limit, "90.0")
+    freezer.tick(timedelta(seconds=lr.CHANGED_FOR_S))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record.get("let_go")
+
+
+async def test_changed_between_the_last_look_and_the_unplug_is_not_put_back(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "100")
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [90.0]
+
+
+async def test_an_unplug_found_after_a_restart_is_put_back_at_the_next_plug_in(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written = _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _forget_interval(hass)
+
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=False)
+    assert written == [90.0]  # the car may be away and asleep: nothing written
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == lr.PUT_BACK_PENDING
+    assert not lr.put_back_due(hass, car, PLUG_IN)
+    assert lr.put_back_due(hass, car, NEXT_PLUG_IN)
+    # Its next plug-in raises nothing until it is put back.
+    assert await lr.async_raise_limit(hass, car, "charger", NEXT_PLUG_IN, 90.0, 90.0) == lr.SKIP_PUT_BACK_PENDING
+
+    await lr.async_put_back_at_plug_in(hass, car)
+    assert written == [90.0, 80.0]
+    assert not lr.put_back_due(hass, car, NEXT_PLUG_IN)
+    assert _limit_state(hass, limit) == "80.0"
+
+
+async def test_a_put_back_that_fails_is_tried_once_more_at_the_next_plug_in(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _forget_interval(hass)
+    failing = _writes(hass, fail=True)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == lr.RESULT_FAILED and record["active"]
+    assert lr.put_back_due(hass, car, NEXT_PLUG_IN)
+
+    await lr.async_put_back_at_plug_in(hass, car)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"]  # once: a car that refuses it is left as it is
+    assert failing == []
+
+    written = _writes(hass)
+    _forget_interval(hass)
+    await lr.async_put_back_at_plug_in(hass, car)
+    assert written == []
+    assert _limit_state(hass, limit) == "90.0"
+
+
+async def test_diagnostics_show_the_record_and_whether_the_limit_is_writable(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, _limit = _car(hass)
+    _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    shown = lr.limit_raise_diagnostics(hass)
+    assert shown[car]["writable"] is True
+    assert shown[car]["last"]["written"] == 90.0
+
+
+# ---------------------------------------------------------------------------------------------- the controller
+
+_RAISE_CONTROLLERS: list[ChargingController] = []
+
+
+@pytest.fixture(autouse=True)
+async def _shut_down_raise() -> Any:
+    yield
+    while _RAISE_CONTROLLERS:
+        await _RAISE_CONTROLLERS.pop().async_shutdown()
+
+
+@pytest.fixture
+def car_here(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
+    answer = {"here": True}
+    monkeypatch.setattr(vehicle_charge_start, "car_here", lambda _hass, _entry, _car: answer["here"])
+    return answer
+
+
+async def _charging(
+    hass: HomeAssistant, freezer: Any, *, level: float, target: float = 90.0
+) -> tuple[ChargingController, Halo, Car, str, str]:
+    """A plan's charge to `target` running in an open window for a car whose own limit (80 %) SpotNav can write."""
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    halo = Halo(hass, None)
+    reading = Car(level)
+
+    def own_limit(_vehicle_id: str | None) -> float | None:
+        return lr.limit_reading(hass, car)
+
+    controller = ChargingController(hass, "halo", dict(CONFIG), soc_reader=reading, vehicle_limit_reader=own_limit)
+    await controller.async_initialize()
+    _RAISE_CONTROLLERS.append(controller)
+    controller._plugged_in_at = T0 - timedelta(hours=1)  # noqa: SLF001
+    adapter = controller.adapter
+    adapter.status_entity_id = STATUS
+    adapter._charging_values = ("charging",)  # noqa: SLF001
+    adapter._idle_values = ("suspended_ev",)  # noqa: SLF001
+    adapter._disconnected_values = ("disconnected",)  # noqa: SLF001
+    controller._observe_connection()  # noqa: SLF001
+    await controller.async_install(_plan(car, target))
+    await hass.async_block_till_done()
+    halo.draws()
+    return controller, halo, reading, car, limit
+
+
+async def test_the_charge_raises_the_limit_near_it_and_the_unplug_puts_it_back(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, limit = await _charging(hass, freezer, level=70.0)
+    # Planned to the target while the raise can come: to the limit SpotNav raises it to, which the car ends.
+    assert controller.limit_raise_max(car) == 100.0
+    assert controller.vehicle_limit_percent(car) == 90.0
+    assert controller.vehicle_own_limit_percent(car) == 80.0
+    assert controller.charges_to_vehicle_limit()
+
+    await _later(hass, freezer, 90)
+    assert _limit_state(hass, limit) == "80"  # not near the limit yet
+
+    reading.percent = 75.5
+    await _later(hass, freezer, 60)
+    assert _limit_state(hass, limit) == "90.0"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["entry_id"] == "halo" and record["plug_in"] == controller._car_start_plug_in()  # noqa: SLF001
+    # Raised: the car's own limit is the target now, and no second raise can come in this plug-in.
+    assert controller.limit_raise_max(car) is None
+    assert controller.vehicle_limit_percent(car) == 90.0
+
+    _forget_interval(hass)
+    halo.status("disconnected")
+    halo.amps(0.0)
+    controller._observe_connection()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert _limit_state(hass, limit) == "80.0"
+
+
+async def test_a_car_not_confirmed_here_is_never_raised_and_its_limit_caps_the_target(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    car_here["here"] = False
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "80"
+    # No raise can come here: planned and ended as before, at the car's own limit.
+    assert controller.limit_raise_max(car) is None
+    assert controller.vehicle_limit_percent(car) == 80.0
+
+
+async def test_a_target_moved_up_after_the_raise_is_capped_at_the_raised_limit(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    await _later(hass, freezer, 60)
+    assert _limit_state(hass, limit) == "90.0"
+    await controller.async_install(_plan(car, 95.0))
+    await hass.async_block_till_done()
+    assert controller.vehicle_limit_percent(car) == 90.0
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "90.0"
+
+
+async def test_a_charge_that_is_not_the_plans_raises_nothing(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, _halo, _reading, _car_id, limit = await _charging(hass, freezer, level=78.0)
+    # The sun's, a person's Start, the car's minimum level: not the plan's charge.
+    monkeypatch.setattr(type(controller), "_is_plan_charge", property(lambda _self: False))
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "80"
+
+
+async def test_a_target_at_the_limit_writes_nothing(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0, target=80.0)
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "80"
+    assert controller.vehicle_limit_percent(car) == 80.0
+    assert controller.charges_to_vehicle_limit()
+    assert lr.limit_raise_record(hass, car) is None

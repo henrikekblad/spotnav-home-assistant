@@ -25,6 +25,7 @@ from ..target_stop import (
     target_stop_lapse,
 )
 from ...core import events as core_events
+from ...vehicles import vehicle_limit_raise as _limit_raise
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_STOP
 from .decide import target as decide
@@ -350,7 +351,15 @@ class Target(ChargerHost):
             return None
 
     def vehicle_limit_percent(self, vehicle_id: str | None) -> float | None:
-        """The vehicle's own charge limit, or `None` when unknown or nothing reads it."""
+        """The limit the plan's target is charged to: the car's own charge limit, or, for a plan's target above it
+        that SpotNav can still raise the limit to in this plug-in, that target (`limit_raise_max`). `None` when
+        unknown or nothing reads it."""
+        plan = self.plan
+        target = None if plan is None or plan.vehicle_id != vehicle_id else plan.target_soc_percent
+        return _limit_raise.ceiling_for(self.vehicle_own_limit_percent(vehicle_id), target, self.limit_raise_max(vehicle_id))
+
+    def vehicle_own_limit_percent(self, vehicle_id: str | None) -> float | None:
+        """The vehicle's own charge limit as it reads, or `None` when unknown or nothing reads it."""
         if self._vehicle_limit_reader is None:
             return None
         return self._vehicle_limit_reader(vehicle_id)
