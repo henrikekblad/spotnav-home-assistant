@@ -241,6 +241,7 @@ async def test_the_claim_of_a_window_charge_comes_back_to_the_core(
         "unobserved": False,
         "settled": False,
         "earlier_plug_in": False,
+        "rested": False,
     }
     assert world.controller.charge_origin == "plan_window"
     assert world.controller.session_runner.session.owner == "plan"

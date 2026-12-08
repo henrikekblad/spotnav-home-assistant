@@ -62,6 +62,15 @@ The rules are today's, as the manual-pause specs and their three review rounds s
   restart forgets it (`session.MEMORY_ONLY_OWNERS`). The unplug (also one seen only as a new plug-in) stops the charger
   once (`REASON_LEFT_ON`, decided again by its task, `RECHECK_LEFT_ON`), as the plan's end would have: left on, the
   next car would charge at any price, since nothing turns the charger on for the hold to see.
+* A charger that has learnt to rest (its stop ends a session of its own that no command begins again, a zappi whose
+  operator authorises each session) is not stopped: the shell carries a stop out as a rest in the charger's own solar
+  mode and says so in the stop's result (`CommandResult.rested`), and the charger is at rest (`resting`). Its charge
+  control reads on with nothing running that anybody asked for, and what it charges there is the surplus: a report of
+  the control in that mode (`ChargerReportedOn.rest_mode`) decides nothing, so no hold, no claim, no stray charge's
+  stop and no stop under a person's Stop. A plan window's start, a person's Start and the sun's start take it out of
+  the rest as they take a charger that is off. A control that leaves the rest by nobody here (a mode chosen at the
+  charger) is a charge that began by itself, as after a control that was off. It is no charge SpotNav started, and
+  a restart forgets it (`session.MEMORY_ONLY_OWNERS`): the mode says so again at the first report.
 """
 
 from __future__ import annotations
@@ -137,6 +146,7 @@ from .session import (
     OWNER_CHARGE_NOW,
     OWNER_CHARGER_SELF,
     OWNER_LEFT_ON,
+    OWNER_RESTING,
     OWNER_MIN_SOC,
     OWNER_NONE,
     OWNER_PERSON,
@@ -514,7 +524,7 @@ def window_end_spared(session: ChargeSession) -> bool:
     nobody runs one and load balancing holds such a charge back (its regulator still gives it back). The controller
     reads it to choose between the last window's stop and a top-off."""
     owner = session.owner
-    if owner in (OWNER_NONE, OWNER_CHARGER_SELF) and session.balancing_paused:
+    if owner in (OWNER_NONE, OWNER_CHARGER_SELF, OWNER_RESTING) and session.balancing_paused:
         owner = session.paused_origin
     return owner in WINDOW_END_SPARED
 
@@ -757,6 +767,8 @@ def _rearm(session: ChargeSession, event: Rearm, now: datetime) -> Decision:
         or not automatic_allowed(session, GATE_STOP)
         or blocked
         or event.handed_off
+        # A charger at rest in its own solar mode has nothing of the plan's to stop.
+        or session.owner == OWNER_RESTING
     )
     if spared:
         return session, ()
@@ -848,9 +860,9 @@ def _solar_stop(session: ChargeSession, event: SolarStop, now: datetime) -> Deci
         ):
             return session, ()
         return _stop(session, REASON_TAKE_OVER)
-    if not automatic_allowed(session, GATE_STOP) or session.owner in (OWNER_MIN_SOC, OWNER_LEFT_ON):
-        # Never a charge a person started under their manual pause, nor the floor's, nor one left on for the car:
-        # nothing is left for the sun.
+    if not automatic_allowed(session, GATE_STOP) or session.owner in (OWNER_MIN_SOC, OWNER_LEFT_ON, OWNER_RESTING):
+        # Never a charge a person started under their manual pause, nor the floor's, nor one left on for the car, nor
+        # a charger at rest in its own solar mode: nothing is left for the sun.
         return session, ()
     return _stop(session, REASON_SOLAR)
 
@@ -921,6 +933,25 @@ def _person_hold(
 
 def _reported_on(session: ChargeSession, event: ChargerReportedOn, now: datetime) -> Decision:
     s = session
+    if s.owner == OWNER_RESTING and not event.rest_mode and not event.start_pending and not s.start_pending:
+        # The control left the rest by nobody here (a mode chosen at the charger): a charge that began by itself, as
+        # after a control that was off. The rules below hold it once, and take a second start for a person's.
+        s = s.with_changes(owner=OWNER_NONE)
+        event = replace(event, was_on=False, owned=None)
+    if (
+        event.rest_mode
+        and s.owner in (OWNER_NONE, OWNER_CHARGER_SELF, OWNER_RESTING)
+        and not event.start_pending
+        and not s.start_pending
+    ):
+        # The charger rests in its own solar mode: on, with nothing running that anybody asked for. Whatever it
+        # charges there is the surplus, and nobody's to hold, claim or stop, under a person's Stop either.
+        s = s.with_changes(owner=OWNER_RESTING)
+        if event.connected is False:
+            s = s.with_changes(held=False, overridden=False)
+        return _person_hold(
+            s, now, control_on=False, start_pending=event.start_pending, overdue=event.hold_stop_overdue
+        )
     if (
         s.owner == OWNER_NONE
         and event.charging
@@ -975,7 +1006,7 @@ def _reported_on(session: ChargeSession, event: ChargerReportedOn, now: datetime
             s, stop = _stop(s, REASON_STRAY)
             commands.extend(stop)
     s, held_off = _person_hold(
-        s, now, control_on=True, start_pending=event.start_pending, overdue=event.hold_stop_overdue
+        s, now, control_on=not event.rest_mode, start_pending=event.start_pending, overdue=event.hold_stop_overdue
     )
     commands.extend(held_off)
     return s, tuple(commands)
@@ -1215,6 +1246,7 @@ def _recheck(session: ChargeSession, event: Recheck, now: datetime) -> Decision:
             and not owned
             and not s.overridden
             and event.control_on
+            and s.owner != OWNER_RESTING
         ):
             return _stop(s.with_changes(held=True), REASON_HOLD)
         return s, ()
@@ -1371,7 +1403,8 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
     if event.unobserved and not (pending is not None and pending.clear_schedule):
         # Nothing was sent and nothing says whether the charge still runs: its owner is kept until it can be seen.
         return _no_balancing(s), ()
-    s = _no_balancing(s).with_changes(owner=OWNER_NONE)
+    # A stop carried out as a rest leaves the charger on in its own solar mode: at rest, not off.
+    s = _no_balancing(s).with_changes(owner=OWNER_RESTING if event.rested else OWNER_NONE)
     if pending is not None and event.reason == REASON_BALANCING and not car_gone:
         if _started_after(session, pending):
             # A start asked for after this pause, still on its way (a person's Start that waited for the pause's
@@ -1386,7 +1419,7 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
                 s = s.with_changes(held_for_safety=True, safety_stopped_at=now, safety_stops=s.safety_stops + 1)
         elif (
             pending.was_on
-            and pending.owner_before != OWNER_NONE
+            and pending.owner_before not in (OWNER_NONE, OWNER_RESTING)
             and (pending.code == "pause" or pending.owner_before in SAFETY_STOP_HELD)
         ):
             # Load balancing holds the charge back (a safety stop of a person's, the plan's or a top-off's charge

@@ -90,6 +90,12 @@ OWNER_MIN_SOC: Final = "min_soc"
 #: A charge to the car's own limit that the car ended by itself: the charger is left on, not stopped, so the car can
 #: draw for its own needs (preconditioning, cell balancing). Memory only (`ChargeSession.to_store`).
 OWNER_LEFT_ON: Final = "left_on"
+#: The charger rests in its own solar mode in place of a stop (a zappi that has learnt to rest in Eco+,
+#: `StartStopPath.rests`): its charge control reads on, it draws the surplus only, and whatever it then charges is
+#: nobody's to hold, claim or stop. Reached by a stop the shell carried out as a rest (`CommandResult.rested`) or by a
+#: report of the control in that mode (`ChargerReportedOn.rest_mode`). No charge SpotNav started. Memory only
+#: (`ChargeSession.to_store`): after a restart the mode itself says so again.
+OWNER_RESTING: Final = "resting"
 OWNERS: Final = (
     OWNER_NONE,
     OWNER_PLAN,
@@ -100,13 +106,14 @@ OWNERS: Final = (
     OWNER_CHARGE_NOW,
     OWNER_MIN_SOC,
     OWNER_LEFT_ON,
+    OWNER_RESTING,
 )
 #: Owners whose charge SpotNav started (the hold leaves such a charge alone).
 SPOTNAV_OWNERS: Final = frozenset(
     {OWNER_PLAN, OWNER_SOLAR, OWNER_PERSON, OWNER_TOP_OFF, OWNER_CHARGE_NOW, OWNER_MIN_SOC, OWNER_LEFT_ON}
 )
 #: Owners kept in memory only: the stored record names nobody's charge in their place (`to_store`).
-MEMORY_ONLY_OWNERS: Final = frozenset({OWNER_LEFT_ON})
+MEMORY_ONLY_OWNERS: Final = frozenset({OWNER_LEFT_ON, OWNER_RESTING})
 
 MANUAL_START: Final = "start"
 MANUAL_STOP: Final = "stop"
