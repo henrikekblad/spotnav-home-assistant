@@ -34,7 +34,7 @@ from .const import (
     STORE_VERSION,
     _METHOD_SERVICES,
 )
-from . import by_hand, follow
+from . import by_hand, follow, stop_record
 from .stored import _orphans, async_hand_back_stored, store_key
 from .tou import async_tou_hand_back_stored
 
@@ -135,6 +135,7 @@ class Life:
         self._load_gate(self._stored.get("gate"))
         self.response = ResponseLog.from_dict(self._stored.get("reaction"))
         self._uids = follow.load(self._stored.get(follow.ENTITY_UIDS))
+        self.last_stop = stop_record.load(self._stored.get(stop_record.STORE_KEY))
         self._tou_load(self._stored.get("deye_tou"))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
@@ -277,36 +278,66 @@ class Life:
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
-        start = self._start_task
-        if start is not None and not start.done():
-            start.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await start
-        look = self._look_task
-        if look is not None and not look.done():
-            _done, pending = await asyncio.wait({look}, timeout=LOOK_WAIT_S)
-            for task in pending:
-                task.cancel()
+        began = asyncio.get_running_loop().time()
+        before = stop_record.held_roles(self)
+        raised = False
+        try:
+            start = self._start_task
+            if start is not None and not start.done():
+                start.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await task
-        # A Deye's time-of-use look in progress (its own task) ends before the hand-back takes the table's lock.
-        with contextlib.suppress(Exception):
-            await self._async_tou_task_end()
-        if self._started or self._holds_anything():
-            # Also when the start did not finish: an executor it made from the store may hold a snapshot.
-            try:
-                async with asyncio.timeout(HAND_BACK_DEADLINE_S * 2 + 5.0):
-                    await self.async_stop("unload")
-            except TimeoutError:
-                _LOGGER.warning("SpotNav battery control: the hand-back on unload did not finish; it is finished at the next start")
-            except Exception:  # noqa: BLE001 - the rest of the site must still shut down; the state is stored
-                _LOGGER.warning("SpotNav battery control: the hand-back on unload failed", exc_info=True)
+                    await start
+            look = self._look_task
+            if look is not None and not look.done():
+                _done, pending = await asyncio.wait({look}, timeout=LOOK_WAIT_S)
+                for task in pending:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
+            # A Deye's time-of-use look in progress (its own task) ends before the hand-back takes the table's lock.
+            with contextlib.suppress(Exception):
+                await self._async_tou_task_end()
+            # What a look or the start took meanwhile counts as held too.
+            before += [role for role in stop_record.held_roles(self) if role not in before]
+            if self._started or self._holds_anything():
+                # Also when the start did not finish: an executor it made from the store may hold a snapshot.
+                try:
+                    async with asyncio.timeout(HAND_BACK_DEADLINE_S * 2 + 5.0):
+                        await self.async_stop("unload")
+                except TimeoutError:
+                    raised = True
+                    _LOGGER.warning(
+                        "SpotNav battery control: the hand-back on unload did not finish; it is finished at the next start"
+                    )
+                except Exception:  # noqa: BLE001 - the rest of the site must still shut down; the state is stored
+                    raised = True
+                    _LOGGER.warning("SpotNav battery control: the hand-back on unload failed", exc_info=True)
+        except asyncio.CancelledError:
+            # The stop's deadline ended it: recorded here, saved by the site (`_async_keep_after_cut`).
+            self._note_stop(before, began, raised=True, cut=True)
+            raise
+        self._note_stop(before, began, raised=raised)
         if self._loaded:
             # Never before the store was read (a start cancelled early): its snapshot stays for the next start.
             with contextlib.suppress(Exception):
                 await self._async_save()
         with contextlib.suppress(Exception):
             self._tell_by_hand_if_disabled()
+
+    def _note_stop(self, before: list[str], began: float, *, raised: bool, cut: bool = False) -> None:
+        """At Home Assistant's stop (not an entry's unload): the hand-back's outcome, logged and kept for the store
+        (`stop_record.py`)."""
+        if not self.at_stop:
+            return
+        with contextlib.suppress(Exception):
+            after = stop_record.held_roles(self)
+            row = stop_record.record(
+                at=dt_util.now().isoformat(), ha_state=str(self.hass.state.value), before=before, after=after,
+                seconds=asyncio.get_running_loop().time() - began,
+                result=stop_record.outcome(before, after, raised=raised, cut=cut),
+            )
+            self.last_stop = row
+            stop_record.log(self.site.entry_id, row)
 
     def _tell_by_hand_if_disabled(self) -> None:
         """The unload ended with something still held and the site's entry is disabled: no start follows, so the
