@@ -109,6 +109,9 @@ ASSUMED_MIN_SOC_PCT: Final = 10.0
 SOC_DEVIATION_PCT: Final = 10.0
 #: ... but at most this often (s): a battery that runs its own way is off the plan all day.
 SOC_REPLAN_MIN_S: Final = 900.0
+#: A price slot with less than this left (s) is not planned: a plan made in a quarter hour's last minute starts at the
+#: next one (`build_slots`), and the control runs on the slot that was running until then (`slot_or_tail`).
+MIN_SLOT_S: Final = 60.0
 #: A running slot's action changes only for a gain above the larger of these (minor units, the SEK figure: the area's
 #: currency's is `plan_model.keep_min_minor`; share of a day's cost).
 KEEP_MIN_MINOR: Final = keep_min_minor("SEK")
@@ -434,7 +437,7 @@ def build_slots(
         if price.end <= now:
             continue
         start = max(price.start, now)
-        if (price.end - start).total_seconds() < 60:
+        if (price.end - start).total_seconds() < MIN_SLOT_S:
             continue
         house = house_by_hour.get(hour_start(start, tz))
         if house is None or not _finite(house):
@@ -531,6 +534,23 @@ def slot_at(slots: Sequence[PlannedSlot], moment: datetime) -> PlannedSlot | Non
     for slot in slots:
         if slot.start <= moment < slot.end:
             return slot
+    return None
+
+
+def slot_or_tail(
+    slots: Sequence[PlannedSlot], moment: datetime, running: PlannedSlot | None
+) -> PlannedSlot | None:
+    """The slot to run at `moment`: the plan's (`slot_at`), else `running` (the slot run before, maybe of the plan
+    before) through the end of its own slot where the plan starts within `MIN_SLOT_S`. A plan made in a quarter hour's
+    last minute leaves that minute out (`build_slots`); without this the control handed the battery back for it and
+    took it again only after its re-arm, minutes into the next quarter hour. A plan that is empty or starts later
+    keeps nothing."""
+    slot = slot_at(slots, moment)
+    if slot is not None or running is None or not slots:
+        return slot
+    first = slots[0].start
+    if running.start <= moment < running.end and moment < first and (first - moment).total_seconds() <= MIN_SLOT_S:
+        return running if running.end <= first else replace(running, end=first)
     return None
 
 
