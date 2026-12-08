@@ -126,8 +126,10 @@ class Balancing(ChargerHost):
     @property
     def paused_by_balancing(self) -> bool:
         """Whether the charger is stopped because load balancing paused it, and nothing has stopped
-        or started it since (a person's Stop, a window's end, a target stop all clear it)."""
-        return self._balancing.paused and not self.charging
+        or started it since (a person's Stop, a window's end, a target stop all clear it). A charger that pause put
+        at rest in its own solar mode may charge on the surplus there: the charge held back still waits, and the
+        regulator gives it back when there is room."""
+        return self._balancing.paused and (not self.charging or self.resting)
 
     @property
     def safety_gap_running(self) -> bool:

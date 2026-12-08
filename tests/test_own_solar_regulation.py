@@ -764,6 +764,29 @@ async def test_a_control_that_cannot_be_read_is_no_refusal(hass: HomeAssistant, 
     await controller.async_shutdown()
 
 
+async def test_a_pause_that_rests_the_zappi_still_holds_the_charge_back_while_it_charges_on_the_surplus(
+    hass: HomeAssistant,
+) -> None:
+    """The import target's pause rests a zappi that has learnt to. In Eco+ it may charge on the sun, and the plan's
+    charge load balancing held back still waits for room: the regulator's resume must still find it paused."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+
+    await controller.async_apply_regulated_current(0, must_lower=False)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Fast", "Eco+"] and controller.resting is True
+    assert controller.paused_by_balancing is True
+
+    hass.states.async_set(PLUG, "Charging")  # the surplus came
+    await hass.async_block_till_done()
+    assert controller.resting is True and controller.paused_by_balancing is True
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
