@@ -14,6 +14,7 @@ The pure rules are `site/solar_surplus.py`'s; the charger's words for the three 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -32,6 +33,7 @@ from custom_components.spotnav.execution.charger_profiles import _PROFILES
 from custom_components.spotnav.execution.chargers.base import MODE_OTHER
 from custom_components.spotnav.execution.controller import ChargingController
 from custom_components.spotnav.flows.charger_detection import detect_charger
+from custom_components.spotnav.site.solar_surplus import SolarConfig, SolarController, SolarObservation
 
 from .charger_helpers import detected_config
 from .charger_shapes import register_shape, SHAPES
@@ -55,6 +57,23 @@ PERCENT = {"unit_of_measurement": "%", "min": 1, "max": 100, "step": 1}
 NO_STATUS: dict[str, Any] = {CONF_CHARGING_STATE: None}
 
 
+def _obs(now: float, *, grid_w: float = 3000.0, active: bool | None = None) -> SolarObservation:
+    """An observation with the site importing `grid_w` (no surplus at all unless negative)."""
+    return SolarObservation(
+        now=now,
+        signed_grid_w={phase: grid_w / 3 for phase in PHASES},
+        voltage_v={phase: 230.0 for phase in PHASES},
+        car_delivered_a={phase: 0.0 for phase in PHASES},
+        battery_w=None,
+        car_phases=PHASES,
+        own_regulation_active=active,
+    )
+
+
+def _solar() -> SolarController:
+    return SolarController(SolarConfig(own_regulation=True))
+
+
 def _obedient_select(hass: HomeAssistant, options: dict[str, Any]) -> list[str]:
     """A select that takes what it is told; returns the options selected, in order."""
     selected: list[str] = []
@@ -76,6 +95,117 @@ async def _zappi(hass: HomeAssistant, **config: Any) -> tuple[ChargingController
     controller = ChargingController(hass, "entry_zappi", detected_config(found) | config)
     await controller.async_initialize()
     return controller, selected
+
+
+# --- the pure rules (`site/solar_surplus.py`)
+
+
+def test_the_chargers_own_regulation_is_selected_at_once_with_no_surplus_asked_for() -> None:
+    solar = _solar()
+
+    verdict = solar.observe(_obs(0.0))
+
+    assert (verdict.action, verdict.reason, verdict.state) == ("start", "own_regulation_start", "on")
+    assert verdict.requested_a == 16.0, "the ceiling: the charger regulates below it"
+    assert solar.running
+
+
+def test_no_surplus_stops_nothing_on_the_chargers_own_regulation() -> None:
+    solar = _solar()
+    solar.observe(_obs(0.0))
+
+    verdicts = [solar.observe(_obs(float(now), active=True)) for now in range(10, 7200, 10)]
+
+    assert {(v.action, v.reason, v.state) for v in verdicts} == {("hold", "own_regulation", "on")}
+    assert solar.keeps_running(_obs(7200.0, active=True)) is True, "and a strategy change keeps the charge"
+
+
+def test_a_missing_reading_changes_nothing_on_the_chargers_own_regulation() -> None:
+    solar = _solar()
+    solar.observe(_obs(0.0))
+    blind = replace(_obs(10.0, active=True), signed_grid_w={phase: None for phase in PHASES})
+
+    verdicts = [solar.observe(replace(blind, now=float(now))) for now in range(10, 3600, 10)]
+
+    assert {(v.action, v.reason) for v in verdicts} == {("hold", "own_regulation")}
+
+
+def test_a_charger_found_off_its_own_regulation_is_put_back_and_no_more_often_than_the_retry() -> None:
+    """A plan window's end leaves the charger on the start option: the sun selects the charger's own mode again."""
+    solar = _solar()
+    solar.observe(_obs(0.0))
+    # A plan window held the charge meanwhile: what the sun decided was never carried out.
+    solar.release_request()
+
+    back = solar.observe(_obs(600.0, active=False))
+    soon = solar.observe(_obs(660.0, active=False))
+    later = solar.observe(_obs(600.0 + 120.0, active=False))
+
+    assert (back.action, back.reason) == ("start", "own_regulation_start")
+    assert (soon.action, soon.reason) == ("hold", "own_regulation")
+    assert (later.action, later.reason) == ("start", "own_regulation_start")
+
+
+def test_a_charger_that_does_not_take_its_own_mode_is_asked_less_and_less_often_and_says_so() -> None:
+    """A zappi that wants a PIN or a charge card before each session leaves Stopped for no command."""
+    solar = _solar()
+    first = solar.observe(_obs(0.0, active=False))
+    sends = [0.0] if first.action == "start" else []
+    reasons: dict[float, str] = {}
+    for now in range(10, 7200, 10):
+        verdict = solar.observe(_obs(float(now), active=False))
+        if verdict.action == "start":
+            sends.append(float(now))
+        else:
+            reasons[float(now)] = verdict.reason
+
+    assert sends == [0.0, 120.0, 360.0, 840.0, 1800.0, 3600.0, 5400.0], "120 s, then doubled, at most each half hour"
+    assert reasons[60.0] == "own_regulation", "the first selection has its time"
+    assert reasons[130.0] == "own_regulation_refused" and reasons[7000.0] == "own_regulation_refused"
+
+    taken = solar.observe(_obs(7300.0, active=True))
+    assert (taken.action, taken.reason) == ("hold", "own_regulation")
+    again = solar.observe(_obs(7310.0, active=False))
+    soon = solar.observe(_obs(7320.0, active=False))
+    assert (again.action, soon.reason) == ("start", "own_regulation"), "taken once, the count starts afresh"
+
+
+def test_an_unreadable_mode_is_not_taken_for_a_charger_off_its_own_regulation() -> None:
+    solar = _solar()
+    solar.observe(_obs(0.0))
+    solar.release_request()
+
+    assert solar.observe(_obs(600.0, active=None)).action == "hold"
+
+
+def test_after_a_stop_the_chargers_own_regulation_waits_the_minimum_off_time() -> None:
+    solar = _solar()
+    solar.observe(_obs(0.0))
+    solar.charge_ended(100.0, "charger_stopped")
+
+    waiting = solar.observe(_obs(200.0))
+    again = solar.observe(_obs(100.0 + 300.0))
+
+    assert (waiting.action, waiting.reason, waiting.state) == ("hold", "arming_min_off_wait", "off")
+    assert (again.action, again.reason) == ("start", "own_regulation_start")
+
+
+def test_a_car_at_its_own_limit_is_not_put_back_on_the_chargers_own_regulation() -> None:
+    solar = _solar()
+    solar.observe(_obs(0.0))
+    solar.charge_ended(100.0, "vehicle_full")
+
+    verdict = solar.observe(_obs(100.0 + 3600.0))
+
+    assert (verdict.action, verdict.reason, verdict.state) == ("hold", "vehicle_full", "off")
+
+
+def test_a_charge_the_charger_began_by_itself_is_kept_on_its_own_regulation_whatever_the_surplus() -> None:
+    solar = _solar()
+
+    verdict = solar.take_over(_obs(0.0, grid_w=5000.0))
+
+    assert (verdict.action, verdict.reason, verdict.state) == ("start", "own_regulation_start", "on")
 
 
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
