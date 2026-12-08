@@ -352,8 +352,14 @@ def _active_rules(
         if rule.only_on_own_solar and not (own_solar and _on_own_solar(hass, matcher, profile)):
             continue
         match = _rule_match(hass, matcher, rule)
-        if match is not None:
-            found.append((rule, match))
+        if match is None:
+            continue
+        if rule.only_on_own_solar and not _read_since_own_solar(hass, matcher, profile, match[0]):
+            # What the entity says is from before the control went to the charger's own solar mode (a zappi left on
+            # Boosting by the Fast charge it was just taken out of, until its next report): it says nothing of that
+            # mode yet.
+            continue
+        found.append((rule, match))
     return found
 
 
@@ -386,6 +392,18 @@ def _on_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: Platform
     entry = matcher.first("select", rule.keys)
     text = None if entry is None else state_text(hass, entry.entity_id)
     return text is not None and text in rule.own_solar_options
+
+
+def _read_since_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile, entity_id: str) -> bool:
+    """Whether `entity_id` was reported since the charger's control last changed (to its own solar mode): a state
+    older than that was read under another mode. Where either cannot be read, nothing is held against it."""
+    rule = profile.start_stop
+    control = None if rule is None else matcher.first("select", rule.keys)
+    control_state = None if control is None else hass.states.get(control.entity_id)
+    state = hass.states.get(entity_id)
+    if control_state is None or state is None:
+        return True
+    return state.last_reported >= control_state.last_changed
 
 
 #: Option names that, on a select the platform is not known for, unambiguously start or stop a charge.

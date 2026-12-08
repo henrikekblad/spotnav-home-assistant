@@ -434,6 +434,28 @@ async def test_the_zappis_boost_on_its_own_regulation_is_one_of_its_own_modes_wo
     await controller.async_shutdown()
 
 
+async def test_a_zappi_just_taken_from_fast_to_eco_plus_is_not_said_to_boost_on_its_stale_status(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """In Fast the zappi's status reads Boosting, and it reports once a minute: after the sun's Eco+ (a window's end,
+    a rest) that word stands until the next report, and says nothing of Eco+ yet."""
+    controller, _selected = await _zappi(hass)
+    await controller.async_start()
+    hass.states.async_set(PLUG, "Charging")
+    hass.states.async_set(STATUS, "Boosting")
+    freezer.tick(timedelta(seconds=30))
+
+    await controller.async_start(cause="solar")
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR
+    assert controller.charger_conflicts == [] and controller.boosts_on_own_solar is False
+
+    freezer.tick(timedelta(seconds=30))
+    hass.states.async_set(STATUS, "Boosting", force_update=True)  # reported again, still boosting: its own timer
+    assert [found.label for found in controller.charger_conflicts] == ["boost"]
+    assert controller.boosts_on_own_solar is True
+    await controller.async_shutdown()
+
+
 async def test_boosting_in_fast_is_the_zappis_ordinary_work(hass: HomeAssistant) -> None:
     controller, _selected = await _zappi(hass)
     await controller.async_start()
