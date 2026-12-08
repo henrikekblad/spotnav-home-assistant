@@ -202,14 +202,15 @@ class Readings(ChargerHost):
         each with the one write that would end it (`charger_entities.charger_conflicts`). Read, never written.
         """
         return charger_conflicts(
-            self.hass, self.charge_control, self.adapter.platform, own_solar=self.own_solar_regulation
+            self.hass, self.charge_control, self.adapter.platform, own_solar=self.own_solar_in_effect
         )
 
     @property
     def boosts_on_own_solar(self) -> bool:
-        """Whether the charger, handed the sun, runs a mode of its own that takes the grid now (a zappi's boost timer
-        in Eco+, `charger_entities.boosts_on_own_solar`): a charge that begins then is not the sun's."""
-        return self.own_solar_regulation and boosts_on_own_solar(
+        """Whether the charger, in its own solar mode for SpotNav (`own_solar_in_effect`), runs a mode of its own
+        that takes the grid now (a zappi's boost timer in Eco+, `charger_entities.boosts_on_own_solar`): a charge
+        that begins then is not the sun's."""
+        return self.own_solar_in_effect and boosts_on_own_solar(
             self.hass, self.charge_control, self.adapter.platform
         )
 

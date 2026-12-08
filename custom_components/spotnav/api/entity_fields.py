@@ -997,14 +997,14 @@ def charger_control_descriptor(hass: HomeAssistant, entry: ConfigEntry) -> dict[
                 *(
                     (CONFLICT_OWN_MODE, item)
                     for item in own_mode_conflicts(
-                        hass, entries, profile, own_solar=controller.own_solar_regulation
+                        hass, entries, profile, own_solar=controller.own_solar_in_effect
                     )
                 ),
                 *((CONFLICT_DISABLED, item) for item in disabled_switches(hass, entries, profile)),
             )
         ]
         site = site_for_charger(hass, entry.entry_id)
-        if controller.own_solar_regulation and site is not None and stored_import_target_kw(site.data) is not None:
+        if controller.own_solar_in_effect and site is not None and stored_import_target_kw(site.data) is not None:
             # The sun is handed to the charger and the site has an import target: said where the charger's own setting
             # lets that charge take part of its power from the grid (`state` is the share that is surplus, in percent).
             share = own_solar_grid_share(hass, entries, profile)

@@ -76,7 +76,7 @@ async def async_fix_own_mode(
                     hass,
                     controller.charge_control,
                     controller.adapter.platform,
-                    own_solar=controller.own_solar_regulation,
+                    own_solar=controller.own_solar_in_effect,
                 )
                 if found.entity_id == entity_id and found.value == value
             ),

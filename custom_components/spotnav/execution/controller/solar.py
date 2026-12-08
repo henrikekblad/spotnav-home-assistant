@@ -92,6 +92,13 @@ class Solar(ChargerHost):
         return self.adapter.on_own_solar()
 
     @property
+    def own_solar_in_effect(self) -> bool:
+        """Whether the charger's own solar mode is one of SpotNav's modes for it: the sun is handed to the charger, or
+        the charger rests there (`ChargerAdapter.own_solar_in_effect`). What works against SpotNav in that mode (its
+        own boost timer, a share it takes from the grid) is told in both."""
+        return self.adapter.own_solar_in_effect
+
+    @property
     def in_rest_mode(self) -> bool:
         """Whether the charger has learnt to rest in its own solar mode (`StartStopPath.rests`) and its control reads
         that mode now: on, with nothing running that anybody asked for, whether or not the sun is handed to it."""

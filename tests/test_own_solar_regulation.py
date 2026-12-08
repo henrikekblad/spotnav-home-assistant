@@ -847,6 +847,22 @@ async def test_a_pause_that_rests_the_zappi_still_holds_the_charge_back_while_it
     await controller.async_shutdown()
 
 
+async def test_a_zappi_at_rest_where_the_sun_is_not_handed_to_it_still_names_its_boost(hass: HomeAssistant) -> None:
+    """Beside a home battery the sun is SpotNav's, and a zappi that has learnt to rest sits in Eco+ all the same."""
+    controller, _selected = await _zappi(hass)
+    controller.set_own_solar_gate(lambda: False)
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(STATUS, "Boosting")
+    assert controller.own_solar_regulation is False and controller.charger_conflicts == []
+
+    controller.adapter.path.learn_rest()
+
+    assert controller.own_solar_in_effect is True
+    assert [found.label for found in controller.charger_conflicts] == ["boost"]
+    assert controller.boosts_on_own_solar is True
+    await controller.async_shutdown()
+
+
 # --- the profiles: only they name a charger's words (`execution/charger_profiles.py`)
 
 
