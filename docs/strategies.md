@@ -367,9 +367,10 @@ cannot, and for a direct site without the total it says the meter's total grid p
   - **A zappi that needs a PIN or a charge card for each session learns to rest in Eco+.** On a zappi whose
     sessions a charge point operator authorises (OCPP), Stopped ends the session, and no command begins another:
     it leaves Stopped only when the PIN is entered or the card is held at the charger. SpotNav finds that out by
-    itself. When such a zappi refuses two starts out of Stopped in a row, SpotNav remembers it for that charger, and
-    from then on puts it in Eco+ wherever it would have selected Stopped, under every strategy: Eco+ draws the
-    surplus only and keeps the session open. It costs one restart at the charger, once. There is no setting for
+    itself. When such a zappi refuses two starts out of Stopped in a row (the mode that was asked for shows, and
+    Stopped reads again at the zappi's next report, twice within half an hour), SpotNav remembers it for that
+    charger, and from then on puts it in Eco+ wherever it would have selected Stopped, under every strategy: Eco+
+    draws the surplus only and keeps the session open. It costs one restart at the charger, once. There is no setting for
     it, most zappis never learn it, and adding the charger again forgets it.
     - A planned period still selects Fast, and its end goes back to Eco+. So does your own Start.
     - Your Stop rests it in Eco+ too, and the card says the session stays open and the charger may still charge on
@@ -382,15 +383,17 @@ cannot, and for a direct site without the total it says the meter's total grid p
     every half hour, and the status says *Solar · the charger does not take its solar mode. It may first need a
     PIN or a charge card at the charger.* Entering it there puts the charger on Eco+ by itself.
   - A full car is told by the zappi's own status (Completed), which its plug status alone does not say.
-  - A mode you choose at the charger is not kept: Fast or Eco chosen there is put back to Eco+. Start a charge
-    from the grid with **Start** or **Charge now** in SpotNav.
+  - A mode you choose at the charger is not kept: Fast, Eco or Stopped chosen there is put back to Eco+ while the
+    sun has the charger. Start a charge from the grid with **Start** or **Charge now** in SpotNav, and stop one
+    with **Stop** there.
   - **Turn off the charger's own boost timers.** In Eco+ a zappi's boost timer charges at full power from the
     grid. SpotNav cannot switch it off (the integration has no entity for it), so the card names it as one of
     the charger's own modes working against SpotNav while it runs.
   - The energy the car took and the share of it that was the sun's are counted from the charger's own power.
-    A charge the zappi's boost timer begins is an entry of its own in the charge history, started by nothing of
-    SpotNav's, and so is the sun's next charge after it: what the timer bought is never counted as a charge
-    SpotNav planned.
+    A charge the zappi's boost timer begins while nothing charges is an entry of its own in the charge history,
+    started by nothing of SpotNav's, and so is the sun's next charge after it. A boost that begins while the car
+    already charges on the sun joins that entry, and after a restart of Home Assistant the sun's next charge joins
+    the boost's.
   - Load balancing reckons the charger at its whole switched current while it charges, as before, so it may
     pause it sooner than its draw in Eco+ asks for. The charger's own fuse protection stays in charge of what
     it draws on each phase.
