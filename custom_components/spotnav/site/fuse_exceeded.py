@@ -141,7 +141,10 @@ class FuseExceededWatch:
         first_at, last_at = aware_instant(stored.get("first_at")), aware_instant(stored.get("last_at"))
         if (
             isinstance(phase, str)
-            and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (peak, fuse))
+            and isinstance(peak, (int, float))
+            and not isinstance(peak, bool)
+            and isinstance(fuse, (int, float))
+            and not isinstance(fuse, bool)
             and first_at is not None
             and last_at is not None
         ):

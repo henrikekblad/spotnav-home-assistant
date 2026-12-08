@@ -13,6 +13,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from ...const import (
@@ -553,7 +554,10 @@ class SiteCapacityController(
         if not self.config.get(CONF_CHARGER_ENTRY_IDS):
             return
         result = self.result
-        currents = dict(result.measured_phase_current_a) if result.state == "observing" else None
+        currents: dict[str, float | None] | None = (
+            {str(phase): value for phase, value in result.measured_phase_current_a.items()}
+            if result.state == "observing" else None
+        )
         raw = self.config.get(CONF_MAIN_FUSE_A)
         try:
             fuse_a = None if raw is None else float(raw)
@@ -565,7 +569,7 @@ class SiteCapacityController(
     async def _async_load_fuse_exceeded(self) -> None:
         try:
             self.fuse_exceeded.load(await self._fuse_exceeded_store.async_load())
-        except Exception:  # noqa: BLE001 - a notice's memory: a site never fails to start on it
+        except (HomeAssistantError, OSError, ValueError, TypeError):  # a notice's memory: never fails a start
             _LOGGER.debug("SpotNav site %s: the main fuse notice could not be read", self.entry_id, exc_info=True)
 
     async def _async_save_fuse_exceeded(self) -> None:
