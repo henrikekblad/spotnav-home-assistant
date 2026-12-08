@@ -159,6 +159,11 @@ class BatteryControl(
         self._started = False
         self._closed = False
         self._shut_down = False
+        #: The shutdown is Home Assistant's stop, not an entry's unload (set by the site): its outcome is kept.
+        self.at_stop = False
+        #: The last stop's hand-back as it ended (`stop_record.py`), kept in the store so the next start's debug
+        #: bundle shows it (the in-memory log does not survive a restart).
+        self.last_stop: dict[str, Any] | None = None
         self._start_task: asyncio.Task[None] | None = None
         # The site shuts down (`halt`): no look starts from the timer any more; a hardware test still hands back.
         self._halted = False

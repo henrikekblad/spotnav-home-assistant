@@ -18,7 +18,7 @@ from ..power_freeze import BatteryFreezeWatch
 from ...notifications.safety import SafetyCase
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
-from . import follow, safety
+from . import follow, safety, stop_record
 from .by_hand import by_hand_rows
 from .const import NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
@@ -123,6 +123,8 @@ class Status:
         tou = self._tou_data()
         if tou is not None:
             data["deye_tou"] = tou
+        if self.last_stop is not None:
+            data[stop_record.STORE_KEY] = dict(self.last_stop)
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
         if self._uids:
@@ -409,6 +411,8 @@ class Status:
             # What the plan's own commands showed on the key now, and its deadline (`_credit_plan`, `_plan_aside`).
             "plan_proof": self._plan_proof_block(),
             "log": list(self.log),
+            # The last Home Assistant stop's hand-back, kept across the restart (`stop_record.py`).
+            "last_stop_hand_back": self.last_stop,
             "preheat": self.preheat.as_dict(),
             "write_budget": self._write_budget_block(),
             "phase_backfill": self._backfill_status(),
