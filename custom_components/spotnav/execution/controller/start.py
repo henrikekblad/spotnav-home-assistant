@@ -69,7 +69,8 @@ class Start(ChargerHost):
     def consume_start_cause(self) -> str | None:
         """Who started the charge that is now running, once: the last accepted Start's cause if it was
         sent within `START_CAUSE_TTL_S`, else `None` (the charger started by itself or something else
-        started it). Read by the session recorder (`sessions/recorder.py`).
+        started it), or `charger_own` for a zappi's boost timer in Eco+. Read by the session recorder
+        (`sessions/recorder.py`).
         """
         hint = self._start_cause
         self._start_cause = None
@@ -80,6 +81,11 @@ class Start(ChargerHost):
             # On its own solar regulation the charger begins the charge when the surplus comes, which may be hours
             # after the sun's start selected that mode.
             cause = "solar"
+        if cause == "solar" and self.boosts_on_own_solar:
+            # Its own boost timer runs in that mode: the charge is the charger's, from the grid, also when the sun's
+            # start selected the mode a moment ago (a car plugged in while the timer is on). Told as such, so the
+            # record keeps it apart from the sun's charge (`sessions.recorder.HINT_CHARGER_OWN`).
+            return "charger_own"
         return cause
 
     def set_start_cap(

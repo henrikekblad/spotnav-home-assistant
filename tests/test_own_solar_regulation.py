@@ -364,6 +364,49 @@ async def test_a_charge_that_begins_long_after_the_suns_start_is_still_the_suns(
     await controller.async_shutdown()
 
 
+async def test_a_charge_the_zappis_boost_timer_begins_in_eco_plus_is_not_the_suns(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The timer charges from the grid at night: the session is the charger's own, outside what SpotNav planned."""
+    controller, _selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+
+    freezer.tick(timedelta(hours=3))
+    hass.states.async_set(STATUS, "Boosting")
+    hass.states.async_set(PLUG, "Charging")
+
+    assert controller.on_own_solar is True and controller.boosts_on_own_solar is True
+    assert controller.consume_start_cause() == "charger_own"
+
+    hass.states.async_set(STATUS, "Charging")  # the surplus came: the zappi's own regulation, the sun's charge
+    assert controller.boosts_on_own_solar is False
+    assert controller.consume_start_cause() == "solar"
+    await controller.async_shutdown()
+
+
+async def test_a_car_plugged_in_while_the_boost_timer_is_on_charges_by_the_timer_not_the_sun(
+    hass: HomeAssistant,
+) -> None:
+    """The sun's start selects Eco+ and the zappi boosts at once: the start that was just sent does not name it."""
+    controller, _selected = await _zappi(hass)
+    await controller.async_start(cause="solar")
+    hass.states.async_set(STATUS, "Boosting")
+    hass.states.async_set(PLUG, "Charging")
+
+    assert controller.consume_start_cause() == "charger_own"
+    await controller.async_shutdown()
+
+
+async def test_a_persons_start_is_theirs_whatever_the_zappis_status_reads(hass: HomeAssistant) -> None:
+    controller, _selected = await _zappi(hass)
+    await controller.async_start(manual=True)
+    hass.states.async_set(STATUS, "Boosting")
+    hass.states.async_set(PLUG, "Charging")
+
+    assert controller.consume_start_cause() == "manual"
+    await controller.async_shutdown()
+
+
 async def test_the_switched_current_is_not_learnt_from_the_edges_of_the_zappis_own_regulation(
     hass: HomeAssistant,
 ) -> None:
