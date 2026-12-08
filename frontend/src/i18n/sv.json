@@ -668,6 +668,8 @@
   "strategy.status.solar.noReadingStopped": "Sol · stoppad, ingen användbar mätning",
   "strategy.status.solar.noReadingWaiting": "Sol · ingen användbar mätning ännu",
   "strategy.status.solar.waitingForSun": "Sol · väntar på sol",
+  "strategy.status.solar.ownRegulation": "Sol · laddaren följer överskottet själv",
+  "strategy.status.solar.ownRegulationRefused": "Sol · laddaren tar inte sitt solläge. Den kan först behöva en PIN-kod eller ett laddkort vid laddaren.",
   "strategy.status.solar.vehicleFull": "Sol · bilen är fulladdad",
   "strategy.status.solar.noCar": "Sol · ingen bil inkopplad",
   "strategy.status.solar.noCarSurplus": "Sol · överskott finns",

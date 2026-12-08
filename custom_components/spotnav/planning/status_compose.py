@@ -297,6 +297,12 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "solar_no_reading_stopped": (TONE_NORMAL, ()),
     "solar_no_reading_waiting": (TONE_NORMAL, ()),
     "solar_waiting_for_sun": (TONE_NORMAL, ()),
+    # The sun is handed to the charger's own solar regulation (`SolarConfig.own_regulation`), in place of
+    # solar_charging: the charger follows the surplus by itself, charging or waiting for it.
+    "solar_own_regulation": (TONE_NORMAL, ()),
+    # That mode was selected more than once and the charger still reads another: it does not take it, as a charger
+    # that wants a PIN or a charge card before each session of its own. SpotNav asks again, less and less often.
+    "solar_own_regulation_refused": (TONE_NOTICE, ()),
     # The charger says no car is plugged in (`SolarController.car_absent`), in place of solar_waiting_for_sun:
     # with the surplus this moment enough to start a charge (`start_a`), solar_no_car_surplus (worded with
     # the surplus in `surplus_kw`, null when not known), else solar_no_car.
@@ -1021,6 +1027,10 @@ def _solar_lines(solar: SolarFacts, *, charging: bool) -> list[dict[str, Any]]:
 
 
 def _solar_line(solar: SolarFacts) -> dict[str, Any]:
+    if solar.state == "on" and solar.reason == "own_regulation_refused":
+        return _line("solar_own_regulation_refused")
+    if solar.state == "on" and solar.reason in ("own_regulation", "own_regulation_start"):
+        return _line("solar_own_regulation")
     if solar.state == "on":
         return _line("solar_charging_one_phase" if solar.one_phase else "solar_charging", requested_a=solar.requested_a)
     if solar.state == "arming":

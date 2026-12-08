@@ -578,6 +578,8 @@
   "strategy.status.solar.noReadingStopped": "Solar · detenida, sin lectura utilizable",
   "strategy.status.solar.noReadingWaiting": "Solar · todavía no hay lectura utilizable",
   "strategy.status.solar.waitingForSun": "Solar · esperando al sol",
+  "strategy.status.solar.ownRegulation": "Solar · el cargador sigue el excedente por sí mismo",
+  "strategy.status.solar.ownRegulationRefused": "Solar · el cargador no acepta su modo solar. Puede que antes haga falta un PIN o una tarjeta de carga en el cargador.",
   "strategy.status.solar.vehicleFull": "Solar · el coche está lleno",
   "strategy.status.solar.noCar": "Solar · no hay ningún coche enchufado",
   "strategy.status.solar.noCarSurplus": "Solar · hay excedente disponible",

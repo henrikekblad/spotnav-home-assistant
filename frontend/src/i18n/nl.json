@@ -578,6 +578,8 @@
   "strategy.status.solar.noReadingStopped": "Zon · gestopt, geen bruikbare meting",
   "strategy.status.solar.noReadingWaiting": "Zon · nog geen bruikbare meting",
   "strategy.status.solar.waitingForSun": "Zon · wacht op zon",
+  "strategy.status.solar.ownRegulation": "Zon · de laadpaal volgt het overschot zelf",
+  "strategy.status.solar.ownRegulationRefused": "Zon · de laadpaal neemt zijn zonnemodus niet over. Mogelijk is eerst een pincode of laadpas op de laadpaal nodig.",
   "strategy.status.solar.vehicleFull": "Zon · de auto is vol",
   "strategy.status.solar.noCar": "Zon · geen auto aangesloten",
   "strategy.status.solar.noCarSurplus": "Zon · overschot beschikbaar",

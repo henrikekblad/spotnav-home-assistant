@@ -578,6 +578,8 @@
   "strategy.status.solar.noReadingStopped": "Solar · gestoppt, kein verwendbarer Messwert",
   "strategy.status.solar.noReadingWaiting": "Solar · noch kein verwendbarer Messwert",
   "strategy.status.solar.waitingForSun": "Solar · wartet auf Sonne",
+  "strategy.status.solar.ownRegulation": "Solar · die Ladestation folgt dem Überschuss selbst",
+  "strategy.status.solar.ownRegulationRefused": "Solar · die Ladestation übernimmt ihren Solarmodus nicht. Möglicherweise ist zuerst eine PIN oder Ladekarte an der Ladestation nötig.",
   "strategy.status.solar.vehicleFull": "Solar · das Auto ist voll",
   "strategy.status.solar.noCar": "Solar · kein Auto angeschlossen",
   "strategy.status.solar.noCarSurplus": "Solar · Überschuss verfügbar",

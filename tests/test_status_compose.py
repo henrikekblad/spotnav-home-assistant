@@ -1180,6 +1180,36 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "the sun handed to the charger's own solar regulation says so, charging or waiting",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation"),
+        ),
+        "normal",
+        [{"code": "solar_own_regulation", "params": {}}],
+    ),
+    (
+        "and at the start that selected the charger's own mode, with no current of SpotNav's to name",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation_start", requested_a=16),
+        ),
+        "normal",
+        [{"code": "solar_own_regulation", "params": {}}],
+    ),
+    (
+        "a charger that does not take its own solar mode says so, as a notice",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation_refused"),
+        ),
+        "notice",
+        [{"code": "solar_own_regulation_refused", "params": {}}],
+    ),
+    (
         "a solar headline that says charging is never followed by a stop",
         base(
             strategy="solar",

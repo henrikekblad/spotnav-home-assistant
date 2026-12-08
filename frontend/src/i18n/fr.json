@@ -578,6 +578,8 @@
   "strategy.status.solar.noReadingStopped": "Solaire · arrêtée, aucune mesure utilisable",
   "strategy.status.solar.noReadingWaiting": "Solaire · pas encore de mesure utilisable",
   "strategy.status.solar.waitingForSun": "Solaire · en attente du soleil",
+  "strategy.status.solar.ownRegulation": "Solaire · la borne suit elle-même le surplus",
+  "strategy.status.solar.ownRegulationRefused": "Solaire · la borne ne prend pas son mode solaire. Un code PIN ou un badge de recharge est peut-être d'abord nécessaire sur la borne.",
   "strategy.status.solar.vehicleFull": "Solaire · la voiture est pleine",
   "strategy.status.solar.noCar": "Solaire · aucune voiture branchée",
   "strategy.status.solar.noCarSurplus": "Solaire · surplus disponible",

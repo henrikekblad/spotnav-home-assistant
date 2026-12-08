@@ -113,6 +113,10 @@ APP_READS_IDENTIFICATION_STATUS: Final = "identification_status"
 #: said before them, `solar_waiting_for_sun`, in their place.
 APP_UNREAD_SOLAR_NO_CAR_CODES: Final = ("solar_no_car", "solar_no_car_surplus")
 APP_READS_SOLAR_NO_CAR_STATUS: Final = "solar_no_car_status"
+#: The solar line of a charger on its own solar regulation: an app that does not read `APP_READS_OWN_SOLAR` gets
+#: `solar_waiting_for_sun` in its place (it charges or waits by the charger's own reckoning, and says no current).
+APP_UNREAD_OWN_SOLAR_CODES: Final = ("solar_own_regulation", "solar_own_regulation_refused")
+APP_READS_OWN_SOLAR: Final = "own_solar_regulation"
 #: The car's minimum charge level: an app that does not read `APP_READS_MIN_SOC` gets the ordinary charging line in
 #: place of `min_soc_charging`, and vehicle rows without `min_percent` (its settings row is never offered).
 APP_UNREAD_MIN_SOC_CODES: Final = ("min_soc_charging",)
@@ -276,6 +280,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
         return None
     if code in APP_UNREAD_SOLAR_NO_CAR_CODES and APP_READS_SOLAR_NO_CAR_STATUS not in opted_in:
         return {"code": "solar_waiting_for_sun", "params": {}}
+    if code in APP_UNREAD_OWN_SOLAR_CODES and APP_READS_OWN_SOLAR not in opted_in:
+        return {"code": "solar_waiting_for_sun", "params": {}}
     if code in APP_UNREAD_MIN_SOC_CODES and APP_READS_MIN_SOC not in opted_in:
         return {"code": "charging_now", "params": {"until": None}}
     if code in APP_UNREAD_CATCH_UP_CODES and APP_READS_CHARGING_AFTER_DEPARTURE not in opted_in:
@@ -418,7 +424,8 @@ def _for_app(body: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     """`body` with what the app cannot read yet taken out: fields of its settings record, and status lines.
 
     A request opts in per field with a top-level `reads` list (`identification_status` for the identification's
-    status lines, `solar_no_car_status` for the solar lines of an empty charger, `min_soc` for the car's minimum
+    status lines, `solar_no_car_status` for the solar lines of an empty charger,
+    `own_solar_regulation` for the solar line of a charger on its own solar regulation, `min_soc` for the car's minimum
     charge level: its status line and the vehicle rows' `min_percent`; `auto_periods` for a `max_periods` of
     null; `balancing_paused` for the plan's charge load balancing paused; `car_ended_waiting` for the plan waiting for
     the car's level after the car ended its charge; `car_ended_done` for the plan done for the plug-in after the car

@@ -668,6 +668,8 @@
   "strategy.status.solar.noReadingStopped": "Aurinko · pysäytetty, ei käyttökelpoista mittausta",
   "strategy.status.solar.noReadingWaiting": "Aurinko · ei vielä käyttökelpoista mittausta",
   "strategy.status.solar.waitingForSun": "Aurinko · odottaa aurinkoa",
+  "strategy.status.solar.ownRegulation": "Aurinko · laturi seuraa ylijäämää itse",
+  "strategy.status.solar.ownRegulationRefused": "Aurinko · laturi ei siirry aurinkotilaansa. Se voi ensin tarvita PIN-koodin tai latauskortin laturilla.",
   "strategy.status.solar.vehicleFull": "Aurinko · auto on täynnä",
   "strategy.status.solar.noCar": "Aurinko · autoa ei ole kytketty",
   "strategy.status.solar.noCarSurplus": "Aurinko · ylijäämää on",

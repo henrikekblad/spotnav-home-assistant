@@ -578,6 +578,8 @@
   "strategy.status.solar.noReadingStopped": "Solar · stopped, no usable reading",
   "strategy.status.solar.noReadingWaiting": "Solar · no usable reading yet",
   "strategy.status.solar.waitingForSun": "Solar · waiting for sun",
+  "strategy.status.solar.ownRegulation": "Solar · the charger follows the surplus itself",
+  "strategy.status.solar.ownRegulationRefused": "Solar · the charger does not take its solar mode. It may first need a PIN or a charge card at the charger.",
   "strategy.status.solar.vehicleFull": "Solar · the car is full",
   "strategy.status.solar.noCar": "Solar · no car plugged in",
   "strategy.status.solar.noCarSurplus": "Solar · surplus available",

@@ -24,6 +24,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.spotnav.api.webhook import _status_for_app, APP_READS_OWN_SOLAR
 from custom_components.spotnav.const import (
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
     CONF_CHARGING_STATE,
@@ -719,3 +720,10 @@ async def test_on_a_site_that_cannot_run_solar_the_zappi_is_not_handed_the_sun(h
     hass.config_entries.async_update_entry(site_entry, data={**data, CONF_MEASUREMENT_MODE: MEASUREMENT_MODE_DIRECT})
 
     assert coordinator.own_solar_allowed() is False and controller.own_solar_regulation is False
+
+
+def test_an_app_that_does_not_read_the_line_gets_waiting_for_sun_in_its_place() -> None:
+    line = {"code": "solar_own_regulation", "params": {}}
+
+    assert _status_for_app(line, set()) == {"code": "solar_waiting_for_sun", "params": {}}
+    assert _status_for_app(line, {APP_READS_OWN_SOLAR}) == line

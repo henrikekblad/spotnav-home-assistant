@@ -1738,6 +1738,8 @@ export const STATUS_CODE_TABLE = {
   solar_no_reading_stopped: ["normal", {}],
   solar_no_reading_waiting: ["normal", {}],
   solar_waiting_for_sun: ["normal", {}],
+  solar_own_regulation: ["normal", {}],
+  solar_own_regulation_refused: ["notice", {}],
   solar_vehicle_full: ["normal", {}],
   solar_no_car: ["normal", {}],
   solar_no_car_surplus: ["normal", { surplus_kw: "numberOrNull" }],

@@ -668,6 +668,8 @@
   "strategy.status.solar.noReadingStopped": "Sol · stoppet, ingen brukbar måling",
   "strategy.status.solar.noReadingWaiting": "Sol · ingen brukbar måling ennå",
   "strategy.status.solar.waitingForSun": "Sol · venter på sol",
+  "strategy.status.solar.ownRegulation": "Sol · laderen følger overskuddet selv",
+  "strategy.status.solar.ownRegulationRefused": "Sol · laderen går ikke over til solmodusen sin. Den kan først trenge en PIN-kode eller et ladekort på laderen.",
   "strategy.status.solar.vehicleFull": "Sol · bilen er fulladet",
   "strategy.status.solar.noCar": "Sol · ingen bil tilkoblet",
   "strategy.status.solar.noCarSurplus": "Sol · overskudd tilgjengelig",
