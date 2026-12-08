@@ -114,10 +114,12 @@ from ..site.solar_capability import solar_capability
 from ..execution.charger_entities import (
     charger_entries,
     CONFLICT_DISABLED,
+    CONFLICT_GRID_SHARE,
     CONFLICT_OWN_MODE,
     control_path_for_entity,
     disabled_switches,
     own_mode_conflicts,
+    own_solar_grid_share,
 )
 from ..execution.chargers.registry import external_balancer
 from ..execution.charger_profiles import PATH_EASEE, profile_for
@@ -1001,6 +1003,20 @@ def charger_control_descriptor(hass: HomeAssistant, entry: ConfigEntry) -> dict[
                 *((CONFLICT_DISABLED, item) for item in disabled_switches(hass, entries, profile)),
             )
         ]
+        site = site_for_charger(hass, entry.entry_id)
+        if controller.own_solar_regulation and site is not None and stored_import_target_kw(site.data) is not None:
+            # The sun is handed to the charger and the site has an import target: said where the charger's own setting
+            # lets that charge take part of its power from the grid (`state` is the share that is surplus, in percent).
+            share = own_solar_grid_share(hass, entries, profile)
+            if share is not None:
+                conflicts.append(
+                    {
+                        "kind": CONFLICT_GRID_SHARE,
+                        "entity_id": share.entity_id,
+                        "label": share.label,
+                        "state": share.state,
+                    }
+                )
     registered_control = er.async_get(hass).async_get(controller.charge_control)
     conflicts.extend(
         # Another integration that switches or limits this charger (or any charger): its name in `label`,

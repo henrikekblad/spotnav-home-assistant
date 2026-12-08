@@ -1066,6 +1066,7 @@
   "control.conflict": "Laddarens egen {label} är på ({name}). Den kan motverka SpotNav: stäng av den.",
   "control.disabled": "Laddarens egen aktiveringsbrytare är av ({name}). SpotNav kan inte starta den: slå på den.",
   "control.otherController": "{name} styr också laddare; stäng av den för den här laddaren, annars motverkar {name} och SpotNav varandra.",
+  "control.ownSolarGridShare": "Laddarens egen {label} är {percent} % ({name}). På sol tar den då resten av sin effekt från nätet, vilket räknas mot effektmålet.",
   "settings.section.notifications": "Aviseringar",
   "notifications.eventsOn": "{count} av {total} på",
   "notifications.missing": "{name} (hittas inte)",

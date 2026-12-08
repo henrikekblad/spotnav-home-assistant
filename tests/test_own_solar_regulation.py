@@ -30,6 +30,7 @@ from custom_components.spotnav.const import (
     CONF_CHARGING_STATE,
     CONF_ENTRY_TYPE,
     CONF_GRID_POWER_SOURCE,
+    CONF_IMPORT_TARGET_KW,
     CONF_MEASUREMENT_MODE,
     CONF_MODE,
     DOMAIN,
@@ -785,6 +786,74 @@ async def test_on_a_site_that_cannot_run_solar_the_zappi_is_not_handed_the_sun(h
     hass.config_entries.async_update_entry(site_entry, data={**data, CONF_MEASUREMENT_MODE: MEASUREMENT_MODE_DIRECT})
 
     assert coordinator.own_solar_allowed() is False and controller.own_solar_regulation is False
+
+
+# --- the zappi's Minimum Green Level beside an import target (`api/entity_fields.charger_control_descriptor`)
+
+
+def _grid_share(config: dict[str, Any]) -> list[dict[str, str]]:
+    return [found for found in config["control"]["conflicts"] if found["kind"] == "own_solar_grid_share"]
+
+
+def _import_target(hass: HomeAssistant, target_kw: float | None) -> None:
+    site_entry = hass.config_entries.async_get_entry("solar_site")
+    data = {key: value for key, value in site_entry.data.items() if key != CONF_IMPORT_TARGET_KW}
+    hass.config_entries.async_update_entry(
+        site_entry, data=data if target_kw is None else {**data, CONF_IMPORT_TARGET_KW: target_kw}
+    )
+
+
+async def test_a_green_level_below_100_is_said_in_the_zappis_settings_on_a_site_with_an_import_target(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Below 100 % the zappi starts in Eco+ on less surplus than its minimum and takes the rest from the grid."""
+    await _stack(hass, STRATEGY_SOLAR)
+    _import_target(hass, 4.0)
+    hass.states.async_set(GREEN_LEVEL, "50", PERCENT)
+
+    found = _grid_share(await _control(hass, hass_ws_client))
+
+    assert found == [
+        {"kind": "own_solar_grid_share", "entity_id": GREEN_LEVEL, "label": "Minimum Green Level", "state": "50"}
+    ]
+
+
+async def test_a_green_level_of_100_or_one_that_cannot_be_read_says_nothing(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    await _stack(hass, STRATEGY_SOLAR)
+    _import_target(hass, 4.0)
+
+    for state in ("100", "unavailable"):
+        hass.states.async_set(GREEN_LEVEL, state, PERCENT)
+        assert _grid_share(await _control(hass, hass_ws_client)) == [], state
+
+
+async def test_without_an_import_target_the_green_level_is_the_persons_own(hass: HomeAssistant, hass_ws_client) -> None:
+    await _stack(hass, STRATEGY_SOLAR)
+    _import_target(hass, None)
+    hass.states.async_set(GREEN_LEVEL, "50", PERCENT)
+
+    assert _grid_share(await _control(hass, hass_ws_client)) == []
+
+
+async def test_the_green_level_is_not_said_where_the_sun_is_not_handed_to_the_zappi(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    await _stack(hass, STRATEGY_SOLAR, status=False)
+    _import_target(hass, 4.0)
+    hass.states.async_set(GREEN_LEVEL, "50", PERCENT)
+
+    assert _grid_share(await _control(hass, hass_ws_client)) == []
+
+
+async def test_the_green_level_is_never_a_status_line(hass: HomeAssistant) -> None:
+    """A line in the charger's settings only: nothing for the card's status or a notification."""
+    controller, *_ = await _stack(hass, STRATEGY_SOLAR)
+    _import_target(hass, 4.0)
+    hass.states.async_set(GREEN_LEVEL, "50", PERCENT)
+
+    assert controller.charger_conflicts == []
 
 
 def test_an_app_that_does_not_read_the_line_gets_waiting_for_sun_in_its_place() -> None:

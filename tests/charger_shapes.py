@@ -373,6 +373,7 @@ SHAPES: dict[str, Shape] = {
             _e("sensor", "ENTRY-ZAPPI1-charge_added", "charge_added", "6.3", ENERGY_KWH),
             _e("sensor", "ENTRY-ZAPPI1-status", "status", "Paused"),
             _e("sensor", "ENTRY-ZAPPI1-plug_status", "plug_status", "EV Connected"),
+            _e("number", "ENTRY-ZAPPI1-minimum_green_level", "minimum_green_level", "100", {"min": 1, "max": 100, "step": 1}),
         ),
         {
             "charge_control": "select.myenergi_charge_mode",

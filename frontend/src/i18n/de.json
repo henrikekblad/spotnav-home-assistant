@@ -1066,6 +1066,7 @@
   "control.conflict": "Die eigene Funktion {label} der Ladestation ist an ({name}). Sie kann gegen SpotNav arbeiten: Schalte sie ab.",
   "control.disabled": "Der eigene Freigabeschalter der Ladestation ist aus ({name}). SpotNav kann sie nicht starten: Schalte ihn ein.",
   "control.otherController": "{name} steuert ebenfalls Ladestationen; schalte es für diese Ladestation ab, sonst arbeiten SpotNav und {name} gegeneinander.",
+  "control.ownSolarGridShare": "Die eigene Einstellung {label} der Ladestation steht auf {percent} % ({name}). Beim Solarladen nimmt sie den Rest ihrer Leistung dann aus dem Netz, und das zählt zum Bezugsziel.",
   "settings.section.notifications": "Benachrichtigungen",
   "notifications.eventsOn": "{count} von {total} an",
   "notifications.missing": "{name} (nicht gefunden)",

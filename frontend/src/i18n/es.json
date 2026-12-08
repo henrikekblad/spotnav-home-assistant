@@ -1066,6 +1066,7 @@
   "control.conflict": "La función propia del cargador {label} está activada ({name}). Puede pelearse con SpotNav: desactívala.",
   "control.disabled": "El interruptor de activación propio del cargador está apagado ({name}). SpotNav no puede iniciarlo: actívalo.",
   "control.otherController": "{name} también controla cargadores; desactívalo para este cargador o SpotNav y {name} se pelearán.",
+  "control.ownSolarGridShare": "El ajuste propio del cargador {label} está en {percent} % ({name}). En carga solar toma entonces el resto de su potencia de la red, lo que cuenta para el objetivo de consumo.",
   "settings.section.notifications": "Notificaciones",
   "notifications.eventsOn": "{count} de {total} activados",
   "notifications.missing": "{name} (no encontrado)",

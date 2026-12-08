@@ -1066,6 +1066,7 @@
   "control.conflict": "The charger's own {label} is on ({name}). It can fight SpotNav: turn it off.",
   "control.disabled": "The charger's own enable switch is off ({name}). SpotNav cannot start it: turn it on.",
   "control.otherController": "{name} also controls chargers; turn it off for this charger or SpotNav and {name} will fight.",
+  "control.ownSolarGridShare": "The charger's own {label} is {percent} % ({name}). On the sun it then takes the rest of its power from the grid, which counts towards the import target.",
   "settings.section.notifications": "Notifications",
   "notifications.eventsOn": "{count} of {total} on",
   "notifications.missing": "{name} (not found)",

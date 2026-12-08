@@ -242,6 +242,11 @@ class PlatformProfile:
     #: Statuses in which a charger on its own solar regulation holds the car back for want of surplus: the car is
     #: plugged in and neither it nor a fault ended the charge. Read only while the sun is handed to the charger.
     own_solar_waiting_values: tuple[str, ...] = ()
+    #: number: the least share of a charge on the charger's own solar regulation that is surplus, in percent, and the
+    #: charger's word for it (a zappi's Minimum Green Level). Below 100 the charger takes the rest from the grid,
+    #: which a site's import target counts: said in the charger's settings then (`own_solar_grid_share`).
+    own_solar_share_keys: tuple[str, ...] = ()
+    own_solar_share_label: str = ""
     #: The integration puts the entity key first in the `unique_id` (`<key>-<serial>`).
     key_first: bool = False
     #: The Home Assistant version whose integration added the start/stop entity, for a platform whose older
@@ -788,6 +793,9 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         disconnected_values=("ev disconnected",),
         # In Eco+ without surplus the zappi does not offer a charge: the pilot stays at B1.
         own_solar_waiting_values=("ev connected",),
+        # Below 100 % the zappi starts in Eco+ on less surplus than its minimum power and takes the rest from the grid.
+        own_solar_share_keys=("minimum_green_level",),
+        own_solar_share_label="Minimum Green Level",
         # The zappi's boost timers and its manual boost run in Eco+ too, at full power from the grid. The integration
         # has no entity for them; its status reads Boosting then, and Charging on the surplus.
         # The plug status ends in the same key as the status.

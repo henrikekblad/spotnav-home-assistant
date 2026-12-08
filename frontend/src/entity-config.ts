@@ -245,8 +245,16 @@ export interface ControlCapabilities {
  * switch is off, so SpotNav cannot start it; `duplicate_charger`: another SpotNav entry (named in `state`) is
  * the same physical charger, sharing what `label` says (`entity_id` holds the shared identifier);
  * `other_controller`: another integration (named in `label`) that switches or limits chargers is set up and
- * fights SpotNav, for this charger (`state` is `charger`) or for the installation (`installation`). */
-export type ControlConflictKind = "own_mode" | "disabled" | "duplicate_charger" | "other_controller";
+ * fights SpotNav, for this charger (`state` is `charger`) or for the installation (`installation`);
+ * `own_solar_grid_share`: the sun is handed to the charger's own solar regulation, the site has an import target, and
+ * the charger's own setting (named in `label`, a zappi's Minimum Green Level) lets that charge take part of its power
+ * from the grid (`state` is the share that is surplus, in percent). */
+export type ControlConflictKind =
+  | "own_mode"
+  | "disabled"
+  | "duplicate_charger"
+  | "other_controller"
+  | "own_solar_grid_share";
 
 export interface ControlConflict {
   kind: ControlConflictKind;
@@ -745,7 +753,13 @@ function decodeControl(raw: unknown): EntityControl {
       const item = record(entry);
       exactKeys(item, ["kind", "entity_id", "label", "state"]);
       return {
-        kind: oneOf(item, "kind", ["own_mode", "disabled", "duplicate_charger", "other_controller"] as const),
+        kind: oneOf(item, "kind", [
+          "own_mode",
+          "disabled",
+          "duplicate_charger",
+          "other_controller",
+          "own_solar_grid_share",
+        ] as const),
         entityId: text(item, "entity_id"),
         label: text(item, "label"),
         state: text(item, "state"),

@@ -8,6 +8,7 @@ write that would end a conflict, and `api/own_mode.py` makes it when a person as
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Final
@@ -31,6 +32,9 @@ from .charger_profiles import (
 DISABLED_LABEL: Final = "enabled"
 CONFLICT_OWN_MODE: Final = "own_mode"
 CONFLICT_DISABLED: Final = "disabled"
+#: The charger's own setting lets a charge on its own solar regulation take part of its power from the grid, on a
+#: site with an import target (`own_solar_grid_share`): a line in the charger's settings, never a status line.
+CONFLICT_GRID_SHARE: Final = "own_solar_grid_share"
 _AMPERE_UNITS: Final = ("a", "amp", "amps", "ampere", "amperes", "ma")
 
 
@@ -317,6 +321,28 @@ def disabled_switches(
     if text is None or text not in profile.enable_switch_off_values:
         return []
     return [OwnModeConflict(entry.entity_id, DISABLED_LABEL, text)]
+
+
+def own_solar_grid_share(
+    hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile
+) -> OwnModeConflict | None:
+    """The charger's own setting that lets a charge on its own solar regulation take part of its power from the grid
+    (a zappi's Minimum Green Level below 100 %): its entity, the charger's word for it, and the share that is surplus,
+    in percent, as its state. `None` at 100 %, and where it is not there or cannot be read (nothing is claimed from
+    silence)."""
+    if not profile.own_solar_share_keys:
+        return None
+    entry = EntityMatcher(hass, entries, profile).first("number", profile.own_solar_share_keys)
+    if entry is None or entry.disabled_by is not None:
+        return None
+    text = state_text(hass, entry.entity_id)
+    try:
+        share = float(text) if text is not None else None
+    except ValueError:
+        return None
+    if share is None or not math.isfinite(share) or not 0 <= share < 100:
+        return None
+    return OwnModeConflict(entry.entity_id, profile.own_solar_share_label, f"{share:g}")
 
 
 def charger_entries(hass: HomeAssistant, charge_control: str, profile: PlatformProfile) -> list[er.RegistryEntry]:

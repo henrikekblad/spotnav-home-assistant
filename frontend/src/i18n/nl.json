@@ -1066,6 +1066,7 @@
   "control.conflict": "De eigen {label} van de laadpaal staat aan ({name}). Die kan SpotNav tegenwerken: zet hem uit.",
   "control.disabled": "De eigen inschakelaar van de laadpaal staat uit ({name}). SpotNav kan hem niet starten: zet hem aan.",
   "control.otherController": "{name} stuurt ook laadpalen aan; zet het uit voor deze laadpaal, anders werken SpotNav en {name} elkaar tegen.",
+  "control.ownSolarGridShare": "De eigen {label} van de laadpaal staat op {percent} % ({name}). Op zon haalt hij de rest van zijn vermogen dan van het net, en dat telt mee voor het afnamedoel.",
   "settings.section.notifications": "Meldingen",
   "notifications.eventsOn": "{count} van {total} aan",
   "notifications.missing": "{name} (niet gevonden)",

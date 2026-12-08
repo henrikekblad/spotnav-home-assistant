@@ -1066,6 +1066,7 @@
   "control.conflict": "La fonction {label} propre à la borne est activée ({name}). Elle peut entrer en conflit avec SpotNav : désactivez-la.",
   "control.disabled": "L'interrupteur d'activation propre à la borne est éteint ({name}). SpotNav ne peut pas la démarrer : activez-le.",
   "control.otherController": "{name} pilote aussi des bornes ; désactivez-le pour cette borne, sinon SpotNav et {name} entreront en conflit.",
+  "control.ownSolarGridShare": "Le réglage {label} propre à la borne est à {percent} % ({name}). En charge solaire, elle prend alors le reste de sa puissance sur le réseau, ce qui compte dans l'objectif de soutirage.",
   "settings.section.notifications": "Notifications",
   "notifications.eventsOn": "{count} sur {total} activés",
   "notifications.missing": "{name} (introuvable)",

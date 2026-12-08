@@ -1066,6 +1066,7 @@
   "control.conflict": "Laturin oma {label} on päällä ({name}). Se voi häiritä SpotNavia: sammuta se.",
   "control.disabled": "Laturin oma käyttöönottokytkin on pois päältä ({name}). SpotNav ei voi käynnistää latausta: kytke se päälle.",
   "control.otherController": "{name} ohjaa myös latauslaitteita; sammuta se tälle latauslaitteelle, muuten {name} ja SpotNav toimivat toisiaan vastaan.",
+  "control.ownSolarGridShare": "Laturin oma {label} on {percent} % ({name}). Aurinkolatauksessa se ottaa silloin loput tehostaan verkosta, mikä lasketaan tehotavoitteeseen.",
   "settings.section.notifications": "Ilmoitukset",
   "notifications.eventsOn": "{count}/{total} päällä",
   "notifications.missing": "{name} (ei löydy)",
