@@ -8,6 +8,7 @@ import math
 from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
+from homeassistant.util import dt as dt_util
 
 from ...runtime import entry_task
 from ...vehicles import vehicle_charge_start as _charge_start
@@ -19,6 +20,10 @@ else:
     ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
+
+#: How soon after the plan's watch saw the car end the plan's charge at its own limit the limit may still be raised
+#: for it: a car stopped long ago may be asleep, and a write would wake it.
+RAISE_AFTER_PLAN_END_S = 10 * 60.0
 
 
 class LimitRaise(ChargerHost):
@@ -62,10 +67,17 @@ class LimitRaise(ChargerHost):
         )
 
     def _limit_raise_charge_runs(self) -> bool:
-        """SpotNav runs the plan's charge now (the plan's or its top-off, with the charge control on), or the car
-        ended the plan's charge in this plug-in (a car stopped at its own limit, which the raise lets charge on)."""
-        return (self._control_on and self._is_plan_charge and not self._target_stopping) or (
-            self._car_ended.at is not None
+        """SpotNav runs the plan's charge now (the plan's or its top-off, with the charge control on), or the plan's
+        watch saw the car end the plan's charge in this plug-in within `RAISE_AFTER_PLAN_END_S` (a car stopped at its
+        own limit, which the raise lets charge on). Never a charge a person started, nor long after."""
+        if self._control_on and self._is_plan_charge and not self._target_stopping:
+            return True
+        ended = self._plan_car_ended
+        return (
+            ended is not None
+            and ended[0] == self._session_generation
+            and self._car_ended.at is not None
+            and (dt_util.utcnow() - ended[1]).total_seconds() <= RAISE_AFTER_PLAN_END_S
         )
 
     @callback

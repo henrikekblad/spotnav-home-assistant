@@ -295,9 +295,11 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   at the charger, confirmed to be the car there, and its raise can still come in this plug-in. Otherwise the limit
   caps the target, as for any car.
 - While the plan's charge runs, once the car's level (read or estimated) comes within 5 points of its limit, SpotNav
-  raises the limit to the target, once per plug-in and at most three times a day. A charge that does not get near
-  the limit writes nothing, and nor does a charge that is not the plan's (the sun's, a person's Start). Only the car
-  confirmed to be at this charger is raised, and SpotNav wakes nothing to do it.
+  raises the limit to the target, once per plug-in and at most three times a day. A car that already stopped at its
+  limit in the plan's charge is raised too, within ten minutes of the plan seeing it stop, while it is still awake.
+  A charge that does not get near the limit writes nothing, and nor does a charge that is not the plan's (the sun's,
+  a person's Start, a stop the plan did not see). Only the car confirmed to be at this charger is raised, and SpotNav
+  wakes nothing to do it.
 - The target stays SpotNav's to reach, as one below the limit: the plan's need and stop use the raised limit from
   the write on, also before the car reads it back, and a car that stops at the raised limit has reached the target.
   The charge is stopped then, not left on as for a charge to the car's own limit.

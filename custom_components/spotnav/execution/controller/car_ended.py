@@ -450,6 +450,7 @@ class CarEnded(ChargerHost):
                     plan_done_until=done_until,
                 ),
             )
+            self._plan_car_ended = (self._session_generation, dt_util.utcnow())
             # Saved once decided: the core's record keeps the car's end.
             await self._async_save_quietly()
             _LOGGER.info(

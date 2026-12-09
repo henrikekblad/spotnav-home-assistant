@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav.execution.controller import ChargingController
+from custom_components.spotnav.execution.ownership_state import CarEndedRecord
 from custom_components.spotnav.runtime import domain_data
 from custom_components.spotnav.vehicles import vehicle_charge_limit, vehicle_charge_start, vehicle_limit_raise as lr
 from custom_components.spotnav.vehicles.discovery_decisions import DiscoveryDecisionStore
@@ -583,3 +585,22 @@ async def test_the_car_ending_at_the_raised_limit_is_a_reached_target_and_the_ch
     assert not controller._leave_on_wanted()  # noqa: SLF001 - not left on as for a charge to the car's own limit
     await _later(hass, freezer, 3 * 3600)
     assert halo.calls[-1] == "turn_off", "stopped as a reached target, not left on until the unplug"
+
+
+async def test_a_car_at_its_limit_is_raised_only_soon_after_the_plans_watch_saw_it_end(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, _halo, _reading, _car_id, limit = await _charging(hass, freezer, level=80.0)
+    # No charge of the plan's runs (the car ended it, or a person's charge did): only the plan's own end counts.
+    monkeypatch.setattr(type(controller), "_is_plan_charge", property(lambda _self: False))
+    ended = CarEndedRecord(at=T0, soc=80.0, vehicle=None, wait=None)
+    monkeypatch.setattr(type(controller), "_car_ended", property(lambda _self: ended))
+    assert not controller._limit_raise_charge_runs()  # noqa: SLF001 - a person's charge the car ended
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it
+    assert controller._limit_raise_charge_runs()  # noqa: SLF001
+    freezer.move_to(T0 + timedelta(minutes=11))
+    assert not controller._limit_raise_charge_runs()  # noqa: SLF001 - long ago: the car may be asleep
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "80"
+    controller._plan_car_ended = (controller._session_generation - 1, dt_util.utcnow())  # noqa: SLF001
+    assert not controller._limit_raise_charge_runs()  # noqa: SLF001 - an earlier plug-in's
