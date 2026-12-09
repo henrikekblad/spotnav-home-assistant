@@ -156,6 +156,7 @@ true
 "_phases.sent_at": null,
 "_phases.switched_phases": null,
 "_phases.switches": 0,
+"_plan_car_ended": null,
 "_plan_watch.__type": "PlanChargeWatch",
 "_plan_watch._drawn": true,
 "_plan_watch._idle_since": null,
