@@ -582,7 +582,8 @@ class CommandResult(Event):
     `earlier_plug_in`: load balancing holds nothing back on it, and a person's Start whose car is unplugged by then
     ends with that plug-in (no pause of theirs, nobody's charge). A stop the shell carried out as a rest, on a charger
     that has learnt to rest in its own solar mode, is `rested`: the charge control stays on, and the charger rests
-    (`OWNER_RESTING`)."""
+    (`OWNER_RESTING`). So is load balancing's resume of such a charger it had stopped at rest: it selected that mode
+    again, and started no charge."""
 
     kind: ClassVar[str] = "command_result"
     command: str = "start"

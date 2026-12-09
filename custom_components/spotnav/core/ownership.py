@@ -70,7 +70,10 @@ The rules are today's, as the manual-pause specs and their three review rounds s
   stop and no stop under a person's Stop. A plan window's start, a person's Start and the sun's start take it out of
   the rest as they take a charger that is off. A control that leaves the rest by nobody here (a mode chosen at the
   charger) is a charge that began by itself, as after a control that was off. It is no charge SpotNav started, and
-  a restart forgets it (`session.MEMORY_ONLY_OWNERS`): the mode says so again at the first report.
+  a restart forgets it (`session.MEMORY_ONLY_OWNERS`): the mode says so again at the first report. Only load
+  balancing's stop for an overload selects the charger's stop there, and that stop is held back as nobody's charge
+  is: nothing else may bring the charger's own mode back, where it may draw its whole current (its boost, a share
+  from the grid). The regulator's resume gives it back as the rest it was (`CommandResult.rested`).
 """
 
 from __future__ import annotations
@@ -1345,6 +1348,13 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
     car_gone = event.earlier_plug_in or (pending.earlier_plug_in if pending is not None else s.plugged is False)
     if event.command == "start":
         if event.reason == REASON_BALANCING_RESUME:
+            if event.executed and event.rested:
+                # A charger stopped at rest is given back its rest, not a charge: at rest again, and nothing of
+                # SpotNav's runs there (`spotnav_resumed` is for a charge).
+                return (
+                    _no_balancing(s).with_changes(owner=OWNER_RESTING, held_for_safety=False, spotnav_resumed=False),
+                    (),
+                )
             if event.executed:
                 owner = pending.owner_after if pending is not None and pending.owner_after else s.owner
                 return (
@@ -1417,15 +1427,20 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
             s = s.with_changes(balancing_paused=True, paused_origin=session.paused_origin)
             if pending.code != "pause":
                 s = s.with_changes(held_for_safety=True, safety_stopped_at=now, safety_stops=s.safety_stops + 1)
-        elif (
-            pending.was_on
-            and pending.owner_before not in (OWNER_NONE, OWNER_RESTING)
-            and (pending.code == "pause" or pending.owner_before in SAFETY_STOP_HELD)
+        elif pending.was_on and (
+            (
+                pending.owner_before not in (OWNER_NONE, OWNER_RESTING)
+                and (pending.code == "pause" or pending.owner_before in SAFETY_STOP_HELD)
+            )
+            or (pending.owner_before == OWNER_RESTING and not event.rested)
         ):
             # Load balancing holds the charge back (a safety stop of a person's, the plan's or a top-off's charge
             # too, P3 and 2.5.7): its regulator gives it back what it was, a safety stop no sooner than its gap and
             # with its margin and dwell. Never a charge whose owner was cleared (the window's end, a new plan,
             # while the charger had not answered a stop of ours): a repeat pause of it holds back nothing wanted.
+            # A charger at rest in its own solar mode that was stopped all the same (an overload: what it drew
+            # there was too much for the fuse) is held back too, as nobody's: only the regulator's resume, with
+            # room for its whole current, puts it back in that mode. One the pause only rested again holds nothing.
             origin = pending.owner_before if pending.owner_before in SPOTNAV_OWNERS else None
             safety = pending.code != "pause"
             s = s.with_changes(

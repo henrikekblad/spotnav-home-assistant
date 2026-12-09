@@ -10,13 +10,14 @@ shell sends is in `test_own_solar_regulation.py`.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav.core import events as ev
-from custom_components.spotnav.core.ownership import decide, window_end_spared
+from custom_components.spotnav.core.ownership import decide, safety_resume_gap_s, window_end_spared
 from custom_components.spotnav.core.session import (
     ChargeSession,
     ManualPause,
@@ -159,3 +160,40 @@ def test_a_charge_load_balancing_holds_back_is_spared_at_a_windows_end_as_its_ow
     held_back = ChargeSession(plugged=True, owner=OWNER_RESTING, balancing_paused=True, paused_origin=OWNER_PERSON)
     assert window_end_spared(held_back)
     assert not window_end_spared(RESTING)
+
+
+@pytest.mark.parametrize(("code", "safety"), [("pause", False), ("safety_stop", True)])
+def test_an_overload_stop_of_a_charger_at_rest_is_held_back_and_its_resume_gives_the_rest_back(
+    code: str, safety: bool
+) -> None:
+    """At rest the charger may still draw its whole current (its own boost, a share from the grid). Stopped for the
+    fuse, it is held back as nobody's charge: only the regulator's resume puts it in its own solar mode again, a
+    safety stop no sooner than its gap, and it is then at rest as before, with no charge of SpotNav's."""
+    session, commands = _run(RESTING, ev.BalancingPause(code=code, was_on=True))
+    assert commands == [("stop", "balancing")]
+
+    session, _ = _run(session, ev.CommandResult(command="stop", reason="balancing"))
+    assert (session.owner, session.balancing_paused, session.paused_origin) == (OWNER_NONE, True, None)
+    assert session.held_for_safety is safety
+
+    if safety:
+        _same, commands = _run(session, ev.BalancingResume())
+        assert commands == [], "inside the safety stop's gap"
+    later = T0 + timedelta(seconds=safety_resume_gap_s(session))
+    session, asked = decide(session, ev.BalancingResume(), later)
+    assert [(command.kind, command.reason) for command in asked] == [("start", "balancing_resume")]
+
+    session, _ = decide(session, ev.CommandResult(command="start", reason="balancing_resume", rested=True), later)
+    assert (session.owner, session.balancing_paused, session.held_for_safety) == (OWNER_RESTING, False, False)
+    assert session.spotnav_resumed is False, "a rest is no charge SpotNav gave back"
+
+
+def test_a_pause_that_only_rests_a_resting_charger_again_holds_nothing_back() -> None:
+    """The import target's pause: the charger stays in its own solar mode, and nothing waits for the regulator."""
+    session, _ = _run(
+        RESTING,
+        ev.BalancingPause(code="pause", was_on=True),
+        ev.CommandResult(command="stop", reason="balancing", rested=True),
+    )
+
+    assert (session.owner, session.balancing_paused) == (OWNER_RESTING, False)
