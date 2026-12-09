@@ -465,7 +465,9 @@ last 24 hours, at most three), the notice told (`notice_plug_in`, `notice_at`, `
 unavailable).
 The charger's diagnostics also carry `vehicle_limit_raise`: per car the last raise of its own limit for a target
 above it (`entry_id`, `plug_in`, `replaced`: the limit before, `written`, `at`, `result`: `asked`, `ok`, `failed`,
-`timeout` or `refused`; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
+`timeout` or `refused`, where a `timeout` becomes `ok` once the limit reads the value in the same plug-in;
+`read_back_at`: when the limit first read the value written, without which the raise stands for the plan only six
+minutes from `at`; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
 `let_go` once someone else changed the limit, `put_back`:
 `asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart, or `after_call` for a
 car unplugged while the raise was on its way (put back once it answers), and `put_back_at`)

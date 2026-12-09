@@ -9,7 +9,11 @@ car's own limit reads the target, and a raise that cannot come any more leaves t
 * **Raise, once per plug-in.** Only for the car confirmed to be at this charger (`vehicle_charge_start.car_here`),
   while SpotNav runs the plan's charge for it, once its level (read or estimated) is within `RAISE_WITHIN_PCT` of
   its own limit. To the target, never above what the limit can be written to. A charge that does not come near the
-  limit writes nothing. At most `RAISE_DAILY_CAP` raises in a car in a day, whatever the plug-ins.
+  limit writes nothing. At most `RAISE_DAILY_CAP` raises in a car in a day, whatever the plug-ins. A car already
+  that near its limit when a window opens is raised as soon as the window's charge starts. SpotNav calls no wake,
+  but a vehicle integration may wake a sleeping car to deliver the write (Tesla's do). That is meant, and the docs
+  say so (`docs/target-soc.md`): at its limit the car takes nothing until the limit is raised, nothing here reads
+  whether a car is awake, and waiting for it to wake by itself would lose the window.
 * **Put it back at the unplug.** The limit replaced is written again when the car of that plug-in is unplugged, when
   it is awake anyway. A write that fails, and a car first seen unplugged after a restart (it may be away and asleep),
   is put back at that car's next plug-in at a charger instead, once: SpotNav wakes nothing of its own.

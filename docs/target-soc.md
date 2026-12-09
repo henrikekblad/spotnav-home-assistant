@@ -298,16 +298,31 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   raises the limit to the target, once per plug-in and at most three times a day. A car that already stopped at its
   limit in the plan's charge is raised too, within ten minutes of the plan seeing it stop, while it is still awake.
   A charge that does not get near the limit writes nothing, and nor does a charge that is not the plan's (the sun's,
-  a person's Start, a stop the plan did not see). Only the car confirmed to be at this charger is raised, and SpotNav
-  wakes nothing to do it.
+  a person's Start, a stop the plan did not see). Only the car confirmed to be at this charger is raised.
+- SpotNav calls no wake of its own for the raise, but the write goes through the car's own integration, and some
+  wake a sleeping car to deliver it (Tesla's do). A car already within 5 points of its limit when a window opens is
+  raised as soon as the window's charge starts, so a Tesla asleep at its limit is woken then. That is meant: at its
+  limit the car takes nothing until the limit is raised, and waiting for it to wake by itself would lose the window.
 - The target stays SpotNav's to reach, as one below the limit: the plan's need and stop use the raised limit from
   the write on, also before the car reads it back, and a car that stops at the raised limit has reached the target.
-  The charge is stopped then, not left on as for a charge to the car's own limit.
+  The charge is stopped then, not left on as for a charge to the car's own limit. Once the raise is made it stands
+  until the charger reports the unplug: a location or plug reading of the car that drops out afterwards (a car
+  asleep, its cloud out) changes nothing.
+- If the limit has not read the raised value six minutes after the write (it reads nothing, or still the old
+  value), SpotNav no longer counts on the raise: the car's own limit caps the target again, the status says
+  *Charging until the car stops at its own limit (80 %)*, and the charge ends as any charge to the car's limit
+  does. The plan does not wait for energy the car will not take. If the limit reads the raised value later, the
+  raise counts again from then.
+- A raise whose write does not answer within two minutes is not counted as made, and the car's own limit caps the
+  target. If the limit reads the value SpotNav asked for later in the same plug-in, the car took it after all: the
+  target is planned to and stopped at again, and the unplug puts the limit back. SpotNav cannot tell that from you
+  setting the limit to exactly that value in the car's app in that plug-in, so that is put back at the unplug too.
 - When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
   comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
   again at the car's next plug-in.
 - If the limit reads anything else after SpotNav raised it (you moved it in the car or its app) for a minute, it is
-  yours: SpotNav raises nothing more in that plug-in and puts nothing back. A target moved up after the raise is
+  yours: SpotNav raises nothing more in that plug-in and puts nothing back. A limit that still reads the old value
+  because it never read the raised one is not that: the write has not landed. A target moved up after the raise is
   capped at the raised limit for the rest of the plug-in.
 
 Where the target is set, the card says so: *Above the vehicle's limit of 80 %: SpotNav raises it to 90 % for this
@@ -318,7 +333,8 @@ This applies to every target above the limit, also one stored before this versio
 Assistant is not running keeps the raised limit until its next plug-in at a charger. The sun never raises the
 limit: under Solar and Hybrid it fills up to the limit the car reads, which is the raised one until the unplug.
 The charger's diagnostics show each car's last raise (`vehicle_limit_raise`: the limit replaced, the value
-written, when, at which charger and plug-in, the result, whether it was let go, and how it was put back).
+written, when, at which charger and plug-in, the result, when the limit first read the value, whether it was let
+go, and how it was put back).
 
 ## Vehicle charge limit
 
