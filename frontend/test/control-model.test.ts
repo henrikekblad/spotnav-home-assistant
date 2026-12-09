@@ -140,6 +140,25 @@ describe("the control facts", () => {
     expect(empty.control.automatic.reason).toContain("no settings");
   });
 
+  it("says a Start the charger has not reported yet is waiting, with no retry, and a Stop as before", () => {
+    // A charger behind a cloud that reports once a minute shows a Start it took late: until the backend's
+    // bound passes, the notice says so without asking for a second Start.
+    const starting = modelFor("action_pending.json");
+    expect(starting.control.pendingAction).toBe("starting");
+    expect(starting.control.notice).toBe("The charger has not reported charging yet.");
+    expect(starting.control.noticeCode).toBeNull();
+
+    const raw = JSON.parse(readFileSync(join(DASHBOARD_DIR, "action_pending.json"), "utf8")) as Record<string, unknown>;
+    (raw.live as Record<string, unknown>).charging = true;
+    const result = decodeDashboard(raw);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const stopping = buildModel({ dashboard: result.value, language: "en", nowMs: NOW_MS });
+      expect(stopping.control.pendingAction).toBe("stopping");
+      expect(stopping.control.notice).toContain("waiting for the charger");
+    }
+  });
+
   it("offers the pause choices only beside an automatic pause, in the backend's order", () => {
     for (const name of ["start_idle.json", "stop_charging.json"]) {
       expect(modelFor(name).control.choices, name).toEqual([

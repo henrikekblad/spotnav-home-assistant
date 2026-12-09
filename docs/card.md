@@ -195,8 +195,11 @@ A row of four cells sits under the plan. Each shows a state and opens or does on
 Start, Stop, Pause and Resume work for every Home Assistant user; the Strategy and Plan cells open
 read-only for a user who is not an administrator, unless the charger lets such users change the strategy
 and plan (see [Charger entities](#charger-entities)). Start and Stop are disabled while a start or a stop
-is waiting for the charger to acknowledge it (at most 30 seconds): the cell then says **Starting…** or
-**Stopping…**.
+is waiting for the charger to acknowledge it: the cell then says **Starting…** or **Stopping…**. A stop
+waits at most 30 seconds. A start waits at most 30 seconds, or as long as the charger's writes are kept apart
+when that is longer (90 seconds where the charger's profile states none, as for a zappi, whose cloud reports
+once a minute), and never more than 3 minutes; meanwhile the card says the charger has not reported charging
+yet, and only after that says the charger did not acknowledge the start.
 
 ## Status lines
 
