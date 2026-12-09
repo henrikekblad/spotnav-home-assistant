@@ -4,6 +4,7 @@ unplug (`vehicles/vehicle_limit_raise.py`)."""
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
@@ -42,6 +43,23 @@ class LimitRaise(ChargerHost):
             return None
         raised = _raise.raised_this_plug_in(self.hass, vehicle_id, plug_in)
         return raised if raised is not None else _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
+
+    def limit_raise_owns_target(self, vehicle_id: str | None, target_percent: float | None) -> bool:
+        """Whether `target_percent` is one SpotNav raises (or raised) the car's limit to in this plug-in: above the
+        car's own limit with a raise still to come, or at most the limit SpotNav wrote. Such a charge is SpotNav's to
+        stop at the target, not the car's to end at its limit."""
+        plug_in = self._limit_raise_plug_in(vehicle_id)
+        if plug_in is None or target_percent is None:
+            return False
+        raised = _raise.raised_this_plug_in(self.hass, vehicle_id, plug_in)
+        if raised is not None:
+            return target_percent <= raised + _raise.SAME_PCT
+        own = self.vehicle_own_limit_percent(vehicle_id)
+        return (
+            own is not None
+            and target_percent > math.floor(own)
+            and _raise.raise_possible_max(self.hass, vehicle_id, plug_in) is not None
+        )
 
     def _limit_raise_charge_runs(self) -> bool:
         """SpotNav runs the plan's charge now (the plan's or its top-off, with the charge control on), or the car

@@ -373,6 +373,10 @@ class Target(ChargerHost):
             return False
         if plan.target_soc_percent is None:
             return plan.to_vehicle_limit
+        if self.limit_raise_owns_target(plan.vehicle_id, plan.target_soc_percent):
+            # A target above the car's own limit that SpotNav raises (or raised) the limit to is SpotNav's to reach
+            # and stop, as a target below the limit: the car ending at the raised limit is a reached target.
+            return False
         return charges_to_vehicle_limit(plan.target_soc_percent, self.vehicle_limit_percent(plan.vehicle_id))
 
     @property

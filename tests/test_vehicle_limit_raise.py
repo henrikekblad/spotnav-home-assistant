@@ -447,11 +447,11 @@ async def test_the_charge_raises_the_limit_near_it_and_the_unplug_puts_it_back(
     hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
 ) -> None:
     controller, halo, reading, car, limit = await _charging(hass, freezer, level=70.0)
-    # Planned to the target while the raise can come: to the limit SpotNav raises it to, which the car ends.
+    # Planned to the target while the raise can come, and SpotNav's to stop there, not the car's to end at its limit.
     assert controller.limit_raise_max(car) == 100.0
     assert controller.vehicle_limit_percent(car) == 90.0
     assert controller.vehicle_own_limit_percent(car) == 80.0
-    assert controller.charges_to_vehicle_limit()
+    assert not controller.charges_to_vehicle_limit()
 
     await _later(hass, freezer, 90)
     assert _limit_state(hass, limit) == "80"  # not near the limit yet
@@ -461,9 +461,11 @@ async def test_the_charge_raises_the_limit_near_it_and_the_unplug_puts_it_back(
     assert _limit_state(hass, limit) == "90.0"
     record = lr.limit_raise_record(hass, car)
     assert record is not None and record["entry_id"] == "halo" and record["plug_in"] == controller._car_start_plug_in()  # noqa: SLF001
-    # Raised: the car's own limit is the target now, and no second raise can come in this plug-in.
+    # Raised: the car's own limit is the target now, and no second raise can come in this plug-in; a charge the car
+    # ends at it is a reached target.
     assert controller.limit_raise_max(car) == 90.0
     assert controller.vehicle_limit_percent(car) == 90.0
+    assert not controller.charges_to_vehicle_limit()
 
     _forget_interval(hass)
     halo.status("disconnected")
@@ -532,8 +534,9 @@ async def test_planned_to_the_written_limit_until_the_car_reads_it_back(
     await _later(hass, freezer, 60)
     assert written == [90.0]
     assert _limit_state(hass, limit) == "80"
-    # Not the old limit meanwhile: the plan's need stays at the target.
+    # Not the old limit meanwhile: the plan's need and stop stay at the target.
     assert controller.vehicle_limit_percent(car) == 90.0
+    assert not controller.charges_to_vehicle_limit()
 
 
 async def test_an_unplug_while_the_raise_is_on_its_way_puts_it_back_when_it_answers(
@@ -565,3 +568,18 @@ async def test_an_unplug_while_the_raise_is_on_its_way_puts_it_back_when_it_answ
     assert _limit_state(hass, limit) == "80.0"
     record = lr.limit_raise_record(hass, car)
     assert record is not None and not record["active"]
+
+
+async def test_the_car_ending_at_the_raised_limit_is_a_reached_target_and_the_charger_is_stopped(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, limit = await _charging(hass, freezer, level=78.0)
+    await _later(hass, freezer, 60)
+    assert _limit_state(hass, limit) == "90.0"
+    # The car charges on to the raised limit and stops there by itself.
+    reading.percent = 90.0
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    assert not controller._leave_on_wanted()  # noqa: SLF001 - not left on as for a charge to the car's own limit
+    await _later(hass, freezer, 3 * 3600)
+    assert halo.calls[-1] == "turn_off", "stopped as a reached target, not left on until the unplug"

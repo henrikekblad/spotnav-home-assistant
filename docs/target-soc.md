@@ -138,8 +138,7 @@ a vehicle integration, charge a fixed number of kWh instead.
   The car having stopped by itself is what lets a level within that margin count: no reading or estimate
   ever stops a car that is still drawing short of its target.
 - **To the car's own limit.** A target at or above the car's own charge limit (or 100 % when the car
-  states none; a target above a limit SpotNav [raises](#a-target-above-the-cars-own-limit) counts as at it) is the
-  car's to end: SpotNav keeps the charge on within the planned periods and never
+  states none) is the car's to end: SpotNav keeps the charge on within the planned periods and never
   stops it on a reading or an estimate while the car draws, and a car that stops taking current there is
   full, not a fault: the plan ends then, as above.
   The status says *Charging until the car stops at its own limit (100 %)* while it runs. A car still
@@ -299,7 +298,9 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   raises the limit to the target, once per plug-in and at most three times a day. A charge that does not get near
   the limit writes nothing, and nor does a charge that is not the plan's (the sun's, a person's Start). Only the car
   confirmed to be at this charger is raised, and SpotNav wakes nothing to do it.
-- The plan's need uses the raised limit from the write on, also before the car reads it back.
+- The target stays SpotNav's to reach, as one below the limit: the plan's need and stop use the raised limit from
+  the write on, also before the car reads it back, and a car that stops at the raised limit has reached the target.
+  The charge is stopped then, not left on as for a charge to the car's own limit.
 - When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
   comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
   again at the car's next plug-in.
