@@ -47,6 +47,9 @@ async def _silent_run(hass: Any, monkeypatch: Any, hass_storage: Any, *, accept:
     return site, control, plant, now
 
 
+# Three hours of a silent plant, look by look: ~3 s alone, but past the default 60 s near the end of the CI's
+# hour-long serial run. Three minutes keeps a real hang failing.
+@pytest.mark.timeout(180)
 async def test_a_long_outage_is_one_occurrence_contact_lost_then_cannot_stop_and_never_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
