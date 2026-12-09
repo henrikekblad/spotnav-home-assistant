@@ -838,7 +838,10 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "rests it in Eco+ in place of Stopped. Beside a home battery such a zappi needs its storage CT fitted, or "
         "Eco+ may drain the house battery into the car. "
         "Turn off the zappi's boost timers: in Eco+ they charge from the grid. A zappi already added gets this "
-        "when it is added again. What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
+        "when it is added again. The zappi reports once a minute, so a plug moved from one car to another within "
+        "that minute never reads as unplugged: SpotNav takes its session's energy falling back to zero, while it "
+        "still reads connected, as that unplug and the plug-in after it. "
+        "What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
         "PIN); charging on the surplus in Eco+ is untested on real hardware.",
     ),
     PlatformProfile(
