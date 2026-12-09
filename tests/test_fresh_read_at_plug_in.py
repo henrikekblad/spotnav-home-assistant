@@ -30,6 +30,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
 
+from custom_components.spotnav.api import dashboard as dashboard_api
 from custom_components.spotnav.planning.auto_settings import TargetSocIntent
 from custom_components.spotnav.runtime import domain_data
 from custom_components.spotnav.vehicles import vehicle_properties, vehicle_wake
@@ -392,6 +393,20 @@ async def test_both_cars_that_may_be_read_are_read_and_the_one_that_left_says_so
     assert zappi.car == zappi.cars["Second"] and zappi.identifier.method == METHOD_PLUG_SENSOR
     verdicts = {item["vehicle_id"]: item["verdict"] for item in zappi.history()[-1]["evidence"]}
     assert verdicts[zappi.cars["First"]] == "not_plugged_in"
+
+
+async def test_the_setting_is_offered_for_a_car_with_a_fresh_read_and_wakes_nothing_at_a_charges_end(
+    zappi: TeslaZappi,
+) -> None:
+    await zappi.start()
+    second = zappi.cars["Second"]
+    assert vehicle_wake.wake_supported(zappi.hass, second) is True
+    payload = dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(zappi.hass, zappi.entry), can_act=True)
+    assert next(row for row in payload["vehicles"] if row["id"] == second)["wake_for_reading"] is False
+    await zappi.opt_in("Second")
+    assert vehicle_wake.wake_target(zappi.hass, second) is None
+    assert await vehicle_wake.async_wake_vehicle(zappi.hass, second, "target:a charge's end") == SKIP_UNSUPPORTED
+    assert zappi.presses == []
 
 
 # --------------------------------------------------------------------------------- once, and seldom

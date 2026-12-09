@@ -19,7 +19,7 @@ mismatch is `spotnav_conflict` and nothing is written. The answer is the shared 
 `capacity_kwh`/`invalid_capacity`, `consumption_kwh_per_10km`/`invalid_consumption`,
 `onboard_phases`/`invalid_onboard_phases`, `target_percent`/`invalid_target`, `min_percent`/`invalid_min_percent`,
 `wake_for_reading`/`invalid_wake_for_reading` (not a boolean) or `wake_unsupported` (turned on for a car whose
-integration offers no wake), `<key>`/`unknown_field`, `expected`/`invalid_expected`).
+integration offers no wake and no fresh read), `<key>`/`unknown_field`, `expected`/`invalid_expected`).
 
 They let the card choose every entity this integration uses (a charger's charge control, current
 limit and energy register and, for a site charger, the site's main fuse, measurement mode,
@@ -178,7 +178,8 @@ from ..site.site_detection import (
     enable_disabled_entities,
 )
 
-#: `wake_for_reading` turned on for a car whose integration offers no wake (`vehicle_wake.WAKE_METHODS`).
+#: `wake_for_reading` turned on for a car whose integration offers no wake (`vehicle_wake.WAKE_METHODS`) and no fresh
+#: read at a plug-in (`vehicle_wake.FRESH_READ_METHODS`).
 ERR_WAKE_UNSUPPORTED: Final = "wake_unsupported"
 
 

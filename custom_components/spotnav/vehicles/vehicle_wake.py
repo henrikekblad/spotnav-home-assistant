@@ -9,7 +9,7 @@ itself (`car_ended_waiting`); and when a plan's window the car took nothing in r
 (`planning/no_draw_wake.py`, once per plug-in). Never on a person's own Refresh, never anywhere else.
 
 Which integrations: only those whose wake was read in their own source (`WAKE_METHODS`). An integration not in it
-offers no wake, and the car's settings show no row for it.
+offers no wake, and the car's settings show no row for it, unless it has a fresh read (below).
 
 How often: at most once per occasion (one charge's end) and never within `WAKE_MIN_INTERVAL_S` of the last wake of
 the same car, whatever the result. The last wake is stored (`DECISION_DOMAIN_VEHICLE_WAKE`) before the call is
@@ -180,8 +180,10 @@ def wake_target(hass: HomeAssistant, vehicle_id: object) -> WakeTarget | None:
 
 
 def wake_supported(hass: HomeAssistant, vehicle_id: object) -> bool:
-    """Whether this car's integration offers a wake SpotNav knows (the setting's row is shown only then)."""
-    return wake_target(hass, vehicle_id) is not None
+    """Whether this car's integration offers a wake or a fresh read SpotNav knows (the setting's row is shown only
+    then). A car with a fresh read and no wake can opt in for the read at a plug-in; a charge's end still wakes
+    nothing through it (`wake_skip_reason`)."""
+    return wake_target(hass, vehicle_id) is not None or fresh_read_target(hass, vehicle_id) is not None
 
 
 def last_wake(hass: HomeAssistant, vehicle_id: str) -> dict[str, Any] | None:

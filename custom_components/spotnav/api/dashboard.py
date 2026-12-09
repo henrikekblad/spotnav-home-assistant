@@ -2745,7 +2745,8 @@ def serialize_vehicle(vehicle: CapturedVehicle) -> dict[str, Any]:
     `stored` (a person's answer) or `null` (missing). `min_percent` is the car's minimum charge level, `null` when
     off. `charge_limit_range` is `{"min", "max", "step"}`, the percents the car's own limit can be written to, `null`
     when there is none to write or its range is unknown. `wake_for_reading` is whether SpotNav wakes the car for a
-    reading at a charge's end, `null` when its integration offers no wake (the setting is not offered).
+    reading at a charge's end, or reads it afresh at a plug-in, `null` when its integration offers neither (the
+    setting is not offered).
     `learned_capacity_kwh` is the battery size learned from charging while nobody states one (a hint for the
     battery size setting, never stored), else `null`.
     """
