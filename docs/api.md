@@ -1641,7 +1641,12 @@ that wants a PIN or a charge card at the charger before each session, and it is 
 from two minutes to half an hour. The webhook says `solar_waiting_for_sun` in that line's place too, under the same
 `reads`. Such a charger learns to rest: after it refused two starts out of its stop in a row, every stop of
 SpotNav's but load balancing's for an overload puts it in its own solar mode instead (the owner `resting` in the
-core, kept in memory only; the lesson itself is in the charger's `adapter_memory` as `rests`). Under a person's
+core, kept in memory only; the lesson itself is in the charger's `adapter_memory` as `rests`, logged at warning
+when it is learnt and dropped again when the charger later takes a start out of its stop). A stop that finds it
+at rest with a boost of its own running calls the service its profile names for ending one
+(`myenergi.myenergi_stop_boost` on the charge mode select, with no data) and leaves the mode. Load balancing's
+stop for an overload is held back as any balancing pause (`balancing_paused` with no `paused_origin`), and the
+regulator's resume selects the charger's own solar mode again, not its start option. Under a person's
 Stop the line `stop_rests` (no parameters, tone `normal`) then follows `paused`: the charger's own session stays
 open, and it may still charge on surplus. The webhook leaves it out unless the request asks for it
 (`"reads": ["stop_rests"]`). On a

@@ -353,7 +353,8 @@ cannot, and for a direct site without the total it says the meter's total grid p
   where its own Eco+ follows the surplus from 1.4 kW. SpotNav therefore hands the sun to the zappi and only
   chooses its mode: Eco+ for the sun, Fast for the grid, Stopped. This holds on a site with no home battery (the
   charger and a battery would take the same surplus, each by its own reckoning); beside a home battery the zappi
-  is switched whole, as any charger without a current is. The rules:
+  is switched whole, as any charger without a current is (but a zappi that has learnt to rest in Eco+, below, rests
+  there beside a home battery too). The rules:
   - Under Solar, and under Hybrid outside a planned period, SpotNav selects Eco+ as soon as a car may charge on
     the sun, whatever the surplus. The charger then starts, follows and pauses by itself, and SpotNav sends
     nothing more: no start delay, no stop for want of surplus, no current, no phase switching of SpotNav's. Only
@@ -363,7 +364,10 @@ cannot, and for a direct site without the total it says the meter's total grid p
     back to Eco+ with no stop in between. The car's [minimum charge level](target-soc.md#minimum-charge-level)
     selects Fast too.
   - Stopped is selected when the car has what it needs, when the car ends the charge by itself, when you press
-    Stop, and when load balancing pauses the charger. A pause by load balancing comes back to Eco+.
+    Stop, and when load balancing pauses the charger. A pause by load balancing comes back to Eco+ by load
+    balancing itself, once there is room for the zappi's whole charging current: in Eco+ it may draw all of it
+    (its boost, a Minimum Green Level below 100 %). Until then the sun selects nothing, so an overload is never
+    answered by Eco+ again two minutes later.
   - **A zappi that needs a PIN or a charge card for each session learns to rest in Eco+.** On a zappi whose
     sessions a charge point operator authorises (OCPP), Stopped ends the session, and no command begins another:
     it leaves Stopped only when the PIN is entered or the card is held at the charger. SpotNav finds that out by
@@ -371,14 +375,28 @@ cannot, and for a direct site without the total it says the meter's total grid p
     Stopped reads again at the zappi's next report, twice within half an hour), SpotNav remembers it for that
     charger, and from then on puts it in Eco+ wherever it would have selected Stopped, under every strategy: Eco+
     draws the surplus only and keeps the session open. It costs one restart at the charger, once. There is no setting for
-    it, most zappis never learn it, and adding the charger again forgets it.
+    it, most zappis never learn it, and adding the charger again forgets it. The log says it as a warning when it
+    is learnt. It is unlearnt when the zappi later takes a start out of Stopped (it charges, or the mode asked for
+    still shows three minutes on): what read as two refusals was something else, such as Stopped chosen twice in
+    the myenergi app, and the zappi is stopped with Stopped again.
     - A planned period still selects Fast, and its end goes back to Eco+. So does your own Start.
     - Your Stop rests it in Eco+ too, and the card says the session stays open and the charger may still charge on
       surplus sun. To end a charge on the sun as well, choose Stopped at the charger.
+    - A stop ends the zappi's own boost. If a boost (manual, smart or its timer) charges the car when the target
+      is reached or you press Stop, SpotNav ends the boost through the myenergi integration and leaves the zappi
+      in Eco+. A boost that begins later, while the zappi rests, is not ended.
     - Only a pause by load balancing for an overload still selects Stopped: in Eco+ a zappi with a Minimum Green
-      Level below 100 % can still import, and the fuse comes before the session. The PIN is needed after it.
+      Level below 100 % can still import, and the fuse comes before the session. Load balancing puts Eco+ back
+      itself when there is room for the whole charging current, and nothing else does before that. The PIN is
+      needed after it.
     - Under Cheapest and after a reached target such a zappi still takes surplus, and a grid share too with a
       Minimum Green Level below 100 %.
+    - **Beside a home battery, fit the zappi's storage CT.** Such a zappi rests in Eco+ there too, since a lost
+      session is worse. Eco+ then follows what the zappi itself measures: without its own CT on the battery, set
+      as storage in the zappi, it takes the battery's discharge for surplus and may drain the house battery into
+      the car.
+    - Removing or disabling the charger in SpotNav selects Stopped on a zappi that rests in Eco+. A restart of
+      Home Assistant leaves it in Eco+.
   - A zappi that does not take Eco+ is asked again after two minutes, then at twice the wait each time, up to
     every half hour, and the status says *Solar · the charger does not take its solar mode. It may first need a
     PIN or a charge card at the charger.* Entering it there puts the charger on Eco+ by itself.
@@ -388,7 +406,9 @@ cannot, and for a direct site without the total it says the meter's total grid p
     with **Stop** there.
   - **Turn off the charger's own boost timers.** In Eco+ a zappi's boost timer charges at full power from the
     grid. SpotNav cannot switch it off (the integration has no entity for it), so the card names it as one of
-    the charger's own modes working against SpotNav while it runs.
+    the charger's own modes working against SpotNav while it runs. Only on a zappi that has learnt to rest does a
+    stop of SpotNav's end a boost that runs then (above); on any other zappi the stop selects Stopped, which ends
+    it too.
   - The energy the car took and the share of it that was the sun's are counted from the charger's own power.
     A charge the zappi's boost timer begins while nothing charges is an entry of its own in the charge history,
     started by nothing of SpotNav's, and so is the sun's next charge after it. A boost that begins while the car
