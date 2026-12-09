@@ -332,8 +332,12 @@ class Connection(ChargerHost):
             self._put_back_limit_at_unplug(seen=previous is not None)
         if connected is False or previous is False:
             self._session_generation += 1
-            # An overload stop was for the car that drew then.
-            self._overload_stopped = False
+            # An overload stop was for the car that drew then. An unplug the charger never reported keeps it: that
+            # unplug is read from the session register, not said by the charger, and were the reading false the
+            # charger's own solar mode would be back with room for the minimum on a fuse that was just full. The car
+            # that came then needs room for the whole current once (`_start_locked`).
+            if self._missed_unplug is None:
+                self._overload_stopped = False
             # The one ending of a boost under a person's Stop was that plug-in's: the next has its own.
             self._boost_ended_under_stop = False
             # Phase switching's budget and a give-up belong to the plug-in; nothing is sent (the charger stays on

@@ -45,6 +45,7 @@ from custom_components.spotnav.execution.charger_profiles import _PROFILES
 from custom_components.spotnav.execution.chargers.base import MODE_OTHER, MODE_OWN_SOLAR, MODE_START
 from custom_components.spotnav.execution.controller import ChargingController, ChargingExecutionError, ChargingPlan
 from custom_components.spotnav.execution.controller.const import OVERLOAD_STOPPED_STORE_KEY
+from custom_components.spotnav.execution.controller.decide.missed_unplug import SETTLE_S, SIGNAL_SESSION_REGISTER
 from custom_components.spotnav.execution.controller.records import store_key
 from custom_components.spotnav.execution.hybrid_execution import charge_power_limits
 from custom_components.spotnav.execution.solar_execution import sun_runs_charger
@@ -55,7 +56,7 @@ from custom_components.spotnav.sessions.inputs import pause_facts, solar_share_o
 from custom_components.spotnav.site.solar_surplus import SolarConfig, SolarController, SolarObservation
 
 from .charger_helpers import detected_config
-from .charger_shapes import register_shape, SHAPES
+from .charger_shapes import ENERGY_KWH, register_shape, SHAPES
 from .messages import get_message
 from .world import (
     admin,
@@ -76,6 +77,7 @@ CHARGER = "solar_charger"
 SELECT = "select.myenergi_charge_mode"
 PLUG = "sensor.myenergi_plug_status"
 STATUS = "sensor.myenergi_status"
+REGISTER = "sensor.myenergi_charge_added"
 POWER = "sensor.myenergi_power_ct_internal_load"
 PHASE_SETTING = "select.myenergi_phase_setting"
 OPTIONS = {"options": ["Fast", "Eco", "Eco+", "Stopped"]}
@@ -1145,6 +1147,39 @@ async def test_an_overload_stop_kept_over_a_restart_ends_with_the_car_that_drew_
     hass.states.async_set(PLUG, "EV Connected")
     await hass.async_block_till_done()
     restarted.set_start_cap(lambda: restarted.min_current_a + 1.0)
+    assert await restarted.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+"]
+    await restarted.async_shutdown()
+
+
+async def test_an_overload_stop_is_kept_over_an_unplug_the_zappi_never_reported(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
+) -> None:
+    """An unplug made up from the session register falling back to zero (issue #14) is a reading, not the zappi's own
+    word. Ending the overload stop with it would, were the reading false, let Eco+ back with room for the minimum on
+    a fuse that was just full. So the stop is kept over it, though what load balancing held back ends with the car:
+    the car that came needs room for the whole switched current once, and the start that goes out ends it."""
+    controller, selected, whole = await _stopped_for_an_overload(hass)
+    hass.states.async_set(REGISTER, "9.91", ENERGY_KWH)
+    await hass.async_block_till_done()
+    generation = controller._session_generation  # noqa: SLF001
+
+    hass.states.async_set(REGISTER, "0", ENERGY_KWH)  # the plug went to another car between two reports
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=SETTLE_S + 0.5))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert controller._session_generation == generation + 2, "an unplug and a plug-in were told"  # noqa: SLF001
+    assert controller.missed_unplug_facts()["last"]["signal"] == SIGNAL_SESSION_REGISTER
+    assert controller.paused_by_balancing is False, "what load balancing held back was the car's that left"
+
+    controller.set_start_cap(lambda: controller.min_current_a + 1.0)
+    assert await controller.async_start(cause="solar") is False
+    assert selected == ["Eco+", "Stopped"] and controller.start_held_by_balancing is True
+    restarted = await _restarted(hass, controller)
+    assert hass_storage[store_key(restarted.entry_id)]["data"][OVERLOAD_STOPPED_STORE_KEY] is True
+
+    restarted.set_start_cap(lambda: whole)
     assert await restarted.async_start(cause="solar") is True
     assert selected == ["Eco+", "Stopped", "Eco+"]
     await restarted.async_shutdown()
