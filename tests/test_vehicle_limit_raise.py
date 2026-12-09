@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, UTC
 from typing import Any
 
@@ -516,3 +517,34 @@ async def test_a_target_at_the_limit_writes_nothing(
     assert controller.vehicle_limit_percent(car) == 80.0
     assert controller.charges_to_vehicle_limit()
     assert lr.limit_raise_record(hass, car) is None
+
+
+async def test_an_unplug_while_the_raise_is_on_its_way_puts_it_back_when_it_answers(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    written: list[float] = []
+    release = asyncio.Event()
+
+    async def handle(call: ServiceCall) -> None:
+        written.append(float(call.data["value"]))
+        if len(written) == 1:
+            await release.wait()
+        _set_limit(hass, limit, str(call.data["value"]))
+
+    hass.services.async_register("number", "set_value", handle)
+    raising = hass.async_create_task(lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0))
+    await asyncio.sleep(0)
+    while not written:
+        await asyncio.sleep(0)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)  # unplugged meanwhile
+    assert written == [90.0], "not written back while the raise's call is still on its way"
+    limiter = vehicle_charge_limit.limiter_for(hass)
+    monkeypatch.setattr(type(limiter), "retry_after_s", lambda _self, _vid: None)  # no wait out of the interval
+    release.set()
+    assert await raising == lr.RESULT_OK
+    assert written == [90.0, 80.0]
+    assert _limit_state(hass, limit) == "80.0"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"]

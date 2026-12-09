@@ -467,7 +467,8 @@ The charger's diagnostics also carry `vehicle_limit_raise`: per car the last rai
 above it (`entry_id`, `plug_in`, `replaced`: the limit before, `written`, `at`, `result`: `asked`, `ok`, `failed`,
 `timeout` or `refused`; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
 `let_go` once someone else changed the limit, `put_back`:
-`asked`, `ok`, `failed`, `timeout` or `pending` for a car first seen unplugged after a restart, and `put_back_at`)
+`asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart, or `after_call` for a
+car unplugged while the raise was on its way (put back once it answers), and `put_back_at`)
 and `writable` (whether SpotNav can write the car's limit now).
 
 **The sun filling past a reached target.** Under Solar or Hybrid with a target, once the car is at the target and

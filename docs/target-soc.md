@@ -299,8 +299,9 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   raises the limit to the target, once per plug-in and at most three times a day. A charge that does not get near
   the limit writes nothing, and nor does a charge that is not the plan's (the sun's, a person's Start). Only the car
   confirmed to be at this charger is raised, and SpotNav wakes nothing to do it.
-- When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was. A write that fails is
-  tried again at the car's next plug-in.
+- When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
+  comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
+  again at the car's next plug-in.
 - If the limit reads anything else after SpotNav raised it (you moved it in the car or its app) for a minute, it is
   yours: SpotNav raises nothing more in that plug-in and puts nothing back. A target moved up after the raise is
   capped at the raised limit for the rest of the plug-in.

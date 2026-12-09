@@ -74,6 +74,7 @@ RESULT_FAILED: Final = "failed"
 RESULT_TIMEOUT: Final = "timeout"
 RESULT_REFUSED: Final = "refused"  # the write could not be made (the range, the entity gone)
 PUT_BACK_PENDING: Final = "pending"  # an unplug found after a restart: put back at the car's next plug-in
+PUT_BACK_AFTER_CALL: Final = "after_call"  # unplugged while the raise's call was on its way: put back when it answers
 
 #: Why a raise is not made now (not stored).
 SKIP_NOT_WRITABLE: Final = "not_writable"
@@ -310,6 +311,16 @@ async def async_raise_limit(
         result = RESULT_FAILED
     finally:
         in_flight.discard(vehicle_id)
+    record = limit_raise_record(hass, vehicle_id)
+    if record is not None and record.get("put_back") == PUT_BACK_AFTER_CALL:
+        # The car was unplugged while the call was on its way: put back now, as the unplug would have.
+        in_flight.add(vehicle_id)
+        try:
+            await _async_put_back_one(hass, vehicle_id)
+        except _STORE_ERRORS as err:
+            _LOGGER.debug("Putting the car's charge limit back failed: %s", type(err).__name__)
+        finally:
+            in_flight.discard(vehicle_id)
     return result
 
 
@@ -394,6 +405,11 @@ async def async_put_back_at_unplug(hass: HomeAssistant, entry_id: str, plug_in: 
             continue
         in_flight: set[str] = hass.data.setdefault(_IN_FLIGHT, set())
         if vehicle_id in in_flight:
+            # The raise's call is on its way: it puts the limit back itself once it answers (`async_raise_limit`).
+            try:
+                await _note(hass, vehicle_id, {"put_back": PUT_BACK_AFTER_CALL})
+            except _STORE_ERRORS as err:
+                _LOGGER.debug("Noting the unplug for the car's limit failed: %s", type(err).__name__)
             continue
         in_flight.add(vehicle_id)
         try:
