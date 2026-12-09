@@ -177,10 +177,18 @@ class SelectPath(StartStopPath):
 
     @property
     def ends_boost(self) -> bool:
-        return "." in self.boost_stop_service
+        return "." in self.boost_stop_service and self.missing_boost_stop is None
+
+    @property
+    def missing_boost_stop(self) -> str | None:
+        if "." not in self.boost_stop_service:
+            return None
+        domain, service = self.boost_stop_service.split(".", 1)
+        return None if self.hass.services.has_service(domain, service) else self.boost_stop_service
 
     async def async_end_boost(self) -> bool:
         if not self.ends_boost:
+            # Also a service the integration installed does not have: it is never called.
             return False
         if _entity_unavailable(self.hass, self.entity_id):
             return _not_executed(self.entity_id)

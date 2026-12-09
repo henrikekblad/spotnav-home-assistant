@@ -354,6 +354,12 @@ class ChargerAdapter:
         """Whether a boost of the charger's own can be ended with its mode left as it is (`StartStopPath.ends_boost`)."""
         return self.path.ends_boost
 
+    @property
+    def missing_boost_stop(self) -> str | None:
+        """The service that would end a boost of the charger's own, where the charger's integration as installed
+        does not have it (`StartStopPath.missing_boost_stop`); `None` otherwise."""
+        return self.path.missing_boost_stop
+
     async def async_end_boost(self) -> bool:
         """End a boost of the charger's own, for a stop of a charger at rest in its own solar mode
         (`StartStopPath.async_end_boost`): the mode stays, and with it the charger's own session. `False` when the

@@ -7,8 +7,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
-from ...const import DEFAULT_MIN_CURRENT_A
+from ...const import DEFAULT_MIN_CURRENT_A, DOMAIN
 from ..chargers.base import STOP_HELD_AT_FLOOR
 from ...core.ownership import SENT_STOP
 from .const import (
@@ -27,6 +28,10 @@ else:
     ChargerHost = object
 
 _LOGGER = logging.getLogger(__name__)
+
+#: The chargers already told that their integration has no service to end a boost (`_tell_missing_boost_stop`): once
+#: per charger for each run of Home Assistant, also when the charger's entry is loaded again meanwhile.
+_MISSING_BOOST_STOP_TOLD: HassKey[set[str]] = HassKey(f"{DOMAIN}_missing_boost_stop_told")
 
 
 class Stop(ChargerHost):
@@ -120,17 +125,22 @@ class Stop(ChargerHost):
         already resting has nothing more to be sent, unless it runs a boost of its own there (a zappi's manual, smart
         or timer boost in Eco+: `boosts_on_own_solar`). That is a charge, from the grid, which a reached target or a
         person's Stop has to end as any: the service the charger's profile names ends the boost and leaves the mode
-        (`ChargerAdapter.async_end_boost`). Only a `hard` stop (load balancing's, for an overload) selects the
-        charger's stop there: the fuse comes before the session.
+        (`ChargerAdapter.async_end_boost`). Where the charger's integration, as installed, does not have that
+        service (an ha-myenergi from before it), it is not called and nothing is sent, as to any charger at rest: the
+        boost runs on, which the log says once (`_tell_missing_boost_stop`). Only a `hard` stop (load balancing's,
+        for an overload) selects the charger's stop there: the fuse comes before the session.
         """
         if by_person:
             self._set_own_stop(False)
         rest = self.adapter.rests and not hard
         resting = rest and self.in_rest_mode
+        boosting = resting and self.boosts_on_own_solar
+        if boosting:
+            self._tell_missing_boost_stop()
         boost_stop_at = self._boost_stop_at
         end_boost = decide.ends_boost(
             resting=resting,
-            boosting=resting and self.boosts_on_own_solar,
+            boosting=boosting,
             can_end=self.adapter.ends_boost,
             since_last_s=None if boost_stop_at is None else (dt_util.utcnow() - boost_stop_at).total_seconds(),
             settle_s=BOOST_STOP_SETTLE_S,
@@ -265,6 +275,25 @@ class Stop(ChargerHost):
             self._async_disarm_target_listener()
             await self._async_save()
         self._notify()
+
+    def _tell_missing_boost_stop(self) -> None:
+        """A boost of the charger's own runs at rest in its own solar mode, and SpotNav would end it now. Where the
+        charger's profile names the service for that and the charger's integration, as installed, does not have it
+        (`ChargerAdapter.missing_boost_stop`: an ha-myenergi from before its stop-boost service), the service is
+        never called: the call would fail, and an automatic stop would try it again every `STOP_RETRY_S` with a
+        warning each time. Said instead once per charger for each run of Home Assistant, at warning level, whatever
+        decides the stop again after that."""
+        missing = self.adapter.missing_boost_stop
+        told = self.hass.data.setdefault(_MISSING_BOOST_STOP_TOLD, set())
+        if missing is None or self.entry_id in told:
+            return
+        told.add(self.entry_id)
+        _LOGGER.warning(
+            "SpotNav charger %s: this version of the charger's integration has no service %s, so a boost at the "
+            "charger cannot be ended and the car may charge past its target; update the charger's integration",
+            self.entry_id,
+            missing,
+        )
 
     async def _automatic_stop_locked(
         self, what: str, *, clear_schedule: bool = False, request: bool = False

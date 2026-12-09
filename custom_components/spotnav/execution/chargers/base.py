@@ -350,8 +350,15 @@ class StartStopPath(ABC):
     @property
     def ends_boost(self) -> bool:
         """Whether the path can end a boost of the charger's own and leave its mode as it is (`async_end_boost`):
-        its profile names the integration's service for it."""
+        its profile names the integration's service for it, and the integration installed has that service now."""
         return False
+
+    @property
+    def missing_boost_stop(self) -> str | None:
+        """The service the charger's profile names for ending a boost (`domain.service`) while the charger's
+        integration, as installed, does not have it (an older version of it): a boost at the charger cannot be ended
+        then. `None` where the service is there, or the profile names none."""
+        return None
 
     async def async_end_boost(self) -> bool:
         """End a boost of the charger's own (a zappi's manual, smart or timer boost), leaving its mode; `False`

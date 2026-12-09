@@ -1260,6 +1260,72 @@ async def test_a_boost_that_could_not_be_ended_is_a_stop_that_was_not_executed(h
     await controller.async_shutdown()
 
 
+def _told_missing_boost_stop(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelname == "WARNING" and "has no service myenergi.myenergi_stop_boost" in record.getMessage()
+    ]
+
+
+async def test_an_integration_without_the_stop_boost_service_is_not_called_and_the_log_says_so_once(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An ha-myenergi from before its stop-boost service. The call failed, so the stop at a reached target was not
+    executed and was tried again every 30 s with a warning, while the car charged past its target. Now the service is
+    looked for first: without it nothing is called, the stop finds the zappi at rest as before the service was used,
+    and the log says once that a boost cannot be ended, also over a reload of the charger."""
+    controller, selected = await _resting_and_boosting(hass)
+    assert controller.adapter.ends_boost is False
+    assert controller.adapter.missing_boost_stop == "myenergi.myenergi_stop_boost"
+
+    for _tick in range(40):
+        freezer.tick(timedelta(seconds=30))
+        await controller.async_stop(urgent=False, clear_schedule=True)  # a call would raise: no such service
+        await hass.async_block_till_done()
+    await controller.async_stop(by_person=True)
+
+    assert selected == [] and controller.resting is True, "at rest, the mode left alone"
+    told = _told_missing_boost_stop(caplog)
+    assert len(told) == 1 and "entry_zappi" in told[0] and "past its target" in told[0]
+
+    reloaded = await _restarted(hass, controller)
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    assert reloaded.resting is True and reloaded.boosts_on_own_solar is True
+    await reloaded.async_stop(urgent=False)
+    assert len(_told_missing_boost_stop(caplog)) == 1, "once for each run of Home Assistant"
+
+    calls = _boost_stop(hass)  # the integration updated: looked for at each stop, so it is used from now on
+    assert reloaded.adapter.ends_boost is True and reloaded.adapter.missing_boost_stop is None
+    await reloaded.async_stop(urgent=False)
+    assert calls == [{"entity_id": SELECT}] and len(_told_missing_boost_stop(caplog)) == 1
+    await reloaded.async_shutdown()
+
+
+async def test_an_integration_with_the_stop_boost_service_is_called_and_nothing_is_said(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    controller, selected = await _resting_and_boosting(hass)
+    calls = _boost_stop(hass)
+    assert controller.adapter.ends_boost is True and controller.adapter.missing_boost_stop is None
+
+    await controller.async_stop(urgent=False, clear_schedule=True)
+
+    assert calls == [{"entity_id": SELECT}] and selected == []
+    assert _told_missing_boost_stop(caplog) == []
+    await controller.async_shutdown()
+
+
+async def test_a_charger_whose_profile_names_no_boost_stop_misses_none(hass: HomeAssistant) -> None:
+    ids = register_shape(hass, SHAPES["smaev"])
+    controller = ChargingController(hass, "entry_sma", detected_config(detect_charger(hass, ids["device_id"])))
+    await controller.async_initialize()
+
+    assert controller.adapter.ends_boost is False and controller.adapter.missing_boost_stop is None
+    await controller.async_shutdown()
+
+
 async def test_a_zappi_at_rest_that_charges_on_the_surplus_is_sent_nothing_by_a_stop(hass: HomeAssistant) -> None:
     """Charging in Eco+ with no boost is the surplus: the rest stands, and the stop-boost service is not called."""
     controller, selected = await _zappi(hass)
