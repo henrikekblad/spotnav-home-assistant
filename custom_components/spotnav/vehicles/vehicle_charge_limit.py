@@ -1,8 +1,9 @@
 """Writing a vehicle's charge limit through the entity its own integration owns.
 
-This is a `number.set_value` on the vehicle integration's charge-limit entity. It does not wake the
-car; the limit takes effect when that integration next reads it, so the wording is "set the limit",
-never "set it now".
+This is a `number.set_value` on the vehicle integration's charge-limit entity. SpotNav calls no wake
+for it; whether a sleeping car is woken to deliver the write is that integration's own (Tesla's do
+wake it). The limit takes effect when the integration next reads it, so the wording is "set the
+limit", never "set it now".
 
 * The entity is resolved, never guessed: `vehicle_discovery` names the charge-limit entity, the
   same decision the dashboard builds its ceiling from, so this writes to exactly the entity a planner
@@ -30,7 +31,7 @@ from .vehicle_refresh import UNKNOWN_VEHICLE
 _LOGGER = logging.getLogger(__name__)
 
 #: The only services called: the `number` platform's own setter (or `select`'s, for a limit that
-#: is a percent picker), never a brand's service and never anything that wakes or polls the car.
+#: is a percent picker), never a brand's service and never a wake or a poll of SpotNav's own.
 CHARGE_LIMIT_SERVICE_DOMAIN = "number"
 CHARGE_LIMIT_SERVICE = "set_value"
 CHARGE_LIMIT_SELECT_SERVICE = "select_option"
