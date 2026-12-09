@@ -68,6 +68,8 @@ class CommandOutcome:
     unobserved: bool = False
     #: A stop that sent nothing because a stop of ours was still on its way (`_stop_settling`).
     settled: bool = False
+    #: A stop carried out as a rest in the charger's own solar mode (`StartStopPath.rests`): the control stays on.
+    rested: bool = False
 
 
 @dataclass(eq=False)
@@ -296,6 +298,7 @@ class SessionRunner:
             unobserved=outcome.unobserved,
             settled=outcome.settled,
             earlier_plug_in=self._plug_in_ends != token.plug_ins,
+            rested=outcome.rested,
         )
         self.session, _ = decide(self.session, result, self._now())
         token.result = result
@@ -394,6 +397,7 @@ class SessionRunner:
                 unobserved=outcome is not None and outcome.unobserved,
                 settled=outcome is not None and outcome.settled,
                 earlier_plug_in=self._plug_in_ends != token.plug_ins,
+                rested=outcome is not None and outcome.rested,
             )
             session, _ = decide(session, result, now)
         self.session = session

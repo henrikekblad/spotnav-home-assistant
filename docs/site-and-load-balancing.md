@@ -228,6 +228,12 @@ The current and where it came from are in the charger's diagnostics (`switched_c
 - The card never says it is limited to a current, and its capabilities say load balancing can only pause
   the charge.
 
+A zappi on [its own Eco+](strategies.md#solar) draws less than its switched current while it follows the surplus.
+Load balancing still reckons it at the whole switched current while it charges, pauses it whole, and resumes it
+into Eco+ when there is room for all of it. Nothing else selects Eco+ in between: the sun waits for load balancing,
+since a zappi in Eco+ may draw its whole current (its boost, a Minimum Green Level below 100 %). A zappi that
+[rests in Eco+](strategies.md#solar) and is stopped for an overload comes back to Eco+ the same way.
+
 ## The priority list
 
 One list per site, **Priority** in the cards' settings (gear → the site's section, administrators only): every

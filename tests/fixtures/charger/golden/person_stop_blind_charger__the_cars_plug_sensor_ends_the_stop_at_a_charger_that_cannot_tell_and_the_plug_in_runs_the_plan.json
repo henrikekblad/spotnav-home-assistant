@@ -25,6 +25,7 @@
 "_assign_lock": "<Lock>",
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
+"_boost_stop_at": null,
 "_car_ended_observer": "<fn>",
 "_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
@@ -118,9 +119,11 @@
 "on",
 "2026-10-10T01:31:00+00:00"
 ],
+"_last_switch_own_solar": false,
 "_left_to_car": null,
 "_legacy_person_stopped": false,
 "_lock": "<Lock>",
+"_overload_stopped": false,
 "_owed_cancel": null,
 "_owed_command": false,
 "_owed_current": false,
@@ -128,6 +131,7 @@
 "_owed_settling": false,
 "_owed_since": null,
 "_owed_waits": 0,
+"_own_solar_gate": "<fn>",
 "_own_stop": false,
 "_owner_told": [
 "plan_window",
@@ -667,7 +671,8 @@ false,
 [
 false,
 null
-]
+],
+false
 ],
 "_saved_memory": [
 false,
@@ -745,7 +750,14 @@ null
 "_stop_check_sent_at": null,
 "_stop_check_tries": 0,
 "_stop_check_what": "the stop",
+"_stop_exit_counts": true,
+"_stop_exit_left": false,
+"_stop_exit_refusals": 0,
+"_stop_exit_refused_at": null,
+"_stop_exit_sent_at": null,
+"_stop_exit_taken": 0,
 "_stop_in_flight": false,
+"_stop_rested": false,
 "_stop_retry_cancel": null,
 "_stop_sent_at": "2026-10-10T01:05:00+00:00",
 "_stop_settle_since": null,
@@ -793,6 +805,7 @@ null
 ],
 "adapter._last_current": null,
 "adapter._now": "<fn>",
+"adapter._own_solar_waiting_values": [],
 "adapter._phase_switch": "<fn>",
 "adapter._power_amps": null,
 "adapter._profile_min_start_a": 0.0,

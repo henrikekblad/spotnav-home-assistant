@@ -203,6 +203,14 @@ def _detect_start_stop(
             "start_option": start,
             "stop_option": stop,
         }
+        own_solar = option_for(options, rule.own_solar_options)
+        if own_solar is not None:
+            # The charger's own solar regulation, where its profile names one and the select offers it: stored with
+            # the path, the sun is handed to it (`ChargingController.own_solar_regulation`).
+            found.control_path["own_solar_option"] = own_solar
+            phase_setting = matcher.first_connector("select", rule.own_solar_phase_keys)
+            if phase_setting is not None:
+                found.control_path["own_solar_phase_entity"] = phase_setting.entity_id
         return
     if rule.kind in (PATH_BUTTONS, PATH_BUTTONS_TOGGLE):
         start_entry = matcher.first_connector("button", rule.start_keys)

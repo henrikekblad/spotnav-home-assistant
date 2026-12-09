@@ -223,6 +223,17 @@ class ChargingController(
         # the window it opened, how many retries went out, the appointment of the next, and a generation that a new
         # start or a cancel moves on (a retry decided under an older one sends nothing more). In memory only.
         self._start_retry_since: datetime | None = None
+        # A start sent to a charger that read its stop option, watched for what becomes of it
+        # (`_look_at_stop_exit`), and the refusals seen in a row: a charger that may learn to rest.
+        self._stop_exit_sent_at: datetime | None = None
+        # Whether the control was seen off its stop option since that start (the mode asked for showed).
+        self._stop_exit_left = False
+        self._stop_exit_refusals = 0
+        self._stop_exit_refused_at: datetime | None = None
+        # The starts out of its stop a charger that has learnt to rest took in a row, and whether the one watched
+        # counts as one (`stop_exit.counts_as_taken`: not one sent just after a plug-in).
+        self._stop_exit_taken = 0
+        self._stop_exit_counts = True
         self._start_retry_window_end: datetime | None = None
         self._start_retry_count = 0
         self._start_retry_generation = 0
@@ -274,6 +285,10 @@ class ChargingController(
         self._seen_charging: bool | None = None
         # Whether the last `_stop_locked` sent nothing because a stop of ours still settled.
         self._stop_settled = False
+        # The stop last carried out was a rest in the charger's own solar mode (`_stop_locked`), for its result.
+        self._stop_rested = False
+        # When a stop last ended a boost of the charger's own, at rest in that mode (`_stop_locked`).
+        self._boost_stop_at: datetime | None = None
         # The plan whose end was last left to the car (`async_end_plan_need_met`), so that is said once per plan.
         self._left_to_car: ChargingPlan | None = None
         # A stop command on its way to the charger: the regulator writes no current meanwhile, since on
@@ -351,6 +366,7 @@ class ChargingController(
             config,
             ocpp_target=lambda: self.ocpp_target,
             energy_entity_id=self.energy_register_entity_id,
+            delegates_solar=lambda: self.own_solar_regulation,
         )
         # While a person's Stop holds and the charger's own reading says nothing, the car's plug sensor stands in for
         # it (`car_plug_fallback.py`): the controller arms it (`_watch_car_plug`), the adapter reads it.
@@ -397,6 +413,9 @@ class ChargingController(
         # The last start or stop command sent to the charge control, and when: a site step is learned only from an
         # edge SpotNav made (`SwitchedCurrent.begin_edge`).
         self._last_switch_command: tuple[str, datetime] | None = None
+        # Whether that command was the sun's start on, or a stop out of, the charger's own solar regulation: the site's
+        # step at such an edge is the surplus the charger took, never its switched current.
+        self._last_switch_own_solar = False
         # Whether the last start (`_start_locked`) was held back by load balancing for want of room below the floor:
         # what that start's result says (`balancing_held`), read where the start returns. Not ownership: an
         # observation of the start itself, so it reads the same whether or not the core keeps load balancing's memory.
@@ -405,6 +424,10 @@ class ChargingController(
         # been said since a start last went out: the regulator's resume backs off on the first, the log on the second.
         self._start_unwritten = False
         self._start_unwritten_told = False
+        # Whether load balancing's stop for an overload was the last command that went out in this plug-in
+        # (`_regulated_stop`): until a start goes out, the charger's own solar mode is selected only with room for its
+        # whole switched current (`_start_command_locked`).
+        self._overload_stopped = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.
         self._start_sent_at: datetime | None = None
@@ -464,6 +487,8 @@ class ChargingController(
         # entry data says true), what the switching of this plug-in has come to (persisted with the record), the timer
         # that gives up a switch the read-back never confirmed, and whether that was said in this plug-in.
         self._phase_switching_config: bool = config.get(CONF_PHASE_SWITCHING) is True
+        # The site's say on the sun handed to the charger's own solar regulation (`set_own_solar_gate`).
+        self._own_solar_gate: Callable[[], bool] | None = None
         self._phases = PhaseSwitchState()
         # The debug bundle's keeper of this charger's plug-ins (`set_debug_day`), `None` until setup gives it.
         self._debug_day: ChargerDay | None = None

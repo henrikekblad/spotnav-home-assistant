@@ -19,6 +19,7 @@ from ..chargers.base import (
     ASSIGN_UNCHANGED,
     ASSIGN_WRITE_FAILED,
     IN_EFFECT_OUTCOMES,
+    MODE_STOP,
     WRITE_SESSION_START,
 )
 from ..target_stop import LAPSE_CHARGE_STARTED
@@ -26,6 +27,7 @@ from ...core import events as core_events
 from ...core.ownership import SENT_START
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_BALANCING_RESUME, START_CAUSE_TTL_S, START_WRITE_NOT_TAKEN
+from .decide import stop_exit
 from .values import power_start_retry_sleep
 
 if TYPE_CHECKING:
@@ -69,13 +71,89 @@ class Start(ChargerHost):
     def consume_start_cause(self) -> str | None:
         """Who started the charge that is now running, once: the last accepted Start's cause if it was
         sent within `START_CAUSE_TTL_S`, else `None` (the charger started by itself or something else
-        started it). Read by the session recorder (`sessions/recorder.py`).
+        started it), or `charger_own` for a zappi's boost timer in Eco+. Read by the session recorder
+        (`sessions/recorder.py`).
         """
         hint = self._start_cause
         self._start_cause = None
-        if hint is None or (dt_util.utcnow() - hint[1]).total_seconds() > START_CAUSE_TTL_S:
-            return None
-        return hint[0]
+        cause: str | None = None
+        if hint is not None and (dt_util.utcnow() - hint[1]).total_seconds() <= START_CAUSE_TTL_S:
+            cause = hint[0]
+        elif self.on_own_solar and self.charge_origin == "solar":
+            # On its own solar regulation the charger begins the charge when the surplus comes, which may be hours
+            # after the sun's start selected that mode.
+            cause = "solar"
+        if cause == "solar" and self.boosts_on_own_solar:
+            # Its own boost timer runs in that mode: the charge is the charger's, from the grid, also when the sun's
+            # start selected the mode a moment ago (a car plugged in while the timer is on). Told as such, so the
+            # record keeps it apart from the sun's charge (`sessions.recorder.HINT_CHARGER_OWN`).
+            return "charger_own"
+        return cause
+
+    def _look_at_stop_exit(self) -> None:
+        """What became of the start last sent to a charger that read its stop option (`decide.stop_exit`). Refused
+        twice in a row, the charger has learnt to rest: its stop ends a session of its own that no command begins
+        again, so from now on SpotNav's stops put it in its own solar mode (`_stop_locked`). Kept over a restart
+        with the charger's own memory, and forgotten with its entry. A charger that has learnt it and then takes
+        two starts out of its stop in a row (after load balancing's stop for an overload, or Stopped chosen at the
+        charger), neither of them sent just after a plug-in (`stop_exit.counts_as_taken`), unlearns it: it is stopped
+        as any charger again. Looked at when the charger reports and before the next start goes
+        out."""
+        sent_at = self._stop_exit_sent_at
+        if sent_at is None:
+            return
+        mode = self.adapter.path.mode()
+        if mode not in (None, MODE_STOP):
+            self._stop_exit_left = True
+        stop_sent_at = self._stop_sent_at
+        now = dt_util.utcnow()
+        verdict = stop_exit.judge(
+            elapsed_s=(now - sent_at).total_seconds(),
+            at_stop=None if mode is None else mode == MODE_STOP,
+            left_stop=self._stop_exit_left,
+            charging=bool(self.charging),
+            stopped_since=stop_sent_at is not None and stop_sent_at >= sent_at,
+            connected=self.adapter.vehicle_connected(),
+        )
+        if verdict is None:
+            return
+        self._stop_exit_sent_at = None
+        if verdict == stop_exit.TAKEN:
+            self._stop_exit_refusals = 0
+            self._stop_exit_refused_at = None
+            if self.adapter.rests and self._stop_exit_counts:
+                self._stop_exit_taken += 1
+                if self._stop_exit_taken >= stop_exit.STOP_EXIT_TAKEN_STARTS:
+                    self._stop_exit_taken = 0
+                    self.adapter.path.forget_rest()
+                    _LOGGER.info(
+                        "SpotNav charger %s: the charger left its stop for a command, twice in a row, so it rests in "
+                        "its own solar mode no more; from now on SpotNav stops it as any charger",
+                        self.entry_id,
+                    )
+                    self._save_memory_soon()
+        elif verdict == stop_exit.REFUSED and self.adapter.rests:
+            # Still one that takes no command out of its stop: a start it took before was something else.
+            self._stop_exit_taken = 0
+        elif verdict == stop_exit.REFUSED:
+            last = self._stop_exit_refused_at
+            self._stop_exit_refusals = stop_exit.refusals_in_a_row(
+                self._stop_exit_refusals, None if last is None else (now - last).total_seconds()
+            )
+            self._stop_exit_refused_at = now
+            if self._stop_exit_refusals >= stop_exit.STOP_EXIT_REFUSALS:
+                self._stop_exit_refusals = 0
+                self._stop_exit_refused_at = None
+                self.adapter.path.learn_rest()
+                # A warning: it changes what every stop of this charger does from now on, and a person reading the
+                # log should find when and why.
+                _LOGGER.warning(
+                    "SpotNav charger %s: the charger did not leave its stop for a command, twice in a row (one "
+                    "whose sessions are authorised at the charger does not); from now on it rests in its own solar "
+                    "mode where SpotNav would stop it",
+                    self.entry_id,
+                )
+                self._save_memory_soon()
 
     def set_start_cap(
         self,
@@ -230,10 +308,18 @@ class Start(ChargerHost):
         # out (no room still, the command failed) is still the one balancing holds back, unless the car was unplugged
         # meanwhile: the resume's result decides it.
         note["outcome"] = CommandOutcome(False)
-        executed = await self._start_locked(amps, capped=capped, cause=None if origin in (None, "manual") else origin)
-        note["outcome"] = CommandOutcome(executed)
+        # Nobody's charge held back on a charger that has learnt to rest: it was stopped at rest, for an overload
+        # (`_regulated_stop`). It is given back its rest, the charger's own solar mode, never a charge nobody asked for.
+        rest = origin is None and self.adapter.rests
+        executed = await self._start_locked(
+            amps, capped=capped, cause=None if origin in (None, "manual") else origin, rest=rest
+        )
+        note["outcome"] = CommandOutcome(executed, rested=executed and rest)
         if not executed:
             return False
+        if rest:
+            # No charge was started: what the charger charges at rest is its own.
+            self._start_cause = None
         # A charge the charger began by itself stays its own (no origin), not a start with no cause. The resume's result
         # gives the session its owner (the charge it paused), saved with that decision; the session record still
         # learns who started it.
@@ -252,11 +338,12 @@ class Start(ChargerHost):
         manual: bool = False,
         cause: str | None = None,
         capped: bool = True,
+        rest: bool = False,
     ) -> bool:
         """The start itself, with the operation lock held (`_start_command_locked`). A start of ours is on its way
         (`_start_in_flight`) from the moment the charge is SpotNav's until this returns."""
         try:
-            return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped)
+            return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped, rest=rest)
         finally:
             self._start_in_flight = False
 
@@ -349,6 +436,7 @@ class Start(ChargerHost):
         manual: bool = False,
         cause: str | None = None,
         capped: bool = True,
+        rest: bool = False,
     ) -> bool:
         """The start itself, with the operation lock held: record the requested current (if known) and
         start charging.
@@ -371,6 +459,12 @@ class Start(ChargerHost):
           (`_restore_three_phases_locked`): only the sun's charges switch phases. So does a start of the sun's once
           phase switching was turned off: the next start of any kind leaves the one phase we set behind. A charge that
           runs when the setting is turned off is left as it is (no extra interruption).
+        * `rest`: load balancing's resume of a charger it stopped at rest in its own solar mode
+          (`_battery_probe_start_locked`). It selects that mode again, as the rest that was stopped, and starts no
+          charge.
+        * After load balancing's stop for an overload (`_overload_stopped`) the charger's own solar mode is selected
+          only with room for the whole switched current, whoever asks (the sun's start as well as the regulator's
+          resume): what the charger drew there was too much for the fuse, and it may draw it again.
         """
         self._start_held_back = False
         self._start_unwritten = False
@@ -397,6 +491,9 @@ class Start(ChargerHost):
         reserved = False
         # A DC charger (`CURRENT_CONTROL_POWER`) is started only with its power limit in effect (`_power_start_limit_ok`).
         start_limit_ok = True
+        # The sun's start on a charger with a solar regulation of its own selects that mode (`own_solar_regulation`),
+        # and so does the resume of a charger that was stopped at rest there (`rest`).
+        own_solar = rest or (cause == "solar" and not manual and self.own_solar_regulation)
         if self.is_switch_only:
             # A charger whose current cannot be set draws its whole switched current from the moment it starts: with
             # active control on it starts only where the site has room for all of it, and the request is recorded
@@ -404,7 +501,12 @@ class Start(ChargerHost):
             if explicit_amps is not None:
                 self._validate_amps(explicit_amps)
                 self._requested_current_a = explicit_amps
-            needed = self.switched_current().amps
+            # On its own solar regulation the charger takes the surplus alone, from its minimum up. Not once load
+            # balancing stopped it for an overload: it may draw its whole current in that mode too (its own boost, a
+            # share from the grid), so the mode comes back only with room for all of it.
+            needed = (
+                self.min_current_a if own_solar and not self._overload_stopped else self.switched_current().amps
+            )
             switch_too_low: float | None = None
             try:
                 async with self._assign_lock:
@@ -508,21 +610,43 @@ class Start(ChargerHost):
         # stays outside the stop of a charge that strays from a replaced plan), until its result is fed at the feed's
         # end.
         self._command_unfed = SENT_START
-        if not self._control_on:
+        # A start in effect in the other mode (a plan window finds the charger on its own solar regulation, or the sun
+        # finds it on the start option at a window's end) is still to be sent: it changes what the charger does.
+        if not self._control_on or self.adapter.in_other_start_mode(own_solar=own_solar):
             # Recorded before the first await: an accepted Start the charger has not answered is not
             # a failure, and the observation must not blame the car (see `charge_progress.py`).
+            # What became of the start before this one, where it is watched, and whether this one leaves the stop.
+            self._look_at_stop_exit()
+            leaves_stop = self.adapter.path.mode() == MODE_STOP
             sent_at = self._start_sent_at = dt_util.utcnow()
             self._last_switch_command = ("on", sent_at)
+            self._last_switch_own_solar = own_solar
             # Recorded before the command: a charger that reports charging before the command returns
             # opens its session record at once, and the record must know who started it.
             was_cause = self._start_cause
             self._start_cause = (("manual" if manual else cause or "other"), sent_at)
             try:
-                executed = await self.adapter.async_start(explicit_amps)
+                if rest:
+                    executed = await self.adapter.async_rest()
+                elif own_solar:
+                    executed = await self.adapter.async_own_solar()
+                else:
+                    executed = await self.adapter.async_start(explicit_amps)
                 if executed:
                     # A start went out after any stop before it: a stop from now on is a new decision.
                     self._stop_settle_since = None
                     self._set_own_stop(False)
+                    self._overload_stopped = False
+                    if leaves_stop and self.adapter.path.offers_own_solar:
+                        # A charger that may learn to rest, or unlearn it: watched for whether it leaves its stop for
+                        # a command. The mode asked for may show already (the select's own echo, set while the command
+                        # ran).
+                        self._stop_exit_sent_at = sent_at
+                        self._stop_exit_left = self.adapter.path.mode() not in (None, MODE_STOP)
+                        plugged_in_at = self.plugged_in_at
+                        self._stop_exit_counts = stop_exit.counts_as_taken(
+                            None if plugged_in_at is None else (sent_at - plugged_in_at).total_seconds()
+                        )
             except BaseException:
                 # The command failed outright: whatever it was to begin is not ours, nor anybody's.
                 if reserved:

@@ -128,7 +128,8 @@ _CLOUD = WritePolicy(min_interval_s=60.0, call_timeout_s=45.0)
 @dataclass(frozen=True, slots=True)
 class OwnModeRule:
     """One of the charger's own controllers: active while the entity reads anything but one of
-    `inactive_values` (compared lower-case; an unreadable state never counts as active).
+    `inactive_values`, or, where `active_values` is given, while it reads one of those (compared lower-case; an
+    unreadable state never counts as active).
     """
 
     domain: str
@@ -139,6 +140,13 @@ class OwnModeRule:
     #: Entities whose `unique_id` contains any of these are other entities that end in the same key
     #: (Hypervolt's per-schedule-session charge modes) and are not this rule's.
     exclude: tuple[str, ...] = ()
+    #: Given, the rule is active only while the entity reads one of these and `inactive_values` is then ignored:
+    #: for an entity whose other states are not all known (a status sensor).
+    active_values: tuple[str, ...] = ()
+    #: The rule counts only while the sun is handed to the charger's own solar regulation and its control reads that
+    #: mode: what is the charger's ordinary work in any other mode (a zappi's status reads
+    #: Boosting in Fast) works against SpotNav in this one (its boost timer charges from the grid in Eco+).
+    only_on_own_solar: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +161,20 @@ class StartStop:
     #: `options`.
     start_options: tuple[str, ...] = ()
     stop_options: tuple[str, ...] = ()
+    #: select: option names of the charger's own solar regulation (a zappi's Eco+), in which the charger follows the
+    #: surplus by itself. A charger added with one is handed the sun under Solar and Hybrid, with no setting for it:
+    #: switched whole it would start on the sun only at a surplus a house seldom has (a three-phase zappi's 11 kW).
+    #: Empty where the select has none SpotNav hands the sun to, or the regulation is untried.
+    own_solar_options: tuple[str, ...] = ()
+    #: select: the charger's own phase setting, and its options on which that regulation starts a charge on one
+    #: phase (a zappi set to one phase or to automatic). The sun a plan counts on then starts at one phase's minimum.
+    own_solar_phase_keys: tuple[str, ...] = ()
+    own_solar_one_phase_values: tuple[str, ...] = ()
+    #: select: the integration's own service (`domain.service`) that ends a boost of the charger's own and leaves its
+    #: mode as it is, called on the select with no data (a zappi's manual, smart or timer boost, which runs in Eco+
+    #: too, from the grid). A stop of a charger at rest in its own solar mode ends such a boost with it: the mode
+    #: alone would let the boost run on. Empty where the integration has none.
+    boost_stop_service: str = ""
     #: buttons: the entity keys of the start and the stop button.
     start_keys: tuple[str, ...] = ()
     stop_keys: tuple[str, ...] = ()
@@ -222,6 +244,18 @@ class PlatformProfile:
     #: Statuses in which the charger's own scheduler or load balancer holds the charge: a Start was
     #: taken, and nothing SpotNav sends will release it.
     held_values: tuple[str, ...] = ()
+    #: Statuses in which a charger on its own solar regulation holds the car back for want of surplus: the car is
+    #: plugged in and neither it nor a fault ended the charge. Read only while the sun is handed to the charger.
+    own_solar_waiting_values: tuple[str, ...] = ()
+    #: number: the least share of a charge on the charger's own solar regulation that is surplus, in percent, and the
+    #: charger's word for it (a zappi's Minimum Green Level). Below 100 the charger takes the rest from the grid,
+    #: which a site's import target counts: said in the charger's settings then (`own_solar_grid_share`).
+    own_solar_share_keys: tuple[str, ...] = ()
+    own_solar_share_label: str = ""
+    #: What says the car is full while the charger is on its own solar regulation, where the status SpotNav reads
+    #: for it says no more than a car that waits (a zappi's status reads Completed while its plug status reads EV
+    #: Connected, as it does waiting for surplus): an entity and its values that say so.
+    own_solar_full: OwnModeRule | None = None
     #: The integration puts the entity key first in the `unique_id` (`<key>-<serial>`).
     key_first: bool = False
     #: The Home Assistant version whose integration added the start/stop entity, for a platform whose older
@@ -284,8 +318,25 @@ def _switch(*keys: str, inverted: bool = False) -> StartStop:
     return StartStop(PATH_SWITCH, keys=keys, inverted=inverted)
 
 
-def _select(keys: tuple[str, ...], start: tuple[str, ...], stop: tuple[str, ...]) -> StartStop:
-    return StartStop(PATH_SELECT, keys=keys, start_options=start, stop_options=stop)
+def _select(
+    keys: tuple[str, ...],
+    start: tuple[str, ...],
+    stop: tuple[str, ...],
+    own_solar: tuple[str, ...] = (),
+    own_solar_phase_keys: tuple[str, ...] = (),
+    own_solar_one_phase_values: tuple[str, ...] = (),
+    boost_stop_service: str = "",
+) -> StartStop:
+    return StartStop(
+        PATH_SELECT,
+        keys=keys,
+        start_options=start,
+        stop_options=stop,
+        own_solar_options=own_solar,
+        own_solar_phase_keys=own_solar_phase_keys,
+        own_solar_one_phase_values=own_solar_one_phase_values,
+        boost_stop_service=boost_stop_service,
+    )
 
 
 def _buttons(start: tuple[str, ...], stop: tuple[str, ...]) -> StartStop:
@@ -298,8 +349,11 @@ def _rule(
     inactive: tuple[str, ...],
     label: str,
     exclude: tuple[str, ...] = (),
+    *,
+    active: tuple[str, ...] = (),
+    only_on_own_solar: bool = False,
 ) -> OwnModeRule:
-    return OwnModeRule(domain, keys, inactive, label, exclude)
+    return OwnModeRule(domain, keys, inactive, label, exclude, active, only_on_own_solar)
 
 
 _PROFILES: Final[tuple[PlatformProfile, ...]] = (
@@ -724,7 +778,20 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
     PlatformProfile(
         platform="myenergi",
         name="myenergi zappi",
-        start_stop=_select(("charge_mode",), ("fast",), ("stopped",)),
+        # Eco+ is the zappi's own regulation on the surplus alone; Eco also takes from the grid to hold its minimum.
+        # Its phase setting is matched by the unique id's tail: ha-myenergi gives the charge mode select the
+        # translation key `phase_setting` too. On `auto` the zappi starts on one phase and goes to three by itself.
+        # ha-myenergi's stop-boost service is an entity service of that select: it ends a manual and a smart boost
+        # and leaves the mode in Eco+ (seen on a zappi v2.1; a timer boost was not tried).
+        start_stop=_select(
+            ("charge_mode",),
+            ("fast",),
+            ("stopped",),
+            own_solar=("eco+",),
+            own_solar_phase_keys=("phase_setting_select",),
+            own_solar_one_phase_values=("1", "auto"),
+            boost_stop_service="myenergi.myenergi_stop_boost",
+        ),
         # No lifetime register: `charge_added` counts the session, the others (and every CT's energy) the day.
         session_energy_keys=("charge_added",),
         excluded_energy_keys=("energy_total", "energy_green"),
@@ -738,9 +805,30 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         charging_values=("charging",),
         vehicle_idle_values=("ev connected", "waiting for ev"),
         disconnected_values=("ev disconnected",),
+        # In Eco+ without surplus the zappi does not offer a charge: the pilot stays at B1.
+        own_solar_waiting_values=("ev connected",),
+        # Below 100 % the zappi starts in Eco+ on less surplus than its minimum power and takes the rest from the grid.
+        own_solar_share_keys=("minimum_green_level",),
+        own_solar_share_label="Minimum Green Level",
+        # A full car reads EV Connected on the plug status, as a car waiting for surplus does: the status says it.
+        own_solar_full=_rule("sensor", ("status",), (), "full", ("plug_status",), active=("completed",)),
+        # The zappi's boost timers and its manual boost run in Eco+ too, at full power from the grid. The integration
+        # has no entity for them; its status reads Boosting then, and Charging on the surplus.
+        # The plug status ends in the same key as the status.
+        own_modes=(
+            _rule("sensor", ("status",), (), "boost", ("plug_status",), active=("boosting",), only_on_own_solar=True),
+        ),
         # Stop selects the zappi's Stopped charge mode, which it keeps until another mode is chosen.
         stop_kept_without_ha=True,
-        note="No current control: switched on and off whole, at the current SpotNav learns it draws.",
+        note="No current control: a planned period switches it on and off whole (Fast and Stopped), at the current "
+        "SpotNav learns it draws. Under Solar and Hybrid the sun's charge runs on the zappi's own Eco+, from its "
+        "lowest power up, on a site without a home battery. A zappi that needs a PIN or a charge card for each "
+        "session (on OCPP, say) leaves Stopped for no command: SpotNav learns that from two refused starts and then "
+        "rests it in Eco+ in place of Stopped. Beside a home battery such a zappi needs its storage CT fitted, or "
+        "Eco+ may drain the house battery into the car. "
+        "Turn off the zappi's boost timers: in Eco+ they charge from the grid. A zappi already added gets this "
+        "when it is added again. What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
+        "PIN); charging on the surplus in Eco+ is untested on real hardware.",
     ),
     PlatformProfile(
         platform="ohme",

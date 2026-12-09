@@ -24,6 +24,7 @@ from custom_components.spotnav.sessions.model import (
 )
 from custom_components.spotnav.sessions.recorder import (
     END_DEBOUNCE_S,
+    HINT_CHARGER_OWN,
     PriceBook,
     SessionFacts,
     SessionRecorder,
@@ -665,6 +666,42 @@ async def test_a_persons_stop_then_start_are_two_entries(hass: HomeAssistant, st
     assert (first.start, first.end, first.energy_kwh) == (at(8), at(9), pytest.approx(4.0))
     assert (second.start, second.end, second.energy_kwh) == (at(9, 1), at(10), pytest.approx(3.0))
     assert first.started_by == second.started_by == STARTED_MANUAL
+
+
+async def test_a_boost_of_the_chargers_own_while_the_sun_waits_is_an_entry_of_its_own_and_so_is_the_suns_next(
+    hass: HomeAssistant, store: SessionStore
+) -> None:
+    """The sun holds its entry open while it waits for surplus (one entry for a day on the sun). A zappi's boost
+    timer charging from the grid at night is not that charge, and the sun's charge the next day is not the boost's."""
+    world = World(hass, store)
+    world.set(strategy="solar")
+    world.cause = "solar"
+    world.at(at(11), charging=True)
+    world.at(at(12), register_kwh=104.0)
+    held(world, solar_waiting=True)
+    world.at(at(12), charging=False)
+    world.at(at(13))
+    world.cause = "solar"
+    world.at(at(14), charging=True)  # the surplus is back: the same entry
+    world.at(at(15), charging=False, register_kwh=106.0)
+    world.at(at(20))
+
+    world.cause = HINT_CHARGER_OWN
+    world.at(at(23), charging=True)
+    world.cause = HINT_CHARGER_OWN  # told on every look while the boost runs: nothing more is split
+    world.at(at(23, 30), register_kwh=111.0)
+    world.at(at(23, 30), charging=False)
+    world.at(at(23, 45))
+
+    world.cause = "solar"
+    world.at(at(23, 50), charging=True)
+    world.at(at(23, 55), charging=False, connected=False, register_kwh=112.0)
+
+    sun, boost, sun_again = store.closed(CHARGER)
+    assert (sun.started_by, sun.start, sun.end, sun.energy_kwh) == (STARTED_SOLAR, at(11), at(15), pytest.approx(6.0))
+    assert (boost.started_by, boost.start, boost.end) == (STARTED_OTHER, at(23), at(23, 30))
+    assert boost.energy_kwh == pytest.approx(5.0)
+    assert (sun_again.started_by, sun_again.start, sun_again.energy_kwh) == (STARTED_SOLAR, at(23, 50), pytest.approx(1.0))
 
 
 async def test_a_start_that_changed_nothing_is_not_taken_for_a_later_one(

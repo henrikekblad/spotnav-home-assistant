@@ -434,9 +434,10 @@ def policy_sentences(policy: cp.WritePolicy) -> list[str]:
 
 def charger_notes(profile: cp.PlatformProfile) -> str:
     lines = [profile.note] if profile.note else policy_sentences(profile.policy)
-    if profile.own_modes:
-        labels = join_words(sorted({rule.label for rule in profile.own_modes}))
-        lines.append(f"Turn off its own {labels}: two controllers on one charger fight each other.")
+    # A rule that counts only on the charger's own solar regulation is in the profile's note, with its condition.
+    own_modes = sorted({rule.label for rule in profile.own_modes if not rule.only_on_own_solar})
+    if own_modes:
+        lines.append(f"Turn off its own {join_words(own_modes)}: two controllers on one charger fight each other.")
     if profile.phase_switching:
         lines.append(f"Phase switching for solar through {profile.phase_switching}.")
         tested = PHASE_SWITCHING_TESTED_ON.get(profile.platform)

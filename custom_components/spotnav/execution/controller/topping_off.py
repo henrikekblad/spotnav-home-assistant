@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .. import left_on, top_off
 from ...core import events as core_events
 from ...core.ownership import window_end_spared
-from ...core.session import OWNER_LEFT_ON
+from ...core.session import OWNER_LEFT_ON, OWNER_RESTING
 from ..session_runner import CommandOutcome
 from .const import AUTOMATIC_STOP, TOP_OFF_DEADLINE, TOP_OFF_FULL
 from .decide import topping_off as decide
@@ -314,6 +314,14 @@ class TopOff(ChargerHost):
         (`left_on.py`): the core's owner is `left_on`, until the unplug, a person's Stop, the charger seen off or the
         next plan's window."""
         return self._runner.session.owner == OWNER_LEFT_ON
+
+    @property
+    def resting(self) -> bool:
+        """Whether the charger is at rest in its own solar mode in place of a stop (a zappi that has learnt to rest,
+        `StartStopPath.rests`): the core's owner is `resting`. Its control reads on, and what it charges there is the
+        surplus, nobody's charge. One that has unlearnt it since (`forget_rest`) rests no more, whatever the core
+        still holds until the charger's next readable report."""
+        return self._runner.session.owner == OWNER_RESTING and self.adapter.rests
 
     def _observe_car_idle(self) -> bool:
         """One look at whether the car draws nothing with the charge on (`_car_idle_since`, kept at every report and

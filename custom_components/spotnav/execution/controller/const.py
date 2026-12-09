@@ -88,6 +88,9 @@ AUTOMATIC_PERSON_RESUME: Final = "person_resume"
 #: How long (seconds) after an automatic stop the charger's control did not execute, while the charger is
 #: seen charging, the decision is taken again (besides the next report of the charger's state).
 STOP_RETRY_S: Final = 30.0
+#: How long (seconds) after a stop ended a boost of the charger's own (`_stop_locked`) the charger's status may still
+#: read the boost: it reports about once a minute. A stop decided again meanwhile does not end the boost again.
+BOOST_STOP_SETTLE_S: Final = 120.0
 #: A command an automatic decision made while the charger's integration had not loaded its entities or services
 #: (right after a restart, before an OCPP charge point is there) is neither sent nor done: it is owed, the charger
 #: is looked at every `OWED_CHECK_S`, and once it is ready the decision is taken again on what holds then (never

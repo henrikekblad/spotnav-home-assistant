@@ -20,6 +20,10 @@ from custom_components.spotnav.execution.chargers.base import (
     ASSIGN_UNCHANGED,
     ASSIGN_UNIT_UNKNOWN,
     ASSIGN_UNSUPPORTED,
+    MODE_OTHER,
+    MODE_OWN_SOLAR,
+    MODE_START,
+    MODE_STOP,
     WRITE_REGULATOR,
     WRITE_SESSION_START,
     WRITE_SOLAR,
@@ -123,6 +127,38 @@ async def test_a_select_reports_enabled_only_for_its_start_option(hass: HomeAssi
     assert adapter.enabled_state() is True
     hass.states.async_set("select.myenergi_charge_mode", "Eco", {"options": ["Fast", "Eco", "Eco+", "Stopped"]})
     assert adapter.enabled_state() is None  # the zappi's own mode: not ours to call on or off
+
+
+async def test_a_zappi_selects_its_own_solar_regulation_and_reads_it_as_a_third_mode(hass: HomeAssistant) -> None:
+    """Eco+ is the zappi's own regulation on the surplus: selected as such, read as neither started nor stopped."""
+    options = {"options": ["Fast", "Eco", "Eco+", "Stopped"]}
+    ids = register_shape(hass, SHAPES["myenergi"])
+    adapter = adapter_for(hass, detect_charger(hass, ids["device_id"]))
+    path = adapter.path
+    assert isinstance(path, SelectPath) and path.own_solar_option == "Eco+"
+    calls = async_mock_service(hass, "select", "select_option")
+
+    assert path.mode() == MODE_STOP
+    assert await path.async_own_solar() is True
+    assert [call.data for call in calls] == [{"entity_id": "select.myenergi_charge_mode", "option": "Eco+"}]
+
+    hass.states.async_set("select.myenergi_charge_mode", "Eco+", options)
+    assert path.mode() == MODE_OWN_SOLAR
+    assert adapter.enabled_state() is None
+    hass.states.async_set("select.myenergi_charge_mode", "Fast", options)
+    assert path.mode() == MODE_START
+    hass.states.async_set("select.myenergi_charge_mode", "Eco", options)
+    assert path.mode() == MODE_OTHER  # Eco also takes from the grid: not the mode the sun is handed to
+
+
+async def test_a_select_without_the_chargers_own_solar_regulation_selects_nothing_for_it(hass: HomeAssistant) -> None:
+    ids = register_shape(hass, SHAPES["goecharger_api2"])
+    path = adapter_for(hass, detect_charger(hass, ids["device_id"])).path
+    assert isinstance(path, SelectPath) and path.own_solar_option is None
+    calls = async_mock_service(hass, "select", "select_option")
+
+    assert await path.async_own_solar() is False
+    assert calls == []
 
 
 @pytest.mark.parametrize(

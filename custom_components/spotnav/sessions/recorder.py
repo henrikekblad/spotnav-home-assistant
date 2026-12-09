@@ -138,6 +138,12 @@ def window_gap(windows: tuple[tuple[datetime, datetime], ...], stopped: datetime
     return ended, ahead
 
 
+#: The start hint of a charge the charger began by a mode of its own that takes the grid, while the sun is handed to
+#: it (a zappi's boost timer in Eco+, `ChargingController.consume_start_cause`): an entry of its own, started by
+#: nothing of SpotNav's (`STARTED_OTHER`).
+HINT_CHARGER_OWN: Final = "charger_own"
+
+
 def started_by(hint: str | None, strategy: str | None) -> str:
     """How a session started, from who asked and the strategy then in force."""
     if hint == STARTED_MANUAL:
@@ -171,6 +177,9 @@ class SessionRecorder:
         self._facts = facts
         self._prices = prices
         self._consume_cause = consume_cause
+        # The open entry is of a charge the charger began by a mode of its own (`HINT_CHARGER_OWN`). Not kept over a
+        # restart: an entry found open then is taken for an ordinary one.
+        self._charger_own = False
         self._subscribe = subscribe
         self._now = now
         self._start_soc = start_soc
@@ -266,6 +275,17 @@ class SessionRecorder:
                 self._close(session, self._idle_since, now)
                 self._open(facts, now, cause)
                 return
+            if self._idle_since is not None and (
+                (cause == HINT_CHARGER_OWN and not self._charger_own)
+                or (cause == STARTED_SOLAR and self._charger_own)
+            ):
+                # The sun waits for surplus and holds the entry open meanwhile. A charge the charger then begins by
+                # a mode of its own that takes the grid is not the sun's, and the sun's next charge is not that
+                # one's: each is an entry of its own, so what was bought by the charger's own timer is never told
+                # as a charge SpotNav started.
+                self._close(session, self._idle_since, now)
+                self._open(facts, now, cause)
+                return
             self._reset_idle()
             self._store.set_open(session, charger_id=self._charger_id)
             return
@@ -347,6 +367,7 @@ class SessionRecorder:
             plugged_in_at=facts.plugged_in_at if facts.plugged_in_at is not None and facts.plugged_in_at <= now else None,
         )
         self._session = session
+        self._charger_own = cause == HINT_CHARGER_OWN
         self._reset_idle()
         self._store.set_open(session, charger_id=self._charger_id)
 

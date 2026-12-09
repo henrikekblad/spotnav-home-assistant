@@ -75,6 +75,10 @@ SOLAR_WAITING_REASONS: Final = frozenset(
         "arming_dip",
         "battery_credit_false",
         "stop_after_delay",
+        # The sun handed to the charger's own solar regulation: the charger pauses and resumes by itself.
+        "own_regulation",
+        "own_regulation_start",
+        "own_regulation_refused",
     }
 )
 

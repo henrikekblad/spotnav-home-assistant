@@ -288,7 +288,9 @@ class ChargerReportedOn(Event):
     `was_on` is the control the hold last saw (`None`: nothing yet), `owned` whether SpotNav started the charge
     as the hold remembers it (`None`: read it from the owner). `hold_stop_overdue`: the task of the stop under a
     person's Stop ended at least `PERSON_HOLD_STOP_GAP_S` ago and none is running, so a stop still awaited is one
-    whose decision never came back (its re-check could not be fed)."""
+    whose decision never came back (its re-check could not be fed). `rest_mode`: the control reads the charger's
+    own solar mode and the charger has learnt to rest there (`OWNER_RESTING`): on, with nothing running that anybody
+    asked for."""
 
     kind: ClassVar[str] = "charger_reported_on"
     charging: bool = True
@@ -312,6 +314,7 @@ class ChargerReportedOn(Event):
     stop_recent: bool = False
     owned: bool | None = None
     hold_stop_overdue: bool = False
+    rest_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -577,7 +580,10 @@ class CommandResult(Event):
     stop that sent nothing because one of ours was still on its way (it answers for it) is `settled`. A command today's
     code decided in a plug-in that ended before its result (an unplug, also one followed by a new plug-in) is
     `earlier_plug_in`: load balancing holds nothing back on it, and a person's Start whose car is unplugged by then
-    ends with that plug-in (no pause of theirs, nobody's charge)."""
+    ends with that plug-in (no pause of theirs, nobody's charge). A stop the shell carried out as a rest, on a charger
+    that has learnt to rest in its own solar mode, is `rested`: the charge control stays on, and the charger rests
+    (`OWNER_RESTING`). So is load balancing's resume of such a charger it had stopped at rest: it selected that mode
+    again, and started no charge."""
 
     kind: ClassVar[str] = "command_result"
     command: str = "start"
@@ -587,6 +593,7 @@ class CommandResult(Event):
     unobserved: bool = False
     settled: bool = False
     earlier_plug_in: bool = False
+    rested: bool = False
 
 
 EVENT_TYPES: Final[dict[str, type[Event]]] = {

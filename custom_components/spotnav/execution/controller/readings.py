@@ -12,7 +12,13 @@ from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_CHANGE_CONFIGURATION, DEFAULT_MIN_CURRENT_A
 from ...vehicles.ocpp_identity import connector_sensor_entity_id, CURRENT_IMPORT_KEY, STATUS_CONNECTOR_KEY
-from ..charger_entities import charger_conflicts, charger_is_disabled, FixableConflict
+from ..charger_entities import (
+    boosts_on_own_solar,
+    charger_conflicts,
+    charger_is_disabled,
+    FixableConflict,
+    full_on_own_solar,
+)
 from ..power_energy import read_power_w
 from ..charge_progress import (
     ChargeProgress,
@@ -107,7 +113,8 @@ class Readings(ChargerHost):
         itself on (an accepted manual or scheduled Start), or the installed plan covers this
         instant. A plan whose stored instants cannot be read answers `False` rather than raising.
         """
-        if self._control_on or self.top_off_until is not None:
+        if (self._control_on and not self.resting) or self.top_off_until is not None:
+            # A charger at rest in its own solar mode reads on, and nothing is expected of it.
             return True
         plan = self.plan
         if plan is None:
@@ -145,8 +152,10 @@ class Readings(ChargerHost):
         return (dt_util.utcnow() - sent_at).total_seconds() < START_ACK_TIMEOUT_S
 
     def _start_answered(self) -> bool:
-        """Whether the charger answers a start: it charges, or it says its own scheduler holds the charge."""
-        return self.charging or self.adapter.held_by_charger()
+        """Whether the charger answers a start: it charges, it says its own scheduler holds the charge, or, on its
+        own solar regulation, it holds the car back for want of surplus (the sun's start there is answered by the mode
+        it selected, long before a charge)."""
+        return self.charging or self.adapter.held_by_charger() or self.adapter.waits_in_own_solar()
 
     def _observe_start_answered(self) -> None:
         """At an observation of the charger's state (`_async_progress_state_changed`, `_notify`): a start of ours the
@@ -192,7 +201,25 @@ class Readings(ChargerHost):
         """The charger's own modes that work against SpotNav now, and its own enable switch when it is off,
         each with the one write that would end it (`charger_entities.charger_conflicts`). Read, never written.
         """
-        return charger_conflicts(self.hass, self.charge_control, self.adapter.platform)
+        return charger_conflicts(
+            self.hass, self.charge_control, self.adapter.platform, own_solar=self.own_solar_in_effect
+        )
+
+    @property
+    def boosts_on_own_solar(self) -> bool:
+        """Whether the charger, in its own solar mode for SpotNav (`own_solar_in_effect`), runs a mode of its own
+        that takes the grid now (a zappi's boost timer in Eco+, `charger_entities.boosts_on_own_solar`): a charge
+        that begins then is not the sun's."""
+        return self.own_solar_in_effect and boosts_on_own_solar(
+            self.hass, self.charge_control, self.adapter.platform
+        )
+
+    @property
+    def car_full_on_own_solar(self) -> bool:
+        """Whether the charger, on its own solar regulation, says the car is full (a zappi's status Completed,
+        `charger_entities.full_on_own_solar`): it holds the car back for no want of surplus then, and the charge has
+        ended as a full car ends any."""
+        return self.on_own_solar and full_on_own_solar(self.hass, self.charge_control, self.adapter.platform)
 
     @property
     def charge_progress_subject(self) -> str:
@@ -304,6 +331,13 @@ class Readings(ChargerHost):
         if self.charging or self.adapter.enabled_state() is True:
             return True
         return self._finished_with_control_on()
+
+    @property
+    def _plan_start_in_effect(self) -> bool:
+        """`_control_on` as a plan window's start reads it: a charger on its own solar regulation, which the sun is
+        handed, has a start in effect that is not the window's (`ChargerAdapter.in_other_start_mode`), so the
+        window's start, at a plug-in or as a retry, is still to be sent."""
+        return self._control_on and not self.adapter.in_other_start_mode(own_solar=False)
 
     def _finished_with_control_on(self) -> bool:
         """`_control_on`'s case of a charger without an enabled state whose car has finished the charge itself: on

@@ -126,8 +126,10 @@ class Balancing(ChargerHost):
     @property
     def paused_by_balancing(self) -> bool:
         """Whether the charger is stopped because load balancing paused it, and nothing has stopped
-        or started it since (a person's Stop, a window's end, a target stop all clear it)."""
-        return self._balancing.paused and not self.charging
+        or started it since (a person's Stop, a window's end, a target stop all clear it). A charger that pause put
+        at rest in its own solar mode may charge on the surplus there: the charge held back still waits, and the
+        regulator gives it back when there is room."""
+        return self._balancing.paused and (not self.charging or self.resting)
 
     @property
     def safety_gap_running(self) -> bool:
@@ -202,7 +204,9 @@ class Balancing(ChargerHost):
             # Below the floor no valid pilot current exists, for OCPP as for any charger: the only
             # way to give the car less is to stop it (OCPP sends nothing for such a value). A DC charger's floor
             # while it charges may be its running minimum (`running_min_current_a`).
-            return await self._regulated_stop("pause")
+            # Only a pause the fuse asks for (`must_lower`, an overload) must end the draw whatever it costs: on a
+            # charger that has learnt to rest, any other pause (the import target's) rests it in its own solar mode.
+            return await self._regulated_stop("pause", overload=must_lower)
         # Never under the operation lock: a must-lower write waits for no Start or Stop on its way (a slow cloud
         # command). What it must not do is lift a pause, so the state is read again, with no wait in between,
         # right before the send (`_assign_current_locked`; Easee also between its two sends).
@@ -299,7 +303,12 @@ class Balancing(ChargerHost):
             "" if cause is None else f": {cause}",
         )
 
-    async def _regulated_stop(self, code: str, *, cause: str | None = None) -> RegulatedWrite:
+    async def _regulated_stop(
+        self, code: str, *, cause: str | None = None, overload: bool = True
+    ) -> RegulatedWrite:
+        """Load balancing's stop. `overload`: the fuse asks for it, as every safety stop does and a pause for an
+        overload: it selects the charger's stop also where the charger has learnt to rest in its own solar mode
+        (`_stop_locked`'s `hard`), since that mode may still import (a zappi's Minimum Green Level below 100 %)."""
         if self._shut_down:
             return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
         try:
@@ -326,7 +335,7 @@ class Balancing(ChargerHost):
                 try:
                     # A balancing stop: a top-off running past the last window goes on, paused like any charge.
                     # A safety stop is never taken for a pause on its way (`_stop_settling`): the fuse needs it now.
-                    await self._stop_request_locked(balancing=True, urgent=code != "pause")
+                    await self._stop_request_locked(balancing=True, urgent=code != "pause", hard=overload)
                     outcome = self._core_stop_outcome(True)
                 finally:
                     self._runner.end(token, pause, outcome=outcome)
@@ -342,6 +351,10 @@ class Balancing(ChargerHost):
                 else:
                     self._cancel_unheld_check()
                 stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
+                if overload and stop_sent:
+                    # What the charger drew was too much for the fuse: its own solar mode, where it draws what it
+                    # likes, comes back only with room for all of it (`_start_command_locked`).
+                    self._overload_stopped = True
         except ChargingExecutionError as err:
             if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
                 # Not paused: the charge runs on at the floor, which is what load balancing must count.

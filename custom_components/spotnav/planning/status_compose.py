@@ -222,6 +222,9 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "paused": (TONE_NORMAL, ("until", "choice", "action", "ends")),
     # Under a person's Stop nothing can see the unplug that would end it: only Start or Resume does.
     "stop_unplug_unseen": (TONE_NORMAL, ()),
+    # Under a person's Stop the charger rests in its own solar mode in place of a stop (a zappi that has learnt to
+    # rest, `ChargingController.resting`): its own charging session stays open, and it may still charge on surplus.
+    "stop_rests": (TONE_NORMAL, ()),
     # The car's known state of charge is below its minimum charge level (`percent`): SpotNav charges at once.
     "min_soc_charging": (TONE_NORMAL, ("percent",)),
     "charging_now": (TONE_NORMAL, ("until",)),
@@ -297,6 +300,12 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "solar_no_reading_stopped": (TONE_NORMAL, ()),
     "solar_no_reading_waiting": (TONE_NORMAL, ()),
     "solar_waiting_for_sun": (TONE_NORMAL, ()),
+    # The sun is handed to the charger's own solar regulation (`SolarConfig.own_regulation`), in place of
+    # solar_charging: the charger follows the surplus by itself, charging or waiting for it.
+    "solar_own_regulation": (TONE_NORMAL, ()),
+    # That mode was selected more than once and the charger still reads another: it does not take it, as a charger
+    # that wants a PIN or a charge card before each session of its own. SpotNav asks again, less and less often.
+    "solar_own_regulation_refused": (TONE_NOTICE, ()),
     # The charger says no car is plugged in (`SolarController.car_absent`), in place of solar_waiting_for_sun:
     # with the surplus this moment enough to start a charge (`start_a`), solar_no_car_surplus (worded with
     # the surplus in `surplus_kw`, null when not known), else solar_no_car.
@@ -720,6 +729,8 @@ class StatusFacts:
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
     stop_unplug_unseen: bool = False
+    #: The charger rests in its own solar mode in place of a stop (`ChargingController.resting`).
+    resting: bool = False
     #: A Start is in effect for a plan that charges to the car's own limit: that limit (100 when the car
     #: states none), else `None`.
     vehicle_limit_percent: float | None = None
@@ -1021,6 +1032,10 @@ def _solar_lines(solar: SolarFacts, *, charging: bool) -> list[dict[str, Any]]:
 
 
 def _solar_line(solar: SolarFacts) -> dict[str, Any]:
+    if solar.state == "on" and solar.reason == "own_regulation_refused":
+        return _line("solar_own_regulation_refused")
+    if solar.state == "on" and solar.reason in ("own_regulation", "own_regulation_start"):
+        return _line("solar_own_regulation")
     if solar.state == "on":
         return _line("solar_charging_one_phase" if solar.one_phase else "solar_charging", requested_a=solar.requested_a)
     if solar.state == "arming":
@@ -1601,6 +1616,9 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
             and facts.reports_plug_in
         ):
             lines.append(_line("stop_unplug_unseen"))
+        if facts.resting and facts.pause_choice == "manual" and facts.pause_action == "stop":
+            # The Stop did not end the charger's own session: said, since the charger may still take the sun.
+            lines.append(_line("stop_rests"))
         if facts.charging:
             lines.append(_line("charging_now", until=None))
         elif facts.pause_choice == "manual" and facts.pause_action == "start":

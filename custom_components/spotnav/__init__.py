@@ -107,6 +107,7 @@ from .execution.solar_execution import (
     async_setup_solar_execution,
     async_unbind_solar_execution,
     solar_execution_state,
+    sun_runs_charger,
 )
 from .execution.target_stop import (
     charger_soc_live,
@@ -561,10 +562,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         entry.async_on_unload(lambda: executor.set_sun_keeps_probe(None))
         # Hybrid window-end handoff: inert for a charger not on `solar`/`hybrid`
         # (the coordinator reports `state=None`).
-        controller.set_end_window_guard(
-            lambda: (state := solar_execution_state(hass, entry.entry_id)) is not None
-            and state.state in ("on", "disarming")
-        )
+        controller.set_end_window_guard(solar.carries_past_window)
         # A charge that starts by itself outside a window is held back, except while Auto is paused
         # by the person (an Auto plan only) or solar execution is running the charger.
         controller.set_hold_guard(
@@ -573,16 +571,10 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
                 and plan.auto_owned
                 and pause_blocks_execution(settings_store.settings(entry.entry_id))
             )
-            or (
-                (state := solar_execution_state(hass, entry.entry_id)) is not None
-                and state.state in ("on", "arming", "disarming")
-            )
+            or sun_runs_charger(solar_execution_state(hass, entry.entry_id))
         )
         # The same guard's sun's part on its own, for the charge-ownership core (which decides the pause's part).
-        controller.set_solar_hold_probe(
-            lambda: (state := solar_execution_state(hass, entry.entry_id)) is not None
-            and state.state in ("on", "arming", "disarming")
-        )
+        controller.set_solar_hold_probe(lambda: sun_runs_charger(solar_execution_state(hass, entry.entry_id)))
         if price_manager is not None:
             # The charger's record is read back before the first calculation, its plan not armed yet: the calculation
             # then reconciles with the plan and the charge as they were before the restart (the same plan is kept, a

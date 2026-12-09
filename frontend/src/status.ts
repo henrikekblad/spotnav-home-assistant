@@ -193,6 +193,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   planning_error: "issue.error",
   paused: "control.pausedUntil",
   stop_unplug_unseen: "status.stopUnplugUnseen",
+  stop_rests: "status.stopRests",
   charging_now: "status.chargingNow",
   topping_off: "status.toppingOff",
   left_on_full: "status.leftOnFull",
@@ -222,6 +223,8 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   solar_no_reading_stopped: "strategy.status.solar.noReadingStopped",
   solar_no_reading_waiting: "strategy.status.solar.noReadingWaiting",
   solar_waiting_for_sun: "strategy.status.solar.waitingForSun",
+  solar_own_regulation: "strategy.status.solar.ownRegulation",
+  solar_own_regulation_refused: "strategy.status.solar.ownRegulationRefused",
   solar_vehicle_full: "strategy.status.solar.vehicleFull",
   solar_no_car: "strategy.status.solar.noCar",
   solar_no_car_surplus: "strategy.status.solar.noCarSurplus",
@@ -493,7 +496,9 @@ function ownModeFix(entity: string, value: string, words?: EntityWords): IssueFi
  */
 function ownModeParams(language: Language, p: StatusLine["params"], words?: EntityWords): Record<string, string> {
   const entity = typeof p["entity"] === "string" ? p["entity"] : "";
-  const name = entity === "" ? null : (words?.name(entity) ?? null);
+  // A mode read from a sensor (a zappi's boost, from its status) is not the entity: its label names it.
+  const named = entity !== "" && !entity.startsWith("sensor.");
+  const name = named ? (words?.name(entity) ?? null) : null;
   const state = entity === "" ? null : (words?.state(entity) ?? null);
   return {
     label: name === null ? (typeof p["label"] === "string" ? p["label"] : "") : inSentence(language, name),
@@ -1325,7 +1330,8 @@ export function issuesOf(
         textKey: "issue.ownMode",
         params: ownModeParams(language, line.params, words),
         technical: null,
-        hintKey: "issue.ownMode.where",
+        // A mode read from a sensor has no setting on the device page to change.
+        ...(entity.startsWith("sensor.") ? {} : { hintKey: "issue.ownMode.where" }),
         ...(value === null || entity === ""
           ? {}
           : { fix: ownModeFix(entity, value, words) }),

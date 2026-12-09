@@ -37,8 +37,9 @@ class E:
     key: str
     state: str = "unknown"
     attrs: dict[str, Any] = field(default_factory=dict)
-    #: The integration sets a translation key (core integrations); custom ones rely on the unique id.
-    translation_key: bool = False
+    #: The integration sets a translation key (core integrations); custom ones rely on the unique id. A text is a
+    #: translation key other than the entity's own key (ha-myenergi's charge mode select carries `phase_setting`).
+    translation_key: bool | str = False
     disabled: bool = False
 
 
@@ -50,6 +51,12 @@ class Shape:
     expect: dict[str, Any]
     #: A parent device (Zaptec's installation) and what to register on it.
     installation: tuple[E, ...] = ()
+
+
+def _translation_key(entity: E) -> str | None:
+    if isinstance(entity.translation_key, str):
+        return entity.translation_key
+    return entity.key if entity.translation_key else None
 
 
 def _e(domain: str, unique_id: str, key: str, state: str = "unknown", attrs: dict | None = None, **kw: Any) -> E:
@@ -339,7 +346,23 @@ SHAPES: dict[str, Shape] = {
         "myenergi",
         "ZAPPI1",
         (
-            _e("select", "ENTRY-ZAPPI1-charge_mode", "charge_mode", "Stopped", {"options": ["Fast", "Eco", "Eco+", "Stopped"]}),
+            # ha-myenergi gives both selects the translation key `phase_setting`: each is found by its unique id.
+            _e(
+                "select",
+                "ENTRY-ZAPPI1-charge_mode",
+                "charge_mode",
+                "Stopped",
+                {"options": ["Fast", "Eco", "Eco+", "Stopped"]},
+                translation_key="phase_setting",
+            ),
+            _e(
+                "select",
+                "ENTRY-ZAPPI1-phase_setting_select",
+                "phase_setting",
+                "auto",
+                {"options": ["1", "3", "auto"]},
+                translation_key=True,
+            ),
             _e("sensor", "ENTRY-ZAPPI1-ct1.power", "ct1_power", "7300", POWER_W),
             _e("sensor", "ENTRY-ZAPPI1-power-ct_internal_load", "power_ct_internal_load", "7300", POWER_W),
             _e("sensor", "ENTRY-ZAPPI1-ct2.power", "ct2_power", "-1200", POWER_W),
@@ -350,10 +373,17 @@ SHAPES: dict[str, Shape] = {
             _e("sensor", "ENTRY-ZAPPI1-charge_added", "charge_added", "6.3", ENERGY_KWH),
             _e("sensor", "ENTRY-ZAPPI1-status", "status", "Paused"),
             _e("sensor", "ENTRY-ZAPPI1-plug_status", "plug_status", "EV Connected"),
+            _e("number", "ENTRY-ZAPPI1-minimum_green_level", "minimum_green_level", "100", {"min": 1, "max": 100, "step": 1}),
         ),
         {
             "charge_control": "select.myenergi_charge_mode",
-            "path": {"kind": "select", "start_option": "Fast", "stop_option": "Stopped"},
+            "path": {
+                "kind": "select",
+                "start_option": "Fast",
+                "stop_option": "Stopped",
+                "own_solar_option": "Eco+",
+                "own_solar_phase_entity": "select.myenergi_phase_setting",
+            },
             "current_limit": None,
             "current_control": "",
             "energy_register": None,
@@ -603,7 +633,11 @@ SHAPES: dict[str, Shape] = {
         ),
         {
             "charge_control": "select.smaev_operating_mode_of_charge_session",
-            "path": {"kind": "select", "start_option": "boost_charging", "stop_option": "charge_stop"},
+            "path": {
+                "kind": "select",
+                "start_option": "boost_charging",
+                "stop_option": "charge_stop",
+            },
             "current_limit": "number.smaev_charge_current_limit",
             "current_control": "number",
             "energy_register": "sensor.smaev_charging_station_meter_reading",
@@ -951,7 +985,7 @@ def _register(
             suggested_object_id=f"{shape.platform}_{entity.key}{suffix}",
             config_entry=config_entry,
             device_id=device_id,
-            translation_key=entity.key if entity.translation_key else None,
+            translation_key=_translation_key(entity),
             original_device_class=entity.attrs.get("device_class"),
             capabilities=(
                 {"state_class": entity.attrs["state_class"]} if "state_class" in entity.attrs else None

@@ -752,6 +752,10 @@ class SiteHost(Protocol):
     def _on_charger_op_done(self, charger_entry_id: str, task: asyncio.Task[None]) -> None:
         ...
 
+    @staticmethod
+    def _on_own_solar(charger_controller: Any, *, edge: bool=...) -> bool:
+        ...
+
     def _other_phases_now(self) -> Literal['dead', 'live'] | None:
         ...
 

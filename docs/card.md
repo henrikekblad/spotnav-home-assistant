@@ -226,6 +226,9 @@ serious each is. Examples:
 | Charging to the minimum level (30 %) | The car is below its [minimum charge level](target-soc.md#minimum-charge-level), so SpotNav charges at once at the set current; the strategy takes over at the floor. |
 | Solar · charging 9 A from surplus | The solar strategy's state: waiting for sun, surplus found and starting soon, surplus fading, charging, or no usable reading. |
 | Solar · 1 phase · 2.9 kW | A solar charge the sun has switched to one phase (see *Phase switching for solar* below), with the power it charges at on that phase. |
+| Solar · the charger follows the surplus itself | The sun is handed to the charger's own solar regulation (a myenergi zappi's Eco+, see *Solar charging by the charger itself* below): the charger charges or waits by itself, so no current is shown. |
+| Solar · the charger does not take its solar mode. It may first need a PIN or a charge card at the charger. | The charger was put on its own solar mode more than once and still reads another (a zappi that wants a PIN or a charge card before each session stays on Stopped). SpotNav asks again, less and less often; entering the PIN or holding the card at the charger ends it. |
+| The charger stays in its solar mode, so its own charging session stays open. It may still charge on surplus sun. | Under your Stop, on a charger that has learnt to rest in its own solar mode in place of a stop (a zappi that needs a PIN or a charge card for each session). A boost of the charger's own that ran at your Stop was ended. Choose Stopped at the charger to end a charge on the sun too. |
 | Solar · surplus available (4.2 kW) / Solar · no car plugged in | Solar with no car plugged in: the surplus is enough to start a charge (plug the car in now), or it is not. |
 | Hybrid · 12 kWh from grid, 8 kWh expected from sun 10:00–15:00 | The hybrid plan's split, and the hours the sun it counts on is expected; with no forecast source it says it plans like Cheapest. |
 | Solar · waiting for sun · 6.3 kWh expected from the sun 11:00–16:00 | With a forecast source on the site, the solar strategy says how much sun the car can expect for the rest of today (else *tomorrow*), and when, reckoned as hybrid reckons it. |
@@ -478,6 +481,14 @@ little sun for three phases charges on one phase instead of drawing from the gri
 so with its power (*Solar · 1 phase · 2.9 kW*). SpotNav then sets the charger's phases itself, so the charger's
 own automatic phase mode is not used (an NRGkick needs phase switching allowed in its app). Some cars charge badly
 after a phase change: turn it off if your car stops charging. The rules are under [Solar](strategies.md#solar).
+
+**Solar charging by the charger itself** has no row: a myenergi zappi on a site with a solar source and no home
+battery is handed the sun, since switched whole it starts on the sun only at a surplus a house seldom has. SpotNav
+then selects the zappi's Eco+ for the sun and leaves the regulating to the charger, and the status says *Solar ·
+the charger follows the surplus itself*. Turn off the zappi's own boost timers: in Eco+ they charge from the grid,
+and the card then warns that the charger's own boost is on. On a site with an import target the zappi's settings
+also say when its Minimum Green Level is below 100 %, where a charge on the sun takes part of its power from the
+grid. The rules are under [Solar](strategies.md#solar).
 
 **Charge periods**, below the charger's setup rows for administrators, is **Automatic** (the default) or
 **1 period** to **8 periods**. Automatic splits the charge only where the saving is worth another start, and

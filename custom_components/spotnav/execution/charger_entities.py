@@ -8,6 +8,7 @@ write that would end a conflict, and `api/own_mode.py` makes it when a person as
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Final
@@ -31,6 +32,9 @@ from .charger_profiles import (
 DISABLED_LABEL: Final = "enabled"
 CONFLICT_OWN_MODE: Final = "own_mode"
 CONFLICT_DISABLED: Final = "disabled"
+#: The charger's own setting lets a charge on its own solar regulation take part of its power from the grid, on a
+#: site with an import target (`own_solar_grid_share`): a line in the charger's settings, never a status line.
+CONFLICT_GRID_SHARE: Final = "own_solar_grid_share"
 _AMPERE_UNITS: Final = ("a", "amp", "amps", "ampere", "amperes", "ma")
 
 
@@ -233,15 +237,18 @@ def option_for(options: list[str], wanted: tuple[str, ...]) -> str | None:
 
 
 def own_mode_conflicts(
-    hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile
+    hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile, *, own_solar: bool = False
 ) -> list[OwnModeConflict]:
     """The charger's own smart, solar and load-balancing modes that are on right now.
 
-    An entity is a conflict while it reads anything but one of the rule's inactive values; one that
-    cannot be read is not (nothing is claimed from silence).
+    An entity is a conflict while it reads anything but one of the rule's inactive values (or, for a rule with
+    active values, one of those); one that cannot be read is not (nothing is claimed from silence).
     """
     matcher = EntityMatcher(hass, entries, profile)
-    return [OwnModeConflict(found[0], rule.label, found[1]) for rule, found in _active_rules(hass, matcher, profile)]
+    return [
+        OwnModeConflict(found[0], rule.label, found[1])
+        for rule, found in _active_rules(hass, matcher, profile, own_solar=own_solar)
+    ]
 
 
 def fix_value(hass: HomeAssistant, entity_id: str, rule: OwnModeRule) -> str | None:
@@ -265,7 +272,9 @@ def fix_value(hass: HomeAssistant, entity_id: str, rule: OwnModeRule) -> str | N
     return offered[0] if len(offered) == 1 else None
 
 
-def charger_conflicts(hass: HomeAssistant, charge_control: str, platform: str | None) -> list[FixableConflict]:
+def charger_conflicts(
+    hass: HomeAssistant, charge_control: str, platform: str | None, *, own_solar: bool = False
+) -> list[FixableConflict]:
     """The charger's own modes that are on and its own enable switch when it is off, each with the value
     that ends it (`fix_value`; `on` for the enable switch). Only entities of the charger's own device
     and integration that a profile rule names are ever listed.
@@ -277,13 +286,34 @@ def charger_conflicts(hass: HomeAssistant, charge_control: str, platform: str | 
     matcher = EntityMatcher(hass, entries, profile)
     found = [
         FixableConflict(CONFLICT_OWN_MODE, entity_id, rule.label, text, fix_value(hass, entity_id, rule))
-        for rule, (entity_id, text) in _active_rules(hass, matcher, profile)
+        for rule, (entity_id, text) in _active_rules(hass, matcher, profile, own_solar=own_solar)
     ]
     found.extend(
         FixableConflict(CONFLICT_DISABLED, item.entity_id, item.label, item.state, "on")
         for item in disabled_switches(hass, entries, profile)
     )
     return found
+
+
+def boosts_on_own_solar(hass: HomeAssistant, charge_control: str, platform: str | None) -> bool:
+    """Whether the charger, on its own solar regulation, runs a mode of its own that takes the grid (a zappi's boost
+    timer in Eco+: a rule that is `only_on_own_solar` is on). A charge it begins then is its own, not the sun's."""
+    profile = profile_for(platform)
+    if profile is None:
+        return False
+    matcher = EntityMatcher(hass, charger_entries(hass, charge_control, profile), profile)
+    return any(rule.only_on_own_solar for rule, _found in _active_rules(hass, matcher, profile, own_solar=True))
+
+
+def full_on_own_solar(hass: HomeAssistant, charge_control: str, platform: str | None) -> bool:
+    """Whether the charger says the car is full, by what its profile names for it on its own solar regulation
+    (`PlatformProfile.own_solar_full`: a zappi's status Completed). Nothing is claimed from a status that cannot be
+    read, nor for a charger whose profile names none."""
+    profile = profile_for(platform)
+    if profile is None or profile.own_solar_full is None:
+        return False
+    matcher = EntityMatcher(hass, charger_entries(hass, charge_control, profile), profile)
+    return _rule_match(hass, matcher, profile.own_solar_full) is not None
 
 
 def disabled_switches(
@@ -302,6 +332,28 @@ def disabled_switches(
     if text is None or text not in profile.enable_switch_off_values:
         return []
     return [OwnModeConflict(entry.entity_id, DISABLED_LABEL, text)]
+
+
+def own_solar_grid_share(
+    hass: HomeAssistant, entries: list[er.RegistryEntry], profile: PlatformProfile
+) -> OwnModeConflict | None:
+    """The charger's own setting that lets a charge on its own solar regulation take part of its power from the grid
+    (a zappi's Minimum Green Level below 100 %): its entity, the charger's word for it, and the share that is surplus,
+    in percent, as its state. `None` at 100 %, and where it is not there or cannot be read (nothing is claimed from
+    silence)."""
+    if not profile.own_solar_share_keys:
+        return None
+    entry = EntityMatcher(hass, entries, profile).first("number", profile.own_solar_share_keys)
+    if entry is None or entry.disabled_by is not None:
+        return None
+    text = state_text(hass, entry.entity_id)
+    try:
+        share = float(text) if text is not None else None
+    except ValueError:
+        return None
+    if share is None or not math.isfinite(share) or not 0 <= share < 100:
+        return None
+    return OwnModeConflict(entry.entity_id, profile.own_solar_share_label, f"{share:g}")
 
 
 def charger_entries(hass: HomeAssistant, charge_control: str, profile: PlatformProfile) -> list[er.RegistryEntry]:
@@ -328,14 +380,23 @@ def charger_is_disabled(hass: HomeAssistant, charge_control: str, platform: str 
 
 
 def _active_rules(
-    hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile
+    hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile, *, own_solar: bool = False
 ) -> list[tuple[OwnModeRule, tuple[str, str]]]:
-    """Each of the profile's rules that is on now, with its entity and that entity's state."""
+    """Each of the profile's rules that is on now, with its entity and that entity's state. `own_solar`: the sun is
+    handed to the charger's own solar regulation, which a rule may be only for (`OwnModeRule.only_on_own_solar`)."""
     found: list[tuple[OwnModeRule, tuple[str, str]]] = []
     for rule in profile.own_modes:
+        if rule.only_on_own_solar and not (own_solar and _on_own_solar(hass, matcher, profile)):
+            continue
         match = _rule_match(hass, matcher, rule)
-        if match is not None:
-            found.append((rule, match))
+        if match is None:
+            continue
+        if rule.only_on_own_solar and not _read_since_own_solar(hass, matcher, profile, match[0]):
+            # What the entity says is from before the control went to the charger's own solar mode (a zappi left on
+            # Boosting by the Fast charge it was just taken out of, until its next report): it says nothing of that
+            # mode yet.
+            continue
+        found.append((rule, match))
     return found
 
 
@@ -351,9 +412,35 @@ def _rule_match(hass: HomeAssistant, matcher: EntityMatcher, rule: OwnModeRule) 
     if entry is None or entry.disabled_by is not None:
         return None
     text = state_text(hass, entry.entity_id)
-    if text is None or text in rule.inactive_values:
+    if text is None:
+        return None
+    if rule.active_values:
+        return (entry.entity_id, text) if text in rule.active_values else None
+    if text in rule.inactive_values:
         return None
     return entry.entity_id, text
+
+
+def _on_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile) -> bool:
+    """Whether the charger's control reads its own solar regulation now (a zappi's Eco+)."""
+    rule = profile.start_stop
+    if rule is None or not rule.own_solar_options:
+        return False
+    entry = matcher.first("select", rule.keys)
+    text = None if entry is None else state_text(hass, entry.entity_id)
+    return text is not None and text in rule.own_solar_options
+
+
+def _read_since_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile, entity_id: str) -> bool:
+    """Whether `entity_id` was reported since the charger's control last changed (to its own solar mode): a state
+    older than that was read under another mode. Where either cannot be read, nothing is held against it."""
+    rule = profile.start_stop
+    control = None if rule is None else matcher.first("select", rule.keys)
+    control_state = None if control is None else hass.states.get(control.entity_id)
+    state = hass.states.get(entity_id)
+    if control_state is None or state is None:
+        return True
+    return state.last_reported >= control_state.last_changed
 
 
 #: Option names that, on a select the platform is not known for, unambiguously start or stop a charge.

@@ -14,7 +14,7 @@ from ..phase_switching import PhaseSwitchState, STORE_KEY as PHASE_SWITCHING_STO
 from ..switched_current import SwitchedCurrent
 from ..ownership_state import own_stop_from_record
 from ...core import events as core_events
-from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE
+from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE, OWNER_RESTING
 from ...core.migration import legacy_intent, legacy_owner, migrate_from_keys
 from ...card_asset import async_manifest_version
 from .const import RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
@@ -154,6 +154,9 @@ class Lifecycle(ChargerHost):
                     stop_recent=self._core_stop_recent(),
                 )
             )
+            if self.in_rest_mode and not self.start_pending:
+                # The charger rests in its own solar mode: seen now, as the charge above, never stored.
+                session = session.with_changes(owner=OWNER_RESTING)
         self._runner.restart(
             core_events.Restart(legacy_person_stop=self._legacy_person_stopped and self._automatic_gate is not None),
             session,
