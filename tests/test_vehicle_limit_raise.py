@@ -685,6 +685,8 @@ async def test_a_car_not_confirmed_here_is_never_raised_and_its_limit_caps_the_t
     # No raise can come here: planned and ended as before, at the car's own limit.
     assert controller.limit_raise_max(car) is None
     assert controller.vehicle_limit_percent(car) == 80.0
+    assert not controller.limit_raise_owns_target(car, 90.0)
+    assert controller.charges_to_vehicle_limit()
 
 
 async def test_a_target_moved_up_after_the_raise_is_capped_at_the_raised_limit(
@@ -863,3 +865,77 @@ async def test_a_raise_the_limit_never_reads_back_hands_the_target_back_to_the_c
     assert controller.charges_to_vehicle_limit()
     record = lr.limit_raise_record(hass, car)
     assert record is not None and record["active"] and not record.get("let_go")
+
+
+async def test_the_cars_readings_dropping_out_at_the_plans_end_do_not_leave_a_raised_charge_on(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, limit = await _charging(hass, freezer, level=78.0)
+    await _later(hass, freezer, 60)
+    assert _limit_state(hass, limit) == "90.0"
+    # The car stops at the raised limit, and its location or plug reading drops out (asleep, its cloud out).
+    reading.percent = 90.0
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    car_here["here"] = False
+    # The raise is recorded for this plug-in: the record and the plug-in decide, not the car's readings now.
+    assert controller.limit_raise_max(car) == 90.0
+    assert controller.vehicle_limit_percent(car) == 90.0
+    assert controller.limit_raise_owns_target(car, 90.0)
+    assert not controller.charges_to_vehicle_limit()
+    assert not controller._leave_on_wanted()  # noqa: SLF001
+    await _later(hass, freezer, 3 * 3600)
+    assert halo.calls[-1] == "turn_off", "stopped as a reached target, not left on until the unplug"
+
+
+async def test_the_cars_readings_dropping_out_before_a_raise_is_recorded_change_nothing(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=70.0)
+    assert controller.limit_raise_owns_target(car, 90.0)  # confirmed here, a raise still to come
+    car_here["here"] = False
+    # As before: no raise comes for a car not confirmed here, its own limit caps the target, and the car ends it.
+    assert controller.limit_raise_max(car) is None
+    assert not controller.limit_raise_owns_target(car, 90.0)
+    assert controller.vehicle_limit_percent(car) == 80.0
+    assert controller.charges_to_vehicle_limit()
+    await _later(hass, freezer, 120)
+    assert _limit_state(hass, limit) == "80"
+    assert lr.limit_raise_record(hass, car) is None
+
+
+async def test_a_recorded_raise_is_this_chargers_only_and_only_until_the_charger_says_unplugged(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    await _later(hass, freezer, 60)
+    assert controller.limit_raise_max(car) == 90.0
+    car_here["here"] = False
+    # Another charger's record for the same car is not this charger's raise.
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None
+    store = domain_data(hass).decision_store
+    assert store is not None
+    await store.async_confirm(lr.DECISION_DOMAIN_VEHICLE_LIMIT_RAISE, car, {**record, "entry_id": "other charger"})
+    assert controller.limit_raise_max(car) is None
+    assert not controller.limit_raise_owns_target(car, 90.0)
+    await store.async_confirm(lr.DECISION_DOMAIN_VEHICLE_LIMIT_RAISE, car, record)
+    assert controller.limit_raise_owns_target(car, 90.0)
+    # The charger's own word that the car is unplugged ends it, before the put-back has answered.
+    halo.status("disconnected")
+    assert controller.limit_raise_max(car) is None
+    assert not controller.limit_raise_owns_target(car, 90.0)
+
+
+async def test_a_raise_that_lands_while_the_cars_readings_are_out_is_still_counted(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    _times_out(hass)
+    await _later(hass, freezer, 60)
+    assert controller.limit_raise_max(car) is None
+    car_here["here"] = False
+    _set_limit(hass, limit, "90")
+    await _later(hass, freezer, 30)
+    assert controller.limit_raise_max(car) == 90.0
+    assert not controller.charges_to_vehicle_limit()
