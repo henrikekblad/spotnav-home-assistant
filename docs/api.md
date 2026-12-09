@@ -421,9 +421,10 @@ every vehicle row (the dashboard's `vehicles` and `update_vehicle`'s `vehicle`) 
 setting only for a row that carries `min_percent`.
 
 **Waking a car for a reading.** A vehicle row carries the additive `wake_for_reading`: `true` or `false` for a car
-whose integration has a wake SpotNav knows, `null` when it has none (the setting is not offered). `update_vehicle`
+whose integration has a wake, or a fresh read at a plug-in, that SpotNav knows, `null` when it has neither (the
+setting is not offered). `update_vehicle`
 writes it (`changes: {"wake_for_reading": true}`; `false` or `null` turns it off; a value that is not a boolean is
-`invalid_wake_for_reading`, `true` for a car with no wake is `wake_unsupported`; `expected` may name it). See
+`invalid_wake_for_reading`, `true` for a car with neither is `wake_unsupported`; `expected` may name it). See
 [waking the car](target-soc.md#waking-the-car-for-a-reading). The webhook leaves `wake_for_reading` out of every
 vehicle row unless the request asks for it (`"reads": ["wake_for_reading"]`); an app offers the setting only for a
 row where it is `true` or `false`.

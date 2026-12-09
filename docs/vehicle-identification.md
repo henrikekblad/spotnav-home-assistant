@@ -92,6 +92,14 @@ connected never starts identification, so the choice stays yours.
    costs its 12 V battery and part of the account's daily limit. Kia Uvo (`kia_uvo`) answers even this
    re-read by asking the car itself when its last report is older than the integration's force-refresh
    interval, which can wake it.
+
+   An integration that polls seldom answers this re-read from what it has, so the plug sensor of the car that was
+   just plugged in can be minutes old. For the Tesla Custom Integration (`tesla_custom`, a poll every 11 minutes)
+   SpotNav also presses the car's own **Force data update** button, once per car per plug-in, in the **Automatic**
+   mode at a charger with two or more cars. That read wakes a sleeping car, so it is pressed only for a car with
+   **Wake the car for a reading** turned on, or for a car SpotNav has seen wake up since Home Assistant started
+   and that still reads awake. See
+   [a fresh read at a plug-in](target-soc.md#a-fresh-read-at-a-plug-in).
 2. It then weighs what each car says:
    - **A car's plug sensor turned on** from five minutes before the plug-in. That car was plugged in.
    - **A car whose plug sensor went to "not plugged in"** around or after the plug-in is not here. A sensor
