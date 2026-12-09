@@ -824,7 +824,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "SpotNav learns it draws. Under Solar and Hybrid the sun's charge runs on the zappi's own Eco+, from its "
         "lowest power up, on a site without a home battery. A zappi that needs a PIN or a charge card for each "
         "session (on OCPP, say) leaves Stopped for no command: SpotNav learns that from two refused starts and then "
-        "rests it in Eco+ in place of Stopped. "
+        "rests it in Eco+ in place of Stopped. Beside a home battery such a zappi needs its storage CT fitted, or "
+        "Eco+ may drain the house battery into the car. "
         "Turn off the zappi's boost timers: in Eco+ they charge from the grid. A zappi already added gets this "
         "when it is added again. What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
         "PIN); charging on the surplus in Eco+ is untested on real hardware.",
