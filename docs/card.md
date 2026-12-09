@@ -198,8 +198,8 @@ and plan (see [Charger entities](#charger-entities)). Start and Stop are disable
 is waiting for the charger to acknowledge it: the cell then says **Starting…** or **Stopping…**. A stop
 waits at most 30 seconds. A start waits at most 30 seconds, or as long as the charger's writes are kept apart
 when that is longer (90 seconds where the charger's profile states none, as for a zappi, whose cloud reports
-once a minute; 15 minutes for a Zaptec); meanwhile the card says the charger has not reported charging yet,
-and only after that says the charger did not acknowledge the start.
+once a minute), and never more than 3 minutes; meanwhile the card says the charger has not reported charging
+yet, and only after that says the charger did not acknowledge the start.
 
 ## Status lines
 

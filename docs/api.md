@@ -1459,7 +1459,8 @@ plugged in); both are null for every other pause. Every other pause record keeps
 **A Start or Stop on its way.** After a person's Start, until the charger reports charging, and after a
 person's Stop, until it reports it has stopped (a Stop at most 30 seconds; a Start at most 30 seconds or, when
 that is longer, the time the charger's profile keeps its writes apart, see [Supported chargers](supported.md):
-90 seconds where the profile states none, as for a zappi), `control` offers nothing on either axis:
+90 seconds where the profile states none, as for a zappi; never more than 180 seconds), `control` offers nothing
+on either axis:
 `immediate_action` and `automatic_action` are `none` with the reason `action_pending` (an automatic axis
 already showing a pause the person chose for a span keeps it). A client shows *Starting…* or *Stopping…*
 meanwhile. Only the offer waits: the command itself was sent at once, a
