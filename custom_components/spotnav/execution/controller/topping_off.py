@@ -319,8 +319,9 @@ class TopOff(ChargerHost):
     def resting(self) -> bool:
         """Whether the charger is at rest in its own solar mode in place of a stop (a zappi that has learnt to rest,
         `StartStopPath.rests`): the core's owner is `resting`. Its control reads on, and what it charges there is the
-        surplus, nobody's charge."""
-        return self._runner.session.owner == OWNER_RESTING
+        surplus, nobody's charge. One that has unlearnt it since (`forget_rest`) rests no more, whatever the core
+        still holds until the charger's next readable report."""
+        return self._runner.session.owner == OWNER_RESTING and self.adapter.rests
 
     def _observe_car_idle(self) -> bool:
         """One look at whether the car draws nothing with the charge on (`_car_idle_since`, kept at every report and

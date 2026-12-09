@@ -337,6 +337,11 @@ class StartStopPath(ABC):
         restart (`memory`), and forgotten with the charger's entry. Nothing for a path with no mode to rest in."""
         return None  # a path with no mode to rest in learns nothing
 
+    def forget_rest(self) -> None:
+        """Forget what `learn_rest` remembered: the charger took a later start out of its stop, so its stop ends no
+        session that only somebody at the charger can begin again. From now on it is stopped as any charger."""
+        return None  # a path with no mode to rest in learnt nothing
+
     async def async_rest(self) -> bool:
         """Put the charger at rest in its own solar mode, in place of a stop; `False` when it has none or the
         command was not executed."""

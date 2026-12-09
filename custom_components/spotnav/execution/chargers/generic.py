@@ -163,6 +163,9 @@ class SelectPath(StartStopPath):
         if self.own_solar_option is not None:
             self._rests = True
 
+    def forget_rest(self) -> None:
+        self._rests = False
+
     async def async_rest(self) -> bool:
         if self.own_solar_option is None:
             return False

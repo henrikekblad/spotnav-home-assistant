@@ -632,6 +632,7 @@ async def test_a_stop_of_a_zappi_that_has_learnt_to_rest_selects_eco_plus_and_th
     stop for an overload still selects Stopped: the fuse comes before the session."""
     controller, selected = await _zappi(hass)
     controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)  # at rest: a start it took out of Stopped would unlearn it
     await controller.async_start()
     hass.states.async_set(PLUG, "Charging")
     assert selected == ["Fast"] and controller.resting is False
@@ -702,6 +703,7 @@ async def test_load_balancing_stops_a_zappi_that_rests_only_for_an_overload(
     other pause of load balancing's (the import target's) rests it."""
     controller, selected = await _zappi(hass)
     controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
     await controller.async_start()
     hass.states.async_set(PLUG, "Charging")
     await hass.async_block_till_done()
@@ -752,6 +754,62 @@ async def test_a_zappi_that_refuses_two_starts_out_of_stopped_in_a_row_has_learn
     hass.states.async_set(SELECT, "Eco+", OPTIONS)
     await hass.async_block_till_done()
     assert controller.resting is True
+    await controller.async_shutdown()
+
+
+@pytest.mark.parametrize("taken_by", ["charging", "staying"])
+async def test_a_zappi_that_takes_a_later_start_out_of_stopped_unlearns_the_rest(
+    hass: HomeAssistant, freezer: Any, taken_by: str
+) -> None:
+    """Two refusals may have been Stopped chosen twice in the zappi's own app, or its cloud dropping two commands. A
+    start out of Stopped that the zappi then takes (it charges, or the mode asked for still shows minutes later)
+    says its stop ends no session: the lesson is forgotten, its memory with it, and the next stop selects Stopped."""
+    controller, selected = await _zappi(hass)
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+    await _refused_start(hass, controller, freezer)
+    await _refused_start(hass, controller, freezer)
+    assert controller.adapter.rests is True and controller.adapter.memory() == {"rests": True}
+
+    await controller.async_start()
+    if taken_by == "charging":
+        hass.states.async_set(PLUG, "Charging")
+    else:
+        freezer.tick(timedelta(seconds=200))
+        hass.states.async_set(PLUG, "EV Connected", force_update=True)  # its next report: still Fast
+    await hass.async_block_till_done()
+
+    assert controller.adapter.rests is False and controller.adapter.memory() == {}
+    assert controller.resting is False
+    await controller.async_stop(urgent=False)
+    assert selected[-2:] == ["Fast", "Stopped"], "stopped as any charger again"
+    await controller.async_shutdown()
+
+
+async def test_a_zappi_that_has_learnt_to_rest_and_refuses_a_later_start_keeps_the_lesson(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """After load balancing's Stopped for an overload, the regulator's Eco+ is refused as every start out of Stopped
+    is: still learnt, and nothing is said again."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    await controller.async_apply_regulated_current(0, must_lower=True)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Stopped"]
+
+    for _attempt in range(3):
+        freezer.tick(timedelta(seconds=60))
+        await controller.async_start()
+        freezer.tick(timedelta(seconds=60))
+        hass.states.async_set(SELECT, "Stopped", OPTIONS)
+        await hass.async_block_till_done()
+
+    assert controller.adapter.rests is True and controller.adapter.memory() == {"rests": True}
+    assert not [record for record in caplog.records if "rests in its own solar mode" in record.getMessage()]
     await controller.async_shutdown()
 
 
@@ -855,6 +913,7 @@ async def test_a_pause_that_rests_the_zappi_still_holds_the_charge_back_while_it
     charge load balancing held back still waits for room: the regulator's resume must still find it paused."""
     controller, selected = await _zappi(hass)
     controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
     await controller.async_start()
     hass.states.async_set(PLUG, "Charging")
     await hass.async_block_till_done()
@@ -1046,8 +1105,6 @@ async def test_under_hybrid_the_last_windows_end_stops_the_zappi_once_the_need_i
     wants the sun. With the need met the window's end stops the charge, and a zappi that has learnt to rest takes that
     stop as a rest in Eco+. The need is said met here by the coordinator's own reading of it, set by hand."""
     controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_HYBRID)
-    if learnt:
-        controller.adapter.path.learn_rest()
     await tick_site(hass, site)
     plan = _window(1)
     await controller.async_install(plan)
@@ -1056,6 +1113,9 @@ async def test_under_hybrid_the_last_windows_end_stops_the_zappi_once_the_need_i
     clock.value = 160.0
     await tick_site(hass, site)
     assert selected == ["Eco+", "Fast"] and coordinator.carries_past_window() is True
+    if learnt:
+        # Learnt on an earlier day, as far as this charge goes: one it took out of Stopped would unlearn it.
+        controller.adapter.path.learn_rest()
 
     monkeypatch.setattr(coordinator, "_hybrid_satisfied", lambda: True)
     assert coordinator.carries_past_window() is False

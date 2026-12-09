@@ -94,8 +94,10 @@ class Start(ChargerHost):
         """What became of the start last sent to a charger that read its stop option (`decide.stop_exit`). Refused
         twice in a row, the charger has learnt to rest: its stop ends a session of its own that no command begins
         again, so from now on SpotNav's stops put it in its own solar mode (`_stop_locked`). Kept over a restart
-        with the charger's own memory, and forgotten with its entry. Looked at when the charger reports and before
-        the next start goes out."""
+        with the charger's own memory, and forgotten with its entry. A charger that has learnt it and then takes a
+        start out of its stop (after load balancing's stop for an overload, or Stopped chosen at the charger) unlearns
+        it: it is stopped as any charger again. Looked at when the charger reports and before the next start goes
+        out."""
         sent_at = self._stop_exit_sent_at
         if sent_at is None:
             return
@@ -118,7 +120,15 @@ class Start(ChargerHost):
         if verdict == stop_exit.TAKEN:
             self._stop_exit_refusals = 0
             self._stop_exit_refused_at = None
-        elif verdict == stop_exit.REFUSED:
+            if self.adapter.rests:
+                self.adapter.path.forget_rest()
+                _LOGGER.info(
+                    "SpotNav charger %s: the charger left its stop for a command, so it rests in its own solar mode "
+                    "no more; from now on SpotNav stops it as any charger",
+                    self.entry_id,
+                )
+                self._save_memory_soon()
+        elif verdict == stop_exit.REFUSED and not self.adapter.rests:
             last = self._stop_exit_refused_at
             self._stop_exit_refusals = stop_exit.refusals_in_a_row(
                 self._stop_exit_refusals, None if last is None else (now - last).total_seconds()
@@ -620,9 +630,10 @@ class Start(ChargerHost):
                     self._stop_settle_since = None
                     self._set_own_stop(False)
                     self._overload_stopped = False
-                    if leaves_stop and self.adapter.path.offers_own_solar and not self.adapter.rests:
-                        # A charger that may learn to rest: watched for whether it leaves its stop for a command.
-                        # The mode asked for may show already (the select's own echo, set while the command ran).
+                    if leaves_stop and self.adapter.path.offers_own_solar:
+                        # A charger that may learn to rest, or unlearn it: watched for whether it leaves its stop for
+                        # a command. The mode asked for may show already (the select's own echo, set while the command
+                        # ran).
                         self._stop_exit_sent_at = sent_at
                         self._stop_exit_left = self.adapter.path.mode() not in (None, MODE_STOP)
             except BaseException:

@@ -4,7 +4,10 @@ A zappi whose operator authorises each session (OCPP, a PIN or a charge card at 
 Stopped, and takes no command out of it: the mode a command selected reads Stopped again at the charger's next
 report. `ChargingController._look_at_stop_exit` watches each start it sends to a charger that read its stop option,
 and asks here what became of it. Refused `STOP_EXIT_REFUSALS` times in a row, the charger has learnt to rest
-(`StartStopPath.learn_rest`): from then on SpotNav's stops put it in its own solar mode instead.
+(`StartStopPath.learn_rest`): from then on SpotNav's stops put it in its own solar mode instead. A later start out
+of its stop option that it takes unlearns that (`StartStopPath.forget_rest`): what was read as refusals was something
+else (Stopped chosen twice in the charger's own app, commands its cloud dropped), or the charger needs no
+authorisation any more.
 """
 
 from __future__ import annotations
