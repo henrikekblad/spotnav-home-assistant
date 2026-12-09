@@ -255,6 +255,26 @@ def test_an_unreadable_mode_is_not_taken_for_a_charger_off_its_own_regulation() 
     assert solar.observe(_obs(600.0, active=None)).action == "hold"
 
 
+def test_while_load_balancing_holds_the_charge_back_the_chargers_own_mode_is_not_selected() -> None:
+    """Fuse first. In its own mode the charger may draw its whole current (a boost timer, a share from the grid), and
+    the sun's start asks room for the minimum only: stopped out of it by load balancing, the mode is the regulator's
+    to give back. Neither the retry nor a first start selects it meanwhile, and no retry is counted."""
+    solar = _solar()
+    assert solar.observe(_obs(0.0)).action == "start"
+
+    for now in (130.0, 400.0, 4000.0):
+        held = solar.observe(replace(_obs(now, active=False), balancing_holds=True))
+        assert (held.action, held.state, held.reason) == ("hold", "on", "own_regulation"), now
+
+    assert solar.observe(_obs(4010.0, active=True)).action == "hold", "the regulator gave the mode back"
+    assert solar.observe(_obs(4020.0, active=False)).action == "start", "found off it later: put back as ever"
+
+    fresh = _solar()
+    waiting = fresh.observe(replace(_obs(0.0), balancing_holds=True))
+    assert (waiting.action, waiting.state) == ("hold", "off"), "a first start waits too (after a restart)"
+    assert fresh.observe(_obs(10.0)).action == "start"
+
+
 def test_after_a_stop_the_chargers_own_regulation_waits_the_minimum_off_time() -> None:
     solar = _solar()
     solar.observe(_obs(0.0))
@@ -1180,6 +1200,56 @@ async def test_a_zappi_found_stopped_while_the_sun_has_it_is_put_back_and_no_car
     assert selected == ["Eco+", "Eco+"]
     assert coordinator.state.reason in ("own_regulation_start", "own_regulation")
     assert controller.adapter.path.mode() == MODE_OWN_SOLAR and controller.charge_origin == "solar"
+
+
+async def test_after_an_overload_stop_the_sun_sends_nothing_and_only_the_regulators_resume_brings_eco_plus_back(
+    hass: HomeAssistant,
+) -> None:
+    """Fuse first. The loop this closes: in Eco+ the zappi drew its whole current (its boost timer, a Minimum Green
+    Level below 100 %), load balancing selected Stopped for the overload, and the sun, still `on` and finding the
+    zappi off its mode, selected Eco+ again at its 120 s retry. That start asks room for the minimum only and ended
+    what load balancing held back, so the zappi drew its whole current again: overload, Stopped, Eco+, overload.
+    Now the sun sends nothing while load balancing holds the charge back, and the regulator's resume alone selects
+    Eco+ again, with room for the whole switched current."""
+    controller, site, coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    hass.states.async_set(PLUG, "Charging")  # the boost timer: 16 A from the grid, in Eco+
+    clock.value += 20.0
+    await tick_site(hass, site)
+    assert selected == ["Eco+"] and controller.charge_origin == "solar"
+    whole = controller.switched_current().amps
+
+    await controller.async_apply_regulated_current(0, must_lower=True)  # the regulator's pause for the overload
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Stopped"]
+    assert controller.paused_by_balancing is True and controller.paused_charge_origin == "solar"
+
+    # The sun's retry comes and goes, many times over: nothing is sent, and the charge stays held back.
+    for _retry in range(45):
+        clock.value += 60.0
+        await tick_site(hass, site)
+        assert selected == ["Eco+", "Stopped"], clock.value
+    assert coordinator.state is not None
+    assert (coordinator.state.state, coordinator.state.reason) == ("on", "own_regulation"), "nor said refused"
+    assert controller.paused_by_balancing is True and controller.paused_charge_origin == "solar"
+
+    # The regulator's resume, as the site sends it: not with room for the minimum, only for the whole current.
+    controller.set_start_cap(lambda: controller.min_current_a + 1.0)
+    assert await controller.async_battery_probe_start(int(whole), capped=True) is False
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Stopped"] and controller.paused_by_balancing is True
+    controller.set_start_cap(lambda: whole)
+    assert await controller.async_battery_probe_start(int(whole), capped=True) is True
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Stopped", "Eco+"]
+    assert controller.charge_origin == "solar" and controller.paused_by_balancing is False
+
+    for _minute in range(8):
+        clock.value += 60.0
+        await tick_site(hass, site)
+    assert selected == ["Eco+", "Stopped", "Eco+"], "back on its own regulation: nothing more to send"
+    assert (coordinator.state.state, coordinator.state.reason) == ("on", "own_regulation")
 
 
 async def test_what_the_zappi_draws_on_its_own_regulation_does_not_teach_its_switched_current(

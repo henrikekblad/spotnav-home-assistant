@@ -1372,9 +1372,17 @@ class SolarExecutionCoordinator:
             observation = replace(observation, share_adjust_w=share_adjust_w)
         if self._unmeasured_start_allowed(site, now=observation.now):
             observation = replace(observation, unmeasured_start_allowed=True)
-        if self._controller.own_solar_regulation:
-            mode = self._controller.adapter.path.mode()
-            observation = replace(observation, own_regulation_active=None if mode is None else mode == MODE_OWN_SOLAR)
+        controller = self._controller
+        if controller.own_solar_regulation:
+            mode = controller.adapter.path.mode()
+            observation = replace(
+                observation,
+                own_regulation_active=None if mode is None else mode == MODE_OWN_SOLAR,
+                # Fuse first: the mode load balancing stopped the charger out of is the regulator's to give back.
+                balancing_holds=controller.paused_by_balancing
+                or controller.balancing_stop_on_its_way
+                or controller.safety_gap_running,
+            )
             observation = self._with_own_power(site, observation)
         return self._with_phase_inputs(site, observation)
 

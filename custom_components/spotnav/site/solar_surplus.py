@@ -308,6 +308,9 @@ class SolarObservation:
     # Under `SolarConfig.own_regulation`: whether the charger reads its own solar regulation now; `None` when
     # unreadable, which changes nothing.
     own_regulation_active: bool | None = None
+    # Under `SolarConfig.own_regulation`: load balancing holds the charge back (its pause, a stop of its on its way,
+    # or a safety stop's gap that still runs). That mode is not selected meanwhile: the regulator gives it back.
+    balancing_holds: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -885,20 +888,29 @@ class SolarController:
         `min_off_s` has passed since the last stop, and again when the charger is found off it; nothing else is
         decided. A charger that does not take the mode is asked again after a wait that doubles each time, and
         says so meanwhile (`own_regulation_refused`). The surplus is reckoned for the diagnostics and the session's
-        solar share only, so a missing reading changes nothing."""
+        solar share only, so a missing reading changes nothing.
+
+        While load balancing holds the charge back (`SolarObservation.balancing_holds`) the mode is not selected, at
+        a first start no more than at a retry, and no retry is counted: in that mode the charger may draw its whole
+        current (its own boost, a share from the grid), and the start that selects it asks room for the minimum
+        only. The regulator gives the mode back once there is room for all of it."""
         now = observation.now
         cfg = self._config
         self._refresh_breakdown(observation)
         self._stale_since = None
         if self._state in ("off", "arming"):
             self._arming_since = None
-            if self._last_stop_at is not None and now - self._last_stop_at < cfg.min_off_s:
+            if observation.balancing_holds or (
+                self._last_stop_at is not None and now - self._last_stop_at < cfg.min_off_s
+            ):
                 self._state = "off"
                 return self._verdict("hold", None, "arming_min_off_wait")
             self._on_since = now
             return self._own_regulation_start(now)
         self._state = "on"
         self._disarming_since = None
+        if observation.balancing_holds:
+            return self._verdict("hold", None, "own_regulation")
         if observation.own_regulation_active is not False:
             if observation.own_regulation_active:
                 self._own_tries = 0

@@ -2354,8 +2354,19 @@ class AutoExecutor:
         Stop shares the lock, so the two cannot interleave, and solar respects it until it arms a fresh
         start. Returns whether the start went out: refused here, held back by load balancing, or not
         executed by the charger's control is `False`, and solar must not believe it runs a charge.
+
+        Where the sun is handed to the charger's own solar regulation, load balancing's hold is re-checked here too:
+        the sun decided on a reading from before the lock, and a pause or a resume of the regulator's may have
+        landed since. While it holds the charge back, that mode is the regulator's to give back (fuse first).
         """
         async with self._lock:
+            controller = self._controller
+            if controller.own_solar_regulation and (
+                controller.paused_by_balancing
+                or controller.balancing_stop_on_its_way
+                or controller.safety_gap_running
+            ):
+                return False
             settings = self._store.settings(self._entry_id)
             token = self._runner.begin()
             strategy_ok = settings.strategy in (STRATEGY_SOLAR, STRATEGY_HYBRID)
