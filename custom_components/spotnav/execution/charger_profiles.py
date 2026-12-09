@@ -170,6 +170,11 @@ class StartStop:
     #: phase (a zappi set to one phase or to automatic). The sun a plan counts on then starts at one phase's minimum.
     own_solar_phase_keys: tuple[str, ...] = ()
     own_solar_one_phase_values: tuple[str, ...] = ()
+    #: select: the integration's own service (`domain.service`) that ends a boost of the charger's own and leaves its
+    #: mode as it is, called on the select with no data (a zappi's manual, smart or timer boost, which runs in Eco+
+    #: too, from the grid). A stop of a charger at rest in its own solar mode ends such a boost with it: the mode
+    #: alone would let the boost run on. Empty where the integration has none.
+    boost_stop_service: str = ""
     #: buttons: the entity keys of the start and the stop button.
     start_keys: tuple[str, ...] = ()
     stop_keys: tuple[str, ...] = ()
@@ -320,6 +325,7 @@ def _select(
     own_solar: tuple[str, ...] = (),
     own_solar_phase_keys: tuple[str, ...] = (),
     own_solar_one_phase_values: tuple[str, ...] = (),
+    boost_stop_service: str = "",
 ) -> StartStop:
     return StartStop(
         PATH_SELECT,
@@ -329,6 +335,7 @@ def _select(
         own_solar_options=own_solar,
         own_solar_phase_keys=own_solar_phase_keys,
         own_solar_one_phase_values=own_solar_one_phase_values,
+        boost_stop_service=boost_stop_service,
     )
 
 
@@ -774,6 +781,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # Eco+ is the zappi's own regulation on the surplus alone; Eco also takes from the grid to hold its minimum.
         # Its phase setting is matched by the unique id's tail: ha-myenergi gives the charge mode select the
         # translation key `phase_setting` too. On `auto` the zappi starts on one phase and goes to three by itself.
+        # ha-myenergi's stop-boost service is an entity service of that select: it ends a manual and a smart boost
+        # and leaves the mode in Eco+ (seen on a zappi v2.1; a timer boost was not tried).
         start_stop=_select(
             ("charge_mode",),
             ("fast",),
@@ -781,6 +790,7 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
             own_solar=("eco+",),
             own_solar_phase_keys=("phase_setting_select",),
             own_solar_one_phase_values=("1", "auto"),
+            boost_stop_service="myenergi.myenergi_stop_boost",
         ),
         # No lifetime register: `charge_added` counts the session, the others (and every CT's energy) the day.
         session_energy_keys=("charge_added",),

@@ -1034,6 +1034,16 @@ def test_every_profile_that_names_an_own_solar_mode_says_what_waiting_for_surplu
         assert profile.own_solar_waiting_values and profile.status_keys, profile.platform
 
 
+def test_only_the_zappis_profile_names_a_service_that_ends_a_boost() -> None:
+    named = {
+        profile.platform: profile.start_stop.boost_stop_service
+        for profile in _PROFILES
+        if profile.start_stop and profile.start_stop.boost_stop_service
+    }
+
+    assert named == {"myenergi": "myenergi.myenergi_stop_boost"}
+
+
 # --- the whole stack: the charger, its site, the sun's coordinator and the ownership core (`tests/world.py`)
 
 

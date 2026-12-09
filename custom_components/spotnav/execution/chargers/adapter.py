@@ -349,6 +349,18 @@ class ChargerAdapter:
         self._started_at = None
         return bool(await self._logged(COMMAND_STOP, lambda: self.path.async_rest()))
 
+    @property
+    def ends_boost(self) -> bool:
+        """Whether a boost of the charger's own can be ended with its mode left as it is (`StartStopPath.ends_boost`)."""
+        return self.path.ends_boost
+
+    async def async_end_boost(self) -> bool:
+        """End a boost of the charger's own, for a stop of a charger at rest in its own solar mode
+        (`StartStopPath.async_end_boost`): the mode stays, and with it the charger's own session. `False` when the
+        command was not executed (its entity is unavailable, or the path has no way to end one)."""
+        self._started_at = None
+        return bool(await self._logged(COMMAND_STOP, lambda: self.path.async_end_boost()))
+
     async def async_set_current(self, amps: int, *, reason: str, verify: bool = False) -> str:
         outcome: str | None = None
         wanted, before = await self._pre_current_reading(True)

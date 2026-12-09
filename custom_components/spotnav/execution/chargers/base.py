@@ -347,6 +347,17 @@ class StartStopPath(ABC):
         command was not executed."""
         return False
 
+    @property
+    def ends_boost(self) -> bool:
+        """Whether the path can end a boost of the charger's own and leave its mode as it is (`async_end_boost`):
+        its profile names the integration's service for it."""
+        return False
+
+    async def async_end_boost(self) -> bool:
+        """End a boost of the charger's own (a zappi's manual, smart or timer boost), leaving its mode; `False`
+        when the path has no way to, or the command was not executed."""
+        return False
+
     def mode(self) -> str | None:
         """`MODE_START`, `MODE_OWN_SOLAR`, `MODE_STOP` or `MODE_OTHER` where the path can tell them apart, else
         `None` (it cannot, or the control is unreadable now)."""

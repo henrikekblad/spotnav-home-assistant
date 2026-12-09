@@ -112,6 +112,7 @@ class SelectPath(StartStopPath):
         own_solar_option: str | None = None,
         own_solar_phase_entity_id: str | None = None,
         own_solar_one_phase_values: tuple[str, ...] = (),
+        boost_stop_service: str = "",
         delegates_solar: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(hass)
@@ -123,6 +124,9 @@ class SelectPath(StartStopPath):
         #: The charger's own phase setting and its options that start that regulation on one phase.
         self.own_solar_phase_entity_id = own_solar_phase_entity_id
         self.own_solar_one_phase_values = tuple(value.lower() for value in own_solar_one_phase_values)
+        #: The integration's service that ends a boost of the charger's own (`domain.service`, called on this select
+        #: with no data); empty where its profile names none.
+        self.boost_stop_service = boost_stop_service
         self._delegates_solar = delegates_solar
         # The charger refused a start out of its stop option (`learn_rest`): it rests in its own solar mode.
         self._rests = False
@@ -170,6 +174,19 @@ class SelectPath(StartStopPath):
         if self.own_solar_option is None:
             return False
         return await self._select(self.own_solar_option)
+
+    @property
+    def ends_boost(self) -> bool:
+        return "." in self.boost_stop_service
+
+    async def async_end_boost(self) -> bool:
+        if not self.ends_boost:
+            return False
+        if _entity_unavailable(self.hass, self.entity_id):
+            return _not_executed(self.entity_id)
+        domain, service = self.boost_stop_service.split(".", 1)
+        await call_service(self.hass, domain, service, {"entity_id": self.entity_id}, blocking=True)
+        return True
 
     def memory(self) -> dict[str, Any]:
         return {"rests": True} if self.rests else {}
@@ -504,6 +521,7 @@ def _select_path(context: ChargerContext) -> StartStopPath | None:
         own_solar_option=str(own_solar) if own_solar else None,
         own_solar_phase_entity_id=str(phase_entity) if phase_entity else None,
         own_solar_one_phase_values=rule.own_solar_one_phase_values if rule is not None else (),
+        boost_stop_service=rule.boost_stop_service if rule is not None else "",
         delegates_solar=context.delegates_solar,
     )
 
