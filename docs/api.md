@@ -1498,7 +1498,8 @@ value; the row's `capacity_kwh` and `capacity_source` stay `null`. The card's sl
 buys: `(min(target, floor(target_max_percent)) - value) x capacity_kwh / 100 / efficiency`. `target_max_percent` is
 the limit the target is planned to: the car's own (`vehicle_max_percent`), or, for a target above it, the target up
 to the highest the limit can be written to while the charger can still raise it in this plug-in (the car plugged in
-and confirmed at it, its raise not made, failed or let go yet). `raise_max_percent` is that highest value, `null`
+and confirmed at it, its raise not made, failed or let go yet), and the value written once the raise went out in
+this plug-in, also before the car reads it back. `raise_max_percent` is that highest value, `null`
 when SpotNav cannot write the car's limit. A client working the need out for a moved slider uses
 `min(target, raise_max_percent)` when the target is above `floor(vehicle_max_percent)` and `raise_max_percent` is
 not `null`, else `vehicle_max_percent`, as the plan for a plug-in in which the raise can come (see

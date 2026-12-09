@@ -23,16 +23,25 @@ _LOGGER = logging.getLogger(__name__)
 class LimitRaise(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
-    def limit_raise_max(self, vehicle_id: str | None) -> float | None:
-        """The highest `vehicle_id`'s own limit can still be raised to in this plug-in, or `None` when no raise can
-        come here (`vehicle_limit_raise.raise_possible_max`): the car is plugged in at this charger, the plug-in is
-        known and the car is confirmed to be the one at it. What a target above the car's limit is planned to."""
+    def _limit_raise_plug_in(self, vehicle_id: str | None) -> str | None:
+        """This plug-in, when `vehicle_id` is plugged in at this charger, the plug-in is known and the car is
+        confirmed to be the one at it; else `None`."""
         if not vehicle_id or self._shut_down or self.adapter.vehicle_connected() is not True:
             return None
         plug_in = self._car_start_plug_in()
         if plug_in is None or not _charge_start.car_here(self.hass, self.entry_id, vehicle_id):
             return None
-        return _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
+        return plug_in
+
+    def limit_raise_max(self, vehicle_id: str | None) -> float | None:
+        """What a target above `vehicle_id`'s own limit is planned to here: the limit SpotNav wrote in this plug-in
+        while the car may still read the old one (`raised_this_plug_in`), else the highest the limit can still be
+        raised to (`raise_possible_max`); `None` when no raise stands or can come."""
+        plug_in = self._limit_raise_plug_in(vehicle_id)
+        if plug_in is None:
+            return None
+        raised = _raise.raised_this_plug_in(self.hass, vehicle_id, plug_in)
+        return raised if raised is not None else _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
 
     def _limit_raise_charge_runs(self) -> bool:
         """SpotNav runs the plan's charge now (the plan's or its top-off, with the charge control on), or the car

@@ -462,7 +462,7 @@ async def test_the_charge_raises_the_limit_near_it_and_the_unplug_puts_it_back(
     record = lr.limit_raise_record(hass, car)
     assert record is not None and record["entry_id"] == "halo" and record["plug_in"] == controller._car_start_plug_in()  # noqa: SLF001
     # Raised: the car's own limit is the target now, and no second raise can come in this plug-in.
-    assert controller.limit_raise_max(car) is None
+    assert controller.limit_raise_max(car) == 90.0
     assert controller.vehicle_limit_percent(car) == 90.0
 
     _forget_interval(hass)
@@ -517,6 +517,23 @@ async def test_a_target_at_the_limit_writes_nothing(
     assert controller.vehicle_limit_percent(car) == 80.0
     assert controller.charges_to_vehicle_limit()
     assert lr.limit_raise_record(hass, car) is None
+
+
+async def test_planned_to_the_written_limit_until_the_car_reads_it_back(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    written: list[float] = []
+
+    async def slow_cloud(call: ServiceCall) -> None:
+        written.append(float(call.data["value"]))  # the car's integration reads the car again only later
+
+    hass.services.async_register("number", "set_value", slow_cloud)
+    await _later(hass, freezer, 60)
+    assert written == [90.0]
+    assert _limit_state(hass, limit) == "80"
+    # Not the old limit meanwhile: the plan's need stays at the target.
+    assert controller.vehicle_limit_percent(car) == 90.0
 
 
 async def test_an_unplug_while_the_raise_is_on_its_way_puts_it_back_when_it_answers(

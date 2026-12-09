@@ -299,6 +299,7 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   raises the limit to the target, once per plug-in and at most three times a day. A charge that does not get near
   the limit writes nothing, and nor does a charge that is not the plan's (the sun's, a person's Start). Only the car
   confirmed to be at this charger is raised, and SpotNav wakes nothing to do it.
+- The plan's need uses the raised limit from the write on, also before the car reads it back.
 - When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
   comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
   again at the car's next plug-in.

@@ -161,6 +161,25 @@ def raise_possible_max(hass: HomeAssistant, vehicle_id: str | None, plug_in: str
     return span["max"]
 
 
+def raised_this_plug_in(hass: HomeAssistant, vehicle_id: str | None, plug_in: str | None) -> float | None:
+    """The limit SpotNav wrote to this car in this plug-in while it stands (asked or written, not let go), or `None`.
+    The car's own limit may still read the old value until its integration reads the car again."""
+    if not vehicle_id or plug_in is None:
+        return None
+    record = limit_raise_record(hass, vehicle_id)
+    written = None if record is None else record.get("written")
+    if (
+        record is None
+        or record.get("plug_in") != plug_in
+        or not record.get("active")
+        or record.get("let_go")
+        or record.get("result") not in (RESULT_OK, RESULT_ASKED)
+        or not isinstance(written, (int, float))
+    ):
+        return None
+    return float(written)
+
+
 def ceiling_for(
     limit_percent: float | None, target_percent: float | None, raise_max: float | None
 ) -> float | None:
