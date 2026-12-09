@@ -426,7 +426,9 @@ class ChargingController(
         self._start_unwritten_told = False
         # Whether load balancing's stop for an overload was the last command that went out in this plug-in
         # (`_regulated_stop`): until a start goes out, the charger's own solar mode is selected only with room for its
-        # whole switched current (`_start_command_locked`).
+        # whole switched current (`_start_command_locked`). Saved (`OVERLOAD_STOPPED_STORE_KEY`), only while it holds:
+        # a restart must not let that mode back with room for the minimum, should a new plan end what load balancing
+        # holds back before its resume.
         self._overload_stopped = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.

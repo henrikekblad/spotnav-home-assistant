@@ -23,6 +23,7 @@ from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -43,6 +44,8 @@ from custom_components.spotnav.const import (
 from custom_components.spotnav.execution.charger_profiles import _PROFILES
 from custom_components.spotnav.execution.chargers.base import MODE_OTHER, MODE_OWN_SOLAR, MODE_START
 from custom_components.spotnav.execution.controller import ChargingController, ChargingExecutionError, ChargingPlan
+from custom_components.spotnav.execution.controller.const import OVERLOAD_STOPPED_STORE_KEY
+from custom_components.spotnav.execution.controller.records import store_key
 from custom_components.spotnav.execution.hybrid_execution import charge_power_limits
 from custom_components.spotnav.execution.solar_execution import sun_runs_charger
 from custom_components.spotnav.flows.charger_detection import detect_charger
@@ -124,6 +127,16 @@ async def _zappi(hass: HomeAssistant, **config: Any) -> tuple[ChargingController
     return controller, selected
 
 
+async def _restarted(hass: HomeAssistant, controller: ChargingController) -> ChargingController:
+    """The same zappi after a restart of Home Assistant: a new controller, restored from what the old one saved."""
+    await hass.async_block_till_done()
+    await controller.async_shutdown()
+    device_id = er.async_get(hass).async_get(SELECT).device_id
+    restarted = ChargingController(hass, controller.entry_id, detected_config(detect_charger(hass, device_id)))
+    await restarted.async_initialize()
+    return restarted
+
+
 async def _stack(
     hass: HomeAssistant, strategy: str, *, status: bool = True, **setup: Any
 ) -> tuple[Any, Any, Any, Any, list[str]]:
@@ -141,6 +154,18 @@ async def _stack(
     set_site_power_w(hass, "solar_site", 2000.0)
     clock.value = 130.0
     return controller, controller_of(hass, site_entry.entry_id), coordinator, clock, selected
+
+
+def _later_window() -> ChargingPlan:
+    """An Auto-shaped plan whose one window opens in two hours: a new plan with no window open now."""
+    start = dt_util.utcnow() + timedelta(hours=2)
+    return ChargingPlan(
+        start=start.isoformat(),
+        end=(start + timedelta(hours=1)).isoformat(),
+        amps=16,
+        phases=3,
+        auto_identity="own-solar-test-later",
+    )
 
 
 def _window(minutes_left: float) -> ChargingPlan:
@@ -1054,6 +1079,102 @@ async def test_after_an_overload_stop_eco_plus_needs_room_for_the_whole_current_
     controller.set_start_cap(lambda: controller.min_current_a + 1.0)
     assert await controller.async_start(cause="solar") is True
     assert selected == ["Eco+", "Stopped", "Eco+", "Eco+"]
+    await controller.async_shutdown()
+
+
+async def _stopped_for_an_overload(hass: HomeAssistant) -> tuple[ChargingController, list[str], float]:
+    """A zappi the sun put in Eco+, drawing its whole current there, that load balancing stopped for an overload:
+    `(controller, selected, the whole switched current)`."""
+    controller, selected = await _zappi(hass)
+    assert await controller.async_start(cause="solar") is True
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    whole = controller.switched_current().amps
+    await controller.async_apply_regulated_current(0, must_lower=True)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Eco+", "Stopped"] and controller.paused_by_balancing is True
+    return controller, selected, whole
+
+
+async def test_an_overload_stop_is_kept_over_a_restart_and_a_new_plan_so_eco_plus_still_needs_room_for_the_whole_current(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Between load balancing's stop for an overload and its resume, Home Assistant restarts and a new plan with no
+    window open ends what load balancing held back. The stop for an overload was kept in memory only, so the sun's
+    start then selected Eco+ with room for the minimum, on a fuse that had just been full. It is in the charger's
+    record now: Eco+ still waits for room for the whole switched current, and the start that goes out ends it."""
+    controller, selected, whole = await _stopped_for_an_overload(hass)
+
+    restarted = await _restarted(hass, controller)
+    assert hass_storage[store_key(restarted.entry_id)]["data"][OVERLOAD_STOPPED_STORE_KEY] is True
+    await restarted.async_install(_later_window())
+    await hass.async_block_till_done()
+    assert restarted.paused_by_balancing is False, "the new plan ended what load balancing held back"
+
+    restarted.set_start_cap(lambda: restarted.min_current_a + 1.0)
+    assert await restarted.async_start(cause="solar") is False
+    assert selected == ["Eco+", "Stopped"] and restarted.start_held_by_balancing is True
+
+    restarted.set_start_cap(lambda: whole)
+    assert await restarted.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+"]
+
+    again = await _restarted(hass, restarted)
+    assert OVERLOAD_STOPPED_STORE_KEY not in hass_storage[store_key(again.entry_id)]["data"], "a start went out"
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)  # stopped at the charger, by no overload
+    await hass.async_block_till_done()
+    again.set_start_cap(lambda: again.min_current_a + 1.0)
+    assert await again.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+", "Eco+"]
+    await again.async_shutdown()
+
+
+async def test_an_overload_stop_kept_over_a_restart_ends_with_the_car_that_drew_then(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """As without a restart: the stop was for the car that drew then. A car that left, also while Home Assistant was
+    down, ends it at the first connection the zappi states, and the next car's Eco+ asks room for the minimum."""
+    controller, selected, _whole = await _stopped_for_an_overload(hass)
+
+    hass.states.async_set(PLUG, "EV Disconnected")  # read by nobody: Home Assistant is down
+    restarted = await _restarted(hass, controller)
+    await hass.async_block_till_done()
+    assert OVERLOAD_STOPPED_STORE_KEY not in hass_storage[store_key(restarted.entry_id)]["data"]
+
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    restarted.set_start_cap(lambda: restarted.min_current_a + 1.0)
+    assert await restarted.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+"]
+    await restarted.async_shutdown()
+
+
+async def test_a_record_from_before_the_overload_stop_was_kept_reads_none(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A zappi never stopped for an overload keeps the record it had before the key existed, and a record without
+    the key (or with anything but `true` in it) restores as no such stop."""
+    controller, selected = await _zappi(hass)
+    assert await controller.async_start(cause="solar") is True
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+    minimum = controller.min_current_a + 1.0
+
+    for stored in (None, "yes", 1):
+        controller = await _restarted(hass, controller)
+        record = hass_storage[store_key(controller.entry_id)]["data"]
+        assert OVERLOAD_STOPPED_STORE_KEY not in record
+        if stored is not None:
+            record[OVERLOAD_STOPPED_STORE_KEY] = stored
+            controller = await _restarted(hass, controller)
+            assert hass_storage[store_key(controller.entry_id)]["data"][OVERLOAD_STOPPED_STORE_KEY] == stored
+
+        controller.set_start_cap(lambda: minimum)
+        assert await controller.async_start(cause="solar") is True, stored
+        hass.states.async_set(SELECT, "Stopped", OPTIONS)
+        await hass.async_block_till_done()
+    assert selected == ["Eco+"] * 4
     await controller.async_shutdown()
 
 

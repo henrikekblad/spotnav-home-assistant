@@ -19,6 +19,7 @@ from ...core.replay import CLOCK_TOLERANCE_S
 from ...core.session import ChargeSession, OWNER_CHARGER_SELF, OWNER_NONE, SessionError, STORED_VERSION
 from ...core.migration import car_ended_from_keys
 from .const import (
+    OVERLOAD_STOPPED_STORE_KEY,
     RATE_LIMITED_STOP_STORE_KEY,
     SESSION_ORDER_KEY,
     SESSION_SAVE_DELAY_S,
@@ -79,6 +80,7 @@ class Record(ChargerHost):
             self._switched.signature(),
             self._own_stop,
             self._rate_limited_stop_at,
+            self._overload_stopped,
             None if (pre := self.adapter.pre_current) is None else (pre.recorded, pre.amps),
             # Last: `_persist_session` compares it alone.
             self._car_ended_signature(),
@@ -92,7 +94,8 @@ class Record(ChargerHost):
 
     def _save_memory_soon(self) -> None:
         """Save the record soon when one of the facts a restart must not forget changed outside a save of
-        its own (a balancing pause, the hold, a charge seen ending by itself, an Easee pause of ours)."""
+        its own (a balancing pause, its stop for an overload, the hold, a charge seen ending by itself, an Easee pause
+        of ours)."""
         if not self._restored or self._memory_signature() == self._saved_memory:
             return
         self._async_spawn(self._async_save_memory(), "saving the charger's memory")
@@ -164,6 +167,9 @@ class Record(ChargerHost):
         if self._rate_limited_stop_at is not None:
             # Only once there was one: a charger never so stopped keeps exactly its old record.
             record[RATE_LIMITED_STOP_STORE_KEY] = self._rate_limited_stop_at.isoformat()
+        if self._overload_stopped:
+            # Only while it holds: a charger never stopped for an overload keeps exactly its old record.
+            record[OVERLOAD_STOPPED_STORE_KEY] = True
         if self.adapter.pre_current is not None:
             record[PRE_SPOTNAV_CURRENT_STORE_KEY] = self.adapter.pre_current.to_store()
         return record
