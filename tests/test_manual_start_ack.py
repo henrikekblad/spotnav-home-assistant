@@ -238,8 +238,11 @@ async def test_a_silent_charger_is_settled_by_the_one_acknowledgement_bound(
         (WritePolicy(min_interval_s=60.0), 60),
         # The zappi has no policy of its own: the default's 90 s, which suits a cloud polled once a minute.
         (policy_for("myenergi"), 90),
-        # Zaptec keeps its writes 15 minutes apart, so a Start waits that long too.
-        (policy_for("zaptec"), 900),
+        # Zaptec keeps its writes 15 minutes apart: a throttle on writes, not how late it reports, so the wait is
+        # capped at `MANUAL_START_ACK_TIMEOUT_MAX`.
+        (policy_for("zaptec"), 180),
+        (WritePolicy(min_interval_s=180.0), 180),
+        (WritePolicy(min_interval_s=181.0), 180),
     ],
 )
 async def test_a_start_waits_as_long_as_the_profile_keeps_its_writes_apart(
@@ -250,8 +253,8 @@ async def test_a_start_waits_as_long_as_the_profile_keeps_its_writes_apart(
     seconds: int,
 ) -> None:
     """A charger behind a cloud that reports once a minute (a zappi) shows a Start it took after 30 s or
-    more: the bound is the larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`, and
-    until it passes the Start is pending, with no error."""
+    more: the bound is the larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`, never more
+    than `MANUAL_START_ACK_TIMEOUT_MAX`, and until it passes the Start is pending, with no error."""
     await auto_with_a_plan(session)
     async_mock_service(session.hass, "switch", "turn_on")
     executor = executor_of(session)

@@ -122,6 +122,10 @@ IMMEDIATE_ACTIONS: Final = (ACTION_START, ACTION_STOP)
 #: its writes apart (`AutoExecutor.manual_start_ack_timeout`): a charger behind a cloud that reports once a
 #: minute (a zappi, on the default policy's 90 s) often shows a Start it took only after 30 s.
 MANUAL_START_ACK_TIMEOUT: Final = timedelta(seconds=30)
+#: The most a person's Start waits, whatever the profile: `min_interval_s` is how far apart the writes are kept,
+#: not how late the charger reports (a Zaptec's 900 s would hide Start, Stop, Pause and Resume for a quarter of an
+#: hour after a Start the car refused).
+MANUAL_START_ACK_TIMEOUT_MAX: Final = timedelta(seconds=180)
 #: How long (seconds) after a person's pause could not be saved the settings file is written again.
 PAUSE_SAVE_RETRY_S: Final = 60.0
 
@@ -809,9 +813,10 @@ class AutoExecutor:
     @property
     def manual_start_ack_timeout(self) -> timedelta:
         """How long a person's Start waits for the charger to report charging before it is an error: the
-        larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`."""
+        larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`, and never more than
+        `MANUAL_START_ACK_TIMEOUT_MAX`."""
         min_interval_s = self._controller.adapter.policy.min_interval_s
-        return max(MANUAL_START_ACK_TIMEOUT, timedelta(seconds=min_interval_s))
+        return min(max(MANUAL_START_ACK_TIMEOUT, timedelta(seconds=min_interval_s)), MANUAL_START_ACK_TIMEOUT_MAX)
 
     @property
     def last_error(self) -> str | None:
