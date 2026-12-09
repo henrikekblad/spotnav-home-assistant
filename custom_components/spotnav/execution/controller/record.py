@@ -41,7 +41,8 @@ class Record(ChargerHost):
     def _handback_facts(self) -> tuple[Any, ...]:
         """What the charger's hand-back reads from the record (`charger_handback.py`), as one comparable value."""
         pre = self.adapter.pre_current
-        return (self._own_stop, None if pre is None else (pre.recorded, pre.amps))
+        # Whether the charger has learnt to rest is in the adapter's memory: the hand-back stops a charger at rest.
+        return (self._own_stop, None if pre is None else (pre.recorded, pre.amps), self.adapter.rests)
 
     async def _async_save_handback_facts(self) -> None:
         """At a shutdown or Home Assistant's stop: save the record when what the hand-back reads changed since the last

@@ -19,6 +19,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.data_entry_flow import FlowResultType
@@ -1093,6 +1094,41 @@ async def test_a_zappi_at_rest_that_charges_on_the_surplus_is_sent_nothing_by_a_
 
     assert calls == [] and selected == [] and controller.resting is True
     await controller.async_shutdown()
+
+
+@pytest.mark.parametrize(("learnt", "handed_back"), [(True, ["Stopped"]), (False, [])])
+@pytest.mark.parametrize("how", ["removed", "disabled"])
+async def test_a_zappi_at_rest_is_stopped_when_its_charger_is_removed_or_disabled(
+    hass: HomeAssistant, learnt: bool, handed_back: list[str], how: str
+) -> None:
+    """The rest stood for a stop. With SpotNav gone nothing decides what the zappi charges in Eco+, so Stopped is
+    selected, once. A zappi that never learnt it is left in the mode it reads, as before."""
+    controller, site, _coordinator, _clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    assert selected == ["Eco+"]
+    if learnt:
+        controller.adapter.path.learn_rest()
+    selected.clear()
+
+    if how == "removed":
+        assert await hass.config_entries.async_remove(CHARGER)
+    else:
+        assert await hass.config_entries.async_set_disabled_by(CHARGER, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    assert selected == handed_back
+
+
+async def test_a_zappi_at_rest_stays_at_rest_over_a_reload_as_over_a_restart(hass: HomeAssistant) -> None:
+    controller, site, _coordinator, _clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    controller.adapter.path.learn_rest()
+    selected.clear()
+
+    assert await hass.config_entries.async_unload(CHARGER)
+    await hass.async_block_till_done()
+
+    assert selected == [] and hass.states.get(SELECT).state == "Eco+"
 
 
 async def test_a_zappi_at_rest_where_the_sun_is_not_handed_to_it_still_names_its_boost(hass: HomeAssistant) -> None:
