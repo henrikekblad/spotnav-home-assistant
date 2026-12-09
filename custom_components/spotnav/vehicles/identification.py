@@ -6,9 +6,17 @@ whether a car is connected never starts it). With two or more vehicles in the ch
 only looks whether that car is ruled out by its own strong - evidence (below), and asks "<car> or Guest car?" only
 then (a car that says nothing is no question). Always ask is the automatic mode there.
 
-**Evidence** (`judge`), read only from what Home Assistant already holds: identification never wakes a car,
-and re-reads the cars' plug and tracker entities with `homeassistant.update_entity` at the plug-in and at the
-ask deadline, at most once a minute per car (the refresh limiter `vehicle_refresh.py` keeps).
+**Evidence** (`judge`), read only from what Home Assistant already holds: identification re-reads the cars' plug
+and tracker entities with `homeassistant.update_entity` at the plug-in and at the ask deadline, at most once a
+minute per car (the refresh limiter `vehicle_refresh.py` keeps), and wakes no car that did not opt in.
+
+**The fresh read** (`_read_afresh`, `vehicle_wake.async_fresh_read`): an integration that polls seldom answers that
+re-read from what it has, so the plug sensor of the car just plugged in is minutes old. Where the integration has a
+read of its own (`vehicle_wake.FRESH_READ_METHODS`), it is asked once per car at a plug-in the charger itself
+reported (not one seen at a restart, nor one made up for an unplug the charger never reported), in the automatic
+mode with two or more cars and nothing decided yet. That read wakes a sleeping car, so it goes under the car's
+"Wake the car for a reading": a car that opted in is asked; one that did not, only while its asleep sensor reads
+awake from a change seen since Home Assistant started. What the car then reports is evidence like any other.
 
 * strong +: the car's own plug sensor went on from five minutes before the plug-in;
 * weak +: it is on but went on earlier, or the tracker says home (a weak + only orders the question's buttons: it
@@ -79,6 +87,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 
 from homeassistant.core import callback, CALLBACK_TYPE, Event, HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
@@ -114,6 +123,7 @@ from .identification_sources import (
 from . import vehicle_properties
 from .vehicle_discovery import resolve_target_vehicle
 from .vehicle_refresh import limiter_for, REFRESH_SERVICE, REFRESH_SERVICE_DOMAIN
+from .vehicle_wake import async_fresh_read, fresh_read_target, OCCASION_PLUG_IN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -395,6 +405,9 @@ class _Session:
     recheck_from: datetime | None = None
     recheck_until: datetime | None = None
     replugged_at: datetime | None = None
+    #: Whether that replug was the charger's own report (not made up for an unplug it never reported), so the cars
+    #: may be read afresh if another car turns out to be here (`_read_afresh`).
+    replug_reported: bool = True
     #: Each car's entities and what they said at the last evaluation (`_evidence_record`).
     evidence: list[dict[str, Any]] = field(default_factory=list)
     #: The camera's queries at this plug-in, whether the last one failed with an error, the one running, the car
@@ -830,6 +843,9 @@ class VehicleIdentifier:
     @callback
     def _plugged_in(self, now: datetime, *, trigger: str = TRIGGER_PLUG_IN) -> None:
         session = self._session
+        # The charger itself reported this plug-in: it is not one seen at a restart, nor the one told after an unplug
+        # the charger never reported (`ChargingController.missed_unplug_not_before` is set while those two are told).
+        reported = trigger == TRIGGER_PLUG_IN and getattr(self._controller, "missed_unplug_not_before", None) is None
         if (
             self._unplug_cancel is not None
             and session is not None
@@ -850,6 +866,7 @@ class VehicleIdentifier:
             session.unplug_not_before = None
             session.recheck_until = now + timedelta(seconds=LISTEN_FOR_S)
             session.replugged_at = now
+            session.replug_reported = reported
             session.unplugged_at = None
             if session.state == STATE_DECIDED:
                 self._recheck()
@@ -857,11 +874,14 @@ class VehicleIdentifier:
                 # The ask deadline passed while the charger was empty.
                 self._ask()
             return
-        self._begin(now, trigger=trigger)
+        self._begin(now, trigger=trigger, reported=reported)
 
-    def _begin(self, now: datetime, *, again: bool = False, trigger: str = TRIGGER_PLUG_IN) -> None:
+    def _begin(
+        self, now: datetime, *, again: bool = False, trigger: str = TRIGGER_PLUG_IN, reported: bool = False
+    ) -> None:
         """Identify the car plugged in at `now`. `again`: another car than the one decided is here after a short
-        unplug, so what was decided or answered before no longer applies."""
+        unplug, so what was decided or answered before no longer applies. `reported`: the charger itself reported
+        the plug-in, so the cars may be read afresh (`_read_afresh`)."""
         if self._session is not None and self._session.state == STATE_ASKING and self._notifier is not None:
             # A question still open ends with this plug-in.
             self._notifier.vehicle_question_settled()
@@ -917,6 +937,8 @@ class VehicleIdentifier:
         }
         self._refresh(ids)
         self._evaluate()
+        if self._session is session:
+            self._read_afresh(session, reported=reported)
         if session.mode == IDENTIFY_ASK and self._session is session and not single:
             self._ask()
 
@@ -987,7 +1009,7 @@ class VehicleIdentifier:
                 break
         else:
             return
-        self._begin(session.replugged_at, again=True)
+        self._begin(session.replugged_at, again=True, reported=session.replug_reported)
 
     def _close(self) -> None:
         if self._unplug_cancel is not None:
@@ -1023,17 +1045,58 @@ class VehicleIdentifier:
 
     @callback
     def _watch(self) -> None:
-        """Watch the plug and position entities of the cars that can charge here."""
-        cars = [car for car, _ in self._candidates(self._settings())]
-        self._changes.watch(entity for car in cars for entity in self._sources(car) if entity is not None)
+        """Watch the plug and position entities of the cars that can charge here, and the asleep sensor of a car
+        whose integration has a fresh read: whether it reads awake from a change seen happen decides whether a car
+        that did not opt in may be read afresh (`_read_afresh`)."""
+        watched: list[str] = []
+        for car, _ in self._candidates(self._settings()):
+            plug, location = self._sources(car)
+            target = fresh_read_target(self._hass, car, self._integration_of(plug))
+            asleep = None if target is None else target.asleep
+            watched.extend(entity for entity in (plug, location, asleep) if entity is not None)
+        self._changes.watch(watched)
 
     def _sources(self, car: str) -> tuple[str | None, str | None]:
         plug, location = identification_sources(self._hass, car)
         return plug.entity_id, location.entity_id
 
+    def _integration_of(self, entity_id: str | None) -> str | None:
+        """The integration an entity comes from (a car's plug sensor: the one a fresh read is asked of)."""
+        entry = None if entity_id is None else er.async_get(self._hass).async_get(entity_id)
+        return None if entry is None else entry.platform
+
+    def _read_afresh(self, session: _Session, *, reported: bool) -> None:
+        """At a plug-in with nothing decided yet: ask each car's own integration to read the car now, where it has
+        such a read and the car may be asked. `vehicle_wake.async_fresh_read` decides: only at a plug-in the
+        charger `reported`; a car with "Wake the car for a reading" on, or one whose asleep sensor reads awake from
+        a change seen since Home Assistant started; once per car per plug-in, inside the wakes' interval. The car's
+        plug sensor then says what it says now, and is judged as any other report (`_on_source`). Not at a one-car
+        charger (nothing to tell apart), nor under Always ask (the question is out already and nothing switches by
+        itself), nor a car that is ruled out already (it said it left, or is at another charger)."""
+        if session.single or session.mode == IDENTIFY_ASK or session.state != STATE_WAITING:
+            return
+        occasion = f"{OCCASION_PLUG_IN}:{session.t0.isoformat()}"
+        ruled_out = {item.vehicle_id for item in self._evidence(session, dt_util.utcnow()) if item.negative is not None}
+        for car in session.cars:
+            integration = self._integration_of(self._sources(car)[0])
+            if integration is None or car in ruled_out:
+                continue
+            self._hass.async_create_background_task(
+                async_fresh_read(
+                    self._hass,
+                    car,
+                    occasion,
+                    integration=integration,
+                    reported=reported,
+                    changed=self._changes.changed,
+                ),
+                f"spotnav fresh read at a plug-in {self._entry_id}",
+            )
+
     def _refresh(self, cars: Iterable[str]) -> list[asyncio.Task[None]]:
-        """Re-read the cars' plug and tracker entities (cheap, never a wake-up), at most once a minute each. Answers
-        the re-reads started (none when the limiter skipped every car)."""
+        """Re-read the cars' plug and tracker entities (cheap, never a wake-up; a car's own fresh read is
+        `_read_afresh`), at most once a minute each. Answers the re-reads started (none when the limiter skipped
+        every car)."""
         limiter = limiter_for(self._hass)
         started: list[asyncio.Task[None]] = []
         for car in cars:
