@@ -7,6 +7,8 @@
 "_assign_lock": "<Lock>",
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
+"_boost_end_task_running": false,
+"_boost_ended_under_stop": false,
 "_boost_stop_at": null,
 "_car_ended_observer": null,
 "_car_idle_since": null,
@@ -871,6 +873,7 @@ null
 ],
 false,
 null,
+false,
 [
 false,
 null
@@ -1002,6 +1005,7 @@ null
 ],
 false,
 null,
+false,
 [
 true,
 16
@@ -1110,6 +1114,7 @@ null
 ],
 false,
 null,
+false,
 [
 true,
 16
@@ -1172,6 +1177,8 @@ null
 "_assign_lock": "<Lock>",
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
+"_boost_end_task_running": false,
+"_boost_ended_under_stop": false,
 "_boost_stop_at": null,
 "_car_ended_observer": null,
 "_car_idle_since": null,
@@ -2046,6 +2053,7 @@ null
 ],
 false,
 null,
+false,
 [
 true,
 16
@@ -2213,6 +2221,7 @@ null
 ],
 false,
 null,
+false,
 [
 true,
 16
@@ -2332,6 +2341,7 @@ null
 ],
 false,
 null,
+false,
 [
 true,
 16

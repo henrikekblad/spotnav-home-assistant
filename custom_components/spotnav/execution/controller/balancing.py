@@ -340,7 +340,13 @@ class Balancing(ChargerHost):
                 finally:
                     self._runner.end(token, pause, outcome=outcome)
                     self._balancing_stop_in_flight = False
-                # Saved soon once decided: the core's session keeps the balancing pause.
+                stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
+                if overload and stop_sent:
+                    # What the charger drew was too much for the fuse: its own solar mode, where it draws what it
+                    # likes, comes back only with room for all of it (`_start_command_locked`).
+                    self._overload_stopped = True
+                # Saved soon once decided: the core's session keeps the balancing pause, and the record that the stop
+                # was for an overload, so neither is lost to a restart before the regulator's resume.
                 self._save_memory_soon()
                 # Looked at again later: a charge this paused in an open window is either held back for the
                 # regulator's resume or started again by its window. Never after a safety stop: the core holds a
@@ -350,11 +356,6 @@ class Balancing(ChargerHost):
                     self._arm_unheld_check()
                 else:
                     self._cancel_unheld_check()
-                stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
-                if overload and stop_sent:
-                    # What the charger drew was too much for the fuse: its own solar mode, where it draws what it
-                    # likes, comes back only with room for all of it (`_start_command_locked`).
-                    self._overload_stopped = True
         except ChargingExecutionError as err:
             if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
                 # Not paused: the charge runs on at the floor, which is what load balancing must count.

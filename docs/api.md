@@ -1660,11 +1660,18 @@ from two minutes to half an hour. The webhook says `solar_waiting_for_sun` in th
 `reads`. Such a charger learns to rest: after it refused two starts out of its stop in a row, every stop of
 SpotNav's but load balancing's for an overload puts it in its own solar mode instead (the owner `resting` in the
 core, kept in memory only; the lesson itself is in the charger's `adapter_memory` as `rests`, logged at warning
-when it is learnt and dropped again when the charger later takes a start out of its stop). A stop that finds it
-at rest with a boost of its own running calls the service its profile names for ending one
-(`myenergi.myenergi_stop_boost` on the charge mode select, with no data) and leaves the mode. Load balancing's
-stop for an overload is held back as any balancing pause (`balancing_paused` with no `paused_origin`), and the
-regulator's resume selects the charger's own solar mode again, not its start option. Under a person's
+when it is learnt and dropped again when the charger later takes a start out of its stop). A stop that finds it at
+rest with a boost of its own running calls the service its profile names for ending one
+(`myenergi.myenergi_stop_boost` on the charge mode select, with no data) and leaves the mode. The service is looked
+for first: where the charger's integration, as installed, has none, nothing is called, the stop finds the charger at
+rest, and the log says so once per charger, at warning level. Under a person's Stop a boost that begins at rest is
+ended the same way when it is first seen, once for the plug-in; a boost that begins after that one ending is left
+alone until the unplug. That one was ended is kept in memory only, so after a restart a boost seen under the Stop is
+ended once more. Load balancing's stop for an overload is held back as any balancing pause (`balancing_paused` with
+no `paused_origin`), and the regulator's resume selects the charger's own solar mode again, not its start option.
+That the last command was such a stop is in the charger's record (`overload_stopped`, written only while it holds),
+so also after a restart the charger's own solar mode is selected only with room for the whole switched current,
+until a start goes out or the car is unplugged. Under a person's
 Stop the line `stop_rests` (no parameters, tone `normal`) then follows `paused`: the charger's own session stays
 open, and it may still charge on surplus. The webhook leaves it out unless the request asks for it
 (`"reads": ["stop_rests"]`). On a

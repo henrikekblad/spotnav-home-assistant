@@ -185,6 +185,8 @@ class ChargingController(
         # of this controller's own task, read as the fact `hold_stop_overdue` (`_hold_stop_overdue`).
         self._person_hold_task_running = False
         self._person_hold_task_ended_at: datetime | None = None
+        # Whether the task that ends a boost under a person's Stop runs (`PersonHold._async_end_boost`): one at a time.
+        self._boost_end_task_running = False
         # The stops under a person's Stop (`person_hold.py`): it keeps its state here, above.
         self._person_hold = PersonHold(self)
         # Counts plug-in sessions that ended (an unplug, a first report of no car): a command's failure branch
@@ -289,6 +291,13 @@ class ChargingController(
         self._stop_rested = False
         # When a stop last ended a boost of the charger's own, at rest in that mode (`_stop_locked`).
         self._boost_stop_at: datetime | None = None
+        # Whether a boost that began under a person's Stop was ended in this plug-in (`PersonHold._async_end_boost`):
+        # the one ending, so a boost that begins after it is the person's and stays. Until the unplug
+        # (`_connection_changed`). In memory only, as the stops under a person's Stop and their give-up are (the
+        # core's `TRANSIENT_FIELDS`): after a restart a boost seen under the Stop is ended once more. That is the side
+        # the Stop is on; the other, a boost that charges from the grid under a Stop because a record said one was
+        # ended (in a plug-in that may be over, unseen), is not.
+        self._boost_ended_under_stop = False
         # The plan whose end was last left to the car (`async_end_plan_need_met`), so that is said once per plan.
         self._left_to_car: ChargingPlan | None = None
         # A stop command on its way to the charger: the regulator writes no current meanwhile, since on
@@ -426,7 +435,9 @@ class ChargingController(
         self._start_unwritten_told = False
         # Whether load balancing's stop for an overload was the last command that went out in this plug-in
         # (`_regulated_stop`): until a start goes out, the charger's own solar mode is selected only with room for its
-        # whole switched current (`_start_command_locked`).
+        # whole switched current (`_start_command_locked`). Saved (`OVERLOAD_STOPPED_STORE_KEY`), only while it holds:
+        # a restart must not let that mode back with room for the minimum, should a new plan end what load balancing
+        # holds back before its resume.
         self._overload_stopped = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.

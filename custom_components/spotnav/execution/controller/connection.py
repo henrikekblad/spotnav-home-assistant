@@ -198,6 +198,8 @@ class Connection(ChargerHost):
             self._session_generation += 1
             # An overload stop was for the car that drew then.
             self._overload_stopped = False
+            # The one ending of a boost under a person's Stop was that plug-in's: the next has its own.
+            self._boost_ended_under_stop = False
             # Phase switching's budget and a give-up belong to the plug-in; nothing is sent (the charger stays on
             # whatever phases it is set to until a start sets what it needs).
             self._new_phase_plug_in()

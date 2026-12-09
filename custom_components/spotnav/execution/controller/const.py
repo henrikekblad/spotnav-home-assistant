@@ -20,6 +20,10 @@ from ...const import (  # noqa: F401 - the controller's own names for them
 #: The charger record's key for the last `safety_stop: rate_limited` (`ChargingController.rate_limited_stop_at`).
 RATE_LIMITED_STOP_STORE_KEY = "rate_limited_stop_at"
 
+#: The charger record's key for load balancing's stop for an overload that no start has followed yet
+#: (`ChargingController._overload_stopped`): `True`, and written only while it holds.
+OVERLOAD_STOPPED_STORE_KEY = "overload_stopped"
+
 #: How often a charge is looked at for the phases it uses.
 PHASE_SAMPLE_INTERVAL = timedelta(seconds=30)
 #: How often the plan's charge is looked at for the car ending it by itself (`PlanChargeWatch`).

@@ -232,7 +232,9 @@ A zappi on [its own Eco+](strategies.md#solar) draws less than its switched curr
 Load balancing still reckons it at the whole switched current while it charges, pauses it whole, and resumes it
 into Eco+ when there is room for all of it. Nothing else selects Eco+ in between: the sun waits for load balancing,
 since a zappi in Eco+ may draw its whole current (its boost, a Minimum Green Level below 100 %). A zappi that
-[rests in Eco+](strategies.md#solar) and is stopped for an overload comes back to Eco+ the same way.
+[rests in Eco+](strategies.md#solar) and is stopped for an overload comes back to Eco+ the same way. A stop for an
+overload is remembered over a restart of Home Assistant: until a start goes out or the car is unplugged, Eco+ is
+selected only with room for the whole current.
 
 ## The priority list
 

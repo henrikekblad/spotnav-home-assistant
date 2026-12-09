@@ -385,11 +385,17 @@ cannot, and for a direct site without the total it says the meter's total grid p
       surplus sun. To end a charge on the sun as well, choose Stopped at the charger.
     - A stop ends the zappi's own boost. If a boost (manual, smart or its timer) charges the car when the target
       is reached or you press Stop, SpotNav ends the boost through the myenergi integration and leaves the zappi
-      in Eco+. A boost that begins later, while the zappi rests, is not ended.
+      in Eco+. A boost that begins later, while the zappi rests, is not ended, except under your Stop.
+    - Under your Stop the first boost that begins is ended too, once, when SpotNav first sees it. A boost you
+      start at the charger after that is yours and stays, until the car is unplugged. The zappi's boost timer
+      reads the same as a boost started at the charger: once one boost was ended, a timer boost stays as well.
+      After a restart of Home Assistant a boost seen under your Stop is ended once more.
+    - Ending a boost needs a version of the myenergi integration that has its stop-boost service. With an older
+      one SpotNav cannot end a boost, so the car may charge past its target, and the log says so once.
     - Only a pause by load balancing for an overload still selects Stopped: in Eco+ a zappi with a Minimum Green
       Level below 100 % can still import, and the fuse comes before the session. Load balancing puts Eco+ back
-      itself when there is room for the whole charging current, and nothing else does before that. The PIN is
-      needed after it.
+      itself when there is room for the whole charging current, and nothing else does before that, also after a
+      restart of Home Assistant. The PIN is needed after it.
     - Under Cheapest and after a reached target such a zappi still takes surplus, and a grid share too with a
       Minimum Green Level below 100 %.
     - **Beside a home battery, fit the zappi's storage CT.** Such a zappi rests in Eco+ there too, since a lost

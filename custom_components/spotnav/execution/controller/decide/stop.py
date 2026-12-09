@@ -1,6 +1,8 @@
 """The stop's decisions (the shell: `execution/controller/stop.py`): whether a stop goes out, is that of one already on
 its way, or has nothing to do; whether an automatic stop is deferred while the charge control cannot be read; whose
-the stopped state is once it went out; and what follows an automatic stop the charger did not execute."""
+the stopped state is once it went out; what follows an automatic stop the charger did not execute; and whether a boost
+of the charger's own is ended, by a stop or under a person's Stop (the shell of the last:
+`execution/controller/person_hold.py`)."""
 
 from __future__ import annotations
 
@@ -78,6 +80,31 @@ def ends_boost(*, resting: bool, boosting: bool, can_end: bool, since_last_s: fl
     if not (resting and boosting and can_end):
         return False
     return since_last_s is None or since_last_s < 0 or since_last_s >= settle_s
+
+
+def ends_boost_under_stop(
+    *,
+    held_off_by_person: bool,
+    start_pending: bool,
+    ended_this_plug_in: bool,
+    resting: bool,
+    boosting: bool,
+    can_end: bool,
+    since_last_s: float | None,
+    settle_s: float,
+) -> bool:
+    """Whether a boost of the charger's own that is seen while a person's Stop holds is ended now. On a charger that
+    has learnt to rest the Stop leaves it in its own solar mode, and a boost that begins there afterwards (started at
+    the charger, or by its timer) charges from the grid against the Stop. It is ended once, when it is first seen, as
+    a stop ends one (`ends_boost`, with the same wait for the charger's next report after the last ending: a boost the
+    person's Stop itself just ended may still read as one). Not a second time in that plug-in (`ended_this_plug_in`):
+    a boost that begins after the one ending is the person's own word at the charger, and stays. Never while a start
+    of ours is on its way (`start_pending`: the person's Start, which replaces their Stop)."""
+    if not held_off_by_person or start_pending or ended_this_plug_in:
+        return False
+    return ends_boost(
+        resting=resting, boosting=boosting, can_end=can_end, since_last_s=since_last_s, settle_s=settle_s
+    )
 
 
 def own_stop_after_send(*, by_person: bool, held_off_by_person: bool, span_pause: bool) -> bool | None:
