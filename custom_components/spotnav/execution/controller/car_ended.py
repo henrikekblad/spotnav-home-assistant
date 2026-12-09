@@ -347,6 +347,8 @@ class CarEnded(ChargerHost):
         self._observe_car_idle()
         # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
         self._look_at_car_start()
+        # A target above the car's own limit: the limit raised as the car nears it (`vehicles/vehicle_limit_raise.py`).
+        self._look_at_limit_raise()
         self._look_at_plan_charge()
 
     @callback
@@ -448,6 +450,7 @@ class CarEnded(ChargerHost):
                     plan_done_until=done_until,
                 ),
             )
+            self._plan_car_ended = (self._session_generation, dt_util.utcnow())
             # Saved once decided: the core's record keeps the car's end.
             await self._async_save_quietly()
             _LOGGER.info(

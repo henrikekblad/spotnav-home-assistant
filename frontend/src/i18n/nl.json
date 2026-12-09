@@ -1003,6 +1003,8 @@
   "settings.soc.factLimit": "Laadlimiet {value}",
   "settings.soc.noNeed": "Nu geen laden nodig",
   "settings.soc.toLimit": "Laadt tot de limiet van de auto, {value}",
+  "settings.soc.raiseLimit": "Boven de limiet van de auto van {limit}: SpotNav verhoogt die naar {value} voor deze lading en zet hem terug als de auto wordt losgekoppeld",
+  "settings.soc.limitCaps": "De eigen limiet van de auto van {limit} begrenst dit doel",
   "settings.energy.fullMark": "vol",
   "settings.energy.fill": "Volladen",
   "settings.energy.roomHelp": "{kwh} kWh laadt de batterij vol{limit}.",

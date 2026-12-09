@@ -1003,6 +1003,8 @@
   "settings.soc.factLimit": "Límite de carga {value}",
   "settings.soc.noNeed": "No hace falta cargar ahora",
   "settings.soc.toLimit": "Cargando hasta el límite del vehículo, {value}",
+  "settings.soc.raiseLimit": "Por encima del límite del vehículo de {limit}: SpotNav lo sube a {value} para esta carga y lo restablece al desenchufar el coche",
+  "settings.soc.limitCaps": "El límite propio del vehículo de {limit} limita este objetivo",
   "settings.energy.fullMark": "lleno",
   "settings.energy.fill": "Llenar",
   "settings.energy.roomHelp": "{kwh} kWh llenan la batería{limit}.",

@@ -703,8 +703,10 @@ function carNeedsNoCharge(soc: Dashboard["soc"]): boolean {
   if (soc.need_kwh !== null && soc.need_kwh <= 0) {
     return true;
   }
-  const ceiling = soc.vehicle_max_percent !== null ? chargeCeiling(soc.vehicle_max_percent) : null;
-  const target = soc.target_percent !== null ? effectiveTarget(soc.target_percent, soc.vehicle_max_percent) : null;
+  // The limit the target is planned to: the car's own, or the target SpotNav raises it to.
+  const limit = soc.target_max_percent;
+  const ceiling = limit !== null ? chargeCeiling(limit) : null;
+  const target = soc.target_percent !== null ? effectiveTarget(soc.target_percent, limit) : null;
   const stop = target ?? ceiling;
   return stop !== null && soc.value >= Math.min(stop, ceiling ?? stop);
 }

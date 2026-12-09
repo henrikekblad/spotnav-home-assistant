@@ -65,6 +65,7 @@ from ..vehicles.soc_estimate import (
 from ..const import GUEST_VEHICLE_ID
 from ..vehicles.guest import is_guest
 from ..vehicles.vehicle_discovery import resolve_target_vehicle
+from ..vehicles.vehicle_limit_raise import ceiling_for
 from ..vehicles.vehicle_properties import resolved_vehicle_id, stored_properties
 from ..execution.min_soc_floor import effective_floor, known_soc
 from ..execution import catch_up as catch_up_rules
@@ -511,11 +512,12 @@ def live_vehicle_facts(
         # Planned without a level: the first one that arrives plans again (`SocReader.await_reading`).
         soc_source.await_reading(stored_vehicle_id or None)
     last_known = soc_source.last_known(vehicle_id)
+    max_percent = soc_source.vehicle_max_percent(vehicle_id)
     return LiveVehicleFacts(
         vehicle_id=vehicle_id or "",
         soc_percent=None if reading is None else reading.soc_percent,
         reported_capacity_kwh=soc_source.capacity_kwh(vehicle_id),
-        max_percent=soc_source.vehicle_max_percent(vehicle_id),
+        max_percent=max_percent,
         soc_source=None if reading is None else reading.source,
         soc_age_s=None if reading is None else reading.age_s,
         soc_estimated=bool(reading is not None and reading.estimated),
@@ -1986,7 +1988,7 @@ class AutoPlannerController:
             facts.soc_percent,
             estimated=facts.soc_estimated,
             target_soc_percent=record.target_percent,
-            vehicle_max_percent=facts.max_percent,
+            vehicle_max_percent=self._target_ceiling(facts, record.target_percent),
         )
 
     def _catch_up_reached(
@@ -3215,7 +3217,7 @@ class AutoPlannerController:
             soc_percent=planned_from,
             capacity_kwh=capacity,
             target_percent=settings.target.target_percent,
-            vehicle_max_percent=None if facts is None else facts.max_percent,
+            vehicle_max_percent=None if facts is None else self._target_ceiling(facts, settings.target.target_percent),
         )
         if reason == "unknown_capacity":
             return self._fresh_snapshot(
@@ -3360,7 +3362,7 @@ class AutoPlannerController:
                 facts.soc_percent,
                 estimated=facts.soc_estimated,
                 target_soc_percent=settings.target.target_percent,
-                vehicle_max_percent=facts.max_percent,
+                vehicle_max_percent=self._target_ceiling(facts, settings.target.target_percent),
             ),
             car_awaits_level=controller.car_ended_waits_for(
                 target_percent=settings.target.target_percent, vehicle_id=vehicle_id
@@ -3650,7 +3652,7 @@ class AutoPlannerController:
             level = None if facts is None else facts.soc_percent
             if target is not None and level is not None and facts is not None:
                 met = car_ended_full_percent(
-                    level, estimated=facts.soc_estimated, target_soc_percent=target, vehicle_max_percent=facts.max_percent
+                    level, estimated=facts.soc_estimated, target_soc_percent=target, vehicle_max_percent=self._target_ceiling(facts, target)
                 )
             requested = short = max(0.0, snapshot.proposal.requested_kwh if snapshot.proposal is not None else 0.0)
         elif planned:
@@ -3739,6 +3741,13 @@ class AutoPlannerController:
             facts.soc_percent, estimated=facts.soc_estimated, target_soc_percent=None,
             vehicle_max_percent=facts.max_percent,
         )
+
+    def _target_ceiling(self, facts: LiveVehicleFacts, target_percent: float | None) -> float | None:
+        """The limit `target_percent` is planned to: the car's own, or, for a target above it, the target while the
+        charger can still raise the car's limit to it in this plug-in (`ChargingController.limit_raise_max`)."""
+        controller = None if self._executor is None else self._executor.controller
+        raise_max = None if controller is None else controller.limit_raise_max(facts.vehicle_id or None)
+        return ceiling_for(facts.max_percent, target_percent, raise_max)
 
     def _cancel_departure(self) -> None:
         if self._departure_cancel is not None:

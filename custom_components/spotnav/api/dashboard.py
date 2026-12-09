@@ -165,6 +165,7 @@ from ..vehicles.soc_estimate import battery_room_kwh, CHARGE_EFFICIENCY
 from ..vehicles.identification_sources import sources_block
 from ..vehicles.level_problem import unreadable_facts
 from ..vehicles.vehicle_charge_limit import charge_limit_range
+from ..vehicles.vehicle_limit_raise import ceiling_for
 from ..vehicles.vehicle_discovery import discover_vehicles, one_vehicle_scan, resolve_target_vehicle
 from ..vehicles.vehicle_wake import wake_supported
 from .charge_bar import charge_bar, ProgressFacts
@@ -452,6 +453,12 @@ class CapturedSoc:
     vehicle_id: str | None = None
     vehicle_choices: tuple[tuple[str, str], ...] = ()
     vehicle_max_percent: float | None = None
+    #: The limit the target is planned to: the car's own, or the target while the charger can still raise the car's
+    #: limit to it in this plug-in (`ChargingController.limit_raise_max`).
+    target_max_percent: float | None = None
+    #: The highest SpotNav raises this car's limit to for a target above it (the top of the range it can be written
+    #: to), `None` when it cannot write it: what the card's line where the target is set says.
+    raise_max_percent: float | None = None
     #: The wall energy the battery has room for, to the car's own limit (else 100 %).
     room_kwh: float | None = None
     #: The efficiency the card works a target out with: the car's learned one once trusted
@@ -824,9 +831,12 @@ def capture_soc(
     if not reader.has_source(vehicle_id) and not choose:
         return None
     max_percent = reader.vehicle_max_percent(vehicle_id)
+    span = charge_limit_range(hass, vehicle_id) if vehicle_id else None
+    raise_max = None if span is None else span["max"]
     reading = reader.read(vehicle_id)
     capacity = reader.capacity_kwh(vehicle_id)
     target = settings.target.target_percent
+    target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id))
     value = None if reading is None else reading.soc_percent
     # The planner's own learned figure for this car (`learned_energy.target_need`): the need here is the plan's.
     preview = preview_for(hass, entry_id)
@@ -840,7 +850,7 @@ def capture_soc(
             soc_percent=value,
             capacity_kwh=capacity,
             target_percent=target,
-            vehicle_max_percent=max_percent,
+            vehicle_max_percent=target_max,
         )
     return CapturedSoc(
         value=value,
@@ -854,6 +864,8 @@ def capture_soc(
         vehicle_id=vehicle_id,
         vehicle_choices=tuple((c.id, c.name) for c in candidates) if len(candidates) > 1 else (),
         vehicle_max_percent=max_percent,
+        target_max_percent=target_max,
+        raise_max_percent=raise_max,
         room_kwh=battery_room_kwh(soc_percent=value, capacity_kwh=capacity, vehicle_max_percent=max_percent),
         efficiency=efficiency_for(learned, capacity),
     )
@@ -2674,11 +2686,15 @@ def serialize_soc(soc: CapturedSoc | None) -> dict[str, Any] | None:
     `need_kwh` the wall energy the target needs; every field is `null` when unknown.
 
     For the card's slider it also states the backend's formula (`soc_estimate.target_need_kwh`):
-    `(min(target, floor(vehicle_max_percent)) - value) x capacity_kwh / efficiency`, zero at or below
+    `(min(target, floor(target_max_percent)) - value) x capacity_kwh / efficiency`, zero at or below
     `value`. `efficiency` is `soc_estimate.CHARGE_EFFICIENCY`, or, once the car's wall kWh per percent is learned
     and trusted, the efficiency that gives it with `capacity_kwh` (`learned_energy.efficiency_for`), so the
     formula is the planner's need; `vehicle_max_percent` is the vehicle's
-    own charge limit; `vehicles` lists every candidate `{id, name}` when more than one exists.
+    own charge limit. `raise_max_percent` is the highest SpotNav raises that limit to for a target above it
+    (`vehicles/vehicle_limit_raise.py`), `null` when it cannot write it; `target_max_percent` is the limit the stored
+    target is planned to: the car's own, or the target up to `raise_max_percent` while the charger can still raise
+    it in this plug-in (the car at it, its raise not made yet). The card works a draft target out with
+    `raise_max_percent`, as the plan for the car's next plug-in would. `vehicles` lists every candidate `{id, name}` when more than one exists.
     `room_kwh` is the wall energy the battery still has room for, the same formula with the target at
     100 (`soc_estimate.battery_room_kwh`): what a manual amount is capped at, and the kWh slider's top.
     """
@@ -2697,6 +2713,8 @@ def serialize_soc(soc: CapturedSoc | None) -> dict[str, Any] | None:
         "vehicle_name": _text(soc.vehicle_name),
         "vehicle_id": _text(soc.vehicle_id),
         "vehicle_max_percent": finite_number(soc.vehicle_max_percent),
+        "target_max_percent": finite_number(soc.target_max_percent),
+        "raise_max_percent": finite_number(soc.raise_max_percent),
         "room_kwh": None if finite_number(soc.room_kwh) is None else round(soc.room_kwh, 2),
         "efficiency": soc.efficiency,
         "vehicles": [{"id": vid, "name": name} for vid, name in soc.vehicle_choices],

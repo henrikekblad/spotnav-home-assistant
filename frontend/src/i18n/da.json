@@ -1003,6 +1003,8 @@
   "settings.soc.factLimit": "Ladegrænse {value}",
   "settings.soc.noNeed": "Ingen opladning nødvendig nu",
   "settings.soc.toLimit": "Lader til bilens grænse, {value}",
+  "settings.soc.raiseLimit": "Over bilens grænse på {limit}: SpotNav hæver den til {value} for denne opladning og sætter den tilbage, når bilen kobles fra",
+  "settings.soc.limitCaps": "Bilens egen grænse på {limit} begrænser dette mål",
   "settings.energy.fullMark": "fuldt",
   "settings.energy.fill": "Fyld",
   "settings.energy.roomHelp": "Der skal bruges {kwh} kWh for at fylde batteriet{limit}.",

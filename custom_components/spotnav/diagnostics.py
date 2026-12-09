@@ -46,6 +46,7 @@ from .site.regulator import rate_limit_margin_a, rate_limit_margin_active, Regul
 from .site.site_capacity import ChargerAllocation, site_activity, SiteCapacityResult
 from .vehicles.capability import SiteCapabilitySnapshot
 from .vehicles.vehicle_charge_start import charge_start_diagnostics
+from .vehicles.vehicle_limit_raise import limit_raise_diagnostics
 from .vehicles.vehicle_wake import wake_diagnostics
 
 
@@ -218,6 +219,10 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # which plug-in and its result, the plug-in whose "the car takes no current" notice was told, and the car's
         # charge switch now (null: none, or unavailable).
         "vehicle_charge_start": charge_start_diagnostics(hass),
+        # Each car's last raise of its own charge limit to a target above it (`vehicles/vehicle_limit_raise.py`): the
+        # limit replaced, the value written, when, at which charger and plug-in, its result, whether it was let go and
+        # how it was put back, with whether the car's limit can be written now.
+        "vehicle_limit_raise": limit_raise_diagnostics(hass),
         # The state of charge's kept anchor and what the last reading's age was measured from: the car's own report
         # time, the state's `last_updated`, or the anchor's (a value Home Assistant only set again).
         "soc": _soc(hass, entry.entry_id),

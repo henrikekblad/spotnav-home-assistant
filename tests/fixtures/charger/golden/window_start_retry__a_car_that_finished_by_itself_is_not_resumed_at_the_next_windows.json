@@ -132,6 +132,7 @@ false
 "_phases.sent_at": null,
 "_phases.switched_phases": null,
 "_phases.switches": 0,
+"_plan_car_ended": null,
 "_plan_watch.__type": "PlanChargeWatch",
 "_plan_watch._drawn": false,
 "_plan_watch._idle_since": null,
@@ -1394,6 +1395,10 @@ null
 "_owed_current": false,
 "_owed_ended_at": "2026-11-20T09:15:31+00:00",
 "_owed_since": null,
+"_plan_car_ended": [
+0,
+"2026-11-20T09:16:31+00:00"
+],
 "_plan_watch._idle_since": "2026-11-20T09:11:31+00:00",
 "_plan_watch._told": true,
 "_runner._open": {},

@@ -285,10 +285,45 @@ A car with no such switch, or not confirmed to be here, keeps what it had: the p
 current, and the car's end. The charger's diagnostics show each car's last start (`vehicle_charge_start`: when, which
 switch, for which plug-in, the result, the starts of the last day, and the notice told for the plug-in).
 
+## A target above the car's own limit
+
+Most people keep the car's own charge limit at what its maker recommends for every day (80 % on a Tesla). A target
+above it is your own ask, so SpotNav reaches it rather than stop at the limit, for a car whose limit it can write
+(see below):
+
+- The target is planned as it stands, up to the highest the limit can be written to, while the car is plugged in
+  at the charger, confirmed to be the car there, and its raise can still come in this plug-in. Otherwise the limit
+  caps the target, as for any car.
+- While the plan's charge runs, once the car's level (read or estimated) comes within 5 points of its limit, SpotNav
+  raises the limit to the target, once per plug-in and at most three times a day. A car that already stopped at its
+  limit in the plan's charge is raised too, within ten minutes of the plan seeing it stop, while it is still awake.
+  A charge that does not get near the limit writes nothing, and nor does a charge that is not the plan's (the sun's,
+  a person's Start, a stop the plan did not see). Only the car confirmed to be at this charger is raised, and SpotNav
+  wakes nothing to do it.
+- The target stays SpotNav's to reach, as one below the limit: the plan's need and stop use the raised limit from
+  the write on, also before the car reads it back, and a car that stops at the raised limit has reached the target.
+  The charge is stopped then, not left on as for a charge to the car's own limit.
+- When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
+  comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
+  again at the car's next plug-in.
+- If the limit reads anything else after SpotNav raised it (you moved it in the car or its app) for a minute, it is
+  yours: SpotNav raises nothing more in that plug-in and puts nothing back. A target moved up after the raise is
+  capped at the raised limit for the rest of the plug-in.
+
+Where the target is set, the card says so: *Above the vehicle's limit of 80 %: SpotNav raises it to 90 % for this
+charge and puts it back when the car is unplugged.* For a car whose limit SpotNav cannot write, the limit still caps
+the target and the card says *The vehicle's own limit of 80 % caps this target.*
+
+This applies to every target above the limit, also one stored before this version. A car unplugged while Home
+Assistant is not running keeps the raised limit until its next plug-in at a charger. The sun never raises the
+limit: under Solar and Hybrid it fills up to the limit the car reads, which is the raised one until the unplug.
+The charger's diagnostics show each car's last raise (`vehicle_limit_raise`: the limit replaced, the value
+written, when, at which charger and plug-in, the result, whether it was let go, and how it was put back).
+
 ## Vehicle charge limit
 
 If the vehicle's own integration exposes a charge-limit entity, SpotNav shows the limit in the
-card's plan settings and plans up to it. An administrator can set it in the card (**Charge limit** in the car's
+card's plan settings and plans up to it, or, for a target above it, [raises it](#a-target-above-the-cars-own-limit). An administrator can set it in the card (**Charge limit** in the car's
 settings) and any paired SpotNav app can too: the editor is a slider over the range and step the car's
 integration takes (50 to 100 % in steps of 10 on a Kia, for example; 1 to 100 % when it does not say). SpotNav
 writes at most once a minute per car, and the car takes the new limit when its integration next reads it.

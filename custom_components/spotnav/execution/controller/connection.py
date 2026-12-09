@@ -191,6 +191,9 @@ class Connection(ChargerHost):
             self._cancel_start_retry()
             self._cancel_unheld_check()
             self._end_estimate_check()
+            # A limit raised for a target above it is put back now the car is awake anyway; an unplug first seen after
+            # a restart puts it back at the car's next plug-in instead (`vehicles/vehicle_limit_raise.py`).
+            self._put_back_limit_at_unplug(seen=previous is not None)
         if connected is False or previous is False:
             self._session_generation += 1
             # Phase switching's budget and a give-up belong to the plug-in; nothing is sent (the charger stays on

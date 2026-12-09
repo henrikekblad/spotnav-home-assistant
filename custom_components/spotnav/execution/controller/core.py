@@ -50,6 +50,7 @@ from .values import ocpp_target_of
 from .balancing import Balancing
 from .car_ended import CarEnded
 from .car_refusal import CarRefusal
+from .limit_raise import LimitRaise
 from .connection import Connection
 from .core_feed import CoreFeed
 from .current import Current
@@ -76,7 +77,7 @@ if TYPE_CHECKING:
 
 
 class ChargingController(
-    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, Install, Windows, Holds, Start, Stop,
+    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, LimitRaise, Install, Windows, Holds, Start, Stop,
     Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
 ):
     """Control one Home Assistant charger from SpotNav commands.
@@ -162,6 +163,10 @@ class ChargingController(
         # A notice told before this start of Home Assistant is looked for once, while the car is still connected
         # (`_restore_car_refuses`); never after an unplug seen here.
         self._car_refuses_restore_pending = True
+        # When the plan's watch last saw the car end the plan's charge by itself, with the plug-in's generation
+        # (`_async_plan_car_ended`): a car stopped at its own limit has it raised only soon after, in that plug-in
+        # (`_limit_raise_charge_runs`). Memory only: after a restart nothing is raised on it.
+        self._plan_car_ended: tuple[int, datetime] | None = None
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
         # The car Auto plans for, for a plan that names none (`set_planned_car`).

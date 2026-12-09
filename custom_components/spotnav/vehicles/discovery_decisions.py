@@ -52,6 +52,10 @@ DECISION_DOMAIN_VEHICLE_WAKE = "vehicle_wake"
 # plug-in whose "the car takes no current" notice was told (`notice_plug_in`), kept so a restart repeats neither.
 # Written only by `vehicles/vehicle_charge_start.py`.
 DECISION_DOMAIN_VEHICLE_CHARGE_START = "vehicle_charge_start"
+# A car's own charge limit raised to a target above it (`{"entry_id", "plug_in", "replaced", "written", "at",
+# "result", "active", "let_go", "put_back", "put_back_at"}`), kept so a restart neither raises it twice nor forgets
+# to put it back. Written only by `vehicles/vehicle_limit_raise.py`.
+DECISION_DOMAIN_VEHICLE_LIMIT_RAISE = "vehicle_limit_raise"
 # The guest car's amount (`{"amount_kwh": 10.0}` under `"guest"`), the one for the whole installation. Written only by
 # `vehicles/guest.py`.
 DECISION_DOMAIN_GUEST = "guest"

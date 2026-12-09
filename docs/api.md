@@ -463,6 +463,13 @@ per plug-in. The webhook leaves both lines out, and works the block's tone out a
 last 24 hours, at most three), the notice told (`notice_plug_in`, `notice_at`, `notice_soc_percent`,
 `notice_target`, and `notice_line`: whether its status line still stands) and `switch` (the car's charge switch now, `null` when it has none or it is
 unavailable).
+The charger's diagnostics also carry `vehicle_limit_raise`: per car the last raise of its own limit for a target
+above it (`entry_id`, `plug_in`, `replaced`: the limit before, `written`, `at`, `result`: `asked`, `ok`, `failed`,
+`timeout` or `refused`; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
+`let_go` once someone else changed the limit, `put_back`:
+`asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart, or `after_call` for a
+car unplugged while the raise was on its way (put back once it answers), and `put_back_at`)
+and `writable` (whether SpotNav can write the car's limit now).
 
 **The sun filling past a reached target.** Under Solar or Hybrid with a target, once the car is at the target and
 below its own known charge limit, the sun may keep charging it to that limit. The status then says
@@ -1491,7 +1498,15 @@ value; the row's `capacity_kwh` and `capacity_source` stay `null`. The card's sl
 2 x room))`, rounded up to its half-kWh step, with a "full" mark at the room; its last step is "Fill".
 
 **A target's need.** The `soc` block's `need_kwh` is the wall energy the target needs, the same figure the plan
-buys: `(min(target, floor(vehicle_max_percent)) - value) x capacity_kwh / 100 / efficiency`. `efficiency` is 0.9
+buys: `(min(target, floor(target_max_percent)) - value) x capacity_kwh / 100 / efficiency`. `target_max_percent` is
+the limit the target is planned to: the car's own (`vehicle_max_percent`), or, for a target above it, the target up
+to the highest the limit can be written to while the charger can still raise it in this plug-in (the car plugged in
+and confirmed at it, its raise not made, failed or let go yet), and the value written once the raise went out in
+this plug-in, also before the car reads it back. `raise_max_percent` is that highest value, `null`
+when SpotNav cannot write the car's limit. A client working the need out for a moved slider uses
+`min(target, raise_max_percent)` when the target is above `floor(vehicle_max_percent)` and `raise_max_percent` is
+not `null`, else `vehicle_max_percent`, as the plan for a plug-in in which the raise can come (see
+[target SoC](target-soc.md#a-target-above-the-cars-own-limit)). `efficiency` is 0.9
 until the car's wall energy per percent is learned and trusted (see [strategies](strategies.md)); from then it is
 the efficiency that gives the learned figure with `capacity_kwh` (between 0.70 and 1.0), so a client that works
 the need out itself for a moved target slider gets the plan's figure. With a learned figure but no battery size,

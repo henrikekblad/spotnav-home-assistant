@@ -2325,8 +2325,10 @@
       "capacity"
     ],
     "need_kwh": null,
+    "raise_max_percent": null,
     "room_kwh": null,
     "source": "charger",
+    "target_max_percent": null,
     "target_percent": null,
     "value": null,
     "vehicle_id": null,

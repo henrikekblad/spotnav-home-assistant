@@ -1003,6 +1003,8 @@
   "settings.soc.factLimit": "Ladegrenze {value}",
   "settings.soc.noNeed": "Jetzt kein Laden nötig",
   "settings.soc.toLimit": "Lädt bis zur Ladegrenze des Fahrzeugs, {value}",
+  "settings.soc.raiseLimit": "Über der Ladegrenze des Fahrzeugs von {limit}: SpotNav hebt sie für diese Ladung auf {value} an und setzt sie beim Abstecken zurück",
+  "settings.soc.limitCaps": "Die eigene Ladegrenze des Fahrzeugs von {limit} begrenzt dieses Ziel",
   "settings.energy.fullMark": "voll",
   "settings.energy.fill": "Füllen",
   "settings.energy.roomHelp": "{kwh} kWh füllen die Batterie{limit}.",

@@ -1003,6 +1003,8 @@
   "settings.soc.factLimit": "Latausraja {value}",
   "settings.soc.noNeed": "Latausta ei tarvita nyt",
   "settings.soc.toLimit": "Ladataan auton rajaan, {value}",
+  "settings.soc.raiseLimit": "Yli auton rajan {limit}: SpotNav nostaa sen arvoon {value} tämän latauksen ajaksi ja palauttaa sen, kun auto irrotetaan",
+  "settings.soc.limitCaps": "Auton oma raja {limit} rajoittaa tätä tavoitetta",
   "settings.energy.fullMark": "täynnä",
   "settings.energy.fill": "Täytä",
   "settings.energy.roomHelp": "Akun täyttämiseen tarvitaan {kwh} kWh{limit}.",
