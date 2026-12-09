@@ -161,8 +161,8 @@ with a button per car and **Guest car**, and so does the SpotNav app.
   taken off as well.
 - A charger that reports once a minute (a myenergi zappi) never says "unplugged" when the plug goes from one car
   to the other within that minute. SpotNav then reads the unplug from the charger's own count of the session's
-  energy, which falls back to zero while the charger still reads connected, and takes it as an unplug followed at
-  once by a plug-in: your Stop or Start ends, the charge gets an entry of its own in the history, a charge limit
+  energy, which falls back to zero while the charger still reads connected and still reads zero five seconds
+  later, and takes it as an unplug followed at once by a plug-in: your Stop or Start ends, the charge gets an entry of its own in the history, a charge limit
   raised for the car that left is put back, and the short unplug is looked at as above, from the charger's
   report before the one that gave it away. The log has a warning line for each, with the signal that gave it
   away. A swap with nothing charged since the plug-in is not seen this way.
