@@ -802,8 +802,10 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # No lifetime register: `charge_added` counts the session, the others (and every CT's energy) the day.
         session_energy_keys=("charge_added",),
         # The zappi reports once a minute, so a plug moved from one car to the other within that minute never reads
-        # EV Disconnected. `charge_added` fell back to zero at each of three such moves over two and a half days, at
-        # none of five stops that began a new session with the operator, and at no new charge within a plug-in.
+        # EV Disconnected. Over ten days on one zappi `charge_added` fell back to zero fifteen times, each at a plug
+        # going in: nine times with a plug-in or an unplug the zappi reported, and at each of the six moves it did not
+        # report (four from one car to the other, two of the same car taken out and put back). It fell at no start
+        # of a charge with the plug left in.
         session_register_falls_at_plug_in_only=True,
         excluded_energy_keys=("energy_total", "energy_green"),
         # The power of every CT named Internal Load added up (pymyenergi's `ct_groups`): what the zappi charges, all
