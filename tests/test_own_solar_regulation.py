@@ -50,7 +50,7 @@ from custom_components.spotnav.execution.hybrid_execution import charge_power_li
 from custom_components.spotnav.execution.solar_execution import sun_runs_charger
 from custom_components.spotnav.flows.charger_detection import detect_charger
 from custom_components.spotnav.planning.auto_settings import STRATEGY_HYBRID, STRATEGY_SOLAR
-from custom_components.spotnav.runtime import controller_for, domain_data
+from custom_components.spotnav.runtime import charger_data, controller_for, domain_data
 from custom_components.spotnav.sessions.inputs import pause_facts, solar_share_of
 from custom_components.spotnav.site.solar_surplus import SolarConfig, SolarController, SolarObservation
 
@@ -1324,6 +1324,181 @@ async def test_a_charger_whose_profile_names_no_boost_stop_misses_none(hass: Hom
 
     assert controller.adapter.ends_boost is False and controller.adapter.missing_boost_stop is None
     await controller.async_shutdown()
+
+
+# --- a boost that begins under a person's Stop (`execution/controller/person_hold.py`)
+
+
+async def _resting_under_the_sun(hass: HomeAssistant) -> tuple[Any, Any, Any, list[str]]:
+    """A zappi that has learnt to rest, in Eco+ under Solar: `(controller, site, clock, selected)`."""
+    controller, site, _coordinator, clock, selected = await _stack(hass, STRATEGY_SOLAR)
+    await tick_site(hass, site)
+    controller.adapter.path.learn_rest()
+    assert selected == ["Eco+"] and controller.in_rest_mode is True
+    return controller, site, clock, selected
+
+
+async def _press_stop(hass: HomeAssistant, controller: Any) -> None:
+    """The person presses Stop in the card: it holds for the plug-in."""
+    await charger_data(hass, CHARGER).executor.async_manual_stop()
+    await hass.async_block_till_done()
+    assert controller.held_off_by_person is True
+
+
+async def _a_boost_begins(hass: HomeAssistant) -> None:
+    """The zappi's next report: a boost (at the charger, in the app or by its timer) charges the car."""
+    hass.states.async_set(STATUS, "Boosting")
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+
+
+async def _minutes_pass(hass: HomeAssistant, site: Any, clock: Any, freezer: Any, minutes: int) -> None:
+    """The site's passes and the zappi's reports of the power it charges at, one a minute."""
+    for minute in range(minutes):
+        clock.value += 60.0
+        freezer.tick(timedelta(seconds=60))
+        if hass.states.get(PLUG).state == "Charging":
+            hass.states.async_set(POWER, str(11000 + minute), WATTS)
+        await tick_site(hass, site)
+
+
+async def test_a_boost_that_begins_under_a_persons_stop_is_ended_once_and_the_next_one_stays(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Your Stop rests such a zappi in Eco+, and a boost that began there afterwards charged the car from the grid
+    against the Stop. It is ended when it is first seen, once: a boost started at the charger after that is the
+    person's own, and stays. A new plug-in with a new Stop has its own one ending."""
+    controller, site, clock, selected = await _resting_under_the_sun(hass)
+    calls = _boost_stop(hass)
+    await _press_stop(hass, controller)
+    assert calls == [] and controller.resting is True
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert calls == [{"entity_id": SELECT}], "ended when first seen"
+    assert selected == ["Eco+"] and controller.resting is True, "the mode is left alone: never Stopped"
+    assert controller.charging is False and controller.held_off_by_person is True
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)  # the person boosts again at the charger: theirs
+    await _minutes_pass(hass, site, clock, freezer, 30)
+    assert len(calls) == 1 and hass.states.get(STATUS).state == "Boosting", "the second boost stays"
+    assert selected == ["Eco+"] and controller.held_off_by_person is True
+
+    hass.states.async_set(STATUS, "Paused")
+    hass.states.async_set(PLUG, "EV Disconnected")  # the unplug ends the Stop, and the plug-in
+    await hass.async_block_till_done()
+    assert controller.held_off_by_person is False
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    await _press_stop(hass, controller)
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(calls) == 2, "a new plug-in with a new Stop: ended once again"
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    await _minutes_pass(hass, site, clock, freezer, 10)
+    assert len(calls) == 2 and hass.states.get(STATUS).state == "Boosting"
+
+
+async def test_a_boost_that_runs_at_a_persons_stop_is_ended_by_the_stop_and_one_that_begins_later_still_once(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """With no person's Stop a boost at rest is left alone, as before. The Stop ends the boost that runs then, as
+    before, and that is not the plug-in's one ending: the zappi reads Boosting until its next report, which is that
+    boost still, and a boost that begins under the Stop later is ended once."""
+    controller, site, clock, selected = await _resting_under_the_sun(hass)
+    calls = _boost_stop(hass)
+    await _a_boost_begins(hass)
+    await _minutes_pass(hass, site, clock, freezer, 10)
+    assert calls == [], "no Stop holds: the boost is the charger's own, named on the card and left alone"
+
+    await _press_stop(hass, controller)
+    assert len(calls) == 1
+    hass.states.async_set(STATUS, "Boosting")  # as the zappi's last report still had it
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=30))
+    hass.states.async_set(POWER, "11001", WATTS)
+    await hass.async_block_till_done()
+    assert len(calls) == 1, "the boost the Stop just ended, not one that began under it"
+    hass.states.async_set(STATUS, "Paused")
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(calls) == 2, "the one that began under the Stop"
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    await _minutes_pass(hass, site, clock, freezer, 10)
+    assert len(calls) == 2 and selected == ["Eco+"]
+
+
+async def test_after_a_restart_a_boost_seen_under_a_persons_stop_is_ended_once_more(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """That a boost was ended in this plug-in is kept in memory only, as the stops under a person's Stop are. After a
+    restart of Home Assistant nothing says whether the boost that runs is the one the person began again, or whether
+    the plug-in is the same one at all: the Stop still holds, so the boost is ended, once more."""
+    controller, site, clock, selected = await _resting_under_the_sun(hass)
+    calls = _boost_stop(hass)
+    await _press_stop(hass, controller)
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(calls) == 1
+
+    assert await hass.config_entries.async_reload(CHARGER)
+    await hass.async_block_till_done()
+    restarted = controller_of(hass, CHARGER)
+    assert restarted is not controller and restarted.adapter.rests is True
+    assert restarted.held_off_by_person is True, "the Stop holds over the restart"
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(calls) == 2
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    await hass.async_block_till_done()
+    assert len(calls) == 2 and selected == ["Eco+"]
+
+
+async def test_a_boost_under_a_persons_stop_that_could_not_be_ended_is_tried_again_and_only_then_the_one_ending(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The hub did not answer: nothing ended the boost, so it is tried again as any automatic stop that was not
+    executed, and the ending that goes out is the plug-in's one."""
+    controller, _site, _clock, selected = await _resting_under_the_sun(hass)
+    failed = _boost_stop(hass, fails=True)
+    await _press_stop(hass, controller)
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(failed) == 1 and hass.states.get(STATUS).state == "Boosting"
+
+    calls = _boost_stop(hass)  # the hub answers again
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert calls == [{"entity_id": SELECT}] and hass.states.get(STATUS).state == "Paused"
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    assert len(calls) == 1 and selected == ["Eco+"], "the next boost is the person's"
+
+
+async def test_under_a_persons_stop_an_integration_without_the_stop_boost_service_is_not_called_and_said_once(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    controller, site, clock, selected = await _resting_under_the_sun(hass)
+    await _press_stop(hass, controller)
+    freezer.tick(timedelta(minutes=10))
+
+    await _a_boost_begins(hass)
+    await _minutes_pass(hass, site, clock, freezer, 30)
+
+    assert selected == ["Eco+"] and hass.states.get(STATUS).state == "Boosting"
+    assert len(_told_missing_boost_stop(caplog)) == 1
 
 
 async def test_a_zappi_at_rest_that_charges_on_the_surplus_is_sent_nothing_by_a_stop(hass: HomeAssistant) -> None:

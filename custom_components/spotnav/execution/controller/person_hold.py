@@ -5,6 +5,10 @@ Auto is stopped (C7, the core's `hold_stop_*`).
 as a timer (`PersonHold.observe_timer`: its retry, a restore, a stop's retry); `PersonHold.reset` starts them afresh.
 It keeps no state of its own: the retry's timer, whether a stop's task runs and when the last one ended are kept on the
 controller it belongs to, which reads the fact `hold_stop_overdue` and cancels the retry at its shutdown.
+
+A charger that has learnt to rest stays in its own solar mode under a person's Stop, and the core has nothing to stop
+there (C7 reads the control as off). A boost of the charger's own that begins there is this gate's too, by a rule of
+its own (`decide.stop.ends_boost_under_stop`): ended once for the plug-in, when it is first seen (`_observe_boost`).
 """
 
 from __future__ import annotations
@@ -19,7 +23,9 @@ from homeassistant.util import dt as dt_util
 
 from ...core import events as core_events
 from ...core.ownership import PERSON_HOLD_MAX_STOPS, PERSON_HOLD_STOP_GAP_S, PERSON_HOLD_WINDOW_S
-from .const import AUTOMATIC_STOP
+from ..session_runner import CommandOutcome
+from .const import AUTOMATIC_STOP, BOOST_STOP_SETTLE_S
+from .decide import stop as decide
 
 if TYPE_CHECKING:
     from .core import ChargingController
@@ -48,6 +54,7 @@ class PersonHold:
         if not self._controller._held_off_by_person():
             self.reset()
             return
+        self._observe_boost()
         # The core decided C7 for the report or the timer being fed (`_core_hold_verdict`): the give-up, a stop, or a
         # look again after the gap. No verdict (it could not decide): nothing is sent, the next report decides again.
         verdict = self._controller._core_hold_verdict
@@ -123,6 +130,68 @@ class PersonHold:
                 self._controller._person_hold_retry_cancel = async_call_later(
                     self._controller.hass, PERSON_HOLD_STOP_GAP_S + 1, self._retry_callback
                 )
+
+    def _boost_begun(self) -> bool:
+        """Whether a boost of the charger's own runs at rest under the person's Stop and is to be ended now
+        (`decide.stop.ends_boost_under_stop`). Where it would be but the charger's integration has no service for it,
+        the log says so once (`_tell_missing_boost_stop`)."""
+        controller = self._controller
+        resting = controller.in_rest_mode
+        boosting = resting and controller.boosts_on_own_solar
+        ended_at = controller._boost_stop_at
+        if boosting and not controller._boost_ended_under_stop:
+            controller._tell_missing_boost_stop()
+        return decide.ends_boost_under_stop(
+            held_off_by_person=controller._held_off_by_person(),
+            start_pending=controller.start_pending,
+            ended_this_plug_in=controller._boost_ended_under_stop,
+            resting=resting,
+            boosting=boosting,
+            can_end=controller.adapter.ends_boost,
+            since_last_s=None if ended_at is None else (dt_util.utcnow() - ended_at).total_seconds(),
+            settle_s=BOOST_STOP_SETTLE_S,
+        )
+
+    def _observe_boost(self) -> None:
+        """Under a person's Stop, at each look of this gate: a boost of the charger's own that began at rest in its
+        own solar mode is ended, in a task of its own (`_async_end_boost`), one at a time."""
+        controller = self._controller
+        if controller._boost_end_task_running or controller._shut_down or not self._boost_begun():
+            return
+        controller._boost_end_task_running = True
+        controller._async_spawn(self._async_end_boost(), "the end of a boost under a person's Stop")
+
+    async def _async_end_boost(self) -> None:
+        """The one ending of a boost that began under a person's Stop, decided again under the boundary's lock and the
+        operation lock: a person's Start may have replaced their Stop meanwhile, or the boost have ended. The ordinary
+        automatic stop, which on a charger at rest with a boost running calls the service that ends the boost and
+        leaves the mode (`_stop_locked`), fed to the core as a stop outside any plan: the charger rests before it and
+        after it. Only an ending that went out is the plug-in's one (`_boost_ended_under_stop`): one that was not
+        executed is tried again as any automatic stop is (`_automatic_stop_locked`, whose retry comes back through
+        this gate)."""
+        controller = self._controller
+        try:
+            async with controller._automatic(AUTOMATIC_STOP):
+                if controller._shut_down or not self._boost_begun():
+                    return
+                _LOGGER.info(
+                    "SpotNav charger %s: the charger's own boost began while a person's Stop pauses Auto; ending it, "
+                    "once for this plug-in",
+                    controller.entry_id,
+                )
+                ended_before = controller._boost_stop_at
+                token = controller._runner.begin()
+                outcome = CommandOutcome(False)
+                try:
+                    outcome = controller._core_stop_outcome(
+                        await controller._automatic_stop_locked("the end of a boost under a person's Stop")
+                    )
+                finally:
+                    controller._runner.end(token, core_events.DirectStop(clear_schedule=False), outcome=outcome)
+                if controller._boost_stop_at != ended_before:
+                    controller._boost_ended_under_stop = True
+        finally:
+            controller._boost_end_task_running = False
 
     def hold_stop_overdue(self) -> bool:
         """The fact `hold_stop_overdue`: a stop under a person's Stop is still awaited, but no task of it runs and

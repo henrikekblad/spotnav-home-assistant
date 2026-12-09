@@ -185,6 +185,8 @@ class ChargingController(
         # of this controller's own task, read as the fact `hold_stop_overdue` (`_hold_stop_overdue`).
         self._person_hold_task_running = False
         self._person_hold_task_ended_at: datetime | None = None
+        # Whether the task that ends a boost under a person's Stop runs (`PersonHold._async_end_boost`): one at a time.
+        self._boost_end_task_running = False
         # The stops under a person's Stop (`person_hold.py`): it keeps its state here, above.
         self._person_hold = PersonHold(self)
         # Counts plug-in sessions that ended (an unplug, a first report of no car): a command's failure branch
@@ -289,6 +291,13 @@ class ChargingController(
         self._stop_rested = False
         # When a stop last ended a boost of the charger's own, at rest in that mode (`_stop_locked`).
         self._boost_stop_at: datetime | None = None
+        # Whether a boost that began under a person's Stop was ended in this plug-in (`PersonHold._async_end_boost`):
+        # the one ending, so a boost that begins after it is the person's and stays. Until the unplug
+        # (`_connection_changed`). In memory only, as the stops under a person's Stop and their give-up are (the
+        # core's `TRANSIENT_FIELDS`): after a restart a boost seen under the Stop is ended once more. That is the side
+        # the Stop is on; the other, a boost that charges from the grid under a Stop because a record said one was
+        # ended (in a plug-in that may be over, unseen), is not.
+        self._boost_ended_under_stop = False
         # The plan whose end was last left to the car (`async_end_plan_need_met`), so that is said once per plan.
         self._left_to_car: ChargingPlan | None = None
         # A stop command on its way to the charger: the regulator writes no current meanwhile, since on
