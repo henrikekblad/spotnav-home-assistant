@@ -187,6 +187,7 @@
 "_assign_lock": "<Lock>",
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
+"_boost_stop_at": null,
 "_car_ended_observer": "<fn>",
 "_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
@@ -281,6 +282,7 @@
 "_left_to_car": null,
 "_legacy_person_stopped": false,
 "_lock": "<Lock>",
+"_overload_stopped": false,
 "_owed_cancel": null,
 "_owed_command": false,
 "_owed_current": false,
@@ -825,7 +827,8 @@ false,
 [
 true,
 16
-]
+],
+false
 ],
 "_saved_memory": [
 false,
@@ -1057,6 +1060,7 @@ null
 "_assign_lock": "<Lock>",
 "_assumed_told": false,
 "_balancing_stop_in_flight": false,
+"_boost_stop_at": null,
 "_car_ended_observer": "<fn>",
 "_car_idle_since": null,
 "_car_plug.__type": "CarPlugFallback",
@@ -1151,6 +1155,7 @@ null
 "_left_to_car": null,
 "_legacy_person_stopped": false,
 "_lock": "<Lock>",
+"_overload_stopped": false,
 "_owed_cancel": null,
 "_owed_command": false,
 "_owed_current": false,
@@ -1695,7 +1700,8 @@ false,
 [
 false,
 null
-]
+],
+false
 ],
 "_saved_memory": [
 false,
