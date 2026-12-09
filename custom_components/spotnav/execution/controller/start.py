@@ -289,10 +289,18 @@ class Start(ChargerHost):
         # out (no room still, the command failed) is still the one balancing holds back, unless the car was unplugged
         # meanwhile: the resume's result decides it.
         note["outcome"] = CommandOutcome(False)
-        executed = await self._start_locked(amps, capped=capped, cause=None if origin in (None, "manual") else origin)
-        note["outcome"] = CommandOutcome(executed)
+        # Nobody's charge held back on a charger that has learnt to rest: it was stopped at rest, for an overload
+        # (`_regulated_stop`). It is given back its rest, the charger's own solar mode, never a charge nobody asked for.
+        rest = origin is None and self.adapter.rests
+        executed = await self._start_locked(
+            amps, capped=capped, cause=None if origin in (None, "manual") else origin, rest=rest
+        )
+        note["outcome"] = CommandOutcome(executed, rested=executed and rest)
         if not executed:
             return False
+        if rest:
+            # No charge was started: what the charger charges at rest is its own.
+            self._start_cause = None
         # A charge the charger began by itself stays its own (no origin), not a start with no cause. The resume's result
         # gives the session its owner (the charge it paused), saved with that decision; the session record still
         # learns who started it.
@@ -311,11 +319,12 @@ class Start(ChargerHost):
         manual: bool = False,
         cause: str | None = None,
         capped: bool = True,
+        rest: bool = False,
     ) -> bool:
         """The start itself, with the operation lock held (`_start_command_locked`). A start of ours is on its way
         (`_start_in_flight`) from the moment the charge is SpotNav's until this returns."""
         try:
-            return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped)
+            return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped, rest=rest)
         finally:
             self._start_in_flight = False
 
@@ -408,6 +417,7 @@ class Start(ChargerHost):
         manual: bool = False,
         cause: str | None = None,
         capped: bool = True,
+        rest: bool = False,
     ) -> bool:
         """The start itself, with the operation lock held: record the requested current (if known) and
         start charging.
@@ -430,6 +440,12 @@ class Start(ChargerHost):
           (`_restore_three_phases_locked`): only the sun's charges switch phases. So does a start of the sun's once
           phase switching was turned off: the next start of any kind leaves the one phase we set behind. A charge that
           runs when the setting is turned off is left as it is (no extra interruption).
+        * `rest`: load balancing's resume of a charger it stopped at rest in its own solar mode
+          (`_battery_probe_start_locked`). It selects that mode again, as the rest that was stopped, and starts no
+          charge.
+        * After load balancing's stop for an overload (`_overload_stopped`) the charger's own solar mode is selected
+          only with room for the whole switched current, whoever asks (the sun's start as well as the regulator's
+          resume): what the charger drew there was too much for the fuse, and it may draw it again.
         """
         self._start_held_back = False
         self._start_unwritten = False
@@ -456,8 +472,9 @@ class Start(ChargerHost):
         reserved = False
         # A DC charger (`CURRENT_CONTROL_POWER`) is started only with its power limit in effect (`_power_start_limit_ok`).
         start_limit_ok = True
-        # The sun's start on a charger with a solar regulation of its own selects that mode (`own_solar_regulation`).
-        own_solar = cause == "solar" and not manual and self.own_solar_regulation
+        # The sun's start on a charger with a solar regulation of its own selects that mode (`own_solar_regulation`),
+        # and so does the resume of a charger that was stopped at rest there (`rest`).
+        own_solar = rest or (cause == "solar" and not manual and self.own_solar_regulation)
         if self.is_switch_only:
             # A charger whose current cannot be set draws its whole switched current from the moment it starts: with
             # active control on it starts only where the site has room for all of it, and the request is recorded
@@ -465,8 +482,12 @@ class Start(ChargerHost):
             if explicit_amps is not None:
                 self._validate_amps(explicit_amps)
                 self._requested_current_a = explicit_amps
-            # On its own solar regulation the charger takes the surplus alone, from its minimum up.
-            needed = self.min_current_a if own_solar else self.switched_current().amps
+            # On its own solar regulation the charger takes the surplus alone, from its minimum up. Not once load
+            # balancing stopped it for an overload: it may draw its whole current in that mode too (its own boost, a
+            # share from the grid), so the mode comes back only with room for all of it.
+            needed = (
+                self.min_current_a if own_solar and not self._overload_stopped else self.switched_current().amps
+            )
             switch_too_low: float | None = None
             try:
                 async with self._assign_lock:
@@ -586,13 +607,17 @@ class Start(ChargerHost):
             was_cause = self._start_cause
             self._start_cause = (("manual" if manual else cause or "other"), sent_at)
             try:
-                executed = await (
-                    self.adapter.async_own_solar() if own_solar else self.adapter.async_start(explicit_amps)
-                )
+                if rest:
+                    executed = await self.adapter.async_rest()
+                elif own_solar:
+                    executed = await self.adapter.async_own_solar()
+                else:
+                    executed = await self.adapter.async_start(explicit_amps)
                 if executed:
                     # A start went out after any stop before it: a stop from now on is a new decision.
                     self._stop_settle_since = None
                     self._set_own_stop(False)
+                    self._overload_stopped = False
                     if leaves_stop and self.adapter.path.offers_own_solar and not self.adapter.rests:
                         # A charger that may learn to rest: watched for whether it leaves its stop for a command.
                         # The mode asked for may show already (the select's own echo, set while the command ran).

@@ -847,6 +847,72 @@ async def test_a_pause_that_rests_the_zappi_still_holds_the_charge_back_while_it
     await controller.async_shutdown()
 
 
+async def test_an_overload_stop_of_a_resting_zappi_is_held_back_and_only_the_regulators_resume_gives_eco_plus_back(
+    hass: HomeAssistant,
+) -> None:
+    """At rest in Eco+ the zappi's boost draws its whole current. Load balancing selects Stopped for the overload and
+    holds the charger back, though nobody ran a charge there: nothing else puts Eco+ back. The regulator's resume
+    does, with room for the whole switched current, and it selects Eco+ (the rest), never Fast."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(PLUG, "Charging")  # its own boost
+    await hass.async_block_till_done()
+    assert controller.resting is True
+    whole = controller.switched_current().amps
+
+    await controller.async_apply_regulated_current(0, must_lower=True)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    assert selected == ["Stopped"]
+    assert controller.paused_by_balancing is True and controller.paused_charge_origin is None
+
+    controller.set_start_cap(lambda: whole - 1.0)
+    assert await controller.async_battery_probe_start(int(whole), capped=True) is False
+    assert selected == ["Stopped"] and controller.paused_by_balancing is True, "room for less than all of it"
+
+    controller.set_start_cap(lambda: whole)
+    assert await controller.async_battery_probe_start(int(whole), capped=True) is True
+    await hass.async_block_till_done()
+    assert selected == ["Stopped", "Eco+"], "the rest it was stopped out of, never Fast"
+    assert controller.resting is True and controller.paused_by_balancing is False
+    assert controller.charge_origin is None, "no charge of anybody's was started"
+    await controller.async_shutdown()
+
+
+async def test_after_an_overload_stop_eco_plus_needs_room_for_the_whole_current_whoever_selects_it(
+    hass: HomeAssistant,
+) -> None:
+    """Also where the charge is held back no more (a new plan ended the hold, a restart of the sun's controller): the
+    sun's start out of an overload stop is held back for want of room as a start of the whole switched current is,
+    so the regulator gives it back. Once a start went out, the sun's start asks room for the minimum again."""
+    controller, selected = await _zappi(hass)
+    assert await controller.async_start(cause="solar") is True
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    whole = controller.switched_current().amps
+    await controller.async_apply_regulated_current(0, must_lower=True)
+    hass.states.async_set(PLUG, "EV Connected")
+    await hass.async_block_till_done()
+    controller.forget_balancing_pause()
+    assert selected == ["Eco+", "Stopped"] and controller.paused_by_balancing is False
+
+    controller.set_start_cap(lambda: controller.min_current_a + 1.0)
+    assert await controller.async_start(cause="solar") is False
+    assert selected == ["Eco+", "Stopped"] and controller.start_held_by_balancing is True
+
+    controller.set_start_cap(lambda: whole)
+    assert await controller.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+"]
+
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)  # stopped at the charger, by no overload
+    await hass.async_block_till_done()
+    controller.set_start_cap(lambda: controller.min_current_a + 1.0)
+    assert await controller.async_start(cause="solar") is True
+    assert selected == ["Eco+", "Stopped", "Eco+", "Eco+"]
+    await controller.async_shutdown()
+
+
 async def test_a_zappi_at_rest_where_the_sun_is_not_handed_to_it_still_names_its_boost(hass: HomeAssistant) -> None:
     """Beside a home battery the sun is SpotNav's, and a zappi that has learnt to rest sits in Eco+ all the same."""
     controller, _selected = await _zappi(hass)

@@ -413,6 +413,10 @@ class ChargingController(
         # been said since a start last went out: the regulator's resume backs off on the first, the log on the second.
         self._start_unwritten = False
         self._start_unwritten_told = False
+        # Whether load balancing's stop for an overload was the last command that went out in this plug-in
+        # (`_regulated_stop`): until a start goes out, the charger's own solar mode is selected only with room for its
+        # whole switched current (`_start_command_locked`).
+        self._overload_stopped = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.
         self._start_sent_at: datetime | None = None

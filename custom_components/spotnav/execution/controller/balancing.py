@@ -351,6 +351,10 @@ class Balancing(ChargerHost):
                 else:
                     self._cancel_unheld_check()
                 stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
+                if overload and stop_sent:
+                    # What the charger drew was too much for the fuse: its own solar mode, where it draws what it
+                    # likes, comes back only with room for all of it (`_start_command_locked`).
+                    self._overload_stopped = True
         except ChargingExecutionError as err:
             if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
                 # Not paused: the charge runs on at the floor, which is what load balancing must count.

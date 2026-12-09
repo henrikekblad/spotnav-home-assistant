@@ -193,6 +193,8 @@ class Connection(ChargerHost):
             self._end_estimate_check()
         if connected is False or previous is False:
             self._session_generation += 1
+            # An overload stop was for the car that drew then.
+            self._overload_stopped = False
             # Phase switching's budget and a give-up belong to the plug-in; nothing is sent (the charger stays on
             # whatever phases it is set to until a start sets what it needs).
             self._new_phase_plug_in()
