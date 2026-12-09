@@ -386,6 +386,10 @@ class _Session:
     unsubscribe: list[CALLBACK_TYPE] = field(default_factory=list)
     #: When the car was unplugged, while the debounce runs.
     unplugged_at: datetime | None = None
+    #: For an unplug the charger never reported, told when its plug was already in another car
+    #: (`ChargingController.missed_unplug_not_before`): the earliest it can have been, from which the replug after it
+    #: looks at what the cars reported. `None` for an unplug the charger reported.
+    unplug_not_before: datetime | None = None
     #: After a replug within the debounce: what is new since the unplug (`recheck_from`) is looked for until
     #: `recheck_until`; the replug's instant is `replugged_at`.
     recheck_from: datetime | None = None
@@ -842,7 +846,8 @@ class VehicleIdentifier:
             # another car is here now (`_recheck`).
             self._unplug_cancel()
             self._unplug_cancel = None
-            session.recheck_from = session.unplugged_at
+            session.recheck_from = session.unplug_not_before or session.unplugged_at
+            session.unplug_not_before = None
             session.recheck_until = now + timedelta(seconds=LISTEN_FOR_S)
             session.replugged_at = now
             session.unplugged_at = None
@@ -925,6 +930,9 @@ class VehicleIdentifier:
         if self._unplug_cancel is not None:
             return
         self._session.unplugged_at = dt_util.utcnow()
+        # A charger that reports seldom did not report this unplug: the plug went from one car to another between two
+        # of its reports, some time before it is told here, and the cars may have said so already.
+        self._session.unplug_not_before = getattr(self._controller, "missed_unplug_not_before", None)
         self._unplug_cancel = async_track_point_in_utc_time(
             self._hass, self._unplug_settled, dt_util.utcnow() + timedelta(seconds=UNPLUG_DEBOUNCE_S)
         )
@@ -956,7 +964,8 @@ class VehicleIdentifier:
         It is when the decided car reports, since the unplug, that it is not plugged in or away from home, or
         (unless a person decided) another car's plug sensor went on since the unplug. Then what was decided no
         longer applies: the new car is identified as a fresh plug-in (a switch or the question, and its own one
-        automatic switch). Otherwise it was a flap and the decided car stays.
+        automatic switch). Otherwise it was a flap and the decided car stays. For an unplug the charger never
+        reported, "since the unplug" is since the earliest it can have been (`_Session.unplug_not_before`).
         """
         session = self._session
         if session is None or session.recheck_from is None or session.replugged_at is None:
