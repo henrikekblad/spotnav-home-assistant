@@ -1,5 +1,5 @@
 """What the charging controller tells the diagnostics and the debug bundle only: the debug day it is given, the car's
-plug sensor, phase switching, the OCPP identity, an owed command, a window start's retries and a switch-only
+plug sensor, an unplug the charger never reported, phase switching, the OCPP identity, an owed command, a window start's retries and a switch-only
 charger's learned current."""
 
 from __future__ import annotations
@@ -23,6 +23,11 @@ class Diagnostics(ChargerHost):
     def car_plug_facts(self) -> dict[str, Any]:
         """The car's plug sensor standing in for the charger's reading, for diagnostics."""
         return self._car_plug.diagnostics()
+
+    def missed_unplug_facts(self) -> dict[str, Any]:
+        """An unplug the charger never reported, for diagnostics: the per-session register watched for it (`None`: not
+        this charger), and the last one told (when, by which signal, and the earliest it can have been)."""
+        return {"register_entity": self._session_register_entity, "last": self._last_missed_unplug}
 
     def phase_switching_facts(self) -> dict[str, Any]:
         """For the diagnostics: whether switching is allowed, what the charger is forced to, the budget's count, the

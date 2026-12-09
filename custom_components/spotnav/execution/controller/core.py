@@ -43,6 +43,7 @@ from ...core.session import ChargeSession
 from ..ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_STORE_VERSION, store_key as coverage_key
 from ..session_runner import SessionRunner
 from .const import STORE_VERSION, _CORE_OWNER_ORIGIN
+from .decide.missed_unplug import RegisterFall
 from .plan_record import ChargingPlan
 from .records import _record_view, store_key
 from .results import AutomaticGate
@@ -386,6 +387,18 @@ class ChargingController(
         self._car_plug_ticks = 0
         # The last connection stated came from the car's plug sensor, and the charger has said nothing since.
         self._plugged_by_car = False
+        # The charger's per-session energy register, at a charger whose profile says it falls back to zero at a plug-in
+        # only (`_arm_session_register`), and its watch: a fall while the charger reads connected is an unplug it never
+        # reported (`decide/missed_unplug.py`). The fall kept until its report has settled, with its timer.
+        self._session_register_entity: str | None = None
+        self._session_register_cancel: Callable[[], None] | None = None
+        self._register_fall: RegisterFall | None = None
+        self._register_fall_cancel: Callable[[], None] | None = None
+        # While such an unplug and the plug-in after it are told (`_tell_missed_unplug`): the signal that gave it away
+        # and the earliest the unplug can have been. The last one told, for the diagnostics. In memory only.
+        self._missed_unplug: str | None = None
+        self._missed_unplug_not_before: datetime | None = None
+        self._last_missed_unplug: dict[str, Any] | None = None
         self.plan: ChargingPlan | None = None
         # How this controller reads a vehicle's state of charge, or `None` when it enforces no
         # target.

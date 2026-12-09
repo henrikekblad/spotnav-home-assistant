@@ -284,6 +284,9 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
             # The car's plug sensor standing in for a charger that cannot tell under a person's Stop
             # (`execution/car_plug_fallback.py`): since when, which car and sensor, and the last unplug or plug-in it gave.
             "car_plug": controller.car_plug_facts(),
+            # An unplug a charger that reports seldom never reported (`execution/controller/decide/missed_unplug.py`):
+            # the per-session register watched for it, and the last one told with the signal that gave it away.
+            "missed_unplug": controller.missed_unplug_facts(),
         },
     }
 

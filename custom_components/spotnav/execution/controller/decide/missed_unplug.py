@@ -33,6 +33,8 @@ Assistant or a clock.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Final
 
 #: The made-up unplug's source (`core.events.Unplug.source`, `PlugIn.source`) and its name in the log: the charger's
@@ -44,6 +46,30 @@ CHARGED_KWH: Final = 0.1
 #: How long after the fall it is looked at: the other entities of the same report are written by then, and a plug-in
 #: this soon before the fall came with the same report.
 SETTLE_S: Final = 5.0
+#: The unplug is taken to be no longer than this before the fall (`unplug_not_before`): a register whose integration
+#: writes it only when it changes says nothing of when the charger last reported.
+LOOK_BACK_S: Final = 120.0
+
+
+#: What the log says a signal saw.
+SIGNAL_TEXT: Final = {
+    SIGNAL_SESSION_REGISTER: "its session's energy fell back to zero while it read connected",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class RegisterFall:
+    """A fall of the register as it was seen, kept until its report has settled (`SETTLE_S`)."""
+
+    #: When it fell, and when the register was last reported with the energy it fell from.
+    at: datetime
+    reported_before: datetime | None
+    #: The last connection the charger stated before it.
+    connected_before: bool | None
+    #: From the plug-in the charger reported to the fall (`None`: it reported none).
+    since_plug_in_s: float | None
+    #: The controller's count of plug-ins and unplugs then: another one since is a connection that moved.
+    generation: int
 
 
 def register_kwh(text: str | None, unit: str | None) -> float | None:
@@ -96,3 +122,14 @@ def missed_unplug(
     if since_plug_in_s is not None and since_plug_in_s < SETTLE_S:
         return None
     return SIGNAL_SESSION_REGISTER
+
+
+def unplug_not_before(fell_at: datetime, reported_before: datetime | None) -> datetime:
+    """The earliest the unplug the charger never reported can have been: when the register was last reported with
+    the energy it fell from (the plug was still in the first car then), and never more than `LOOK_BACK_S` before the
+    fall (`reported_before` `None`, long ago, or after the fall: the clock stepped back). What the cars report from
+    then on says which car is plugged in now (`vehicles/identification.py`, `_recheck`)."""
+    earliest = fell_at - timedelta(seconds=LOOK_BACK_S)
+    if reported_before is None or reported_before > fell_at:
+        return earliest
+    return max(reported_before, earliest)

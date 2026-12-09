@@ -209,6 +209,10 @@ class ChargerAdapter:
         #: Asked for the car's own plug reading while this charger's own says nothing, at a charger that otherwise
         #: says when a car is plugged in (`execution/car_plug_fallback.py`); `None`: nothing stands in.
         self.connection_fallback: Callable[[], bool | None] | None = None
+        #: Raised by the controller for the one report in which it tells an unplug the charger never reported
+        #: (`controller/connection.py`, `_tell_missed_unplug`): the status reads as its value for no car meanwhile
+        #: (`_status`), so everything read from it says what a report of that unplug would have said.
+        self.reads_no_car = False
         self._phase_switch = phase_switch
         self._profile_min_start_a = min_start_current_a or 0.0
         self.current_entity_ids = current_entity_ids
@@ -614,7 +618,19 @@ class ChargerAdapter:
     def _status(self) -> str | None:
         if not self.status_entity_id:
             return None
+        if self.reads_no_car and self.status_says_no_car:
+            # An unplug the charger never reported is being told: no car, so nothing charging either.
+            return self._disconnected_values[0]
         return _lower(self.hass.states.get(self.status_entity_id))
+
+    @property
+    def status_says_no_car(self) -> bool:
+        """Whether this charger's status sensor is what says no car is plugged in (a value of its profile or of its
+        platform's connection table), and no OCPP connector says it instead: the charger an unplug it never reported
+        can be told for (`reads_no_car`)."""
+        if self._connector_status_entity is not None and self._connector_status_entity() is not None:
+            return False
+        return bool(self.status_entity_id and self._disconnected_values)
 
     def status_readable(self) -> bool:
         """Whether the status sensor is configured and says something (not unavailable or unknown)."""

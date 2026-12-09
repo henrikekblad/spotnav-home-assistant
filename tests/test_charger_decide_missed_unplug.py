@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -9,11 +10,14 @@ import pytest
 from custom_components.spotnav.execution.charger_profiles import PROFILES
 from custom_components.spotnav.execution.controller.decide.missed_unplug import (
     CHARGED_KWH,
+    LOOK_BACK_S,
     missed_unplug,
     register_fell,
     register_kwh,
     SETTLE_S,
     SIGNAL_SESSION_REGISTER,
+    SIGNAL_TEXT,
+    unplug_not_before,
 )
 
 #: Two days after the plug-in, as in the case that was seen.
@@ -118,3 +122,28 @@ def test_only_the_zappis_profile_says_its_register_falls_at_a_plug_in_only() -> 
     assert flagged == ["myenergi"]
     assert PROFILES["myenergi"].session_energy_keys == ("charge_added",)
     assert PROFILES["myenergi"].disconnected_values, "it says when no car is plugged in, so one can be made up"
+
+
+FELL_AT = datetime(2026, 12, 9, 7, 39, 51, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("reported_before_s", "not_before_s"),
+    [
+        (60.0, 60.0),  # a charger that reports once a minute: its report before the fall
+        (1.0, 1.0),
+        (LOOK_BACK_S, LOOK_BACK_S),
+        (3600.0, LOOK_BACK_S),  # a register written only when it changes: no more than the look-back
+        (None, LOOK_BACK_S),
+        (-30.0, LOOK_BACK_S),  # a report stamped after the fall: the clock stepped back
+    ],
+)
+def test_the_unplug_was_no_earlier_than_the_registers_report_before_the_fall(
+    reported_before_s: float | None, not_before_s: float
+) -> None:
+    reported = None if reported_before_s is None else FELL_AT - timedelta(seconds=reported_before_s)
+    assert unplug_not_before(FELL_AT, reported) == FELL_AT - timedelta(seconds=not_before_s)
+
+
+def test_every_signal_has_its_words_for_the_log() -> None:
+    assert set(SIGNAL_TEXT) == {SIGNAL_SESSION_REGISTER}
