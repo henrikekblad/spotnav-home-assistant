@@ -863,7 +863,6 @@ class VehicleIdentifier:
             chosen_at = None if skipped != SKIPPED_RECENT_CHOICE or self._manual_at is None else self._manual_at.isoformat()
             self._open_entry(now, trigger, settings.identify_mode, ids, skipped={"reason": skipped, "chosen_at": chosen_at})
             return
-        self._watch()
         current = self._current_vehicle()
         single = len(ids) == 1
         session = _Session(
@@ -874,14 +873,7 @@ class VehicleIdentifier:
         # A one-car charger's car is the only candidate unless it is ruled out and a person says otherwise.
         self._method = METHOD_ONLY_CANDIDATE if single else METHOD_ASSUMED
         session.entry = self._open_entry(now, trigger, settings.identify_mode, ids)
-        watched = [entity for car in ids for entity in self._sources(car) if entity is not None]
-        if watched:
-            session.unsubscribe.append(
-                async_track_state_change_event(self._hass, watched, self._on_source)
-            )
-        session.unsubscribe.append(
-            async_track_time_interval(self._hass, self._on_tick, timedelta(seconds=REEVALUATE_S))
-        )
+        self._listen(session)
         session.unsubscribe.append(
             async_track_point_in_utc_time(self._hass, self._ask_deadline, now + timedelta(seconds=ASK_AFTER_S))
         )
@@ -978,6 +970,22 @@ class VehicleIdentifier:
                 remove()
             if session.camera_task is not None and not session.camera_task.done():
                 session.camera_task.cancel()
+
+    def _listen(self, session: _Session) -> None:
+        """Watch the cars' entities and look at `session` again (`_evaluate`) at each change of one and once a
+        minute, until it is closed (`_close`: the unplug, another plug-in, the unload). Every session listens so,
+        one a plug-in began (`_begin`) and one a person's choice made with nothing being identified
+        (`async_answer`): a car chosen by hand is rechecked after a short unplug until `recheck_until` like any
+        other (`_recheck`)."""
+        self._watch()
+        watched = [entity for car in session.cars for entity in self._sources(car) if entity is not None]
+        if watched:
+            session.unsubscribe.append(
+                async_track_state_change_event(self._hass, watched, self._on_source)
+            )
+        session.unsubscribe.append(
+            async_track_time_interval(self._hass, self._on_tick, timedelta(seconds=REEVALUATE_S))
+        )
 
     @callback
     def _on_watch_tick(self, _now: datetime) -> None:
@@ -1576,6 +1584,8 @@ class VehicleIdentifier:
                 names=self._names(cars), order=[car for car, _ in cars], state=STATE_DECIDED, listening=False,
                 entry=entry if entry is not None else self._open_entry(now, TRIGGER_CORRECTION, settings.identify_mode, ids),
             )
+            # It listens as a plug-in's session does: a short unplug after this is rechecked until `recheck_until`.
+            self._listen(self._session)
             if retire_on and self._notifier is not None:
                 name = self._session.names.get(vehicle_id, vehicle_id)
                 self._notifier.retire_vehicle_question(self.tag, retire_on, "chosen", name)
