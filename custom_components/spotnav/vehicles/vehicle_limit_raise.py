@@ -17,6 +17,11 @@ car's own limit reads the target, and a raise that cannot come any more leaves t
   apart, is the person's: nothing more is raised in this plug-in, and nothing is put back. Until the limit has read
   the value written once (`read_back_at`), a limit that still reads the value before the raise is a write that has
   not landed, not a person's change.
+* **Given up for the plan when it is never read back.** A raise stands for the plan (`raised_this_plug_in`) from
+  the write on, before the limit reads it. When the limit has still not read the value written `UNREAD_FOR_S` after
+  the write (it reads nothing, or the value before), the raise no longer stands: the car's own limit caps the target
+  again, so the plan does not wait for energy the car will not take. The record stays owed: a limit that reads the
+  value later counts from then, and the unplug still puts it back.
 * **A write that lands late counts.** A raise whose call timed out is not taken as made. Once the limit reads the
   value SpotNav asked for, in the same plug-in, it is (`async_look_for_change`): planned to, SpotNav's to stop at,
   and put back at the unplug.
@@ -68,6 +73,10 @@ SETTLE_S: Final = 5 * 60.0
 #: How long a limit must go on reading another value before it is taken as a person's: one passing reading (a glitch
 #: in the car's cloud) is not.
 CHANGED_FOR_S: Final = 60.0
+
+#: How long after the write a raise stands for the plan without the limit having read the value written: as long as
+#: a limit that reads another value takes to be let go (`SETTLE_S`, then `CHANGED_FOR_S`). No scale of its own.
+UNREAD_FOR_S: Final = SETTLE_S + CHANGED_FOR_S
 
 #: How far (percentage points) the limit may read from what was written and still be SpotNav's.
 SAME_PCT: Final = 0.5
@@ -168,7 +177,10 @@ def raise_possible_max(hass: HomeAssistant, vehicle_id: str | None, plug_in: str
 
 def raised_this_plug_in(hass: HomeAssistant, vehicle_id: str | None, plug_in: str | None) -> float | None:
     """The limit SpotNav wrote to this car in this plug-in while it stands (asked or written, not let go), or `None`.
-    The car's own limit may still read the old value until its integration reads the car again."""
+    The car's own limit may still read the old value until its integration reads the car again: the raise stands
+    unread for `UNREAD_FOR_S` from the write, and after that only once the limit has read the value written
+    (`read_back_at`). A limit that reads nothing, or never takes the write, is so given up, and counts again from
+    the moment it does read it."""
     if not vehicle_id or plug_in is None:
         return None
     record = limit_raise_record(hass, vehicle_id)
@@ -182,6 +194,10 @@ def raised_this_plug_in(hass: HomeAssistant, vehicle_id: str | None, plug_in: st
         or not isinstance(written, (int, float))
     ):
         return None
+    if record.get("read_back_at") is None:
+        at = dt_util.parse_datetime(record.get("at") or "")
+        if at is None or at.tzinfo is None or (dt_util.utcnow() - at).total_seconds() >= UNREAD_FOR_S:
+            return None
     return float(written)
 
 

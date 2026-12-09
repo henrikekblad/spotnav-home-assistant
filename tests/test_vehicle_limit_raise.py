@@ -447,6 +447,86 @@ async def test_the_record_says_when_the_limit_first_read_the_value_written(hass:
     assert await lr.async_look_for_change(hass, car, PLUG_IN)
 
 
+def _slow_cloud(hass: HomeAssistant) -> list[float]:
+    """`number.set_value` that answers while the limit entity goes on reading what it read: nothing reads back."""
+    asked: list[float] = []
+
+    async def handle(call: ServiceCall) -> None:
+        asked.append(float(call.data["value"]))
+
+    hass.services.async_register("number", "set_value", handle)
+    return asked
+
+
+@pytest.mark.parametrize("reads", ["unavailable", "unknown", "80"])
+async def test_a_raise_the_limit_never_reads_back_is_given_up_after_a_bounded_time(
+    hass: HomeAssistant, freezer: Any, reads: str
+) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _slow_cloud(hass)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.RESULT_OK
+    _set_limit(hass, limit, reads)  # no reading at all, or the limit from before the raise
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) == 90.0  # stands from the write on, unread
+    freezer.move_to(T0 + timedelta(seconds=lr.UNREAD_FOR_S - 1))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) == 90.0
+    freezer.move_to(T0 + timedelta(seconds=lr.UNREAD_FOR_S))
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) is None  # given up: the car's own limit caps again
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None  # and no second raise in this plug-in
+    freezer.tick(timedelta(hours=2))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["active"] and not record.get("let_go")  # still owed, not a person's
+
+    # The limit reads the value after all: the raise counts again, and is put back at the unplug.
+    _set_limit(hass, limit, "90")
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) == 90.0
+    written = _writes(hass)
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [80.0]
+
+
+async def test_a_raise_read_back_once_stands_while_the_limit_reads_nothing(hass: HomeAssistant, freezer: Any) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "unavailable")  # the car fell asleep, its cloud is out
+    freezer.move_to(T0 + timedelta(hours=6))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) == 90.0
+
+
+async def test_a_raise_given_up_unread_stays_owed_past_an_unplug_that_reads_nothing(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _slow_cloud(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "unavailable")
+    freezer.move_to(T0 + timedelta(seconds=lr.UNREAD_FOR_S))
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) is None
+    # At the unplug the limit still reads nothing, so nothing can be written: owed at the car's next plug-in, as
+    # any put-back that did not go out.
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["active"] and record["put_back"] == lr.RESULT_REFUSED
+    assert lr.put_back_due(hass, car, NEXT_PLUG_IN)
+    # There the car reads the limit SpotNav wrote (it had taken the write): put back.
+    _set_limit(hass, limit, "90")
+    written = _writes(hass)
+    await lr.async_put_back_at_plug_in(hass, car)
+    assert written == [80.0]
+
+
 async def test_changed_between_the_last_look_and_the_unplug_is_not_put_back(hass: HomeAssistant) -> None:
     await _store(hass)
     car, limit = _car(hass)
@@ -760,3 +840,26 @@ async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_p
     await hass.async_block_till_done()
     assert written == [80.0]
     assert _limit_state(hass, limit) == "80.0"
+
+
+async def test_a_raise_the_limit_never_reads_back_hands_the_target_back_to_the_cars_own_limit(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, _halo, _reading, car, limit = await _charging(hass, freezer, level=78.0)
+    asked = _slow_cloud(hass)
+    controller._vehicle_limit_reader = lambda _vehicle_id: 80.0  # noqa: SLF001 - the reader keeps the last limit read
+    await _later(hass, freezer, 60)
+    assert asked == [90.0]
+    _set_limit(hass, limit, "unavailable")
+    # From the write on the plan counts on the raise, unread.
+    assert controller.vehicle_limit_percent(car) == 90.0
+    assert not controller.charges_to_vehicle_limit()
+
+    await _later(hass, freezer, lr.UNREAD_FOR_S)
+    # Never read back: given up. The car's own limit caps the target, and the car ends the charge at it, as for any
+    # target at or above the limit; the plan does not wait at 90 % for energy the car will not take.
+    assert controller.limit_raise_max(car) is None
+    assert controller.vehicle_limit_percent(car) == 80.0
+    assert controller.charges_to_vehicle_limit()
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["active"] and not record.get("let_go")
