@@ -7,9 +7,10 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.execution.controller.decide.stop_exit import (
+    counts_as_taken,
     judge,
-    REFUSED,
     refusals_in_a_row,
+    REFUSED,
     STOP_EXIT_ROW_S,
     STOP_EXIT_SETTLE_S,
     STOP_EXIT_TAKEN_S,
@@ -69,3 +70,19 @@ def test_what_became_of_a_start_out_of_the_stop_option(facts: dict[str, Any], ve
 )
 def test_refusals_count_as_in_a_row_only_close_together(count: int, since_last_s: float | None, row: int) -> None:
     assert refusals_in_a_row(count, since_last_s) == row
+
+
+@pytest.mark.parametrize(
+    ("since_plug_in_s", "counts"),
+    [
+        (None, True),  # no plug-in was seen
+        (0.0, False),
+        (899.0, False),
+        (900.0, True),
+        (86400.0, True),
+        (-5.0, False),  # the clock stepped back
+    ],
+)
+def test_a_start_taken_just_after_a_plug_in_does_not_count(since_plug_in_s: float | None, counts: bool) -> None:
+    """The person stands at the charger then and may release it there, which reads as the command taken."""
+    assert counts_as_taken(since_plug_in_s) is counts

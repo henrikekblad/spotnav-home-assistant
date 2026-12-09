@@ -728,6 +728,17 @@ async def _refused_start(hass: HomeAssistant, controller: ChargingController, fr
     await hass.async_block_till_done()
 
 
+async def _taken_start(hass: HomeAssistant, controller: ChargingController, freezer: Any, taken_by: str) -> None:
+    """A start out of Stopped the zappi takes: it charges, or the mode asked for still shows minutes later."""
+    await controller.async_start()
+    if taken_by == "charging":
+        hass.states.async_set(PLUG, "Charging")
+    else:
+        freezer.tick(timedelta(seconds=200))
+        hass.states.async_set(PLUG, "EV Connected", force_update=True)  # its next report: still Fast
+    await hass.async_block_till_done()
+
+
 async def test_a_zappi_that_refuses_two_starts_out_of_stopped_in_a_row_has_learnt_to_rest(
     hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -763,9 +774,10 @@ async def test_a_zappi_that_refuses_two_starts_out_of_stopped_in_a_row_has_learn
 async def test_a_zappi_that_takes_a_later_start_out_of_stopped_unlearns_the_rest(
     hass: HomeAssistant, freezer: Any, taken_by: str
 ) -> None:
-    """Two refusals may have been Stopped chosen twice in the zappi's own app, or its cloud dropping two commands. A
-    start out of Stopped that the zappi then takes (it charges, or the mode asked for still shows minutes later)
-    says its stop ends no session: the lesson is forgotten, its memory with it, and the next stop selects Stopped."""
+    """Two refusals may have been Stopped chosen twice in the zappi's own app, or its cloud dropping two commands. Two
+    starts out of Stopped in a row that the zappi then takes (it charges, or the mode asked for still shows minutes
+    later) say its stop ends no session: the lesson is forgotten, its memory with it, and the next stop selects
+    Stopped. One alone is not enough: a PIN typed at the charger within its report interval reads the same."""
     controller, selected = await _zappi(hass)
     hass.states.async_set(SELECT, "Stopped", OPTIONS)
     await hass.async_block_till_done()
@@ -773,18 +785,65 @@ async def test_a_zappi_that_takes_a_later_start_out_of_stopped_unlearns_the_rest
     await _refused_start(hass, controller, freezer)
     assert controller.adapter.rests is True and controller.adapter.memory() == {"rests": True}
 
-    await controller.async_start()
-    if taken_by == "charging":
-        hass.states.async_set(PLUG, "Charging")
-    else:
-        freezer.tick(timedelta(seconds=200))
-        hass.states.async_set(PLUG, "EV Connected", force_update=True)  # its next report: still Fast
+    await _taken_start(hass, controller, freezer, taken_by)
+    assert controller.adapter.rests is True, "one start taken may be the person's release at the charger"
+    hass.states.async_set(PLUG, "EV Connected")
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
     await hass.async_block_till_done()
+    await _taken_start(hass, controller, freezer, taken_by)
 
     assert controller.adapter.rests is False and controller.adapter.memory() == {}
     assert controller.resting is False
     await controller.async_stop(urgent=False)
     assert selected[-2:] == ["Fast", "Stopped"], "stopped as any charger again"
+    await controller.async_shutdown()
+
+
+async def test_a_refusal_between_two_taken_starts_keeps_the_lesson(hass: HomeAssistant, freezer: Any) -> None:
+    """Two taken starts unlearn only in a row: a refusal between them says the charger still takes no command out of
+    its stop, and the one taken before it was something else."""
+    controller, _selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+
+    await _taken_start(hass, controller, freezer, "charging")
+    hass.states.async_set(PLUG, "EV Connected")
+    hass.states.async_set(SELECT, "Stopped", OPTIONS)
+    await hass.async_block_till_done()
+    await _refused_start(hass, controller, freezer)
+    await _taken_start(hass, controller, freezer, "charging")
+
+    assert controller.adapter.rests is True and controller.adapter.memory() == {"rests": True}
+    await controller.async_shutdown()
+
+
+async def test_starts_taken_just_after_a_plug_in_do_not_unlearn_the_rest(hass: HomeAssistant, freezer: Any) -> None:
+    """At a plug-in the person stands at the charger and releases it there (the PIN, a charge card). A zappi that
+    leaves Stopped then says nothing about the command SpotNav sent in the same minute, however often it happens:
+    only a start sent a quarter of an hour or more after the plug-in counts."""
+    controller, _selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    for _plug_in in range(3):
+        hass.states.async_set(PLUG, "EV Disconnected")
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=5))
+        hass.states.async_set(SELECT, "Stopped", OPTIONS)
+        hass.states.async_set(PLUG, "EV Connected")
+        await hass.async_block_till_done()
+        assert controller.plugged_in_at is not None
+        await _taken_start(hass, controller, freezer, "charging")
+    assert controller.adapter.rests is True, "three plug-ins released at the charger"
+
+    hass.states.async_set(PLUG, "EV Connected")
+    for _late in range(2):
+        freezer.tick(timedelta(minutes=20))
+        hass.states.async_set(SELECT, "Stopped", OPTIONS)
+        await hass.async_block_till_done()
+        await _taken_start(hass, controller, freezer, "charging")
+        hass.states.async_set(PLUG, "EV Connected")
+        await hass.async_block_till_done()
+    assert controller.adapter.rests is False, "two starts taken long after the plug-in"
     await controller.async_shutdown()
 
 

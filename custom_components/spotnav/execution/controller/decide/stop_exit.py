@@ -7,7 +7,9 @@ and asks here what became of it. Refused `STOP_EXIT_REFUSALS` times in a row, th
 (`StartStopPath.learn_rest`): from then on SpotNav's stops put it in its own solar mode instead. A later start out
 of its stop option that it takes unlearns that (`StartStopPath.forget_rest`): what was read as refusals was something
 else (Stopped chosen twice in the charger's own app, commands its cloud dropped), or the charger needs no
-authorisation any more.
+authorisation any more. That takes `STOP_EXIT_TAKEN_STARTS` such starts in a row, none of them sent just after a
+plug-in (`counts_as_taken`): a person who releases the charger at the charger (the PIN, a charge card) within its
+report interval after a start of SpotNav's makes that start read as taken, and that happens at a plug-in above all.
 """
 
 from __future__ import annotations
@@ -27,6 +29,13 @@ STOP_EXIT_REFUSALS: Final = 2
 #: Two refusals count as in a row only this close together: the retries of one failed start come within minutes, and
 #: a stop somebody chose at the charger on another day is no part of it.
 STOP_EXIT_ROW_S: Final = 1800.0
+
+#: Starts taken in a row before a charger that has learnt to rest unlearns it, as refusals teach it: one alone may
+#: be the person releasing the charger at the charger within its report interval after the command.
+STOP_EXIT_TAKEN_STARTS: Final = 2
+#: A start sent this soon after a plug-in does not count as taken: the person stands at the charger then and
+#: releases it there, so a charger that leaves its stop says nothing about the command.
+STOP_EXIT_PLUG_IN_S: Final = 900.0
 
 REFUSED: Final = "refused"
 TAKEN: Final = "taken"
@@ -69,3 +78,10 @@ def refusals_in_a_row(count: int, since_last_s: float | None) -> int:
     if count <= 0 or since_last_s is None or since_last_s > STOP_EXIT_ROW_S:
         return 1
     return count + 1
+
+
+def counts_as_taken(since_plug_in_s: float | None) -> bool:
+    """Whether a start the charger took out of its stop option counts toward unlearning the rest: not one sent within
+    `STOP_EXIT_PLUG_IN_S` of the plug-in (`since_plug_in_s` at the command; `None` where no plug-in was seen, which
+    counts, and a time before the plug-in, the clock stepped back, does not)."""
+    return since_plug_in_s is None or since_plug_in_s >= STOP_EXIT_PLUG_IN_S

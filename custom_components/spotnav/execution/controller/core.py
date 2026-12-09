@@ -225,6 +225,10 @@ class ChargingController(
         self._stop_exit_left = False
         self._stop_exit_refusals = 0
         self._stop_exit_refused_at: datetime | None = None
+        # The starts out of its stop a charger that has learnt to rest took in a row, and whether the one watched
+        # counts as one (`stop_exit.counts_as_taken`: not one sent just after a plug-in).
+        self._stop_exit_taken = 0
+        self._stop_exit_counts = True
         self._start_retry_window_end: datetime | None = None
         self._start_retry_count = 0
         self._start_retry_generation = 0

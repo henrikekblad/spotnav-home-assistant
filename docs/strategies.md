@@ -376,9 +376,10 @@ cannot, and for a direct site without the total it says the meter's total grid p
     charger, and from then on puts it in Eco+ wherever it would have selected Stopped, under every strategy: Eco+
     draws the surplus only and keeps the session open. It costs one restart at the charger, once. There is no setting for
     it, most zappis never learn it, and adding the charger again forgets it. The log says it as a warning when it
-    is learnt. It is unlearnt when the zappi later takes a start out of Stopped (it charges, or the mode asked for
-    still shows three minutes on): what read as two refusals was something else, such as Stopped chosen twice in
-    the myenergi app, and the zappi is stopped with Stopped again.
+    is learnt. It is unlearnt when the zappi later takes two starts out of Stopped in a row (it charges, or the
+    mode asked for still shows three minutes on): what read as two refusals was something else, such as Stopped
+    chosen twice in the myenergi app, and the zappi is stopped with Stopped again. A start in the first quarter
+    of an hour after a plug-in does not count: a PIN typed at the charger just then looks the same.
     - A planned period still selects Fast, and its end goes back to Eco+. So does your own Start.
     - Your Stop rests it in Eco+ too, and the card says the session stays open and the charger may still charge on
       surplus sun. To end a charge on the sun as well, choose Stopped at the charger.
