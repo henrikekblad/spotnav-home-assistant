@@ -234,7 +234,10 @@ into Eco+ when there is room for all of it. Nothing else selects Eco+ in between
 since a zappi in Eco+ may draw its whole current (its boost, a Minimum Green Level below 100 %). A zappi that
 [rests in Eco+](strategies.md#solar) and is stopped for an overload comes back to Eco+ the same way. A stop for an
 overload is remembered over a restart of Home Assistant: until a start goes out or the car is unplugged, Eco+ is
-selected only with room for the whole current.
+selected only with room for the whole current. An unplug the zappi did not report itself, which SpotNav reads from
+its count of the session's energy when the plug goes [from one car to the other within a
+minute](vehicle-identification.md#the-question), does not end it: the car that came needs room for the whole current
+once.
 
 ## The priority list
 

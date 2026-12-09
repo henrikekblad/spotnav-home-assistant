@@ -1,5 +1,6 @@
 """The car's connection: a plug-in or an unplug the charger states (`_observe_connection`), the car's plug sensor
-standing in for a charger that cannot tell under a person's Stop, and who is told of each."""
+standing in for a charger that cannot tell under a person's Stop, an unplug a charger that reports seldom never
+reported (`_tell_missed_unplug`), and who is told of each."""
 
 from __future__ import annotations
 
@@ -9,13 +10,16 @@ from datetime import datetime
 from typing import Any, TYPE_CHECKING
 
 from homeassistant.core import callback
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from ..car_plug_fallback import SOURCE_CAR_PLUG
+from ..charger_entities import session_register_at_plug_in
 from ..target_stop import LAPSE_UNPLUGGED
 from ...core import events as core_events
 from ...core.ownership import REASON_LEFT_ON
 from .const import AUTOMATIC_STOP, CAR_PLUG_REFRESH_TICKS, CONNECTION_PLUGGED_IN, CONNECTION_UNPLUGGED
+from .decide import missed_unplug
 
 if TYPE_CHECKING:
     from .host import ChargerHost
@@ -79,6 +83,9 @@ class Connection(ChargerHost):
                 self.entry_id,
                 "plugged in" if connected else "unplugged",
             )
+        elif self._missed_unplug is not None:
+            # An unplug the charger never reported, or the plug-in after it (`_tell_missed_unplug`).
+            source = self._missed_unplug
         event = (
             core_events.PlugIn(previous=previous, source=source)
             if connected
@@ -95,6 +102,135 @@ class Connection(ChargerHost):
         ):
             # The car a charge was left on for left: the core asked for the charger's one stop.
             self._async_spawn(self._async_left_on_stop(), "the stop of the charge left on, at the unplug")
+
+    def _arm_session_register(self) -> None:
+        """Watch the charger's per-session energy register, at a charger whose profile says it falls back to zero at a
+        plug-in only and whose status sensor is what says no car is plugged in (a zappi). Nothing is watched at any
+        other charger."""
+        if self._session_register_cancel is not None:
+            return
+        entity_id = (
+            session_register_at_plug_in(self.hass, self.charge_control, self.adapter.platform)
+            if self.adapter.status_says_no_car
+            else None
+        )
+        self._session_register_entity = entity_id
+        if entity_id is not None:
+            self._session_register_cancel = async_track_state_change_event(
+                self.hass, [entity_id], self._on_session_register
+            )
+
+    def _disarm_session_register(self) -> None:
+        if self._session_register_cancel is not None:
+            self._session_register_cancel()
+            self._session_register_cancel = None
+        if self._register_fall_cancel is not None:
+            self._register_fall_cancel()
+            self._register_fall_cancel = None
+        self._register_fall = None
+
+    @callback
+    def _on_session_register(self, event: Any) -> None:
+        """The per-session register reported: a fall back to zero (`missed_unplug.register_fell`) is looked at once
+        its report has settled (`_look_at_register_fall`), since the status of the same report may be written after
+        it. What is known only now is kept with it: whether the charger read connected, and since which plug-in."""
+        if self._shut_down or not self._restored or self._register_fall is not None:
+            return
+        data = getattr(event, "data", None) or {}
+        old, new = data.get("old_state"), data.get("new_state")
+        if old is None or new is None or not missed_unplug.register_fell(_register_kwh(old), _register_kwh(new)):
+            return
+        now = dt_util.utcnow()
+        plugged_in = self.plugged_in_since
+        self._register_fall = missed_unplug.RegisterFall(
+            at=now,
+            reported_before=old.last_reported,
+            connected_before=self._plugged,
+            since_plug_in_s=None if plugged_in is None else (now - plugged_in).total_seconds(),
+            generation=self._session_generation,
+        )
+        self._register_fall_cancel = async_call_later(
+            self.hass, missed_unplug.SETTLE_S, self._look_at_register_fall
+        )
+
+    @callback
+    def _look_at_register_fall(self, _now: datetime | None = None) -> None:
+        """The report the register fell in has settled: was it an unplug the charger never reported
+        (`missed_unplug.missed_unplug`)? Then it is told, with the plug-in after it."""
+        fall, self._register_fall = self._register_fall, None
+        self._register_fall_cancel = None
+        if fall is None or self._shut_down:
+            return
+        signal = missed_unplug.missed_unplug(
+            fell=True,
+            connected_before=fall.connected_before,
+            connected_now=self.adapter.charger_vehicle_connected(),
+            reads_zero_now=self._session_register_reads_zero(),
+            since_plug_in_s=fall.since_plug_in_s,
+            connection_moved=(
+                self._session_generation != fall.generation or self._connection_gap or self._plugged is not True
+            ),
+        )
+        if signal is not None:
+            self._tell_missed_unplug(
+                signal, not_before=missed_unplug.unplug_not_before(fall.at, fall.reported_before)
+            )
+
+    def _session_register_reads_zero(self) -> bool:
+        """Whether the per-session register reads zero now: read again once a fall has settled, since a read that
+        returned zero once and the energy again after it was no new session."""
+        entity_id = self._session_register_entity
+        return entity_id is not None and _register_kwh(self.hass.states.get(entity_id)) == 0.0
+
+    def _tell_missed_unplug(self, signal: str, *, not_before: datetime) -> None:
+        """Tell an unplug the charger never reported, and the plug-in after it: for one report the charger's status
+        reads as with no car (`ChargerAdapter.reads_no_car`), then as it is again. Each is taken in as any report of
+        the status is (`_async_progress_state_changed`, then those who hear the charge state), so the unplug and the
+        plug-in are decided where the charger's own are (`_observe_connection`, with `signal` as their source) and
+        everything that hangs on either follows by the paths it has: the charge and its session end, a person's Stop
+        or Start ends, a raised charge limit is put back, the plan is made again, the car is identified anew. A
+        charger that forgets its current at a plug-in is not told it again by this (`_maybe_resend_current` reads the
+        status's own event): no such charger's profile says its register falls at a plug-in only.
+
+        `not_before`: the earliest the unplug can have been, read by the identification while the two are told
+        (`missed_unplug_not_before`)."""
+        # A warning: it ends a plug-in the charger never said was over, and a person reading the log should find when
+        # and by which signal.
+        _LOGGER.warning(
+            "SpotNav charger %s: the charger reported no unplug, but %s (signal %s): the plug was taken out and put "
+            "in again between two of its reports, so this is taken as an unplug and a plug-in",
+            self.entry_id,
+            missed_unplug.SIGNAL_TEXT.get(signal, signal),
+            signal,
+        )
+        self._last_missed_unplug = {
+            "at": dt_util.utcnow().isoformat(),
+            "signal": signal,
+            "not_before": not_before.isoformat(),
+        }
+        self._missed_unplug, self._missed_unplug_not_before = signal, not_before
+        try:
+            self.adapter.reads_no_car = True
+            try:
+                self._report_status()
+            finally:
+                self.adapter.reads_no_car = False
+            self._report_status()
+        finally:
+            self._missed_unplug = self._missed_unplug_not_before = None
+
+    def _report_status(self) -> None:
+        """Take in what the charger's status reads now, as a report of it is: the watch of the charger, then those who
+        hear its charge state."""
+        self._async_progress_state_changed()
+        self._on_charge_state_reported()
+
+    @property
+    def missed_unplug_not_before(self) -> datetime | None:
+        """While an unplug the charger never reported and the plug-in after it are told: the earliest that unplug can
+        have been (the charger's last report before the one that gave it away). `None` at any other time, also for an
+        unplug the charger reported."""
+        return self._missed_unplug_not_before
 
     async def _async_left_on_stop(self) -> None:
         """The one stop of a charge left on for a car (`left_on.py`) whose car left, or may have during a gap in the
@@ -196,8 +332,12 @@ class Connection(ChargerHost):
             self._put_back_limit_at_unplug(seen=previous is not None)
         if connected is False or previous is False:
             self._session_generation += 1
-            # An overload stop was for the car that drew then.
-            self._overload_stopped = False
+            # An overload stop was for the car that drew then. An unplug the charger never reported keeps it: that
+            # unplug is read from the session register, not said by the charger, and were the reading false the
+            # charger's own solar mode would be back with room for the minimum on a fuse that was just full. The car
+            # that came then needs room for the whole current once (`_start_locked`).
+            if self._missed_unplug is None:
+                self._overload_stopped = False
             # The one ending of a boost under a person's Stop was that plug-in's: the next has its own.
             self._boost_ended_under_stop = False
             # Phase switching's budget and a give-up belong to the plug-in; nothing is sent (the charger stays on
@@ -299,3 +439,10 @@ class Connection(ChargerHost):
     def reports_plug_in(self) -> bool:
         """Whether the charger says when a car is plugged in (a status entity), so a plug-in can end things."""
         return self.connection()[1] is not None
+
+
+def _register_kwh(state: Any) -> float | None:
+    """A state of the per-session register in kWh (`missed_unplug.register_kwh`), `None` for no state."""
+    if state is None:
+        return None
+    return missed_unplug.register_kwh(state.state, state.attributes.get("unit_of_measurement"))

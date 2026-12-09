@@ -26,6 +26,7 @@ from .charger_profiles import (
     PATH_SWITCH,
     PlatformProfile,
     profile_for,
+    register_owner,
 )
 
 #: The label of a charger's own enable switch that is off (`conflict.kind == "disabled"`).
@@ -314,6 +315,29 @@ def full_on_own_solar(hass: HomeAssistant, charge_control: str, platform: str | 
         return False
     matcher = EntityMatcher(hass, charger_entries(hass, charge_control, profile), profile)
     return _rule_match(hass, matcher, profile.own_solar_full) is not None
+
+
+def session_register_at_plug_in(hass: HomeAssistant, charge_control: str, platform: str | None) -> str | None:
+    """The charger's per-session energy register, where its profile says that register falls back to zero at a plug-in
+    only (`PlatformProfile.session_register_falls_at_plug_in_only`: a zappi's `charge_added`): the entity of the
+    charger's own device and integration, found from its charge control, so a charger added before this was read
+    needs nothing stored. `None` for any other charger, and where the entity is not there or is disabled."""
+    profile = profile_for(platform)
+    if profile is None or not profile.session_register_falls_at_plug_in_only:
+        return None
+    matcher = EntityMatcher(
+        hass, charger_entries(hass, charge_control, profile), profile, control_scope(hass, charge_control, profile)
+    )
+    entry = next(
+        (
+            candidate
+            for candidate in matcher.find("sensor", profile.session_energy_keys)
+            if register_owner(profile, translation_key=candidate.translation_key, unique_id=candidate.unique_id)
+            == "session"
+        ),
+        None,
+    )
+    return None if entry is None or entry.disabled_by is not None else entry.entity_id
 
 
 def disabled_switches(

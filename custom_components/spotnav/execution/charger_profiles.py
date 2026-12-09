@@ -201,6 +201,13 @@ class PlatformProfile:
     #: be `total` (DEFA's meter reading), which is still a lifetime counter. Every reading of the register
     #: takes the same classes (`lifetime_register_state_classes`), so what detection offers is read.
     energy_state_classes: tuple[str, ...] = ("total_increasing",)
+    #: The per-session register (`session_energy_keys`) falls back to zero when another car is plugged in and at no
+    #: other time while a car stays connected: not at a new charge within the plug-in, nor at a new session with an
+    #: operator. A fall to zero while the status still reads connected is then an unplug the charger never reported,
+    #: its plug moved to another car between two of its reports (`controller/decide/missed_unplug.py`), and is told as
+    #: an unplug followed by a plug-in. Stated only where it was seen on the hardware, for a charger that reports
+    #: seldom enough to miss an unplug; `False` elsewhere, where nothing is read from the register's fall.
+    session_register_falls_at_plug_in_only: bool = False
     #: Energy sensors of the integration that are neither its lifetime register nor a per-session one (a daily
     #: counter, one phase of three, an estimate): never taken for a register and never offered.
     excluded_energy_keys: tuple[str, ...] = ()
@@ -794,6 +801,12 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         ),
         # No lifetime register: `charge_added` counts the session, the others (and every CT's energy) the day.
         session_energy_keys=("charge_added",),
+        # The zappi reports once a minute, so a plug moved from one car to the other within that minute never reads
+        # EV Disconnected. Over ten days on one zappi `charge_added` fell back to zero fifteen times, each at a plug
+        # going in: nine times with a plug-in or an unplug the zappi reported, and at each of the six moves it did not
+        # report (four from one car to the other, two of the same car taken out and put back). It fell at no start
+        # of a charge with the plug left in.
+        session_register_falls_at_plug_in_only=True,
         excluded_energy_keys=("energy_total", "energy_green"),
         # The power of every CT named Internal Load added up (pymyenergi's `ct_groups`): what the zappi charges, all
         # phases of a three-phase one. CT1 alone would be one phase of those.
@@ -827,7 +840,10 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "rests it in Eco+ in place of Stopped. Beside a home battery such a zappi needs its storage CT fitted, or "
         "Eco+ may drain the house battery into the car. "
         "Turn off the zappi's boost timers: in Eco+ they charge from the grid. A zappi already added gets this "
-        "when it is added again. What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
+        "when it is added again. The zappi reports once a minute, so a plug moved from one car to another within "
+        "that minute never reads as unplugged: SpotNav takes its session's energy falling back to zero, while it "
+        "still reads connected, as that unplug and the plug-in after it. "
+        "What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
         "PIN); charging on the surplus in Eco+ is untested on real hardware.",
     ),
     PlatformProfile(

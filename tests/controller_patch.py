@@ -29,7 +29,7 @@ READ_IN: Final[dict[str, tuple[str, ...]]] = {
     "PRESENT_READ_TIMEOUT_S": ("controller.balancing",),
     "async_track_point_in_utc_time": ("controller.current", "controller.topping_off", "controller.windows"),
     "domain_data": ("controller.current",),
-    "async_track_state_change_event": ("controller.observation", "controller.target"),
+    "async_track_state_change_event": ("controller.connection", "controller.observation", "controller.target"),
     "power_start_retry_sleep": ("controller.start",),
 }
 

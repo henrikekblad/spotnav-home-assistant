@@ -61,8 +61,9 @@ class Event:
 class PlugIn(Event):
     """The charger stated a car is plugged in. `previous` is the connection it last stated (`None`: none since a
     restart, so this is the first known, not necessarily a new plug-in). `source` is `car_plug` when the car's own
-    plug sensor said it in place of a charger that could not (`execution/car_plug_fallback.py`), else `None`; it is
-    decided the same."""
+    plug sensor said it in place of a charger that could not (`execution/car_plug_fallback.py`), the signal of an
+    unplug the charger never reported when that unplug and the plug-in after it are told
+    (`execution/controller/decide/missed_unplug.py`: `session_register`), else `None`; it is decided the same."""
 
     kind: ClassVar[str] = "plug_in"
     previous: bool | None = False
