@@ -37,6 +37,7 @@ from custom_components.spotnav.execution.controller.decide.missed_unplug import 
 from custom_components.spotnav.flows.charger_detection import detect_charger
 from custom_components.spotnav.planning.auto_settings import TargetSocIntent
 from custom_components.spotnav.runtime import charger_data, domain_data
+from custom_components.spotnav.vehicles import vehicle_limit_raise
 from custom_components.spotnav.vehicles.identification import RECENT_CHOICE_S
 
 from .charger_helpers import detected_config
@@ -290,12 +291,21 @@ async def test_a_made_up_unplug_ends_a_persons_stop_as_a_reported_one_does(zappi
 async def test_a_made_up_unplug_puts_a_raised_charge_limit_back_as_a_reported_one_does(
     zappi: Zappi, swap: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The put-back is asked for the plug-in that ended (its car's record names it), and as an unplug that was seen:
+    written now, not left for the car's next plug-in."""
     await zappi.start()
     await zappi.charged()
-    put_back: list[bool] = []
-    monkeypatch.setattr(zappi.controller, "_put_back_limit_at_unplug", lambda *, seen: put_back.append(seen))
+    ended = zappi.controller.plugged_in_at.isoformat()
+    put_back: list[tuple[str, str | None, bool]] = []
+
+    async def async_put_back_at_unplug(_hass: HomeAssistant, entry_id: str, plug_in: str | None, *, seen: bool) -> None:
+        put_back.append((entry_id, plug_in, seen))
+
+    monkeypatch.setattr(vehicle_limit_raise, "async_put_back_at_unplug", async_put_back_at_unplug)
     await swap(zappi)
-    assert put_back == [True], "at the unplug, seen while this controller watched"
+    await zappi.hass.async_block_till_done()
+    assert put_back == [(zappi.entry.entry_id, ended, True)]
+    assert zappi.controller.plugged_in_at.isoformat() != ended, "the car that came has a plug-in of its own"
 
 
 @pytest.mark.parametrize("swap", [_real_unplug_and_plug_in, _missed_unplug], ids=["reported", "made up"])

@@ -190,8 +190,8 @@ class Connection(ChargerHost):
         # A warning: it ends a plug-in the charger never said was over, and a person reading the log should find when
         # and by which signal.
         _LOGGER.warning(
-            "SpotNav charger %s: the charger reported no unplug, but %s (signal %s): the plug was moved to another "
-            "car between two of its reports, so this is taken as an unplug and a plug-in",
+            "SpotNav charger %s: the charger reported no unplug, but %s (signal %s): the plug was taken out and put "
+            "in again between two of its reports, so this is taken as an unplug and a plug-in",
             self.entry_id,
             missed_unplug.SIGNAL_TEXT.get(signal, signal),
             signal,
