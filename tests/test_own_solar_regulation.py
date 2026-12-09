@@ -725,20 +725,24 @@ async def _refused_start(hass: HomeAssistant, controller: ChargingController, fr
 
 
 async def test_a_zappi_that_refuses_two_starts_out_of_stopped_in_a_row_has_learnt_to_rest(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """One whose operator authorises each session leaves Stopped for no command. From then on SpotNav's stops rest
-    it in Eco+, and the lesson is kept with the charger's own memory."""
+    it in Eco+, and the lesson is kept with the charger's own memory. It is said as a warning: every stop of this
+    charger is another from now on."""
     controller, selected = await _zappi(hass)
     hass.states.async_set(SELECT, "Stopped", OPTIONS)
     await hass.async_block_till_done()
 
     await _refused_start(hass, controller, freezer, cause="solar")
     assert controller.adapter.rests is False, "one refusal may be a command that was lost"
+    assert not [record for record in caplog.records if "rests in its own solar mode" in record.getMessage()]
 
     await _refused_start(hass, controller, freezer)
     assert selected == ["Eco+", "Fast"], "whichever start it was: the sun's Eco+ or a window's Fast"
     assert controller.adapter.rests is True
+    told = [record for record in caplog.records if "rests in its own solar mode" in record.getMessage()]
+    assert [record.levelname for record in told] == ["WARNING"]
     assert controller.adapter.memory() == {"rests": True}
     assert controller.adapter.diagnostics(None)["start_stop_state"] == {"mode": "stop", "rests": True}, (
         "and told in the debug information"

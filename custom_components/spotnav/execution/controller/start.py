@@ -128,7 +128,9 @@ class Start(ChargerHost):
                 self._stop_exit_refusals = 0
                 self._stop_exit_refused_at = None
                 self.adapter.path.learn_rest()
-                _LOGGER.info(
+                # A warning: it changes what every stop of this charger does from now on, and a person reading the
+                # log should find when and why.
+                _LOGGER.warning(
                     "SpotNav charger %s: the charger did not leave its stop for a command, twice in a row (one "
                     "whose sessions are authorised at the charger does not); from now on it rests in its own solar "
                     "mode where SpotNav would stop it",
