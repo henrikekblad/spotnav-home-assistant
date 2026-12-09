@@ -14,7 +14,12 @@ car's own limit reads the target, and a raise that cannot come any more leaves t
   it is awake anyway. A write that fails, and a car first seen unplugged after a restart (it may be away and asleep),
   is put back at that car's next plug-in at a charger instead, once: SpotNav wakes nothing of its own.
 * **Let go when someone else changes it.** A limit that reads anything but what SpotNav wrote, at two looks a minute
-  apart, is the person's: nothing more is raised in this plug-in, and nothing is put back.
+  apart, is the person's: nothing more is raised in this plug-in, and nothing is put back. Until the limit has read
+  the value written once (`read_back_at`), a limit that still reads the value before the raise is a write that has
+  not landed, not a person's change.
+* **A write that lands late counts.** A raise whose call timed out is not taken as made. Once the limit reads the
+  value SpotNav asked for, in the same plug-in, it is (`async_look_for_change`): planned to, SpotNav's to stop at,
+  and put back at the unplug.
 
 Every write goes through `vehicle_charge_limit.async_set_charge_limit` (the resolved entity, its range, the
 interval per car). The record (`DECISION_DOMAIN_VEHICLE_LIMIT_RAISE`: the limit replaced, the value written, when,
@@ -96,9 +101,9 @@ _CHANGED_SINCE: Final = "spotnav_vehicle_limit_raise_changed_since"
 def limit_raise_record(hass: HomeAssistant, vehicle_id: str) -> dict[str, Any] | None:
     """This car's record as stored, or `None`.
 
-    `{"entry_id", "plug_in", "replaced", "written", "at", "result", "calls", "active", "let_go", "put_back",
-    "put_back_at"}`, each key once it was written. `active`: the raise's limit is not put back yet (and was not let
-    go).
+    `{"entry_id", "plug_in", "replaced", "written", "at", "result", "read_back_at", "calls", "active", "let_go",
+    "put_back", "put_back_at"}`, each key once it was written. `active`: the raise's limit is not put back yet (and
+    was not let go). `read_back_at`: when the car's limit first read the value written.
     """
     store = domain_data(hass).decision_store
     return None if store is None else store.confirmed_payload(DECISION_DOMAIN_VEHICLE_LIMIT_RAISE, vehicle_id)
@@ -222,6 +227,12 @@ def limit_reading(hass: HomeAssistant, vehicle_id: str) -> float | None:
     return value if value is not None and math.isfinite(value) else None
 
 
+def _reads(hass: HomeAssistant, vehicle_id: str, percent: float) -> bool:
+    """Whether the car's limit reads `percent` now, to within `SAME_PCT`."""
+    read = limit_reading(hass, vehicle_id)
+    return read is not None and abs(read - percent) <= SAME_PCT
+
+
 def raise_wanted(level_percent: float | None, limit_percent: float | None, target_percent: float | None) -> bool:
     """Whether the level is near enough the car's limit, and the target above it, for the limit to be raised now."""
     if level_percent is None or limit_percent is None or target_percent is None:
@@ -323,8 +334,12 @@ async def async_raise_limit(
         result = await _write(hass, vehicle_id, percent)
         if result != RESULT_OK:
             _LOGGER.info("Raising the car's charge limit did not go out (%s)", result)
-        # Not raised (refused, failed): nothing owed, and the car's own limit caps this plug-in's target again.
-        await _note(hass, vehicle_id, {"result": result, "active": result in (RESULT_OK, RESULT_TIMEOUT)})
+        # Not raised (refused, failed): nothing owed, and the car's own limit caps this plug-in's target again. A
+        # call that timed out may still land: owed, and counted once the limit reads it (`async_look_for_change`).
+        changes: dict[str, Any] = {"result": result, "active": result in (RESULT_OK, RESULT_TIMEOUT)}
+        if result == RESULT_OK and _reads(hass, vehicle_id, percent):
+            changes["read_back_at"] = dt_util.utcnow().isoformat()
+        await _note(hass, vehicle_id, changes)
     except _STORE_ERRORS as err:
         _LOGGER.debug("Noting the raise of the car's charge limit failed: %s", type(err).__name__)
         result = RESULT_FAILED
@@ -344,25 +359,50 @@ async def async_raise_limit(
 
 
 async def async_look_for_change(hass: HomeAssistant, vehicle_id: str, plug_in: str | None) -> bool:
-    """Let this plug-in's raise go when the limit reads anything but what SpotNav wrote (a person moved it in the car
-    or its app) for `CHANGED_FOR_S`, once the write had `SETTLE_S` to be read back. Returns whether it was let go.
-    Never raises."""
+    """One look at the limit of this plug-in's raise. Returns whether the raise was let go. Never raises.
+
+    * **It reads the value SpotNav wrote:** the first time, the record says so (`read_back_at`), and a raise whose
+      call timed out is made after all (`result` `ok`): it counts as raised in this plug-in from here on
+      (`raised_this_plug_in`).
+    * **It reads another value** (a person moved it in the car or its app) for `CHANGED_FOR_S`, once the write had
+      `SETTLE_S` to be read back: the raise is let go. Until the limit has read the value written once, the value
+      before the raise is not another value: the write has not landed (yet), and the raise stays owed.
+
+    What tells SpotNav's own late write from a person setting the very same value in the car's app: nothing in the
+    reading can. It is taken as SpotNav's when the record is this plug-in's, still owed and not let go, and the limit
+    reads what SpotNav asked for; a limit that held any third value for a minute in between was let go for good.
+    That errs on SpotNav's side: a person who sets the limit to exactly the target SpotNav was raising it to, in
+    that plug-in, has it put back at the unplug, as the card said it would be. The other side would leave SpotNav's
+    own late raise in the car after the unplug, and the charger on at the plan's end."""
     changed: dict[str, float] = hass.data.setdefault(_CHANGED_SINCE, {})
     record = limit_raise_record(hass, vehicle_id)
+    written = None if record is None else record.get("written")
     if (
         not _put_back_owed(record)
         or record is None
         or record.get("plug_in") != plug_in
+        or not isinstance(written, (int, float))
         or vehicle_id in hass.data.setdefault(_IN_FLIGHT, set())
     ):
         changed.pop(vehicle_id, None)
         return False
+    read = limit_reading(hass, vehicle_id)
+    read_back = record.get("read_back_at") is not None
+    if read is not None and abs(read - written) <= SAME_PCT:
+        changed.pop(vehicle_id, None)
+        if not read_back:
+            if record.get("result") == RESULT_TIMEOUT:
+                _LOGGER.info("The car's charge limit reads the %.0f %% asked for after the call timed out", written)
+            try:
+                await _note(hass, vehicle_id, {"result": RESULT_OK, "read_back_at": dt_util.utcnow().isoformat()})
+            except _STORE_ERRORS as err:
+                _LOGGER.debug("Noting the car's limit read back failed: %s", type(err).__name__)
+        return False
     at = dt_util.parse_datetime(record.get("at") or "")
     if at is None or (dt_util.utcnow() - at).total_seconds() < SETTLE_S:
         return False
-    read = limit_reading(hass, vehicle_id)
-    written = record.get("written")
-    if read is None or not isinstance(written, (int, float)) or abs(read - written) <= SAME_PCT:
+    if read is None or (not read_back and abs(read - float(record["replaced"])) <= SAME_PCT):
+        # Nothing read, or still the limit from before a write that never read back: no person's change.
         changed.pop(vehicle_id, None)
         return False
     first = changed.setdefault(vehicle_id, time.monotonic())

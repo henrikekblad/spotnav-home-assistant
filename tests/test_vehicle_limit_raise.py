@@ -50,6 +50,18 @@ def _writes(hass: HomeAssistant, *, fail: bool = False) -> list[float]:
     return written
 
 
+def _times_out(hass: HomeAssistant) -> list[float]:
+    """`number.set_value` as a car's cloud that does not answer in time: the call times out, nothing reads back."""
+    asked: list[float] = []
+
+    async def handle(call: ServiceCall) -> None:
+        asked.append(float(call.data["value"]))
+        raise TimeoutError
+
+    hass.services.async_register("number", "set_value", handle)
+    return asked
+
+
 def _car(hass: HomeAssistant, limit: str = "80", unique_id: str = "car_a") -> tuple[str, str]:
     car = vehicle_device(hass, unique_id=unique_id, name="Car", limits=(("charge_limit", limit),))
     return car["device_id"], car["limits"][0]
@@ -329,6 +341,112 @@ async def test_one_passing_reading_is_not_a_person_changing_the_limit(hass: Home
     assert record is not None and not record.get("let_go")
 
 
+async def test_a_raise_that_timed_out_counts_once_the_limit_reads_the_value_asked_for(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    asked = _times_out(hass)
+    assert await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0) == lr.RESULT_TIMEOUT
+    assert asked == [90.0]
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_TIMEOUT and record["active"]
+    # Not taken as made: the car's own limit caps the target, and no second raise comes in this plug-in.
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) is None
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None
+
+    # Long after, the limit still reads the value before the raise: not landed (yet), and no person's change.
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    freezer.tick(timedelta(seconds=lr.CHANGED_FOR_S))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["active"] and not record.get("let_go")
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) is None
+
+    # The car took it after all (its integration reads it at a later poll): raised in this plug-in from here on.
+    freezer.tick(timedelta(minutes=5))
+    _set_limit(hass, limit, "90")
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_OK and record["active"]
+    assert record["read_back_at"] == dt_util.utcnow().isoformat()
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) == 90.0
+    # Another plug-in's look, or another plug-in's question, is not this raise's.
+    assert lr.raised_this_plug_in(hass, car, NEXT_PLUG_IN) is None
+
+    # And it is put back at the unplug, as a raise that answered in time.
+    written = _writes(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == [80.0]
+    assert _limit_state(hass, limit) == "80.0"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == "ok" and not record["active"]
+
+
+async def test_a_raise_that_timed_out_and_lands_only_at_another_plug_in_is_not_counted(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    _times_out(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "90")
+    assert not await lr.async_look_for_change(hass, car, NEXT_PLUG_IN)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_TIMEOUT and "read_back_at" not in record
+
+
+async def test_a_raise_that_timed_out_is_let_go_when_the_limit_reads_a_third_value(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _times_out(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "85")  # neither the limit before nor the one asked for: a person's
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    freezer.tick(timedelta(seconds=lr.CHANGED_FOR_S))
+    assert await lr.async_look_for_change(hass, car, PLUG_IN)
+    # Let go for good: the same value read later is the person's too.
+    _set_limit(hass, limit, "90")
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    assert lr.raised_this_plug_in(hass, car, PLUG_IN) is None
+    written = _writes(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == []
+
+
+async def test_a_raise_that_timed_out_and_never_landed_writes_nothing_at_the_unplug(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    _times_out(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    written = _writes(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == []
+    assert _limit_state(hass, limit) == "80"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"]
+
+
+async def test_the_record_says_when_the_limit_first_read_the_value_written(hass: HomeAssistant, freezer: Any) -> None:
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["read_back_at"] == T0.isoformat()  # the call's answer read it
+    # Once read back, the limit from before the raise is a person's change, as any other value.
+    _set_limit(hass, limit, "80")
+    freezer.move_to(T0 + timedelta(seconds=lr.SETTLE_S + 1))
+    assert not await lr.async_look_for_change(hass, car, PLUG_IN)
+    freezer.tick(timedelta(seconds=lr.CHANGED_FOR_S))
+    assert await lr.async_look_for_change(hass, car, PLUG_IN)
+
+
 async def test_changed_between_the_last_look_and_the_unplug_is_not_put_back(hass: HomeAssistant) -> None:
     await _store(hass)
     car, limit = _car(hass)
@@ -604,3 +722,41 @@ async def test_a_car_at_its_limit_is_raised_only_soon_after_the_plans_watch_saw_
     assert _limit_state(hass, limit) == "80"
     controller._plan_car_ended = (controller._session_generation - 1, dt_util.utcnow())  # noqa: SLF001
     assert not controller._limit_raise_charge_runs()  # noqa: SLF001 - an earlier plug-in's
+
+
+async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_put_back(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, limit = await _charging(hass, freezer, level=78.0)
+    asked = _times_out(hass)
+    await _later(hass, freezer, 60)
+    assert asked == [90.0]
+    assert _limit_state(hass, limit) == "80"
+    # Timed out: not taken as made, so the car's own limit caps the target and the car ends the charge at it.
+    assert controller.limit_raise_max(car) is None
+    assert controller.vehicle_limit_percent(car) == 80.0
+    assert controller.charges_to_vehicle_limit()
+
+    # The car took the write after all: the next look counts it as this plug-in's raise.
+    _set_limit(hass, limit, "90")
+    await _later(hass, freezer, 30)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_OK and record["read_back_at"]
+    assert controller.limit_raise_max(car) == 90.0
+    assert controller.vehicle_limit_percent(car) == 90.0
+    assert not controller.charges_to_vehicle_limit()
+
+    # The car charges on to the raised limit and stops there: a reached target, the charger stopped, not left on.
+    reading.percent = 90.0
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    assert not controller._leave_on_wanted()  # noqa: SLF001
+    await _later(hass, freezer, 3 * 3600)
+    assert halo.calls[-1] == "turn_off"
+
+    written = _writes(hass)
+    halo.status("disconnected")
+    controller._observe_connection()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert written == [80.0]
+    assert _limit_state(hass, limit) == "80.0"
