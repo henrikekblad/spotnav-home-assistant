@@ -191,10 +191,12 @@ class ChargerHost(Protocol):
     _stop_check_sent_at: datetime | None
     _stop_check_tries: int
     _stop_check_what: str
+    _stop_exit_counts: bool
     _stop_exit_left: bool
     _stop_exit_refusals: int
     _stop_exit_refused_at: datetime | None
     _stop_exit_sent_at: datetime | None
+    _stop_exit_taken: int
     _stop_in_flight: bool
     _stop_rested: bool
     _stop_retry_cancel: Callable[[], None] | None
