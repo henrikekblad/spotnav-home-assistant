@@ -1,5 +1,6 @@
 """The stop's pure decisions (`execution/controller/decide/stop.py`), table by table: the settle, the deferral of an
-automatic stop, the stop's route, whose the stopped state is, the top-off it ends, and an automatic stop not done."""
+automatic stop, the stop's route, the boost a stop ends on a charger at rest, whose the stopped state is, the top-off
+it ends, and an automatic stop not done."""
 
 from __future__ import annotations
 
@@ -78,6 +79,27 @@ def test_plan_stop(
         settling=settling,
     )
     assert plan == decide.StopPlan(send, start, unobserved)
+
+
+@pytest.mark.parametrize(
+    ("resting", "boosting", "can_end", "since_last_s", "ends"),
+    [
+        (True, True, True, None, True),
+        (False, True, True, None, False),  # not at rest: the stop itself ends what runs
+        (True, False, True, None, False),  # at rest on the surplus, or waiting for it
+        (True, True, False, None, False),  # no service named for it
+        (True, True, True, 30.0, False),  # ended a moment ago: the status may still read the boost
+        (True, True, True, 120.0, True),
+        (True, True, True, -5.0, True),  # the clock stepped back
+    ],
+)
+def test_ends_boost(resting: bool, boosting: bool, can_end: bool, since_last_s: float | None, ends: bool) -> None:
+    assert (
+        decide.ends_boost(
+            resting=resting, boosting=boosting, can_end=can_end, since_last_s=since_last_s, settle_s=120.0
+        )
+        is ends
+    )
 
 
 @pytest.mark.parametrize(

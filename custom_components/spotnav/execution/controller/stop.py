@@ -11,7 +11,13 @@ from homeassistant.util import dt as dt_util
 from ...const import DEFAULT_MIN_CURRENT_A
 from ..chargers.base import STOP_HELD_AT_FLOOR
 from ...core.ownership import SENT_STOP
-from .const import EXECUTION_STOP_HELD_AT_FLOOR, EXECUTION_STOP_NOT_EXECUTED, STOP_NOT_DONE_CODES, STOP_RETRY_S
+from .const import (
+    BOOST_STOP_SETTLE_S,
+    EXECUTION_STOP_HELD_AT_FLOOR,
+    EXECUTION_STOP_NOT_EXECUTED,
+    STOP_NOT_DONE_CODES,
+    STOP_RETRY_S,
+)
 from .decide import stop as decide
 from .results import ChargingExecutionError
 
@@ -111,15 +117,26 @@ class Stop(ChargerHost):
         A charger that has learnt to rest (`StartStopPath.rests`: its stop ends a session of its own that no command
         begins again) is put in its own solar mode instead, where it draws the surplus only and keeps that session:
         the same stop for everything here, carried out as a rest and told as one (`_stop_rested`, for the core). One
-        already resting has nothing more to be sent. Only a `hard` stop (load balancing's, for an overload) selects
-        the charger's stop there: the fuse comes before the session.
+        already resting has nothing more to be sent, unless it runs a boost of its own there (a zappi's manual, smart
+        or timer boost in Eco+: `boosts_on_own_solar`). That is a charge, from the grid, which a reached target or a
+        person's Stop has to end as any: the service the charger's profile names ends the boost and leaves the mode
+        (`ChargerAdapter.async_end_boost`). Only a `hard` stop (load balancing's, for an overload) selects the
+        charger's stop there: the fuse comes before the session.
         """
         if by_person:
             self._set_own_stop(False)
         rest = self.adapter.rests and not hard
         resting = rest and self.in_rest_mode
+        boost_stop_at = self._boost_stop_at
+        end_boost = decide.ends_boost(
+            resting=resting,
+            boosting=resting and self.boosts_on_own_solar,
+            can_end=self.adapter.ends_boost,
+            since_last_s=None if boost_stop_at is None else (dt_util.utcnow() - boost_stop_at).total_seconds(),
+            settle_s=BOOST_STOP_SETTLE_S,
+        )
         self._stop_rested = False
-        stop_needed = self._stop_needed and not resting
+        stop_needed = self._stop_needed and (not resting or end_boost)
         if decide.stop_deferred(
             defer_unready=defer_unready, stop_needed=stop_needed, control_observation=self._control_observation
         ):
@@ -167,7 +184,12 @@ class Stop(ChargerHost):
                 # cannot lift the stop after it (Easee pauses by its limit). The stop waits for that one write
                 # at most: every regulator write behind it sees `_stop_in_flight` and sends nothing.
                 async with self._assign_lock:
-                    executed = await (self.adapter.async_rest() if rest else self.adapter.async_stop())
+                    if end_boost:
+                        executed = await self.adapter.async_end_boost()
+                    elif rest:
+                        executed = await self.adapter.async_rest()
+                    else:
+                        executed = await self.adapter.async_stop()
             except Exception as err:  # noqa: BLE001 - a command that failed outright did not execute either
                 failure = err
                 executed = False
@@ -201,6 +223,12 @@ class Stop(ChargerHost):
             # A rest is answered by the mode it selected, not by a control that reads off: nothing settles.
             self._stop_settle_since = None if rest else self._stop_sent_at
             self._stop_rested = rest
+            if end_boost:
+                self._boost_stop_at = self._stop_sent_at
+                _LOGGER.info(
+                    "SpotNav charger %s: the charger's own boost was ended; it stays at rest in its own solar mode",
+                    self.entry_id,
+                )
             self._seen_charging = self.charging
             self._command_unfed = SENT_STOP
             session = self._runner.session

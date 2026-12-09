@@ -278,6 +278,8 @@ class ChargingController(
         self._stop_settled = False
         # The stop last carried out was a rest in the charger's own solar mode (`_stop_locked`), for its result.
         self._stop_rested = False
+        # When a stop last ended a boost of the charger's own, at rest in that mode (`_stop_locked`).
+        self._boost_stop_at: datetime | None = None
         # The plan whose end was last left to the car (`async_end_plan_need_met`), so that is said once per plan.
         self._left_to_car: ChargingPlan | None = None
         # A stop command on its way to the charger: the regulator writes no current meanwhile, since on

@@ -69,6 +69,17 @@ def plan_stop(
     return StopPlan(send, start_on_its_way, unobserved)
 
 
+def ends_boost(*, resting: bool, boosting: bool, can_end: bool, since_last_s: float | None, settle_s: float) -> bool:
+    """Whether a stop of a charger at rest in its own solar mode has a boost of the charger's own to end there (a
+    zappi's manual, smart or timer boost in Eco+): the charger charges, from the grid, and the mode it rests in does
+    not end that. Only where the charger can be told to end it with its mode left as it is (`can_end`: its profile
+    names the service), and not again while the charger may not have reported the last one yet (`since_last_s`
+    less than `settle_s`; a time after now, the clock stepped back, counts as none)."""
+    if not (resting and boosting and can_end):
+        return False
+    return since_last_s is None or since_last_s < 0 or since_last_s >= settle_s
+
+
 def own_stop_after_send(*, by_person: bool, held_off_by_person: bool, span_pause: bool) -> bool | None:
     """Whose the stopped state is once a stop went out: SpotNav's own for its own decision, not when it holds the
     charger off for a person's Stop or pause; `None` for a person's stop (theirs, set before it went out)."""

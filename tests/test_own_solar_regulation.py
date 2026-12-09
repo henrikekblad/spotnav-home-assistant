@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -40,7 +41,7 @@ from custom_components.spotnav.const import (
 )
 from custom_components.spotnav.execution.charger_profiles import _PROFILES
 from custom_components.spotnav.execution.chargers.base import MODE_OTHER, MODE_OWN_SOLAR, MODE_START
-from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
+from custom_components.spotnav.execution.controller import ChargingController, ChargingExecutionError, ChargingPlan
 from custom_components.spotnav.execution.hybrid_execution import charge_power_limits
 from custom_components.spotnav.execution.solar_execution import sun_runs_charger
 from custom_components.spotnav.flows.charger_detection import detect_charger
@@ -993,6 +994,104 @@ async def test_after_an_overload_stop_eco_plus_needs_room_for_the_whole_current_
     controller.set_start_cap(lambda: controller.min_current_a + 1.0)
     assert await controller.async_start(cause="solar") is True
     assert selected == ["Eco+", "Stopped", "Eco+", "Eco+"]
+    await controller.async_shutdown()
+
+
+def _boost_stop(hass: HomeAssistant, *, fails: bool = False) -> list[dict[str, Any]]:
+    """ha-myenergi's stop-boost service, which ends the boost and leaves the mode; returns what it was called with."""
+    calls: list[dict[str, Any]] = []
+
+    async def stop_boost(call: ServiceCall) -> None:
+        calls.append(dict(call.data))
+        if fails:
+            raise HomeAssistantError("the hub did not answer")
+        hass.states.async_set(STATUS, "Paused")
+        hass.states.async_set(PLUG, "EV Connected")
+
+    hass.services.async_register("myenergi", "myenergi_stop_boost", stop_boost)
+    return calls
+
+
+async def _resting_and_boosting(hass: HomeAssistant) -> tuple[ChargingController, list[str]]:
+    """A zappi that has learnt to rest, in Eco+, with its own boost charging the car from the grid."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(STATUS, "Boosting")
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    assert controller.resting is True and controller.boosts_on_own_solar is True
+    return controller, selected
+
+
+@pytest.mark.parametrize("stop", [{"by_person": True}, {"urgent": False, "clear_schedule": True}])
+async def test_a_stop_of_a_zappi_at_rest_ends_its_boost_and_leaves_it_in_eco_plus(
+    hass: HomeAssistant, freezer: Any, stop: dict[str, Any]
+) -> None:
+    """A person's Stop, or the stop at a reached target: at rest already, nothing used to be sent, and the boost
+    charged on to the car's own limit. The service the profile names ends the boost; the mode stays Eco+, and with
+    it the zappi's own session."""
+    controller, selected = await _resting_and_boosting(hass)
+    calls = _boost_stop(hass)
+
+    await controller.async_stop(**stop)
+    await hass.async_block_till_done()
+
+    assert calls == [{"entity_id": SELECT}]
+    assert selected == [], "the mode is left alone: never Stopped"
+    assert controller.resting is True and controller.charging is False
+
+    await controller.async_stop(**stop)
+    assert len(calls) == 1, "no boost runs any more: nothing is sent"
+    await controller.async_shutdown()
+
+
+async def test_a_boost_just_ended_is_not_ended_again_on_a_status_the_zappi_has_not_renewed(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The zappi reports about once a minute: a stop decided again meanwhile still reads Boosting."""
+    controller, _selected = await _resting_and_boosting(hass)
+    calls = _boost_stop(hass)
+    await controller.async_stop(urgent=False)
+    hass.states.async_set(STATUS, "Boosting")  # as the zappi's last report still had it
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+
+    freezer.tick(timedelta(seconds=30))
+    await controller.async_stop(urgent=False)
+    assert len(calls) == 1
+
+    freezer.tick(timedelta(seconds=120))
+    await controller.async_stop(urgent=False)
+    assert len(calls) == 2, "still boosting two minutes on: ended again"
+    await controller.async_shutdown()
+
+
+async def test_a_boost_that_could_not_be_ended_is_a_stop_that_was_not_executed(hass: HomeAssistant) -> None:
+    """Told to the person who asked, and tried again for an automatic decision, as any stop that did not go out."""
+    controller, _selected = await _resting_and_boosting(hass)
+    _boost_stop(hass, fails=True)
+
+    with pytest.raises(ChargingExecutionError) as refused:
+        await controller.async_stop(by_person=True)
+
+    assert refused.value.code == "stop_not_executed"
+    await controller.async_shutdown()
+
+
+async def test_a_zappi_at_rest_that_charges_on_the_surplus_is_sent_nothing_by_a_stop(hass: HomeAssistant) -> None:
+    """Charging in Eco+ with no boost is the surplus: the rest stands, and the stop-boost service is not called."""
+    controller, selected = await _zappi(hass)
+    controller.adapter.path.learn_rest()
+    hass.states.async_set(SELECT, "Eco+", OPTIONS)
+    hass.states.async_set(STATUS, "Charging")
+    hass.states.async_set(PLUG, "Charging")
+    await hass.async_block_till_done()
+    calls = _boost_stop(hass)
+
+    await controller.async_stop(by_person=True)
+
+    assert calls == [] and selected == [] and controller.resting is True
     await controller.async_shutdown()
 
 
