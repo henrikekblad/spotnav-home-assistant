@@ -136,6 +136,10 @@ POSITION_MARGIN_BEFORE_S: Final = 120.0
 #: An unplug shorter than this is the same plug-in (a reseated cable, a flapping connector): what was decided,
 #: or answered by a person, holds, and it still counts toward the one automatic switch.
 UNPLUG_DEBOUNCE_S: Final = 120.0
+#: A plug-in this close before the debounce's end counts as past it: a charger that reports once a minute puts an
+#: unplug and the plug-in after it on its own grid, so one that lasted two reports reads a few milliseconds short
+#: of 120 s (119.997 s was seen, for a plug that was out for about three minutes).
+UNPLUG_DEBOUNCE_TOLERANCE_S: Final = 5.0
 #: A person's answer that meets a revision conflict is written again this many times: it is the newest intent.
 ANSWER_RETRIES: Final = 3
 #: Looked at again this often while listening: a poll that rewrites an unchanged value fires no state change.
@@ -292,6 +296,12 @@ def decide(evidence: Sequence[Evidence]) -> tuple[str | None, str | None, bool]:
         method = METHOD_PLUG_SENSOR if excluded == {METHOD_PLUG_SENSOR} else METHOD_LOCATION
         return remaining[0].vehicle_id, method, False
     return None, None, False
+
+
+def unplug_outlasted_debounce(unplugged_for_s: float) -> bool:
+    """Whether a car plugged in `unplugged_for_s` after the unplug comes after the debounce, so it is a new plug-in:
+    `UNPLUG_DEBOUNCE_S`, less the jitter of a charger's reports (`UNPLUG_DEBOUNCE_TOLERANCE_S`)."""
+    return unplugged_for_s >= UNPLUG_DEBOUNCE_S - UNPLUG_DEBOUNCE_TOLERANCE_S
 
 
 def ordered(evidence: Sequence[Evidence], current: str | None, camera: str | None = None) -> list[str]:
@@ -816,6 +826,17 @@ class VehicleIdentifier:
     @callback
     def _plugged_in(self, now: datetime, *, trigger: str = TRIGGER_PLUG_IN) -> None:
         session = self._session
+        if (
+            self._unplug_cancel is not None
+            and session is not None
+            and session.unplugged_at is not None
+            and unplug_outlasted_debounce((now - session.unplugged_at).total_seconds())
+        ):
+            # The debounce's end was a moment away (a charger's reports on a one-minute grid): the plug-in before the
+            # unplug is over, as its timer would have said.
+            self._unplug_cancel()
+            self._unplug_settled(now)
+            session = None
         if self._unplug_cancel is not None and session is not None:
             # Back within the debounce: the same plug-in unless what the cars report since the unplug says
             # another car is here now (`_recheck`).

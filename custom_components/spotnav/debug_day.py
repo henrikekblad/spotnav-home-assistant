@@ -52,6 +52,8 @@ SESSIONS_KEPT: Final = 5
 #: A plug-in this soon after the unplug is the same plug-in to the vehicle identification
 #: (`vehicles/identification.UNPLUG_DEBOUNCE_S`).
 REPLUG_S: Final = 120.0
+#: A plug-in this close before `REPLUG_S` counts as past it (`vehicles/identification.UNPLUG_DEBOUNCE_TOLERANCE_S`).
+REPLUG_TOLERANCE_S: Final = 5.0
 #: Entries kept per log of one plug-in (the oldest dropped first, and counted). Solar's are kept longest: at a
 #: decision a minute they are five hours of a sunny day. The commands and load balancing's decisions are as frequent
 #: and longer each; the minute rows state the current written and asked for over the whole day, so half do.
@@ -484,13 +486,17 @@ class ChargerDay:
         return changed
 
     def _last_run(self) -> list[dict[str, Any]]:
-        """The last plug-in with those before it that came back within `REPLUG_S` of their unplug, oldest first:
-        what the vehicle identification counts as one plug-in."""
+        """The last plug-in with those before it that came back within `REPLUG_S` of their unplug (less
+        `REPLUG_TOLERANCE_S`), oldest first: what the vehicle identification counts as one plug-in."""
         run = [self._sessions[-1]]
         for earlier in reversed(self._sessions[:-1]):
             unplugged = _moment(earlier["unplugged_at"])
             plugged = _moment(run[0]["plugged_in_at"])
-            if unplugged is None or plugged is None or (plugged - unplugged).total_seconds() > REPLUG_S:
+            if (
+                unplugged is None
+                or plugged is None
+                or (plugged - unplugged).total_seconds() >= REPLUG_S - REPLUG_TOLERANCE_S
+            ):
                 break
             run.insert(0, earlier)
         return run
