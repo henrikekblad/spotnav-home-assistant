@@ -24,6 +24,8 @@ What else makes the register read zero, each ruled out here:
 * **The plug-in the charger did report.** Where the register keeps the last session's energy until the next car is
   plugged in, it falls in the very report that says "connected": a fall within `SETTLE_S` of the plug-in the
   charger reported is that plug-in's own.
+* **A zero read once.** A read that returned zero and then the energy again was no new session: the register is read
+  again once the report has settled, and must still read zero.
 
 What cannot be told apart here, and is why the flag is per profile: a charger that also zeroes the register at a new
 charge within one plug-in, or at a restart of its own that its integration reads through. Nothing here reads Home
@@ -101,6 +103,7 @@ def missed_unplug(
     fell: bool,
     connected_before: bool | None,
     connected_now: bool | None,
+    reads_zero_now: bool,
     since_plug_in_s: float | None,
     connection_moved: bool,
 ) -> str | None:
@@ -110,12 +113,14 @@ def missed_unplug(
     `connected_before`: the last connection the charger stated before the fall; `connected_now`: its own reading
     once the report has settled. Both must say a car is plugged in: an unplug the charger reports itself needs no
     making up, and a status that says nothing (`None`: a fault, the charger offline) proves no car is there.
+    `reads_zero_now`: the register, read again now, still reads zero; one that reads its energy again, or says
+    nothing, was a zero read once.
     `since_plug_in_s`: from the plug-in the charger reported to the fall (`None`: it reported none, the car was
     found connected at a restart); within `SETTLE_S`, also a time before it (the clock stepped back), the fall came
     with that plug-in. `connection_moved`: the charger reported a plug-in or an unplug, or said nothing for a while,
     between the fall and now.
     """
-    if not fell or connection_moved:
+    if not fell or not reads_zero_now or connection_moved:
         return None
     if connected_before is not True or connected_now is not True:
         return None

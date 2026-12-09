@@ -29,6 +29,7 @@ def _decide(**changes: Any) -> str | None:
         "fell": True,
         "connected_before": True,
         "connected_now": True,
+        "reads_zero_now": True,
         "since_plug_in_s": LONG_AGO_S,
         "connection_moved": False,
     }
@@ -109,6 +110,8 @@ def test_a_fall_while_the_charger_reads_connected_throughout_is_a_missed_unplug(
         ({"connected_now": False, "connection_moved": True}, None),
         # The status says nothing (a fault, the charger restarting, its cloud away): no car is proved there.
         ({"connected_now": None}, None),
+        # A read that returned zero once: the register reads its energy again, or nothing, once the report has settled.
+        ({"reads_zero_now": False}, None),
         # An unplug and a plug-in the charger reported within the settle, or a gap in what it said.
         ({"connection_moved": True}, None),
     ],

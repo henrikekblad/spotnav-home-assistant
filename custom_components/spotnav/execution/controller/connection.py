@@ -165,6 +165,7 @@ class Connection(ChargerHost):
             fell=True,
             connected_before=fall.connected_before,
             connected_now=self.adapter.charger_vehicle_connected(),
+            reads_zero_now=self._session_register_reads_zero(),
             since_plug_in_s=fall.since_plug_in_s,
             connection_moved=(
                 self._session_generation != fall.generation or self._connection_gap or self._plugged is not True
@@ -174,6 +175,12 @@ class Connection(ChargerHost):
             self._tell_missed_unplug(
                 signal, not_before=missed_unplug.unplug_not_before(fall.at, fall.reported_before)
             )
+
+    def _session_register_reads_zero(self) -> bool:
+        """Whether the per-session register reads zero now: read again once a fall has settled, since a read that
+        returned zero once and the energy again after it was no new session."""
+        entity_id = self._session_register_entity
+        return entity_id is not None and _register_kwh(self.hass.states.get(entity_id)) == 0.0
 
     def _tell_missed_unplug(self, signal: str, *, not_before: datetime) -> None:
         """Tell an unplug the charger never reported, and the plug-in after it: for one report the charger's status

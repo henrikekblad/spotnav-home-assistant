@@ -469,6 +469,27 @@ async def test_a_register_that_had_counted_nothing_or_only_counts_on_says_nothin
     assert zappi.connections()[before:] == []
 
 
+@pytest.mark.parametrize("back", ["9.91", "9.95", "0.20", "unavailable", "unknown"])
+async def test_a_register_that_reads_zero_once_and_not_when_the_report_has_settled_is_no_unplug(
+    zappi: Zappi, back: str
+) -> None:
+    """A read that returned zero once, with the energy (or nothing) at the next: read again when the fall is looked
+    at, the register must still read zero, or a person's Stop would end for a car that never left."""
+    await zappi.start()
+    await zappi.charged()
+    await zappi.executor.async_manual_stop()
+    await zappi.hass.async_block_till_done()
+    before = len(zappi.connections())
+    await zappi.report("0")
+    await zappi.later(2)
+    await zappi.report(back)
+    await zappi.settle()
+    await zappi.settle()
+    assert zappi.connections()[before:] == []
+    assert zappi.controller.held_off_by_person, "the Stop holds"
+    assert zappi.controller.missed_unplug_facts()["last"] is None
+
+
 async def test_a_second_fall_while_one_settles_is_one_unplug(zappi: Zappi) -> None:
     await zappi.start()
     await zappi.charged()
