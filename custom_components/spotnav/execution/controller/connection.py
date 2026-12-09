@@ -138,7 +138,7 @@ class Connection(ChargerHost):
             return
         data = getattr(event, "data", None) or {}
         old, new = data.get("old_state"), data.get("new_state")
-        if not missed_unplug.register_fell(_register_kwh(old), _register_kwh(new)):
+        if old is None or new is None or not missed_unplug.register_fell(_register_kwh(old), _register_kwh(new)):
             return
         now = dt_util.utcnow()
         plugged_in = self.plugged_in_since
