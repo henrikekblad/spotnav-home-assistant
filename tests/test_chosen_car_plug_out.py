@@ -45,6 +45,7 @@ from custom_components.spotnav.vehicles.identification import (
     OUT_READ,
     OUT_REOPEN,
     OUT_SWITCH,
+    out_counts,
     STRONG,
     WEAK,
 )
@@ -64,15 +65,14 @@ OUT = datetime(2026, 12, 10, 9, 43, 18, tzinfo=timezone.utc)
 READ = OUT + timedelta(seconds=1)
 HELD = READ + timedelta(seconds=OUT_HOLDS_S)
 
-SILENT = (Evidence("second", None, None), None)
-#: Its plug sensor went on at this plug-in.
-PLUGGED = (Evidence("second", STRONG, None), OUT - timedelta(minutes=9))
-#: Its plug sensor has said "in" since before the plug-in, and was written again before or after the out.
-OLD_IN = (Evidence("second", WEAK, None), OUT - timedelta(seconds=1))
-SAYS_IN = (Evidence("second", WEAK, None), OUT + timedelta(seconds=1))
-ELSEWHERE = (Evidence("second", STRONG, NEGATIVE_ELSEWHERE), OUT + timedelta(seconds=1))
-THIRD_PLUGGED = (Evidence("third", STRONG, None), OUT)
-THIRD_SILENT = (Evidence("third", None, None), None)
+SILENT = Evidence("second", None, None)
+#: Its plug sensor changed to "in" at this plug-in: before the out or after it.
+PLUGGED = Evidence("second", STRONG, None)
+#: Its plug sensor has said "in" since before the plug-in, however often it was written again since.
+OLD_IN = Evidence("second", WEAK, None)
+ELSEWHERE = Evidence("second", STRONG, NEGATIVE_ELSEWHERE)
+THIRD_PLUGGED = Evidence("third", STRONG, None)
+THIRD_SILENT = Evidence("third", None, None)
 
 
 def _out(**changes: Any) -> tuple[str | None, str | None]:
@@ -98,7 +98,7 @@ def _out(**changes: Any) -> tuple[str | None, str | None]:
         ({}, (OUT_SWITCH, "second")),
         # Only the chosen car's own out starts anything: while it says anything else, another car's "in" is nothing.
         ({"out_at": None}, (None, None)),
-        ({"out_at": None, "read_for": None, "read_at": None, "others": [SAYS_IN]}, (None, None)),
+        ({"out_at": None, "read_for": None, "read_at": None, "others": [OLD_IN]}, (None, None)),
         # An out it had said before it was chosen was known then (a question swiped away keeps such a car).
         ({"out_at": DECIDED - timedelta(seconds=1), "read_for": None, "read_at": None}, (None, None)),
         ({"out_at": DECIDED, "read_for": None, "read_at": None}, (OUT_READ, None)),
@@ -119,9 +119,10 @@ def _out(**changes: Any) -> tuple[str | None, str | None]:
         ({"now": HELD - timedelta(seconds=1)}, (None, None)),
         # A later out than the one the cars were read for (a blip came between) is read for again.
         ({"read_for": OUT - timedelta(hours=1), "read_at": OUT - timedelta(hours=1)}, (OUT_READ, None)),
-        # Which car: one that went on at this plug-in, or said "in" after the out. An "in" from before it is stale.
-        ({"others": [SAYS_IN]}, (OUT_SWITCH, "second")),
+        # Which car: one whose plug sensor changed to "in" at this plug-in. An "in" only written again is not it:
+        # the fresh read writes it again for a car that is plugged in somewhere else.
         ({"others": [OLD_IN]}, (OUT_REOPEN, None)),
+        ({"others": [OLD_IN, THIRD_PLUGGED]}, (OUT_SWITCH, "third")),
         ({"others": [SILENT]}, (OUT_REOPEN, None)),
         ({"others": []}, (OUT_REOPEN, None)),
         ({"others": [ELSEWHERE]}, (OUT_REOPEN, None)),
@@ -136,6 +137,29 @@ def test_the_chosen_cars_own_out_reads_the_cars_once_then_switches_or_reopens(
     changes: dict[str, Any], step: tuple[str | None, str | None]
 ) -> None:
     assert _out(**changes) == step
+
+
+@pytest.mark.parametrize(
+    ("changes", "counts"),
+    [
+        ({}, True),
+        ({"out_at": DECIDED}, True),
+        ({"out_at": DECIDED - timedelta(seconds=1)}, False),
+        ({"out_at": None}, False),
+        ({"decided_at": None}, False),
+        ({"automatic": False}, False),
+        ({"method": METHOD_ASSUMED}, True),
+        ({"method": METHOD_ANSWERED}, False),
+        ({"method": METHOD_MANUAL}, False),
+        ({"method": METHOD_ONLY_CANDIDATE}, False),
+    ],
+)
+def test_an_out_counts_only_against_a_car_no_person_chose_and_only_from_when_it_was_chosen(
+    changes: dict[str, Any], counts: bool
+) -> None:
+    facts: dict[str, Any] = {"automatic": True, "method": METHOD_PLUG_SENSOR, "decided_at": DECIDED, "out_at": OUT}
+    facts.update(changes)
+    assert out_counts(**facts) is counts
 
 
 # --------------------------------------------------------------------------------- a zappi and its cars
@@ -198,9 +222,38 @@ async def test_the_chosen_car_saying_out_and_the_other_in_switches_with_no_quest
     assert zappi.identifier.confirms(second) and not zappi.identifier.claims(first)
 
 
+async def test_the_case_from_the_hardware_switches_by_itself_a_minute_after_the_first_cars_out(
+    zappi: TeslaZappi,
+) -> None:
+    """As it ran on a zappi and two cars: the first car chosen by its plug sensor eleven seconds after the plug-in,
+    the plug moved within the minute, the second car's plug sensor changed to on 45 seconds after the plug-in, and
+    the first car's went off at its next poll, eleven minutes after the plug-in."""
+    await zappi.start(plugged=False)
+    first, second = zappi.cars["First"], zappi.cars["Second"]
+    await zappi.charger_says("EV Connected")
+    await zappi.later(11)
+    await _says(zappi, "First", "on")
+    assert zappi.car == first and zappi.identifier.method == METHOD_PLUG_SENSOR
+    await zappi.later(34)
+    await _says(zappi, "Second", "on")
+    await zappi.later(11 * 60 - 45)
+    assert zappi.car == first and _corrections(zappi) == [], "the second car's in alone switches nothing"
+
+    await _says(zappi, "First", "off")
+    await zappi.later(OUT_HOLDS_S - 1)
+    assert zappi.car == first and _state(zappi) == "decided"
+    await zappi.later(1)
+    await zappi.hass.async_block_till_done(wait_background_tasks=True)
+    assert zappi.car == second and zappi.identifier.method == METHOD_PLUG_SENSOR
+    assert _corrections(zappi) == [(second, METHOD_PLUG_SENSOR)]
+    await zappi.later(ASK_AFTER_S + 60)
+    assert zappi.question() is None and zappi.presses == []
+
+
 async def test_the_other_cars_in_comes_only_from_the_fresh_read(zappi: TeslaZappi) -> None:
     """One of the six: the car that left said out nine minutes after the move, and the car at the charger said
-    nothing until it was read. Both cars may be read here; the car that said out answers "out" again."""
+    nothing until it was read. Both cars may be read here; the car that said out answers "out" again, and the other
+    car's plug sensor changes to "in" by the read."""
     await zappi.start()
     await zappi.opt_in("First")
     await zappi.opt_in("Second")
@@ -266,7 +319,7 @@ async def test_a_plug_sensor_that_blips_off_and_on_costs_one_read_and_changes_no
     await _says(zappi, "First", "off")
     assert zappi.presses == [zappi.buttons["First"]] * 2
     await _held(zappi)
-    assert zappi.car == zappi.cars["Second"]
+    assert _state(zappi) == "waiting" and zappi.identifier.method == METHOD_ASSUMED
 
 
 async def test_the_read_answering_in_ends_it(zappi: TeslaZappi) -> None:
@@ -283,17 +336,50 @@ async def test_the_read_answering_in_ends_it(zappi: TeslaZappi) -> None:
 # --------------------------------------------------------------------------------- no other car says in
 
 
-async def test_with_two_cars_the_one_left_is_taken_as_at_a_plug_in(zappi: TeslaZappi) -> None:
-    """The chosen car is ruled out by its own report, and one car is left: `decide` takes it, as it does at a plug-in
-    where one of two cars says it is not plugged in."""
+async def test_with_two_cars_and_the_other_silent_the_question_comes_back_after_the_wait(zappi: TeslaZappi) -> None:
+    """The chosen car is ruled out by its own report and one car is left, which said nothing. It is not taken, as
+    `decide` would at a plug-in: a choice made on evidence is not overruled by a car with none, and an unplug the car
+    reported late would move the plan to a car that is not there."""
     await zappi.start()
+    first, second = zappi.cars["First"], zappi.cars["Second"]
     await _says(zappi, "First", "off")
     assert zappi.presses == [], "both read asleep and neither opted in"
     await _held(zappi)
-    assert zappi.car == zappi.cars["Second"] and zappi.identifier.method == METHOD_PLUG_SENSOR
-    assert _corrections(zappi) == [(zappi.cars["Second"], METHOD_PLUG_SENSOR)] and zappi.question() is None
+    assert zappi.car == first and _state(zappi) == "waiting" and zappi.identifier.method == METHOD_ASSUMED
+    assert _corrections(zappi) == [] and zappi.question() is None
     verdicts = {item["vehicle_id"]: item["verdict"] for item in zappi.history()[-1]["evidence"]}
-    assert verdicts[zappi.cars["First"]] == "not_plugged_in"
+    assert verdicts[first] == "not_plugged_in"
+    await zappi.later(ASK_AFTER_S - 5)
+    assert zappi.car == first and zappi.question() is None
+    await zappi.later(10)
+    assert _state(zappi) == "asking" and zappi.question() is not None
+    assert zappi.car == first and _corrections(zappi) == [], "the question decides"
+
+    # The car at the charger says so before anybody answers: its plug sensor changes to "in".
+    await _says(zappi, "Second", "on")
+    assert zappi.car == second and zappi.identifier.method == METHOD_PLUG_SENSOR
+    assert _corrections(zappi) == [(second, METHOD_PLUG_SENSOR)] and _state(zappi) == "decided"
+
+
+async def test_with_two_cars_an_in_the_fresh_read_only_writes_again_is_not_switched_to(zappi: TeslaZappi) -> None:
+    """The second car has said "in" since before this plug-in: it is plugged in somewhere else (at work, at a second
+    wallbox). The first car's out reads it afresh, which writes its "in" again. That is no car that came."""
+    await zappi.start(plugged=False)
+    await _says(zappi, "Second", "on")
+    await zappi.later(3600)
+    await zappi.plug_in("First")
+    await zappi.later(3600)
+    first = zappi.cars["First"]
+    assert zappi.car == first and zappi.identifier.method == METHOD_PLUG_SENSOR
+    await zappi.opt_in("Second")
+    zappi.now["Second"] = {"plug": "on"}
+    await _says(zappi, "First", "off")
+    assert zappi.presses == [zappi.buttons["Second"]], "its in is written again after the out"
+    await _held(zappi)
+    assert zappi.car == first and _state(zappi) == "waiting" and _corrections(zappi) == []
+    await zappi.later(ASK_AFTER_S + 5)
+    assert _state(zappi) == "asking" and zappi.question() is not None
+    assert zappi.car == first and _corrections(zappi) == []
 
 
 async def test_with_three_cars_and_none_saying_in_the_question_comes_back_after_the_wait(zappi: TeslaZappi) -> None:
@@ -318,15 +404,15 @@ async def test_with_three_cars_and_none_saying_in_the_question_comes_back_after_
     assert _corrections(zappi) == [(second, METHOD_PLUG_SENSOR)] and _state(zappi) == "decided"
 
 
-async def test_with_three_cars_an_in_said_again_after_the_out_is_the_car(zappi: TeslaZappi) -> None:
-    """The second car has said "in" since before this plug-in (it was at the charger before). Written again before
-    the first car's out it may be stale; written again after it, the car says so now."""
+async def test_with_three_cars_an_in_written_again_after_the_out_brings_the_question(zappi: TeslaZappi) -> None:
+    """The second car has said "in" since before this plug-in (it was at the charger before, or is plugged in
+    somewhere else). Written again after the first car's out, by its own poll, it is still no change."""
     await zappi.start(plugged=False, third=True)
     await _says(zappi, "Second", "on")
     await zappi.later(3600)
     await zappi.plug_in("First")
     await zappi.later(3600)
-    first, second = zappi.cars["First"], zappi.cars["Second"]
+    first = zappi.cars["First"]
     assert zappi.car == first and zappi.identifier.method == METHOD_PLUG_SENSOR
     await _says(zappi, "Second", "on")
     await zappi.later(60)
@@ -334,8 +420,9 @@ async def test_with_three_cars_an_in_said_again_after_the_out_is_the_car(zappi: 
     await zappi.later(OUT_HOLDS_S - 10)
     await _says(zappi, "Second", "on")
     await zappi.later(10)
-    assert zappi.car == second and _corrections(zappi) == [(second, METHOD_PLUG_SENSOR)]
-    assert zappi.question() is None
+    assert zappi.car == first and _state(zappi) == "waiting" and _corrections(zappi) == []
+    await zappi.later(ASK_AFTER_S + 5)
+    assert _state(zappi) == "asking" and zappi.car == first and _corrections(zappi) == []
 
 
 async def test_with_three_cars_an_in_said_only_before_the_out_brings_the_question(zappi: TeslaZappi) -> None:
