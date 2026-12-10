@@ -157,16 +157,22 @@ after it was chosen:
    [at a plug-in](target-soc.md#a-fresh-read-at-a-plug-in).
 2. A minute later it looks again. A plug sensor that is back on "plugged in" by then was a blip, and nothing
    changes: no switch and no question.
-3. Still "not plugged in", and one other car says it is plugged in (its plug sensor turned on at this plug-in, or
-   reported "plugged in" after the chosen car said out): SpotNav switches to that car without asking. The plan is
-   that car's from then on, to its own target.
-4. Otherwise the plug-in is undecided again with the car that said out ruled out: the one car left is taken, as at
-   a plug-in, and with more cars left SpotNav asks after three minutes.
+3. Still "not plugged in", and one other car's plug sensor changed to "plugged in" at this plug-in (before the
+   chosen car said out, or after it): SpotNav switches to that car without asking. The plan is that car's from
+   then on, to its own target. A "plugged in" that is only written again does not count: a car plugged in
+   somewhere else (at work, at a second wallbox) has said so all along, and reading it writes it again.
+4. Otherwise the plug-in is undecided again and SpotNav asks after three minutes, also with two cars: the one car
+   left is not taken, since it said nothing, and the car that said out was chosen on what a car reported. Until
+   someone answers, the car stays the one it was. A plug sensor that changes to "plugged in" meanwhile still
+   decides without an answer.
 
-Only the chosen car's own "not plugged in" starts this. Another car saying "plugged in" alone changes nothing: a
-car that is not at the charger can say that too. It works in **Automatic** mode at a charger with two or more
-cars, and it never overrules a car a person answered or chose. A plug-in decided before a restart of Home
-Assistant is not watched this way after it.
+Only the chosen car's own "not plugged in" starts this, and only a change: the same "not plugged in" written
+again at a later poll starts nothing. Another car saying "plugged in" alone changes nothing: a car that is not
+at the charger can say that too. From the moment the chosen car says "not plugged in", SpotNav no longer takes it
+for the car at the charger: it sends that car no [start](target-soc.md#starting-the-charge-in-the-car) and raises
+no charge limit in it, also during the minute it waits. A blip puts that back. It works in **Automatic** mode at
+a charger with two or more cars, and it never overrules a car a person answered or chose. A plug-in decided
+before a restart of Home Assistant is not watched this way after it.
 
 ## The question
 
