@@ -39,26 +39,42 @@ class LimitRaise(ChargerHost):
             return None
         return plug_in
 
+    def _limit_raised_here(self, vehicle_id: str | None) -> float | None:
+        """The limit SpotNav wrote to `vehicle_id` in this plug-in at this charger while it stands
+        (`raised_this_plug_in`), or `None`. The record and the plug-in decide: the raise was made for the car
+        confirmed here then (`car_here`), and it stays this plug-in's until the charger says the car is unplugged. A
+        location or plug reading of the car that drops out later takes nothing back."""
+        if not vehicle_id or self._shut_down or self.adapter.vehicle_connected() is False:
+            return None
+        record = _raise.limit_raise_record(self.hass, vehicle_id)
+        if record is None or record.get("entry_id") != self.entry_id:
+            return None
+        return _raise.raised_this_plug_in(self.hass, vehicle_id, self._car_start_plug_in())
+
     def limit_raise_max(self, vehicle_id: str | None) -> float | None:
         """What a target above `vehicle_id`'s own limit is planned to here: the limit SpotNav wrote in this plug-in
-        while the car may still read the old one (`raised_this_plug_in`), else the highest the limit can still be
-        raised to (`raise_possible_max`); `None` when no raise stands or can come."""
+        while the car may still read the old one (`_limit_raised_here`), else, for the car confirmed here, the
+        highest the limit can still be raised to (`raise_possible_max`); `None` when no raise stands or can come."""
+        raised = self._limit_raised_here(vehicle_id)
+        if raised is not None:
+            return raised
         plug_in = self._limit_raise_plug_in(vehicle_id)
-        if plug_in is None:
-            return None
-        raised = _raise.raised_this_plug_in(self.hass, vehicle_id, plug_in)
-        return raised if raised is not None else _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
+        return None if plug_in is None else _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
 
     def limit_raise_owns_target(self, vehicle_id: str | None, target_percent: float | None) -> bool:
-        """Whether `target_percent` is one SpotNav raises (or raised) the car's limit to in this plug-in: above the
-        car's own limit with a raise still to come, or at most the limit SpotNav wrote. Such a charge is SpotNav's to
-        stop at the target, not the car's to end at its limit."""
-        plug_in = self._limit_raise_plug_in(vehicle_id)
-        if plug_in is None or target_percent is None:
+        """Whether `target_percent` is one SpotNav raises (or raised) the car's limit to in this plug-in: at most
+        the limit SpotNav wrote (`_limit_raised_here`: the record and the plug-in, whatever the car's location or
+        plug reading says now), or, before a raise is recorded, above the car's own limit with a raise still to come
+        for the car confirmed here. Such a charge is SpotNav's to stop at the target, not the car's to end at its
+        limit."""
+        if target_percent is None:
             return False
-        raised = _raise.raised_this_plug_in(self.hass, vehicle_id, plug_in)
+        raised = self._limit_raised_here(vehicle_id)
         if raised is not None:
             return target_percent <= raised + _raise.SAME_PCT
+        plug_in = self._limit_raise_plug_in(vehicle_id)
+        if plug_in is None:
+            return False
         own = self.vehicle_own_limit_percent(vehicle_id)
         return (
             own is not None
@@ -82,23 +98,17 @@ class LimitRaise(ChargerHost):
 
     @callback
     def _look_at_limit_raise(self) -> None:
-        """One look: the limit of an earlier plug-in put back once the car is here again; a raise let go when someone
-        changed the limit; and, once per plug-in, the car's limit raised to the plan's target above it once the
-        car's level is within `RAISE_WITHIN_PCT` of it. Only for the car confirmed to be at this charger."""
+        """One look: this plug-in's raise looked at (read back, landed late, or let go when someone changed the
+        limit: by the record and the plug-in, whatever the car's location or plug reading says now); the limit of an
+        earlier plug-in put back once the car is here again; and, once per plug-in, the car's limit raised to the
+        plan's target above it once the car's level is within `RAISE_WITHIN_PCT` of it. Those two only for the car
+        confirmed to be at this charger."""
         if self._shut_down or self.adapter.vehicle_connected() is not True:
             return
         plan = self.plan
         vehicle_id = None if plan is None else plan.vehicle_id
         plug_in = self._car_start_plug_in()
-        if not vehicle_id or plug_in is None or not _charge_start.car_here(self.hass, self.entry_id, vehicle_id):
-            return
-        if _raise.put_back_due(self.hass, vehicle_id, plug_in):
-            entry_task(
-                self.hass,
-                self.entry_id,
-                _raise.async_put_back_at_plug_in(self.hass, vehicle_id),
-                "putting the car's charge limit back",
-            )
+        if not vehicle_id or plug_in is None:
             return
         record = _raise.limit_raise_record(self.hass, vehicle_id)
         if record is not None and record.get("plug_in") == plug_in:
@@ -109,6 +119,16 @@ class LimitRaise(ChargerHost):
                     _raise.async_look_for_change(self.hass, vehicle_id, plug_in),
                     "looking at the car's charge limit",
                 )
+            return
+        if not _charge_start.car_here(self.hass, self.entry_id, vehicle_id):
+            return
+        if _raise.put_back_due(self.hass, vehicle_id, plug_in):
+            entry_task(
+                self.hass,
+                self.entry_id,
+                _raise.async_put_back_at_plug_in(self.hass, vehicle_id),
+                "putting the car's charge limit back",
+            )
             return
         target = None if plan is None else plan.target_soc_percent
         limit = self.vehicle_own_limit_percent(vehicle_id)
