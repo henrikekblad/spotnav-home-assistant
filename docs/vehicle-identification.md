@@ -221,6 +221,9 @@ with a button per car and **Guest car**, and so does the SpotNav app.
   the phone.
 - **Change car** (in the card and the app, for every Home Assistant user) changes the car at any time while a car is
   plugged in: it answers an open question, or corrects a car already decided, and counts as an answer.
+- Choosing another car in the settings (the card's car row, the plan dialog) while a car is plugged in and nothing
+  is being identified (after a restart, or with identification **Off**) is your choice for that plug-in: the car
+  line says "selected manually" from then on, whatever was decided before, also after the next restart.
 - A person's answer holds for the car's stay. It is written after any automatic switch still being saved, and
   written again if another settings change got there first: it is the newest choice and is never dropped.
 - The text names no number plate, place or person, because notifications pass through Google's and Apple's
@@ -242,7 +245,7 @@ The charge history records how the car of each session was decided:
 | `plug_sensor` | the car's own plug sensor said so, or every other car reported that it was not plugged in |
 | `location` | every other car was away from home, or was identified at another charger |
 | `answered` | a person answered the question, on a phone, in the card or in the app |
-| `manual` | a person chose the car in the settings (also with identification **Off**, or just before the plug-in) |
+| `manual` | a person chose the car in the settings (also with identification **Off**, just before the plug-in, or after a restart with the car still plugged in) |
 | `camera` | the charger's camera recognised the car, sure, among cars of different colours |
 | `answered` with the car **Guest car** | a person answered that a guest car is plugged in (see [A guest car](#a-guest-car)) |
 | `only_candidate` | only one car can charge here |
