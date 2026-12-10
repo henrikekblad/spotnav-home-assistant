@@ -157,6 +157,9 @@ ANSWER_RETRIES: Final = 3
 REEVALUATE_S: Final = 60.0
 #: A person who chose the car this soon before the plug-in has answered already.
 RECENT_CHOICE_S: Final = 600.0
+#: The chosen car's plug sensor that said "out" must still say so this long after the cars were read for it: a
+#: plug sensor was seen to blip off and on again within seconds on a car that stayed plugged in.
+OUT_HOLDS_S: Final = 60.0
 STRONG: Final = "strong"
 WEAK: Final = "weak"
 
@@ -181,6 +184,14 @@ METHODS: Final = (
 )
 #: Automatic decisions a car's own report still corrects while the plug-in is listened to (`_correct`).
 _CORRECTED: Final = (METHOD_LOCATION, METHOD_CAMERA)
+#: Decisions no person made: the car's own report that its plug went out overrules them for as long as the plug-in
+#: lasts (`chosen_car_out`). Not a one-car charger's only candidate: it has no other car to be.
+_AUTOMATIC: Final = (METHOD_PLUG_SENSOR, METHOD_LOCATION, METHOD_CAMERA, METHOD_ASSUMED)
+#: What the chosen car's own "out" asks for (`chosen_car_out`): the cars read once, a switch to the car that says it
+#: is plugged in, or the plug-in undecided again.
+OUT_READ: Final = "read"
+OUT_SWITCH: Final = "switch"
+OUT_REOPEN: Final = "reopen"
 #: Methods that say which car it is, so another charger may exclude it.
 _CONFIRMING: Final = (
     METHOD_MANUAL, METHOD_ANSWERED, METHOD_PLUG_SENSOR, METHOD_LOCATION, METHOD_ONLY_CANDIDATE, METHOD_CAMERA,
@@ -307,6 +318,45 @@ def decide(evidence: Sequence[Evidence]) -> tuple[str | None, str | None, bool]:
         method = METHOD_PLUG_SENSOR if excluded == {METHOD_PLUG_SENSOR} else METHOD_LOCATION
         return remaining[0].vehicle_id, method, False
     return None, None, False
+
+
+def chosen_car_out(
+    *,
+    automatic: bool,
+    method: str | None,
+    decided_at: datetime | None,
+    out_at: datetime | None,
+    read_for: datetime | None,
+    read_at: datetime | None,
+    now: datetime,
+    others: Sequence[tuple[Evidence, datetime | None]],
+) -> tuple[str | None, str | None]:
+    """What the chosen car's own report that its plug went out asks for at `now`: (`OUT_READ`, `OUT_SWITCH`,
+    `OUT_REOPEN` or `None` for nothing, the car to switch to). Pure.
+
+    * `automatic`: the automatic mode at a charger with two or more cars, a car still connected.
+    * `method`: how the car was chosen. A person's answer or choice is never overruled (`_AUTOMATIC`).
+    * `out_at`: when the chosen car's plug sensor went to "out", as seen happen; `None` while it says anything else,
+      or says "out" from no change seen. Only an out from `decided_at` on counts: an older one was known when the car
+      was chosen (a question swiped away keeps a car that had said out).
+    * First the cars are read, once for that out (`read_for`, at `read_at`). Nothing more until `OUT_HOLDS_S` after
+      that read: a blip is back "in" by then, `out_at` is `None`, and nothing was switched or asked.
+    * `others`: each other car's evidence at this plug-in (`judge`) and when its plug sensor last reported "in"
+      (`None`: it does not say in). One that is not ruled out and says it was plugged in at this plug-in (a strong +),
+      or said "in" after that out, is the car: `OUT_SWITCH`. None, or two: `OUT_REOPEN`.
+    """
+    if not automatic or method not in _AUTOMATIC or decided_at is None or out_at is None or out_at < decided_at:
+        return None, None
+    if read_for != out_at or read_at is None:
+        return OUT_READ, None
+    if now < read_at + timedelta(seconds=OUT_HOLDS_S):
+        return None, None
+    plugged = [
+        item.vehicle_id
+        for item, said_in in others
+        if item.negative is None and (item.positive == STRONG or _since(said_in, out_at))
+    ]
+    return (OUT_SWITCH, plugged[0]) if len(plugged) == 1 else (OUT_REOPEN, None)
 
 
 def unplug_outlasted_debounce(unplugged_for_s: float) -> bool:
