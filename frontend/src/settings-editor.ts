@@ -855,8 +855,8 @@ export function settingsEditorBody(
         arrangeMarks();
         return;
       }
-      // The charge is the resolved vehicle's; another vehicle picked here has no reading until saved, so
-      // its need is unknown, never the other vehicle's number.
+      // The charge is the resolved vehicle's (the car the charger plans for); another vehicle picked here is not
+      // at the charger and a Save does not make it so, so its need is unknown, never the other vehicle's number.
       const picked = pickedVehicle();
       const other = picked !== "" && picked !== (soc.vehicle_id ?? "");
       const own = other ? form.vehicles.find((entry) => entry.id === picked) : undefined;
@@ -951,8 +951,12 @@ export function settingsEditorBody(
           ),
         );
       }
-      if (other) {
-        need.append(element(doc, "p", C.settingsNote, translate(language, "settings.soc.needAfterVehicle")));
+      if (other && (soc.vehicle_id ?? "") !== "") {
+        // Whose target this is, and what a Save does with it: the picked car's own, the plan left as it is. With
+        // no car planned for there is nothing to say: the picked one becomes the plan's.
+        const note = element(doc, "p", C.settingsNote, translate(language, "settings.soc.needAfterVehicle"));
+        note.dataset["soc"] = "other-vehicle";
+        need.append(note);
       }
     };
 
@@ -1259,8 +1263,9 @@ export function settingsEditorBody(
     if (form.kind === "plan") {
       values.driver = socMode ? "target_soc" : "manual_kwh";
       values.targetPercent = targetValue;
-      // The picked vehicle, else the record's, else the resolved one: what a target-mode Save writes as
-      // `target.vehicle_id`.
+      // The picked vehicle, else the record's, else the resolved one: the car a target-mode Save is for. The
+      // plan's car is written as `target.vehicle_id` as it was; another car gets the target as its own
+      // (`replacementFor`).
       const picked = vehicleSelect === null ? "" : (vehicleSelect as HTMLSelectElement).value;
       values.vehicleId = picked !== "" ? picked : values.vehicleId !== "" ? values.vehicleId : (form.soc?.vehicle_id ?? "");
     }

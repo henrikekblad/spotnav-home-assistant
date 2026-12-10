@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "Der skal bruges {kwh} kWh for at fylde batteriet{limit}.",
   "settings.energy.fillHelp": "Lader, til batteriet er fuldt{limit}, nu {kwh} kWh.",
   "settings.energy.limitSuffix": " (til bilens ladegrænse på {percent} %)",
-  "settings.soc.needAfterVehicle": "Behovet beregnes, når valget af køretøj er gemt.",
+  "settings.soc.needAfterVehicle": "Ikke bilen ved laderen: Gem gemmer denne bils eget lademål, og planen ændres ikke. Behovet beregnes, når den lader her.",
   "vehicleLine.noReading": "Ingen aflæsning",
   "vehicleLine.ofTarget": "{level} af {target} mål",
   "connection.disconnected": "Ikke tilsluttet",

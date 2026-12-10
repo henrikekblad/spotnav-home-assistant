@@ -845,6 +845,18 @@ describe("the backend's vehicle v1 contract fixtures", () => {
     expect(refused.ok && refused.value.vehicle?.capacity_source).toBeNull();
   });
 
+  it("takes a success without the entity configuration: a user who may plan saved a car's target", () => {
+    const raw = JSON.parse(readFileSync(join(VEHICLE_V1_DIR, "update_vehicle_success.json"), "utf8"));
+    const answer = decodeVehicleAnswer({ ...raw, config: null });
+    expect(answer.ok && answer.value.ok && answer.value.config).toBeNull();
+    expect(answer.ok && answer.value.vehicle?.id).toBe("vehicle_niro");
+    // The vehicle row is still required, and the entity configuration's own answer still needs its `config`.
+    expect(decodeVehicleAnswer({ ...raw, config: null, vehicle: null })).toEqual({ ok: false, failure: "malformed" });
+    const { vehicle: _vehicle, ...entity } = raw;
+    expect(decodeEntityAnswer(entity).ok).toBe(true);
+    expect(decodeEntityAnswer({ ...entity, config: null })).toEqual({ ok: false, failure: "malformed" });
+  });
+
   it("refuses an answer with an unknown key, or a version it does not speak", () => {
     const raw = JSON.parse(readFileSync(join(VEHICLE_V1_DIR, "update_vehicle_success.json"), "utf8"));
     expect(decodeVehicleAnswer({ ...raw, extra: 1 })).toEqual({ ok: false, failure: "malformed" });

@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "Det behövs {kwh} kWh för att fylla batteriet{limit}.",
   "settings.energy.fillHelp": "Laddar tills batteriet är fullt{limit}, nu {kwh} kWh.",
   "settings.energy.limitSuffix": " (till bilens laddgräns {percent} %)",
-  "settings.soc.needAfterVehicle": "Behovet räknas när fordonsvalet är sparat.",
+  "settings.soc.needAfterVehicle": "Inte bilen vid laddaren: Spara lagrar den här bilens eget laddmål, och planen ändras inte. Behovet räknas när den laddar här.",
   "vehicleLine.noReading": "Ingen avläsning",
   "vehicleLine.ofTarget": "{level} av {target} mål",
   "connection.disconnected": "Ej ansluten",

@@ -902,8 +902,18 @@ export const CONSUMPTION_MAX_KWH_PER_10KM = 50;
  * nothing, since an unchanged replacement still costs a revision and a reconcile.
  */
 export type ReplacementCheck =
-  | { ok: true; body: SettingsBody; changed: boolean }
+  | { ok: true; body: SettingsBody; changed: boolean; carTarget?: CarTarget }
   | { ok: false; errorKey: TranslationKey };
+
+/**
+ * A target that is another car's than the one the charger plans for: what the Plan dialog's Save stores when its
+ * Vehicle select shows a car that is not the plan's. It goes to that car as its own target (`spotnav/update_vehicle`)
+ * and is no part of the settings body, so the charger's car and its target stay as they are.
+ */
+export interface CarTarget {
+  vehicleId: string;
+  percent: number;
+}
 
 export function replacementFor(
   kind: SettingsEditorKind,
@@ -967,7 +977,18 @@ export function replacementFor(
   }
   const target = { ...record.target };
   let targetMoved = false;
+  const vehicleId = values.vehicleId.trim();
+  // Another car than the plan's is picked: the target shown is that car's own, and saving it does not say which
+  // car is plugged in (the Car row does). Neither the car nor the percent goes into the body; the caller stores
+  // the percent as the picked car's target. With no car planned for, the picked one becomes the plan's as before.
+  const planned = (opened === null ? record : opened).target.vehicle_id ?? "";
+  const otherCar = soc && vehicleId !== "" && planned !== "" && vehicleId !== planned;
+  const carTarget: CarTarget | undefined =
+    otherCar && targetPercent !== null && targetPercent.ok
+      ? { vehicleId, percent: targetPercent.value }
+      : undefined;
   if (
+    !otherCar &&
     targetPercent !== null &&
     targetPercent.ok &&
     (opened === null || targetPercent.value !== opened.target.target_percent)
@@ -977,9 +998,9 @@ export function replacementFor(
   }
   // The vehicle is written only in target mode: the resolved (or picked) one. Reapplied onto a newer
   // record, only when the reader's choice differs from what they opened.
-  const vehicleId = values.vehicleId.trim();
   if (
     soc &&
+    !otherCar &&
     vehicleId !== "" &&
     (opened === null || vehicleId !== (opened.target.vehicle_id ?? ""))
   ) {
@@ -1067,7 +1088,7 @@ export function replacementFor(
       changed = changed || chosen !== record.departure_calendar_only;
     }
   }
-  return { ok: true, body: next, changed };
+  return { ok: true, body: next, changed, ...(carTarget === undefined ? {} : { carTarget }) };
 }
 
 /** The weekday digits of a form as a sorted list, or `"invalid"` when none is chosen. */

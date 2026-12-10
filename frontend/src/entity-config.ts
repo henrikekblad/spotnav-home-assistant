@@ -841,7 +841,8 @@ function decodeEnvelope(raw: Record<string, unknown>, extra: readonly string[]):
     return { field: text(item, "field"), code: text(item, "code") };
   });
   if (ok) {
-    if (error !== null || config === null || fieldErrors.length > 0) {
+    // Whether a success may come without `config` is each answer's own rule (`decodeVehicleAnswer`).
+    if (error !== null || fieldErrors.length > 0) {
       return "malformed";
     }
   } else if (error === null || error === "") {
@@ -863,8 +864,10 @@ export function decodeEntityAnswer(raw: unknown): EntityDecodeResult {
     if (typeof envelope === "string") {
       return { ok: false, failure: envelope };
     }
-    if (envelope.ok && envelope.config !== null) {
-      return { ok: true, value: { ok: true, config: envelope.config } };
+    if (envelope.ok) {
+      return envelope.config === null
+        ? { ok: false, failure: "malformed" }
+        : { ok: true, value: { ok: true, config: envelope.config } };
     }
     return {
       ok: true,
@@ -878,8 +881,12 @@ export function decodeEntityAnswer(raw: unknown): EntityDecodeResult {
   }
 }
 
+/**
+ * `config` is `null` on a success only for a reader who is not an administrator, who may write a car's target
+ * where the charger's `users_change_plan` allows it and is never told the entity configuration.
+ */
 export type VehicleAnswer =
-  | { ok: true; config: EntityConfig; vehicle: Vehicle; fieldErrors: EntityFieldError[] }
+  | { ok: true; config: EntityConfig | null; vehicle: Vehicle; fieldErrors: EntityFieldError[] }
   | {
       ok: false;
       code: string;
@@ -903,7 +910,7 @@ export function decodeVehicleAnswer(raw: unknown): VehicleDecodeResult {
     }
     const vehicle = raw["vehicle"] === null ? null : decodeVehicleRow(raw["vehicle"]);
     if (envelope.ok) {
-      if (envelope.config === null || vehicle === null) {
+      if (vehicle === null) {
         return { ok: false, failure: "malformed" };
       }
       return { ok: true, value: { ok: true, config: envelope.config, vehicle, fieldErrors: [] } };

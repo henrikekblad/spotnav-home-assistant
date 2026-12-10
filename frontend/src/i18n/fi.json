@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "Akun täyttämiseen tarvitaan {kwh} kWh{limit}.",
   "settings.energy.fillHelp": "Lataa, kunnes akku on täynnä{limit}, nyt {kwh} kWh.",
   "settings.energy.limitSuffix": " (auton latausrajaan {percent} %)",
-  "settings.soc.needAfterVehicle": "Tarve lasketaan, kun ajoneuvon valinta on tallennettu.",
+  "settings.soc.needAfterVehicle": "Ei laturilla oleva auto: Tallenna tallentaa tämän auton oman lataustavoitteen, eikä suunnitelma muutu. Tarve lasketaan, kun auto latautuu täällä.",
   "vehicleLine.noReading": "Ei lukemaa",
   "vehicleLine.ofTarget": "{level} / {target} tavoite",
   "connection.disconnected": "Ei kytketty",
