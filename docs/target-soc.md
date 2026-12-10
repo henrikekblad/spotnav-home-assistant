@@ -235,7 +235,7 @@ knows:
 | Tesla Fleet (`tesla_fleet`) | The car's **Wake** button. | None. |
 | Teslemetry (`teslemetry`) | The car's **Wake** button. | None. |
 | Tessie (`tessie`) | The car's **Wake** button. | None. |
-| Tesla Custom Integration (`tesla_custom`) | None. | The car's **Force data update** button. |
+| Tesla Custom Integration (`tesla_custom`) | The car's **Force data update** button. It wakes the car and reads it. | The same button. |
 
 ### A fresh read at a plug-in
 
@@ -251,7 +251,15 @@ nothing has decided the car:
 - **A car with the setting off** is read only while its asleep sensor says it is awake and its online sensor says it
   answers, and SpotNav saw the asleep sensor go to "awake" since Home Assistant started. An "awake" that was already
   there at the start, or that the integration wrote again after a reload, may be a sleeping car's old reading, so
-  it reads nothing. A car that reads asleep, or out of reach, is left alone.
+  it reads nothing. A car that reads asleep, or out of reach, is left alone. The asleep sensor is itself only as
+  new as the integration's last poll, up to eleven minutes old: a car that fell asleep in that time still reads
+  awake, so it can be read, and the read wakes it.
+
+Every car that can charge here and may be read is read, not only the one that arrived. The car that just left is
+pressed too, in the same second: its plug sensor still reads plugged in from the last poll, so nothing has ruled
+it out yet. That read is useful, since the car then says it is not plugged in and is ruled out at once. But it
+uses up that car's 30 minutes: it is not woken at a charge's end, nor read at another plug-in, until they have
+passed.
 
 It is pressed once per car per plug-in, and never within 30 minutes of the car's last wake or fresh read; the two
 share one record, so a wake at a charge's end counts against it and the other way round. A plug-in SpotNav sees
