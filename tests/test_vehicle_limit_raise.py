@@ -998,3 +998,90 @@ async def test_a_raise_that_lands_while_the_cars_readings_are_out_is_still_count
     assert not controller.charges_to_vehicle_limit()
 
 
+
+async def _stopped_at_the_plans_end_with_a_raise_timed_out(
+    hass: HomeAssistant, freezer: Any
+) -> tuple[ChargingController, Halo, Car, str, str]:
+    """A plan to 90 % whose raise timed out, ended at its last window's end, which is the departure (so no top-off
+    follows): the charger is stopped and no plan is in force, with the car at 79 %, still plugged in and its limit
+    still reading 80 %."""
+    controller, halo, reading, car, limit = await _charging(hass, freezer, level=78.0)
+    start, end = T0 - timedelta(minutes=5), T0 + timedelta(minutes=10)
+    plan = _plan(car, 90.0)
+    plan.start, plan.end, plan.departure = start.isoformat(), end.isoformat(), end.isoformat()
+    plan.periods = [{"start": start.isoformat(), "end": end.isoformat()}]
+    await controller.async_install(plan)
+    await hass.async_block_till_done()
+    asked = _times_out(hass)
+    await _later(hass, freezer, 60)
+    assert asked == [90.0]
+    reading.percent = 79.0
+    await _later(hass, freezer, 10 * 60)
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    assert halo.calls == ["turn_on", "turn_off"]
+    assert controller.plan is None
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_TIMEOUT and record["active"]
+    return controller, halo, reading, car, limit
+
+
+async def test_a_raise_that_lands_after_the_plan_ended_with_the_charger_stopped_starts_nothing(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, limit = await _stopped_at_the_plans_end_with_a_raise_timed_out(hass, freezer)
+
+    # The car takes the write after all. No plan is in force, so nothing looks at the limit: the charger stays
+    # stopped, and the raise is not counted (yet). The car's own limit reads the raised value by itself.
+    _set_limit(hass, limit, "90")
+    await _later(hass, freezer, 3600)
+    assert halo.calls == ["turn_on", "turn_off"]
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_TIMEOUT and "read_back_at" not in record
+    assert controller.limit_raise_max(car) is None
+    assert controller.vehicle_own_limit_percent(car) == 90.0
+
+    # A plan for that car in the same plug-in (Auto plans on the limit the car reads, 90 % now): its first look
+    # counts the raise, so the target is SpotNav's to stop at, not the car's to end at its limit.
+    await controller.async_install(_plan(car, 90.0))
+    await hass.async_block_till_done()
+    assert halo.calls[-1] == "turn_on"
+    halo.draws()
+    await _later(hass, freezer, 30)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["result"] == lr.RESULT_OK and record["read_back_at"]
+    assert controller.limit_raise_max(car) == 90.0
+    assert controller.limit_raise_owns_target(car, 90.0)
+    assert not controller.charges_to_vehicle_limit()
+    reading.percent = 90.0
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    await _later(hass, freezer, 3 * 3600)
+    assert halo.calls[-1] == "turn_off", "stopped as a reached target, not left on until the unplug"
+
+    # And the unplug puts the limit back.
+    written = _writes(hass)
+    halo.status("disconnected")
+    controller._observe_connection()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert written == [80.0]
+    assert _limit_state(hass, limit) == "80.0"
+
+
+async def test_a_raise_that_lands_after_the_plan_ended_and_is_never_planned_for_is_put_back_at_the_unplug(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, _reading, car, limit = await _stopped_at_the_plans_end_with_a_raise_timed_out(hass, freezer)
+    _set_limit(hass, limit, "90")
+    await _later(hass, freezer, 3600)
+    # No plan came again: the raise was never counted, and the unplug still puts back the limit that reads what
+    # SpotNav asked for.
+    written = _writes(hass)
+    halo.status("disconnected")
+    controller._observe_connection()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert halo.calls == ["turn_on", "turn_off"]
+    assert written == [80.0]
+    assert _limit_state(hass, limit) == "80.0"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == "ok" and not record["active"]
