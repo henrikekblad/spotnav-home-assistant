@@ -577,7 +577,9 @@ async def test_a_picture_an_earlier_release_cropped_is_dropped_once_the_frame_di
     assert camera.references.references(kia) == [], "its whole picture is gone: it is dropped"
 
 
-async def test_a_cars_own_report_corrects_the_camera_and_a_persons_answer_outranks_both(garage: Garage) -> None:
+async def test_a_cars_own_report_corrects_the_camera_and_after_it_only_the_chosen_cars_own_out_switches_again(
+    garage: Garage,
+) -> None:
     await garage.start()
     garage.car_parks(BLUE)
     await garage.world.plug_in()
@@ -590,11 +592,11 @@ async def test_a_cars_own_report_corrects_the_camera_and_a_persons_answer_outran
     assert world.identifier.method == METHOD_PLUG_SENSOR
     world.car_says("Tesla", "plug", "on")
     await world.later(60)
-    assert world.settings.target.vehicle_id == world.cars["Kia"], "one correction, then it holds"
-    # But for the chosen car saying itself that its plug went out (`tests/test_chosen_car_plug_out.py`).
+    assert world.settings.target.vehicle_id == world.cars["Kia"], "another car's in alone switches nothing"
+    # The chosen car saying itself that its plug went out does (`tests/test_chosen_car_plug_out.py`).
     world.car_says("Kia", "plug", "off")
     await world.later(OUT_HOLDS_S)
-    assert world.settings.target.vehicle_id == world.cars["Tesla"]
+    assert world.settings.target.vehicle_id == world.cars["Tesla"], "the car whose plug sensor changed to in"
 
 
 async def test_the_camera_car_reporting_itself_unplugged_hands_over_to_the_other(garage: Garage) -> None:
