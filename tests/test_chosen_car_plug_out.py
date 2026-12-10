@@ -506,6 +506,39 @@ async def test_a_car_kept_by_a_swipe_in_the_automatic_mode_is_overruled_by_its_o
     assert zappi.car == second and _corrections(zappi) == [(second, METHOD_PLUG_SENSOR)]
 
 
+async def test_an_off_written_again_on_the_chosen_car_starts_nothing(zappi: TeslaZappi) -> None:
+    """The first car said out, nobody answered the question that followed and it was swiped away: the car is kept.
+    Its integration writes the same "off" again at every poll after that. Only a change is an out: an "off" written
+    again reads no car, reopens nothing and asks nothing, poll after poll."""
+    await zappi.start()
+    first = zappi.cars["First"]
+    await _says(zappi, "First", "off")
+    await _held(zappi)
+    await zappi.later(ASK_AFTER_S + 5)
+    assert _state(zappi) == "asking"
+    zappi.hass.bus.async_fire("mobile_app_notification_cleared", {"tag": zappi.identifier.tag})
+    await zappi.hass.async_block_till_done()
+    assert zappi.identifier.method == METHOD_ASSUMED and _state(zappi) == "decided" and zappi.car == first
+    await zappi.opt_in("First")
+    await zappi.opt_in("Second")
+    await zappi.later(WAKE_MIN_INTERVAL_S)
+    rereads = len(zappi.rereads)
+    plug = zappi.hass.states.get(zappi.plugs["First"])
+    changed, reported = plug.last_changed, plug.last_reported
+
+    for _ in range(3):
+        await zappi.later(660)
+        await _says(zappi, "First", "off")
+        plug = zappi.hass.states.get(zappi.plugs["First"])
+        assert plug.last_reported > reported and plug.last_changed == changed, "written again, not changed"
+        reported = plug.last_reported
+        await _held(zappi)
+        await zappi.later(ASK_AFTER_S + 5)
+        assert len(zappi.rereads) == rereads and zappi.presses == [], "no car is read"
+        assert _state(zappi) == "decided" and zappi.identifier.method == METHOD_ASSUMED and zappi.car == first
+    assert _corrections(zappi) == [] and len(zappi.history()) == 1
+
+
 async def test_nothing_while_the_charger_says_the_plug_is_out(zappi: TeslaZappi) -> None:
     """The charger reported the unplug itself: the short unplug's own rules hold, and the unplug ends the plug-in."""
     await zappi.start()
