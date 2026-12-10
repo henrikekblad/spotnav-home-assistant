@@ -401,10 +401,16 @@ nothing is written. The check is made again inside the store's lock against the 
 **A car's target is the car's, at every charger.** The target percent is a vehicle property, beside its battery
 size: a vehicle row in `vehicles` carries the additive `target_percent` (0-100, `null` when never set), and
 `update_vehicle` writes it (`changes: {"target_percent": 85}`, `null` clears; anything else is `invalid_target`;
-`expected` may name it). The settings record's `target.target_percent` is its planned car's: a replacement that
+`expected` may name it). Over the WebSocket `update_vehicle` is an administrator's, except that a user who is
+not one may send `changes: {"target_percent": <number>}` and nothing else for a car that can charge at a charger
+whose `users_change_plan` is on; their answer's `config` is `null`. The settings record's `target.target_percent` is its planned car's: a replacement that
 sets it sets the car's, and every other charger planning for that car takes it by a settings write of its own
 (its revision moves). A replacement that changes `target.vehicle_id` but leaves `target.target_percent` as it was
-gets the new car's target, when it has one. Only a write that changes the target moves the car's; when two
+gets the new car's target, when it has one. A replacement that changes `target.vehicle_id` is also a person's
+choice of the car at the charger (see [vehicle identification](#vehicle-identification)). A client that only
+means to set another car's target, as the card's Plan dialog with another car picked under **Vehicle**, writes
+that car's with `update_vehicle` and leaves the settings alone: `target.vehicle_id`, the identification and the
+plan stay, and the car's row in `vehicles` then states the new `target_percent`. Only a write that changes the target moves the car's; when two
 chargers change it in quick succession the later change wins at every charger. At set-up, a car with no target of
 its own takes the highest target any charger planned it to before this release, and every charger planning for it
 is aligned once. Nothing is withheld for it: the released app reads a vehicle row

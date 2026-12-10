@@ -596,6 +596,11 @@ just **Charging plan**.
   charge level, the slider's track is darker from 0 to it, with **min 30 %** under that part. Ticks on the
   track mark the level now (**now**, **≈ now** when estimated) and the car's charge limit (**limit**, only
   below 100 %); a word that would touch another drops to a second line.
+- **Another car under Vehicle**: the slider then shows that car's own target, and **Save** stores it for that
+  car and nothing else of it. The car at the charger, how it was identified and the plan stay as they are, and
+  the dialog says so. The departure, the current and the other rows are the charger's and are saved as always.
+  Which car is plugged in is said in the **Car** row (see [Which car is plugged in?](#which-car-is-plugged-in)).
+  While the charger plans for no car, the car picked becomes the plan's.
 
 For a guest car the dialog is **Charging plan for Guest car**: the car row reads **Guest car**, the guest's amount in
 kWh takes the target's place, and the charge target, the car's level, fill, the minimum charge level and the charge
