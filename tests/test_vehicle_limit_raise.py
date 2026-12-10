@@ -427,8 +427,65 @@ async def test_a_raise_that_timed_out_and_never_landed_writes_nothing_at_the_unp
     await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
     assert written == []
     assert _limit_state(hass, limit) == "80"
+    # Still the limit from before a write never read back: not a person's change, the write may yet land. Owed on.
     record = lr.limit_raise_record(hass, car)
-    assert record is not None and not record["active"]
+    assert record is not None and record["active"] and not record.get("let_go")
+    assert record["put_back"] == lr.PUT_BACK_PENDING
+    assert lr.put_back_due(hass, car, NEXT_PLUG_IN)
+
+    # The write lands after the unplug. At the car's next plug-in the limit reads it: put back, once.
+    _set_limit(hass, limit, "90")
+    assert await lr.async_raise_limit(hass, car, "charger", NEXT_PLUG_IN, 95.0, 90.0) == lr.SKIP_PUT_BACK_PENDING
+    await lr.async_put_back_at_plug_in(hass, car)
+    assert written == [80.0]
+    assert _limit_state(hass, limit) == "80.0"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["put_back"] == "ok" and not record["active"]
+    assert not lr.put_back_due(hass, car, NEXT_PLUG_IN)
+
+
+@pytest.mark.parametrize("cloud", ["times_out", "answers_unread"])
+async def test_a_raise_that_never_landed_ends_at_the_next_plug_in_with_nothing_written(
+    hass: HomeAssistant, cloud: str
+) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    if cloud == "times_out":
+        _times_out(hass)
+    else:
+        _slow_cloud(hass)  # the call answered, the limit never read the value
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    written = _writes(hass)
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and record["active"] and record["put_back"] == lr.PUT_BACK_PENDING
+
+    # At the next plug-in the limit still reads the value before the raise: nothing landed, so nothing is written,
+    # nothing is owed any more, and it is no person's change either.
+    await lr.async_put_back_at_plug_in(hass, car)
+    assert written == []
+    assert _limit_state(hass, limit) == "80"
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"] and not record.get("let_go")
+    assert not lr.put_back_due(hass, car, NEXT_PLUG_IN)
+    # The new plug-in's own raise can come, as after any put-back.
+    assert lr.raise_possible_max(hass, car, NEXT_PLUG_IN) == 100.0
+    assert await lr.async_raise_limit(hass, car, "charger", NEXT_PLUG_IN, 90.0, 80.0) == lr.RESULT_OK
+    assert written == [90.0]
+
+
+async def test_a_raise_that_never_landed_and_reads_a_third_value_at_the_unplug_is_let_go(hass: HomeAssistant) -> None:
+    await _store(hass)
+    car, limit = _car(hass)
+    _times_out(hass)
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    _set_limit(hass, limit, "85")  # neither the limit before nor the one asked for: a person's
+    written = _writes(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert written == []
+    record = lr.limit_raise_record(hass, car)
+    assert record is not None and not record["active"] and record["let_go"]
 
 
 async def test_the_record_says_when_the_limit_first_read_the_value_written(hass: HomeAssistant, freezer: Any) -> None:
@@ -939,3 +996,5 @@ async def test_a_raise_that_lands_while_the_cars_readings_are_out_is_still_count
     await _later(hass, freezer, 30)
     assert controller.limit_raise_max(car) == 90.0
     assert not controller.charges_to_vehicle_limit()
+
+

@@ -20,15 +20,19 @@ car's own limit reads the target, and a raise that cannot come any more leaves t
 * **Let go when someone else changes it.** A limit that reads anything but what SpotNav wrote, at two looks a minute
   apart, is the person's: nothing more is raised in this plug-in, and nothing is put back. Until the limit has read
   the value written once (`read_back_at`), a limit that still reads the value before the raise is a write that has
-  not landed, not a person's change.
+  not landed, not a person's change. That holds at the unplug too: such a raise stays owed, and is put back at the
+  car's next plug-in if the limit reads the value written by then. If it still reads the value before the raise
+  there, nothing landed and the record ends, nothing written.
 * **Given up for the plan when it is never read back.** A raise stands for the plan (`raised_this_plug_in`) from
   the write on, before the limit reads it. When the limit has still not read the value written `UNREAD_FOR_S` after
-  the write (it reads nothing, or the value before), the raise no longer stands: the car's own limit caps the target
-  again, so the plan does not wait for energy the car will not take. The record stays owed: a limit that reads the
-  value later counts from then, and the unplug still puts it back.
+  the write was asked (it reads nothing, or the value before), the raise no longer stands: the car's own limit caps
+  the target again, so the plan does not wait for energy the car will not take. The record stays owed: a limit that
+  reads the value later counts from then, and the unplug still puts it back.
 * **A write that lands late counts.** A raise whose call timed out is not taken as made. Once the limit reads the
   value SpotNav asked for, in the same plug-in, it is (`async_look_for_change`): planned to, SpotNav's to stop at,
-  and put back at the unplug.
+  and put back at the unplug. The look runs while a plan for the car is in force: a write that lands after the plan
+  ended starts nothing, is counted at the first look of a later plan in the plug-in, and is put back at the unplug
+  either way.
 
 Every write goes through `vehicle_charge_limit.async_set_charge_limit` (the resolved entity, its range, the
 interval per car). The record (`DECISION_DOMAIN_VEHICLE_LIMIT_RAISE`: the limit replaced, the value written, when,
@@ -80,6 +84,8 @@ CHANGED_FOR_S: Final = 60.0
 
 #: How long after the write a raise stands for the plan without the limit having read the value written: as long as
 #: a limit that reads another value takes to be let go (`SETTLE_S`, then `CHANGED_FOR_S`). No scale of its own.
+#: Counted, as those are, from when the write was asked (the record's `at`, stamped before the call), not from the
+#: call's answer: a call that took its full `WRITE_TIMEOUT_S` leaves four of the six minutes.
 UNREAD_FOR_S: Final = SETTLE_S + CHANGED_FOR_S
 
 #: How far (percentage points) the limit may read from what was written and still be SpotNav's.
@@ -91,7 +97,8 @@ RESULT_OK: Final = "ok"
 RESULT_FAILED: Final = "failed"
 RESULT_TIMEOUT: Final = "timeout"
 RESULT_REFUSED: Final = "refused"  # the write could not be made (the range, the entity gone)
-PUT_BACK_PENDING: Final = "pending"  # an unplug found after a restart: put back at the car's next plug-in
+#: An unplug found after a restart, or one with the raise's write not landed yet: put back at the car's next plug-in.
+PUT_BACK_PENDING: Final = "pending"
 PUT_BACK_AFTER_CALL: Final = "after_call"  # unplugged while the raise's call was on its way: put back when it answers
 
 #: Why a raise is not made now (not stored).
@@ -370,7 +377,7 @@ async def async_raise_limit(
         # The car was unplugged while the call was on its way: put back now, as the unplug would have.
         in_flight.add(vehicle_id)
         try:
-            await _async_put_back_one(hass, vehicle_id)
+            await _async_put_back_one(hass, vehicle_id, at_unplug=True)
         except _STORE_ERRORS as err:
             _LOGGER.debug("Putting the car's charge limit back failed: %s", type(err).__name__)
         finally:
@@ -438,9 +445,16 @@ async def async_look_for_change(hass: HomeAssistant, vehicle_id: str, plug_in: s
     return True
 
 
-async def _async_put_back_one(hass: HomeAssistant, vehicle_id: str) -> str | None:
+async def _async_put_back_one(hass: HomeAssistant, vehicle_id: str, *, at_unplug: bool) -> str | None:
     """Write the replaced limit back to one car, when it is still owed and the limit still reads what SpotNav
-    wrote; the result, or `None` when nothing was owed. Raises a store's errors."""
+    wrote; the result, or `None` when nothing was written. Raises a store's errors.
+
+    A limit that reads another value is the person's, and the raise is let go. Until the limit has read the value
+    written once (`read_back_at`), the value before the raise is not another value: the write has not landed (yet),
+    as in `async_look_for_change`. At the unplug (`at_unplug`) such a raise stays owed (`put_back` `pending`), so a
+    write that lands after it is put back at the car's next plug-in, as an unplug found after a restart is. At that
+    next plug-in a limit that still reads the value before the raise ends the record: nothing landed, nothing is
+    written, and nothing is owed any more."""
     record = limit_raise_record(hass, vehicle_id)
     if record is None or not record.get("active"):
         return None
@@ -450,9 +464,22 @@ async def _async_put_back_one(hass: HomeAssistant, vehicle_id: str) -> str | Non
         return None
     read = limit_reading(hass, vehicle_id)
     written = record.get("written")
+    replaced = float(record["replaced"])
     if read is not None and isinstance(written, (int, float)) and abs(read - written) > SAME_PCT:
-        # Changed by someone since (or the write never landed): the limit is the person's.
-        await _note(hass, vehicle_id, {"active": False, "let_go": True})
+        if record.get("read_back_at") is not None or abs(read - replaced) > SAME_PCT:
+            # Changed by someone since: the limit is the person's.
+            await _note(hass, vehicle_id, {"active": False, "let_go": True})
+        elif at_unplug:
+            # Never read back, and still the limit from before the raise: the write may yet land. Owed on.
+            _LOGGER.info(
+                "The car's charge limit never read the %.0f %% asked for: put back at its next plug-in if it reads "
+                "it by then",
+                written,
+            )
+            await _note(hass, vehicle_id, {"put_back": PUT_BACK_PENDING})
+        else:
+            # The next plug-in, and the write still has not landed: the car has its own limit, nothing is owed.
+            await _note(hass, vehicle_id, {"active": False})
         return None
     replaced = float(record["replaced"])
     await _note(hass, vehicle_id, {"put_back": RESULT_ASKED, "put_back_at": dt_util.utcnow().isoformat()})
@@ -493,7 +520,7 @@ async def async_put_back_at_unplug(hass: HomeAssistant, entry_id: str, plug_in: 
         in_flight.add(vehicle_id)
         try:
             if seen:
-                await _async_put_back_one(hass, vehicle_id)
+                await _async_put_back_one(hass, vehicle_id, at_unplug=True)
             elif _put_back_owed(record):
                 await _note(hass, vehicle_id, {"put_back": PUT_BACK_PENDING})
             else:
@@ -520,7 +547,7 @@ async def async_put_back_at_plug_in(hass: HomeAssistant, vehicle_id: str) -> Non
         return
     in_flight.add(vehicle_id)
     try:
-        result = await _async_put_back_one(hass, vehicle_id)
+        result = await _async_put_back_one(hass, vehicle_id, at_unplug=False)
         if result is not None and result != RESULT_OK:
             # Once at the plug-in: a car whose limit cannot be written back is left as it is.
             await _note(hass, vehicle_id, {"active": False})
