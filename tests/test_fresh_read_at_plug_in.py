@@ -27,26 +27,27 @@ import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.spotnav.api import dashboard as dashboard_api
 from custom_components.spotnav.planning.auto_settings import TargetSocIntent
 from custom_components.spotnav.runtime import domain_data
 from custom_components.spotnav.vehicles import vehicle_properties, vehicle_wake
-from custom_components.spotnav.vehicles.discovery_decisions import DECISION_DOMAIN_VEHICLE_WAKE
 from custom_components.spotnav.vehicles.identification import (
     ASK_AFTER_S,
     METHOD_PLUG_SENSOR,
     UNPLUG_DEBOUNCE_S,
 )
+from custom_components.spotnav.vehicles.vehicle_discovery import vehicle_soc_entity_id
 from custom_components.spotnav.vehicles.vehicle_refresh import limiter_for
 from custom_components.spotnav.vehicles.vehicle_wake import (
     fresh_read_skip,
     reads_awake,
+    RESULT_OK,
     SKIP_BUSY,
     SKIP_NOT_AWAKE,
     SKIP_NOT_REPORTED,
+    SKIP_OFF,
     SKIP_SAME_OCCASION,
     SKIP_STALE_AWAKE,
     SKIP_TOO_SOON,
@@ -146,7 +147,7 @@ def test_only_the_tesla_custom_integration_has_a_fresh_read() -> None:
     assert set(vehicle_wake.FRESH_READ_METHODS) == {TESLA_CUSTOM}
     method = vehicle_wake.FRESH_READ_METHODS[TESLA_CUSTOM]
     assert (method.button_key, method.asleep_key, method.online_key) == ("force_data_update", "asleep", "online")
-    assert TESLA_CUSTOM not in vehicle_wake.WAKE_METHODS, "no wake at a charge's end through it"
+    assert vehicle_wake.WAKE_METHODS[TESLA_CUSTOM].button_key == method.button_key, "its wake is the same button"
 
 
 # --------------------------------------------------------------------------------- two cars on tesla_custom
@@ -154,8 +155,8 @@ def test_only_the_tesla_custom_integration_has_a_fresh_read() -> None:
 
 class TeslaZappi(Zappi):
     """The zappi of `tests/test_missed_unplug.py`, its two cars on the Tesla Custom Integration: each has a plug
-    sensor, an asleep and an online sensor and a "Force data update" button, named as that integration names them
-    (unique id `<vin>_<type>`)."""
+    sensor, a battery level, an asleep and an online sensor and a "Force data update" button, named as that
+    integration names them (unique id `<vin>_<type>`)."""
 
     async def start(  # type: ignore[override]
         self,
@@ -189,6 +190,15 @@ class TeslaZappi(Zappi):
             registry.async_remove(self.plugs[name])
             hass.states.async_remove(self.plugs[name])
             self.plugs[name] = self._entity(integration, car, name, "binary_sensor", "charger", "off", device_class="plug")
+            # So does its level: the integration a car's level comes from is the one its wake is asked of.
+            level = vehicle_soc_entity_id(hass, car)
+            assert level is not None
+            registry.async_remove(level)
+            hass.states.async_remove(level)
+            self._entity(
+                integration, car, name, "sensor", "battery", "55", device_class="battery", unit_of_measurement="%"
+            )
+            assert vehicle_soc_entity_id(hass, car) == f"sensor.{name.lower()}_battery"
             self.sleeps[name] = self._entity(integration, car, name, "binary_sensor", "asleep", asleep)
             self.onlines[name] = self._entity(
                 integration, car, name, "binary_sensor", "online", online, device_class="connectivity"
@@ -252,6 +262,11 @@ class TeslaZappi(Zappi):
         await self.charger_says("EV Disconnected")
         await self.later(out_for_s)
         await self.charger_says("EV Connected")
+
+    async def charge_ends(self, name: str, occasion: str = "target:a charge's end") -> str:
+        """A charge's end asks the car for its level and the cheap re-read brought nothing fresh: the wake is asked
+        (`vehicle_refresh.async_ask_vehicle_update`). Answers its result, or why it was not made."""
+        return await vehicle_wake.async_wake_vehicle(self.hass, self.cars[name], occasion)
 
     def last_read(self, name: str) -> dict[str, Any] | None:
         return vehicle_wake.last_wake(self.hass, self.cars[name])
@@ -395,18 +410,42 @@ async def test_both_cars_that_may_be_read_are_read_and_the_one_that_left_says_so
     assert verdicts[zappi.cars["First"]] == "not_plugged_in"
 
 
-async def test_the_setting_is_offered_for_a_car_with_a_fresh_read_and_wakes_nothing_at_a_charges_end(
-    zappi: TeslaZappi,
-) -> None:
+async def test_the_setting_is_offered_for_the_car_and_means_a_wake_at_a_charges_end_too(zappi: TeslaZappi) -> None:
+    """The setting means for this car what it means for the others: the same button is its wake at a charge's end,
+    and only for a car that opted in."""
     await zappi.start()
     second = zappi.cars["Second"]
     assert vehicle_wake.wake_supported(zappi.hass, second) is True
     payload = dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(zappi.hass, zappi.entry), can_act=True)
     assert next(row for row in payload["vehicles"] if row["id"] == second)["wake_for_reading"] is False
+    assert await zappi.charge_ends("Second") == SKIP_OFF
+    assert zappi.presses == []
+    await zappi.opt_in("Second")
+    assert vehicle_wake.wake_target(zappi.hass, second) == WakeTarget(
+        TESLA_CUSTOM, "button", "press", {"entity_id": zappi.buttons["Second"]}
+    )
+    assert await zappi.charge_ends("Second") == RESULT_OK
+    assert zappi.presses == [zappi.buttons["Second"]]
+    record = zappi.last_read("Second")
+    assert record is not None and record["integration"] == TESLA_CUSTOM
+    assert record["occasion"] == "target:a charge's end"
+
+
+async def test_the_setting_is_still_offered_for_a_car_with_a_fresh_read_and_no_wake(
+    zappi: TeslaZappi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Were an integration to have a fresh read and no wake, its car can opt in for the read at a plug-in, and a
+    charge's end wakes nothing through it."""
+    monkeypatch.delitem(vehicle_wake.WAKE_METHODS, TESLA_CUSTOM)
+    await zappi.start()
+    second = zappi.cars["Second"]
+    assert vehicle_wake.wake_supported(zappi.hass, second) is True
     await zappi.opt_in("Second")
     assert vehicle_wake.wake_target(zappi.hass, second) is None
-    assert await vehicle_wake.async_wake_vehicle(zappi.hass, second, "target:a charge's end") == SKIP_UNSUPPORTED
+    assert await zappi.charge_ends("Second") == SKIP_UNSUPPORTED
     assert zappi.presses == []
+    await zappi.swap()
+    assert zappi.presses == [zappi.buttons["Second"]]
 
 
 # --------------------------------------------------------------------------------- once, and seldom
@@ -443,37 +482,45 @@ async def test_a_car_read_afresh_is_not_read_again_within_half_an_hour_and_is_af
     assert len(zappi.history()) == 4 and len(zappi.presses) == 2
 
 
-async def test_a_wake_of_the_car_ten_minutes_before_the_plug_in_holds_the_fresh_read_back(zappi: TeslaZappi) -> None:
-    """One record for both: a wake at a charge's end counts against the read at a plug-in."""
+async def test_a_wake_at_a_charges_end_holds_the_fresh_read_at_a_plug_in_back_for_half_an_hour(
+    zappi: TeslaZappi,
+) -> None:
+    """One record and one button for both. The car is woken at a charge's end elsewhere; it is plugged in here ten
+    minutes later and is not read, and at a plug-in after the half hour it is."""
     await zappi.start()
     await zappi.opt_in("Second")
-    await domain_data(zappi.hass).decision_store.async_confirm(
-        DECISION_DOMAIN_VEHICLE_WAKE,
-        zappi.cars["Second"],
-        {"at": dt_util.utcnow().isoformat(), "integration": TESLA_CUSTOM, "occasion": "target:before", "result": "ok"},
-    )
+    assert await zappi.charge_ends("Second", "target:before") == RESULT_OK
+    assert zappi.presses == [zappi.buttons["Second"]]
     await zappi.later(360)
     await zappi.swap()
-    assert zappi.presses == []
+    assert len(zappi.history()) == 2 and len(zappi.presses) == 1, "ten minutes after the wake: too soon"
     assert zappi.last_read("Second")["occasion"] == "target:before"
+    await zappi.later(900)
+    await zappi.swap()
+    assert len(zappi.history()) == 3 and len(zappi.presses) == 1, "a minute short of the half hour"
+    await zappi.later(WAKE_MIN_INTERVAL_S)
+    await zappi.swap()
+    assert len(zappi.history()) == 4 and len(zappi.presses) == 2
+    assert zappi.last_read("Second")["occasion"].startswith("plug_in:")
 
 
-async def test_a_fresh_read_holds_a_wake_of_the_car_back_for_half_an_hour(
-    zappi: TeslaZappi, monkeypatch: pytest.MonkeyPatch
+async def test_a_fresh_read_at_a_plug_in_holds_a_wake_at_a_charges_end_back_for_half_an_hour(
+    zappi: TeslaZappi,
 ) -> None:
-    """Were the car's integration to offer a wake too, its wake at a charge's end reads the same record."""
+    """The other order: the car is read at the plug-in, and its charge ends within the half hour. The wake is not
+    made; one after the half hour is."""
     await zappi.start()
     await zappi.opt_in("Second")
     await zappi.swap()
-    assert len(zappi.presses) == 1
-    monkeypatch.setattr(
-        vehicle_wake, "wake_target", lambda _hass, _car: WakeTarget(TESLA_CUSTOM, "button", "press", {})
-    )
-    second = zappi.cars["Second"]
+    assert zappi.presses == [zappi.buttons["Second"]]
+    read = zappi.last_read("Second")
     await zappi.later(WAKE_MIN_INTERVAL_S - 300)
-    assert vehicle_wake.wake_skip_reason(zappi.hass, second, "target:a charge's end") == SKIP_TOO_SOON
+    assert await zappi.charge_ends("Second") == SKIP_TOO_SOON
+    assert len(zappi.presses) == 1 and zappi.last_read("Second") == read
     await zappi.later(300)
-    assert vehicle_wake.wake_skip_reason(zappi.hass, second, "target:a charge's end") is None
+    assert await zappi.charge_ends("Second") == RESULT_OK
+    assert zappi.presses == [zappi.buttons["Second"]] * 2
+    assert zappi.last_read("Second")["occasion"] == "target:a charge's end"
 
 
 async def test_a_fresh_read_that_fails_is_noted_and_the_question_is_sent_as_before(zappi: TeslaZappi) -> None:

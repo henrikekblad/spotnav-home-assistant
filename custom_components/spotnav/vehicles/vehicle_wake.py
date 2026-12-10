@@ -58,7 +58,8 @@ _LOGGER = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True)
 class WakeMethod:
     """How one integration wakes a car: a service called with the car's `device_id`, or the car's own wake
-    button (`button.press` on the device's button whose translation key is `button_key`)."""
+    button (`button.press` on the device's button whose translation key is `button_key`, or whose unique id ends in
+    it)."""
 
     service: tuple[str, str] | None = None
     button_key: str | None = None
@@ -71,11 +72,15 @@ class WakeMethod:
 #: * `tesla_fleet`, `teslemetry`, `tessie` (Home Assistant core, `button.py`): a "wake" button per car
 #:   (unique id `<vin>-wake`, translation key `wake`) that wakes the car; the integration's next read of the car
 #:   (asked straight after, `vehicle_refresh`) then reports it awake.
+#: * `tesla_custom` (alandtse/tesla, `button.py` at v3.28.2): the car's "Force data update" button, which is its
+#:   fresh read at a plug-in too (`FRESH_READ_METHODS`, where its source is told). It wakes a car that sleeps and
+#:   reads it, so the one button serves both and the setting means for this car what it means for the others.
 WAKE_METHODS: Final[dict[str, WakeMethod]] = {
     "kia_uvo": WakeMethod(service=("kia_uvo", "force_update")),
     "tesla_fleet": WakeMethod(button_key="wake"),
     "teslemetry": WakeMethod(button_key="wake"),
     "tessie": WakeMethod(button_key="wake"),
+    "tesla_custom": WakeMethod(button_key="force_data_update"),
 }
 
 
@@ -168,21 +173,14 @@ def wake_target(hass: HomeAssistant, vehicle_id: object) -> WakeTarget | None:
         return None
     if method.service is not None:
         return WakeTarget(integration, method.service[0], method.service[1], {"device_id": vehicle_id})
-    for entry in er.async_entries_for_device(er.async_get(hass), vehicle_id):
-        if (
-            entry.domain == "button"
-            and entry.platform == integration
-            and entry.disabled_by is None
-            and (entry.translation_key == method.button_key or entry.unique_id.endswith(f"-{method.button_key}"))
-        ):
-            return WakeTarget(integration, "button", "press", {"entity_id": entry.entity_id})
-    return None
+    button = None if method.button_key is None else _car_entity(hass, vehicle_id, integration, "button", method.button_key)
+    return None if button is None else WakeTarget(integration, "button", "press", {"entity_id": button})
 
 
 def wake_supported(hass: HomeAssistant, vehicle_id: object) -> bool:
     """Whether this car's integration offers a wake or a fresh read SpotNav knows (the setting's row is shown only
-    then). A car with a fresh read and no wake can opt in for the read at a plug-in; a charge's end still wakes
-    nothing through it (`wake_skip_reason`)."""
+    then). A car with a fresh read and no wake can opt in for the read at a plug-in; a charge's end wakes nothing
+    through it (`wake_skip_reason`). No integration is so now: tesla_custom's read is its wake too."""
     return wake_target(hass, vehicle_id) is not None or fresh_read_target(hass, vehicle_id) is not None
 
 
@@ -301,7 +299,7 @@ class FreshReadTarget:
 
 def _car_entity(hass: HomeAssistant, vehicle_id: str, integration: str, domain: str, key: str) -> str | None:
     """The car's own enabled entity of `integration` in `domain` whose translation key is `key`, or whose unique id
-    ends in it (`<vin>_force_data_update`)."""
+    ends in it (`<vin>-wake`, `<vin>_force_data_update`)."""
     for entry in er.async_entries_for_device(er.async_get(hass), vehicle_id):
         if (
             entry.domain == domain
