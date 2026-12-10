@@ -467,9 +467,11 @@ The charger's diagnostics also carry `vehicle_limit_raise`: per car the last rai
 above it (`entry_id`, `plug_in`, `replaced`: the limit before, `written`, `at`, `result`: `asked`, `ok`, `failed`,
 `timeout` or `refused`, where a `timeout` becomes `ok` once the limit reads the value in the same plug-in;
 `read_back_at`: when the limit first read the value written, without which the raise stands for the plan only six
-minutes from `at`; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
+minutes from `at`, which is when the write was asked, not when it answered; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
 `let_go` once someone else changed the limit, `put_back`:
-`asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart, or `after_call` for a
+`asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart or unplugged with the
+limit never having read the value written and still reading `replaced` (put back at its next plug-in if the limit
+reads `written` by then, else ended there with nothing written), or `after_call` for a
 car unplugged while the raise was on its way (put back once it answers), and `put_back_at`)
 and `writable` (whether SpotNav can write the car's limit now).
 

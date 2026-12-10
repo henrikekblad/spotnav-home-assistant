@@ -308,18 +308,26 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
   The charge is stopped then, not left on as for a charge to the car's own limit. Once the raise is made it stands
   until the charger reports the unplug: a location or plug reading of the car that drops out afterwards (a car
   asleep, its cloud out) changes nothing.
-- If the limit has not read the raised value six minutes after the write (it reads nothing, or still the old
-  value), SpotNav no longer counts on the raise: the car's own limit caps the target again, the status says
-  *Charging until the car stops at its own limit (80 %)*, and the charge ends as any charge to the car's limit
-  does. The plan does not wait for energy the car will not take. If the limit reads the raised value later, the
-  raise counts again from then.
+- If the limit has not read the raised value six minutes after SpotNav asked for the write (it reads nothing, or
+  still the old value), SpotNav no longer counts on the raise. The six minutes run from when the write was asked,
+  not from its answer, so a write that took a minute to answer has five left. Then the car's own limit caps the
+  target again, the status says *Charging until the car stops at its own limit (80 %)*, and the charge ends as any
+  charge to the car's limit does. The plan does not wait for energy the car will not take. If the limit reads the
+  raised value later, the raise counts again from then.
 - A raise whose write does not answer within two minutes is not counted as made, and the car's own limit caps the
   target. If the limit reads the value SpotNav asked for later in the same plug-in, the car took it after all: the
   target is planned to and stopped at again, and the unplug puts the limit back. SpotNav cannot tell that from you
   setting the limit to exactly that value in the car's app in that plug-in, so that is put back at the unplug too.
+  The limit is looked at while a plan for the car is in force. A write that lands after the plan has ended with
+  the charger stopped starts nothing by itself: the car's limit reads the raised value, a later plan in the same
+  plug-in counts the raise at its first look, and the unplug puts the limit back either way.
 - When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
   comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
   again at the car's next plug-in.
+- If the limit has never read the raised value and still reads the old one at the unplug, the write has not landed
+  and nothing is written then. The raise stays owed in case it lands afterwards: at the car's next plug-in at a
+  charger the limit is put back if it reads the raised value by then. If it still reads the old value there,
+  nothing landed and SpotNav writes nothing and owes nothing more. A write that lands later still stays in the car.
 - If the limit reads anything else after SpotNav raised it (you moved it in the car or its app) for a minute, it is
   yours: SpotNav raises nothing more in that plug-in and puts nothing back. A limit that still reads the old value
   because it never read the raised one is not that: the write has not landed. A target moved up after the raise is
