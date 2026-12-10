@@ -49,8 +49,9 @@ cars' states again, and a car plugged in somewhere else would read as here. With
 undecided again with the car that said out ruled out, and the question is asked after `ASK_AFTER_S`, also with two
 cars: from then on only a plug sensor that changes to "in" decides without a person, never the one car left
 (a choice made on evidence is not overruled by a car with none). Only the chosen car's own out starts this: another
-car saying "in" alone starts nothing. In the automatic mode with two or more cars, for as long as the plug-in
-lasts, and never against a person's answer or choice.
+car saying "in" alone starts nothing. From the moment the out is seen the chosen car is no longer confirmed
+(`confirms`), so nothing is asked of it while the out is looked at; a blip brings that back. In the automatic mode
+with two or more cars, for as long as the plug-in lasts, and never against a person's answer or choice.
 
 **The camera** (optional, `camera_rule.py`, `camera_identification.py`): while nothing has decided and two or
 more cars are left (one at a one-car charger), the charger's camera is asked once (one retry after an error) before
@@ -338,7 +339,8 @@ def decide(evidence: Sequence[Evidence]) -> tuple[str | None, str | None, bool]:
 def out_counts(
     *, automatic: bool, method: str | None, decided_at: datetime | None, out_at: datetime | None
 ) -> bool:
-    """Whether the chosen car's own report that its plug went out counts against it (pure); `chosen_car_out` says
+    """Whether the chosen car's own report that its plug went out counts against it (pure): from the moment it does
+    the car is not confirmed to be the one at the charger (`VehicleIdentifier.confirms`), and `chosen_car_out` says
     what follows.
 
     * `automatic`: the automatic mode at a charger with two or more cars, a car still connected.
@@ -740,8 +742,11 @@ class VehicleIdentifier:
     def confirms(self, vehicle_id: str) -> bool:
         """Whether the car plugged in here is settled to be `vehicle_id` for this plug-in: it `claims` it (decided by a
         method that says which car it is, never assumed), no question is open, a decision a car's own report may still
-        correct (by position or the camera) is no longer listened to, no other connected charger claims it, and with
-        identification off the charger has that one car only (two cars with nothing identifying them is a guess)."""
+        correct (by position or the camera) is no longer listened to, the car has not said itself that its plug went
+        out since it was chosen (from the moment that is seen, not only once it has held: no start in the car and no
+        limit raise goes to it meanwhile, and a blip brings it back; `out_counts`), no other connected charger claims
+        it, and with identification off the charger has that one car only (two cars with nothing identifying them is
+        a guess)."""
         if not self.claims(vehicle_id) or self._elsewhere(vehicle_id):
             return False
         session = self._session
@@ -752,7 +757,7 @@ class VehicleIdentifier:
             )
         if session.single:
             return session.state != STATE_ASKING and not session.ruled_out
-        if session.state != STATE_DECIDED:
+        if session.state != STATE_DECIDED or self._out_at(session) is not None:
             return False
         return not (session.listening and self._method in _CORRECTED)
 

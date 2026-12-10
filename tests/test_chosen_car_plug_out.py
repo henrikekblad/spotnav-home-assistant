@@ -288,6 +288,35 @@ async def test_the_plan_follows_the_new_car_with_its_own_target(zappi: TeslaZapp
     assert vehicle_properties.resolved_vehicle_id(zappi.hass, zappi.entry.entry_id) == second
 
 
+async def test_the_chosen_car_is_not_confirmed_from_the_moment_its_out_is_seen_and_a_blip_brings_that_back(
+    zappi: TeslaZappi,
+) -> None:
+    """A start in the car and a limit raise go only to the car `confirms` names (`vehicle_charge_start.car_here`).
+    The chosen car is that car no longer once its out is seen, not only once the out has held a minute."""
+    await zappi.start()
+    first, second = zappi.cars["First"], zappi.cars["Second"]
+    await _says(zappi, "Second", "on")
+    assert zappi.identifier.confirms(first), "another car's in alone changes nothing"
+
+    await _says(zappi, "First", "off")
+    assert zappi.car == first and _state(zappi) == "decided", "nothing is switched or asked yet"
+    assert not zappi.identifier.confirms(first), "at the out, before it has held"
+    await zappi.later(5)
+    await _says(zappi, "First", "on")
+    assert zappi.identifier.confirms(first), "a blip: the car is confirmed again"
+    await _held(zappi)
+    assert zappi.car == first and zappi.identifier.confirms(first)
+
+    await zappi.later(600)
+    await _says(zappi, "First", "off")
+    assert not zappi.identifier.confirms(first)
+    await zappi.later(OUT_HOLDS_S - 1)
+    assert zappi.car == first and not zappi.identifier.confirms(first) and not zappi.identifier.confirms(second)
+    await zappi.later(1)
+    await zappi.hass.async_block_till_done(wait_background_tasks=True)
+    assert zappi.car == second and zappi.identifier.confirms(second) and not zappi.identifier.confirms(first)
+
+
 # --------------------------------------------------------------------------------- a blip
 
 
@@ -450,6 +479,7 @@ async def test_a_persons_answer_is_never_overruled(zappi: TeslaZappi) -> None:
     assert zappi.identifier.method == METHOD_ANSWERED
     await _says(zappi, "Second", "on")
     await _says(zappi, "First", "off")
+    assert zappi.identifier.confirms(first), "a person's answer stays confirmed too"
     await _held(zappi)
     await zappi.later(ASK_AFTER_S + 60)
     assert zappi.car == first and zappi.identifier.method == METHOD_ANSWERED
