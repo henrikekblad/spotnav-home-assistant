@@ -45,8 +45,8 @@ DECISION_DOMAIN_VEHICLE_IDENTIFICATION = "vehicle_identification"
 # What charges showed about the phases they used, per vehicle and per charger. Written only by
 # `planning/phases.py`.
 DECISION_DOMAIN_PHASE_OBSERVATIONS = "phase_observations"
-# A car's last wake for a reading (`{"at", "integration", "occasion", "result"}`), kept so a restart cannot wake it
-# again inside the interval. Written only by `vehicles/vehicle_wake.py`.
+# A car's last wake for a reading, or fresh read at a plug-in (`{"at", "integration", "occasion", "result"}`), kept
+# so a restart cannot wake it again inside the interval. Written only by `vehicles/vehicle_wake.py`.
 DECISION_DOMAIN_VEHICLE_WAKE = "vehicle_wake"
 # A car's last start of the charge in the car (`{"at", "integration", "entity_id", "plug_in", "result"}`) and the
 # plug-in whose "the car takes no current" notice was told (`notice_plug_in`), kept so a restart repeats neither.

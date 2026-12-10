@@ -13,6 +13,9 @@ that offers a wake (`vehicle_wake.WAKE_METHODS`, the only place a brand is named
 charge's end, or after a plan's window the car took nothing in (`async_ask_vehicle_update` with an occasion),
 follows the cheap re-read with a wake when the reading is still not fresh, at most once per occasion and once per
 `vehicle_wake.WAKE_MIN_INTERVAL_S`, then re-reads again.
+
+The identification at a plug-in has one more of its own, under the same setting: an integration's fresh read of a
+car that opted in, or that was seen awake (`vehicle_wake.async_fresh_read`).
 """
 
 from __future__ import annotations

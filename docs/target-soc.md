@@ -226,14 +226,46 @@ answered; the last wake is stored, so a restart cannot wake it again sooner. A w
 estimate with its margin). A person's refresh from the app never wakes the car. The charger's diagnostics show each
 car's last wake (`vehicle_wake`: when, through which integration, for which charge end, and the result).
 
-The setting is offered only for a car whose integration has a wake SpotNav knows:
+The setting is offered only for a car whose integration has a wake, or a fresh read at a plug-in, that SpotNav
+knows:
 
-| Integration | Wake |
-| --- | --- |
-| Kia Uvo / Hyundai Bluelink (`kia_uvo`) | `kia_uvo.force_update` with the car's device. It asks every car on that account to report. |
-| Tesla Fleet (`tesla_fleet`) | The car's **Wake** button. |
-| Teslemetry (`teslemetry`) | The car's **Wake** button. |
-| Tessie (`tessie`) | The car's **Wake** button. |
+| Integration | Wake at a charge's end | Fresh read at a plug-in |
+| --- | --- | --- |
+| Kia Uvo / Hyundai Bluelink (`kia_uvo`) | `kia_uvo.force_update` with the car's device. It asks every car on that account to report. | None. |
+| Tesla Fleet (`tesla_fleet`) | The car's **Wake** button. | None. |
+| Teslemetry (`teslemetry`) | The car's **Wake** button. | None. |
+| Tessie (`tessie`) | The car's **Wake** button. | None. |
+| Tesla Custom Integration (`tesla_custom`) | The car's **Force data update** button. It wakes the car and reads it. | The same button. |
+
+### A fresh read at a plug-in
+
+The same setting covers one more moment. A car that was just plugged in is told by its own plug sensor
+([vehicle identification](vehicle-identification.md#what-happens-at-a-plug-in)), and an integration that polls
+seldom answers a re-read from what it has: the Tesla Custom Integration polls every 11 minutes, so the sensor that
+would decide can be that old and the question goes to your phone. That integration has a read of its own, the
+car's **Force data update** button, which reads the car now and wakes one that sleeps. SpotNav presses it when
+the charger reports a plug-in, at a charger more than one car can charge at, in the **Automatic** mode, while
+nothing has decided the car:
+
+- **A car with the setting on** is read, asleep or not. This can wake it.
+- **A car with the setting off** is read only while its asleep sensor says it is awake and its online sensor says it
+  answers, and SpotNav saw the asleep sensor go to "awake" since Home Assistant started. An "awake" that was already
+  there at the start, or that the integration wrote again after a reload, may be a sleeping car's old reading, so
+  it reads nothing. A car that reads asleep, or out of reach, is left alone. The asleep sensor is itself only as
+  new as the integration's last poll, up to eleven minutes old: a car that fell asleep in that time still reads
+  awake, so it can be read, and the read wakes it.
+
+Every car that can charge here and may be read is read, not only the one that arrived. The car that just left is
+pressed too, in the same second: its plug sensor still reads plugged in from the last poll, so nothing has ruled
+it out yet. That read is useful, since the car then says it is not plugged in and is ruled out at once. But it
+uses up that car's 30 minutes: it is not woken at a charge's end, nor read at another plug-in, until they have
+passed.
+
+It is pressed once per car per plug-in, and never within 30 minutes of the car's last wake or fresh read; the two
+share one record, so a wake at a charge's end counts against it and the other way round. A plug-in SpotNav sees
+only at a restart, or makes up for an unplug the charger never reported, reads no car. A read that fails or times
+out is only noted, and the question is asked as before. It shows in the diagnostics as the car's last wake, for
+`plug_in:` and the time of the plug-in.
 
 ## Starting the charge in the car
 
@@ -367,7 +399,8 @@ converted); remaining, available or added energy is never taken for it.
 Refreshing a vehicle (from the app) re-reads its Home Assistant entities: SpotNav only asks Home
 Assistant to update them, which is a request to the vehicle's own integration, and it never calls an
 integration's own force-update service, so SpotNav does not wake the car (only a car that
-[opted in](#waking-the-car-for-a-reading) is woken, and only at a charge's end). One integration does it by
+[opted in](#waking-the-car-for-a-reading) is woken, at a charge's end or by a
+[fresh read at a plug-in](#a-fresh-read-at-a-plug-in)). One integration does it by
 itself: Kia Uvo (`kia_uvo`) answers a re-read by asking the car when its last report is older than the
 integration's force-refresh interval, which can wake the car. A sleeping car keeps
 reporting what it last knew, and SpotNav asks at most once a minute per vehicle. Between readings

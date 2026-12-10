@@ -269,6 +269,24 @@ async def test_a_tesla_is_woken_with_its_own_wake_button(hass: HomeAssistant, fr
     assert [call.data for call in presses] == [{"entity_id": "button.tesla_fleet_wake"}]
 
 
+async def test_a_car_on_the_tesla_custom_integration_is_woken_with_its_force_data_update_button(
+    hass: HomeAssistant, freezer
+) -> None:
+    """That integration's buttons have no translation key and a unique id of `<vin>_<type>`. Its "Wake up" button is
+    not the one: Force data update wakes the car and reads it."""
+    charger, car = await _setup(hass, freezer, "tesla_custom")
+    registry = er.async_get(hass)
+    for key in ("wake_up", "force_data_update"):
+        registry.async_get_or_create("button", "tesla_custom", f"vin_{key}", device_id=car, suggested_object_id=key)
+    assert _row(hass, charger, car)["wake_for_reading"] is False
+    await _turn_on(hass, car)
+    presses = async_mock_service(hass, "button", "press")
+
+    await _ask_for_target(hass, charger, car)
+
+    assert [call.data for call in presses] == [{"entity_id": "button.force_data_update"}]
+
+
 async def test_an_unsupported_integration_is_never_woken(hass: HomeAssistant, freezer) -> None:
     charger, car = await _setup(hass, freezer, "polestar_api")
     # Stored on by hand (the command refuses it): still nothing to call.
