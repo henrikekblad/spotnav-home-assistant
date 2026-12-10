@@ -37,6 +37,18 @@ corrected until `LISTEN_FOR_S` by a car's own report (`_correct`): another car's
 it, recorded as a correction, and the decided car reporting itself unplugged (or, after a position, away) with no
 other car decided brings the question back. A position never overrides the camera's sure answer. A person's answer ends this.
 
+**A fact beats a choice** (`chosen_car_out`, `_chosen_out`): a charger that reports seldom does not always say that
+its plug went from one car to another (a zappi asked once a minute; `missed_unplug.py` reads it from the session
+register, which says nothing while it is at zero). The car does: while the charger keeps the same plug-in, the car
+that was chosen by anything but a person reporting its own plug out, in a change seen after it was chosen, cannot be
+the car at the charger. The cars are then read once (the fresh read as at a plug-in, and the re-read), and
+`OUT_HOLDS_S` later it is looked at again: a plug sensor that is back on by then was a blip and changes nothing.
+Still out, another car that says it is plugged in (its plug sensor went on at this plug-in, or reported "in" after
+that out) is switched to, recorded as a correction; with none, or two, the plug-in is undecided again with the car
+that said out ruled out (`decide`, then the question after `ASK_AFTER_S`). Only the chosen car's own out starts
+this: another car saying "in" alone starts nothing. In the automatic mode with two or more cars, for as long as the
+plug-in lasts, and never against a person's answer or choice.
+
 **The camera** (optional, `camera_rule.py`, `camera_identification.py`): while nothing has decided and two or
 more cars are left (one at a one-car charger), the charger's camera is asked once (one retry after an error) before
 the question. Its answer decides alone only at high confidence, each car left with a reference picture and no other
@@ -124,7 +136,7 @@ from .identification_sources import (
 from . import vehicle_properties
 from .vehicle_discovery import resolve_target_vehicle
 from .vehicle_refresh import limiter_for, REFRESH_SERVICE, REFRESH_SERVICE_DOMAIN
-from .vehicle_wake import async_fresh_read, fresh_read_target, OCCASION_PLUG_IN
+from .vehicle_wake import async_fresh_read, fresh_read_target, OCCASION_PLUG_IN, OCCASION_PLUG_OUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -459,6 +471,11 @@ class _Session:
     #: Whether that replug was the charger's own report (not made up for an unplug it never reported), so the cars
     #: may be read afresh if another car turns out to be here (`_read_afresh`).
     replug_reported: bool = True
+    #: When the car that stands was decided, by the evidence, a person, or nobody answering (`chosen_car_out`).
+    decided_at: datetime | None = None
+    #: The chosen car's "out" the cars were read for (when its plug sensor went out), and when they were read.
+    out_read_for: datetime | None = None
+    out_read_at: datetime | None = None
     #: Each car's entities and what they said at the last evaluation (`_evidence_record`).
     evidence: list[dict[str, Any]] = field(default_factory=list)
     #: The camera's queries at this plug-in, whether the last one failed with an error, the one running, the car
@@ -1128,11 +1145,18 @@ class VehicleIdentifier:
         `vehicle_wake.WAKE_TIMEOUT_S`), and what was stored before the call still counts against the interval."""
         if session.single or session.mode == IDENTIFY_ASK or session.state != STATE_WAITING:
             return
-        occasion = f"{OCCASION_PLUG_IN}:{session.t0.isoformat()}"
         ruled_out = {item.vehicle_id for item in self._evidence(session, dt_util.utcnow()) if item.negative is not None}
-        for car in session.cars:
+        self._fresh_reads(
+            [car for car in session.cars if car not in ruled_out],
+            f"{OCCASION_PLUG_IN}:{session.t0.isoformat()}",
+            reported=reported,
+        )
+
+    def _fresh_reads(self, cars: Iterable[str], occasion: str, *, reported: bool) -> None:
+        """Ask `async_fresh_read` for each of `cars` whose plug sensor comes from an integration, for `occasion`."""
+        for car in cars:
             integration = self._integration_of(self._sources(car)[0])
-            if integration is None or car in ruled_out:
+            if integration is None:
                 continue
             entry_task(
                 self._hass,
@@ -1145,7 +1169,7 @@ class VehicleIdentifier:
                     reported=reported,
                     changed=self._changes.changed,
                 ),
-                f"spotnav fresh read at a plug-in {self._entry_id}",
+                f"spotnav fresh read {self._entry_id}",
             )
 
     def _refresh(self, cars: Iterable[str]) -> list[asyncio.Task[None]]:
@@ -1224,7 +1248,11 @@ class VehicleIdentifier:
         if session.state == STATE_DECIDED and session.listening and self._method in _CORRECTED:
             self._correct(session)
             return
-        if not session.listening or session.state == STATE_DECIDED:
+        if session.state == STATE_DECIDED:
+            # Nothing more is weighed for a car that stands, but its own report that its plug went out.
+            self._chosen_out(session)
+            return
+        if not session.listening:
             return
         evidence = self._evidence(session, dt_util.utcnow())
         if session.single:
@@ -1265,6 +1293,76 @@ class VehicleIdentifier:
                 self._ask()
             return
         self._maybe_ask_camera(session, evidence)
+
+    def _plug(self, car: str) -> State | None:
+        plug_id = self._sources(car)[0]
+        return None if plug_id is None else self._hass.states.get(plug_id)
+
+    @callback
+    def _chosen_out(self, session: _Session) -> None:
+        """A fact beats a choice: carry out what `chosen_car_out` says for the car that stands at this plug-in.
+
+        Its plug sensor going out is looked at on every change of a car's entities and once a minute, for as long as
+        the plug-in lasts. `OUT_READ`: every car that may be here is read afresh as at a plug-in (the chosen car too:
+        a blip is found by its own answer), the cars' entities are re-read, and it is looked at again `OUT_HOLDS_S`
+        later. `OUT_SWITCH`: the switch every decision makes (`_settle`: a settings write, so the plan is the new
+        car's with its own target), recorded as a correction by `METHOD_PLUG_SENSOR`. `OUT_REOPEN`: the plug-in is
+        undecided as at its start, the car that said out ruled out by `judge`: nothing says which car is here
+        (`METHOD_ASSUMED`, so no other charger is told that car is at this one), the one car left is taken
+        (`decide`), and else the question is asked after `ASK_AFTER_S`."""
+        chosen = self._planned_vehicle()
+        if chosen is None or chosen not in session.cars:
+            return
+        now = dt_util.utcnow()
+        plug = self._plug(chosen)
+        out_at = self._changes.changed(plug) if source_plug_reading(self._hass, plug) is False else None
+
+        def step_for(others: Sequence[tuple[Evidence, datetime | None]]) -> tuple[str | None, str | None]:
+            return chosen_car_out(
+                automatic=not session.single and session.mode != IDENTIFY_ASK and self._connected is True,
+                method=self._method,
+                decided_at=session.decided_at,
+                out_at=out_at,
+                read_for=session.out_read_for,
+                read_at=session.out_read_at,
+                now=now,
+                others=others,
+            )
+
+        # The other cars are weighed only once there is something to do (they do not change whether there is): the
+        # evidence of a plug-in that stands, a person's too, is otherwise left as it was recorded.
+        if step_for(()) == (None, None):
+            return
+        others: list[tuple[Evidence, datetime | None]] = []
+        for item in self._evidence(session, now):
+            if item.vehicle_id != chosen:
+                other = self._plug(item.vehicle_id)
+                said_in = self._changes.reported(other) if source_plug_reading(self._hass, other) is True else None
+                others.append((item, said_in))
+        step, car = step_for(others)
+        if step == OUT_READ:
+            assert out_at is not None
+            session.out_read_for, session.out_read_at = out_at, now
+            self._fresh_reads(
+                [chosen, *(item.vehicle_id for item, _ in others if item.negative is None)],
+                f"{OCCASION_PLUG_OUT}:{out_at.isoformat()}",
+                reported=True,
+            )
+            self._refresh(session.cars)
+            session.unsubscribe.append(
+                async_track_point_in_utc_time(self._hass, self._on_tick, now + timedelta(seconds=OUT_HOLDS_S))
+            )
+        elif step == OUT_SWITCH and car is not None:
+            self._settle(car, METHOD_PLUG_SENSOR, "recognised")
+        elif step == OUT_REOPEN:
+            session.state = STATE_WAITING
+            session.listening = True
+            self._method = METHOD_ASSUMED
+            self._remember(None)
+            session.unsubscribe.append(
+                async_track_point_in_utc_time(self._hass, self._ask_deadline, now + timedelta(seconds=ASK_AFTER_S))
+            )
+            self._evaluate()
 
     # ------------------------------------------------------------------ the camera
 
@@ -1485,6 +1583,8 @@ class VehicleIdentifier:
             self._notifier.clear_vehicle_question(self.tag, session.phones)
             self._notifier.vehicle_question_settled()
         if session is not None:
+            if session.state != STATE_DECIDED:
+                session.decided_at = dt_util.utcnow()
             session.state = STATE_DECIDED
             session.nonce = None
             self._record_decision(session.entry, self._current_vehicle(), METHOD_ASSUMED, assumed=ASSUMED_UNANSWERED)
@@ -1529,6 +1629,7 @@ class VehicleIdentifier:
             return None
         was_asking = session.state == STATE_ASKING
         session.state = STATE_DECIDED
+        session.decided_at = dt_util.utcnow()
         session.listening = False
         session.nonce = None
         self._method = method
@@ -1775,12 +1876,14 @@ class VehicleIdentifier:
         session = self._session
         if session is None or session.state != STATE_ASKING or event.data.get("tag") != self.tag:
             return
-        # Swiped away: no answer, so the current car stays, and nothing switches it later.
+        # Swiped away: no answer, so the current car stays, and nothing switches it later but that car saying itself
+        # that its plug went out (`chosen_car_out`).
         current = self._current_vehicle()
         self._method = METHOD_ASSUMED
         self._record_decision(session.entry, current, METHOD_ASSUMED, assumed=ASSUMED_SWIPED)
         self._remember(METHOD_ASSUMED)
         session.state = STATE_DECIDED
+        session.decided_at = dt_util.utcnow()
         session.listening = False
         session.nonce = None
         if self._notifier is not None:

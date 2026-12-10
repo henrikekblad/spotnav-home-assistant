@@ -50,6 +50,7 @@ from custom_components.spotnav.vehicles.identification import (
     METHOD_ASSUMED,
     METHOD_CAMERA,
     METHOD_PLUG_SENSOR,
+    OUT_HOLDS_S,
     REEVALUATE_S,
 )
 
@@ -587,10 +588,13 @@ async def test_a_cars_own_report_corrects_the_camera_and_a_persons_answer_outran
     await world.later(5)
     assert world.settings.target.vehicle_id == world.cars["Kia"], "the car's own sensor outranks the camera"
     assert world.identifier.method == METHOD_PLUG_SENSOR
-    world.car_says("Kia", "plug", "off")
     world.car_says("Tesla", "plug", "on")
     await world.later(60)
     assert world.settings.target.vehicle_id == world.cars["Kia"], "one correction, then it holds"
+    # But for the chosen car saying itself that its plug went out (`tests/test_chosen_car_plug_out.py`).
+    world.car_says("Kia", "plug", "off")
+    await world.later(OUT_HOLDS_S)
+    assert world.settings.target.vehicle_id == world.cars["Tesla"]
 
 
 async def test_the_camera_car_reporting_itself_unplugged_hands_over_to_the_other(garage: Garage) -> None:

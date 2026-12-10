@@ -617,16 +617,18 @@ async def test_a_plug_in_made_up_for_an_unplug_the_charger_never_reported_reads_
 ) -> None:
     """The swap within the minute (`tests/test_missed_unplug_identification.py`), with three cars: the session
     register gave it away, the charger reported no plug-in. The car that left says so; which of the other two came
-    is not read afresh, though both opted in."""
+    is not read afresh, though both opted in. (They opt in after the first car said out: that report is an occasion
+    of its own for a car that opted in by then, `tests/test_chosen_car_plug_out.py`.)"""
     await zappi.start(third=True)
-    await zappi.opt_in("Second")
-    await zappi.opt_in("Third")
     zappi.now["Second"] = {"plug": "on"}
     zappi.freezer.move_to(T_SWAP - timedelta(seconds=60))
     await zappi.report("9.91")
     await zappi.later(29)
     zappi.car_reads("First", plug="off")
-    await zappi.later(31)
+    await zappi.later(1)
+    await zappi.opt_in("Second")
+    await zappi.opt_in("Third")
+    await zappi.later(30)
     await zappi.report("0")
     await zappi.settle()
     await zappi.hass.async_block_till_done(wait_background_tasks=True)

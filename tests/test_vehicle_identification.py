@@ -34,6 +34,7 @@ from custom_components.spotnav.vehicles.identification import (
     METHOD_LOCATION,
     METHOD_MANUAL,
     METHOD_ONLY_CANDIDATE,
+    OUT_HOLDS_S,
     METHOD_PLUG_SENSOR,
     NEGATIVE_ELSEWHERE,
     ordered,
@@ -336,10 +337,15 @@ async def test_decisive_evidence_after_the_question_switches_once_and_retires_it
     assert world.settings.target.vehicle_id == world.cars["Tesla"]
     assert world.identifier.method == METHOD_PLUG_SENSOR
     assert world.sent()[-1]["message"] == "Tesla selected automatically."
-    world.car_says("Tesla", "plug", "off")
     world.car_says("Volvo", "plug", "on")
     await world.later(60)
     assert world.settings.target.vehicle_id == world.cars["Tesla"], "at most one automatic switch"
+    # But for the chosen car saying itself that its plug went out (`tests/test_chosen_car_plug_out.py`).
+    world.car_says("Tesla", "plug", "off")
+    await world.later(OUT_HOLDS_S - 5)
+    assert world.settings.target.vehicle_id == world.cars["Tesla"]
+    await world.later(5)
+    assert world.settings.target.vehicle_id == world.cars["Volvo"]
 
 
 async def test_a_car_away_from_home_leaves_the_other(world: World) -> None:
@@ -438,10 +444,13 @@ async def test_a_cable_moved_to_the_other_car_is_a_new_plug_in_with_its_own_one_
     world.car_says("Kia", "plug", "on")
     await world.later(5)
     assert world.settings.target.vehicle_id == world.cars["Kia"], "the other car is here now"
-    world.car_says("Kia", "plug", "off")
     world.car_says("Tesla", "plug", "on")
     await world.later(60)
     assert world.settings.target.vehicle_id == world.cars["Kia"], "at most one automatic switch for that car"
+    # But for the chosen car saying itself that its plug went out (`tests/test_chosen_car_plug_out.py`).
+    world.car_says("Kia", "plug", "off")
+    await world.later(OUT_HOLDS_S)
+    assert world.settings.target.vehicle_id == world.cars["Tesla"]
 
 
 async def test_a_switch_mid_charge_changes_the_plan_never_the_charger(world: World, hass: HomeAssistant) -> None:
