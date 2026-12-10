@@ -19,6 +19,7 @@ only at a plug-in the charger itself reported.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -531,6 +532,38 @@ async def test_a_fresh_read_that_fails_is_noted_and_the_question_is_sent_as_befo
     assert len(zappi.presses) == 1 and zappi.last_read("Second")["result"] == "failed"
     await zappi.later(ASK_AFTER_S + 5)
     assert zappi.question() is not None and len(zappi.presses) == 1
+
+
+async def test_a_reload_ends_a_fresh_read_that_still_waits_for_its_car(zappi: TeslaZappi) -> None:
+    """The car does not answer and the read would wait its five minutes. The read is the entry's own task, so a
+    reload ends it there; what was stored before the call still keeps the half hour."""
+    await zappi.start()
+    await zappi.opt_in("Second")
+    never = asyncio.Event()
+    waiting: list[asyncio.Task[Any] | None] = []
+
+    async def press(call: ServiceCall) -> None:
+        zappi.presses.append(call.data["entity_id"])
+        waiting.append(asyncio.current_task())
+        await never.wait()
+
+    zappi.hass.services.async_register("button", "press", press)
+    second = zappi.cars["Second"]
+    await zappi.charger_says("EV Disconnected")
+    await zappi.later(240)
+    zappi.status("EV Connected")
+    await zappi.hass.async_block_till_done()
+    assert zappi.presses == [zappi.buttons["Second"]] and zappi.last_read("Second")["result"] == "asked"
+    assert second in zappi.hass.data[vehicle_wake._IN_FLIGHT]
+    (task,) = waiting
+    assert task is not None and not task.done()
+
+    assert await zappi.hass.config_entries.async_reload(zappi.entry.entry_id)
+    await zappi.hass.async_block_till_done()
+    assert task.cancelled(), "no task is left running after the reload"
+    assert second not in zappi.hass.data[vehicle_wake._IN_FLIGHT]
+    assert zappi.last_read("Second")["result"] == "asked"
+    assert await zappi.charge_ends("Second") == SKIP_TOO_SOON
 
 
 # --------------------------------------------------------------------------------- where nothing is read afresh

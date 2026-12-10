@@ -100,6 +100,7 @@ from ..const import DOMAIN, GUEST_VEHICLE_ID
 from ..notifications.messages import identify_text
 from ..notifications.phone_store import phone_store
 from ..planning.auto_settings import AutoSettings, AutoSettingsError, AutoSettingsStore, IDENTIFY_ASK, IDENTIFY_OFF
+from ..runtime import entry_task
 from ..texts import language_of
 from .camera_rule import (
     ANSWER_OTHER,
@@ -1072,7 +1073,9 @@ class VehicleIdentifier:
         a change seen since Home Assistant started; once per car per plug-in, inside the wakes' interval. The car's
         plug sensor then says what it says now, and is judged as any other report (`_on_source`). Not at a one-car
         charger (nothing to tell apart), nor under Always ask (the question is out already and nothing switches by
-        itself), nor a car that is ruled out already (it said it left, or is at another charger)."""
+        itself), nor a car that is ruled out already (it said it left, or is at another charger). The read is the
+        entry's own task: a reload or an unload ends one that waits for its car (up to
+        `vehicle_wake.WAKE_TIMEOUT_S`), and what was stored before the call still counts against the interval."""
         if session.single or session.mode == IDENTIFY_ASK or session.state != STATE_WAITING:
             return
         occasion = f"{OCCASION_PLUG_IN}:{session.t0.isoformat()}"
@@ -1081,7 +1084,9 @@ class VehicleIdentifier:
             integration = self._integration_of(self._sources(car)[0])
             if integration is None or car in ruled_out:
                 continue
-            self._hass.async_create_background_task(
+            entry_task(
+                self._hass,
+                self._entry_id,
                 async_fresh_read(
                     self._hass,
                     car,
