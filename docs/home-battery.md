@@ -176,7 +176,8 @@ are never shown by the plan, only by the check.
 
 The firmware is the integration's firmware entity, or, where the brand has none or it reads nothing, the software version
 of the battery's device (SolaX Modbus keeps its firmware registers internal and has only that), so control never waits
-on a firmware it cannot read.
+on a firmware it cannot read. An integration that states no firmware at all (Ferroamp) is kept under its own version
+alone: there is no firmware sensor to turn on, and a firmware update of the plant is not seen.
 
 **What control does.** It follows the battery plan's running quarter hour, and holds the battery when the car
 charges from the grid in a quarter hour the plan leaves to the battery. Every write is read back; every command's
