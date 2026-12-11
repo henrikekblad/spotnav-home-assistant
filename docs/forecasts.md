@@ -31,6 +31,12 @@ solar production in the Energy dashboard it uses the house's *whole* load (the g
 the sun produced), so the battery's own cycling is not mistaken for the house. With a battery it uses that from the first
 hour; with solar only, until it has three days of that it uses the import less the chargers.
 
+An hour that counted a car as the house is corrected by itself. Where the Energy dashboard's statistics and a charger's
+own energy register show that the car took energy in an hour, but the hour's whole load still holds it (a charger
+SpotNav could not read yet, for example), the hour is worked out again from the statistics with the car taken out.
+SpotNav checks the last eight weeks after each start of Home Assistant and each new hour as it comes in. It only ever
+lowers an hour, and only where the charger's own register says the car charged.
+
 It also uses, without any setting:
 
 * the **temperature**: the weather entity's hourly forecast (`weather.forecast_home`, else the only weather entity) and
