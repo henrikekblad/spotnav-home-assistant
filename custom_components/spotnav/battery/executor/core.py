@@ -180,6 +180,29 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
 
     # --- one look ---
 
+    def _bound_restore_values(self, inputs: ExecInputs) -> None:
+        """Keep each number's value to hand back inside what its entity takes now (`RoleRead.minimum`, `maximum`): a
+        value found outside them (Solis's RC Timeout read 0 on a number of 1-30, SN-8K96) can never be written back,
+        so the hand-back would wait for it forever. The nearest value the number takes is handed back instead, also
+        for a hand-back that already waits."""
+        state = self.state
+        bounded: dict[str, Native] = {}
+        for name, value in state.restore_values.items():
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                continue
+            read = inputs.reads.get(name)
+            if read is None or read.entity_id != state.entities.get(name):
+                continue
+            low, high = read.minimum, read.maximum
+            if low is not None and high is not None and low > high:
+                continue
+            inside = float(value) if low is None else max(float(value), low)
+            inside = inside if high is None else min(inside, high)
+            if inside != value:
+                bounded[name] = inside
+        if bounded:
+            self.state = replace(state, restore_values={**state.restore_values, **bounded})
+
     def step(self, inputs: ExecInputs) -> StepResult:
         # Every wait is counted in real time: the shell's local time would count an hour too much or too little over
         # a change of the local hour (`fixed_offset`). The day and the times logged and stored stay the local ones.
@@ -190,6 +213,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # The clock stepped back further than the re-arm: the hand-back counts as now, so neither the re-arm nor a
             # block that clears by itself waits for the clock to come back (`core/clock.py`). Kept with the state.
             self.state = replace(self.state, released_at=released)
+        self._bound_restore_values(inputs)
         self._sense(inputs)
         probing = self._probing(inputs)
         if not probing:
