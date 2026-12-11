@@ -105,9 +105,9 @@ from ..planning.auto_settings import (
     PauseIntent,
     STRATEGY_CHEAPEST,
 )
-from ..execution.hybrid_execution import charge_power_limits
+from ..execution.hybrid_execution import charge_power_limits, hybrid_inputs, HybridInputs
 from ..planning.hybrid_forecast import async_forecast_capable_domains, async_read_forecast_wh
-from ..planning.hybrid_plan import HybridConfig, forecast_credit
+from ..planning.hybrid_plan import CONFIDENCE_RAW, HybridConfig, forecast_credit
 from ..planning.learned_energy import efficiency_for, learned_capacity_kwh, NOTHING_LEARNED, target_need
 from ..planning.grid_voltage import voltage_between_phases_v
 from ..planning.phases import charging_phases, ChargingPhases, onboard_suggestion
@@ -1276,19 +1276,19 @@ def capture_dashboard(
     entry: ConfigEntry,
     *,
     forecast_domains: frozenset[str] = frozenset(),
-    solar_forecast_wh: Mapping[datetime, float] | None = None,
+    solar_inputs: HybridInputs | None = None,
 ) -> CapturedDashboard:
     """Read this charger's whole state once.
 
     Everything a response can carry is read here: the settings record, the preview snapshot, the
     catalogue snapshot, the held documents, the controller's and execution boundary's facts and the
-    site summary. `forecast_domains` is passed straight to `capture_site`; `solar_forecast_wh` is the site's
-    forecast (`async_solar_forecast_wh`), read first because this capture is synchronous. Being synchronous, it
-    scans the registries for vehicles once, for every part that asks (`one_vehicle_scan`).
+    site summary. `forecast_domains` is passed straight to `capture_site`; `solar_inputs` is the site's
+    forecast as a plan counts on it (`async_solar_inputs`), read first because this capture is synchronous. Being
+    synchronous, it scans the registries for vehicles once, for every part that asks (`one_vehicle_scan`).
     """
     with one_vehicle_scan():
         return _capture_dashboard(
-            hass, entry, forecast_domains=forecast_domains, solar_forecast_wh=solar_forecast_wh
+            hass, entry, forecast_domains=forecast_domains, solar_inputs=solar_inputs
         )
 
 
@@ -1297,7 +1297,7 @@ def _capture_dashboard(
     entry: ConfigEntry,
     *,
     forecast_domains: frozenset[str],
-    solar_forecast_wh: Mapping[datetime, float] | None,
+    solar_inputs: HybridInputs | None,
 ) -> CapturedDashboard:
     entry_id = entry.entry_id
     store: AutoSettingsStore | None = domain_data(hass).auto_store
@@ -1464,12 +1464,17 @@ def _capture_dashboard(
         ),
         solar_forecast=(
             None
-            if solar_forecast_wh is None or settings is None or strategy_of(settings) != STRATEGY_SOLAR
+            if solar_inputs is None
+            or solar_inputs.sun_wh is None
+            or settings is None
+            or strategy_of(settings) != STRATEGY_SOLAR
             else solar_forecast_window(
-                solar_forecast_wh,
+                solar_inputs.sun_wh,
                 now=now,
                 tz=None if area_entry is None else area_entry.tz,
                 limits=charge_power_limits(hass, entry_id, settings, sun=True),
+                house_w=solar_inputs.house_w,
+                confidence=solar_inputs.confidence,
             )
         ),
     )
@@ -1497,11 +1502,14 @@ def solar_forecast_window(
     now: datetime,
     tz: str | None,
     limits: tuple[float, float],
+    house_w: Mapping[datetime, float] | None = None,
+    confidence: float = CONFIDENCE_RAW,
 ) -> tuple[float, datetime, datetime] | None:
     """The sun the forecast promises the car for the rest of today, else for tomorrow: kWh and the hours it falls in.
 
-    Reckoned as hybrid reckons it (`hybrid_plan.forecast_credit`, the same house baseline, start power and trust),
-    so the solar strategy's figure and hybrid's agree. Days are the market's (`tz`), else Home Assistant's.
+    Reckoned as hybrid reckons it (`hybrid_plan.forecast_credit`, the same house, start power and trust: `house_w`
+    and `confidence` are the site's, `hybrid_execution.hybrid_inputs`), so the solar strategy's figure and hybrid's
+    agree. Days are the market's (`tz`), else Home Assistant's.
     """
     max_charge_kw, solar_start_w = limits
     if max_charge_kw <= 0:
@@ -1511,17 +1519,21 @@ def solar_forecast_window(
     local = now.astimezone(zone)
     midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=zone)
     after = datetime.combine(local.date() + timedelta(days=2), datetime.min.time(), tzinfo=zone)
-    config = HybridConfig(solar_start_w=solar_start_w)
+    config = HybridConfig(solar_start_w=solar_start_w, confidence=confidence)
     for start, end in ((now, midnight), (midnight, after)):
-        credit = forecast_credit(forecast_wh, now=start, departure=end, config=config, max_charge_kw=max_charge_kw)
+        credit = forecast_credit(
+            forecast_wh, now=start, departure=end, config=config, max_charge_kw=max_charge_kw, house_w=house_w
+        )
         kwh = credit.kwh * config.confidence
         if kwh >= SOLAR_FORECAST_MIN_KWH and credit.first_creditable_start and credit.last_creditable_end:
             return kwh, credit.first_creditable_start, credit.last_creditable_end
     return None
 
 
-async def async_solar_forecast_wh(hass: HomeAssistant, entry: ConfigEntry) -> Mapping[datetime, float] | None:
-    """The site's hourly forecast for a charger on the solar strategy, or `None` (another strategy, no source)."""
+async def async_solar_inputs(hass: HomeAssistant, entry: ConfigEntry) -> HybridInputs | None:
+    """The site's hourly forecast for a charger on the solar strategy, as a plan counts on it (the sun corrected once
+    learnt, the house's learnt load, the trust: `hybrid_execution.hybrid_inputs`), or `None` (another strategy, no
+    source)."""
     store = domain_data(hass).auto_store
     settings = None if store is None else store.settings(entry.entry_id)
     if settings is None or strategy_of(settings) != STRATEGY_SOLAR:
@@ -1530,7 +1542,9 @@ async def async_solar_forecast_wh(hass: HomeAssistant, entry: ConfigEntry) -> Ma
     entries = list((None if site is None else site.data.get(CONF_SOLAR_FORECAST_ENTRIES)) or [])
     if not entries:
         return None
-    return (await async_read_forecast_wh(hass, entries)).wh_hours
+    forecast_wh = (await async_read_forecast_wh(hass, entries)).wh_hours
+    controller = None if site is None else site_controller_for(hass, site.entry_id)
+    return hybrid_inputs(controller, forecast_wh, dt_util.utcnow())
 
 
 def _plan_notice(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -3150,7 +3164,7 @@ async def websocket_get_dashboard(
         hass,
         resolved,  # type: ignore[arg-type]
         forecast_domains=await async_forecast_capable_domains(hass),
-        solar_forecast_wh=await async_solar_forecast_wh(hass, resolved),  # type: ignore[arg-type]
+        solar_inputs=await async_solar_inputs(hass, resolved),  # type: ignore[arg-type]
     )
     # Start, Stop, Pause and Resume are any signed-in user's; the settings and the site an administrator's.
     connection.send_result(
@@ -3175,7 +3189,7 @@ async def async_webhook_dashboard(
         hass,
         entry,
         forecast_domains=await async_forecast_capable_domains(hass),
-        solar_forecast_wh=await async_solar_forecast_wh(hass, entry),
+        solar_inputs=await async_solar_inputs(hass, entry),
     )
     body = serialize_dashboard(capture, can_act=True, active_control_writable=False)
     # Additive, webhook only and only where it is offered: the card reads it from its entity configuration.

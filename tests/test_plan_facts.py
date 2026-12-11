@@ -12,7 +12,7 @@ import pytest
 
 from custom_components.spotnav.api.dashboard import solar_forecast_window
 from custom_components.spotnav.api.webhook import _status_for_app
-from custom_components.spotnav.planning.hybrid_plan import HybridConfig, PriceSlot, plan_hybrid
+from custom_components.spotnav.planning.hybrid_plan import CONFIDENCE_CORRECTED, HybridConfig, PriceSlot, plan_hybrid
 from custom_components.spotnav.planning.planner import calculate_plan, energy_per_slot_kwh
 
 from .planning import build_request, parse_documents
@@ -137,6 +137,22 @@ def test_solar_tells_the_rest_of_todays_sun() -> None:
     assert (start, end) == (NOW.replace(hour=8), NOW.replace(hour=15))
 
 
+def test_solar_tells_the_sun_as_the_site_has_learnt_it() -> None:
+    forecast = sunny_day(NOW.replace(hour=0), range(8, 15))
+    house = dict.fromkeys(forecast, 1700.0)
+    found = solar_forecast_window(
+        forecast, now=NOW, tz="Europe/Stockholm", limits=LIMITS, house_w=house, confidence=CONFIDENCE_CORRECTED
+    )
+    assert found is not None
+    # 4000 W less the house's learnt 1700 W for seven hours, trusted as a corrected forecast is.
+    assert found[0] == pytest.approx(7 * 2.3 * 0.7)
+    # An hour the house does not know keeps the flat 500 W.
+    found = solar_forecast_window(
+        forecast, now=NOW, tz="Europe/Stockholm", limits=LIMITS, house_w={NOW.replace(hour=8): 1700.0}
+    )
+    assert found is not None and found[0] == pytest.approx((2.3 + 6 * 3.5) * 0.5)
+
+
 def test_after_todays_sun_solar_tells_tomorrows() -> None:
     evening = NOW.replace(hour=19)
     forecast = {**sunny_day(NOW.replace(hour=0), range(8, 15)), **sunny_day(NOW.replace(hour=0) + timedelta(days=1), range(9, 12))}
@@ -195,8 +211,11 @@ async def test_the_solar_strategy_tells_its_sun_on_the_dashboard(hass, monkeypat
     from custom_components.spotnav.planning.hybrid_forecast import ForecastReadResult
 
     from .test_dashboard_api import NOW as FIXTURE_NOW
+    from custom_components.spotnav.site.house_forecast import SURPLUS_OK
+    from custom_components.spotnav.site.solar_correction import KINDS, SolarCorrection
+
     from .test_dashboard_fixtures import _forecast_entry, _set_strategy, _setup_charger, _setup_derived_site
-    from .world import go_auto
+    from .world import controller_of, go_auto
 
     tomorrow = (datetime.fromisoformat(FIXTURE_NOW).replace(tzinfo=timezone.utc) + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
     asked: list[Any] = []
@@ -214,13 +233,28 @@ async def test_the_solar_strategy_tells_its_sun_on_the_dashboard(hass, monkeypat
             hass, site_entry_id="solar_sun_site", charger_entry_id=charger.entry_id, solar_forecast_entries=[roof.entry_id]
         )
         await go_auto(hass, charger.entry_id, strategy=STRATEGY_SOLAR, amps=16, phases=3)
-        forecast = await dashboard_api.async_solar_forecast_wh(hass, charger)
+        forecast = await dashboard_api.async_solar_inputs(hass, charger)
         body = dashboard_api.serialize_dashboard(
-            dashboard_api.capture_dashboard(hass, charger, solar_forecast_wh=forecast), can_act=True
+            dashboard_api.capture_dashboard(hass, charger, solar_inputs=forecast), can_act=True
+        )
+        # The site has learnt: its correction takes a fifth off the forecast and the house takes 2 kW by day.
+        site = controller_of(hass, "solar_sun_site")
+        site.solar_correction.state = SolarCorrection(factors=dict.fromkeys(KINDS, 0.8), days=dict.fromkeys(KINDS, 3))
+        house = {tomorrow + timedelta(hours=hour): 2.0 for hour in range(4)}
+        monkeypatch.setattr(site.house_forecast, "surplus_house_by_hour", lambda _now: (house, SURPLUS_OK))
+        learnt = dashboard_api.serialize_dashboard(
+            dashboard_api.capture_dashboard(
+                hass, charger, solar_inputs=await dashboard_api.async_solar_inputs(hass, charger)
+            ),
+            can_act=True,
         )
     lines = body["status"]["lines"]
-    assert asked == [[roof.entry_id]]
+    assert asked == [[roof.entry_id], [roof.entry_id]]
     found = [line for line in lines if line["code"] == "solar_forecast"]
     assert found, lines
     assert found[0]["params"]["start"] == tomorrow.isoformat()
     assert found[0]["params"]["end"] == (tomorrow + timedelta(hours=4)).isoformat()
+    # 10 kW less the flat 500 W for four hours at half; then 8 kW less the learnt 2 kW at the corrected trust.
+    assert found[0]["params"]["kwh"] == pytest.approx(4 * 9.5 * 0.5, abs=0.05)
+    told = [line for line in learnt["status"]["lines"] if line["code"] == "solar_forecast"]
+    assert told and told[0]["params"]["kwh"] == pytest.approx(4 * 6.0 * 0.7, abs=0.05)
