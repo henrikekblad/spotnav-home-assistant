@@ -115,7 +115,7 @@ from .forecast_log import (
 )
 from .forecast_band import FORM_ADDITIVE, ErrorBand, learn as learn_band, pairs_from_log, view as band_view
 from .heat_meter import HeatSplit, SiteHeatMeter, heat_split
-from .house_history import HourFlows, HouseHistory
+from .house_history import HourFlows, HouseHistory, REFILE_MIN_CAR_KWH
 from .load_forecast import forecast_house_load, LoadForecast, WINDOW_DAYS
 from .temperature_history import NO_OFFSET, Offset, source_marker, SOURCE_SENSOR, SOURCE_WEATHER, TemperatureHistory
 
@@ -357,6 +357,18 @@ def pick_holiday_calendar(candidates: Mapping[str, str | None], country: str | N
 # ------------------------------------------------------------------------------------------------ Home Assistant
 
 
+def _flows(rows: Any, ids: Any) -> HourFlows:
+    """The dashboard's meters per hour from one statistics read (`async_statistics`), as the whole load wants them."""
+    has_battery = bool(ids.battery_in)
+    return HourFlows(
+        grid_in=summed(rows, ids.grid_in),
+        grid_out=summed(rows, ids.grid_out) if ids.grid_out else None,
+        solar=summed(rows, ids.solar) if ids.solar else None,
+        battery_in=summed(rows, ids.battery_in) if has_battery else None,
+        battery_out=summed(rows, ids.battery_out) if has_battery else None,
+    )
+
+
 class SiteHouseForecast:
     """One site's house load forecast (see the module). Never raises into the site."""
 
@@ -439,6 +451,12 @@ class SiteHouseForecast:
         #: while the meters read are the same (`_unfillable_for`); in memory, only hours of the fill's reach.
         self._unfillable: set[datetime] = set()
         self._unfillable_for: tuple[Any, ...] | None = None
+        #: How many filed hours the last refresh filed again from the statistics (`_async_check_gross`).
+        self.last_refiled = 0
+        #: The last filed hour checked against the statistics, and the meters it was checked with (`_checked_for`):
+        #: in memory, so a restart checks the eight weeks once more (an hour filed again is not checked again).
+        self._checked_through: datetime | None = None
+        self._checked_for: tuple[Any, ...] | None = None
         self._attribute: list[dict[str, Any]] = []
         self._rows: list[tuple[datetime, float]] = []
         self.refreshes = 0
@@ -693,6 +711,7 @@ class SiteHouseForecast:
             if whole:
                 await self._async_merge_gross(tracked, now, sun_needed=not battery)
                 await self._async_fill_gross(tracked, now, battery=battery)
+                await self._async_check_gross(tracked, now, battery=battery)
             basis = house_basis(battery=battery, solar=solar, gross_ready=self.history.gross_ready(now))
             net_hours = self.history.hours()
             hours = self.history.gross_hours() if basis == BASIS_GROSS else net_hours
@@ -877,14 +896,7 @@ class SiteHouseForecast:
                 return
             current = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
             rows = await async_statistics(self.hass, ids.all(), gaps[0], current, "hour")
-            has_battery = bool(ids.battery_in)
-            flows = HourFlows(
-                grid_in=summed(rows, ids.grid_in),
-                grid_out=summed(rows, ids.grid_out) if ids.grid_out else None,
-                solar=summed(rows, ids.solar) if ids.solar else None,
-                battery_in=summed(rows, ids.battery_in) if has_battery else None,
-                battery_out=summed(rows, ids.battery_out) if has_battery else None,
-            )
+            flows = _flows(rows, ids)
             # Only the hours every meter has: the cars' figures are read for those alone.
             wanted = [start for start in gaps if flows.house_kwh(start, 0.0) is not None]
             if not wanted:
@@ -899,6 +911,44 @@ class SiteHouseForecast:
         self._unfillable.update(start for start in gaps if start not in self.history.gross)
         if self.last_filled:
             _LOGGER.debug("SpotNav house forecast: %d hours of the whole load filled from the statistics", self.last_filled)
+
+    async def _async_check_gross(self, tracked: Sequence[Any], now: datetime, *, battery: bool) -> None:
+        """Check the filed hours of the whole load against the statistics (`HouseHistory.refile_gross`): an hour in
+        which the chargers' own statistics show the car charging and whose figure still holds that energy counted the
+        car as the house (a charger SpotNav could not read yet) and is filed again. Each filed hour once per run: all
+        eight weeks after a start, then each hour as it passes the production wait. The cars' figures are read first,
+        and the dashboard's meters only for the hours a car took energy in. Nothing on a site whose dashboard cannot
+        give the whole load (as `_async_fill_gross`), nor without the cars' energy."""
+        self.last_refiled = 0
+        if self.car_kwh_by_hour is None:
+            return
+        try:
+            ids = energy_flow_ids(await async_energy_prefs(self.hass))
+            if not ids.grid_in or (ids.solar and not ids.grid_out) or (battery and not ids.battery_in):
+                return
+            meters = (ids.all(), battery)
+            if meters != self._checked_for:
+                self._checked_for, self._checked_through = meters, None
+            hours = self.history.check_hours(now, self._checked_through)
+            if not hours:
+                return
+            car = await self.car_kwh_by_hour(hours)
+            charged = [start for start in hours if (car.get(start) or 0.0) >= REFILE_MIN_CAR_KWH]
+            if charged:
+                rows = await async_statistics(
+                    self.hass, ids.all(), charged[0], charged[-1] + timedelta(hours=1), "hour"
+                )
+                outdoor = {hour.start.astimezone(timezone.utc): hour.outdoor_c for hour in tracked}
+                self.last_refiled = self.history.refile_gross(_flows(rows, ids), car, charged, outdoor=outdoor)
+            self._checked_through = hours[-1]
+        except Exception:  # noqa: BLE001 - checked again at the next refresh
+            _LOGGER.debug("SpotNav house forecast: the filed hours could not be checked", exc_info=True)
+            return
+        if self.last_refiled:
+            _LOGGER.info(
+                "SpotNav house forecast: %d hours that counted a car as the house filed again from the statistics",
+                self.last_refiled,
+            )
 
     def _fillable(self, gaps: list[datetime], meters: tuple[Any, ...]) -> list[datetime]:
         """`gaps` less the hours already read and not filled with the same `meters`; the remembered hours older than

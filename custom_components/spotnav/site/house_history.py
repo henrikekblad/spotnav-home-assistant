@@ -34,6 +34,13 @@ charged and discharged, so on a battery site it is not the house: the owner's re
   meters its battery at the battery the filled hour holds the inverter's loss as the battery's, a little off the
   tracker's AC-side figure (`site/demand_tracker.py`); a filled hour below 0 by more than `FILL_SLACK_KWH` (the meters
   disagree) is left out, a smaller shortfall is 0.
+* **Checked against the statistics** (`check_hours`, `refile_gross`): a filed hour in which the chargers' own
+  statistics show the cars took `REFILE_MIN_CAR_KWH` or more, and whose figure holds more than `REFILE_SHARE` of that
+  energy on top of the statistics' whole load, counted the car as the house: a charger SpotNav could not read yet (a
+  zappi before its reading was fixed) left it in. Such an hour is filed again from the statistics with the cars
+  taken out, marked `filled` and `refiled`, and its import less the chargers (`rows`) is dropped and not taken from
+  the tracker again: it had the car in it too. Only ever lowered, and only where the car's own meter says so: a
+  register that books its energy in a later hour makes that hour's figure fall below 0, which is never filed.
 * **Basis** (`gross_ready`): on a solar site without a battery the house's whole load is the site's house figure from
   `MIN_GROSS_HOURS` hours in the forecast's window on; on a battery site from the first (`house_forecast.house_basis`).
 
@@ -67,6 +74,10 @@ FLAT_HOURS: Final = 24
 FILL_DAYS: Final = 7
 #: A filled hour may come out below 0 by this much (kWh, the meters read at different moments) and is then 0.
 FILL_SLACK_KWH: Final = 0.1
+#: A filed hour is checked against the statistics (`refile_gross`) only where the cars took this much (kWh) in it...
+REFILE_MIN_CAR_KWH: Final = 1.0
+#: ...and filed again where its figure holds more than this share of the cars' energy on top of the statistics'.
+REFILE_SHARE: Final = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +135,9 @@ class HouseHistory:
     #: The hours of the whole load filled from the statistics (`fill_gross`), with the outdoor temperature the
     #: tracker read in each (`None` without one).
     filled: dict[datetime, float | None] = field(default_factory=dict)
+    #: The hours filed again from the statistics with the cars taken out (`refile_gross`): their import less the
+    #: chargers had the car in it too, so it is not taken from the tracker again.
+    refiled: set[datetime] = field(default_factory=set)
 
     def merge(self, hours: Iterable[HourMean], now: datetime) -> int:
         """Take the usable hours in; how many were new. Old rows are dropped."""
@@ -133,6 +147,8 @@ class HouseHistory:
             if hour.imported or not _usable(hour.house_kw):
                 continue
             start = hour.start.astimezone(timezone.utc)
+            if start in self.refiled:
+                continue
             if start not in self.rows:
                 added += 1
             self.rows[start] = (float(hour.house_kw), _temperature(hour.outdoor_c))  # type: ignore[arg-type]
@@ -148,6 +164,7 @@ class HouseHistory:
         gross = sorted((start, row) for start, row in self.gross.items() if start >= oldest)
         self.gross = dict(gross[-MAX_ROWS:])
         self.filled = {start: outdoor for start, outdoor in self.filled.items() if start in self.gross}
+        self.refiled = {start for start in self.refiled if start in self.gross}
 
     # ---- the house's whole load
 
@@ -251,6 +268,46 @@ class HouseHistory:
             self._prune(now.astimezone(timezone.utc))
         return filled
 
+    def check_hours(self, now: datetime, after: datetime | None) -> list[datetime]:
+        """The filed hours of the whole load `refile_gross` may check, oldest first: measured (not filled from the
+        statistics), past the production wait (their statistics are compiled), and after `after` (`None`: all)."""
+        waited = now.astimezone(timezone.utc) - timedelta(hours=PRODUCTION_WAIT_H)
+        return sorted(
+            start
+            for start in self.gross
+            if start not in self.filled and start < waited and (after is None or start > after)
+        )
+
+    def refile_gross(
+        self,
+        flows: HourFlows,
+        car_kwh: Mapping[datetime, float],
+        hours: Iterable[datetime],
+        *,
+        outdoor: Mapping[datetime, float | None] | None = None,
+    ) -> int:
+        """File again the hours of `hours` that counted the car as the house (see the module): the cars took
+        `REFILE_MIN_CAR_KWH` or more by their own statistics (`car_kwh`), every meter has the hour, and the filed figure
+        exceeds the statistics' whole load by more than `REFILE_SHARE` of the cars' energy. How many were filed again."""
+        refiled = 0
+        sun = flows.solar is not None
+        for start in hours:
+            row = self.gross.get(start)
+            car = car_kwh.get(start)
+            if row is None or start in self.filled or car is None or not _usable(car) or car < REFILE_MIN_CAR_KWH:
+                continue
+            kwh = flows.house_kwh(start, float(car))
+            if kwh is None or not math.isfinite(kwh) or kwh < -FILL_SLACK_KWH:
+                continue
+            if row[0] - max(0.0, kwh) <= REFILE_SHARE * float(car):
+                continue
+            held = self.rows.pop(start, None)
+            self.gross[start] = (max(0.0, kwh), sun)
+            self.filled[start] = _temperature((outdoor or {}).get(start)) if held is None else held[1]
+            self.refiled.add(start)
+            refiled += 1
+        return refiled
+
     def gross_in_window(self, now: datetime) -> int:
         """How many hours of the whole load are in the forecast's window."""
         oldest = now.astimezone(timezone.utc) - timedelta(days=WINDOW_DAYS)
@@ -307,6 +364,8 @@ class HouseHistory:
                 [start.isoformat(), None if outdoor is None else round(outdoor, 1)]
                 for start, outdoor in sorted(self.filled.items())
             ],
+            # Beside them: a build before the check takes the import less the chargers from the tracker again.
+            "gross_refiled": [start.isoformat() for start in sorted(self.refiled)],
         }
 
     def restore(self, raw: Any) -> None:
@@ -342,6 +401,15 @@ class HouseHistory:
             if start is not None and start in self.gross:
                 filled[start] = _temperature(row[1])
         self.filled = filled
+        refiled: set[datetime] = set()
+        kept = raw.get("gross_refiled")
+        for value in kept if isinstance(kept, list) else []:
+            start = aware_utc(value)
+            if start is not None and start in filled:
+                refiled.add(start)
+        self.refiled = refiled
+        for start in refiled:
+            self.rows.pop(start, None)
 
     def diagnostics(self) -> dict[str, Any]:
         """How much is kept (not the rows: the forecast's own window is in its block)."""
@@ -357,5 +425,6 @@ class HouseHistory:
             "gross_last": max(self.gross).isoformat() if self.gross else None,
             "gross_with_sun": sum(1 for _kw, sun in self.gross.values() if sun),
             "gross_filled": len(self.filled),
+            "gross_refiled": len(self.refiled),
             "gross_migrated_at": None if self.gross_migrated_at is None else self.gross_migrated_at.isoformat(),
         }
