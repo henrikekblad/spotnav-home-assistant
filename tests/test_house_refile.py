@@ -52,7 +52,7 @@ def _polluted() -> HouseHistory:
 def test_an_hour_that_counted_the_car_as_the_house_is_filed_again_without_it() -> None:
     history = _polluted()
 
-    refiled = history.refile_gross(_flows(NIGHT, 12.5), _series(NIGHT, 11.0), history.check_hours(NOW, None))
+    refiled = history.refile_gross(_flows(NIGHT, 12.5), _series(NIGHT, 11.0), history.check_hours(NOW, None), _series(NIGHT, 0.0))
 
     assert refiled == len(NIGHT)
     assert all(history.gross[start] == (pytest.approx(1.5), True) for start in NIGHT)
@@ -77,7 +77,7 @@ def test_an_hour_that_took_the_car_out_is_left_as_it_was() -> None:
     for start in NIGHT:
         history.gross[start] = (1.6, True)
 
-    assert history.refile_gross(_flows(NIGHT, 12.5), _series(NIGHT, 11.0), NIGHT) == 0
+    assert history.refile_gross(_flows(NIGHT, 12.5), _series(NIGHT, 11.0), NIGHT, _series(NIGHT, 0.0)) == 0
     assert all(history.gross[start] == (1.6, True) for start in NIGHT) and not history.refiled
 
 
@@ -97,9 +97,13 @@ def test_only_the_cars_own_meter_lowers_an_hour_and_never_raises_one() -> None:
     # NIGHT[4]: the car's own meter says it took 11 kWh, and the filed figure still holds it: the one filed again.
     flows.grid_in[NIGHT[5]] = 20.0  # the statistics see more house than was filed: never raised
 
-    assert history.refile_gross(flows, car, hours) == 1
-    assert history.refiled == {NIGHT[4]}
-    assert all(history.gross[start] == (12.5, True) for start in NIGHT if start != NIGHT[4])
+    # NIGHT[4] alone qualifies, with no neighbour that does: a single hour is left (a register booking late).
+    assert history.refile_gross(flows, car, hours, _series(NIGHT, 0.0)) == 0
+    car[NIGHT[5]] = 11.0
+    flows.grid_in[NIGHT[5]] = 12.5
+    assert history.refile_gross(flows, car, hours, _series(NIGHT, 0.0)) == 2
+    assert history.refiled == {NIGHT[4], NIGHT[5]}
+    assert all(history.gross[start] == (12.5, True) for start in NIGHT[:4])
 
 
 def test_check_hours_are_measured_hours_past_the_production_wait() -> None:
@@ -185,3 +189,15 @@ async def test_a_battery_site_files_its_charging_nights_again_once(
     await house.async_refresh()
     assert house.last_refiled == 0
     assert all(quiet not in starts and not set(night) & set(starts) for starts in asked)
+
+
+def test_a_register_that_books_late_lowers_no_hour_the_tracker_measured() -> None:
+    """A register that books late: 4 kWh in an hour the car took 1 kWh, which the tracker saw and took out; the hour
+    after a charge with 4 kWh the car took in the last one; an hour the tracker does not hold. All left as filed."""
+    history = HouseHistory()
+    for start in NIGHT[:3]:
+        history.gross[start] = (5.0, True)
+    flows = _flows(NIGHT[:3], 6.0)
+
+    assert history.refile_gross(flows, _series(NIGHT[:3], 4.0), NIGHT[:3], {NIGHT[0]: 1.0, NIGHT[1]: 0.0}) == 0
+    assert all(history.gross[start] == (5.0, True) for start in NIGHT[:3]) and not history.refiled
