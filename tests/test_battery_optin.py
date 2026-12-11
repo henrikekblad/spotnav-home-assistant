@@ -374,6 +374,8 @@ async def test_a_victron_plant_is_read_at_its_multis_and_its_phase_caps_count_th
 _NO_ENTITY_FIELDS = {"brand", "label", "platforms", "manufacturer", "plant_phase_sign", "plant_max_attribute", "package"}
 # A fact's name (the device of its entity carries the firmware), not an entity of its own.
 _NO_ENTITY_FIELDS |= {"firmware_device"}
+# Whether the brand's integration states a firmware at all (a flag, not an entity).
+_NO_ENTITY_FIELDS |= {"states_no_firmware"}
 _ENTITY_FIELDS = {
     "facts", "modes", "grid_status", "hold", "grid_charge", "plant_max", "reserves", "plant_phase_power",
     "cell_temperature", "soc_packs", "preheat", "dc_power", "plant_load_power", "plant_pv_power",
