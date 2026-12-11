@@ -39,6 +39,9 @@ class PersonHold:
 
     def __init__(self, controller: ChargingController) -> None:
         self._controller = controller
+        # The plug-in (`_session_generation`) whose log already said that a boost is being ended: a try that did not
+        # go out comes back with the automatic stop's retry, and each later try of the same plug-in is logged at debug.
+        self._boost_end_said_for: int | None = None
 
     def observe(self) -> None:
         """While a person's Stop pauses Auto, a charge the charger begins by itself (a free-charging OCPP
@@ -174,11 +177,13 @@ class PersonHold:
             async with controller._automatic(AUTOMATIC_STOP):
                 if controller._shut_down or not self._boost_begun():
                     return
-                _LOGGER.info(
+                said = self._boost_end_said_for == controller._session_generation
+                (_LOGGER.debug if said else _LOGGER.info)(
                     "SpotNav charger %s: the charger's own boost began while a person's Stop pauses Auto; ending it, "
                     "once for this plug-in",
                     controller.entry_id,
                 )
+                self._boost_end_said_for = controller._session_generation
                 ended_before = controller._boost_stop_at
                 token = controller._runner.begin()
                 outcome = CommandOutcome(False)

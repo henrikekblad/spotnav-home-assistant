@@ -2146,3 +2146,40 @@ def test_an_app_that_does_not_read_the_line_gets_waiting_for_sun_in_its_place() 
 
     assert _status_for_app(line, set()) == {"code": "solar_waiting_for_sun", "params": {}}
     assert _status_for_app(line, {APP_READS_OWN_SOLAR}) == line
+
+
+async def test_a_boost_under_a_persons_stop_that_could_not_be_ended_keeps_being_tried_but_says_so_once(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The hub does not answer the stop-boost service: the ending is tried again with the automatic stop's retry,
+    and the log says it is ending the boost once for the plug-in, not at every try."""
+    controller, site, clock, _selected = await _resting_under_the_sun(hass)
+    calls = _boost_stop(hass, fails=True)
+    await _press_stop(hass, controller)
+    caplog.set_level("INFO", logger="custom_components.spotnav")
+
+    freezer.tick(timedelta(minutes=10))
+    await _a_boost_begins(hass)
+    await _minutes_pass(hass, site, clock, freezer, 6)
+    assert len(calls) >= 3, "still tried: the boost charges against the person's Stop"
+    said = [
+        record
+        for record in caplog.records
+        if record.levelname == "INFO" and "boost began while a person's Stop" in record.getMessage()
+    ]
+    assert len(said) == 1
+    await controller.async_shutdown()
+
+
+async def test_a_start_that_ends_an_overload_stop_saves_that_at_once(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The kept overload stop is cleared by the start that went out, and saved then, not only at the next save for
+    another reason: a restart in between would hold the car to the whole current once more."""
+    controller, _selected, whole = await _stopped_for_an_overload(hass)
+    saved: list[bool] = []
+    monkeypatch.setattr(controller, "_save_memory_soon", lambda: saved.append(controller._overload_stopped))
+    controller.set_start_cap(lambda: whole)
+    assert await controller.async_start(cause="solar") is True
+    assert controller._overload_stopped is False and False in saved
+    await controller.async_shutdown()
