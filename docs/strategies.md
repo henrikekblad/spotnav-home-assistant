@@ -207,6 +207,13 @@ the car's onboard phases are not set), and never lowers the current SpotNav send
 plug-in does not count as another plug-in. A change of the phases the charge uses, the voltage between phases or the
 charging current starts the learning again. There is no setting.
 
+**The end of a charge near full is counted at half the power.** Above 90 % a car slows down by itself (a Tesla at
+11 kW took 57 % of that from 93 % on, and less towards 100 %). For a target above 90 % on a level the car reported,
+the plan counts the part of the need above 90 % at half the power, so its periods are longer by the time that part
+takes. The part below 90 % stays at full power, and so does a need in kWh and a level nobody read (a full charge is
+then planned). At equal prices the latest quarter-hours are still chosen: the block starts earlier and still ends at
+the departure. The plan's cost counts what each quarter-hour delivers. There is no setting.
+
 **A site's import target.** Where the charger's site has an
 [import target](site-and-load-balancing.md#holding-the-chargers-under-the-import-target) and load balancing is on,
 the plan counts on no more than the target leaves the car: the target less the house's mean over its last 24

@@ -8,6 +8,7 @@ price wait.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
@@ -18,6 +19,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.spotnav.planning.auto_controller import LiveVehicleFacts
 from custom_components.spotnav.planning.auto_settings import DRIVER_TARGET_SOC, TargetSocIntent
+from custom_components.spotnav.planning.planner import SLOT_HOURS, power_kw
 from custom_components.spotnav.vehicles.soc_estimate import (
     CHARGE_EFFICIENCY,
     SocAnchor,
@@ -304,6 +306,49 @@ async def test_a_target_need_goes_through_the_price_wait_with_the_wall_energy(
     assert buying.reason == "buying_before_publication" and buying.price_wait == "buy_now"
     assert buying.must_buy_kwh == pytest.approx(0.4 * CAPACITY / CHARGE_EFFICIENCY - 18.25 * 2.3 * 0.8, abs=0.05)
     assert buying.proposal is not None and buying.proposal.unpriced_slots == 0
+    assert_nothing_executed(no_execution)
+
+
+@pytest.mark.parametrize(
+    ("soc", "target", "taper_percent"),
+    [(80.0, 100, 10.0), (95.0, 100, 5.0), (80.0, 90, 0.0), (60.0, 80, 0.0)],
+)
+async def test_the_part_of_a_target_above_the_taper_is_planned_at_half_power(
+    harness: Harness, no_execution: dict[str, Any], soc: float, target: int, taper_percent: float
+) -> None:
+    """On a level read now, the need above `TAPER_PERCENT` (90 %) is counted at half the power: the slots are as many as
+    the need and the taper again take at full power."""
+    serve(harness.transport)
+    harness.vehicle_reader = lambda vehicle_id: LiveVehicleFacts(
+        vehicle_id=vehicle_id, soc_percent=soc, reported_capacity_kwh=CAPACITY
+    )
+    controller = await harness.auto(
+        driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id="car", target_percent=target)
+    )
+    proposal = controller.snapshot().proposal
+    assert proposal is not None and proposal.has_plan
+    need = (target - soc) / 100 * CAPACITY / CHARGE_EFFICIENCY
+    taper = taper_percent / 100 * CAPACITY / CHARGE_EFFICIENCY
+    per_slot = power_kw(10, 1) * SLOT_HOURS
+    assert proposal.requested_kwh == pytest.approx(need)
+    assert proposal.slots_needed == math.ceil(round((need + taper) / per_slot, 9))
+    assert (proposal.slot_kwh != ()) == (taper > 0)
+    assert_nothing_executed(no_execution)
+
+
+async def test_a_level_nobody_read_plans_the_whole_need_at_full_power(
+    harness: Harness, no_execution: dict[str, Any]
+) -> None:
+    """A full charge from empty is planned when no level reads: that is no level, so no part of it is slower."""
+    serve(harness.transport)
+    harness.vehicle_reader = lambda vehicle_id: LiveVehicleFacts(vehicle_id=vehicle_id, reported_capacity_kwh=20.0)
+    controller = await harness.auto(
+        driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id="car", target_percent=100)
+    )
+    proposal = controller.snapshot().proposal
+    assert proposal is not None and proposal.has_plan
+    assert proposal.slot_kwh == ()
+    assert proposal.slots_needed == math.ceil(round(20.0 / CHARGE_EFFICIENCY / (power_kw(10, 1) * SLOT_HOURS), 9))
     assert_nothing_executed(no_execution)
 
 
