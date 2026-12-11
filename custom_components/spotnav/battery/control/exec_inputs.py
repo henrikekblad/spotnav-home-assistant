@@ -246,6 +246,8 @@ class Inputs:
             reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
                                    found=state is not None, enabled=state is not None,
                                    step=None if state is None else _float(state.attributes.get("step")),
+                                   minimum=None if state is None else _float(state.attributes.get("min")),
+                                   maximum=None if state is None else _float(state.attributes.get("max")),
                                    device_id=executor.state.device_id,
                                    answer_seen=_answer_seen(executor.control, name, state))
 

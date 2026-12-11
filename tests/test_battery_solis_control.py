@@ -99,6 +99,9 @@ class Hybrid(FakeBattery):
     unread: bool = False
     #: Remote Dispatch's master (44100) as the adapter names it (`on`, `off`); `None`: firmware without it.
     dispatch: str | None = None
+    #: Whether the RC Timeout's reading names its range (1-30), as the integration's number does; off: a build before
+    #: the bounds were read.
+    shows_bounds: bool = True
 
     def __post_init__(self) -> None:
         self._shown_from_registers()
@@ -152,9 +155,11 @@ class Hybrid(FakeBattery):
             state = own[role.name]
             if role.compose is not None:
                 state = role.compose(state, parts[role.name])
+            # The integration's RC Timeout number takes 1-30 minutes (its `min` and `max`).
+            bounds = (1.0, 30.0) if role.name == "rc_timeout" and self.shows_bounds else (None, None)
             out[role.name] = RoleRead(
                 entity_id=f"{role.method}.solis_{role.name}", state=state, found=True, enabled=True, step=role.step,
-                device_id=None,
+                device_id=None, minimum=bounds[0], maximum=bounds[1],
             )
         return out
 
@@ -184,6 +189,8 @@ class Hybrid(FakeBattery):
             return True
         if op.method == "number":
             value = float(op.value)
+            if op.role == "rc_timeout" and not 1 <= value <= 30:
+                return False  # Home Assistant refuses a value outside the number's range: nothing is written
             self.shown[op.role] = f"{value:g}"
             if op.role not in self.number_fails:
                 register = {"charge_power": 43136, "discharge_power": 43129, "rc_timeout": 43282}[op.role]
@@ -500,6 +507,37 @@ def test_a_found_timeout_goes_back_once_the_force_has_stopped() -> None:
         ("rc_force", SOLIS_RC_STOP), ("charge_power", 0.0), ("discharge_power", 0.0), ("rc_timeout", 30.0),
     ]
     assert plant.reg[43282] == 30
+
+
+def test_a_timeout_found_outside_what_the_number_takes_goes_back_as_the_nearest_it_takes() -> None:
+    """Field report SN-8K96: the RC Timeout read 0 on a number of 1-30 when control began, so the hand-back wrote 0,
+    which Home Assistant refused, and waited for it forever. The nearest value the number takes goes back instead."""
+    executor, plant = _plant(bms_kw=10.0)
+    plant.reg[43282] = 0
+    plant._shown_from_registers()
+    now, results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    assert ("rc_timeout", 5.0) in written(results)
+    _now, results = _run(executor, plant, now, 8, "self_consume")
+    assert written(results) == [
+        ("rc_force", SOLIS_RC_STOP), ("charge_power", 0.0), ("discharge_power", 0.0), ("rc_timeout", 1.0),
+    ]
+    assert executor.state.phase == "idle" and not executor.state.unrestored
+
+
+def test_a_hand_back_already_waiting_for_an_impossible_timeout_finishes_once_the_range_is_read() -> None:
+    """The plant of SN-8K96 after the update: its hand-back waits for an RC Timeout of 0 that Home Assistant refuses.
+    Once the number's range is read the hand-back writes 1 and is done, with nothing done by hand."""
+    executor, plant = _plant(bms_kw=10.0, shows_bounds=False)
+    plant.reg[43282] = 0
+    plant._shown_from_registers()
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    now, _results = _run(executor, plant, now, 2 * 360, "self_consume")
+    assert executor.state.phase != "idle" and executor.state.restore_values["rc_timeout"] == 0.0, "stuck as reported"
+
+    plant.shows_bounds = True
+    _now, results = _run(executor, plant, now, 24 * 360, "self_consume")
+    assert ("rc_timeout", 1.0) in written(results)
+    assert not executor.state.unrestored and executor.state.blocked is None
 
 
 def test_a_change_of_action_lowers_the_power_before_the_force_and_raises_it_after() -> None:

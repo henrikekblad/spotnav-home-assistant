@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from collections.abc import Sequence
 
 from ..commands import BrandControl, answer_seen, answered
@@ -27,6 +29,14 @@ def role_reads(control: BrandControl, entities: Sequence[EntityFact], battery: E
         reads[role.name] = RoleRead(
             entity_id=found.entity_id, state=state, found=True,
             enabled=not found.disabled, step=found.step,
+            minimum=_bound(found.attributes.get("min")), maximum=_bound(found.attributes.get("max")),
             device_id=found.device_id, answer_seen=answer_seen(role, found.attributes),
         )
     return reads
+
+
+def _bound(value: object) -> float | None:
+    """A number entity's `min` or `max` attribute as a finite float, `None` when it names none."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return float(value)

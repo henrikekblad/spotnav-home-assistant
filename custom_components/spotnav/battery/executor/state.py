@@ -26,6 +26,10 @@ class RoleRead:
     enabled: bool = False
     #: The entity's step (number entities), for the read-back.
     step: float | None = None
+    #: The lowest and highest value a number entity takes now (its `min` and `max`), `None` where it names none: a
+    #: value found outside them is handed back as the nearest one it takes (`Executor._bound_restore_values`).
+    minimum: float | None = None
+    maximum: float | None = None
     #: The device a service is called for (Huawei's battery).
     device_id: str | None = None
     #: A role read by the device's answer (`Role.answer`) shows an answered request since the integration started

@@ -120,7 +120,8 @@ administrators can confirm, and never over the webhook. The entities per brand a
 
 **Switching on starts a check, not control.** SpotNav first checks that the battery obeys, each step through the
 same write path control uses: hold (the battery stops discharging), charge 2 kW from the grid, cover the house, and
-hand back (every setting back as found). Each step waits up to 5 minutes for the writes, 5 minutes to settle and
+hand back (every setting back as found; a value found outside what its setting takes, such as 0 on a setting of
+1 to 30, goes back as the nearest value it takes). Each step waits up to 5 minutes for the writes, 5 minutes to settle and
 takes three readings a minute apart: about 40 minutes in all. It runs at a suitable moment: the battery between 30
 and 80 % and discharging (so a hold can be seen), no car charging, room under the fuse; a weekday evening is
 typical. A step the battery cannot show at the moment (nothing to stop, nearly full) is tried again at a later
