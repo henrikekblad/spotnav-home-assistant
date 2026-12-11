@@ -118,6 +118,11 @@ class Diagnostics(_Host):
                 "forecast_sources": list(state.forecast_sources) if state else [],
                 "sun_start": None if state is None or state.sun_start is None else state.sun_start.isoformat(),
                 "sun_end": None if state is None or state.sun_end is None else state.sun_end.isoformat(),
+                # What the plan counted on (`hybrid_execution.HybridInputs`): the sun as read or corrected, the
+                # house's learnt load or the flat baseline, and the trust it gave the sun.
+                "sun": state.sun if state else None,
+                "house": state.house if state else None,
+                "confidence": state.confidence if state else None,
             }
         return snapshot
 

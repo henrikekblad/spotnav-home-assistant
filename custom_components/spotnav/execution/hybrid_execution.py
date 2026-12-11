@@ -5,6 +5,11 @@ what it needs from Home Assistant for one charger, once per Auto calculation: th
 same price slots and departure the cheapest planner resolves, `max_charge_kw` and `solar_start_w`
 from the charger's configuration, and the diagnostics the site sensor reads back.
 
+The sun and the house the plan counts on are the site's (`hybrid_inputs`): the forecast as the battery
+plan reads it, corrected once the site's correction has learnt, and the house's learnt whole load per
+hour, the two figures the expected solar surplus is made of (`site/surplus_forecast.py`). A site that
+has learnt neither is planned as before, on the forecast as read less the flat baseline.
+
 Replanning: `auto_controller._compute` already recalculates on the existing triggers.
 `hybrid_needs_replan` only decides when to log a "plan changed" line (`HYBRID_LOG_TOKEN`); it does
 not gate the calculation, because `grid_kwh` is cheap and pure and the executor skips installs that
@@ -14,7 +19,8 @@ change nothing.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -27,6 +33,8 @@ from ..planning.grid_voltage import voltage_between_phases_v
 from ..planning.phases import effective_phases
 from ..planning.hybrid_forecast import async_read_forecast_wh, ForecastReadResult
 from ..planning.hybrid_plan import (
+    CONFIDENCE_CORRECTED,
+    CONFIDENCE_RAW,
     HybridConfig,
     HybridResult,
     HybridState,
@@ -46,6 +54,7 @@ from ..planning.planner import (
 )
 from ..pricing.relay_contract import PriceDocument
 from ..runtime import charger_data
+from ..site.site_capacity_controller import SiteCapacityController
 from .solar_execution import site_controller_for_charger
 
 
@@ -53,6 +62,70 @@ _LOGGER = logging.getLogger(__name__)
 
 #: Greppable token carried by every hybrid log line (cf. `solar_execution.SOLAR_SURPLUS_LOG_TOKEN`).
 HYBRID_LOG_TOKEN: Final = "HYBRID"
+
+#: The sun the plan counted on (`HybridInputs.sun`): the forecast as read, or as the site's correction corrected it.
+SUN_RAW: Final = "raw"
+SUN_CORRECTED: Final = "corrected"
+#: The house the plan counted on (`HybridInputs.house`): the site's learnt whole load per hour, or the flat baseline.
+HOUSE_LEARNT: Final = "learnt"
+HOUSE_ASSUMED: Final = "assumed"
+
+
+@dataclass(frozen=True, slots=True)
+class HybridInputs:
+    """The sun and the house a hybrid plan counts on, and which they are (`hybrid_inputs`)."""
+
+    #: The solar forecast, Wh per UTC hour; `None` without a readable source.
+    sun_wh: dict[datetime, float] | None = None
+    #: The house's expected load, W per UTC hour; an hour left out is reckoned at the flat baseline.
+    house_w: Mapping[datetime, float] = field(default_factory=dict)
+    #: `SUN_RAW` or `SUN_CORRECTED`; `None` without a forecast.
+    sun: str | None = None
+    #: `HOUSE_LEARNT` or `HOUSE_ASSUMED`; `None` without a forecast.
+    house: str | None = None
+    #: The trust that goes with `sun` (`hybrid_plan.CONFIDENCE_RAW`, `CONFIDENCE_CORRECTED`).
+    confidence: float = CONFIDENCE_RAW
+
+
+def hybrid_inputs(
+    site: SiteCapacityController | None, forecast_wh: dict[datetime, float] | None, now: datetime
+) -> HybridInputs:
+    """What a hybrid plan counts on, from the forecast as read (`forecast_wh`) and the site's learnt figures.
+
+    The sun is the battery plan's (`battery.plan_runtime.corrected_solar_wh`): corrected once the site's correction
+    has learnt, with the higher trust, and as read until then. The trust goes by the correction's status, as the
+    battery plan's sun does: a kind of hour (clear, cloudy) it has not learnt yet passes through at factor 1 under
+    the same trust. The house is the expected solar surplus's (`SiteHouseForecast.surplus_house_by_hour`): the whole
+    load's median per hour, for the hours the profile knows; none of it on a site without the whole load, which keeps
+    the flat baseline. Without a site the forecast is counted as read, and so it is when the site's figures cannot be
+    read: a car's plan never fails for want of them.
+    """
+    from ..battery.plan_runtime import SOLAR_CORRECTED, corrected_solar_wh  # noqa: PLC0415 - it imports the site
+
+    if forecast_wh is None:
+        return HybridInputs()
+    as_read = HybridInputs(sun_wh=forecast_wh, sun=SUN_RAW, house=HOUSE_ASSUMED)
+    if site is None:
+        return as_read
+    try:
+        correction = site.solar_correction
+        sun_wh, basis = corrected_solar_wh(
+            forecast_wh, correction.state, observed_max_kwh=correction.observed_max_kwh, array_kwp=correction.array_kwp
+        )
+        # Empty with a reason where the site has no whole load, or no median made lately.
+        house_kw, _reason = site.house_forecast.surplus_house_by_hour(now)
+    except Exception:  # noqa: BLE001 - without the learnt figures the plan is the one before
+        _LOGGER.debug("%s: the site's learnt sun and house could not be read", HYBRID_LOG_TOKEN, exc_info=True)
+        return as_read
+    corrected = basis == SOLAR_CORRECTED
+    learnt = bool(house_kw)
+    return HybridInputs(
+        sun_wh=sun_wh,
+        house_w={start: kw * 1000.0 for start, kw in house_kw.items()} if learnt else {},
+        sun=SUN_CORRECTED if corrected else SUN_RAW,
+        house=HOUSE_LEARNT if learnt else HOUSE_ASSUMED,
+        confidence=CONFIDENCE_CORRECTED if corrected else CONFIDENCE_RAW,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +146,11 @@ class HybridChargerState:
     #: When the credited sun is expected (`HybridResult.sun_start`/`sun_end`), `None` when not known.
     sun_start: datetime | None = None
     sun_end: datetime | None = None
+    #: The sun and the house the plan counted on and the trust it gave the sun (`HybridInputs`); `None` without a
+    #: forecast.
+    sun: str | None = None
+    house: str | None = None
+    confidence: float | None = None
 
 
 def hybrid_state(hass: HomeAssistant, charger_entry_id: str) -> HybridChargerState | None:
@@ -96,13 +174,14 @@ def clear_hybrid_state(hass: HomeAssistant, charger_entry_id: str) -> None:
 @dataclass(frozen=True, slots=True)
 class ReplanMemory:
     """The previous cycle's inputs and outcome, compared by `hybrid_needs_replan`.
-    `forecast_wh` is compared by value; two reads that found nothing (`None == None`) are
-    not a forecast change.
+    `forecast_wh` (the sun as the plan counted on it) and `house_w` (the house's learnt hours) are
+    compared by value; two reads that found nothing (`None == None`) are not a forecast change.
     """
 
     remaining_need_kwh: float
     forecast_wh: dict[datetime, float] | None
     state: HybridState
+    house_w: Mapping[datetime, float] = field(default_factory=dict)
 
 
 def hybrid_needs_replan(
@@ -112,13 +191,13 @@ def hybrid_needs_replan(
 
     The first evaluation always counts. Otherwise: delivered energy moved the need by at least
     `config.replan_step_kwh`; the forecast changed (new reading, source appearing or disappearing, other
-    numbers); or the state changed *into* `last_call`.
+    numbers, the sun's or the house's); or the state changed *into* `last_call`.
     """
     if previous is None:
         return True
     if needs_replan(previous.remaining_need_kwh, current.remaining_need_kwh, config):
         return True
-    if previous.forecast_wh != current.forecast_wh:
+    if previous.forecast_wh != current.forecast_wh or previous.house_w != current.house_w:
         return True
     return current.state == "last_call" and previous.state != "last_call"  # noqa: E501
 
@@ -131,6 +210,8 @@ class HybridPlanOutcome:
     departure: datetime
     sources_read: tuple[str, ...]
     replanned: bool
+    #: The sun and the house the result was planned on.
+    inputs: HybridInputs = field(default_factory=HybridInputs)
 
 
 def charge_power_limits(
@@ -187,6 +268,9 @@ async def async_plan_hybrid(
     could hold back grid energy for a car nearer done than it looks, so the forecast is then not read at
     all (`no_forecast`).
 
+    The forecast is counted as the site has learnt it (`hybrid_inputs`): the corrected sun with its trust, and the
+    house's learnt load per hour in place of the flat baseline.
+
     `remember=False` (a preview) leaves the charger's replan memory as it was.
     """
     site = site_controller_for_charger(hass, charger_entry_id)
@@ -197,6 +281,7 @@ async def async_plan_hybrid(
             (site.config.get(CONF_SOLAR_FORECAST_ENTRIES) if site is not None else None) or []
         )
         forecast_read = await async_read_forecast_wh(hass, entries)
+    inputs = hybrid_inputs(site, forecast_read.wh_hours, now)
 
     max_charge_kw, solar_start_w = charge_power_limits(hass, charger_entry_id, settings, sun=True)
 
@@ -222,7 +307,7 @@ async def async_plan_hybrid(
         departure = now
         price_slots = ()
 
-    config = HybridConfig(solar_start_w=solar_start_w)
+    config = HybridConfig(solar_start_w=solar_start_w, confidence=inputs.confidence)
     result = plan_hybrid(
         now=now,
         departure=departure,
@@ -230,20 +315,25 @@ async def async_plan_hybrid(
         max_charge_kw=max_charge_kw,
         config=config,
         price_slots=price_slots,
-        forecast_wh=forecast_read.wh_hours,
+        forecast_wh=inputs.sun_wh,
+        house_w=inputs.house_w,
     )
 
     data = charger_data(hass, charger_entry_id)
     previous = None if data is None else data.hybrid_memory
     current = ReplanMemory(
-        remaining_need_kwh=remaining_need_kwh, forecast_wh=forecast_read.wh_hours, state=result.state
+        remaining_need_kwh=remaining_need_kwh, forecast_wh=inputs.sun_wh, state=result.state, house_w=inputs.house_w
     )
     replanned = hybrid_needs_replan(previous, current, config)
     if data is not None and remember:
         data.hybrid_memory = current
 
     return HybridPlanOutcome(
-        result=result, departure=departure, sources_read=forecast_read.sources_read, replanned=replanned
+        result=result,
+        departure=departure,
+        sources_read=forecast_read.sources_read,
+        replanned=replanned,
+        inputs=inputs,
     )
 
 
@@ -254,7 +344,7 @@ def log_hybrid_decision(charger_entry_id: str, outcome: HybridPlanOutcome, *, pl
     result = outcome.result
     _LOGGER.debug(
         "%s charger %s: state=%s reason=%s grid_kwh=%.3f credit_kwh=%.3f forecast_credit_kwh=%.3f "
-        "slack_kwh=%.3f plan_window_active=%s sources=%s",
+        "slack_kwh=%.3f plan_window_active=%s sources=%s sun=%s house=%s confidence=%s",
         HYBRID_LOG_TOKEN,
         charger_entry_id,
         result.state,
@@ -265,6 +355,9 @@ def log_hybrid_decision(charger_entry_id: str, outcome: HybridPlanOutcome, *, pl
         result.slack_kwh,
         plan_window_active,
         outcome.sources_read,
+        outcome.inputs.sun,
+        outcome.inputs.house,
+        outcome.inputs.confidence,
     )
 
 
@@ -293,6 +386,9 @@ def record_hybrid_state(
             forecast_sources=outcome.sources_read,
             sun_start=result.sun_start,
             sun_end=result.sun_end,
+            sun=outcome.inputs.sun,
+            house=outcome.inputs.house,
+            confidence=None if outcome.inputs.sun is None else outcome.inputs.confidence,
         )
     log_hybrid_decision(charger_entry_id, outcome, plan_window_active=plan_window_active)
 
