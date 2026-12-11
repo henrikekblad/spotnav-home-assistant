@@ -35,7 +35,8 @@ An hour that counted a car as the house is corrected by itself. Where the Energy
 own energy register show that the car took energy in an hour, but the hour's whole load still holds it (a charger
 SpotNav could not read yet, for example), the hour is worked out again from the statistics with the car taken out.
 SpotNav checks the last eight weeks after each start of Home Assistant and each new hour as it comes in. It only ever
-lowers an hour, and only where the charger's own register says the car charged.
+lowers an hour, only where the charger's own register says the car charged while SpotNav saw no charging, and
+only for two hours in a row or more, so a register that books its energy late changes nothing.
 
 It also uses, without any setting:
 

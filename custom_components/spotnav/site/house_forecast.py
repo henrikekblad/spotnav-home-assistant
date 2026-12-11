@@ -939,7 +939,13 @@ class SiteHouseForecast:
                     self.hass, ids.all(), charged[0], charged[-1] + timedelta(hours=1), "hour"
                 )
                 outdoor = {hour.start.astimezone(timezone.utc): hour.outdoor_c for hour in tracked}
-                self.last_refiled = self.history.refile_gross(_flows(rows, ids), car, charged, outdoor=outdoor)
+                # What the tracker itself saw the chargers take (the import less the house's share without them).
+                seen = {
+                    hour.start.astimezone(timezone.utc): max(0.0, hour.kw - hour.house_kw)
+                    for hour in tracked
+                    if not hour.imported and hour.house_kw is not None
+                }
+                self.last_refiled = self.history.refile_gross(_flows(rows, ids), car, charged, seen, outdoor=outdoor)
             self._checked_through = hours[-1]
         except Exception:  # noqa: BLE001 - checked again at the next refresh
             _LOGGER.debug("SpotNav house forecast: the filed hours could not be checked", exc_info=True)

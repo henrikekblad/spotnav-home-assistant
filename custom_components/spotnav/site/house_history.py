@@ -36,8 +36,11 @@ charged and discharged, so on a battery site it is not the house: the owner's re
   disagree) is left out, a smaller shortfall is 0.
 * **Checked against the statistics** (`check_hours`, `refile_gross`): a filed hour in which the chargers' own
   statistics show the cars took `REFILE_MIN_CAR_KWH` or more, and whose figure holds more than `REFILE_SHARE` of that
-  energy on top of the statistics' whole load, counted the car as the house: a charger SpotNav could not read yet (a
-  zappi before its reading was fixed) left it in. Such an hour is filed again from the statistics with the cars
+  energy on top of the statistics' whole load, counted the car as the house, if SpotNav itself saw the chargers
+  take next to nothing in it (`seen_car`, the tracker's own figure): a charger SpotNav could not read yet (a zappi
+  before its reading was fixed) left it in. Only in runs of two hours or more: a register that books its energy late
+  shows it in the one hour after a charge, where the car took nothing, and that hour is left. An hour the tracker saw
+  the car charge in is never touched. Such an hour is filed again from the statistics with the cars
   taken out, marked `filled` and `refiled`, and its import less the chargers (`rows`) is dropped and not taken from
   the tracker again: it had the car in it too. Only ever lowered, and only where the car's own meter says so: a
   register that books its energy in a later hour makes that hour's figure fall below 0, which is never filed.
@@ -78,6 +81,8 @@ FILL_SLACK_KWH: Final = 0.1
 REFILE_MIN_CAR_KWH: Final = 1.0
 #: ...and filed again where its figure holds more than this share of the cars' energy on top of the statistics'.
 REFILE_SHARE: Final = 0.5
+#: ...where the tracker itself saw the chargers take less than this (kWh): a charger it could not read.
+REFILE_SEEN_MAX_KWH: Final = 0.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,14 +288,18 @@ class HouseHistory:
         flows: HourFlows,
         car_kwh: Mapping[datetime, float],
         hours: Iterable[datetime],
+        seen_car: Mapping[datetime, float],
         *,
         outdoor: Mapping[datetime, float | None] | None = None,
     ) -> int:
         """File again the hours of `hours` that counted the car as the house (see the module): the cars took
-        `REFILE_MIN_CAR_KWH` or more by their own statistics (`car_kwh`), every meter has the hour, and the filed figure
-        exceeds the statistics' whole load by more than `REFILE_SHARE` of the cars' energy. How many were filed again."""
-        refiled = 0
-        sun = flows.solar is not None
+        `REFILE_MIN_CAR_KWH` or more by their own statistics (`car_kwh`), every meter has the hour, the filed figure
+        exceeds the statistics' whole load by more than `REFILE_SHARE` of the cars' energy, and the tracker saw the
+        chargers take next to nothing (`seen_car` below `REFILE_SEEN_MAX_KWH`; an hour it lacks is left). Only hours
+        with such a neighbour (the hour before or after): a charger that could not be read misses whole charging
+        nights, while a register that books late shows energy in the one hour after a charge. How many were filed
+        again."""
+        found: dict[datetime, float] = {}
         for start in hours:
             row = self.gross.get(start)
             car = car_kwh.get(start)
@@ -301,8 +310,18 @@ class HouseHistory:
                 continue
             if row[0] - max(0.0, kwh) <= REFILE_SHARE * float(car):
                 continue
+            seen = seen_car.get(start)
+            if seen is None or not math.isfinite(seen) or seen >= REFILE_SEEN_MAX_KWH:
+                continue
+            found[start] = max(0.0, kwh)
+        hour = timedelta(hours=1)
+        refiled = 0
+        sun = flows.solar is not None
+        for start, kwh in found.items():
+            if start - hour not in found and start + hour not in found:
+                continue
             held = self.rows.pop(start, None)
-            self.gross[start] = (max(0.0, kwh), sun)
+            self.gross[start] = (kwh, sun)
             self.filled[start] = _temperature((outdoor or {}).get(start)) if held is None else held[1]
             self.refiled.add(start)
             refiled += 1
