@@ -90,6 +90,8 @@ import re
 from typing import Any, Final
 
 from homeassistant.const import UnitOfTemperature
+from homeassistant.exceptions import HomeAssistantError
+from sqlalchemy.exc import SQLAlchemyError
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -947,7 +949,9 @@ class SiteHouseForecast:
                 }
                 self.last_refiled = self.history.refile_gross(_flows(rows, ids), car, charged, seen, outdoor=outdoor)
             self._checked_through = hours[-1]
-        except Exception:  # noqa: BLE001 - checked again at the next refresh
+        # The recorder's read (its database, Home Assistant's own errors) and a malformed figure: checked again at
+        # the next refresh.
+        except (SQLAlchemyError, HomeAssistantError, OSError, ValueError, TypeError, KeyError, ArithmeticError):
             _LOGGER.debug("SpotNav house forecast: the filed hours could not be checked", exc_info=True)
             return
         if self.last_refiled:
