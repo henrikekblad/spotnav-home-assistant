@@ -444,7 +444,7 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         "switch_load": None if controller is None else _part_snapshot(controller.switch_load.snapshot),
         # The sun's forecast corrected in shadow (`site/solar_correction_shadow.py`): status, sources, what the guard
         # rails found, the factors, the next hours raw and corrected, and the log with its nightly reviews. The
-        # Hybrid strategy reads the raw forecast.
+        # Hybrid strategy reads the corrected forecast once it has learnt (which one a plan counted on is in `hybrid`).
         "solar_correction": None if controller is None else _part_snapshot(controller.solar_correction.snapshot),
         # The own solar forecast and the sun-position correction in shadow (`site/solar_shadow.py`): status, the
         # Open-Meteo fetch and its back-off, what is kept, the fitted planes, the learned factors, every candidate's

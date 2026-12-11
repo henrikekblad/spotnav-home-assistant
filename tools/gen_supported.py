@@ -1851,8 +1851,8 @@ def forecast_section() -> list[str]:
         *table(("Source", "What it is", "Verification"), rows),
         "",
         "Whichever source you choose, Solcast included, SpotNav learns a correction for it from your own production "
-        "(a factor for clear hours and one for cloudy hours). The battery plan reads the corrected forecast once the "
-        "correction has learnt; Hybrid keeps reading the forecast as the source gives it. See "
+        "(a factor for clear hours and one for cloudy hours). The battery plan and Hybrid read the corrected forecast "
+        "once the correction has learnt, and the forecast as the source gives it until then. See "
         "[the solar forecast correction](forecasts.md#the-solar-forecast-correction).",
         "",
     ]

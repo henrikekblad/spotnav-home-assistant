@@ -29,7 +29,7 @@ Guard rails:
 
 The result is logged beside the raw forecast and both are scored by the nightly review. The house battery plan,
 itself in shadow, counts on the corrected forecast once the factors have learnt (`battery/plan_runtime.py`
-`corrected_solar_wh`); nothing that controls a charger reads it.
+`corrected_solar_wh`), and so does a car's Hybrid plan (`execution/hybrid_execution.py` `hybrid_inputs`).
 """
 
 from __future__ import annotations
