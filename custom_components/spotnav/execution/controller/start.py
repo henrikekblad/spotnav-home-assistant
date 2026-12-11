@@ -636,7 +636,11 @@ class Start(ChargerHost):
                     # A start went out after any stop before it: a stop from now on is a new decision.
                     self._stop_settle_since = None
                     self._set_own_stop(False)
-                    self._overload_stopped = False
+                    if self._overload_stopped:
+                        # Kept across a restart: cleared there too, or a restart would hold the car to the whole
+                        # current once more for a stop a start has already answered.
+                        self._overload_stopped = False
+                        self._save_memory_soon()
                     if leaves_stop and self.adapter.path.offers_own_solar:
                         # A charger that may learn to rest, or unlearn it: watched for whether it leaves its stop for
                         # a command. The mode asked for may show already (the select's own echo, set while the command
