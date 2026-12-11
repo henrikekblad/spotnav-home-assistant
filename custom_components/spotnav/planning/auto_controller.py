@@ -577,6 +577,9 @@ class _EnergyResolution:
     soc_basis: str | None = None
     soc_basis_percent: float | None = None
     soc_basis_read_at: datetime | None = None
+    #: A target above `TAPER_PERCENT` on a known level: the part of the need above it (wall kWh), which the plan
+    #: counts at `planner.TAPER_POWER_SHARE` of the power (`PlanRequest.taper_kwh`). `0.0` otherwise.
+    taper_kwh: float = 0.0
 
 
 def _departure_fields(settings: AutoSettings) -> tuple[Any, ...]:
@@ -1767,6 +1770,8 @@ class AutoPlannerController:
             voltage_between_phases_v=voltage_between_phases_v(self._hass, self._entry_id),
             power_cap_kw=self._plan_power_cap_kw(settings),
             power_cap_kw_by_hour=self._plan_power_caps_by_hour(settings),
+            # Under hybrid the grid's part may be less than the need: its end is counted as slow, on the safe side.
+            taper_kwh=min(resolved.taper_kwh, energy_kwh),
             # A guest car with no departure is charged within `GUEST_WITHIN`, not the whole horizon.
             window_end=(
                 calculated_at + GUEST_WITHIN if is_guest(settings) and not settings.departure_enabled else None
@@ -2200,7 +2205,7 @@ class AutoPlannerController:
         decision = price_wait.decide(
             now=calculated_at,
             deadline=gap.deadline,
-            need_kwh=request.requested_kwh,
+            need_kwh=request.full_power_kwh,
             max_charge_kw=max_kw,
             known=tuple(
                 price_wait.KnownInterval(
@@ -2227,7 +2232,7 @@ class AutoPlannerController:
             return (refusal, facts, ("waiting_for_publication", "publication_pending"))
         if decision.action == "buy_now":
             bought = await self._plan_in_executor(
-                replace(request, requested_kwh=decision.must_buy_kwh, window_end=decision.window_end)
+                replace(request.first_part(decision.must_buy_kwh), window_end=decision.window_end)
             )
             if bought.has_plan:
                 return (bought, facts, None)
@@ -2281,7 +2286,7 @@ class AutoPlannerController:
         waited = price_wait.decide(
             now=calculated_at,
             deadline=gap.deadline,
-            need_kwh=request.requested_kwh,
+            need_kwh=request.full_power_kwh,
             max_charge_kw=request.planned_kw,
             known=tuple(
                 price_wait.KnownInterval(
@@ -2307,7 +2312,7 @@ class AutoPlannerController:
         if waited.action == "wait":
             return (refusal, facts, ("waiting_for_publication", "waiting_for_history"))
         bought = await self._plan_in_executor(
-            replace(request, requested_kwh=waited.must_buy_kwh, window_end=waited.window_end)
+            replace(request.first_part(waited.must_buy_kwh), window_end=waited.window_end)
         )
         if bought.has_plan:
             return (bought, facts, None)
@@ -3241,8 +3246,22 @@ class AutoPlannerController:
             if waiting is not None:
                 return waiting
         kwh = wall_kwh if wall_kwh is not None else settings.requested_kwh
+        taper_kwh = 0.0
+        if wall_kwh is not None and (basis is None or basis[0] != SOC_BASIS_FULL_CHARGE):
+            # The part above where a car slows down by itself, on the same count as the need: only on a level
+            # that was read (a full charge from empty is no level).
+            taper_reason, above = target_need(
+                learned,
+                soc_percent=max(planned_from, TAPER_PERCENT),
+                capacity_kwh=capacity,
+                target_percent=settings.target.target_percent,
+                vehicle_max_percent=self._target_ceiling(facts, settings.target.target_percent),
+            )
+            if taper_reason == "ok" and above is not None:
+                taper_kwh = min(above, kwh)
         # Always trustworthy: live state of charge already reflects everything delivered.
         return _EnergyResolution(
+            taper_kwh=taper_kwh,
             kwh=kwh, delivered_energy_trustworthy=True, soc_percent=live_soc, capacity_kwh=capacity,
             kwh_per_percent=learned.kwh_per_percent_for(capacity), learned_capacity_kwh=learned_capacity,
             soc_basis=None if basis is None else basis[0],
