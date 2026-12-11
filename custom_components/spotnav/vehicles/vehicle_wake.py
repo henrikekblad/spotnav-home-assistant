@@ -29,6 +29,10 @@ wakes a car that sleeps, so who is asked is decided by the setting (`fresh_read_
 asked whatever it reads; a car that did not is asked only while its asleep sensor reads awake from a change SpotNav
 saw happen since Home Assistant started (`identification_changes`), so an "awake" that is only left over from
 before never wakes it.
+
+The same read is asked once more in a plug-in when the car that was chosen says itself that its plug went out
+(`OCCASION_PLUG_OUT`, `identification.chosen_car_out`): the charger reported nothing then, the car did. The same
+rules hold: who is asked, one read per occasion, and `WAKE_MIN_INTERVAL_S` since the car's last wake or read.
 """
 
 from __future__ import annotations
@@ -134,6 +138,8 @@ SKIP_STALE_AWAKE: Final = "stale_awake"  # it reads awake, but from no change se
 
 #: The occasion's prefix of a fresh read at a plug-in (`plug_in:<plugged in at>`), as the diagnostics show it.
 OCCASION_PLUG_IN: Final = "plug_in"
+#: And of the one asked when the car chosen at a plug-in reports its own plug out (`plug_out:<when it went out>`).
+OCCASION_PLUG_OUT: Final = "plug_out"
 
 _IN_FLIGHT: Final = "spotnav_vehicle_wake_in_flight"
 
@@ -356,7 +362,8 @@ def fresh_read_skip(
     """Why a car is not read afresh at a plug-in, or `None` when it may be (pure).
 
     * `reported`: the plug-in is the charger's own report. One seen at a restart, or made up for an unplug the
-      charger never reported, asks nothing.
+      charger never reported, asks nothing. The chosen car's own report that its plug went out counts as reported
+      (`OCCASION_PLUG_OUT`).
     * `supported`: the car's plug sensor comes from an integration with a fresh read (`FRESH_READ_METHODS`), and the
       car has its button.
     * `opted_in`: "Wake the car for a reading" is on for the car. Then the read may wake it, as its wakes do.
@@ -393,8 +400,8 @@ async def async_fresh_read(
     reported: bool,
     changed: Callable[[State | None], datetime | None],
 ) -> str:
-    """Ask the car's own integration to read the car now, at a plug-in, when it may be (`fresh_read_skip`); return
-    the result or the reason it was not asked.
+    """Ask the car's own integration to read the car now, at a plug-in or when the chosen car says its plug went
+    out, when it may be (`fresh_read_skip`); return the result or the reason it was not asked.
 
     `integration`: the one the car's plug sensor comes from. `changed`: when an entity went to the value it holds,
     as seen happen since Home Assistant started, else `None` (`identification_changes.SourceChanges.changed`).
@@ -436,7 +443,7 @@ async def async_fresh_read(
 
 def wake_diagnostics(hass: HomeAssistant) -> dict[str, Any]:
     """Every car's last wake, by vehicle id, with whether it is turned on and supported now. A fresh read at a
-    plug-in is kept as the car's last wake too (its occasion begins with `OCCASION_PLUG_IN`)."""
+    plug-in is kept as the car's last wake too (its occasion begins with `OCCASION_PLUG_IN` or `OCCASION_PLUG_OUT`)."""
     store = domain_data(hass).decision_store
     if store is None:
         return {}

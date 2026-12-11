@@ -267,6 +267,11 @@ only at a restart, or makes up for an unplug the charger never reported, reads n
 out is only noted, and the question is asked as before. It shows in the diagnostics as the car's last wake, for
 `plug_in:` and the time of the plug-in.
 
+The cars are read the same way once more within a plug-in when the car SpotNav chose says itself that its plug
+went out ([vehicle identification](vehicle-identification.md#when-the-chosen-car-says-its-plug-went-out)): the
+chosen car and every other car that is not ruled out, each under the two rules above and the same 30 minutes. That
+read shows in the diagnostics for `plug_out:` and the time the car's plug sensor went out.
+
 ## Starting the charge in the car
 
 A car can stop its own charge: a Tesla stopped from the Tesla app, or by a service linked to the car, stays stopped

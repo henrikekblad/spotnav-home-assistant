@@ -116,7 +116,8 @@ connected never starts identification, so the choice stays yours.
    plugged in, or every other car is ruled out. If two cars both say they were plugged in, SpotNav asks at
    once. Otherwise it waits three minutes and then asks. It keeps listening for 30 minutes after the
    plug-in, and if a car's own report settles it before anyone answers, SpotNav switches to that car. It
-   switches automatically at most once per plug-in.
+   switches automatically at most once per plug-in, but for
+   [the chosen car saying its plug went out](#when-the-chosen-car-says-its-plug-went-out).
    With a [camera](#the-camera), SpotNav also asks the camera while the cars' own reports have not decided.
 4. In **Always ask** mode, SpotNav asks at once. The cars are ordered by what they report, and SpotNav
    never switches by itself.
@@ -139,6 +140,40 @@ Once decided, the card's car line says how, for example **identified by the car'
 A car's plug sensor may report late, depending on the integration. Many cloud integrations report within
 seconds to ten minutes, but some only every 30 minutes or more. If the report comes late, SpotNav asks.
 
+### When the chosen car says its plug went out
+
+A charger that reports seldom does not always say that its plug went from one car to another: a myenergi zappi is
+asked once a minute, and a plug moved within that minute is no unplug to it. SpotNav reads such a move from the
+zappi's session register where it can, but that register says nothing while it stands at zero (the charger was
+idle, or gave only the short pulse after a plug-in). The car that was at the charger does say it: its own plug
+sensor goes to "not plugged in".
+
+So for as long as the charger keeps the same plug-in, a car that SpotNav chose itself (by a plug sensor, a position,
+the camera, or because nobody answered) is no longer the car once its own plug sensor goes to "not plugged in"
+after it was chosen:
+
+1. SpotNav first reads the cars once: the re-read of every car's plug sensor and tracker, and for the Tesla Custom
+   Integration the **Force data update** button, under the same rules as
+   [at a plug-in](target-soc.md#a-fresh-read-at-a-plug-in).
+2. A minute later it looks again. A plug sensor that is back on "plugged in" by then was a blip, and nothing
+   changes: no switch and no question.
+3. Still "not plugged in", and one other car's plug sensor changed to "plugged in" at this plug-in (before the
+   chosen car said out, or after it): SpotNav switches to that car without asking. The plan is that car's from
+   then on, to its own target. A "plugged in" that is only written again does not count: a car plugged in
+   somewhere else (at work, at a second wallbox) has said so all along, and reading it writes it again.
+4. Otherwise the plug-in is undecided again and SpotNav asks after three minutes, also with two cars: the one car
+   left is not taken, since it said nothing, and the car that said out was chosen on what a car reported. Until
+   someone answers, the car stays the one it was. A plug sensor that changes to "plugged in" meanwhile still
+   decides without an answer.
+
+Only the chosen car's own "not plugged in" starts this, and only a change: the same "not plugged in" written
+again at a later poll starts nothing. Another car saying "plugged in" alone changes nothing: a car that is not
+at the charger can say that too. From the moment the chosen car says "not plugged in", SpotNav no longer takes it
+for the car at the charger: it sends that car no [start](target-soc.md#starting-the-charge-in-the-car) and raises
+no charge limit in it, also during the minute it waits. A blip puts that back. It works in **Automatic** mode at
+a charger with two or more cars, and it never overrules a car a person answered or chose. A plug-in decided
+before a restart of Home Assistant is not watched this way after it.
+
 ## The question
 
 The question goes to the phones chosen under **Settings → Notifications**, as the event **Which car is plugged
@@ -158,7 +193,8 @@ with a button per car and **Guest car**, and so does the SpotNav app.
   with "Tesla selected." or "Tesla selected automatically." The replacement is silent: it does not alert again on
   Android, and iOS delivers it passively, without a sound or a banner.
 - **No answer keeps the current car.** If the notification is swiped away on Android, the current car is
-  kept too, and nothing switches it later.
+  kept too, and nothing switches it later but
+  [that car saying its plug went out](#when-the-chosen-car-says-its-plug-went-out).
 - Unplugging the car for more than two minutes takes the question off the phones. A shorter unplug is looked at
   again. When nothing new is reported (a reseated cable, a connector that flaps) it is the same plug-in: what
   was decided or answered holds, and it still counts toward the one automatic switch. When the decided car
@@ -173,7 +209,8 @@ with a button per car and **Guest car**, and so does the SpotNav app.
   later, and takes it as an unplug followed at once by a plug-in: your Stop or Start ends, the charge gets an entry of its own in the history, a charge limit
   raised for the car that left is put back, and the short unplug is looked at as above, from the charger's
   report before the one that gave it away. The log has a warning line for each, with the signal that gave it
-  away. A swap with nothing charged since the plug-in is not seen this way.
+  away. A swap with nothing charged since the plug-in is not seen this way: then the car that left tells it
+  ([when the chosen car says its plug went out](#when-the-chosen-car-says-its-plug-went-out)).
 - A Home Assistant restart while a car stays plugged in is no new plug-in. What was decided at that plug-in
   is kept across the restart; a plug-in that was still undecided is identified again from the restart (the
   question follows after three minutes, as for a plug-in). A button of a question that is gone takes it off
@@ -377,7 +414,8 @@ restarts. For each plug-in:
 - the car it ended with (`guest` for a guest car) and how it was decided (as in the charge history). `assumed` says why the car that was
   already chosen was kept: `swiped` (the notification was swiped away), `unanswered` (nobody answered in twelve
   hours) or `unplugged` (unplugged before anything decided);
-- later corrections: a person's change with **Change car**, or a car's own report that overruled the camera.
+- later corrections: a person's change with **Change car**, or a car's own report that overruled the camera or
+  followed the chosen car saying its plug went out.
 
 No picture and no position is ever in it.
 
