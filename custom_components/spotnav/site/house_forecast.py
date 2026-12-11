@@ -2,7 +2,8 @@
 
 The model is pure (`site/load_forecast.py`), and so is the log with its nightly review (`site/forecast_log.py`); this
 is the thin shell around them. Nothing here is a setting, and nothing here decides what a charger is told: a plan
-counts on it under the import target (`plan_kw_by_hour`, `plan_kw_at`), while the hold and fuse protection stay on
+counts on it under the import target (`plan_kw_by_hour`, `plan_kw_at`) and a Hybrid plan takes the house's whole load
+off the sun it expects (`surplus_house_by_hour`), while the hold and fuse protection stay on
 measurements; it is shown on the site's state sensor (`forecast`), in the diagnostics and in the debug bundle.
 
 * **What the house is** (`basis`): the import less the chargers (`net`), as the hour tracker measures it, on a site

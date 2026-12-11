@@ -29,12 +29,18 @@ back) > `not_worth_it` (`credit_cap > 0` but nothing held back: price rule
 rejected, no fallback price, or no price data). A departure at or before `now`
 clamps `hours_to_departure` to 0.
 
-Forecast credit per hour: `usable_w = max(0, forecast_wh[h]) - house_baseline_w`;
+Forecast credit per hour: `usable_w = max(0, forecast_wh[h]) - house_w[h]`, the
+house's own load in that hour where the caller knows it (`house_w`, the site's
+learnt whole load) and `house_baseline_w` in an hour it does not;
 the car gets `min(usable_w, max_charge_w)` pro-rated by overlap with the window,
 only if `usable_w >= solar_start_w` (checked before pro-rating, as the solar
 controller cannot start below its start current). `forecast_wh is None` (no
 source) differs from `{}` (nothing usable now): `{}` reads `waiting_for_sun`, so
 a gap never flips the state. Naive datetimes are refused.
+
+The trust (`confidence`) goes with the forecast the caller hands in: `CONFIDENCE_RAW`
+for one as the provider gives it, `CONFIDENCE_CORRECTED` for one the site's
+correction has corrected.
 
 Known simplification: forecast solar is treated as free (`confidence` is the only
 discount), which overvalues holding back on sites with a battery or paid export.
@@ -42,12 +48,22 @@ discount), which overvalues holding back on sites with a battery or paid export.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Mapping, Sequence
+from typing import Final, Literal, Mapping, Sequence
 
 from .price_wait import EPSILON_KWH
 
+
+#: The trust in a forecast as the provider gives it: public solar forecasts run optimistic, so only half of one counts.
+CONFIDENCE_RAW: Final = 0.5
+#: The trust in a forecast the site's correction has corrected (`site/solar_correction.py`). Set to match the raw
+#: forecast's risk at `CONFIDENCE_RAW`, that is how often the sun fell short of what hybrid credited: on the owner's
+#: site that came out at 0.67-0.76 on Solcast over an autumn and about 0.55 on a forecast already well calibrated,
+#: and above about 0.8 the shortfall climbs fast. With the house's learnt load in place of the flat baseline the
+#: shortfall there at 0.7 came out below the raw forecast's at 0.5 (issue #30).
+CONFIDENCE_CORRECTED: Final = 0.7
 
 #: The state hybrid is in this call; see the module docstring for precedence.
 HybridState = Literal["no_forecast", "waiting_for_sun", "last_call", "satisfied", "not_worth_it"]
@@ -72,11 +88,11 @@ class HybridConfig:
     the probability the price rule weighs gain against.
     """
 
-    #: Public solar forecasts run optimistic; trust only half of one.
-    confidence: float = 0.5
+    #: The trust in the forecast handed in: `CONFIDENCE_RAW`, or `CONFIDENCE_CORRECTED` for a corrected one.
+    confidence: float = CONFIDENCE_RAW
     #: Derate on the maximum charging power available between now and departure.
     feasibility_margin: float = 0.8
-    #: What the house takes before the car sees any sun.
+    #: What the house takes before the car sees any sun, in an hour its learnt load is not known for.
     house_baseline_w: float = 500.0
     #: Sun below this cannot start the car charging.
     solar_start_w: float
@@ -154,14 +170,23 @@ def forecast_credit(
     departure: datetime,
     config: HybridConfig,
     max_charge_kw: float,
+    house_w: Mapping[datetime, float] | None = None,
 ) -> ForecastCredit:
     """The raw forecast credit for `[now, departure)`, before `confidence` and
     the caps, and when it is expected. Every key is checked for timezone-awareness;
     `now` and `departure` are aware (any zone).
+
+    `house_w` is the house's expected load per hour (W, keyed by the hour's start): a forecast
+    hour is reckoned with the load of the house's hour it starts in, and with
+    `config.house_baseline_w` where `house_w` has none. The house's hours are the local clock's,
+    which start on the half hour in UTC in some zones, so they are found by the instant they hold
+    rather than by their key.
     """
     now = _as_utc_instant(now, "now")
     departure = _as_utc_instant(departure, "departure")
     max_charge_w = max_charge_kw * 1000.0
+    house = sorted((_as_utc_instant(start, "a house hour"), max(0.0, w)) for start, w in (house_w or {}).items())
+    house_starts = [start for start, _ in house]
     total_wh = 0.0
     first_creditable_start: datetime | None = None
     last_creditable_end: datetime | None = None
@@ -175,7 +200,10 @@ def forecast_credit(
             continue
 
         forecast_pv_w = max(0.0, wh)
-        usable_w = forecast_pv_w - config.house_baseline_w
+        # The house's hour that holds this hour's start, if it has one.
+        held = bisect_right(house_starts, hour_start_utc) - 1
+        known = held >= 0 and hour_start_utc - house_starts[held] < timedelta(hours=1)
+        usable_w = forecast_pv_w - (house[held][1] if known else config.house_baseline_w)
         if usable_w < config.solar_start_w:
             continue
 
@@ -292,11 +320,13 @@ def plan_hybrid(
     config: HybridConfig,
     price_slots: Sequence[PriceSlot],
     forecast_wh: Mapping[datetime, float] | None = None,
+    house_w: Mapping[datetime, float] | None = None,
 ) -> HybridResult:
     """How much grid energy hybrid mode wants right now, and why.
 
     `price_slots` may be empty (giving `no_price_data`). `forecast_wh` is
     hourly PV Wh keyed by timezone-aware hour start; `None` means no source.
+    `house_w` is the house's expected load per hour (`forecast_credit`).
     See the module docstring for the rules.
     """
     now_utc = _as_utc_instant(now, "now")
@@ -335,6 +365,7 @@ def plan_hybrid(
         departure=departure_utc,
         config=config,
         max_charge_kw=max_charge_kw,
+        house_w=house_w,
     )
     forecast_credit_kwh = forecast.kwh
 

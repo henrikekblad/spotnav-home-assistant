@@ -517,6 +517,13 @@ cheapest.
 - The sun it counts on is the forecast above what the charger needs to start: 6 A on the charger's phases, about
   4.1 kW on three. For a zappi on [its own Eco+](#solar) whose phase setting is one phase or automatic, it is one
   phase's 1.4 kW, so a day of moderate sun counts too.
+- What the house is expected to use comes off the forecast first, hour by hour: the house's own learnt load where
+  the site knows it (the figure behind the [expected solar surplus](forecasts.md#the-expected-solar-surplus)), and
+  500 W in an hour it does not.
+- It counts on half of that sun, and on 70 % once the site's
+  [solar forecast correction](forecasts.md#the-solar-forecast-correction) has learnt and corrects the forecast.
+  The site's diagnostics name what a plan counted on, per charger under `hybrid`: `sun` (`raw` or `corrected`),
+  `house` (`learnt` or `assumed`) and `confidence`.
 - It never holds back more energy than it could still buy before the deadline if the sun failed
   completely, so hoping for sun can make charging more expensive but never late.
 - It holds back energy only when the expected solar saving is worth the price risk.
