@@ -582,3 +582,27 @@ def test_the_contract_fixture_of_no_review() -> None:
     answer = _answer(None, state=STATE_NONE)
     assert answer["banner"] is False and answer["row"] is False and answer["review"] is None
     _fixture("state_none.json", answer)
+
+
+# ------------------------------------------------------------------------------------- offered by the date only with a story
+
+
+def test_the_cards_offer_a_review_by_themselves_only_with_a_story_and_a_month_of_record() -> None:
+    from custom_components.spotnav.year_review.compute import MIN_OFFER_DAYS, worth_offering
+
+    today = date(2026, 12, 11)
+    story = [{"id": "cover"}, {"id": "car"}, {"id": "thanks"}]
+    # A whole year's record (no `since`) with something to tell.
+    assert worth_offering({"since": None, "pages": story}, today)
+    # Only the cover and the thanks: nothing to tell.
+    assert not worth_offering({"since": None, "pages": [{"id": "cover"}, {"id": "thanks"}]}, today)
+    # A record that began less than a month ago: not by itself; from the month on, yes.
+    month_ago = today - timedelta(days=MIN_OFFER_DAYS)
+    assert worth_offering({"since": month_ago.isoformat(), "pages": story}, today)
+    assert not worth_offering({"since": (month_ago + timedelta(days=1)).isoformat(), "pages": story}, today)
+    # January counts from today, not from the year's end: a site set up in late December waits.
+    assert not worth_offering({"since": "2026-12-20", "pages": story}, date(2027, 1, 5))
+    # Malformed: never offered.
+    assert not worth_offering(None, today)
+    assert not worth_offering({"since": "yesterday", "pages": story}, today)
+    assert not worth_offering({"since": None, "pages": "car"}, today)

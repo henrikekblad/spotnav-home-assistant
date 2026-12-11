@@ -67,6 +67,7 @@ from .compute import (
     estimate_days,
     in_run_window,
     in_show_window,
+    worth_offering,
     price_days_of,
     review_answer,
     review_year,
@@ -415,8 +416,10 @@ class SiteYearReview:
         `phone`, for the paired phone whose key `user_id` is (the webhook's `get_year_review`), by the same rules."""
         now = self.now()
         year = self.shown_year(now)
-        offered = in_show_window(local_date(now, self._tz)) or self.store.forced(now)
+        today = local_date(now, self._tz)
         ready = self.store.review is not None and self.store.year == year
+        # By the date only for a site with a story to tell and a month of its own record; the service any time.
+        offered = (in_show_window(today) and ready and worth_offering(self.store.review, today)) or self.store.forced(now)
         state = STATE_READY if ready else (STATE_COMPUTING if self.running else STATE_NONE)
         viewed, dismissed = self.store.seen(user_id, year, phone=phone)
         return review_answer(

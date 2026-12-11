@@ -20,6 +20,14 @@ from custom_components.spotnav.year_review.runtime import SiteYearReview
 from .test_notification_phones import APP_ID, OTHER_APP_ID
 from .test_webhook_parity import _pinned, post
 from .world import setup_charger_and_site
+from custom_components.spotnav.year_review import runtime as year_review_runtime
+
+
+@pytest.fixture
+def offered_by_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test site is a fresh installation with little to tell: offer its review by the date alone, as a site with a
+    month of record and a story would be (the gate itself: `test_year_review.py`)."""
+    monkeypatch.setattr(year_review_runtime, "worth_offering", lambda review, today: True)
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
@@ -50,7 +58,7 @@ async def _seen(client: Any, hook: str = HOOK, **fields: Any) -> tuple[int, dict
 
 
 async def test_the_answer_is_the_commands_and_each_phone_s_banner_is_its_own(
-    hass: HomeAssistant, freezer: Any, hass_client_no_auth: Any
+    offered_by_date: None, hass: HomeAssistant, freezer: Any, hass_client_no_auth: Any
 ) -> None:
     site, review = await _site(hass, freezer)
     client = await hass_client_no_auth()
@@ -89,7 +97,7 @@ async def test_the_answer_is_the_commands_and_each_phone_s_banner_is_its_own(
 
 
 async def test_a_phone_that_saw_an_older_year_is_offered_this_one(
-    hass: HomeAssistant, freezer: Any, hass_client_no_auth: Any
+    offered_by_date: None, hass: HomeAssistant, freezer: Any, hass_client_no_auth: Any
 ) -> None:
     _site_entry, review = await _site(hass, freezer)
     client = await hass_client_no_auth()
