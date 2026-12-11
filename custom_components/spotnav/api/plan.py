@@ -216,10 +216,10 @@ def _heat(hass: HomeAssistant, controller: Any) -> tuple[HeatPlan | None, tuple[
     status = None if heater_control is None else _guarded("water heater", lambda: heater_control.status(config), None)
     if status is not None:
         windows = []
-        for window in status.get("windows") or ():
-            start, end = aware_instant(window.get("start")), aware_instant(window.get("end"))
+        for found in status.get("windows") or ():
+            start, end = aware_instant(found.get("start")), aware_instant(found.get("end"))
             if start is not None and end is not None:
-                windows.append((start, end, str(window.get("reason"))))
+                windows.append((start, end, str(found.get("reason"))))
         kw = status.get("kw")
         heater = WaterHeaterPlan(
             id=status["entity_id"],
