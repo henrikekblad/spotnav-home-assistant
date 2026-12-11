@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import functools
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Final, Literal
@@ -58,6 +58,12 @@ START_COST_KWH: Final = 0.25
 
 #: The shortest run under automatic periods, in quarter-hours (30 minutes); a need smaller than that is one run.
 SHORTEST_BLOCK_SLOTS: Final = 2
+
+#: The share of the planned power a car is counted on to draw for the energy above `learned_power.TAPER_PERCENT`
+#: (`PlanRequest.taper_kwh`): near full a car slows down by itself. Measured on a Tesla at 11 kW from 93 % on: 57 %
+#: on average, and less towards 100 %; half is on the safe side, where a block that starts earlier at the same price
+#: costs nothing and a car short at the departure does.
+TAPER_POWER_SHARE: Final = 0.5
 
 #: Target-SoC slider bounds and its starting value.
 DEFAULT_TARGET_SOC_PERCENT: Final = 80
@@ -620,11 +626,30 @@ class PlanRequest:
     #: `None` (or a cap the same in every hour of the window): the plan is exactly the one without it. With caps
     #: that differ the slots are chosen by energy (`_choose_by_energy`).
     power_cap_kw_by_hour: Mapping[datetime, float] | None = None
+    #: The part of `requested_kwh` above `learned_power.TAPER_PERCENT`, which the car takes last and at
+    #: `TAPER_POWER_SHARE` of the power (a target on a known level); `0.0` counts the whole need at full power. No more
+    #: than `requested_kwh`.
+    taper_kwh: float = 0.0
 
     @property
     def planned_kw(self) -> float:
         """The power the plan counts on: the current's, or the learned power when that is lower."""
         return capped_power_kw(self.amps, self.phases, self.voltage_between_phases_v, self.power_cap_kw)
+
+    @property
+    def full_power_kwh(self) -> float:
+        """The energy that takes as long at full power as the need does with its end at `TAPER_POWER_SHARE`: what
+        the slots are counted for."""
+        return self.requested_kwh + self.taper_kwh * (1 / TAPER_POWER_SHARE - 1)
+
+    def first_part(self, full_power_kwh: float) -> PlanRequest:
+        """The request for the start of this charge that takes as long as `full_power_kwh` at full power (what must
+        be bought before a publication, `price_wait`): the part below the taper first, then the taper's."""
+        below = self.requested_kwh - self.taper_kwh
+        if full_power_kwh <= below or self.taper_kwh <= 0:
+            return replace(self, requested_kwh=full_power_kwh, taper_kwh=0.0)
+        taper = min(self.taper_kwh, (full_power_kwh - below) * TAPER_POWER_SHARE)
+        return replace(self, requested_kwh=below + taper, taper_kwh=taper)
 
     def validated(self) -> PlanRequest:
         """The same request, once every field is known to be plannable."""
@@ -643,6 +668,9 @@ class PlanRequest:
             _aware(self.window_end, "window_end")
         if self.power_cap_kw is not None:
             _positive(self.power_cap_kw, "invalid_number", "power_cap_kw")
+        taper = _finite(self.taper_kwh, "invalid_energy", "taper_kwh")
+        if taper < 0:
+            _refuse("invalid_energy", "taper_kwh must not be negative")
         by_hour: dict[datetime, float] | None = None
         if self.power_cap_kw_by_hour is not None:
             if not isinstance(self.power_cap_kw_by_hour, Mapping):
@@ -700,6 +728,7 @@ class PlanRequest:
             voltage_between_phases_v=float(self.voltage_between_phases_v),
             power_cap_kw=None if self.power_cap_kw is None else float(self.power_cap_kw),
             power_cap_kw_by_hour=by_hour or None,
+            taper_kwh=min(float(taper), float(self.requested_kwh)),
         )
 
 
@@ -1015,6 +1044,28 @@ def _slot_energies(
 _COVER_EPSILON_KWH: Final = 1e-9
 
 
+def _tapered(energies: Sequence[float], request: PlanRequest, per_slot: float) -> list[float]:
+    """What slots in time order deliver when the charge's last `request.taper_kwh` goes at `TAPER_POWER_SHARE` of the
+    planned power (`per_slot`, a whole slot's energy at it): each slot at its own energy until the need below the taper
+    is in, then at the lower of its own and that share, as the car near full takes it (also past the need, where a
+    plan's whole slots run on). Without a taper, the slots' own energies."""
+    if request.taper_kwh <= 0:
+        return list(energies)
+    below = request.requested_kwh - request.taper_kwh
+    out: list[float] = []
+    for own in energies:
+        slow = min(own, per_slot * TAPER_POWER_SHARE)
+        if below >= own:
+            out.append(own)
+            below -= own
+        elif below > 0:
+            out.append(below + (1 - below / own) * slow)
+            below = 0.0
+        else:
+            out.append(slow)
+    return out
+
+
 def _varied_window(
     request: PlanRequest,
     *,
@@ -1032,7 +1083,9 @@ def _varied_window(
     (every whole slot up to it) when it is the departure, else refused; the prices needed reach the deadline's last
     slot boundary."""
     step = timedelta(minutes=STEP_MINUTES)
-    need = request.requested_kwh
+    # With a taper the need is the energy that takes as long at full power: the slots are capped in the hour, and a
+    # cap below the taper's power slows the end down less, so this is never too little.
+    need = request.full_power_kwh
     if deadline is None:
         energies = _slot_energies(request, zone, first_start, horizon, per_slot)
         if energies is None:
@@ -1121,7 +1174,7 @@ def _window(request: PlanRequest) -> _Window | PlannerReason:
         request.amps, request.phases, request.voltage_between_phases_v, request.power_cap_kw
     )
     needed = slots_needed(
-        request.requested_kwh, request.amps, request.phases, request.voltage_between_phases_v, request.power_cap_kw
+        request.full_power_kwh, request.amps, request.phases, request.voltage_between_phases_v, request.power_cap_kw
     )
     duration = timedelta(minutes=STEP_MINUTES * needed)
 
@@ -1183,7 +1236,7 @@ def _window(request: PlanRequest) -> _Window | PlannerReason:
             duration = step * fit
             latest_start_exclusive = first_start + step
             # Short only where the slots that fit leave a real shortfall, not a part of the last slot.
-            short = fit * per_slot < request.requested_kwh * (1 - NEAR_ENOUGH_PERCENT / 100)
+            short = fit * per_slot < request.full_power_kwh * (1 - NEAR_ENOUGH_PERCENT / 100)
         # Where the latest possible start's run ends: never past the deadline's last slot boundary, so
         # no price at or after the deadline (or a caller's own `window_end`) is ever required.
         required_end = latest_start_exclusive - step + duration
@@ -1263,10 +1316,12 @@ def plan_unpriced(request: PlanRequest) -> PlanResult:
     starts = [window.first_start + step * index for index in range(count)]
     slot_kwh: tuple[float, ...] = ()
     planned_kw = request.planned_kw
-    if window.energies is None:
+    if window.energies is None and request.taper_kwh <= 0:
         delivered = count * window.per_slot
     else:
-        slot_kwh = tuple(window.slot_kwh(start) for start in starts)
+        slot_kwh = tuple(
+            _tapered([window.slot_kwh(start) for start in starts], request, window.per_slot)
+        )
         delivered = sum(slot_kwh)
         planned_kw = delivered / (count * SLOT_HOURS)
     return PlanResult(
@@ -1339,7 +1394,7 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
         found = _choose_by_energy(
             candidates,
             [window.slot_kwh(slot.start) for slot in candidates],
-            request.requested_kwh,
+            request.full_power_kwh,
             request.max_periods,
             request.fiscal,
             latest_end,
@@ -1360,7 +1415,7 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
     slot_kwh: tuple[float, ...] = ()
     now_cost_at_need: float | None = None
     planned_kw = request.planned_kw
-    if window.energies is None:
+    if window.energies is None and request.taper_kwh <= 0:
         delivered = needed * per_slot
         cost_minor = sum(
             per_slot * effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
@@ -1372,7 +1427,7 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
             for slot in candidates[:needed]
         )
     else:
-        slot_kwh = tuple(window.slot_kwh(slot.start) for slot in selected)
+        slot_kwh = tuple(_tapered([window.slot_kwh(slot.start) for slot in selected], request, per_slot))
         needed = len(selected)
         delivered = sum(slot_kwh)
         planned_kw = delivered / (needed * SLOT_HOURS)
@@ -1421,19 +1476,25 @@ def calculate_plan(request: PlanRequest) -> PlanResult:
 
 
 def _now_run_minor(candidates: list[PlanningSlot], window: _Window, request: PlanRequest) -> tuple[float, float]:
-    """With slots that differ: what charging from the first usable slot on costs (minor unit) until the need is
-    covered (every slot, when it never is), with its whole slots, and stopped at the need."""
-    total = covered = 0.0
-    at_need = None
+    """With slots that differ (or a taper): what charging from the first usable slot on costs (minor unit) until the
+    need is covered (every slot, when it never is), with its whole slots, and stopped at the need."""
+    run: list[float] = []
+    covered = 0.0
     for slot in candidates:
-        kwh = window.slot_kwh(slot.start)
-        price = effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
-        total += kwh * price
-        covered += kwh
-        if covered >= request.requested_kwh - _COVER_EPSILON_KWH:
-            at_need = total - (covered - request.requested_kwh) * price
+        run.append(window.slot_kwh(slot.start))
+        covered += run[-1]
+        if covered >= request.full_power_kwh - _COVER_EPSILON_KWH:
             break
-    return total, total if at_need is None else at_need
+    energies = _tapered(run, request, window.per_slot)
+    prices = [
+        effective_minor_per_kwh(slot.local_major_per_kwh, request.fiscal, slot.start)
+        for slot in candidates[: len(energies)]
+    ]
+    total = sum(kwh * price for kwh, price in zip(energies, prices, strict=True))
+    extra = sum(energies) - request.requested_kwh
+    if not energies or extra < -_COVER_EPSILON_KWH:
+        return total, total
+    return total, total - extra * prices[-1]
 
 
 #: Less than this left over in the last slot is a need that fills its slots exactly (float noise).
