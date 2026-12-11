@@ -878,6 +878,10 @@ class Adapter:
     #: entity's device carries the firmware instead (Fronius: a Gen24 has no logger info, so its SolarNet device, where
     #: the battery's power is, has no version; the storage's device has its software). `None`: the battery's device.
     firmware_device: FactRole | None = None
+    #: The integration states no firmware anywhere (no entity, no device software version), so none will ever be
+    #: read: the report is kept under `facts.NO_FIRMWARE` and the integration's version alone, rather than waiting for
+    #: a firmware forever. A firmware update of the plant is then not seen; a new integration version still is.
+    states_no_firmware: bool = False
 
 
 def _key(key: str, *domains: str, reject: str | None = None) -> Match:
@@ -1338,6 +1342,9 @@ FERROAMP: Final = Adapter(
     plant_phase_power=(_ehub("pinv-l1"), _ehub("pinv-l2"), _ehub("pinv-l3")),
     plant_phase_sign=-1.0,
     # No mode entity: the hub's own control (FerroAI, the person's EnergyCloud settings) is not readable here.
+    # No firmware: ha-ferroamp has no version entity and its EnergyHub device no software version (seen on a hub with
+    # 1.18.0, December 2026).
+    states_no_firmware=True,
 )
 
 #: Solis through `solis_modbus` (see the module); its control is `commands.SOLIS_CONTROL`.

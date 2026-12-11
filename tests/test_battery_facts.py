@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.battery.adapters import ADAPTERS, adapter_for
+from custom_components.spotnav.battery.facts import NO_FIRMWARE
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts, to_kw, to_kwh
 from custom_components.spotnav.battery.gate import firmware_key, firmware_known
 from custom_components.spotnav.battery.plan_runtime import house_deficit_kw
@@ -787,3 +788,17 @@ def test_a_firmware_of_nul_bytes_and_blanks_is_no_firmware(blank: str) -> None:
     assert _solax(sw_version=blank).firmware is None
     assert firmware_key(blank, "solax_modbus", "2026.11.04") == "unknown | solax_modbus 2026.11.04"
     assert not firmware_known(firmware_key(blank, "solax_modbus", "2026.11.04"))
+
+
+def test_a_ferroamp_hub_states_no_firmware_and_is_kept_under_the_integration_version_alone() -> None:
+    """Field report SN-Z2Y7: ha-ferroamp has no version entity and the hub's device no software version, so the
+    check waited for a firmware forever and the card asked for a firmware sensor that does not exist."""
+    facts = _facts("ferroamp")
+
+    assert facts.firmware == NO_FIRMWARE and facts.sources["firmware"] == "stated by no entity of the integration"
+    key = firmware_key(facts.firmware, facts.integration, "1.18.0")
+    assert key == "not stated | ferroamp 1.18.0" and firmware_known(key)
+    # A new version of the integration is still a new key.
+    assert firmware_key(facts.firmware, facts.integration, "1.19.0") != key
+    # A brand that states a firmware somewhere still waits for it (`unknown`), as before.
+    assert not firmware_known(firmware_key(_solax(sw_version=None).firmware, "solax_modbus", "2026.11.04"))
