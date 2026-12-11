@@ -410,6 +410,84 @@ describe("the pure replacement builders", () => {
     }
   });
 
+  describe("a target-mode Save with another car picked than the plan's", () => {
+    const planned = { driver: "target_soc", target: { vehicle_id: "car-a", target_percent: 80 } } as const;
+    const picked = { driver: "target_soc", targetPercent: "65", vehicleId: "car-b" };
+
+    it("keeps the car and its target out of the body and hands the percent over as the picked car's own", () => {
+      const record = aRecord(planned);
+      const check = replacementFor("plan", record, form({ ...formFromRecord(record), ...picked }));
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body).toEqual(encodeBody(record));
+        expect(check.changed).toBe(false);
+        expect(check.carTarget).toEqual({ vehicleId: "car-b", percent: 65 });
+      }
+    });
+
+    it("still saves the charger's own fields, the departure and the current", () => {
+      const record = aRecord(planned);
+      const values = form({ ...formFromRecord(record), ...picked, current: "16", deadlineEnabled: true, deadlineTime: "06:30" });
+      const check = replacementFor("plan", record, values);
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body.target).toEqual({ vehicle_id: "car-a", target_percent: 80 });
+        expect([check.body.amps, check.body.departure_enabled, check.body.departure_time]).toEqual([16, true, "06:30"]);
+        expect(check.changed).toBe(true);
+        expect(check.carTarget).toEqual({ vehicleId: "car-b", percent: 65 });
+      }
+    });
+
+    it("judges the picked car's percent as any target", () => {
+      const record = aRecord(planned);
+      const check = replacementFor("plan", record, form({ ...formFromRecord(record), ...picked, targetPercent: "120" }));
+      expect(check.ok).toBe(false);
+    });
+
+    it("writes the plan's own car and its percent as before", () => {
+      const record = aRecord(planned);
+      const check = replacementFor("plan", record, form({ ...formFromRecord(record), driver: "target_soc", targetPercent: "65", vehicleId: "car-a" }));
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body.target).toEqual({ vehicle_id: "car-a", target_percent: 65 });
+        expect(check.changed).toBe(true);
+        expect(check.carTarget).toBeUndefined();
+      }
+    });
+
+    it("makes the picked car the plan's while the charger plans for none", () => {
+      const record = aRecord({ driver: "target_soc", target: { vehicle_id: null, target_percent: 80 } });
+      const check = replacementFor("plan", record, form({ ...formFromRecord(record), ...picked }));
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body.target).toEqual({ vehicle_id: "car-b", target_percent: 65 });
+        expect(check.carTarget).toBeUndefined();
+      }
+    });
+
+    it("has no car's target in energy mode", () => {
+      const record = aRecord({ ...planned, driver: "manual_kwh" });
+      const check = replacementFor("plan", record, form({ ...formFromRecord(record), ...picked, driver: "manual_kwh" }));
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body.target).toEqual({ vehicle_id: "car-a", target_percent: 80 });
+        expect(check.carTarget).toBeUndefined();
+      }
+    });
+
+    it("is reapplied onto a newer record the same way: the newer record's car and target stay", () => {
+      const opened = aRecord(planned);
+      const newer = aRecord({ ...planned, target: { vehicle_id: "car-a", target_percent: 90 }, revision: opened.revision + 1 });
+      const check = replacementFor("plan", newer, form({ ...formFromRecord(opened), ...picked }), null, opened);
+      expect(check.ok).toBe(true);
+      if (check.ok) {
+        expect(check.body.target).toEqual({ vehicle_id: "car-a", target_percent: 90 });
+        expect(check.changed).toBe(false);
+        expect(check.carTarget).toEqual({ vehicleId: "car-b", percent: 65 });
+      }
+    });
+  });
+
   it("reapplies only the Plan fields the reader moved onto a newer record after a conflict", () => {
     const opened = aRecord();
     const newer = aRecord({ amps: 16, max_periods: 2, revision: opened.revision + 1 });

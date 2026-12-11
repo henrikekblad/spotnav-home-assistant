@@ -103,6 +103,85 @@ async def test_update_vehicle_sets_the_cars_target_and_its_chargers_follow(hass:
     assert refused["result"]["field_errors"] == [{"field": "target_percent", "code": "invalid_target"}]
 
 
+async def test_another_cars_target_leaves_the_chargers_car_its_plan_and_its_identification(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """What the Plan dialog saves for a car that is not the plan's: that car's own target (`update_vehicle`). The
+    charger's settings are not written, so its car, that car's target and how it was identified stay; the
+    dashboard's row for the other car states its target."""
+    a, _b, kia, tesla = await _world(hass)
+    await _plan_for(hass, a.entry_id, kia, 80.0)
+
+    def shown() -> dict[str, Any]:
+        return dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(hass, a), can_act=True)
+
+    settings, before = settings_of(hass, a.entry_id), shown()
+    socket = await admin(hass, hass_ws_client)
+    answer = await ws_call(
+        socket,
+        {"type": "spotnav/update_vehicle", "api_version": 1, "charger_id": a.entry_id, "vehicle_id": tesla,
+         "changes": {"target_percent": 60}, "expected": {}},
+    )
+    await hass.async_block_till_done()
+    assert answer["result"]["ok"] is True and answer["result"]["vehicle"]["target_percent"] == 60.0
+    assert settings_of(hass, a.entry_id) == settings, "no settings write: the same revision, car and target"
+    after = shown()
+    for key in ("target_vehicle_id", "identification", "soc", "settings"):
+        assert after[key] == before[key], key
+    rows = {row["id"]: row["target_percent"] for row in after["vehicles"]}
+    assert rows == {kia: 80.0, tesla: 60.0}
+    assert target_of(hass, kia) == 80.0 and target_of(hass, tesla) == 60.0
+
+
+async def test_a_user_who_may_plan_sets_a_cars_target_and_nothing_else_of_a_car(
+    hass: HomeAssistant, hass_ws_client, hass_read_only_access_token: str
+) -> None:
+    """`update_vehicle` is an administrator's, but for a target alone where `users_change_plan` is on: the Plan
+    dialog, which such a user may save, stores another car's target there. No `config` in their answer."""
+    from .world import non_admin
+
+    a, _b, kia, tesla = await _world(hass)
+    await _plan_for(hass, a.entry_id, kia, 80.0)
+    user = await non_admin(hass, hass_ws_client, hass_read_only_access_token)
+
+    async def write(changes: Any, car: str = tesla) -> dict[str, Any]:
+        answer = await ws_call(
+            user,
+            {"type": "spotnav/update_vehicle", "api_version": 1, "charger_id": a.entry_id, "vehicle_id": car,
+             "changes": changes, "expected": {}},
+        )
+        await hass.async_block_till_done()
+        return answer["result"]
+
+    refused = await write({"target_percent": 60})
+    assert refused["ok"] is False and refused["error"] == "spotnav_not_admin", "the plan is an administrator's here"
+    assert target_of(hass, tesla) is None
+
+    await preview_for(hass, a.entry_id).async_apply_settings(
+        mutate=lambda settings: replace(settings, users_change_plan=True, vehicle_ids=(kia, tesla))
+    )
+    await hass.async_block_till_done()
+    settings = settings_of(hass, a.entry_id)
+    saved = await write({"target_percent": 60})
+    assert saved["ok"] is True and saved["config"] is None and saved["vehicle"]["target_percent"] == 60.0
+    assert target_of(hass, tesla) == 60.0 and settings_of(hass, a.entry_id) == settings
+    for changes in ({"target_percent": 70, "capacity_kwh": 50}, {"capacity_kwh": 50}, {"target_percent": None}, {}):
+        refused = await write(changes)
+        assert refused["error"] == "spotnav_not_admin" and refused["config"] is None, changes
+    out_of_range = await write({"target_percent": 101})
+    assert out_of_range["config"] is None
+    assert out_of_range["field_errors"] == [{"field": "target_percent", "code": "invalid_target"}]
+    assert target_of(hass, tesla) == 60.0
+
+    # Only the cars that can charge at this charger: another one's target is not this charger's plan.
+    await preview_for(hass, a.entry_id).async_apply_settings(
+        mutate=lambda settings: replace(settings, vehicle_ids=(kia,))
+    )
+    await hass.async_block_till_done()
+    assert (await write({"target_percent": 50}))["error"] == "spotnav_not_admin"
+    assert target_of(hass, tesla) == 60.0
+
+
 async def test_a_chargers_target_from_before_becomes_its_cars_at_set_up(hass: HomeAssistant) -> None:
     kia = add_car(hass, "Kia")
     a = await setup_charger(hass)

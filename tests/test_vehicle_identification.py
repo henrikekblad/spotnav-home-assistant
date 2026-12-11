@@ -471,6 +471,29 @@ async def test_a_switch_mid_charge_changes_the_plan_never_the_charger(world: Wor
     assert (len(world.switch_on), len(world.switch_off)) == (on, off), "no start or stop for a change of car"
 
 
+async def test_another_cars_own_target_is_no_choice_of_the_car_at_the_charger(world: World) -> None:
+    """What the Plan dialog saves with another car picked (`update_vehicle`, that car's target): the car at the
+    charger, how it was identified and its target stay, and nothing is told."""
+    from custom_components.spotnav.api.entity_config import async_update_vehicle
+    from custom_components.spotnav.vehicles.vehicle_properties import stored_properties
+
+    await world.start()
+    await world.plug_in()
+    await world.later(40)
+    world.car_says("Tesla", "plug", "on")
+    await world.hass.async_block_till_done()
+    settings, block, told = world.settings, world.identifier.dashboard(), len(world.sent())
+    assert settings.target.vehicle_id == world.cars["Tesla"] and world.identifier.method == METHOD_PLUG_SENSOR
+    await async_update_vehicle(
+        world.hass, world.entry.entry_id, vehicle_id=world.cars["Kia"], changes={"target_percent": 70}, expected={}
+    )
+    await world.later(60)
+    assert stored_properties(world.hass, world.cars["Kia"]).target_percent == 70.0
+    assert world.settings == settings, "no settings write: the same revision, car and target"
+    assert world.identifier.method == METHOD_PLUG_SENSOR and world.identifier.dashboard() == block
+    assert len(world.sent()) == told
+
+
 async def test_choosing_the_car_in_the_settings_meanwhile_is_the_answer(world: World) -> None:
     await world.start()
     await world.plug_in()

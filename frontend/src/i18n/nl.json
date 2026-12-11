@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "{kwh} kWh laadt de batterij vol{limit}.",
   "settings.energy.fillHelp": "Laadt tot de batterij vol is{limit}, nu {kwh} kWh.",
   "settings.energy.limitSuffix": " (tot de laadlimiet van de auto van {percent} %)",
-  "settings.soc.needAfterVehicle": "De behoefte wordt berekend zodra de autokeuze is opgeslagen.",
+  "settings.soc.needAfterVehicle": "Niet de auto aan de laadpaal: Opslaan bewaart het eigen laaddoel van deze auto, en het plan blijft zoals het is. De behoefte wordt berekend wanneer deze auto hier laadt.",
   "vehicleLine.noReading": "Geen meting",
   "vehicleLine.ofTarget": "{level} van {target} doel",
   "connection.disconnected": "Niet aangesloten",

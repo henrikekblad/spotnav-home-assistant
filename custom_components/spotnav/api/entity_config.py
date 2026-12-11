@@ -11,6 +11,10 @@ written by `vehicles/vehicle_properties.py`):
      expected: {capacity_kwh?, consumption_kwh_per_10km?, onboard_phases?, target_percent?, min_percent?,
                 wake_for_reading?}}
 
+A user who is not an administrator may send `changes: {target_percent: <a number>}` and nothing else, for a car
+that can charge at a charger whose `users_change_plan` is on (the Plan dialog's Save for a car that is not the
+plan's); the answer's `config` is then `null`. Everything else is an administrator's.
+
 `null` clears a property. `expected` holds what the caller last saw for the keys it names; a
 mismatch is `spotnav_conflict` and nothing is written. The answer is the shared envelope plus
 `vehicle` (the dashboard's `vehicles` row, `null` when unknown). Refusals: `spotnav_unsupported_api_version`
@@ -785,10 +789,16 @@ async def websocket_set_vehicle_soc(
 async def websocket_update_vehicle(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change a vehicle's battery size and/or consumption. Admin only; envelope plus `vehicle`."""
+    """Change a vehicle's own properties. An administrator's; envelope plus `vehicle`.
+
+    A user who is not an administrator may write a car's target alone, where the charger's `users_change_plan`
+    allows it: the Plan dialog saves another car's target here, and its own car's through the settings, which
+    that user may already write. Their answer carries no `config` (entity configuration stays an administrator's).
+    """
     if not _version_ok(connection, msg):
         return
-    if not is_admin(connection):
+    admin = is_admin(connection)
+    if not admin and not _plans_a_target(hass, msg.get("charger_id"), msg.get("vehicle_id"), msg.get("changes")):
         connection.send_result(msg["id"], _failure(ERROR_NOT_ADMIN, None, vehicle=None))
         return
     try:
@@ -802,10 +812,28 @@ async def websocket_update_vehicle(
     except EntityConfigRefusal as refusal:
         connection.send_result(
             msg["id"],
-            _failure(refusal.code, refusal.config, refusal.field_errors, vehicle=refusal.vehicle),
+            _failure(refusal.code, refusal.config if admin else None, refusal.field_errors, vehicle=refusal.vehicle),
         )
         return
-    connection.send_result(msg["id"], _envelope(config, vehicle=vehicle))
+    connection.send_result(msg["id"], _envelope(config if admin else None, vehicle=vehicle))
+
+
+def _plans_a_target(hass: HomeAssistant, charger_id: Any, vehicle_id: Any, changes: Any) -> bool:
+    """Whether `changes` sets a target and nothing else, for a car that can charge at a charger whose plan its users
+    may change: what such a user may already save in that charger's Plan dialog."""
+    if (
+        not isinstance(changes, dict)
+        or set(changes) != {vehicle_properties.KEY_TARGET}
+        or changes[vehicle_properties.KEY_TARGET] is None
+    ):
+        return False
+    store = domain_data(hass).auto_store
+    if store is None or not isinstance(charger_id, str) or charger_id not in store.entry_ids():
+        return False
+    settings = store.settings(charger_id)
+    return settings.users_change_plan and any(
+        c.id == vehicle_id for c in resolve_target_vehicle(hass, None, settings.vehicle_ids)[1]
+    )
 
 
 def _webhook_status(code: str | None) -> int:

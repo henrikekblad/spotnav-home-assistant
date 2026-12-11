@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "{kwh} kWh llenan la batería{limit}.",
   "settings.energy.fillHelp": "Carga hasta que la batería esté llena{limit}, {kwh} kWh ahora.",
   "settings.energy.limitSuffix": " (hasta el límite de carga del coche del {percent} %)",
-  "settings.soc.needAfterVehicle": "La necesidad se calcula en cuanto se guarde la elección del vehículo.",
+  "settings.soc.needAfterVehicle": "No es el coche en el cargador: Guardar almacena el objetivo propio de este coche, y el plan queda como está. La necesidad se calcula cuando cargue aquí.",
   "vehicleLine.noReading": "Sin lectura",
   "vehicleLine.ofTarget": "{level} de un objetivo de {target}",
   "connection.disconnected": "No conectado",

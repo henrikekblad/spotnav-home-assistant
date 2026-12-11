@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "{kwh} kWh fills the battery{limit}.",
   "settings.energy.fillHelp": "Charges until the battery is full{limit}, {kwh} kWh now.",
   "settings.energy.limitSuffix": " (to the car's charge limit of {percent} %)",
-  "settings.soc.needAfterVehicle": "The need is calculated once the vehicle choice is saved.",
+  "settings.soc.needAfterVehicle": "Not the car at the charger: Save stores this car's own target, and the plan stays as it is. Its need is calculated when it charges here.",
   "vehicleLine.noReading": "No reading",
   "vehicleLine.ofTarget": "{level} of {target} target",
   "connection.disconnected": "Not connected",

@@ -1012,7 +1012,7 @@
   "settings.energy.roomHelp": "{kwh} kWh remplissent la batterie{limit}.",
   "settings.energy.fillHelp": "Charge jusqu'à ce que la batterie soit pleine{limit}, {kwh} kWh pour l'instant.",
   "settings.energy.limitSuffix": " (jusqu'à la limite de charge de la voiture de {percent} %)",
-  "settings.soc.needAfterVehicle": "Le besoin est calculé une fois le choix du véhicule enregistré.",
+  "settings.soc.needAfterVehicle": "Ce n'est pas la voiture à la borne : Enregistrer conserve l'objectif propre à cette voiture, et le plan reste tel quel. Le besoin est calculé quand elle charge ici.",
   "vehicleLine.noReading": "Aucun relevé",
   "vehicleLine.ofTarget": "{level} sur un objectif de {target}",
   "connection.disconnected": "Non branchée",
