@@ -327,6 +327,7 @@ async def test_with_nothing_to_go_on_it_asks_after_three_minutes_and_the_first_a
     assert world.settings.target.vehicle_id == world.cars["Tesla"], "a person's answer always wins"
 
 
+@pytest.mark.usefixtures("plug_moves_unreported")
 async def test_decisive_evidence_after_the_question_switches_and_retires_it_and_only_the_chosen_cars_own_out_switches_again(
     world: World,
 ) -> None:
@@ -433,6 +434,7 @@ async def test_unplugging_before_an_answer_clears_the_question(world: World) -> 
     assert world.sent()[-1] == {"message": "clear_notification", "data": {"tag": tag}}
 
 
+@pytest.mark.usefixtures("plug_moves_unreported")
 async def test_a_cable_moved_to_the_other_car_is_a_new_plug_in_and_only_the_chosen_cars_own_out_switches_again(
     world: World,
 ) -> None:

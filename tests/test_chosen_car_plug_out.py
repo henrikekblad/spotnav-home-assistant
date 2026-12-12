@@ -605,3 +605,37 @@ async def test_an_out_said_before_the_session_register_falls_reads_the_cars_and_
     assert zappi.car == zappi.cars["Second"] and zappi.identifier.method == METHOD_PLUG_SENSOR
     await _held(zappi)
     assert len(zappi.presses) == 2 and zappi.question() is None and entry["corrections"] == []
+
+
+# --------------------------------------------------------------------------------- a charger that reports its unplugs
+
+
+def test_only_a_charger_that_can_miss_a_plug_move_is_flagged() -> None:
+    """The zappi reports once a minute; the others report an unplug themselves, and an OCPP charger has no profile."""
+    from custom_components.spotnav.execution.charger_profiles import _PROFILES, profile_for
+
+    flagged = {profile.platform for profile in _PROFILES if profile.plug_moves_unreported}
+    assert flagged == {"myenergi"}
+    assert profile_for("ocpp") is None
+
+
+async def test_a_car_saying_out_at_a_charger_that_reports_its_unplugs_is_not_asked_about(
+    zappi: TeslaZappi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on an OCPP charger: it read connected (Finishing) all evening while the chosen car's own plug sensor, a
+    sleeping car's cloud reading, went from unknown to off for three minutes. The charger would have reported an
+    unplug, so nothing is read, the car stays chosen and confirmed, and no question comes."""
+    from custom_components.spotnav.execution import charger_profiles
+    from custom_components.spotnav.vehicles import identification
+
+    await zappi.start()
+    profile = charger_profiles.profile_for(zappi.identifier._controller.adapter.platform)
+    assert profile is not None and profile.plug_moves_unreported
+    monkeypatch.setattr(identification, "profile_for", lambda _platform: replace(profile, plug_moves_unreported=False))
+    first = zappi.cars["First"]
+    await _says(zappi, "First", "off")
+    assert zappi.presses == []
+    await _held(zappi)
+    await zappi.later(ASK_AFTER_S + 10)
+    assert zappi.car == first and _state(zappi) == "decided" and zappi.question() is None
+    assert _corrections(zappi) == [] and zappi.identifier.confirms(first)

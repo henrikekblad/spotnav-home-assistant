@@ -37,7 +37,8 @@ corrected until `LISTEN_FOR_S` by a car's own report (`_correct`): another car's
 it, recorded as a correction, and the decided car reporting itself unplugged (or, after a position, away) with no
 other car decided brings the question back. A position never overrides the camera's sure answer. A person's answer ends this.
 
-**A fact beats a choice** (`chosen_car_out`, `_chosen_out`): a charger that reports seldom does not always say that
+**A fact beats a choice** (`chosen_car_out`, `_chosen_out`), at a charger whose profile says it can miss a plug moved
+between two of its reports (`PlatformProfile.plug_moves_unreported`): a charger that reports seldom does not always say that
 its plug went from one car to another (a zappi asked once a minute; `missed_unplug.py` reads it from the session
 register, which says nothing while it is at zero). The car does: while the charger keeps the same plug-in, the car
 that was chosen by anything but a person reporting its own plug out, in a change seen after it was chosen, cannot be
@@ -113,6 +114,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN, GUEST_VEHICLE_ID
+from ..execution.charger_profiles import profile_for
 from ..notifications.messages import identify_text
 from ..notifications.phone_store import phone_store
 from ..planning.auto_settings import AutoSettings, AutoSettingsError, AutoSettingsStore, IDENTIFY_ASK, IDENTIFY_OFF
@@ -1322,6 +1324,14 @@ class VehicleIdentifier:
         plug_id = self._sources(car)[0]
         return None if plug_id is None else self._hass.states.get(plug_id)
 
+    def _plug_moves_unreported(self) -> bool:
+        """Whether this charger can miss a plug moved from one car to another (its profile's
+        `plug_moves_unreported`: a zappi). Only there does the chosen car's own "out" count against it: a charger that
+        reports its unplugs itself would have read disconnected, so a car saying out while it reads connected is that
+        car's own integration (a sleeping car's cloud reading), and asking about it only bothers a person."""
+        profile = profile_for(getattr(self._controller.adapter, "platform", None))
+        return profile is not None and profile.plug_moves_unreported
+
     def _out_at(self, session: _Session) -> datetime | None:
         """When the plug sensor of the car that stands at this plug-in went out, where that counts against the car
         (`out_counts`); else `None`."""
@@ -1331,7 +1341,10 @@ class VehicleIdentifier:
         plug = self._plug(chosen)
         out_at = self._changes.changed(plug) if source_plug_reading(self._hass, plug) is False else None
         counts = out_counts(
-            automatic=not session.single and session.mode != IDENTIFY_ASK and self._connected is True,
+            automatic=not session.single
+            and session.mode != IDENTIFY_ASK
+            and self._connected is True
+            and self._plug_moves_unreported(),
             method=self._method,
             decided_at=session.decided_at,
             out_at=out_at,

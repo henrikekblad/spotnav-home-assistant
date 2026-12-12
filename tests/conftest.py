@@ -584,3 +584,14 @@ def charger_golden_trace(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     yield
     stop()
     charger_golden.finish(charger_golden.fixture_path(module, request.node.name), recorder.events)
+
+
+@pytest.fixture
+def plug_moves_unreported(monkeypatch):
+    """The test charger is one that can miss a plug moved between two of its reports (a zappi's profile flag
+    `plug_moves_unreported`), so the chosen car's own "out" counts against it (`vehicles/identification.py`)."""
+    from custom_components.spotnav.execution.charger_profiles import profile_for
+    from custom_components.spotnav.vehicles import identification
+
+    zappi = profile_for("myenergi")
+    monkeypatch.setattr(identification, "profile_for", lambda _platform: zappi)

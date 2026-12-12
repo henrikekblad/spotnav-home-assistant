@@ -174,6 +174,10 @@ no charge limit in it, also during the minute it waits. A blip puts that back. I
 a charger with two or more cars, and it never overrules a car a person answered or chose. A plug-in decided
 before a restart of Home Assistant is not watched this way after it.
 
+This is done only at a charger that can miss such a move: today a myenergi zappi. Any other charger reports an
+unplug itself, so a car that says "not plugged in" while the charger still reads connected stays the car and is not
+asked about. Some cars' integrations say that while the car sleeps, from an old cloud reading.
+
 ## The question
 
 The question goes to the phones chosen under **Settings → Notifications**, as the event **Which car is plugged

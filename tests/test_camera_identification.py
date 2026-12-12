@@ -577,6 +577,7 @@ async def test_a_picture_an_earlier_release_cropped_is_dropped_once_the_frame_di
     assert camera.references.references(kia) == [], "its whole picture is gone: it is dropped"
 
 
+@pytest.mark.usefixtures("plug_moves_unreported")
 async def test_a_cars_own_report_corrects_the_camera_and_after_it_only_the_chosen_cars_own_out_switches_again(
     garage: Garage,
 ) -> None:
