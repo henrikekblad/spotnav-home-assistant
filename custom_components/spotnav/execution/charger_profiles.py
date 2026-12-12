@@ -208,6 +208,12 @@ class PlatformProfile:
     #: an unplug followed by a plug-in. Stated only where it was seen on the hardware, for a charger that reports
     #: seldom enough to miss an unplug; `False` elsewhere, where nothing is read from the register's fall.
     session_register_falls_at_plug_in_only: bool = False
+    #: The charger reports its plug status seldom enough (a zappi: once a minute) that a plug moved from one car to
+    #: another between two of its reports reads as no unplug. Only then does a car's own plug sensor going to "not
+    #: plugged in" count against the car chosen for the plug-in (`vehicles/identification.py` `chosen_car_out`).
+    #: Elsewhere the charger reports an unplug itself, so a car's own "not plugged in" while the charger still reads
+    #: connected is that car's integration (a sleeping car's cloud reading), not a move, and is not asked about.
+    plug_moves_unreported: bool = False
     #: Energy sensors of the integration that are neither its lifetime register nor a per-session one (a daily
     #: counter, one phase of three, an estimate): never taken for a register and never offered.
     excluded_energy_keys: tuple[str, ...] = ()
@@ -807,6 +813,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # report (four from one car to the other, two of the same car taken out and put back). It fell at no start
         # of a charge with the plug left in.
         session_register_falls_at_plug_in_only=True,
+        # The same once-a-minute report: a plug moved within it is seen by the car that was left, not by the zappi.
+        plug_moves_unreported=True,
         excluded_energy_keys=("energy_total", "energy_green"),
         # The power of every CT named Internal Load added up (pymyenergi's `ct_groups`): what the zappi charges, all
         # phases of a three-phase one. CT1 alone would be one phase of those.
