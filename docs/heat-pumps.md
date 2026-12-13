@@ -207,7 +207,8 @@ to stop, and small enough that the thermostat keeps the room within a degree if 
   value within the next hour (counted again when it has been unavailable), your value is written back: SpotNav's
   value never becomes yours. This happens once per write, so a value you choose again after that stands. Choosing that
   very value at the thermostat before it shows looks the same to SpotNav and is set back once; a change Home Assistant
-  says a user made stands at once.
+  says a user made stands at once. SpotNav learns how long the thermostat took: the next write is waited for that long
+  and a minute more (at most 15 minutes), so a thermostat that is always slow lowers from the second time on.
 * **Someone else's change wins.** A setpoint changed by hand (or the mode changed) while SpotNav holds one: SpotNav
   writes nothing back, takes the new value as yours and leaves the zone until tomorrow. A difference of 0.15 °C or less (or under half
   the thermostat's step) is its own rounding, not a change.

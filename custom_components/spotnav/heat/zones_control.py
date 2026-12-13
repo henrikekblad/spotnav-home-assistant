@@ -14,7 +14,10 @@ written without it.
    thermostat reads, if it did not), over a restart too. If the thermostat shows it then, it is SpotNav's and never
    the person's: the person's value is written back. Once per write: the same value read again after that is the
    person's, as is one Home Assistant says a user set. Another value read meanwhile ends it, and a write Home
-   Assistant refused is not waited for.
+   Assistant refused is not waited for. **A thermostat that shows its writes slowly** (a cloud one whose write times
+   out and shows minutes later) is learnt: the longest time from a write to it showing, seen late or read back, is
+   kept (`show_s`), and the read-back waits that long and two looks more (`read_back`, at most `SETTLE_MAX`), so the
+   next lowering holds where the first one was handed back.
    **A cloud thermostat's lag**: after a write reads back (or the person's value is handed back), the value shown
    before it may come back for a poll or two (a cloud's poll returning the old value) before the written one shows
    again. Within `settle_window` (two of the thermostat's own update intervals, learnt from its `last_reported`, at
@@ -252,6 +255,10 @@ class ZoneState:
         #: The thermostat's last `last_reported` and its last update intervals (its poll, for a cloud one).
         self.reported: datetime | None = None
         self.polls: deque[timedelta] = deque(maxlen=POLLS_KEPT)
+        #: When SpotNav's last value of its own was written (not stored), and the longest time seen from such a write
+        #: to it showing (kept, at most `SETTLE_MAX`): the read-back waits for it (`read_back`).
+        self.written_at: datetime | None = None
+        self.show: timedelta | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -272,6 +279,7 @@ class ZoneState:
             "paused_until": _iso(self.paused_until),
             "paused_reason": self.paused_reason,
             "check": None if self.check is None else dict(self.check),
+            "show_s": None if self.show is None else self.show.total_seconds(),
         }
 
     @classmethod
@@ -302,6 +310,8 @@ class ZoneState:
         zone.paused_until = aware_instant(raw.get("paused_until"))
         zone.paused_reason = raw.get("paused_reason") if isinstance(raw.get("paused_reason"), str) else None
         zone.check = raw.get("check") if isinstance(raw.get("check"), dict) else None
+        show_s = finite_number(raw.get("show_s"))
+        zone.show = None if show_s is None or show_s <= 0 else min(SETTLE_MAX, timedelta(seconds=show_s))
         zone.restore = zone.written_c is not None
         return zone
 
@@ -319,6 +329,17 @@ class ZoneState:
         """Keep the value written, which has not shown, for a thermostat that shows it late."""
         if self.unshown and self.written_c is not None and self.home_c is not None:
             self.late_c, self.late_until = self.written_c, now + LATE
+
+    def shown_after(self, delay: timedelta) -> None:
+        """Learn how long a write of SpotNav's took to show: the longest kept, at most `SETTLE_MAX`."""
+        if delay > READ_BACK and (self.show is None or delay > self.show):
+            self.show = min(SETTLE_MAX, delay)
+
+    def read_back(self) -> timedelta:
+        """How long a write is waited for: `READ_BACK`, or the learnt time to show and two looks more."""
+        if self.show is None:
+            return READ_BACK
+        return min(SETTLE_MAX, max(READ_BACK, self.show + timedelta(seconds=2 * LOOK_S)))
 
     def forget_late(self) -> None:
         self.late_c = self.late_until = self.late_unread = None
@@ -626,7 +647,7 @@ class ZonesControl:
             pending = zone.pending
             if available and taken(read, pending.value, pending.before, limits):
                 self._confirm(zone, pending, now)
-            elif now - pending.at > READ_BACK:
+            elif now - pending.at > zone.read_back():
                 zone.pending = None
                 self._log(now, zone, "not_read_back", value=pending.value)
                 if not pending.home:
@@ -748,6 +769,8 @@ class ZonesControl:
                 # SpotNav's own write, shown late: held again, and the person's value written back (read back and
                 # tried again as any exit).
                 self._log(now, zone, "late", value=read)
+                if zone.written_at is not None:
+                    zone.shown_after(now - zone.written_at)
                 _LOGGER.info("SpotNav zones: %s showed %s late; setting it back to %s", zone.entity_id, read, zone.home_c)
                 zone.written_c, zone.prior_c, zone.action = zone.late_c, None, None
                 zone.unshown = False
@@ -905,6 +928,7 @@ class ZonesControl:
             zone.prior_c = zone.written_c
             zone.written_c = value
             zone.unshown = True
+            zone.written_at = now
             if not await self.control.async_keep():
                 # Not kept: nothing is written that an exit could not undo.
                 zone.written_c = zone.prior_c
@@ -929,6 +953,7 @@ class ZonesControl:
         if pending.home:
             self._handed_back(zone, now)
             return
+        zone.shown_after(now - pending.at)
         was_lower = zone.action == ACTION_LOWER
         if pending.action == ACTION_LOWER and not was_lower:
             zone.lowerings.append([now, None])

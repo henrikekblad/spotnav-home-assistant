@@ -521,6 +521,46 @@ async def test_a_write_shown_late_is_never_the_person_s_value_and_is_set_back(ha
     assert zones.status(FLOOR)["home_c"] == 22.0  # type: ignore[index]
 
 
+async def test_a_thermostat_that_shows_its_writes_slowly_is_waited_for_the_next_time(hass: HomeAssistant, freezer) -> None:
+    """A cloud thermostat (Daikin) whose write shows only after two and a half minutes: the first lowering is handed
+    back as a late write, the time it took is learnt and kept, and the next day's lowering, shown as slowly, holds."""
+    entry, zones, thermostat, at, value = await _late(hass, freezer, checked=True)
+    before = list(thermostat.calls)
+    await _look(zones, at, 30, 60, 91)
+    thermostat.ignore = False
+    thermostat.set_by_hand(value)  # shown at 150 s
+    await _look(zones, at, 150, 180)
+    assert thermostat.calls == [*before, 22.0] and zones.zones[FLOOR].show == timedelta(seconds=150)
+    kept = await zones.control.async_keep()
+    assert kept
+    assert zones.zones[FLOOR].stored()["show_s"] == 150.0
+    assert zones_module.ZoneState.from_stored(FLOOR, zones.zones[FLOOR].stored()).show == timedelta(seconds=150)
+
+    day = at + 24 * H
+    _plan(zones, day, {0: "lower", 1: "lower"})
+    thermostat.ignore = True
+    for minute in range(-15, 1):
+        await _look(zones, day, minute * 60)
+    assert thermostat.calls[-1] == 21.0 and thermostat.setpoint == 22.0
+    written = len(thermostat.calls)
+    await _look(zones, day, 30, 60, 90, 120)
+    assert zones.zones[FLOOR].pending is not None, "still waited for past READ_BACK"
+    thermostat.set_by_hand(21.0)  # shown at 150 s again
+    await _look(zones, day, 150, 180, 600)
+    status = zones.status(FLOOR)
+    assert status is not None and (status["state"], status["held_c"]) == ("running", 21.0)
+    assert len(thermostat.calls) == written, "nothing handed back"
+
+
+def test_a_write_shown_within_the_read_back_teaches_nothing_and_the_wait_is_bounded() -> None:
+    zone = zones_module.ZoneState(FLOOR)
+    zone.shown_after(timedelta(seconds=40))
+    assert zone.show is None and zone.read_back() == zones_module.READ_BACK
+    zone.shown_after(timedelta(hours=2))
+    assert zone.show == zones_module.SETTLE_MAX and zone.read_back() == zones_module.SETTLE_MAX
+    assert zones_module.ZoneState.from_stored(FLOOR, {"show_s": -5}).show is None
+
+
 async def test_a_write_shown_late_after_a_restart_is_set_back(hass: HomeAssistant, freezer) -> None:
     """Home Assistant restarts before the write was read back (`written_c` kept, not shown), or after SpotNav gave it
     up (the late write kept): either way the late value is SpotNav's."""
