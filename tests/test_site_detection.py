@@ -1204,6 +1204,35 @@ def test_a_wrong_unit_excludes_an_entity_from_the_generic_match() -> None:
     assert r.detect().meters == ()
 
 
+def test_a_zaptec_installations_available_current_is_no_phase_meter() -> None:
+    """The installation's available current per phase is the limit it may use (16 A on a 16 A fuse), not what the
+    house draws (SN-3RZW): offered as a meter, load balancing would be blind. A real meter beside it is still found."""
+    r = Registry()
+    r.device("inst", name="12965 Installation", entry="zaptec")
+    for n in "123":
+        r.add(
+            "zaptec", f"12965_inst_tillganglig_strom_fas_{n}", f"inst-id_available_current_phase{n}",
+            device_class="current", unit="A", device="inst", entry="zaptec",
+            translation_key=f"available_current_phase{n}", original_name=f"Tillgänglig ström fas {n}",
+        )
+    assert r.detect().meters == ()
+
+    r.device("m", name="Grid meter", entry="x")
+    for n in "123":
+        r.add("somebrand", f"grid_meter_current_l{n}", f"a_{n}", device_class="current", unit="A", device="m", entry="x")
+    assert one_meter(r).direct_entities["L1"] == "sensor.grid_meter_current_l1"
+
+
+@pytest.mark.parametrize("word", ["max", "allocated", "limit", "setpoint", "rated"])
+def test_a_phase_limit_or_setting_is_no_phase_meter(word: str) -> None:
+    r = Registry()
+    r.device("c", name="Charger", entry="x")
+    for n in "123":
+        r.add("somebrand", f"{word}_current_l{n}", f"c_{word}_{n}", device_class="current", unit="A", device="c", entry="x")
+
+    assert r.detect().meters == ()
+
+
 # ---- batteries ----------------------------------------------------------------------------------
 
 
