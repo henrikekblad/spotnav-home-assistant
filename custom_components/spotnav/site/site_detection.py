@@ -1528,6 +1528,14 @@ _INVERTER_WORDS: Final = re.compile(
     r"|ac_current_[rst]$|ac_power_[rst]$"
 )
 _GRID_WORDS: Final = re.compile(r"(?:^|_)(?:grid|meter|mains|p1)(?:_|$)")
+#: A per-phase current or power that is a limit or a setting, not a reading: a Zaptec installation's
+#: `available_current_phase1..3` (the current the installation may use, 16 A at a time on a 16 A fuse) or a charger's
+#: allocated or maximum current. Three of them look like a phase meter that never moves (SN-3RZW), and load balancing
+#: on them would be blind to what the house draws.
+_SETTING_WORDS: Final = re.compile(
+    r"(?:^|_)(?:available|allocated|allowed|offered|limit|limits|max|maximum|min|minimum|setpoint|rated|nominal|fuse)"
+    r"(?:_|$)"
+)
 
 _PHASE_MARKERS: Final = re.compile(
     r"(?:^|_)(?:"
@@ -1603,6 +1611,8 @@ def _generic_candidates(
         if any(_INVERTER_WORDS.search(text) for text in texts) and not any(
             _GRID_WORDS.search(text) for text in texts
         ):
+            continue
+        if any(_SETTING_WORDS.search(text) for text in texts):
             continue
         scope = entity.device_id or entity.config_entry_id or ""
         key = _generic_key(entity)
