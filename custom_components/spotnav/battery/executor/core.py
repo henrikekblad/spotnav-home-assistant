@@ -85,6 +85,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self.command_wait_since: datetime | None = None
         #: That wait was told (once in the log, `claims.COMMAND_WAIT_TELL_S`); not stored.
         self.command_wait_told = False
+        #: A hand-back that ended with the command role given up was told in the log (`HandBack._tell_command_left`),
+        #: until one ends that left nothing; not stored.
+        self.command_left_told = False
+        #: The running hand-back read the command role as SpotNav's own only by its kind and said so in the change
+        #: log (`Claims._own_in_hand_back`): once a hand-back; not stored.
+        self.own_command_told = False
         #: Since when the running hand-back has waited for a first reading of each role it would write back
         #: (`BrandControl.restore_own_only`, `_restore_unread`), every unread role from the look it was first seen
         #: unread: they wait together, not one after the other; not stored.
@@ -358,7 +364,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         house, behind = self._grid_terms(inputs, action, phases)
         self.state = replace(
             self.state, priming=bool(self.state.unsure and self.control.prime), wrote={}, unshown=(), settle={},
-            settle_until=None, settle_misses=0,
+            settle_until=None, settle_misses=0, handed_command={},
         )
         self.state = replace(
             self.state, phase="active", brand=self.control.brand, action=action, rate_kw=rate,

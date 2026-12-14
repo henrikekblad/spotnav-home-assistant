@@ -4,6 +4,7 @@ snapshot back first."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -37,6 +38,8 @@ from .helpers import _blocking, _event, _for_fuse, _idle, _owed, _without
 from .state import ExecInputs, ExecState, LateRow
 from .values import _tolerance
 
+_LOGGER = logging.getLogger(__package__)
+
 
 class HandBack:
     """The hand-back and the restore's retries. A mixin of `Executor`, on its state, control, ledger and monitor."""
@@ -47,6 +50,7 @@ class HandBack:
     ledger: Ledger
     _fuse_blind: bool
     answers_lost: tuple[str, ...]
+    command_left_told: bool
     _daily_cap: int
     _next_role: Callable[[ExecState, ExecInputs], str | None]
 
@@ -133,6 +137,14 @@ class HandBack:
         if state.retake and not self._can_retake():
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
+        command = self.control.command_role
+        if state.phase == "active" and command is not None and command in state.target:
+            # The command as the action last wanted it stays SpotNav's own through the hand-back, whose own values
+            # replace the target below: a limit written alone just before (the charge lowered for the fuse, one role
+            # a look) makes the command read that value only now, and it must never be taken for another system's
+            # (`Claims._foreign`). One begun from anything but a running action (a restore tried again) keeps the
+            # one it had.
+            state = replace(state, handed_command={command: state.target[command]})
         blocked = reason if _blocking(reason) else state.blocked
         fuse = reason in _FUSE_REASONS
         if fuse:
@@ -150,6 +162,7 @@ class HandBack:
         self._release_unset()
         # A new hand-back waits for its own first readings (`_restore_unread`), never on an earlier one's wait.
         self.restore_wait_since = {}
+        self.own_command_told = False
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
 
@@ -478,7 +491,7 @@ class HandBack:
             self.state = replace(
                 state, phase="blocked", target={}, snapshot={}, restore_values={}, entities={}, device_id=None,
                 snapshot_at=None, written=(), sent=(), renew=(), unrestored=(), confirmed=(), released_at=now,
-                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None,
+                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None, handed_command={},
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
         if state.unrestored:
@@ -523,8 +536,10 @@ class HandBack:
             if role.idle_when and role.name in state.written and role.name in state.target
             and role.name not in state.confirmed
         )
+        self._tell_command_left(state)
         self.state = replace(
             state, phase="blocked" if blocked else "idle", blocked=blocked, action=None, rate_kw=0.0, target={},
+            handed_command={},
             snapshot={}, restore_values={}, entities={}, device_id=None, snapshot_at=None, sent=(), renew=(),
             released_at=now, given_up=state.given_up if blocked else (), written=(), confirmed=(),
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},
@@ -539,6 +554,32 @@ class HandBack:
         # still land (`late`).
         clean = bool(state.written) and not blocked and not state.given_up and not settle and not state.late
         return [_event(now, "handed_back", state.reason or "", written=list(state.written), clean=clean)]
+
+    def _tell_command_left(self, state: ExecState) -> None:
+        """A hand-back that ends with the role that holds the whole command given up (`BrandControl.command_role`):
+        the command was read as another system's and left as it stood, with the limits that act in it, so it may
+        still run (until its own expiry, where it has one) with nothing of SpotNav's watching it. The state kept
+        afterwards no longer says so (`given_up` is cleared with a hand-back that does not block), so it is said in
+        the log: once, and again only after a hand-back that left nothing, never at every hand-back of a plant
+        another system commands all day."""
+        name = self.control.command_role
+        if name is None or name not in state.given_up:
+            self.command_left_told = False
+            return
+        if state.blocked is not None or (state.reason or "").startswith("altered_ended"):
+            # A block keeps the roles given up and names why (a change made outside while the action ran): said
+            # already, and nothing is hidden. A command that was seen ended by the device's own expiry
+            # (`altered_ended`) no longer runs.
+            return
+        if self.command_left_told:
+            return
+        self.command_left_told = True
+        _LOGGER.warning(
+            "SpotNav battery control: the hand-back (%s) left the %s of the home battery (%s) as it stood: it read as"
+            " another system's command, so SpotNav wrote nothing to it. If nothing else controls the battery, the"
+            " command may still run until it ends by itself; please report this with a debug bundle",
+            state.reason, name.replace("_", " "), state.entities.get(name),
+        )
 
     def _await_late(self, state: ExecState, now: datetime) -> ExecState:
         """At a hand-back's end: the roles whose write for an action never read back are watched for `LATE_S`

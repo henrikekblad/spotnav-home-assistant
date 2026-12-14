@@ -105,6 +105,7 @@ from __future__ import annotations
 from ..executor import Op
 from .const import (
     ACTING_GRACE_S,
+    ACTING_POLL_MARGIN_S,
     ASIDE_GAP_S,
     ASIDE_S,
     CALL_TIMEOUT_S,
@@ -158,6 +159,7 @@ from .trial import ControlNotReachable, Trial, TrialRefused
 
 __all__ = [
     "ACTING_GRACE_S",
+    "ACTING_POLL_MARGIN_S",
     "ASIDE_GAP_S",
     "ASIDE_S",
     "CALL_TIMEOUT_S",
