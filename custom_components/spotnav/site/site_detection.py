@@ -1533,7 +1533,7 @@ _GRID_WORDS: Final = re.compile(r"(?:^|_)(?:grid|meter|mains|p1)(?:_|$)")
 #: allocated or maximum current. Three of them look like a phase meter that never moves (SN-3RZW), and load balancing
 #: on them would be blind to what the house draws.
 _SETTING_WORDS: Final = re.compile(
-    r"(?:^|_)(?:available|allocated|allowed|offered|limit|limits|max|maximum|min|minimum|setpoint|rated|nominal|fuse)"
+    r"(?:^|_)(?:available|allocated|allowed|offered|limit|limits|max|maximum|setpoint|rated|nominal)"
     r"(?:_|$)"
 )
 

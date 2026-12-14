@@ -1233,6 +1233,17 @@ def test_a_phase_limit_or_setting_is_no_phase_meter(word: str) -> None:
     assert r.detect().meters == ()
 
 
+@pytest.mark.parametrize("name", ["Fuse box", "Main fuse", "Meter 1 min"])
+def test_a_meter_on_a_device_named_after_its_fuse_box_is_still_a_meter(name: str) -> None:
+    r = Registry()
+    r.device("m", name=name, entry="x")
+    stem = name.lower().replace(" ", "_")
+    for n in "123":
+        r.add("somebrand", f"{stem}_current_l{n}", f"m_{n}", device_class="current", unit="A", device="m", entry="x")
+
+    assert one_meter(r).direct_entities["L1"] == f"sensor.{stem}_current_l1"
+
+
 # ---- batteries ----------------------------------------------------------------------------------
 
 
