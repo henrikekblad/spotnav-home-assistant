@@ -215,7 +215,11 @@ export function heatEditor(input: HeatEditorInput, key: HeatSettingKey | "away",
       // integration is offered only where the pump has it (or it is chosen already).
       const found = answer.pump?.paths ?? [];
       const offered = ["none", "relay", "sg_ready", "sg_ready_api", "offset", "setpoint"].filter(
-        (path) => path !== "sg_ready_api" || config.control_path === path || found.some((item) => item.path === path),
+        (path) =>
+          // "setpoint" has no implementation: it stays visible only where it is stored already, so it can be left.
+          path === "setpoint"
+            ? config.control_path === path
+            : path !== "sg_ready_api" || config.control_path === path || found.some((item) => item.path === path),
       );
       return pick(
         t("heat.settings.path"),
