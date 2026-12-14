@@ -556,7 +556,10 @@ def test_a_write_shown_within_the_read_back_teaches_nothing_and_the_wait_is_boun
     zone = zones_module.ZoneState(FLOOR)
     zone.shown_after(timedelta(seconds=40))
     assert zone.show is None and zone.read_back() == zones_module.READ_BACK
-    zone.shown_after(timedelta(hours=2))
+    # A write shown long after (a cloud outage, not a slow thermostat) teaches nothing.
+    zone.shown_after(timedelta(minutes=40))
+    assert zone.show is None and zone.read_back() == zones_module.READ_BACK
+    zone.shown_after(zones_module.SETTLE_MAX)
     assert zone.show == zones_module.SETTLE_MAX and zone.read_back() == zones_module.SETTLE_MAX
     assert zones_module.ZoneState.from_stored(FLOOR, {"show_s": -5}).show is None
 

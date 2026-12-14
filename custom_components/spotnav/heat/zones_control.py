@@ -331,9 +331,11 @@ class ZoneState:
             self.late_c, self.late_until = self.written_c, now + LATE
 
     def shown_after(self, delay: timedelta) -> None:
-        """Learn how long a write of SpotNav's took to show: the longest kept, at most `SETTLE_MAX`."""
-        if delay > READ_BACK and (self.show is None or delay > self.show):
-            self.show = min(SETTLE_MAX, delay)
+        """Learn how long a write of SpotNav's took to show: the longest kept. A write shown later than
+        `SETTLE_MAX` (a cloud outage, not a slow thermostat) teaches nothing, so one such sighting cannot hold every
+        later read-back at the longest wait."""
+        if READ_BACK < delay <= SETTLE_MAX and (self.show is None or delay > self.show):
+            self.show = delay
 
     def read_back(self) -> timedelta:
         """How long a write is waited for: `READ_BACK`, or the learnt time to show and two looks more."""
