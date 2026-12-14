@@ -653,7 +653,7 @@ describe("SpotNav controlling the heat", () => {
     expect(at({ enabled: false, state: "off" })).toBe("Av: SpotNav visar bara vad den skulle göra.");
     // A zone's thermostat set by SpotNav is not "off": the line says the zones are still controlled.
     const zoned = { ...controlled, config: { ...controlled.config, zones: [{ entity_id: "climate.a", offset_c: 0, control: true }] }, control: { ...controlled.control!, enabled: false, state: "off" } };
-    expect(controlLine("sv", zoned)).toBe("Av: SpotNav visar bara vad den skulle göra med värmepumpen. Termostaterna under Zoner ställer den ändå.");
+    expect(controlLine("sv", zoned)).toBe("Av: SpotNav visar bara vad den skulle göra med värmepumpen. Termostaterna under Zoner styr SpotNav ändå.");
     expect(at({ state: "verifying", reason: "wait", lowered: false })).toBe("Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer.");
     expect(at({ state: "verifying", reason: "closed" })).toBe("Provar nu att värmepumpen svarar på reläet.");
     expect(at({ lowered: false, reason: "normal" })).toBe("Styr: värmepumpen går på sin vanliga kurva just nu.");
