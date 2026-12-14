@@ -1270,7 +1270,8 @@ GOODWE: Final = Adapter(
 #: Tesla Powerwall through the cloud integrations of Home Assistant core, `tesla_fleet` and `teslemetry` (core
 #: `3df9333`, read 2026-11-18; `plans/research_integrations/goodwe_tesla_enphase_control_2026-11.md`): an energy
 #: site's unique id is `<energy site id>-<key>`. The level is `percentage_charged`, the size `total_pack_energy` (Wh,
-#: disabled by default), the grid state `island_status`. No rated power is an entity. The floor is the backup reserve
+#: disabled by default; teslemetry dropped it in core 2026.10 as Tesla's API no longer sends it, so there the size is
+#: learnt), the grid state `island_status`. No rated power is an entity. The floor is the backup reserve
 #: (number `backup_reserve_percent`, written by the control: while SpotNav holds or charges, the floor reads what it
 #: wrote). The mode (select `default_real_mode`) is free only in `self_consumption`: `backup` pins the reserve and
 #: `autonomous` (Time-Based Control) is the person's own optimiser.
