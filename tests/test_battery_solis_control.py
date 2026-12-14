@@ -765,6 +765,41 @@ def test_a_hand_back_stops_a_force_of_spotnavs_own_kind_at_a_power_it_does_not_k
     assert written(results) == [] and events(results, "left_alone") and plant.reg[43135] == 2
 
 
+def test_a_hand_back_that_leaves_the_force_as_someone_elses_says_so_in_the_log_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The state kept after a hand-back no longer names a role given up, so a force left running was invisible."""
+
+    def told() -> list[str]:
+        return [record.getMessage() for record in caplog.records if "left the rc force" in record.getMessage()]
+
+    def left(executor: Executor) -> None:
+        """Another system's discharge lands while the hand-back's stop is on its way: left as it is."""
+        plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8, bms_kw=10.0)
+        executor.state, executor.ledger = ExecState(), Ledger()
+        now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+        plant.lose_next = "all"
+        now, _results = _run(executor, plant, now, 1, "self_consume")
+        plant.outside_force("discharge", 3000)
+        _now, results = _run(executor, plant, now, 3, "self_consume")
+        assert events(results, "left_alone") and executor.state.phase == "idle" and not executor.state.given_up
+
+    executor = Executor(SOLIS_CONTROL)
+    with caplog.at_level("WARNING"):
+        left(executor)
+        assert len(told()) == 1 and "another system's command" in told()[0]
+        left(executor)
+        assert len(told()) == 1, "not at every hand-back of a plant another system commands"
+        # One that leaves nothing in between, and it is said again.
+        plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8, bms_kw=10.0)
+        executor.state, executor.ledger = ExecState(), Ledger()
+        now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+        _run(executor, plant, now, 6, "self_consume")
+        assert executor.state.phase == "idle" and len(told()) == 1
+        left(executor)
+        assert len(told()) == 2
+
+
 # --- a force that lapses by itself -----------------------------------------------------------------------------------
 
 

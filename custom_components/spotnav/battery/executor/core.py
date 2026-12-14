@@ -85,6 +85,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self.command_wait_since: datetime | None = None
         #: That wait was told (once in the log, `claims.COMMAND_WAIT_TELL_S`); not stored.
         self.command_wait_told = False
+        #: A hand-back that ended with the command role given up was told in the log (`HandBack._tell_command_left`),
+        #: until one ends that left nothing; not stored.
+        self.command_left_told = False
         #: The running hand-back read the command role as SpotNav's own only by its kind and said so in the change
         #: log (`Claims._own_in_hand_back`): once a hand-back; not stored.
         self.own_command_told = False
