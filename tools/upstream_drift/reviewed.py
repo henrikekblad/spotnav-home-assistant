@@ -222,5 +222,10 @@ REVIEWED: dict[tuple[str, str, str], Reviewed] = dict(
             'snakecase(f"{self.device.name.lower()}_{uniqueid}")', 'entitydevice.__init__(self, hass, "zendure manager", "zendure manager")',
             'zendurerestoreselect(self, "operation"',
         ),
+        _entry(
+            "teslemetry", "fragment", "total_pack_energy",
+            "removed in core 2026.10 (#183043): Tesla's API no longer sends it, so no install had it; tesla_fleet keeps "
+            "the sensor and SpotNav learns the size where it is missing",
+        ),
     )
 )
