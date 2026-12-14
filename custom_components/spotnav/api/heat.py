@@ -118,6 +118,7 @@ from ..sauna.detect import SaunaCandidate, saunas
 from ..spa.detect import SpaCandidate, spas
 from ..runtime import domain_data, site_controller_for
 from ..site.heat_meter import (
+    HEAT_PUMP_PLATFORMS,
     HEAT_WORDS,
     KIND_POWER,
     SOURCE_SETTING,
@@ -887,8 +888,16 @@ def heat_choices(hass: HomeAssistant, config: HeatConfig, pump: HeatPumpFacts | 
             groups["offset"].append(entity_id)
         elif domain == "sensor" and meter is not None and meter.setting_offered:
             kind = sensor_kind(hass, entity_id)
-            if kind == KIND_POWER and (HEAT_WORDS.search(state.name or "") or entity_id in meter.candidates):
-                groups["meter"].append(entity_id)
+            # Power and energy sensors both do (Onecta offers mostly energy ones): by name, by a heat pump
+            # integration, or the candidates the meter search found.
+            if kind is not None:
+                entry = registry.async_get(entity_id)
+                if (
+                    HEAT_WORDS.search(state.name or "")
+                    or (entry is not None and entry.platform in HEAT_PUMP_PLATFORMS)
+                    or entity_id in meter.candidates
+                ):
+                    groups["meter"].append(entity_id)
     chosen = {
         "indoor": list(config.indoor_sensors),
         "outdoor": [config.outdoor_sensor] if config.outdoor_sensor else [],
