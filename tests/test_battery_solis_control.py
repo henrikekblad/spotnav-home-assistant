@@ -1033,6 +1033,9 @@ def test_a_force_left_standing_after_a_hand_back_is_spotnavs_own_until_its_dead_
     # A shorter dead-man (FoxESS's sale, 120 s) and a recipe whose state alone is never a foreign command keep the
     # five minutes: a longer time only delays the finding of a real outside change.
     assert acting_grace_s(FOXESS_CONTROL) == acting_grace_s(SIGENERGY_CONTROL) == ACTING_GRACE_S == 300.0
+    # A recipe with own command states but no timed command of the device keeps the five minutes too.
+    untimed = replace(SOLIS_CONTROL, expiry=type(SOLIS_CONTROL.expiry)(), expiry_by_action={})
+    assert acting_grace_s(untimed) == ACTING_GRACE_S
 
     def acting(control: Any, after_s: float) -> bool:
         executor = Executor(control, state=ExecState(released_at=T0))

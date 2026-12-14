@@ -47,7 +47,7 @@ def acting_grace_s(control: BrandControl) -> float:
         expiry.window_s for expiry in (control.expiry, *control.expiry_by_action.values())
         if expiry.kind in ("device_deadman", "device_lease") and expiry.window_s
     ]
-    return max(ACTING_GRACE_S, *(window + ACTING_POLL_MARGIN_S for window in windows))
+    return max([ACTING_GRACE_S, *(window + ACTING_POLL_MARGIN_S for window in windows)])
 
 
 class Inputs:

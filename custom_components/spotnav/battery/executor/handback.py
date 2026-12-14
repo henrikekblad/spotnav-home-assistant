@@ -51,6 +51,7 @@ class HandBack:
     _fuse_blind: bool
     answers_lost: tuple[str, ...]
     command_left_told: bool
+    own_command_told: bool
     _daily_cap: int
     _next_role: Callable[[ExecState, ExecInputs], str | None]
 
