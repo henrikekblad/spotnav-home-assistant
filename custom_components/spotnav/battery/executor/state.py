@@ -284,6 +284,14 @@ class ExecState:
     #: The command role whose value was set from outside under SpotNav's own command (`Executor._gave_up`): nothing
     #: is written while it stands, but a hand-back for the fuse still ends SpotNav's own command. Not stored.
     altered: str | None = None
+    #: What the action handed back last wanted of the role that holds the whole command (`BrandControl.command_role`),
+    #: kept when the hand-back puts its own values in `target` (`HandBack._begin_restore`): a command whose reading
+    #: is made up of its limits too (Solis's force reads `charge:<W>` from the power's register) reads that value
+    #: once a limit written alone has landed (a charge lowered for the fuse), while `wrote` still names the command's
+    #: own last call. Without it that reading was none of SpotNav's values, and the hand-back left its own command
+    #: running as someone else's (issue 33). Stored, only while a hand-back holds one: a restart in the hand-back
+    #: still knows its own command. Cleared when the hand-back is done.
+    handed_command: dict[str, Native] = field(default_factory=dict)
     #: The value SpotNav last wrote per role for an action (not a restore), stored: what a refused restore shows.
     wrote: dict[str, Native] = field(default_factory=dict)
     #: After a hand-back, the roles watched for a restore not held (`BrandControl.settle_s`): per role the state found,
@@ -388,6 +396,9 @@ class ExecState:
             out["unshown"] = list(self.unshown)
         if self.late:
             out["late"] = {name: row.as_list() for name, row in self.late.items()}
+        if self.handed_command:
+            # With the hand-back's other leftovers: a state stored before this was kept loads without one.
+            out["handed_command"] = dict(self.handed_command)
         return out
 
     def _settle_dict(self) -> dict[str, Any]:
@@ -518,6 +529,7 @@ class ExecState:
             settle_until=parse_aware_datetime(data.get("settle_until")),
             unshown=names("unshown"),
             late=late,
+            handed_command=natives("handed_command"),
             settle_misses=misses if isinstance(misses, int) and not isinstance(misses, bool) and misses >= 0 else 0,
             renewals_today=count("renewals_today"),
             lapses_today=count("lapses_today"),

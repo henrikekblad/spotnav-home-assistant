@@ -667,6 +667,104 @@ def test_a_near_fuse_stops_the_force_first_and_a_holds_peak_is_covered_by_self_u
     assert plant.reg[43135] == 0 and plant.power_kw() == -1.8
 
 
+# --- a hand-back just after SpotNav's own change of power (issue 33) --------------------------------------------------
+
+
+def _lowered(lose_stop: bool = False, **plant_kwargs: Any) -> tuple[Executor, Hybrid, datetime]:
+    """A grid charge at 3 kW lowered to 2 kW one look ago, as the fuse clamp lowers it: only the power's number has
+    gone out (one role a look), so the force reads `charge:2000` while its own last call was `charge:3000`."""
+    executor, plant = _plant(bms_kw=10.0, **plant_kwargs)
+    now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+    assert executor.state.phase == "active" and executor.state.wrote["rc_force"] == "charge:3000"
+    now, results = _run(executor, plant, now, 1, "grid_charge", 2.0)
+    assert written(results) == [("charge_power", 2000.0)] and plant.reg[43135] == 1 and plant.reg[43136] == 200
+    assert executor.state.wrote["rc_force"] == "charge:3000" and executor.state.target["rc_force"] == "charge:2000"
+    plant.lose_next = "all" if lose_stop else None
+    return executor, plant, now
+
+
+@pytest.mark.parametrize(
+    ("action", "rate_kw", "overrides", "reason"),
+    [
+        # The tester's case: the clamp lowered the charge, and the next look the headroom was under the mark.
+        ("grid_charge", 2.0, {"headroom_a": 0.5}, "fuse_headroom"),
+        # The same a look after any change of rate: the plan ends the charge.
+        ("self_consume", 0.0, {}, "plan_self_consume"),
+    ],
+)
+def test_a_hand_back_one_look_after_a_lowered_charge_stops_spotnavs_own_force(
+    action: str, rate_kw: float, overrides: dict[str, Any], reason: str,
+) -> None:
+    """The hand-back's own values replace the target, and the force then reads the lowered power, which is neither
+    the value written with the force's last call nor the hand-back's: it was read as another system's command, given
+    up with its powers, and the charge ran on until the inverter's own five minutes ended it, near the fuse."""
+    executor, plant, now = _lowered()
+    now, results = _run(executor, plant, now, 1, action, rate_kw, **overrides)
+    assert events(results, "hand_back")[0]["reason"] == reason
+    assert written(results)[0] == ("rc_force", SOLIS_RC_STOP), "the stop goes out in the look that hands back"
+    assert executor.state.handed_command == {"rc_force": "charge:2000"}
+    assert plant.reg[43135] == 0 and plant.power_kw() <= 0.0
+    _now, more = _run(executor, plant, now, 6, action, rate_kw, **overrides)
+    results += more
+    # SpotNav's own value by the list it keeps, not by the safety net under it; nothing given up, nothing left.
+    for kind in ("external", "left_alone", "own_command"):
+        assert not events(results, kind), kind
+    assert executor.state.phase == "idle" and not executor.state.given_up
+    assert events(results, "handed_back")[0]["clean"] is True
+    assert plant.reg[43136] == 0 and plant.reg[43129] == 0, "the powers are handed back at 0, not left as someone else's"
+    assert executor.state.handed_command == {} and "handed_command" not in executor.state.as_dict()
+
+
+@pytest.mark.parametrize("stored_before_the_fix", [False, True])
+def test_a_restart_in_that_hand_back_still_knows_its_own_force(stored_before_the_fix: bool) -> None:
+    """The stop is lost on its way (the link drops the call) and Home Assistant restarts before it is sent again: the
+    command the action last wanted is stored with the hand-back, so the restarted one still reads the lowered force as
+    its own and stops it. A state stored by a release that did not keep it loads, and the force is then stopped as
+    one of SpotNav's own kind (the safety net)."""
+    executor, plant, now = _lowered(lose_stop=True)
+    now, results = _run(executor, plant, now, 1, "grid_charge", 2.0, headroom_a=0.5)
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 1, "sent, and lost"
+    stored = executor.as_dict()
+    assert stored["state"]["phase"] == "restoring" and stored["state"]["handed_command"] == {"rc_force": "charge:2000"}
+    if stored_before_the_fix:
+        del stored["state"]["handed_command"]
+    again = Executor(
+        SOLIS_CONTROL, Ledger.from_dict(stored["ledger"]), Monitor.from_dict(stored["monitor"]),
+        state=ExecState.from_dict(stored["state"]),
+    )
+    again.restart(now)
+    assert again.state.phase == "restoring"
+    assert again.state.handed_command == ({} if stored_before_the_fix else {"rc_force": "charge:2000"})
+    _now, results = _run(again, plant, now, 12, None, stopping="restart", headroom_a=0.5)
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 0
+    assert not events(results, "external") and not events(results, "left_alone")
+    assert bool(events(results, "own_command")) == stored_before_the_fix
+    assert again.state.phase == "idle" and plant.reg[43136] == 0
+
+
+def test_a_hand_back_stops_a_force_of_spotnavs_own_kind_at_a_power_it_does_not_know() -> None:
+    """The safety net: in a hand-back a force of the kind SpotNav started is never given up, whatever power it reads
+    (here the power's register moved after the stop was lost). Giving it up ends the hand-back with nothing written
+    and nothing watching the plant after it, while SpotNav's own charge runs on. A force of the other kind is
+    another system's, as before."""
+    executor, plant, now = _lowered(lose_stop=True)
+    now, results = _run(executor, plant, now, 1, "self_consume")
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 1, "sent, and lost"
+    plant.reg[43136] = 123  # none of SpotNav's values: 3 000 W written, 2 000 W wanted, the stop awaited
+    _now, results = _run(executor, plant, now, 12, "self_consume")
+    assert len(events(results, "own_command")) == 1 and not events(results, "left_alone")
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 0
+    # The power itself is judged on its own: a value SpotNav never wrote is someone else's, and stays.
+    assert executor.state.phase == "idle" and plant.reg[43136] == 123
+    assert [event["reason"] for event in events(results, "external")] == ["charge_power"]
+    # A discharge where SpotNav charged: someone else's command, nothing written to it or to its powers.
+    executor, plant, now = _lowered(lose_stop=True)
+    now, _results = _run(executor, plant, now, 1, "self_consume")
+    plant.outside_force("discharge", 3000)
+    _now, results = _run(executor, plant, now, 12, "self_consume")
+    assert written(results) == [] and events(results, "left_alone") and plant.reg[43135] == 2
+
+
 # --- a force that lapses by itself -----------------------------------------------------------------------------------
 
 

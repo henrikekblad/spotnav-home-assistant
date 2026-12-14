@@ -133,6 +133,14 @@ class HandBack:
         if state.retake and not self._can_retake():
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
+        command = self.control.command_role
+        if state.phase == "active" and command is not None and command in state.target:
+            # The command as the action last wanted it stays SpotNav's own through the hand-back, whose own values
+            # replace the target below: a limit written alone just before (the charge lowered for the fuse, one role
+            # a look) makes the command read that value only now, and it must never be taken for another system's
+            # (`Claims._foreign`). One begun from anything but a running action (a restore tried again) keeps the
+            # one it had.
+            state = replace(state, handed_command={command: state.target[command]})
         blocked = reason if _blocking(reason) else state.blocked
         fuse = reason in _FUSE_REASONS
         if fuse:
@@ -150,6 +158,7 @@ class HandBack:
         self._release_unset()
         # A new hand-back waits for its own first readings (`_restore_unread`), never on an earlier one's wait.
         self.restore_wait_since = {}
+        self.own_command_told = False
         self._surplus_raised_at = None
         return [_event(now, "hand_back", reason)]
 
@@ -478,7 +487,7 @@ class HandBack:
             self.state = replace(
                 state, phase="blocked", target={}, snapshot={}, restore_values={}, entities={}, device_id=None,
                 snapshot_at=None, written=(), sent=(), renew=(), unrestored=(), confirmed=(), released_at=now,
-                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None,
+                settle=state.settle | rows, settle_until=None, phase_kw=None, leaving=None, handed_command={},
             )
             return [_event(now, "restore_failed", ",".join(state.unrestored))]
         if state.unrestored:
@@ -525,6 +534,7 @@ class HandBack:
         )
         self.state = replace(
             state, phase="blocked" if blocked else "idle", blocked=blocked, action=None, rate_kw=0.0, target={},
+            handed_command={},
             snapshot={}, restore_values={}, entities={}, device_id=None, snapshot_at=None, sent=(), renew=(),
             released_at=now, given_up=state.given_up if blocked else (), written=(), confirmed=(),
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},

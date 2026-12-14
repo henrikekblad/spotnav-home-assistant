@@ -31,6 +31,7 @@ class Claims:
     control: BrandControl
     ledger: Ledger
     _fuse_blind: bool
+    own_command_told: bool
     _answer_owed: Callable[[Role], bool]
 
     def _observe_failed_calls(self, inputs: ExecInputs) -> list[dict[str, Any]]:
@@ -107,6 +108,14 @@ class Claims:
                 events += self._gave_up(now, role.name, entity_id, now_read, foreign=True)
                 self.ledger.give_up(entity_id, now_read, now, claim.intended)
                 continue
+            if (
+                command and not self.own_command_told and role.name not in self.state.given_up
+                and self._own_in_hand_back(role.name, now_read) and not self._known_command(role, claim, now_read)
+            ):
+                # Its own only by its kind (`_own_in_hand_back`): said in the change log, once a hand-back, so a
+                # reading SpotNav could not place is seen and not only survived.
+                self.own_command_told = True
+                events.append(_event(now, "own_command", role.name, entity_id=entity_id, read=now_read))
             if (
                 command and self.state.altered == role.name and self.state.phase == "active"
                 and now_read is not None and now_read == self._fallback_values().get(role.name)
@@ -212,6 +221,11 @@ class Claims:
                     events += self._silent_not_taken(now, role.name, "no_read_back", read=event.read)
                 else:
                     events += self._not_taken(now, role.name, "no_read_back", read=event.read)
+            elif command and self._own_in_hand_back(role.name, event.read):
+                # The ledger's dwell ran out on SpotNav's own kind of command in a hand-back (one that waited long
+                # before its stop could be written): not given up, its stop is still written. The claim ends, so the
+                # write is judged afresh.
+                self.ledger.release(entity_id)
             else:
                 events += self._gave_up(now, role.name, entity_id, event.read)
         return events
@@ -253,18 +267,49 @@ class Claims:
     def _foreign(self, role: Role, claim: Any, now_read: str | None) -> bool:
         """Whether the command role reads another system's command (`BrandControl.command_role`): a value that is none
         of SpotNav's for it: the one owned (also the one owned before the write awaited now), the one written or
-        awaited, the one the action wants now, the one found, or the device's documented fallback. Every write to
-        the command's limits goes before or with the command (`mode_limits`, the command's own call), so SpotNav's
-        own change of power reads as the value it wants, and its own call taken only in part as the value written
-        before it."""
+        awaited, the one the action wants now, the one the action handed back last wanted
+        (`ExecState.handed_command`: the hand-back's own values have replaced the target by then), the one found, or
+        the device's documented fallback. Every write to the command's limits goes before or with the command
+        (`mode_limits`, the command's own call), so SpotNav's own change of power reads as the value it wants, and
+        its own call taken only in part as the value written before it.
+
+        In a hand-back, a reading of SpotNav's own kind of command is never another system's either, whatever its
+        value (`_own_in_hand_back`)."""
         if now_read is None or role.name in self.state.given_up:
             return False
+        return not self._known_command(role, claim, now_read) and not self._own_in_hand_back(role.name, now_read)
+
+    def _known_command(self, role: Role, claim: Any, now_read: str | None) -> bool:
+        """Whether the command role reads one of the values SpotNav knows as its own (`_foreign`'s list), as against
+        one that is its own only by its kind in a hand-back (`_own_in_hand_back`): that one is said in the change
+        log (`own_command`)."""
         state = self.state
-        known = {
+        return now_read in {
             claim.intended, claim.owned, self.renewal_owned.get(role.name), state.target.get(role.name),
-            state.wrote.get(role.name), state.restore_values.get(role.name), self._fallback_values().get(role.name),
+            state.wrote.get(role.name), state.handed_command.get(role.name), state.restore_values.get(role.name),
+            self._fallback_values().get(role.name),
         }
-        return now_read not in known
+
+    def _own_in_hand_back(self, name: str, now_read: str | None) -> bool:
+        """Whether, in a hand-back, the command role reads a command of the kind SpotNav itself started
+        (`_own_command_altered`: Solis's force still a charge, only its power none of the values SpotNav knows): the
+        hand-back then ends it, as it ends its own command, and never gives it up.
+
+        The safety net under `ExecState.handed_command`. A hand-back that gives the command up writes nothing and is
+        done in the same look, so nothing of SpotNav's looks at the plant afterwards: no retry, no near-fuse rule
+        (`HandBack._near_fuse` needs a hand-back that is not done), while the command SpotNav started runs on until
+        its own expiry, and for good where it has none. That is the worst outcome near the fuse, and it is the
+        outcome of every mistake in telling SpotNav's values from someone else's (issue 33: a charge lowered for the
+        fuse, handed back a look later, charged on for five minutes with under 1 A of headroom).
+
+        So for every hand-back, not only the fuse's: the command was started by SpotNav and is of the kind it
+        started, so ending it only takes away what SpotNav itself asked the plant to do (the stop, the brand's
+        normal state), it is one write within the restore's own bounded retries, never a fight, and a plan that
+        ends a charge wants it ended as much as the fuse does. What another system may have changed under it is
+        judged role by role as before: each limit against the ledger, never written over where it reads someone
+        else's value. A command of another kind (a discharge where SpotNav charged), and one SpotNav saw altered
+        while its action ran and gave up then (`ExecState.altered`, ended only for the fuse), stay someone else's."""
+        return self.state.phase == "restoring" and self._own_command_altered(name, now_read)
 
     def _command_unread(self, inputs: ExecInputs) -> bool:
         """Whether a hand-back waits for a first reading of the command role (`BrandControl.command_role`) before it
@@ -404,7 +449,8 @@ class Claims:
                 break
             if name == self.control.command_role and claim is not None and not self._foreign(role, claim, now_read):
                 # The command reads one of SpotNav's own values (its own change of power, written before the command's
-                # call): no one else's.
+                # call): no one else's. Nor is one of SpotNav's own kind in a hand-back (`_own_in_hand_back`): its
+                # stop is written.
                 break
             if claim is not None:
                 self.ledger.give_up(entity_id, now_read, inputs.now, state.target.get(name, expected))
