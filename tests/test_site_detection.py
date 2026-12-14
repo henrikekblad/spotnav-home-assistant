@@ -1382,10 +1382,16 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
     assert [(item.integration, item.device_name) for item in found] == [
         ("easee", "Easee Equalizer"),
         ("zaptec", "Sense"),
-        ("ferroamp", "Ferroamp"),
         ("onep1", "ONEp1"),
         ("mqtt", "Charge Amps Amp Guard"),
     ]
+
+
+def test_ferroamp_energyhub_gives_no_own_load_balancing_warning() -> None:
+    """ACE moves current between grid phases but never controls a charger, so it does not fight SpotNav."""
+    devices = [RegistryDevice("fa", model="EnergyHub", name="Ferroamp", config_entry_ids=("ferroamp_entry",))]
+
+    assert find_own_load_balancing(devices, {"ferroamp_entry": "ferroamp"}) == []
 
 
 def test_guardrelays_amp_guard_is_offered_as_a_low_confidence_meter_with_its_phase_currents() -> None:

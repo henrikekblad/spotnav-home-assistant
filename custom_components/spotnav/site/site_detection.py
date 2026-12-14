@@ -1992,7 +1992,6 @@ _OWN_BALANCING: Final[tuple[tuple[str, str | None], ...]] = (
     ("easee", "equalizer"),
     ("zaptec", "sense"),
     ("zaptec", "apm"),
-    ("ferroamp", None),
     ("onep1", None),
     # Perific/Enegic's reporter balances a Zaptec (or Easee) installation through the vendor cloud, on
     # any of its models.
