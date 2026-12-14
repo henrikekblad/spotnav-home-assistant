@@ -371,11 +371,16 @@ function controls(answer: HeatAnswer): boolean {
   return answer.control !== null && answer.control.enabled && answer.control.state === "running";
 }
 
+/** Whether any zone's thermostat is set by SpotNav (a zone's own opt-in, independent of the heat control switch). */
+function zonesControlled(answer: HeatAnswer): boolean {
+  return answer.config.zones.some((zone) => zone.control);
+}
+
 /** The heat card's header (`card-header.ts`): "Värme · Test · Värmer 2,1 kW" in shadow, "Värme · Sänkt till 06:00"
  * while it controls; the details' "i" and, for an administrator, the settings. */
 function header(doc: Document, language: Language, answer: HeatAnswer | null, handlers: HeatHandlers | null, testOpen = false, idPrefix = "spotnav-heat"): HTMLElement[] {
   const now = answer === null ? null : heatLive(language, answer);
-  const test = answer === null || controls(answer) ? null : testStatus(doc, language, "heat.test.explain", testOpen, `${idPrefix}-test`, handlers?.onTest?.bind(handlers));
+  const test = answer === null || controls(answer) ? null : testStatus(doc, language, zonesControlled(answer) ? "heat.test.explainZones" : "heat.test.explain", testOpen, `${idPrefix}-test`, handlers?.onTest?.bind(handlers));
   let status: HTMLElement | null = test?.status ?? null;
   if (now !== null) {
     if (status === null) {
@@ -1693,7 +1698,7 @@ export function controlLine(language: Language, answer: HeatAnswer): string | nu
     return null;
   }
   if (!control.enabled || control.state === "off") {
-    return translate(language, "heat.control.off");
+    return translate(language, zonesControlled(answer) ? "heat.control.offZones" : "heat.control.off");
   }
   // The relay's words name the relay; the paths through the pump's own settings have their own.
   const own = isRelayPath(answer.config.control_path) ? "heat.control" : "heat.control.path";
@@ -1917,7 +1922,7 @@ export function heatSettingsSection(doc: Document, language: Language, answer: H
   section.append(sectionHeading(doc, "heat", translate(language, "heat.settings.title")));
   const config = answer.config;
   if (!config.control_enabled) {
-    section.append(element(doc, "p", `${C.muted} ${H.note}`, translate(language, "heat.settings.intro")));
+    section.append(element(doc, "p", `${C.muted} ${H.note}`, translate(language, zonesControlled(answer) ? "heat.settings.introZones" : "heat.settings.intro")));
   }
   const names = namesOf(answer);
   const none = translate(language, "heat.settings.none");
