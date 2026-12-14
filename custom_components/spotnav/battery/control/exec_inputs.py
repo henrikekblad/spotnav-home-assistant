@@ -25,11 +25,29 @@ from ..power_freeze import BatteryCommand, BatteryFreezeWatch, BatteryLook
 from ..runtime import (
     package_plants, read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w,
 )
-from .const import ACTING_GRACE_S, _UNSET
+from .const import ACTING_GRACE_S, ACTING_POLL_MARGIN_S, _UNSET
 from .helpers import _answer_seen, _float, _state_of
 from .io import stored_reads
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
+
+
+def acting_grace_s(control: BrandControl) -> float:
+    """How long after a hand-back the plant's changes still count as SpotNav's own for this recipe (s):
+    `ACTING_GRACE_S`, and for a recipe whose own command states read as another system's command while SpotNav acts
+    on nothing (`BrandControl.command_role` with `own_states`: Solis's force, `runtime._foreign_command`) at least
+    the longest time such a command ends in by itself (a device's dead-man or lease, `Expiry.window_s`) and a poll
+    margin past it (`ACTING_POLL_MARGIN_S`). A stop that did not reach the plant leaves SpotNav's own command
+    standing for that long at most, and one sighting of it as a foreign command locks the control for two days.
+    Every other recipe keeps the shorter time: a longer one only delays the finding of a real outside change, and
+    nothing of theirs is read as a foreign command by its mere state."""
+    if control.command_role is None or not control.own_states:
+        return ACTING_GRACE_S
+    windows = [
+        expiry.window_s for expiry in (control.expiry, *control.expiry_by_action.values())
+        if expiry.kind in ("device_deadman", "device_lease") and expiry.window_s
+    ]
+    return max(ACTING_GRACE_S, *(window + ACTING_POLL_MARGIN_S for window in windows))
 
 
 class Inputs:
@@ -146,7 +164,8 @@ class Inputs:
 
     def acting(self) -> bool:
         """Whether this path acts on the battery or the export limit now (its writes are no one else's), and for
-        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late; and
+        a while after a hand-back (`acting_grace_s`: `ACTING_GRACE_S`, longer for a recipe whose own command can
+        stand until its dead-man ends it): a plant's sensors can show SpotNav's own last writes a poll or two late; and
         while a snapshot is still held (a hand-back that failed), whose leftover command is SpotNav's own.
         A Deye's time-of-use table SpotNav owns (`tou.py`) is its own acting too: its grid charges and sales are no
         one else's behaviour."""
@@ -162,7 +181,8 @@ class Inputs:
                 # A snapshot still held: a hand-back that could not write the plant back, whose command left standing
                 # is SpotNav's own (as `export_inputs`' `sibling_active` counts it).
                 return True
-            if state.released_at is not None and 0 <= (now - state.released_at).total_seconds() < ACTING_GRACE_S:
+            grace_s = acting_grace_s(executor.control)
+            if state.released_at is not None and 0 <= (now - state.released_at).total_seconds() < grace_s:
                 return True
         return False
 

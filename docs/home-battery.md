@@ -449,7 +449,10 @@ system runs.
 
 * **A planner or CheckWatt set up in Home Assistant**: the battery is watch-only while it is there.
 * **A command SpotNav did not write, seen standing** where a recipe holds the whole command in one place (Solis's RC
-  force): marked watch-only at once, since SpotNav never leaves one of its own standing. It ends as the next point
+  force): marked watch-only at once, since SpotNav never leaves one of its own standing. For a while after SpotNav
+  hands the battery back, a command still standing counts as SpotNav's own: five minutes, and where the command ends
+  by itself (Solis's force, five minutes after the last call) that time and two minutes more, so a stop that did not
+  reach the inverter is never taken for another system. It ends as the next point
   does (48 hours after the last sign, or **It was me – clear**).
 * **The battery's settings change three times within 24 hours without SpotNav writing them, or in plain
   self-consumption it charges from the grid or discharges into export by more than 1 kW for ten minutes in a

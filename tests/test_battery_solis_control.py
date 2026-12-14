@@ -1016,6 +1016,36 @@ def test_a_force_standing_while_spotnav_acts_on_nothing_is_a_foreign_command() -
     assert not seen({"RS485 control": "on"}, brand="marstek")
 
 
+def test_a_force_left_standing_after_a_hand_back_is_spotnavs_own_until_its_dead_man_has_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stop that did not reach the inverter leaves SpotNav's own force running for the RC Timeout's five minutes,
+    and its switch shows off only at the integration's next poll after that. The time the plant's changes count as
+    SpotNav's own after a hand-back was those same five minutes, so the force was read as a foreign command 13 s
+    before the inverter cleared it (issue 33), which locks control for two days."""
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.commands import FOXESS_CONTROL, SOLIS_RC_WINDOW_S  # noqa: PLC0415
+    from custom_components.spotnav.battery.control import ACTING_GRACE_S, ACTING_POLL_MARGIN_S  # noqa: PLC0415
+    from custom_components.spotnav.battery.control.exec_inputs import Inputs, acting_grace_s  # noqa: PLC0415
+
+    assert acting_grace_s(SOLIS_CONTROL) == SOLIS_RC_WINDOW_S + ACTING_POLL_MARGIN_S == 420.0
+    # A shorter dead-man (FoxESS's sale, 120 s) and a recipe whose state alone is never a foreign command keep the
+    # five minutes: a longer time only delays the finding of a real outside change.
+    assert acting_grace_s(FOXESS_CONTROL) == acting_grace_s(SIGENERGY_CONTROL) == ACTING_GRACE_S == 300.0
+
+    def acting(control: Any, after_s: float) -> bool:
+        executor = Executor(control, state=ExecState(released_at=T0))
+        shell = SimpleNamespace(tou_owner=None, executor=executor, export_executor=None)
+        monkeypatch.setattr(dt_util, "now", lambda: T0 + timedelta(seconds=after_s))
+        return Inputs.acting(shell)  # type: ignore[arg-type]
+
+    # The tester's timing: seen 307 s after the hand-back, the inverter's own stop shown 13 s later.
+    assert acting(SOLIS_CONTROL, 307.0) and acting(SOLIS_CONTROL, 419.0)
+    assert not acting(SOLIS_CONTROL, 421.0)
+    assert acting(SIGENERGY_CONTROL, 299.0) and not acting(SIGENERGY_CONTROL, 301.0)
+
+
 # --- SpotNav's own changes are never someone else's (review round 2) ------------------------------------------------
 
 
