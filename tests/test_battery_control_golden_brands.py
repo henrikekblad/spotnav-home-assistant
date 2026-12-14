@@ -183,8 +183,9 @@ class SolisPlant(_RegistryPlant):
     def show(self) -> None:
         fake = self.fake
         force = fake.reg[43135]
-        self._set("switch.solis_s6_eh3p_rc_force_battery_charge", "on" if force == 1 else "off")
-        self._set("switch.solis_s6_eh3p_rc_force_battery_discharge", "on" if force == 2 else "off")
+        # (`Hybrid.unread`: the integration reads nothing of the force, as when the link to the inverter is down.)
+        self._set("switch.solis_s6_eh3p_rc_force_battery_charge", "unavailable" if fake.unread else "on" if force == 1 else "off")
+        self._set("switch.solis_s6_eh3p_rc_force_battery_discharge", "unavailable" if fake.unread else "on" if force == 2 else "off")
         self._set(self.entity["switch.solis_allow_grid_charge"], "on")
         for name, key in (("force_charge_power", "charge_power"), ("force_discharge_power", "discharge_power"),
                           ("timeout", "rc_timeout")):
