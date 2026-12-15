@@ -195,6 +195,10 @@ class MeterRow:
     # makes a candidate (the Victron Multi's AC input, which is the grid connection only where the GX
     # has no grid meter of its own).
     fallback: bool = False
+    # Roles taken only from an entity the person has enabled: an extra reading that the meter does not need, whose
+    # entities the integration disables by default (Sigen's grid phase currents), so choosing the meter never turns
+    # on more polling than it needs.
+    enabled_only: tuple[Role, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -556,9 +560,13 @@ METER_ROWS: Final[tuple[MeterRow, ...]] = (
         patterns=(
             _p("power", r"plant_grid_sensor_phase_(?P<a>[abc])_active_power$"),
             _p("reactive_power", r"plant_grid_sensor_phase_(?P<a>[abc])_reactive_power$"),
+            # The grid sensor's own phase currents (Sigenergy ESS 2.1.0, disabled by default): a measured
+            # magnitude that completes the derived current where the person has enabled them.
+            _p("current", r"plant_grid_sensor_phase_(?P<a>[abc])_current$"),
             _p("voltage", r"phase_(?P<a>[abc])_voltage$"),
         ),
         voltage_any_device=True,
+        enabled_only=("current",),
     ),
     MeterRow(
         platforms=("mqtt",),
@@ -1241,6 +1249,8 @@ def _catalogue_candidates(
                         ).setdefault(total_role, entity)
                     continue
                 role, phase, meter = matched
+                if role in row.enabled_only and entity.disabled_by is not None:
+                    continue
                 key = (entity.config_entry_id or entity.device_id or "", meter)
                 groups.setdefault(key, {}).setdefault(role, {})[phase] = entity
             for (entry_key, meter), roles in groups.items():
