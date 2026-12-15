@@ -1004,8 +1004,16 @@ class Verification:
         self, now: datetime, result: ModeResult, sample: Sample, capability: Capability, commanded_kw: float
     ) -> None:
         """One reading of a balanced mode's step. `commanded_kw`: the rate the executor runs now; a charge is judged
-        against the least it commanded since the reading before, never over the rate asked for (see the module)."""
+        against the least it commanded since the reading before, never over the rate asked for (see the module).
+        Only a reading reported after the command was taken counts: an integration that polls the battery's power
+        seldom (Huawei Solar, every 30 s) can still show the power from before it, which would fail a battery that
+        obeyed. Such a reading is waited past; one older than `READING_MAX_AGE_S` is stale below."""
         if self.last_reading_at is not None and (now - self.last_reading_at).total_seconds() < self.timing.reading_gap_s:
+            return
+        if (
+            result.taken_at is not None and sample.age_s is not None and sample.age_s <= READING_MAX_AGE_S
+            and sample.age_s > (now - result.taken_at).total_seconds()
+        ):
             return
         self.last_reading_at = now
         # The export limit is judged as a hold, on the grid's power: what left the site must stop.
