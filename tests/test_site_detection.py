@@ -455,7 +455,9 @@ def goodwe(*, large_et: bool) -> Registry:
     return r
 
 
-def sigen() -> Registry:
+def sigen(*, grid_current: bool | None = None) -> Registry:
+    """`grid_current`: the grid sensor's phase currents (2.1.0) enabled (`True`), there but disabled (`False`), or
+    not there (`None`)."""
     r = Registry()
     r.device("sg_plant", model="Plant", name="Sigen Plant", entry="sigen")
     r.device("sg_inv", model="Inverter", name="Sigen Inverter", entry="sigen")
@@ -463,6 +465,8 @@ def sigen() -> Registry:
         r.add("sigen", f"sigen_plant_grid_phase_{ph}_active", f"sigen_0_plant_grid_sensor_phase_{ph}_active_power", device_class="power", unit="kW", device="sg_plant", entry="sigen", disabled=True)
         r.add("sigen", f"sigen_plant_grid_phase_{ph}_reactive", f"sigen_0_plant_grid_sensor_phase_{ph}_reactive_power", device_class="reactive_power", unit="kvar", device="sg_plant", entry="sigen", disabled=True)
         r.add("sigen", f"sigen_inverter_phase_{ph}_voltage", f"sigen_1_inverter_phase_{ph}_voltage", device_class="voltage", unit="V", device="sg_inv", entry="sigen")
+        if grid_current is not None:
+            r.add("sigen", f"sigen_plant_grid_phase_{ph}_current", f"sigen_0_plant_grid_sensor_phase_{ph}_current", device_class="current", unit="A", device="sg_plant", entry="sigen", disabled=not grid_current)
     r.add("sigen", "sigen_plant_ess_power", "sigen_0_plant_ess_power", device_class="power", unit="kW", device="sg_plant", entry="sigen")
     return r
 
@@ -618,6 +622,15 @@ CASES = {
     ),
     "sigen": (
         sigen,
+        Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power"}), disabled=6, integration="sigen"),
+    ),
+    # Sigenergy ESS 2.1.0's grid phase currents complete the meter once enabled, and are never turned on by it.
+    "sigen_grid_current_enabled": (
+        lambda: sigen(grid_current=True),
+        Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power", "current"}), disabled=6, integration="sigen"),
+    ),
+    "sigen_grid_current_disabled": (
+        lambda: sigen(grid_current=False),
         Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power"}), disabled=6, integration="sigen"),
     ),
     "ams_reader_list4": (
