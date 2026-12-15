@@ -38,10 +38,12 @@ def _verify(
     modes: tuple[str, ...] | None = None, headroom: Callable[[str | None], float] = lambda _mode: 20.0,
     quick: bool = False, capability: Capability = _RATED, cap_kw: float | None = None,
     start: datetime = T0, local: tzinfo | None = None, sale_house_kw: float | None = None,
+    poll_s: float | None = None,
 ) -> Verification:
     """`local`: the looks' times are given as that zone's local ones, ten real seconds apart from `start`.
     `sale_house_kw`: the house's deficit during the sale step (`house_kw` elsewhere), for a sale judged against a small
-    house (`verify.SALE_HOUSE_SHARE`)."""
+    house (`verify.SALE_HOUSE_SHARE`). `poll_s`: the integration reports the battery's power only this often (s), so
+    a reading may be one taken before the last write; `None`, every look with an age of 5 s."""
     real = start
     now = real if local is None else real.astimezone(local)
     verification = Verification(
@@ -51,11 +53,17 @@ def _verify(
     )
     failed: tuple[str, ...] = ()
     timed_out: tuple[str, ...] = ()
+    reported: tuple[datetime, float] | None = None
     for _ in range(looks):
         power = battery.power_kw(battery.action, battery.rate_kw)
+        age = 5.0
+        if poll_s is not None:
+            if reported is None or (real - reported[0]).total_seconds() >= poll_s:
+                reported = (real, power)
+            age, power = (real - reported[0]).total_seconds(), reported[1]
         selling = verification.current is not None and verification.current.mode == "sale"
         house = sale_house_kw if selling and sale_house_kw is not None else house_kw
-        sample = Sample(power, 5.0, battery.soc_pct, house)
+        sample = Sample(power, age, battery.soc_pct, house)
         action, rate = verification.command(now, sample, capability.rated_charge_kw)
         current = verification.current
         if cap_kw is not None and action == ACTION_GRID_CHARGE:
@@ -338,6 +346,21 @@ def test_the_hardware_test_runs_every_mode_in_minutes() -> None:
     assert verification.finished_at is not None
     assert (verification.finished_at - verification.started_at).total_seconds() <= 10 * 60
     assert executor.state.phase == "idle" and not executor.state.holds_snapshot
+
+
+def test_a_battery_whose_power_is_reported_seldom_is_judged_only_on_readings_reported_after_its_command() -> None:
+    # Huawei Solar polls the battery's power every 30 s: the hardware test's two readings 10 s apart, right after the
+    # write was read back, can both still show the power from before it, and an obeying battery was failed.
+    battery = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES))
+    executor = Executor(SIGENERGY_CONTROL)
+    verification = _verify(executor, battery, quick=True, poll_s=60.0)
+    assert _outcomes(verification) == {
+        "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"
+    }
+    # A battery that ignores its command is still found out by the readings reported after it.
+    battery = FakeBattery(SIGENERGY_CONTROL, dict(SIGENERGY_STATES), obeys=False)
+    verification = _verify(Executor(SIGENERGY_CONTROL), battery, quick=True, poll_s=60.0)
+    assert _outcomes(verification)["hold"] == "ignored"
 
 
 def test_the_hardware_test_stops_at_the_first_mode_that_does_not_pass_and_hands_back() -> None:
