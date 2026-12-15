@@ -7,6 +7,7 @@ which integration actually owns the underlying entities.
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -592,3 +593,86 @@ async def test_multiple_separate_three_phase_groups_without_device_are_both_foun
         "sensor.meter_a_current_l1", "sensor.meter_a_current_l2", "sensor.meter_a_current_l3",
         "sensor.meter_b_current_l1", "sensor.meter_b_current_l2", "sensor.meter_b_current_l3",
     }
+
+
+# --- Site current: other quantities and settings are never offered ---------
+
+
+def _ferroamp_like(hass: HomeAssistant) -> str:
+    owner = _owner_entry(hass, entry_id="owner_ferroamp")
+    device_id = _device(hass, owner=owner, unique_id="ehub", name="EnergyHub")
+    attrs = {"L1": 0.0, "L2": 0.0, "L3": 0.0}
+    _entity(
+        hass, owner=owner, device_id=device_id, unique_id="ace",
+        object_id="ferroamp_adaptive_current_equalization", state="0",
+        device_class="current", unit="A", extra_attributes=attrs,
+    )
+    _entity(
+        hass, owner=owner, device_id=device_id, unique_id="grid_reactive",
+        object_id="ferroamp_grid_reactive_current", state="0",
+        device_class="current", unit="A", extra_attributes=attrs,
+    )
+    for phase in ("l1", "l2", "l3"):
+        _entity(
+            hass, owner=owner, device_id=device_id, unique_id=f"reactive-{phase}",
+            object_id=f"ferroamp_grid_reactive_current_{phase}", state="0",
+            device_class="current", unit="A",
+        )
+        _entity(
+            hass, owner=owner, device_id=device_id, unique_id=f"iext-{phase}",
+            object_id=f"ferroamp_grid_current_{phase}", state="3",
+            device_class="current", unit="A",
+        )
+    return device_id
+
+
+async def test_only_grid_current_family_is_offered_for_ferroamp_like_site(
+    hass: HomeAssistant,
+) -> None:
+    _ferroamp_like(hass)
+
+    candidates = discover_site_current_sources(hass)
+
+    assert len(candidates) == 1
+    mapping = candidates[0].mapping
+    assert mapping.kind == "separate_entities"
+    assert set(mapping.entity_ids.values()) == {
+        f"sensor.ferroamp_grid_current_l{n}" for n in (1, 2, 3)
+    }
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["available", "limit", "max", "setpoint", "rated", "nominal", "compensation", "ace", "equalisation"],
+)
+async def test_setting_words_remove_site_current_candidates(hass: HomeAssistant, word: str) -> None:
+    owner = _owner_entry(hass, entry_id=f"owner_setting_{word}")
+    device_id = _device(hass, owner=owner, unique_id=f"dev_{word}", name="Meter")
+    _entity(
+        hass, owner=owner, device_id=device_id, unique_id=f"attr_{word}",
+        object_id=f"meter_{word}_current", state="0", device_class="current", unit="A",
+        extra_attributes={"L1": 1.0, "L2": 1.0, "L3": 1.0},
+    )
+    for phase in ("l1", "l2", "l3"):
+        _entity(
+            hass, owner=owner, device_id=device_id, unique_id=f"{word}_{phase}",
+            object_id=f"meter_{word}_current_{phase}", state="0", device_class="current", unit="A",
+        )
+
+    assert discover_site_current_sources(hass) == []
+
+
+async def test_device_named_fuse_box_is_still_offered(hass: HomeAssistant) -> None:
+    owner = _owner_entry(hass, entry_id="owner_fuse_box")
+    device_id = _device(hass, owner=owner, unique_id="fuse", name="Fuse box")
+    for phase in ("l1", "l2", "l3"):
+        _entity(
+            hass, owner=owner, device_id=device_id, unique_id=f"fuse_{phase}",
+            object_id=f"fuse_box_current_{phase}", state="4", device_class="current", unit="A",
+            extra_attributes={"friendly_name": f"Fuse box current {phase.upper()}"},
+        )
+
+    candidates = discover_site_current_sources(hass)
+
+    assert len(candidates) == 1
+    assert candidates[0].confidence == "high"

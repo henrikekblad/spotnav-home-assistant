@@ -1532,10 +1532,28 @@ _GRID_WORDS: Final = re.compile(r"(?:^|_)(?:grid|meter|mains|p1)(?:_|$)")
 #: `available_current_phase1..3` (the current the installation may use, 16 A at a time on a 16 A fuse) or a charger's
 #: allocated or maximum current. Three of them look like a phase meter that never moves (SN-3RZW), and load balancing
 #: on them would be blind to what the house draws.
-_SETTING_WORDS: Final = re.compile(
-    r"(?:^|_)(?:available|allocated|allowed|offered|limit|limits|max|maximum|setpoint|rated|nominal)"
-    r"(?:_|$)"
+#: Shared with the options flow's grid-meter discovery (`vehicles/discovery.py`), which drops the same words; also
+#: compensation currents such as Ferroamp's "Adaptive Current Equalization" (ACE), which read 0 A.
+SETTING_WORDS: Final = frozenset(
+    {
+        "available",
+        "allocated",
+        "allowed",
+        "offered",
+        "limit",
+        "limits",
+        "max",
+        "maximum",
+        "setpoint",
+        "rated",
+        "nominal",
+        "equalization",
+        "equalisation",
+        "compensation",
+        "ace",
+    }
 )
+_SETTING_WORDS: Final = re.compile(r"(?:^|_)(?:" + "|".join(sorted(SETTING_WORDS)) + r")(?:_|$)")
 
 _PHASE_MARKERS: Final = re.compile(
     r"(?:^|_)(?:"
